@@ -9,7 +9,8 @@ import { formatPrice } from '@/lib/catalog-presentation';
 import { bundleUpgradeCheckoutHref } from '@/lib/api/catalog-bundles';
 import type { BundleExamFormat, BundleIncludedItem, CatalogBundle } from '@/lib/types/catalog-bundles';
 import { renderEmphasis } from './emphasis';
-import { UltimateGiftBadge } from './ultimate-package';
+import { isUltimatePackageCode } from '@/lib/catalog-website-packages';
+import { ULTIMATE_FRAME_CLASS, ULTIMATE_HIGHLIGHT_CLASS, UltimateGiftBadge, UltimateStamp } from './ultimate-package';
 import { WebsiteAddOnCta } from './website-add-on-cta';
 
 const GIFT_SUFFIX = /\s*\(\s*(?:free\s+)?gift\s*\)\s*$/i;
@@ -26,6 +27,31 @@ export function websitePracticeBadge(bundle: CatalogBundle): string | null {
   const website = bundle.included.filter((item) => item.key.startsWith('website_'));
   if (website.length === 0) return null;
   return website.some((item) => item.value === 'unlimited') ? 'Unlimited Website Practice' : 'Website Practice Included';
+}
+
+/**
+ * The next relevant offer under a course card (Final Master brief, 30 Oct 2026), one consistent wording: Full Course to "Upgrade to
+ * Complete" (TutorBook included), Complete to "Upgrade to Ultimate" (unlimited website practice), Crash Essential to the 5 personal
+ * Writing letters tier, Crash + Letters to "Add TutorBook". The difference is the list-price gap of the next tier and links to that
+ * tier's own card; Ultimate and the top Crash tier have nothing further to offer, so nothing is shown (an already-unlimited
+ * entitlement is never sold again).
+ */
+export function upgradeNudge(bundle: CatalogBundle): { label: string; detail: string; toCode: string; difference: number } | null {
+  const next = bundle.upgrades[0];
+  if (!next) return null;
+  if (next.toCode.startsWith('full-tutorbook-')) {
+    return { label: 'Upgrade to Complete', detail: 'TutorBook included', toCode: next.toCode, difference: next.difference };
+  }
+  if (next.toCode.startsWith('ultimate-')) {
+    return { label: 'Upgrade to Ultimate', detail: 'unlimited eligible website practice', toCode: next.toCode, difference: next.difference };
+  }
+  if (next.toCode === 'crash-letters') {
+    return { label: 'Upgrade to Crash + Personal Feedback', detail: '5 personal Writing letters', toCode: next.toCode, difference: next.difference };
+  }
+  if (next.toCode === 'crash-complete') {
+    return { label: 'Add TutorBook', detail: 'Full Crash + TutorBook', toCode: next.toCode, difference: next.difference };
+  }
+  return null;
 }
 
 /** The lines shown for the learner's exam format. Nothing is synthesised: a missing line is simply not listed. */
@@ -104,6 +130,9 @@ export function BundleCard({
   const price = formatPrice(bundle.price, bundle.currency);
   const [headline] = bundle.description.split('\n');
   const practiceBadge = websitePracticeBadge(bundle);
+  // Ultimate carries the permanent gold frame and crown badge in every profession (Final Master brief, 30 Oct 2026).
+  const ultimate = isUltimatePackageCode(bundle.code);
+  const nudge = upgradeNudge(bundle);
   return (
     <article
       id={`bundle-${bundle.code}`}
@@ -114,7 +143,8 @@ export function BundleCard({
         'flex h-full min-w-0 scroll-mt-24 flex-col overflow-hidden transition-shadow',
         hero &&
           'border-primary/40 bg-gradient-to-b from-lavender/70 via-surface to-surface shadow-clinical ring-2 ring-primary/30 lg:-translate-y-2 lg:scale-[1.02]',
-        highlighted && 'shadow-clinical ring-4 ring-primary',
+        ultimate && ULTIMATE_FRAME_CLASS,
+        highlighted && (ultimate ? ULTIMATE_HIGHLIGHT_CLASS : 'shadow-clinical ring-4 ring-primary'),
       )}
     >
       {hero && badgeLabel ? (
@@ -126,7 +156,8 @@ export function BundleCard({
       <div className={cn('flex h-full min-w-0 flex-col gap-4 p-4 sm:p-5', hero && 'lg:pb-6')}>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            {!hero && badgeLabel ? (
+            {ultimate ? <UltimateStamp className="mb-1.5" /> : null}
+            {!hero && !ultimate && badgeLabel ? (
               <span className="mb-1.5 inline-flex items-center rounded-full border border-primary/20 bg-lavender px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-primary-dark">
                 {badgeLabel}
               </span>
@@ -193,6 +224,19 @@ export function BundleCard({
               ))}
             </ul>
           </div>
+        ) : null}
+
+        {!owned && !upgradeFrom && nudge ? (
+          <a
+            href={`#bundle-${nudge.toCode}`}
+            data-upgrade-nudge={nudge.toCode}
+            className="flex items-start gap-2 rounded-xl border border-primary/15 bg-lavender/40 px-3 py-2.5 text-xs text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <ArrowUpCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="font-bold text-primary">{nudge.label}</span>: {nudge.detail}, {formatPrice(nudge.difference, bundle.currency)} more.
+            </span>
+          </a>
         ) : null}
 
         {bundle.family === 'crash' && bundleHasPersonalLetters(bundle) ? (

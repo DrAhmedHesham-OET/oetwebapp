@@ -451,12 +451,12 @@ public partial class LearnerService
         await RecordEventAsync(userId, "goals_saved", new { userId, professionId = goal.ProfessionId, targetExamDate = goal.TargetExamDate }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        // Full Course / Crash bundles (owner brief 28 Oct 2026): any save that leaves the mode non-Paper tops up the website
-        // Listening/Reading exams a Paper-Based buyer was not given, once per bundle (idempotent, so a repeat is a cheap no-op).
+        // Full Course / Crash bundles (owner brief 28 Oct 2026): any save that sets an explicit computer / home mode tops up the website
+        // Listening/Reading exams a buyer with a Paper or not-yet-chosen mode was not given, once per bundle (idempotent, so a repeat is a cheap no-op).
         // Switching TO Paper removes nothing. The goals are already saved, so a ledger hiccup here must never fail the save:
         // the next non-Paper save retries it.
         if (aiPackageCreditService is not null
-            && !OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsPaperExamMode(goal.TargetExamMode))
+            && OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsComputerExamMode(goal.TargetExamMode))
         {
             try
             {

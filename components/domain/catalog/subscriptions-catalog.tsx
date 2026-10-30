@@ -11,11 +11,12 @@ import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CatalogEntitlementSummary } from './catalog-sections';
-import { heroBundleCode, useBundleSelection, type HeroTier } from './bundle-selection';
+import { useBundleSelection } from './bundle-selection';
 import { ClassicPracticeNote } from './classic-practice-note';
 import { CourseBundlesSection } from './course-bundles-section';
 import { UltimatePackageCard } from './ultimate-package';
 import { PromoHeroSlider } from './promo-hero-slider';
+import { usePosterNavigation } from './poster-targets';
 import { WebsiteAddOnCtas } from './website-add-on-cta';
 import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import { useAuth } from '@/contexts/auth-context';
@@ -40,7 +41,7 @@ import {
 } from '@/lib/catalog-website-packages';
 import { cn } from '@/lib/utils';
 import { PREVIOUS_OFFER_BADGE, isFullCrashBundleCode, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
-import { planProfessionMatchesCategory, type CourseCategoryId } from '@/lib/billing/course-category';
+import { isPlanBlockedForCategory, planProfessionMatchesCategory, type CourseCategoryId } from '@/lib/billing/course-category';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 
@@ -307,13 +308,10 @@ export function SubscriptionsCatalog() {
   const [focusRequest, setFocusRequest] = useState<{ code: string; nonce: number } | null>(null);
   const [highlightCode, setHighlightCode] = useState<string | null>(null);
 
-  const selectedProfession = selection.profession;
-  const focusHeroTier = useCallback(
-    (tier: HeroTier) => {
-      setFocusRequest((current) => ({ code: heroBundleCode(tier, selectedProfession), nonce: (current?.nonce ?? 0) + 1 }));
-    },
-    [selectedProfession],
-  );
+  const requestBundleFocus = useCallback((code: string) => {
+    setFocusRequest((current) => ({ code, nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+  const openPoster = usePosterNavigation(selection, requestBundleFocus);
 
   const requestIdRef = useRef(0);
   const hasDataRef = useRef(false);
@@ -382,6 +380,8 @@ export function SubscriptionsCatalog() {
     for (const pkg of [...WEBSITE_PACKAGES, ...customPackages]) {
       // The six new Full / Crash bundles are listed by the course section above, never twice.
       if (isFullCrashBundleCode(pkg.code)) continue;
+      // Nursing is never sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier (Final Master brief, 30 Oct 2026).
+      if (isPlanBlockedForCategory(pkg.code, activeProfession)) continue;
       if (!priceMap.has(pkg.code) || !isConditionalPackageVisible(pkg, ownedPlan)) continue;
       // Full Recorded courses follow the page's profession selector; every other
       // section is discipline-agnostic (all "All disciplines") and always shown.
@@ -462,7 +462,7 @@ export function SubscriptionsCatalog() {
 
       {/* Buyer journey (final v4 brief): hero posters, then the ONE profession + exam-format selector with the Full OET
           Courses and Full Crash Courses; the Classic and other packages stay below under their own headings. */}
-      <PromoHeroSlider onSelectTier={focusHeroTier} />
+      <PromoHeroSlider profession={selection.profession} onSelectTarget={openPoster} />
 
       <CourseBundlesSection selection={selection} focusRequest={focusRequest} />
 

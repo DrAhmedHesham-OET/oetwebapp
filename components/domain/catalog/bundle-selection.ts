@@ -98,6 +98,13 @@ export interface BundleSelection {
   profession: CourseCategoryId;
   setProfession: (profession: CourseCategoryId) => void;
   format: BundleExamFormat;
+  /**
+   * True once the exam format is actually known: chosen on this page, saved on the learner's goal, or remembered from an earlier
+   * visit. The cards still preview Computer-Based before that, but a course is not added until it is (Final Master brief, 30 Oct
+   * 2026: never silently default an undefined exam mode to Computer-Based; the server withholds the website Listening/Reading exams
+   * until a computer mode is saved).
+   */
+  formatKnown: boolean;
   changeFormat: (format: BundleExamFormat) => void;
   formatSaveState: ExamFormatSaveState;
   /** Saves a stored visitor choice to an unset/unsure goal (no-op otherwise). Call right before adding to the cart. */
@@ -129,6 +136,7 @@ export function useBundleSelection(): BundleSelection {
 
   const goalFormat = isLearner ? formatFromGoalMode(profile?.targetExamMode) : null;
   const format = formatChoice ?? goalFormat ?? storedFormat ?? 'computer';
+  const formatKnown = formatChoice !== null || goalFormat !== null || storedFormat !== null;
 
   const saveFormatToGoals = useCallback(
     async (next: BundleExamFormat) => {
@@ -197,6 +205,7 @@ export function useBundleSelection(): BundleSelection {
     profession,
     setProfession: setProfessionChoice,
     format,
+    formatKnown,
     changeFormat,
     formatSaveState,
     applyFormatAtPurchase,

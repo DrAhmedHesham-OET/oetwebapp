@@ -19,7 +19,7 @@ import {
 import { isUltimatePackageCode, resolveWebsitePackageByCode, type WebsitePackage } from '@/lib/catalog-website-packages';
 import { PREVIOUS_OFFER_BADGE, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
 import { ClassicPracticeNote } from './classic-practice-note';
-import { UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { ULTIMATE_FRAME_CLASS, UltimateFeatureList, UltimateStamp } from './ultimate-package';
 import { WebsiteAddOnCtas } from './website-add-on-cta';
 
 export const CATALOG_ACCENT_TILE: Record<string, string> = {
@@ -74,12 +74,13 @@ export function CatalogPlanCard({
 
   return (
     <Card
+      id={`pkg-${plan.code}`}
       hoverable
       padding="none"
       className={cn(
-        'flex h-full flex-col overflow-hidden',
+        'flex h-full scroll-mt-24 flex-col overflow-hidden',
         featured && 'ring-2 ring-primary/40 shadow-clinical',
-        ultimate && 'border-gold/70 ring-1 ring-gold/30',
+        ultimate && ULTIMATE_FRAME_CLASS,
       )}
     >
       {featured ? (

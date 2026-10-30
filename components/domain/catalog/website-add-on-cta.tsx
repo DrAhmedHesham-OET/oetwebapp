@@ -29,7 +29,7 @@ const COPY: Record<WebsiteAddOnKind, { message: string; button: string; href: st
 export function websiteAddOnKindsForCode(code: string | null | undefined): WebsiteAddOnKind[] {
   const value = (code ?? '').trim().toLowerCase().replace(/^plan_/, '');
   if (!value) return [];
-  if (value === 'double-special' || value === 'mega-special') return ['writing', 'speaking'];
+  if (value === 'double-special' || value === 'mega-special' || value === 'full-nursing-premium') return ['writing', 'speaking'];
   if (value === 'speaking-crash' || value.startsWith('speaking-1session') || value.startsWith('speaking-2sessions')) {
     return ['speaking'];
   }

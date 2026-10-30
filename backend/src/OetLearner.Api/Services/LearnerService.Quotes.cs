@@ -165,6 +165,17 @@ public partial class LearnerService
           BillingPlan plan,
           CancellationToken cancellationToken)
       {
+          // Final Master brief (30 Oct 2026): Nursing is never sold Ultimate, the GBP 140 / 165 bundles or ANY Full Crash tier, even
+          // through a direct link or a quote made before the change. The independent Writing / Speaking Crash products are untouched.
+          if (OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsBlockedForCategory(
+                  plan.Code, OetLearner.Api.Services.Entitlements.CourseCategoryResolver.Resolve(user.ActiveProfessionId)))
+          {
+              throw ApiException.Validation(
+                  "plan_not_offered_for_nursing",
+                  $"{plan.Name} is not offered to Nursing candidates. Choose the Classic Nursing OET Course or the Nursing Premium Bundle.",
+                  [new ApiFieldError("priceId", "plan_not_offered_for_nursing", "Choose a package that is offered for your profession.")]);
+          }
+
           var planProfession = plan.Profession?.Trim();
           if (string.IsNullOrWhiteSpace(planProfession)
               || string.Equals(planProfession, "all", StringComparison.OrdinalIgnoreCase))

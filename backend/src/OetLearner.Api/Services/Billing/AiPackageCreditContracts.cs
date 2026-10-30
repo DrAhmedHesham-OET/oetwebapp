@@ -86,7 +86,7 @@ public interface IAiPackageCreditService
     /// Grant the website practice of a Full Course / Crash bundle (owner brief 28 Oct 2026) as ONE lot: Writing and
     /// Speaking as dedicated credits (<paramref name="writing"/> and <paramref name="speaking"/> are assessments / cards,
     /// each worth <see cref="AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity"/> credits), Listening and Reading as
-    /// finite exam counts when <paramref name="includeListeningReading"/> (Computer-Based) and none when Paper-Based. The lot
+    /// finite exam counts when <paramref name="includeListeningReading"/> (an explicit Computer-Based mode) and none when Paper-Based or not yet chosen. The lot
     /// shares the plan source <paramref name="sourceReferenceId"/> with the course gift, so refund, park, expiry and the
     /// orphan sweep already reach it; its own reference is <paramref name="referenceId"/> + <c>:site</c>. Idempotent per
     /// reference AND once per source (a webhook replay, a manual re-approval or a second Mark as Fulfilled adds nothing),

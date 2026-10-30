@@ -31,11 +31,12 @@ import {
   type WebsitePackage,
 } from '@/lib/catalog-website-packages';
 import { isFullCrashBundleCode } from '@/lib/api/catalog-bundles';
-import { planProfessionMatchesCategory } from '@/lib/billing/course-category';
+import { isPlanBlockedForCategory, planProfessionMatchesCategory } from '@/lib/billing/course-category';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
-import { heroBundleCode, useBundleSelection, type HeroTier } from './bundle-selection';
+import { useBundleSelection } from './bundle-selection';
 import { CourseBundlesSection } from './course-bundles-section';
 import { PromoHeroSlider } from './promo-hero-slider';
+import { usePosterNavigation } from './poster-targets';
 
 export interface CatalogStorefrontProps {
   variant: 'dashboard' | 'public';
@@ -58,14 +59,11 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
   // package list below all follow it, so there is no second "All disciplines" filter.
   const selection = useBundleSelection();
   const activeProfession = selection.profession;
-  const selectedProfession = selection.profession;
   const [focusRequest, setFocusRequest] = useState<{ code: string; nonce: number } | null>(null);
-  const focusHeroTier = useCallback(
-    (tier: HeroTier) => {
-      setFocusRequest((current) => ({ code: heroBundleCode(tier, selectedProfession), nonce: (current?.nonce ?? 0) + 1 }));
-    },
-    [selectedProfession],
-  );
+  const requestBundleFocus = useCallback((code: string) => {
+    setFocusRequest((current) => ({ code, nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+  const openPoster = usePosterNavigation(selection, requestBundleFocus);
   const [query, setQuery] = useState('');
 
   const requestIdRef = useRef(0);
@@ -128,7 +126,9 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
       // professions" semantics, mirroring subscriptions-catalog). Radiography, Optometry ... resolve to Modified
       // Allied Health (docs/FULL-CRASH-BUNDLES-2026-10-29.md section 3).
       const professionMatch =
-        !plan.profession?.trim() || planProfessionMatchesCategory(plan.profession, activeProfession);
+        (!plan.profession?.trim() || planProfessionMatchesCategory(plan.profession, activeProfession))
+        // Nursing is never sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier (Final Master brief, 30 Oct 2026).
+        && !isPlanBlockedForCategory(plan.code, activeProfession);
       const merged = websitePackageByPlanCode.get(plan.code);
       const queryMatch =
         needle.length === 0 ||
@@ -160,7 +160,7 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
 
       {/* Hero posters, then Full OET Courses and Full Crash Courses. The section loads and fails on its own, so a
           problem with the older package list below never hides it (and the other way round). */}
-      <PromoHeroSlider onSelectTier={focusHeroTier} />
+      <PromoHeroSlider profession={selection.profession} onSelectTarget={openPoster} />
       <CourseBundlesSection selection={selection} focusRequest={focusRequest} />
 
       {loading ? (

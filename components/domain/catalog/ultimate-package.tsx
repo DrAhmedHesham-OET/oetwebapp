@@ -17,6 +17,16 @@ import type { WebsitePackage } from '@/lib/catalog-website-packages';
  * supports Paper-Based candidates too, and the Paper / Computer choice now lives in the course selector above the cards.
  */
 export const ULTIMATE_BADGE = 'Ultimate Premium';
+
+/**
+ * The Ultimate GBP 220 course card frame (Final Master brief, 30 Oct 2026): a 3px solid #D4AF37 gold border with a soft gold
+ * glow, on EVERY Ultimate card in every profession and on every surface. It is a card frame only (the approved poster art is never
+ * touched), it reads on light and dark backgrounds, and the focus / deep-link highlight below it uses an offset primary ring so
+ * the two never merge. Use `ULTIMATE_HIGHLIGHT_CLASS` for the highlighted state.
+ */
+export const ULTIMATE_FRAME_CLASS =
+  'border-[3px] border-[#D4AF37] shadow-[0_0_0_1px_rgba(212,175,55,0.35),0_10px_30px_rgba(212,175,55,0.30)]';
+export const ULTIMATE_HIGHLIGHT_CLASS = 'ring-4 ring-primary ring-offset-2 ring-offset-surface';
 export const ULTIMATE_PRICE_CAPTION = 'One-time payment';
 export const ULTIMATE_TERM = '12 Months Full Premium Access';
 
@@ -181,8 +191,9 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
       data-package-code={pkg.code}
       className={cn(
         cardClassName({ padding: 'none' }),
-        'flex h-full min-w-0 scroll-mt-24 flex-col overflow-hidden border-gold/70 ring-1 ring-gold/30 transition-shadow',
-        highlighted && 'ring-2 ring-primary shadow-clinical',
+        'flex h-full min-w-0 scroll-mt-24 flex-col overflow-hidden transition-shadow',
+        ULTIMATE_FRAME_CLASS,
+        highlighted && ULTIMATE_HIGHLIGHT_CLASS,
       )}
     >
       <div className="flex h-full min-w-0 flex-col gap-4 p-4 sm:p-5">

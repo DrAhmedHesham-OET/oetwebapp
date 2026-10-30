@@ -4,6 +4,10 @@ Source: owner PDF "OET with Dr Hesham: Final Pricing and Access Implementation B
 every requirement to the code and is the contract between the backend, the web app, the public website and the native
 shells. Commercial source of truth for everything else stays `docs/OET_2026_MASTER_CATALOGUE_AI_CREDITS_ACCESS.md`.
 
+> **Superseded in part by `docs/FINAL-MASTER-2026-10-30.md` (owner, 30 Oct 2026):** SAMI is now included in the 140, 165 and all three Crash tiers (sections 1 and 10 below say otherwise), the website Listening/Reading
+> exams are granted only for an explicit computer / home exam mode, Nursing is never sold Ultimate / 140 / 165 / any Full Crash tier, the legacy Full Crash 65/75/85 and Nursing + Assessment are retired from sale,
+> and the carousel order is the ten approved posters. Read that file first.
+
 Brief rule that decides every conflict: **additive, never a downgrade.** Existing products, prices, subscriptions, OET Mastery
 (GBP 75), the legacy Crash 60/70/80 and every old SKU stay as they are. The six bundles are NEW plan rows.
 

@@ -74,10 +74,12 @@ export interface ExamFormatSelectorProps {
   formats?: CatalogBundleFormat[];
   saveState?: ExamFormatSaveState;
   signedIn?: boolean;
+  /** No format has been chosen yet: no chip is shown as selected and the helper asks for a choice. */
+  unchosen?: boolean;
 }
 
 /** Paper-Based / Computer-Based: the price is the same, the practice included differs. */
-export function ExamFormatSelector({ value, onChange, formats, saveState = 'idle', signedIn }: ExamFormatSelectorProps) {
+export function ExamFormatSelector({ value, onChange, formats, saveState = 'idle', signedIn, unchosen = false }: ExamFormatSelectorProps) {
   const options = formats && formats.length > 0 ? formats : FORMAT_FALLBACK;
   return (
     <div>
@@ -90,15 +92,17 @@ export function ExamFormatSelector({ value, onChange, formats, saveState = 'idle
             key={option.id}
             type="button"
             onClick={() => onChange(option.id)}
-            aria-pressed={option.id === value}
-            className={chipClassName(option.id === value)}
+            aria-pressed={!unchosen && option.id === value}
+            className={chipClassName(!unchosen && option.id === value)}
           >
             {option.label}
           </button>
         ))}
       </div>
       <p className="mt-2 text-xs text-muted" aria-live="polite">
-        {saveState === 'saving'
+        {unchosen
+          ? 'Choose your exam format. The price is the same for both; Computer-Based candidates also get the website Listening and Reading exams.'
+          : saveState === 'saving'
           ? 'Saving your exam format…'
           : saveState === 'saved'
             ? 'Saved to your profile, so your access follows your exam format.'

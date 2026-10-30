@@ -40,7 +40,7 @@ public partial class AdminService
         new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {
             ["full-nursing-assessment"] = 75m,
-            ["full-nursing-premium"] = 100m,
+            ["full-nursing-premium"] = 105m, // Final Master brief, 30 Oct 2026 (was 100)
             // Ultimate OET Course (brief 15 Oct 2026): GBP 220 is the launch price and already includes Sami.
             ["ultimate-medicine"] = 220m,
             ["ultimate-nursing"] = 220m,

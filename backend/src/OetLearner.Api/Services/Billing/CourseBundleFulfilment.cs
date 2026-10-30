@@ -141,14 +141,14 @@ internal static class CourseBundleFulfilment
         }
     }
 
-    /// <summary>Computer-Based vs Paper-Based at grant time: only a saved Paper mode withholds the website Listening/Reading exams.</summary>
+    /// <summary>Computer-Based at grant time: only an EXPLICIT computer / home mode grants the website Listening/Reading exams now; Paper, unsure and a missing mode withhold them until the learner saves a computer mode (never a silent default to Computer-Based, Final Master brief 30 Oct 2026).</summary>
     private static async Task<bool> IsComputerBasedAsync(LearnerDbContext db, string userId, CancellationToken ct)
     {
         var mode = await db.Goals.AsNoTracking()
             .Where(goal => goal.UserId == userId)
             .Select(goal => goal.TargetExamMode)
             .FirstOrDefaultAsync(ct);
-        return !CourseBundlePolicy.IsPaperExamMode(mode);
+        return CourseBundlePolicy.IsComputerExamMode(mode);
     }
 
     /// <summary>

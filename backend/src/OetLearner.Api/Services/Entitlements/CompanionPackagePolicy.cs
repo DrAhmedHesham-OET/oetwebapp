@@ -85,10 +85,10 @@ public static class CompanionPackagePolicy
     /// </summary>
     public static bool IsEligible(string? productCategory, string? planCode)
     {
-        // Final v4 posters (owner 30 Oct 2026): Sami is part of the Full OET Course (140) and Complete OET Bundle (165) as well as
-        // Ultimate. The three Crash tiers carry no Sami, whatever category an admin stores on them. A per-plan override still
-        // wins in CompanionAccessResolver.
-        if (CourseBundlePolicy.Family(planCode) == CourseBundlePolicy.FamilyCrash && CourseBundlePolicy.IsBundlePlanCode(planCode)) return false;
+        // Final Master (owner 30 Oct 2026): SAMI is included in the Classic Full Courses, the Full OET Course (140), the Complete OET
+        // Bundle (165), Ultimate, all three Full Crash tiers, both Nursing Full Courses and the Mega / Double special packages, so
+        // the new bundle plan codes follow the same category / code-prefix rule as every other Full / Crash plan. A per-plan "off"
+        // override still wins in CompanionAccessResolver.
 
         var category = productCategory?.Trim() ?? string.Empty;
         if (category.Length > 0) return EligibleCategories.Contains(category);

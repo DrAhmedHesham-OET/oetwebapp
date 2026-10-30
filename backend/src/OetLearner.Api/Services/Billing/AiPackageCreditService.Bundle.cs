@@ -127,7 +127,7 @@ public sealed partial class AiPackageCreditService
             .Where(goal => goal.UserId == userId)
             .Select(goal => goal.TargetExamMode)
             .FirstOrDefaultAsync(ct);
-        if (CourseBundlePolicy.IsPaperExamMode(examMode))
+        if (!CourseBundlePolicy.IsComputerExamMode(examMode))
         {
             return false;
         }

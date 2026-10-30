@@ -37,16 +37,10 @@ const ELIGIBLE_CATEGORIES = new Set([
 // Used only when a plan has no category, exactly like the backend.
 const ELIGIBLE_CODE_PREFIXES = ['full-', 'crash-', 'mega-special', 'double-special'];
 
-// Final v4 posters (owner 30 Oct 2026): the three new Crash tiers carry NO Sami, whatever category they are stored with; the Full
-// OET Course (140) and Complete OET Bundle (165) do, like Ultimate. Mirrors backend CompanionPackagePolicy.IsEligible.
-const SAMI_EXCLUDED_BUNDLE_CODE =
-  /^(?:plan_)?crash-(?:essential|letters|complete)$/;
-
 export function isCompanionEligiblePackage(
   productCategory: string | null | undefined,
   planCode: string | null | undefined,
 ): boolean {
-  if (SAMI_EXCLUDED_BUNDLE_CODE.test((planCode ?? '').trim().toLowerCase())) return false;
   const category = (productCategory ?? '').trim().toLowerCase();
   if (category !== '') return ELIGIBLE_CATEGORIES.has(category);
   const code = (planCode ?? '').trim().toLowerCase();

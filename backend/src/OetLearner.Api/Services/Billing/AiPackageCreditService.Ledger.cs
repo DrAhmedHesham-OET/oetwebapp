@@ -724,6 +724,38 @@ public sealed partial class AiPackageCreditService
     private async Task<bool> PlanGiftAlreadyGrantedAsync(
         string userId, string source, string referenceId, CancellationToken ct)
     {
+        // The same subscription is keyed "plan:{sub}:{code}" by checkout / approval / Mark as Fulfilled and
+        // "admin-package:{sub}:{code}" by an admin manual grant (Final Master brief, 30 Oct 2026: both admin paths must converge
+        // on ONE entitlement bundle). A gift already granted under the counterpart key is the same order: never a second lot.
+        var counterpart = source.StartsWith("plan:", StringComparison.Ordinal)
+            ? "admin-package:" + source["plan:".Length..]
+            : source.StartsWith("admin-package:", StringComparison.Ordinal)
+                ? "plan:" + source["admin-package:".Length..]
+                : null;
+        if (counterpart is not null)
+        {
+            var otherPathReferences = await db.AiPackageCreditTransactions.AsNoTracking()
+                .Where(row => row.UserId == userId
+                              && row.Reason == AiPackageCreditReason.Purchase
+                              && row.SourceReferenceId == counterpart
+                              && row.ReferenceId != null
+                              && !row.ReferenceId.EndsWith(SiteReferenceSuffix)
+                              && !row.ReferenceId.EndsWith(SiteListeningReadingSuffix))
+                .Select(row => row.ReferenceId!)
+                .ToListAsync(ct);
+            foreach (var granted in otherPathReferences)
+            {
+                if (!await TransactionExistsAsync(
+                        userId,
+                        AddonGrantProcessor.FitDatabaseKey($"grant-reverse:{granted}"),
+                        AiPackageCreditReason.GrantReversed,
+                        ct))
+                {
+                    return true;
+                }
+            }
+        }
+
         if (!source.StartsWith("plan:", StringComparison.Ordinal))
         {
             return false;

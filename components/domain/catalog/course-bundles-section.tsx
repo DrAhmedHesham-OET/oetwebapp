@@ -12,6 +12,7 @@ import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import { fetchCatalogBundles, findCatalogBundle, normalizeBundlePlanCode } from '@/lib/api/catalog-bundles';
 import {
   courseCategoryLabel,
+  isPlanBlockedForCategory,
   planProfessionMatchesCategory,
   type CourseCategoryId,
 } from '@/lib/billing/course-category';
@@ -27,6 +28,8 @@ const CRASH_NOTE = 'No private Speaking session is included in these Crash tiers
 function bundlesForSelection(family: CatalogBundleFamily | undefined, profession: CourseCategoryId) {
   return (family?.bundles ?? [])
     .filter((bundle) => planProfessionMatchesCategory(bundle.profession, profession))
+    // Nursing is never sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier (Final Master brief, 30 Oct 2026).
+    .filter((bundle) => !isPlanBlockedForCategory(bundle.code, profession))
     .sort((left, right) => left.tier - right.tier);
 }
 
@@ -73,6 +76,8 @@ export function CourseBundlesSection({
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [highlightCode, setHighlightCode] = useState<string | null>(null);
+  // Adding a course before any exam format is known asks for the format first (never a silent default to Computer-Based).
+  const [formatPrompt, setFormatPrompt] = useState(false);
   const deepLinkHandledRef = useRef(false);
   const requestIdRef = useRef(0);
   const { setProfession } = selection;
@@ -163,6 +168,11 @@ export function CourseBundlesSection({
   const handleAdd = useCallback(
     (bundle: CatalogBundle) => {
       if (authLoading || stale) return;
+      if (!selection.formatKnown) {
+        setFormatPrompt(true);
+        document.getElementById('bundle-format-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       if (!isAuthenticated) {
         // Keep the whole page (path and query) so the learner comes back to the same selection after signing in.
         const next = `${window.location.pathname}${window.location.search}`;
@@ -188,7 +198,19 @@ export function CourseBundlesSection({
     return (
       <div id={`bundle-family-${family.id}`} className="scroll-mt-20 space-y-4">
         <LearnerSurfaceSectionHeader title={family.title || fallbackTitle} description={description} />
-        {bundles.length === 0 ? (
+        {bundles.length === 0 && selection.profession === 'nursing' ? (
+          <div
+            data-nursing-note="true"
+            className="rounded-2xl border border-dashed border-border bg-background-light px-4 py-6 text-center text-sm text-muted"
+          >
+            Nursing has its own courses: the <span className="font-semibold text-navy">Classic Nursing OET Course</span> and the{' '}
+            <span className="font-semibold text-navy">Nursing Premium Bundle</span> (Recommended) are listed below under Full Recorded Courses.{' '}
+            <a href="#section-full-recorded" className="font-semibold text-primary underline-offset-2 hover:underline">
+              See the Nursing courses
+            </a>
+            .
+          </div>
+        ) : bundles.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-background-light px-4 py-8 text-center text-sm text-muted">
             These courses are being prepared for {courseCategoryLabel(selection.profession)} candidates and will appear here.
           </div>
@@ -235,7 +257,7 @@ export function CourseBundlesSection({
         description="Pick your profession and your exam format. The price is the same for Paper-Based and Computer-Based exams."
       />
 
-      <Card padding="md">
+      <Card id="bundle-format-card" padding="md" className="scroll-mt-24">
         <div className="grid gap-5 lg:grid-cols-2">
           <ProfessionSelector
             value={selection.profession}
@@ -249,9 +271,16 @@ export function CourseBundlesSection({
             formats={data?.formats}
             saveState={selection.formatSaveState}
             signedIn={selection.signedIn}
+            unchosen={!selection.formatKnown}
           />
         </div>
       </Card>
+
+      {formatPrompt && !selection.formatKnown ? (
+        <InlineAlert variant="warning">
+          Choose Computer-Based or Paper-Based above before adding a course, so your Listening and Reading exams are set up correctly.
+        </InlineAlert>
+      ) : null}
 
       {loadFailed ? (
         <InlineAlert

@@ -129,6 +129,16 @@ public sealed class CheckoutService : ICheckoutService
                 .ToDictionaryAsync(pl => pl.Code, pl => pl.Profession, StringComparer.Ordinal, ct);
             foreach (var price in billingPrices)
             {
+                // Final Master brief (30 Oct 2026): no Ultimate / GBP 140 / GBP 165 Nursing bundle and no Full Crash tier for Nursing.
+                if (OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsBlockedForCategory(
+                        price.BillingProduct.Code,
+                        OetLearner.Api.Services.Entitlements.CourseCategoryResolver.Resolve(learnerProfession)))
+                {
+                    throw ApiException.Forbidden(
+                        "plan_not_offered_for_nursing",
+                        "This package is not offered to Nursing candidates. Choose the Classic Nursing OET Course or the Nursing Premium Bundle.");
+                }
+
                 if (planProfessions.TryGetValue(price.BillingProduct.Code, out var planProfession)
                     && !string.IsNullOrWhiteSpace(planProfession)
                     && !string.Equals(planProfession, "all", StringComparison.OrdinalIgnoreCase)

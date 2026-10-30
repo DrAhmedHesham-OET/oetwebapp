@@ -150,7 +150,44 @@ public static class CourseBundlePolicy
                         || s.Status == SubscriptionStatus.FreezeRequested
                         || s.Status == SubscriptionStatus.Expired)));
 
-    /// <summary>True when the learner's saved exam mode is Paper-Based. Only that withholds the website Listening/Reading exams; home, unsure, computer and a missing mode all grant them.</summary>
+    /// <summary>True when the learner's saved exam mode is Paper-Based.</summary>
     public static bool IsPaperExamMode(string? targetExamMode)
         => string.Equals(targetExamMode?.Trim(), "paper", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True only when the learner EXPLICITLY chose a computer exam mode (<c>computer</c>, or <c>home</c> = OET@Home, which is
+    /// computer-based). Final Master brief (30 Oct 2026): an undefined or <c>unsure</c> mode must never be silently treated as
+    /// Computer-Based, so the website Listening/Reading exams of a bundle are granted now only for these two values, withheld for
+    /// <c>paper</c>, <c>unsure</c> and a missing mode, and topped up the moment the learner saves one of them
+    /// (<c>EnsureBundleListeningReadingAsync</c>). Every other part of the bundle is granted immediately in every case.
+    /// </summary>
+    public static bool IsComputerExamMode(string? targetExamMode)
+    {
+        var mode = targetExamMode?.Trim();
+        return string.Equals(mode, "computer", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, "home", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static readonly string[] LegacyFullCrashCodes = ["crash-course", "crash-3letters", "crash-5letters"];
+
+    /// <summary>
+    /// Every Full Crash SKU: the three current tiers (<c>crash-essential</c>, <c>crash-letters</c>, <c>crash-complete</c>) and the
+    /// three retired ones (<c>crash-course</c>, <c>crash-3letters</c>, <c>crash-5letters</c>). The independent Writing / Speaking
+    /// Crash products are NOT Full Crash and are not matched.
+    /// </summary>
+    public static bool IsFullCrashSku(string? planCodeOrId)
+        => Family(planCodeOrId) == FamilyCrash || Array.IndexOf(LegacyFullCrashCodes, Normalize(planCodeOrId)) >= 0;
+
+    /// <summary>
+    /// Final Master brief (30 Oct 2026): Nursing candidates are never sold Ultimate, the GBP 140 / 165 Full bundles (the Nursing
+    /// rows <c>ultimate-nursing</c>, <c>full-practice-nursing</c>, <c>full-tutorbook-nursing</c> are retired from sale) or ANY Full
+    /// Crash tier. Nursing keeps its own ladder (Classic Nursing GBP 65, Nursing Premium GBP 105) and the independent Writing /
+    /// Speaking Crash, skill packages and tutoring. Pure: used by the listing filters, quotes, checkout and the admin warning.
+    /// </summary>
+    public static bool IsBlockedForCategory(string? planCodeOrId, string? courseCategory)
+    {
+        if (Parse(planCodeOrId) is { Family: FamilyFull, Category: CourseCategoryResolver.Nursing }) return true;
+        return string.Equals(courseCategory, CourseCategoryResolver.Nursing, StringComparison.OrdinalIgnoreCase)
+            && IsFullCrashSku(planCodeOrId);
+    }
 }

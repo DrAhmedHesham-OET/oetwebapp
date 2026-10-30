@@ -230,6 +230,17 @@ public partial class LearnerService
                   $"Unknown billing plan '{targetPlanId}'.",
                   [new ApiFieldError("targetPlanId", "unknown", "Choose a published billing plan.")]);
 
+        if (OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsBlockedForCategory(
+                targetPlan.Code,
+                OetLearner.Api.Services.Entitlements.CourseCategoryResolver.Resolve(
+                    (await EnsureUserAsync(userId, cancellationToken)).ActiveProfessionId)))
+        {
+            throw ApiException.Validation(
+                "plan_not_offered_for_nursing",
+                $"{targetPlan.Name} is not offered to Nursing candidates.",
+                [new ApiFieldError("targetPlanId", "plan_not_offered_for_nursing", "Choose a package that is offered for your profession.")]);
+        }
+
         // Full Course / Crash bundles: the upgrade is previewed against the bundle the learner really holds (not whichever
         // subscription row sorts first) and charges the full difference, exactly like the quote. A refused combination
         // (already owned, lower tier) throws the same explained restriction the quote does.

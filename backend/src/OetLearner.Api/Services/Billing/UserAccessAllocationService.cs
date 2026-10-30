@@ -1438,9 +1438,14 @@ public sealed class UserAccessAllocationService(
     private async Task EnsureProfessionMatchAsync(
         string adminId, string adminName, LearnerUser learner, BillingPlan plan, bool overrideMismatch, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(plan.Profession)
-            || string.Equals(plan.Profession, "all", StringComparison.OrdinalIgnoreCase)
-            || OetLearner.Api.Services.Entitlements.AlliedUmbrellaPolicy.LearnerMatchesPlan(plan.Profession, learner.ActiveProfessionId))
+        // Final Master brief (30 Oct 2026): a Nursing learner is not sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier,
+        // so an admin grant of one is refused like any profession mismatch unless the admin ticks the audited override.
+        var notOfferedForNursing = OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsBlockedForCategory(
+            plan.Code, OetLearner.Api.Services.Entitlements.CourseCategoryResolver.Resolve(learner.ActiveProfessionId));
+        if (!notOfferedForNursing
+            && (string.IsNullOrWhiteSpace(plan.Profession)
+                || string.Equals(plan.Profession, "all", StringComparison.OrdinalIgnoreCase)
+                || OetLearner.Api.Services.Entitlements.AlliedUmbrellaPolicy.LearnerMatchesPlan(plan.Profession, learner.ActiveProfessionId)))
         {
             return;
         }
@@ -1456,8 +1461,11 @@ public sealed class UserAccessAllocationService(
         await AuditAsync(adminId, adminName, "Package Grant Blocked", learner.Id,
             $"Refused {plan.Profession} package {plan.Code} for {learnerProfession} learner {learner.Id}", ct);
         throw ApiException.Validation("profession_mismatch",
-            $"This package is for {plan.Profession}, but the learner is registered as {learnerProfession}. "
-            + "Tick 'override profession check' to grant it anyway.");
+            notOfferedForNursing
+                ? $"{plan.Name} is not offered to Nursing candidates (Ultimate, the GBP 140 / 165 bundles and every Full Crash tier are not sold for Nursing). "
+                    + "Tick 'override profession check' to grant it anyway."
+                : $"This package is for {plan.Profession}, but the learner is registered as {learnerProfession}. "
+                    + "Tick 'override profession check' to grant it anyway.");
     }
 
     private async Task AuditAsync(string adminId, string adminName, string action, string resourceId, string details, CancellationToken ct)

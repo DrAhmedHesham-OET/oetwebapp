@@ -49,6 +49,23 @@ export function isCourseCategoryId(value: unknown): value is CourseCategoryId {
   return typeof value === 'string' && (COURSE_CATEGORY_IDS as readonly string[]).includes(value);
 }
 
+const FULL_CRASH_SKU = /^(?:plan_)?crash-(?:essential|letters|complete|course|3letters|5letters)$/;
+const NURSING_EXCLUDED_BUNDLE = /^(?:plan_)?(?:ultimate|full-practice|full-tutorbook)-nursing$/;
+
+/**
+ * Final Master brief (30 Oct 2026): Nursing candidates are never sold Ultimate, the GBP 140 / 165 Full bundles or ANY Full Crash tier
+ * (the three current ones and the three retired ones). Same rule as the backend `CourseBundlePolicy.IsBlockedForCategory`; change both
+ * together. The independent Writing / Speaking Crash products are not Full Crash and are never matched here.
+ */
+export function isPlanBlockedForCategory(
+  planCode: string | null | undefined,
+  category: CourseCategoryId | 'all',
+): boolean {
+  const code = (planCode ?? '').trim().toLowerCase();
+  if (NURSING_EXCLUDED_BUNDLE.test(code)) return true;
+  return category === 'nursing' && FULL_CRASH_SKU.test(code);
+}
+
 /**
  * True when a plan's `profession` belongs under a storefront category filter. A plan for `all` professions
  * (the Crash family) belongs under every category; a blank plan profession belongs only under "all".
