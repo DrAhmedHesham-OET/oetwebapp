@@ -6,7 +6,7 @@ using OetLearner.Api.Services.Billing;
 namespace OetLearner.Api.Services.Performance;
 
 /// <summary>One live-catalogue practice product with the CURRENT admin-managed price. No price is hard-coded anywhere.</summary>
-public sealed record PracticeOffer(string Code, string Name, string Tagline, decimal Price, string Currency);
+public sealed record PracticeOffer(string Code, string Name, string Tagline, decimal Price, string Currency, decimal? OriginalPrice = null);
 
 /// <summary>
 /// What the dashboard's "Improve Your OET Practice" card may show this learner right now.
@@ -81,13 +81,13 @@ public sealed class PracticeOffersService(
         var rows = await db.BillingAddOns.AsNoTracking()
             .Where(a => a.Status == BillingAddOnStatus.Active && a.AddonKind == "ai_package" && OfferCodes.Contains(a.Code))
             .OrderBy(a => a.DisplayOrder)
-            .Select(a => new { a.Code, a.Name, a.Price, a.Currency })
+            .Select(a => new { a.Code, a.Name, a.Price, a.Currency, a.OriginalPriceGbp })
             .ToListAsync(ct);
 
         var products = rows
             .Where(r => !(r.Code == QuickCheck && hideQuickCheck) && !(r.Code == ExamPrepPro && hideExamPrepPro))
             .OrderBy(r => Array.IndexOf(OfferCodes, r.Code))
-            .Select(r => new PracticeOffer(r.Code, r.Name, Taglines.GetValueOrDefault(r.Code) ?? string.Empty, r.Price, r.Currency))
+            .Select(r => new PracticeOffer(r.Code, r.Name, Taglines.GetValueOrDefault(r.Code) ?? string.Empty, r.Price, r.Currency, r.OriginalPriceGbp))
             .ToList();
 
         // The skill packages are redundant only when every skill is already unlimited (handled above); otherwise they stay one link away.

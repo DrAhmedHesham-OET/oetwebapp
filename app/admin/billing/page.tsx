@@ -12,6 +12,8 @@ import { FilterBar, type FilterGroup } from '@/components/ui/filter-bar';
 import { Pagination } from '@/components/ui/pagination';
 import { InlineAlert, Toast } from '@/components/ui/alert';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/form-controls';
+import { AdminExamModeSelect, AdminPlanPicker } from '@/components/admin/user-access/admin-plan-picker';
+import { planNeedsExamMode, type AdminExamMode } from '@/lib/billing/admin-plan-picker';
 import { Modal } from '@/components/ui/modal';
 import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
 import { Button } from '@/components/admin/ui/button';
@@ -138,6 +140,8 @@ function BillingPageInner() {
   const [subscriptionActionForm, setSubscriptionActionForm] = useState({
     userId: '',
     planCode: '',
+    examMode: '' as AdminExamMode | '',
+    overrideProfessionMismatch: false,
     grantIncludedCredits: false,
     resetRenewalDate: true,
     extendMode: 'add_months' as 'add_days' | 'add_months' | 'absolute',
@@ -161,7 +165,10 @@ function BillingPageInner() {
   function openSubscriptionAction(state: SubscriptionActionState) {
     setSubscriptionActionForm({
       userId: state.kind === 'create' ? '' : state.subscription.userId,
-      planCode: state.kind === 'create' ? (plans[0]?.code ?? '') : state.kind === 'change-plan' ? state.subscription.planId : '',
+      // Never pre-select a plan on create: the admin picks one from the ordered picker.
+      planCode: state.kind === 'change-plan' ? state.subscription.planId : '',
+      examMode: '',
+      overrideProfessionMismatch: false,
       grantIncludedCredits: false,
       resetRenewalDate: true,
       extendMode: 'add_months',
@@ -211,11 +218,18 @@ function BillingPageInner() {
             setIsSubmittingSubscriptionAction(false);
             return;
           }
+          if (planNeedsExamMode(plans.find((plan) => (plan.code ?? plan.id) === subscriptionActionForm.planCode)) && !subscriptionActionForm.examMode) {
+            setToast({ variant: 'error', message: 'Choose the candidate exam mode for this bundle.' });
+            setIsSubmittingSubscriptionAction(false);
+            return;
+          }
           await adminCreateSubscription({
             userId: subscriptionActionForm.userId.trim(),
             planCode: subscriptionActionForm.planCode,
             grantIncludedCredits: subscriptionActionForm.grantIncludedCredits,
             reason,
+            overrideProfessionMismatch: subscriptionActionForm.overrideProfessionMismatch,
+            examMode: subscriptionActionForm.examMode || undefined,
           });
           setToast({ variant: 'success', message: 'Subscription created.' });
           break;
@@ -1693,14 +1707,24 @@ function BillingPageInner() {
                   onChange={(event) => setSubscriptionActionForm((current) => ({ ...current, userId: event.target.value }))}
                   hint="Find this on the Users page."
                 />
-                <Select
-                  label="Plan"
+                <AdminPlanPicker
+                  plans={plans}
                   value={subscriptionActionForm.planCode}
-                  onChange={(event) => setSubscriptionActionForm((current) => ({ ...current, planCode: event.target.value }))}
-                  options={plans.map((plan) => ({ value: plan.code ?? plan.id, label: `${plan.name} (${plan.code ?? plan.id})` }))}
+                  onChange={(planCode) => setSubscriptionActionForm((current) => ({ ...current, planCode, examMode: '' }))}
+                />
+                {planNeedsExamMode(plans.find((plan) => (plan.code ?? plan.id) === subscriptionActionForm.planCode)) ? (
+                  <AdminExamModeSelect
+                    value={subscriptionActionForm.examMode}
+                    onChange={(examMode) => setSubscriptionActionForm((current) => ({ ...current, examMode }))}
+                  />
+                ) : null}
+                <Checkbox
+                  label="Grant even if the plan’s profession does not match the learner (audited override)"
+                  checked={subscriptionActionForm.overrideProfessionMismatch}
+                  onChange={(event) => setSubscriptionActionForm((current) => ({ ...current, overrideProfessionMismatch: event.target.checked }))}
                 />
                 <p className="text-sm text-admin-fg-muted">
-                  Gifted Shared AI Credits on the plan are granted automatically. No extra checkbox.
+                  Selecting one course gives its whole bundle (videos, materials, recalls, sessions, SAMI, website practice and gifted credits). No extra checkbox. Granting the same plan twice never doubles anything.
                 </p>
               </>
             ) : null}
@@ -1708,11 +1732,11 @@ function BillingPageInner() {
             {subscriptionAction.kind === 'change-plan' ? (
               <>
                 <p className="text-sm text-muted">Currently on <span className="font-medium text-admin-fg-strong">{subscriptionAction.subscription.planName}</span> ({subscriptionAction.subscription.planId}).</p>
-                <Select
+                <AdminPlanPicker
                   label="Target plan"
+                  plans={plans}
                   value={subscriptionActionForm.planCode}
-                  onChange={(event) => setSubscriptionActionForm((current) => ({ ...current, planCode: event.target.value }))}
-                  options={plans.map((plan) => ({ value: plan.code ?? plan.id, label: `${plan.name} (${plan.code ?? plan.id})` }))}
+                  onChange={(planCode) => setSubscriptionActionForm((current) => ({ ...current, planCode }))}
                 />
                 <div className="flex flex-wrap gap-4">
                   <Checkbox

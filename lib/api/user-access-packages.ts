@@ -14,6 +14,7 @@
 import { apiClient } from '@/lib/api';
 import { resolveCourseCategory } from '@/lib/billing/course-category';
 import type { AdminBillingPlan } from '@/lib/types/admin';
+import type { AdminExamMode } from '@/lib/billing/admin-plan-picker';
 import type { GrantUserPackagePayload, UserAccess, UserAccessSubscription } from '@/lib/user-access';
 
 /** `Subscription.FulfilmentStatus`. `pending_manual` packages stay Pending — they
@@ -35,12 +36,16 @@ export interface UserAccessSubscriptionRow extends UserAccessSubscription {
   startsAt?: string | null;
   /** UI-only draft: admin acknowledged the plan/learner profession mismatch. */
   overrideProfessionMismatch?: boolean;
+  /** UI-only draft: the explicit exam mode an admin chose for a mode-sensitive bundle. */
+  examMode?: AdminExamMode;
 }
 
 /** `grantUserPackage` payload including the fields added to AdminUserAccessPackageRequest. */
 export interface GrantUserPackageInput extends GrantUserPackagePayload {
   startsAt?: string | null;
   overrideProfessionMismatch?: boolean;
+  /** Required by the server-side bundle for Full / Complete / Crash plans; withholds website Listening and Reading on `paper`. */
+  examMode?: AdminExamMode;
 }
 
 export function suspendUserPackage(userId: string, subscriptionId: string): Promise<UserAccess> {

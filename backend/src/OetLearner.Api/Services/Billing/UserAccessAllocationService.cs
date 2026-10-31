@@ -170,6 +170,19 @@ public sealed class UserAccessAllocationService(
 
         await EnsureProfessionMatchAsync(adminId, adminName, learner, plan, request.OverrideProfessionMismatch, ct);
 
+        // Final Master brief (30 Oct 2026) + owner QA 31 Oct: an admin grant of a Full / Complete / Crash bundle states the exam mode
+        // explicitly (Computer receives the website Listening and Reading exams, Paper does not).
+        bool? computerBasedOverride = null;
+        if (!string.IsNullOrWhiteSpace(request.ExamMode))
+        {
+            var requestedMode = request.ExamMode.Trim().ToLowerInvariant();
+            if (requestedMode is not ("computer" or "paper"))
+            {
+                throw ApiException.Validation("exam_mode_invalid", "Exam mode must be 'computer' or 'paper'.");
+            }
+            computerBasedOverride = requestedMode == "computer";
+        }
+
         // Idempotent: if a subscription for this plan already exists — live, or
         // Pending awaiting manual fulfilment (Pending owns its plan slot exactly like
         // an Active one; see SubscriptionStateMachine.CurrentOwnershipStatuses) —
@@ -234,7 +247,7 @@ public sealed class UserAccessAllocationService(
             }
 
             await db.SaveChangesAsync(ct);
-            await TryGrantCourseGiftCreditsAsync(userId, plan, existing, startsAt, ct);
+            await TryGrantCourseGiftCreditsAsync(userId, plan, existing, startsAt, computerBasedOverride, ct);
             if (aiPackageCreditService is not null)
             {
                 await aiPackageCreditService.UpdateGrantWindowAsync(
@@ -248,6 +261,13 @@ public sealed class UserAccessAllocationService(
             await AuditAsync(adminId, adminName, "Package Re-granted", existing.Id,
                 $"Adjusted package {plan.Code} for {userId}", ct);
             return await GetAccessAsync(userId, ct);
+        }
+
+        if (computerBasedOverride is null && PlanNeedsExamMode(plan) && !await HasSavedExamModeAsync(userId, ct))
+        {
+            throw ApiException.Validation(
+                "exam_mode_required",
+                $"{plan.Name} grants website Listening and Reading exams only to Computer-Based candidates. Choose Computer-Based or Paper-Based for this grant.");
         }
 
         var subscription = new Subscription
@@ -363,11 +383,13 @@ public sealed class UserAccessAllocationService(
         }
 
         await db.SaveChangesAsync(ct);
-        await TryGrantCourseGiftCreditsAsync(userId, plan, subscription, startsAt, ct);
+        await TryGrantCourseGiftCreditsAsync(userId, plan, subscription, startsAt, computerBasedOverride, ct);
 
         await SyncAccessExpiryAsync(learner, ct);
         await AuditAsync(adminId, adminName, "Package Granted", subscription.Id,
-            $"Granted package {plan.Code} to {userId} (starts {startsAt:u}, expires {(subscription.ExpiresAt is { } e ? e.ToString("u") : "never")})", ct);
+            $"Granted package {plan.Code} to {userId} (starts {startsAt:u}, expires {(subscription.ExpiresAt is { } e ? e.ToString("u") : "never")}"
+            + (computerBasedOverride is { } computer ? $", exam mode {(computer ? "computer" : "paper")}" : "") + ")"
+            + (string.IsNullOrWhiteSpace(request.Reason) ? "" : $"; reason: {request.Reason}"), ct);
         return await GetAccessAsync(userId, ct);
     }
 
@@ -1233,11 +1255,27 @@ public sealed class UserAccessAllocationService(
         return plan?.BundledTutorBook == true;
     }
 
+    /// <summary>Bundles whose website Listening / Reading exams depend on the candidate's exam mode. Ultimate is unlimited by plan code and carries no balances.</summary>
+    private static bool PlanNeedsExamMode(BillingPlan plan)
+        => plan.WebsiteListeningExams + plan.WebsiteReadingExams > 0
+           && !OetLearner.Api.Services.Entitlements.UltimateCoursePolicy.IsUltimatePlanCode(plan.Code);
+
+    private async Task<bool> HasSavedExamModeAsync(string userId, CancellationToken ct)
+    {
+        var saved = await db.Goals.AsNoTracking()
+            .Where(goal => goal.UserId == userId)
+            .Select(goal => goal.TargetExamMode)
+            .FirstOrDefaultAsync(ct);
+        return OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsComputerExamMode(saved)
+            || OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsPaperExamMode(saved);
+    }
+
     private async Task TryGrantCourseGiftCreditsAsync(
         string userId,
         BillingPlan plan,
         Subscription subscription,
         DateTimeOffset startsAt,
+        bool? computerBasedOverride,
         CancellationToken ct)
     {
         // Full Course / Crash bundles (owner brief 28 Oct 2026): the same website-practice helper every payment path calls,
@@ -1249,7 +1287,8 @@ public sealed class UserAccessAllocationService(
             subscription,
             AiPackageCreditSources.AdminPackage(subscription.Id, plan.Code),
             adminGrant: true,
-            ct);
+            ct,
+            computerBasedOverride);
 
         if (aiPackageCreditService is null || plan.BundledAiCredits <= 0)
         {

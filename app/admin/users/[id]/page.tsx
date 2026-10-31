@@ -522,6 +522,7 @@ function UserDetailPageInner() {
             makePrimary: sub.isPrimary,
             grantIncludedCredits: sub.grantIncludedCredits,
             overrideProfessionMismatch: sub.overrideProfessionMismatch,
+            examMode: sub.examMode,
           };
           currentAccess = await grantUserPackage(user.id, payload);
         }

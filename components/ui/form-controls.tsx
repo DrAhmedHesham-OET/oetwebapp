@@ -111,7 +111,8 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
   error?: string;
   hint?: string;
-  options: { value: string; label: string; disabled?: boolean }[];
+  /** Consecutive options sharing a `group` render inside one `<optgroup>`. */
+  options: { value: string; label: string; disabled?: boolean; group?: string }[];
   placeholder?: string;
 }
 
@@ -137,9 +138,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             {...props}
           >
             {placeholder && <option value="">{placeholder}</option>}
-            {options.map((opt) => (
-              <option key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</option>
-            ))}
+            {options
+              .reduce<{ group?: string; items: typeof options }[]>((segments, opt) => {
+                const last = segments[segments.length - 1];
+                if (last && last.group === opt.group) last.items.push(opt);
+                else segments.push({ group: opt.group, items: [opt] });
+                return segments;
+              }, [])
+              .map((segment) => {
+                const items = segment.items.map((opt) => (
+                  <option key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</option>
+                ));
+                return segment.group
+                  ? <optgroup key={`group:${segment.group}`} label={segment.group}>{items}</optgroup>
+                  : items;
+              })}
           </select>
           <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
         </div>

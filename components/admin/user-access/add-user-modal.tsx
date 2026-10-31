@@ -118,6 +118,7 @@ export function AddUserModal({ open, onClose, onCreated }: AddUserModalProps) {
           makePrimary: sub.isPrimary,
           grantIncludedCredits: sub.grantIncludedCredits,
           overrideProfessionMismatch: sub.overrideProfessionMismatch,
+          examMode: sub.examMode,
         };
         currentAccess = await grantUserPackage(created.id, payload);
       }

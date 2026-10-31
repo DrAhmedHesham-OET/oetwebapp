@@ -191,6 +191,8 @@ export interface AiPackage {
   name: string;
   description: string;
   price: number;
+  /** Admin-managed comparison ("was") price; null unless set. Checkout charges `price`. */
+  originalPrice?: number | null;
   currency: string;
   credits: number;
   sharedCredits?: number;

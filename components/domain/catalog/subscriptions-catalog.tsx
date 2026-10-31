@@ -44,6 +44,7 @@ import { PREVIOUS_OFFER_BADGE, isFullCrashBundleCode, isLegacyCrashCode } from '
 import { isPlanBlockedForCategory, planProfessionMatchesCategory, type CourseCategoryId } from '@/lib/billing/course-category';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
+import { COMPARISON_PRICE_PACKAGE_CODES, StruckPrice } from './struck-price';
 
 // Live billing values (price is the source of truth for what the learner is charged).
 interface LivePrice {
@@ -120,7 +121,7 @@ function buildPriceMap(
       ...ai.separate.speaking,
       ...ai.mock,
     ];
-    for (const x of flat) put(x.code, x.price, null, x.currency);
+    for (const x of flat) put(x.code, x.price, x.originalPrice ?? null, x.currency);
   }
   return map;
 }
@@ -195,7 +196,11 @@ function SubscriptionPackageCard({
           <div className="ms-auto text-end">
             <div className="text-2xl font-bold tabular-nums text-navy">{formatPrice(price, currency)}</div>
             {hasDiscount ? (
-              <div className="text-xs tabular-nums text-muted line-through">was {formatPrice(live!.originalPrice as number, currency)}</div>
+              COMPARISON_PRICE_PACKAGE_CODES.has(live.code) ? (
+                <StruckPrice className="text-xs">{formatPrice(live.originalPrice as number, currency)}</StruckPrice>
+              ) : (
+                <div className="text-xs tabular-nums text-muted line-through">was {formatPrice(live.originalPrice as number, currency)}</div>
+              )
             ) : null}
           </div>
         </div>

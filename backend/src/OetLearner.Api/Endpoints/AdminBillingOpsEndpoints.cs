@@ -201,8 +201,31 @@ internal static class AdminBillingOpsEndpoints
         // Subscription lifecycle (admin manual actions). Each route mutates a single
         // Subscription row in-process, writes one AuditEvent, and returns the canonical
         // projection so the UI can update the row without a refetch.
-        admin.MapPost("/billing/subscriptions", async (HttpContext http, AdminSubscriptionCreateRequest request, AdminService service, CancellationToken ct)
-            => Results.Ok(await service.CreateSubscriptionAsync(http.AdminId(), http.AdminName(), request, ct)))
+        // Manual subscription = the same grant as User Management > Packages (idempotent, profession-checked, whole bundle,
+        // explicit exam mode), never a second, thinner code path. Returns the learner's refreshed access.
+        admin.MapPost("/billing/subscriptions", async (HttpContext http, AdminSubscriptionCreateRequest request,
+            OetLearner.Api.Services.Billing.UserAccessAllocationService allocation, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.UserId))
+            {
+                throw ApiException.Validation("user_required", "A learner user id is required.");
+            }
+
+            return Results.Ok(await allocation.GrantPackageAsync(
+                http.AdminId(),
+                http.AdminName(),
+                request.UserId.Trim(),
+                new AdminUserAccessPackageRequest(
+                    request.PlanCode,
+                    StartsAt: null,
+                    ExpiresAt: null,
+                    MakePrimary: false,
+                    request.GrantIncludedCredits,
+                    request.OverrideProfessionMismatch,
+                    request.ExamMode,
+                    request.Reason),
+                ct));
+        })
             .WithAdminWrite("AdminBillingSubscriptionWrite");
 
         admin.MapPost("/billing/subscriptions/{subscriptionId}/change-plan", async (string subscriptionId, HttpContext http, AdminSubscriptionChangePlanRequest request, AdminService service, CancellationToken ct)

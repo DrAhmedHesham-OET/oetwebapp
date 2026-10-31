@@ -5,9 +5,11 @@ import { CalendarClock, PauseCircle, PlayCircle, Star, Trash2 } from 'lucide-rea
 import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
-import { Input, Select, Checkbox } from '@/components/ui/form-controls';
+import { Input, Checkbox } from '@/components/ui/form-controls';
 import type { AdminBillingPlan } from '@/lib/types/admin';
 import { courseCategoryLabel, resolveCourseCategory } from '@/lib/billing/course-category';
+import { planNeedsExamMode, type AdminExamMode } from '@/lib/billing/admin-plan-picker';
+import { AdminExamModeSelect, AdminPlanPicker } from './admin-plan-picker';
 import {
   isProfessionMismatch,
   planAccessDurationDays,
@@ -98,6 +100,7 @@ export function PackageList({
   const [expiryOverride, setExpiryOverride] = useState('');
   const [makePrimary, setMakePrimary] = useState(subscriptions.length === 0);
   const [overrideProfession, setOverrideProfession] = useState(false);
+  const [examMode, setExamMode] = useState<AdminExamMode | ''>('');
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [editingDatesId, setEditingDatesId] = useState<string | null>(null);
@@ -105,12 +108,8 @@ export function PackageList({
   const [editExpiresAt, setEditExpiresAt] = useState('');
   const [editClearExpiry, setEditClearExpiry] = useState(false);
 
-  const planOptions = plans.map((plan) => ({
-    value: plan.code ?? plan.id,
-    label: plan.price ? `${plan.name} (${plan.currency ?? ''}${plan.price})` : plan.name,
-  }));
-
   const selectedPlan = plans.find((plan) => (plan.code ?? plan.id) === planCode);
+  const needsExamMode = planNeedsExamMode(selectedPlan);
   const accessDurationDays = planAccessDurationDays(selectedPlan);
   const defaultExpiry = startsAt ? addDays(startsAt, accessDurationDays) : '';
   const effectiveExpiry = expiryOverride || defaultExpiry;
@@ -125,6 +124,7 @@ export function PackageList({
     expiryOverrideVal: string,
     primaryVal: boolean,
     overrideProfVal: boolean,
+    examModeVal: AdminExamMode | '' = examMode,
   ) {
     if (!code) {
       if (activeDraftId) {
@@ -136,7 +136,8 @@ export function PackageList({
 
     const selPlan = plans.find((p) => (p.code ?? p.id) === code);
     const mismatch = isProfessionMismatch(selPlan, learnerProfessionId);
-    if (mismatch && !overrideProfVal) {
+    // A mode-sensitive bundle is never queued until the admin has said Computer or Paper.
+    if ((mismatch && !overrideProfVal) || (planNeedsExamMode(selPlan) && !examModeVal)) {
       if (activeDraftId) {
         onChange(subscriptions.filter((sub) => sub.id !== activeDraftId));
         setActiveDraftId(null);
@@ -164,6 +165,7 @@ export function PackageList({
       isPending: true,
       grantIncludedCredits: false,
       overrideProfessionMismatch: mismatch && overrideProfVal,
+      examMode: planNeedsExamMode(selPlan) && examModeVal ? examModeVal : undefined,
     };
 
     const withoutDraft = subscriptions.filter((sub) => sub.id !== idToUse);
@@ -180,11 +182,12 @@ export function PackageList({
     setExpiryOverride('');
     setMakePrimary(false);
     setOverrideProfession(false);
+    setExamMode('');
     setActiveDraftId(null);
   }
 
   function handleAdd() {
-    if (!planCode || blockedByProfession) return;
+    if (!planCode || blockedByProfession || (needsExamMode && !examMode)) return;
     setActiveDraftId(null);
     resetForm();
   }
@@ -244,17 +247,17 @@ export function PackageList({
     <div className="space-y-3">
       <div className="space-y-3 rounded-2xl border border-dashed border-border p-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Select
+          <AdminPlanPicker
             id="add-package-plan"
-            label="Plan"
+            plans={plans}
             value={planCode}
-            onChange={(event) => {
-              const val = event.target.value;
+            learnerProfessionId={learnerProfessionId}
+            onChange={(val) => {
               setPlanCode(val);
               setOverrideProfession(false);
-              syncDraft(val, startsAt, expiryOverride, makePrimary, false);
+              setExamMode('');
+              syncDraft(val, startsAt, expiryOverride, makePrimary, false, '');
             }}
-            options={[{ value: '', label: 'Select a plan...' }, ...planOptions]}
             disabled={disabled}
           />
           <Input
@@ -325,6 +328,18 @@ export function PackageList({
           </InlineAlert>
         ) : null}
 
+        {needsExamMode ? (
+          <AdminExamModeSelect
+            id="add-package-exam-mode"
+            value={examMode}
+            onChange={(mode) => {
+              setExamMode(mode);
+              syncDraft(planCode, startsAt, expiryOverride, makePrimary, overrideProfession, mode);
+            }}
+            disabled={disabled}
+          />
+        ) : null}
+
         <div className="flex flex-wrap gap-4">
           <div className="space-y-1">
             <Checkbox
@@ -344,6 +359,12 @@ export function PackageList({
             </p>
           </div>
         </div>
+        {planCode ? (
+          <p className="text-sm text-admin-fg-strong">
+            Adding this package opens everything it includes (course videos, materials, recalls, sessions, SAMI and
+            website practice). No module boxes need ticking.
+          </p>
+        ) : null}
         {(selectedPlan?.bundledAiCredits ?? 0) > 0 ? (
           <p className="text-sm text-admin-fg-strong">
             Includes {selectedPlan?.bundledAiCredits} gifted Shared AI credits, granted automatically when you add this package.
@@ -357,7 +378,7 @@ export function PackageList({
             type="button"
             size="sm"
             onClick={handleAdd}
-            disabled={disabled || !planCode || blockedByProfession || addFormExpiryBeforeStart}
+            disabled={disabled || !planCode || blockedByProfession || addFormExpiryBeforeStart || (needsExamMode && !examMode)}
           >
             Add package
           </Button>

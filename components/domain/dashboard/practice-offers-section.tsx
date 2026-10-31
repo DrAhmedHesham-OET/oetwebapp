@@ -7,6 +7,7 @@ import { fetchPracticeOffers, type PracticeOffer } from '@/lib/api/performance';
 import { queryKeys } from '@/lib/query/keys';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { formatMoney } from '@/lib/money';
+import { StruckPrice } from '@/components/domain/catalog/struck-price';
 
 /**
  * "Improve Your OET Practice": the three live-catalogue assessment products (Quick Check, Exam Prep Pro, OET Mastery) with
@@ -65,8 +66,13 @@ export function PracticeOffersSection({ userId, enabled }: { userId: string; ena
               className="flex min-w-0 flex-col rounded-xl border border-border bg-background-light p-3"
             >
               <p className="break-words text-sm font-bold text-navy">{product.name}</p>
-              <p className="mt-0.5 text-lg font-extrabold tabular-nums text-navy">
+              <p className="mt-0.5 flex items-baseline gap-2 text-lg font-extrabold tabular-nums text-navy">
                 {formatMoney(product.price, { currency: product.currency })}
+                {product.originalPrice != null && product.originalPrice > product.price ? (
+                  <StruckPrice className="text-xs font-semibold">
+                    {formatMoney(product.originalPrice, { currency: product.currency })}
+                  </StruckPrice>
+                ) : null}
               </p>
               {product.tagline ? <p className="mt-0.5 flex-1 text-xs text-muted">{product.tagline}</p> : <span className="flex-1" />}
               <button

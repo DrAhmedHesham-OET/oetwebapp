@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { fetchAiPackages, fetchMyAiPackageCredits, fetchPublicCatalog } from '@/lib/api';
 import type { AiPackage, AiPackageCreditSnapshot, AiPackagesResponse } from '@/lib/billing-types';
 import { formatMoney } from '@/lib/money';
+import { StruckPrice } from '@/components/domain/catalog/struck-price';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import { CartNavButton } from '@/components/cart';
@@ -310,7 +311,12 @@ export default function AiPackagesPage() {
       <p className="mt-3 text-sm text-muted">
         <span className="font-semibold text-navy">Format:</span> {websitePackage.formatLine}
       </p>
-      <p className="mt-4 text-3xl font-semibold text-navy">{formatMoney(pkg.price, { currency: pkg.currency })}</p>
+      <p className="mt-4 flex items-baseline gap-3 text-3xl font-semibold text-navy">
+        {formatMoney(pkg.price, { currency: pkg.currency })}
+        {pkg.originalPrice != null && pkg.originalPrice > pkg.price ? (
+          <StruckPrice className="text-lg font-medium">{formatMoney(pkg.originalPrice, { currency: pkg.currency })}</StruckPrice>
+        ) : null}
+      </p>
       <ul className="mt-4 flex-1 space-y-2 text-sm text-navy">
         {websitePackage.features.map((feature, featureIndex) => (
           <li key={`${featureIndex}-${feature}`} className="flex gap-2">

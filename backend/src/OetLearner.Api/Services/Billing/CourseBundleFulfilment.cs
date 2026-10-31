@@ -79,6 +79,7 @@ internal static class CourseBundleFulfilment
 
     /// <summary>
     /// Grants the bundle for <paramref name="subscription"/> (tracked, plan and version already stamped).
+    /// <paramref name="computerBasedOverride"/> is set only by an admin grant that named the exam mode.
     /// <paramref name="orderReference"/> is the order's own reference (checkout <c>plan:{quote}:{code}</c>, approval
     /// <c>manual:{request}:{code}</c>, Mark as Fulfilled <c>plan:{subscription}:{code}</c>, admin grant its package key);
     /// the lot reference is that plus <c>:site</c>. <paramref name="adminGrant"/> files the lot under the admin-package
@@ -91,7 +92,8 @@ internal static class CourseBundleFulfilment
         Subscription subscription,
         string orderReference,
         bool adminGrant,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool? computerBasedOverride = null)
     {
         var counts = await LoadCountsAsync(db, subscription.PlanVersionId, subscription.PlanId, ct);
         // Every legacy plan (no website counts, not in a bundle chain) leaves here at the cost of one read.
@@ -113,7 +115,8 @@ internal static class CourseBundleFulfilment
 
         if (credits is not null && !UltimateCoursePolicy.IsUltimatePlanCode(counts.Code))
         {
-            var computerBased = await IsComputerBasedAsync(db, subscription.UserId, ct);
+            // An admin grant states the exam mode explicitly; every other path reads the learner's saved goal.
+            var computerBased = computerBasedOverride ?? await IsComputerBasedAsync(db, subscription.UserId, ct);
             // The same key the orphan sweep, refund and park paths derive from the subscription (PlanId, as stored).
             var source = adminGrant
                 ? AiPackageCreditSources.AdminPackage(subscription.Id, subscription.PlanId)

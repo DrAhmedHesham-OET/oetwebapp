@@ -6,7 +6,15 @@
 import { apiRequest } from './client';
 import type { FreezePolicy } from '../types/freeze';
 
-export async function adminCreateSubscription(payload: { userId: string; planCode: string; grantIncludedCredits?: boolean; reason?: string }) {
+export async function adminCreateSubscription(payload: {
+  userId: string;
+  planCode: string;
+  grantIncludedCredits?: boolean;
+  reason?: string;
+  overrideProfessionMismatch?: boolean;
+  /** Required for Full / Complete / Crash bundles: 'computer' or 'paper'. */
+  examMode?: 'computer' | 'paper';
+}) {
   return apiRequest('/v1/admin/billing/subscriptions', {
     method: 'POST',
     body: JSON.stringify({
@@ -14,6 +22,8 @@ export async function adminCreateSubscription(payload: { userId: string; planCod
       planCode: payload.planCode,
       grantIncludedCredits: payload.grantIncludedCredits ?? false,
       reason: payload.reason ?? null,
+      overrideProfessionMismatch: payload.overrideProfessionMismatch ?? false,
+      examMode: payload.examMode ?? null,
     }),
   });
 }

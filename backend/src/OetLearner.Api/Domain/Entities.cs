@@ -1017,7 +1017,7 @@ public static class InvoiceSources
 
     /// <summary>
     /// Access granted directly by an admin with no payment evidence at all
-    /// (e.g. AdminService.CreateSubscriptionCoreAsync). Legitimate for access
+    /// (e.g. UserAccessAllocationService.GrantPackageAsync). Legitimate for access
     /// purposes but must never be displayed or filtered as an online gateway
     /// payment.
     /// </summary>

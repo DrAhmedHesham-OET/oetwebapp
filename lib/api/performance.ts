@@ -144,6 +144,8 @@ export interface PracticeOffer {
   /** The CURRENT admin-managed price; never hard-coded in the UI. */
   price: number;
   currency: string;
+  /** Admin-managed comparison price; the card shows it struck by one diagonal slash. Checkout charges `price`. */
+  originalPrice?: number | null;
 }
 
 export interface PracticeOffers {

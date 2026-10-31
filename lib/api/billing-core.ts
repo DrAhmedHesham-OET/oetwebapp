@@ -291,6 +291,7 @@ export async function fetchAiPackages(): Promise<AiPackagesResponse> {
     name: String(p.name ?? ''),
     description: String(p.description ?? ''),
     price: Number(p.price ?? 0),
+    originalPrice: p.originalPrice == null ? null : Number(p.originalPrice),
     currency: String(p.currency ?? 'GBP'),
     credits: Number(p.credits ?? 0),
     sharedCredits: Number(p.sharedCredits ?? 0),

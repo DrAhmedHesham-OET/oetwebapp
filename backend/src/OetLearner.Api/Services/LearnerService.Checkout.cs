@@ -268,6 +268,8 @@ public partial class LearnerService
             name = v.Name,
             description = v.Description,
             price = v.Price,
+            // Comparison ("was") price, admin-managed on the add-on; null unless one is set. Checkout always charges `price`.
+            originalPrice = v.OriginalPrice,
             currency = v.Currency,
             credits = v.Credits,
             sharedCredits = v.SharedCredits,
@@ -342,7 +344,7 @@ public partial class LearnerService
             x.Price, x.Currency, credits, writingCredits,
             speakingCredits, extras.Mocks, x.DurationDays, extras.PriorityQueue,
             extras.UnlimitedGrading, extras.UnlimitedListening, extras.UnlimitedReading,
-            group, features, extras.SharedCredits ?? 0);
+            group, features, extras.SharedCredits ?? 0, x.OriginalPriceGbp);
     }
 
     private static string ResolveAiPackageGroup(string code)
@@ -551,7 +553,7 @@ public partial class LearnerService
         string Code, string Name, string Description, decimal Price, string Currency,
         int Credits, int WritingCredits, int SpeakingCredits, int Mocks, int ValidityDays,
         bool PriorityQueue, bool UnlimitedGrading, bool UnlimitedListening, bool UnlimitedReading,
-        string Group, IReadOnlyList<string> Features, int SharedCredits);
+        string Group, IReadOnlyList<string> Features, int SharedCredits, decimal? OriginalPrice = null);
 
     public async Task<object> CreateCheckoutSessionAsync(string userId, CheckoutSessionCreateRequest request, CancellationToken cancellationToken)
     {

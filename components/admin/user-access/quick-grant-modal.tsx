@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronUp, GraduationCap, SlidersHorizontal } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/admin/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
-import { Select, Checkbox } from '@/components/ui/form-controls';
+import { Checkbox } from '@/components/ui/form-controls';
 import { adminListMaterialFolders, type MaterialFolderDto } from '@/lib/materials-api';
 import { readErrorMessage } from '@/lib/read-error-message';
 import type { AdminBillingPlan } from '@/lib/types/admin';
 import { courseCategoryLabel, resolveCourseCategory } from '@/lib/billing/course-category';
+import { planNeedsExamMode, type AdminExamMode } from '@/lib/billing/admin-plan-picker';
 import { isProfessionMismatch, type GrantUserPackageInput } from '@/lib/api/user-access-packages';
+import { AdminExamModeSelect, AdminPlanPicker } from './admin-plan-picker';
 import { grantUserPackage } from '@/lib/user-access';
 import {
   fetchAdminBillingPlans,
@@ -42,8 +44,8 @@ interface QuickGrantModalProps {
 }
 
 /**
- * One-click access presets (Recalls Only, Materials Only, Videos Only, Full
- * Access) layered on top of the full Access & Allocation panel.
+ * One-click access: a whole course package (pick one SKU and everything it includes opens, no module boxes) or one of the
+ * presets (Recalls Only, Materials Only, Videos Only, Full Access), layered on top of the full Access & Allocation panel.
  */
 export function QuickGrantModal({
   userId,
@@ -56,6 +58,8 @@ export function QuickGrantModal({
 }: QuickGrantModalProps) {
   const [step, setStep] = useState<'pick' | 'confirm'>('pick');
   const [selectedPreset, setSelectedPreset] = useState<AccessPreset | null>(null);
+  const [courseMode, setCourseMode] = useState(false);
+  const [examMode, setExamMode] = useState<AdminExamMode | ''>('');
   const [baseline, setBaseline] = useState<UserAccess | null>(null);
   const [plans, setPlans] = useState<AdminBillingPlan[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -74,6 +78,8 @@ export function QuickGrantModal({
     if (!open) return;
     setStep('pick');
     setSelectedPreset(null);
+    setCourseMode(false);
+    setExamMode('');
     setPlanCode('');
     setOverrideProfession(false);
     setScopeExpanded(false);
@@ -105,18 +111,32 @@ export function QuickGrantModal({
   const selectedPlan = plans.find((plan) => (plan.code ?? plan.id) === planCode);
   const professionMismatch = isProfessionMismatch(selectedPlan, learnerProfessionId);
   const blockedByProfession = professionMismatch && !overrideProfession;
-  const needsPlan = !learnerHasEligiblePackage;
-  const canGrant = Boolean(selectedPreset) && (!needsPlan || (planCode && !blockedByProfession)) && !isSaving;
+  const needsPlan = courseMode || !learnerHasEligiblePackage;
+  const needsExamMode = needsPlan && planNeedsExamMode(selectedPlan);
+  const planReady = Boolean(planCode) && !blockedByProfession && (!needsExamMode || Boolean(examMode));
+  const canGrant = (courseMode || Boolean(selectedPreset)) && (!needsPlan || planReady) && !isSaving;
 
   function handlePickPreset(preset: AccessPreset) {
     setSelectedPreset(preset);
     setStep('confirm');
   }
 
+  function handlePickCourse() {
+    setCourseMode(true);
+    setStep('confirm');
+  }
+
   function handleBack() {
     setStep('pick');
     setSelectedPreset(null);
+    setCourseMode(false);
     setError(null);
+  }
+
+  function clearPlanChoice(nextPlanCode: string) {
+    setPlanCode(nextPlanCode);
+    setOverrideProfession(false);
+    setExamMode('');
   }
 
   async function handleExpandScope() {
@@ -148,7 +168,7 @@ export function QuickGrantModal({
   }
 
   async function handleGrant() {
-    if (!selectedPreset || !baseline) return;
+    if ((!courseMode && !selectedPreset) || !baseline) return;
     setIsSaving(true);
     setError(null);
     try {
@@ -157,9 +177,17 @@ export function QuickGrantModal({
           planCode,
           makePrimary: baseline.subscriptions.length === 0,
           overrideProfessionMismatch: professionMismatch && overrideProfession,
+          examMode: needsExamMode && examMode ? examMode : undefined,
         };
-        await grantUserPackage(userId, packagePayload);
+        const granted = await grantUserPackage(userId, packagePayload);
+        // The package alone opens everything it includes: no module overrides are written.
+        if (courseMode) {
+          onGranted(granted);
+          onClose();
+          return;
+        }
       }
+      if (!selectedPreset) return;
       const saved = await putUserAccessScope(userId, {
         modules: buildModuleOverrides(selectedPreset),
         recallSetCodes: selectedPreset.scopeField === 'recallSetCodes' ? scopeSelection : baseline.recallSetCodes,
@@ -177,11 +205,6 @@ export function QuickGrantModal({
     }
   }
 
-  const planOptions = plans.map((plan) => ({
-    value: plan.code ?? plan.id,
-    label: plan.price ? `${plan.name} (${plan.currency ?? ''}${plan.price})` : plan.name,
-  }));
-
   return (
     <Modal open={open} onClose={onClose} title={`Quick Grant — ${userLabel}`} size="md">
       {error ? (
@@ -196,6 +219,20 @@ export function QuickGrantModal({
         <div className="space-y-2">
           <p className="text-sm text-muted">Pick what this learner should have access to.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handlePickCourse}
+              className="flex items-start gap-3 rounded-2xl border border-primary bg-primary/5 p-3 text-left transition-colors hover:bg-primary/10 sm:col-span-2"
+            >
+              <GraduationCap className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <span>
+                <span className="block text-sm font-semibold text-navy">Course package</span>
+                <span className="block text-xs text-muted">
+                  Pick one course SKU. Everything it includes (videos, materials, recalls, sessions, SAMI, website
+                  practice) opens automatically. No boxes to tick.
+                </span>
+              </span>
+            </button>
             {ACCESS_PRESETS.map((preset) => {
               const Icon = preset.icon;
               return (
@@ -231,27 +268,32 @@ export function QuickGrantModal({
             </button>
           </div>
         </div>
-      ) : selectedPreset ? (
+      ) : courseMode || selectedPreset ? (
         <div className="space-y-4">
           <div className="rounded-2xl border border-border bg-background-light p-3">
-            <p className="text-sm font-semibold text-navy">{selectedPreset.label}</p>
-            <p className="text-xs text-muted">{selectedPreset.description}</p>
+            <p className="text-sm font-semibold text-navy">{courseMode ? 'Course package' : selectedPreset?.label}</p>
+            <p className="text-xs text-muted">
+              {courseMode
+                ? 'Everything the course includes opens automatically. Re-granting the same course never doubles credits or packages.'
+                : selectedPreset?.description}
+            </p>
           </div>
 
           {needsPlan ? (
             <div className="space-y-2 rounded-2xl border border-dashed border-border p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                This learner has no active package — activate one to unlock any module
+                {courseMode
+                  ? 'Choose the course to grant'
+                  : 'This learner has no active package — activate one to unlock any module'}
               </p>
-              <Select
-                label="Activate with"
+              <AdminPlanPicker
+                label={courseMode ? 'Course' : 'Activate with'}
+                plans={plans}
                 value={planCode}
-                onChange={(event) => {
-                  setPlanCode(event.target.value);
-                  setOverrideProfession(false);
-                }}
-                options={[{ value: '', label: 'Select a plan...' }, ...planOptions]}
+                learnerProfessionId={learnerProfessionId}
+                onChange={clearPlanChoice}
               />
+              {needsExamMode ? <AdminExamModeSelect value={examMode} onChange={setExamMode} /> : null}
               {professionMismatch ? (
                 <InlineAlert variant="warning" title="Profession mismatch">
                   <p>
@@ -270,7 +312,7 @@ export function QuickGrantModal({
             </div>
           ) : null}
 
-          {selectedPreset.scopeField ? (
+          {selectedPreset?.scopeField ? (
             <div>
               <button
                 type="button"
@@ -304,7 +346,7 @@ export function QuickGrantModal({
               Back
             </Button>
             <Button type="button" onClick={() => void handleGrant()} disabled={!canGrant} loading={isSaving}>
-              Grant Access
+              {courseMode ? 'Grant course' : 'Grant Access'}
             </Button>
           </div>
         </div>

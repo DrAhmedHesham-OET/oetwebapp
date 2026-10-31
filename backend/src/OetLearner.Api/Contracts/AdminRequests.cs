@@ -284,7 +284,9 @@ public record AdminUserAccessPackageRequest(
     DateTimeOffset? ExpiresAt,
     bool MakePrimary,
     bool GrantIncludedCredits,
-    bool OverrideProfessionMismatch);
+    bool OverrideProfessionMismatch,
+    string? ExamMode = null,
+    string? Reason = null);
 
 /// <summary>
 /// Absolute replacement of a saved package's effective access dates (PDF date-override
@@ -592,14 +594,18 @@ public record AdminSubscriptionEntitlementAdjustRequest(
     string? Reason = null);
 
 /// <summary>
-/// Request to create a brand-new subscription for a learner who does not currently have
-/// one. Useful for onboarding sponsored, comp'd, or migrated accounts.
+/// Billing &gt; manual subscription. Runs the very same grant as User Management &gt; Packages
+/// (<c>UserAccessAllocationService.GrantPackageAsync</c>), so it is idempotent, checks the learner's
+/// profession and gives the whole bundle. <see cref="ExamMode"/> is "computer" or "paper" and is
+/// required by Full / Complete / Crash bundles.
 /// </summary>
 public record AdminSubscriptionCreateRequest(
     string UserId,
     string PlanCode,
     bool GrantIncludedCredits = false,
-    string? Reason = null);
+    string? Reason = null,
+    bool OverrideProfessionMismatch = false,
+    string? ExamMode = null);
 
 // ── Review Ops ──
 
