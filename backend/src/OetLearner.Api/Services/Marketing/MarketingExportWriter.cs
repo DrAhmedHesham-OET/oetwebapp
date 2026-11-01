@@ -124,7 +124,9 @@ public static class MarketingExportWriter
             case double d:
                 return $"<c r=\"{r}\" s=\"2\"><v>{d.ToString(CultureInfo.InvariantCulture)}</v></c>";
             default:
-                return $"<c r=\"{r}\" t=\"inlineStr\"{(header ? " s=\"1\"" : string.Empty)}><is><t xml:space=\"preserve\">{Xml(value.ToString() ?? string.Empty)}</t></is></c>";
+                var style = header ? " s=\"1\"" : string.Empty;
+                var text = Xml(value.ToString() ?? string.Empty);
+                return $"<c r=\"{r}\" t=\"inlineStr\"{style}><is><t xml:space=\"preserve\">{text}</t></is></c>";
         }
     }
 
