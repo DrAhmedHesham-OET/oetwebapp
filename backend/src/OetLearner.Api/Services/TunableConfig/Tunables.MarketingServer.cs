@@ -1,0 +1,50 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>Marketing tracking tunables: tag IDs, server-side purchase events and the sender (owner brief 2026-11-01). See <see cref="Tunables"/>.</summary>
+public static partial class Tunables
+{
+    public static readonly Tunable<string> MarketingGa4MeasurementId = Text(
+        "marketing.ga4_measurement_id", AreaMarketing, "Google Analytics measurement ID",
+        "The GA4 web stream ID (starts with G-). The Web App loads Google Analytics with it, after consent, and purchase events are sent to it. Blank turns Google Analytics off in the Web App.",
+        "G-PM9X3G8S3S");
+
+    public static readonly Tunable<string> MarketingMetaPixelId = Text(
+        "marketing.meta_pixel_id", AreaMarketing, "Meta Pixel (dataset) ID",
+        "The numeric Pixel or dataset ID from Meta Events Manager. The Web App loads the Meta Pixel with it, after marketing consent, and server purchase events use it. Blank keeps the Meta Pixel off.",
+        "");
+
+    public static readonly Tunable<bool> MarketingMetaServerEnabled = Bool(
+        "marketing.meta_server_events_enabled", AreaMarketing, "Send paid orders to Meta (Conversions API)",
+        "Sends each verified paid order to Meta once, with the same event ID as the browser Pixel so Meta counts it once. Needs the Pixel ID above and the Conversions API token saved on Marketing analytics. Only candidates who accepted marketing cookies are sent.",
+        false);
+
+    public static readonly Tunable<bool> MarketingGa4ServerEnabled = Bool(
+        "marketing.ga4_server_events_enabled", AreaMarketing, "Send paid orders and refunds to Google Analytics",
+        "Sends each verified paid order, and each recorded refund, to Google Analytics from the server. The browser never sends the purchase, so it cannot be counted twice. Needs the measurement ID above and the API secret saved on Marketing analytics. Only candidates who accepted analytics cookies are sent.",
+        false);
+
+    public static readonly Tunable<string> MarketingMetaTestEventCode = Text(
+        "marketing.meta_test_event_code", AreaMarketing, "Meta test event code",
+        "Leave blank for live. While testing, paste the code from Events Manager > Test events so server events show there instead of counting as real.",
+        "");
+
+    public static readonly Tunable<string> MarketingMetaGraphVersion = Text(
+        "marketing.meta_graph_version", AreaMarketing, "Meta Graph API version",
+        "The Graph API version used for the Conversions API, for example v23.0. Change it only when Meta retires the current one.",
+        "v23.0");
+
+    public static readonly Tunable<int> MarketingSenderIntervalMinutes = Int(
+        "marketing.sender_interval_minutes", AreaMarketing, "Server event sender interval",
+        "How often the sender looks for newly paid orders and retries failed sends.",
+        5, 1, 120, "minutes");
+
+    public static readonly Tunable<int> MarketingSenderLookbackDays = Int(
+        "marketing.sender_lookback_days", AreaMarketing, "Server event lookback",
+        "Orders paid longer ago than this are never sent. Meta rejects events older than 7 days.",
+        7, 1, 7, "days");
+
+    public static readonly Tunable<int> MarketingSenderMaxAttempts = Int(
+        "marketing.sender_max_attempts", AreaMarketing, "Send attempts before giving up",
+        "A send that keeps failing is retried with growing waits, then marked dead with its last error.",
+        6, 1, 20, "attempts");
+}

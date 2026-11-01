@@ -123,6 +123,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         public List<(Sale Sale, string Outcome)> CheckoutOutcomes { get; init; } = [];
         public List<RefundView> Refunds { get; init; } = [];
         public List<HookRow> Hooks { get; init; } = [];
+        public List<(string Id, string Status)> Outbox { get; init; } = [];
         public int TestRegs { get; set; }
         public int TestTx { get; set; }
         public int SandboxTx { get; set; }
@@ -190,17 +191,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         var fromUtc = CairoTime.DayBoundsUtc(prevFrom).StartUtc;
         var toUtc = CairoTime.DayBoundsUtc(f.To).EndUtc;
 
-        var raw = Tunables.MarketingTestAccounts.Value;
-        var testIds = raw.Where(x => !x.Contains('@')).ToHashSet(StringComparer.Ordinal);
-        var testEmails = raw.Where(x => x.Contains('@')).Select(x => x.Trim().ToUpperInvariant()).ToList();
-        if (testEmails.Count > 0)
-        {
-            var viaEmail = await db.LearnerRegistrationProfiles.AsNoTracking()
-                .Where(p => testEmails.Contains(p.ApplicationUserAccount.NormalizedEmail))
-                .Select(p => p.LearnerUserId)
-                .ToListAsync(ct);
-            foreach (var id in viaEmail) testIds.Add(id);
-        }
+        var testIds = await MarketingEventSender.TestLearnerIdsAsync(db, ct);
 
         var regs = await db.LearnerRegistrationProfiles.AsNoTracking()
             .Where(p => p.CreatedAt >= fromUtc && p.CreatedAt < toUtc)
@@ -311,6 +302,12 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         }
 
         data.Hooks.AddRange(hooks);
+
+        var outbox = await db.AnalyticsEvents.AsNoTracking()
+            .Where(e => e.Id.StartsWith(MarketingIds.OutboxPrefix) && e.OccurredAt >= fromUtc && e.OccurredAt < toUtc)
+            .Select(e => new { e.Id, e.EventName })
+            .ToListAsync(ct);
+        foreach (var o in outbox) data.Outbox.Add((o.Id, o.EventName));
         return data;
     }
 
@@ -535,10 +532,10 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 var placement = regs.Count(r => string.Equals(r.Purpose, "placement", StringComparison.OrdinalIgnoreCase));
                 var rows = new List<object?[]>
                 {
-                    ["Confirmed enquiries (website contact form)", NotConnected, "Contact form messages are stored by the website, not in the Web App database, so they cannot be counted here yet."],
-                    ["WhatsApp link clicks", NotConnected, "Click intent only, from Google Analytics. Never counted as a lead."],
-                    ["Telegram link clicks", NotConnected, "Click intent only, from Google Analytics."],
-                    ["Free placement-test sign-ups", placement, "Accounts created for the free placement test. A sign-up, shown on its own line."],
+                    (object?[])["Confirmed enquiries (website contact form)", NotConnected, "Contact form messages are stored by the website, not in the Web App database, so they cannot be counted here yet."],
+                    (object?[])["WhatsApp link clicks", NotConnected, "Click intent only, from Google Analytics. Never counted as a lead."],
+                    (object?[])["Telegram link clicks", NotConnected, "Click intent only, from Google Analytics."],
+                    (object?[])["Free placement-test sign-ups", placement, "Accounts created for the free placement test. A sign-up, shown on its own line."],
                 };
                 return Table(info, ["metric", "value", "definition"], rows);
             }
@@ -563,11 +560,11 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 var paidCount = sales.Count;
                 var rows = new List<object?[]>
                 {
-                    ["1 Landing sessions", NotConnected, NotConnected, NotConnected, "Google Analytics sessions"],
-                    ["2 Course views", NotConnected, NotConnected, NotConnected, "Google Analytics view_item events"],
-                    ["3 Registrations", regCount, "n/a", "n/a", "Accounts created in the range"],
-                    ["4 Checkout starts", startCount, Pct(startCount, regCount), Pct(startCount, regCount), "Divided by registrations in the same range"],
-                    ["5 Paid orders", paidCount, Pct(paidCount, startCount), Pct(paidCount, regCount), "Previous-stage rate divides by checkout starts; overall rate by registrations"],
+                    (object?[])["1 Landing sessions", NotConnected, NotConnected, NotConnected, "Google Analytics sessions"],
+                    (object?[])["2 Course views", NotConnected, NotConnected, NotConnected, "Google Analytics view_item events"],
+                    (object?[])["3 Registrations", regCount, "n/a", "n/a", "Accounts created in the range"],
+                    (object?[])["4 Checkout starts", startCount, Pct(startCount, regCount), Pct(startCount, regCount), "Divided by registrations in the same range"],
+                    (object?[])["5 Paid orders", paidCount, Pct(paidCount, startCount), Pct(paidCount, regCount), "Previous-stage rate divides by checkout starts; overall rate by registrations"],
                 };
                 var t = Table(info, ["stage", "count", "rate_from_previous_stage_pct", "rate_from_registration_pct", "denominator"], rows);
                 t.Notes.Add("Stages 4 and 5 are counted in the same date range, not followed as one cohort. Landing and course-view stages need Google Analytics.");
@@ -630,11 +627,22 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                     var providerPaid = hooks.Count(h => h.Processing == "completed" && h.Normalized == "completed");
                     var internalPaid = sales.Count(s => s.Gateway == g);
                     rows.Add([Provider(g), hooks.Count, hooks.Count(h => h.Verification == "verified"), hooks.Count(h => h.Processing == "failed"),
-                        providerPaid, internalPaid, internalPaid - providerPaid, NotConnected, NotConnected]);
+                        providerPaid, internalPaid, internalPaid - providerPaid, "see totals row", "see totals row"]);
                 }
+
+                string Sent(string prefix)
+                {
+                    if (!(prefix.StartsWith("mktout-m", StringComparison.Ordinal) ? Tunables.MarketingMetaServerEnabled.Value : Tunables.MarketingGa4ServerEnabled.Value) && d.Outbox.Count == 0) return NotConnected;
+                    var mine = d.Outbox.Where(o => o.Id.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+                    return $"{mine.Count(o => o.Status == MarketingIds.Sent)} sent, {mine.Count(o => o.Status == MarketingIds.Skipped)} skipped (no consent), {mine.Count(o => o.Status == MarketingIds.Pending)} waiting, {mine.Count(o => o.Status == MarketingIds.Dead)} failed";
+                }
+
+                rows.Add(["All providers (totals)", d.Hooks.Count, d.Hooks.Count(h => h.Verification == "verified"), d.Hooks.Count(h => h.Processing == "failed"),
+                    d.Hooks.Count(h => h.Processing == "completed" && h.Normalized == "completed"), sales.Count, "n/a", Sent("mktout-m-p-"), Sent("mktout-g-p-")]);
 
                 var t = Table(info, ["provider", "provider_notices", "signature_verified", "processing_failed", "provider_paid_notices", "internal_paid_orders", "difference", "meta_purchase_events_sent", "ga4_purchase_events_sent"], rows);
                 t.Notes.Add("A difference can be genuine: repeated notices are ignored, manual payments have no provider notice, and an order paid outside the range has its notice in another range.");
+                t.Notes.Add("Events are sent from the paid-order ledger only for candidates who accepted marketing (Meta) or analytics (Google) cookies; the others are counted as skipped.");
                 return t;
             }
 
@@ -724,21 +732,21 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 var unverified = d.Hooks.Count(h => h.Verification != "verified");
                 var rows = new List<object?[]>
                 {
-                    ["Registrations with no campaign tags", noTags, Health(noTags, regs.Count > 0 && noTags * 100 / regs.Count > 50), "Sign-ups with no UTM and no tagged landing. They sit in the (unknown) bucket."],
-                    ["Registrations with a source but no medium or campaign", partial, Health(partial, partial > 0), "Ad links should carry utm_source, utm_medium and utm_campaign."],
-                    ["Paid orders with no attribution", unattributedSales, Health(unattributedSales, false), "Counted as sales, shown as unattributed. Expected for organic buyers."],
-                    ["Paid rows sharing one order", sharedQuote, Health(sharedQuote, sharedQuote > 0), "Must be 0. More than 0 would mean one order could be counted twice."],
-                    ["Abandoned checkouts", pendingOld, "info", "Unpaid and not failed after the abandoned-after setting."],
-                    ["Failed provider notices", failedHooks, Health(failedHooks, failedHooks > 0), "Provider notices that could not be processed. Check Admin > Billing."],
-                    ["Provider notices not signature-verified", unverified, Health(unverified, false), "Notices accepted through the provider lookup instead of a signature."],
-                    ["Test-account sign-ups left out", d.TestRegs, "info", "Accounts on the internal tester list (Admin > Settings > Marketing)."],
-                    ["Test-account payments left out", d.TestTx, "info", "Payments by internal testers."],
-                    ["Sandbox payments left out", d.SandboxTx, "info", "Provider sandbox references."],
-                    ["Free or zero-amount orders left out of revenue", d.FreeTx, "info", "Grants, free access, credits and 100% coupons: never a sale."],
-                    ["Purchase events sent to Meta / Google", NotConnected, "info", "Event sending is not connected yet."],
-                    ["Delayed event delivery", NotConnected, "info", "Reported once events are sent."],
-                    ["Data freshness: sale ledger", "live at generation time", "info", "Sign-ups, orders and refunds are read from the application database when the report is built."],
-                    ["Paid time", "last update time of the payment", "info", "The payment record has no separate paid-at column yet; the last update of a completed payment is used."],
+                    (object?[])["Registrations with no campaign tags", noTags, Health(noTags, regs.Count > 0 && noTags * 100 / regs.Count > 50), "Sign-ups with no UTM and no tagged landing. They sit in the (unknown) bucket."],
+                    (object?[])["Registrations with a source but no medium or campaign", partial, Health(partial, partial > 0), "Ad links should carry utm_source, utm_medium and utm_campaign."],
+                    (object?[])["Paid orders with no attribution", unattributedSales, Health(unattributedSales, false), "Counted as sales, shown as unattributed. Expected for organic buyers."],
+                    (object?[])["Paid rows sharing one order", sharedQuote, Health(sharedQuote, sharedQuote > 0), "Must be 0. More than 0 would mean one order could be counted twice."],
+                    (object?[])["Abandoned checkouts", pendingOld, "info", "Unpaid and not failed after the abandoned-after setting."],
+                    (object?[])["Failed provider notices", failedHooks, Health(failedHooks, failedHooks > 0), "Provider notices that could not be processed. Check Admin > Billing."],
+                    (object?[])["Provider notices not signature-verified", unverified, Health(unverified, false), "Notices accepted through the provider lookup instead of a signature."],
+                    (object?[])["Test-account sign-ups left out", d.TestRegs, "info", "Accounts on the internal tester list (Admin > Settings > Marketing)."],
+                    (object?[])["Test-account payments left out", d.TestTx, "info", "Payments by internal testers."],
+                    (object?[])["Sandbox payments left out", d.SandboxTx, "info", "Provider sandbox references."],
+                    (object?[])["Free or zero-amount orders left out of revenue", d.FreeTx, "info", "Grants, free access, credits and 100% coupons: never a sale."],
+                    (object?[])["Purchase events sent to Meta / Google", NotConnected, "info", "Event sending is not connected yet."],
+                    (object?[])["Delayed event delivery", NotConnected, "info", "Reported once events are sent."],
+                    (object?[])["Data freshness: sale ledger", "live at generation time", "info", "Sign-ups, orders and refunds are read from the application database when the report is built."],
+                    (object?[])["Paid time", "last update time of the payment", "info", "The payment record has no separate paid-at column yet; the last update of a completed payment is used."],
                 };
                 return Table(info, ["check", "value", "status", "explanation"], rows);
 
@@ -749,10 +757,10 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
             {
                 var rows = new List<object?[]>
                 {
-                    ["Ad spend", NotConnected, "No live spend: the Meta ad account is not connected and no reviewed spend has been imported."],
-                    ["Cost per registration", NotConnected, "Ad spend divided by registrations. Needs spend data."],
-                    ["Cost per paid order (CPA)", NotConnected, "Ad spend divided by attributed paid orders. Needs spend data."],
-                    ["Return on ad spend (ROAS)", NotConnected, "Attributed revenue divided by ad spend. Needs spend data."],
+                    (object?[])["Ad spend", NotConnected, "No live spend: the Meta ad account is not connected and no reviewed spend has been imported."],
+                    (object?[])["Cost per registration", NotConnected, "Ad spend divided by registrations. Needs spend data."],
+                    (object?[])["Cost per paid order (CPA)", NotConnected, "Ad spend divided by attributed paid orders. Needs spend data."],
+                    (object?[])["Return on ad spend (ROAS)", NotConnected, "Attributed revenue divided by ad spend. Needs spend data."],
                 };
                 return Table(info, ["metric", "value", "explanation"], rows, "Not connected / no live spend. Figures are N/A, never zero.");
             }

@@ -1702,6 +1702,10 @@ builder.Services.AddHostedService<OetLearner.Api.Services.Billing.BillingMetrics
 builder.Services.AddSingleton<OetLearner.Api.Services.Billing.BillingReconciliationWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Billing.BillingReconciliationWorker>());
 builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingAnalyticsService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingSecretStore>();
+// Singleton as well as hosted so the admin "send now" button runs the same pass as the timer.
+builder.Services.AddSingleton<OetLearner.Api.Services.Marketing.MarketingEventSender>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Marketing.MarketingEventSender>());
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
@@ -3465,6 +3469,7 @@ app.MapVideoLibraryWebhookEndpoints();
 // granular billing permission (read/refund_write/catalog_write).
 app.MapAdminBillingEndpoints();
 app.MapAdminMarketingAnalyticsEndpoints();
+app.MapMarketingTrackingEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();
 app.MapAiAnalyticsEndpoints();
