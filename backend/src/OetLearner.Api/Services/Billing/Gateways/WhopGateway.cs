@@ -243,13 +243,19 @@ public sealed class WhopGateway : IPaymentGateway
                 // when no local quote matches.
             }
 
-            var succeeded = type.Contains("succeeded", StringComparison.OrdinalIgnoreCase)
+            // A refund, dispute, unpaid or failed event is never a payment: "refund.succeeded" must not read as a completed payment.
+            // A failure stays pending on purpose (the buyer can retry in the same checkout); the event is still recorded with its type.
+            var notAPayment = type.Contains("refund", StringComparison.OrdinalIgnoreCase)
+                || type.Contains("dispute", StringComparison.OrdinalIgnoreCase)
+                || type.Contains("unpaid", StringComparison.OrdinalIgnoreCase)
+                || type.Contains("failed", StringComparison.OrdinalIgnoreCase);
+            var succeeded = !notAPayment && (type.Contains("succeeded", StringComparison.OrdinalIgnoreCase)
                 || type.Contains("paid", StringComparison.OrdinalIgnoreCase)
                 || type.Contains("went_valid", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(statusRaw, "paid", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(statusRaw, "succeeded", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(statusRaw, "complete", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(statusRaw, "valid", StringComparison.OrdinalIgnoreCase);
+                || string.Equals(statusRaw, "valid", StringComparison.OrdinalIgnoreCase));
 
             return new WebhookProcessResult(
                 EventId: paymentId,
@@ -270,6 +276,50 @@ public sealed class WhopGateway : IPaymentGateway
                 }),
                 EventCategory: PaymentWebhookCategories.Payment,
                 GatewayObjectId: paymentId);
+        }
+    }
+
+    /// <summary>The cumulative amount Whop reports as refunded for one payment, and the payment currency.</summary>
+    public sealed record WhopPaymentRefundInfo(decimal Refunded, string? Currency);
+
+    /// <summary>
+    /// Asks Whop (GET payments/{id}) how much of a payment has been refunded, so refunds made in the Whop dashboard can be recorded.
+    /// Null when Whop cannot be asked or does not report the figure: callers treat null as "unknown", never as "not refunded".
+    /// </summary>
+    public async Task<WhopPaymentRefundInfo?> GetPaymentRefundInfoAsync(string paymentId, CancellationToken ct)
+    {
+        var opts = (await _runtimeSettings.GetAsync(ct)).Whop;
+        if (string.IsNullOrWhiteSpace(opts.ApiKey) || string.IsNullOrWhiteSpace(paymentId)
+            || paymentId.StartsWith("whop_sandbox_", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var baseUrls = opts.ApiBaseUrl.Contains("/v1")
+            ? new[] { opts.ApiBaseUrl, opts.ApiBaseUrl.Replace("/v1", "/v2") }
+            : new[] { opts.ApiBaseUrl };
+        try
+        {
+            foreach (var baseUrl in baseUrls)
+            {
+                using var response = await SendPaymentGetAsync(baseUrl, opts, paymentId, ct);
+                if (response.StatusCode == HttpStatusCode.NotFound) continue;
+                if (!response.IsSuccessStatusCode) return null;
+
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                var root = doc.RootElement.TryGetProperty("data", out var data) ? data : doc.RootElement;
+                var raw = ReadString(root, "refunded_amount");
+                if (raw is null || !decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var refunded)) return null;
+                return new WhopPaymentRefundInfo(refunded, ReadString(root, "currency"));
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _logger?.LogWarning(ex, "Whop refunded-amount lookup failed for a payment");
+            return null;
         }
     }
 

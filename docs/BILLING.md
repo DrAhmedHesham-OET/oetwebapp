@@ -284,6 +284,13 @@ new provider must be written behind `IPaymentGatewayService`.
 | Dead-letter | Events that fail processing 5+ times move to `ProcessingStatus = 'dead_letter'` and surface in the admin "webhook backlog" view. They are never silently dropped. |
 | Ordering | Not assumed. State machines tolerate out-of-order events by only advancing on monotonic transitions; out-of-order events that would regress state are recorded but ignored. |
 
+### 6.3 Whop and Fawaterak specifics (owner brief 2026-11-01)
+
+* **Whop event types** are `payment.*` (`succeeded`, `failed`, `pending`, `canceled`, ...) and `refund.created` / `refund.updated`. A `refund.*`, `dispute.*`, `*unpaid*` or `*failed*` event is **never** a completed payment (`WhopGateway`). A `payment.failed` stays **pending** on purpose, because the buyer can retry in the same checkout; the event is stored with its type, and Marketing Analytics reports that checkout as failed unless it was later paid.
+* **Whop refunds** are recorded by `WhopRefundSweepWorker` (admin tunables `billing.refund_sweep_*`, every 6 h): it asks Whop for the payment's cumulative `refunded_amount` and records the difference as one `OrderRefund` (reason `provider_dashboard`, deterministic id). It writes that row only: no payment, subscription or access change. A figure above the payment amount, in another currency, or for an ambiguous payment is skipped.
+* **Fawaterak**: the HMAC covers invoice id, key and payment method, not the status, so a "paid" callback is confirmed with `getInvoiceData` before it can complete an order. Fawaterak saying "not paid" keeps the order pending (the poll and the sweep complete it later); if Fawaterak cannot be reached the signed claim is kept and `apiVerification = unavailable` is stored on the event. Fawaterak refunds are not signalled by a documented callback: record them in Admin > Billing.
+* Manual approvals create the sale (`gateway = manual`); free access, grants and "Mark as Fulfilled" never create a `PaymentTransaction`.
+
 ---
 
 ## 7. RBAC matrix

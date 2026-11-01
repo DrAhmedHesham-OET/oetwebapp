@@ -1700,6 +1700,8 @@ builder.Services.AddHostedService<OetLearner.Api.Services.Billing.BillingMetrics
 // "reconcile this payment now" endpoint can drive the same recovery path the
 // daily sweep uses, instead of a second copy of that logic.
 builder.Services.AddSingleton<OetLearner.Api.Services.Billing.BillingReconciliationWorker>();
+// Records refunds made in the Whop dashboard (a refund row only; never touches a payment or access).
+builder.Services.AddHostedService<OetLearner.Api.Services.Billing.WhopRefundSweepWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Billing.BillingReconciliationWorker>());
 builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingAnalyticsService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingSecretStore>();

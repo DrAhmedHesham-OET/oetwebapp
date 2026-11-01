@@ -213,6 +213,28 @@ public sealed class FawaterakGateway : IPaymentGateway
             || statusRaw.Equals("canceled", StringComparison.OrdinalIgnoreCase)
             || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase);
 
+        // The signature covers the invoice id, key and payment method but not the status, so a paid claim is confirmed with Fawaterak itself
+        // (the same server-to-server lookup the reconciliation uses). Fawaterak saying "not paid" keeps the order pending, and the poll or the
+        // sweep completes it once it is. If Fawaterak cannot be reached the signed claim is kept (as before) and the state is recorded.
+        var apiVerification = "skipped";
+        if (succeeded && !string.IsNullOrWhiteSpace(invoiceId))
+        {
+            var provider = await GetInvoiceStatusAsync(invoiceId, ct);
+            if (provider is null)
+            {
+                apiVerification = "unavailable";
+            }
+            else if (provider.Paid)
+            {
+                apiVerification = "confirmed";
+            }
+            else
+            {
+                apiVerification = "not_paid";
+                succeeded = false;
+            }
+        }
+
         var eventId = string.IsNullOrWhiteSpace(invoiceId) ? $"fawaterak-{Guid.NewGuid():N}" : invoiceId;
         return new WebhookProcessResult(
             EventId: eventId,
@@ -227,6 +249,7 @@ public sealed class FawaterakGateway : IPaymentGateway
                 quoteId,
                 paymentMethod,
                 status = statusRaw,
+                apiVerification,
             }),
             EventCategory: PaymentWebhookCategories.Payment,
             GatewayObjectId: invoiceId);

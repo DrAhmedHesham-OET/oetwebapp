@@ -108,7 +108,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
 
     private sealed record RefundRow(string TransactionKey, string Gateway, decimal Amount, string Currency, DateTimeOffset At);
 
-    private sealed record HookRow(string Gateway, string Processing, string Verification, string? Normalized);
+    private sealed record HookRow(string Gateway, string Processing, string Verification, string? Normalized, string EventType, string? Ref);
 
     private sealed record Sale(
         Guid Id, string OrderKey, string Learner, string Gateway, string Reference, string Status, decimal Amount, string Currency,
@@ -224,7 +224,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
 
         var hooks = await db.PaymentWebhookEvents.AsNoTracking()
             .Where(w => w.ReceivedAt >= fromUtc && w.ReceivedAt < toUtc)
-            .Select(w => new HookRow(w.Gateway, w.ProcessingStatus, w.VerificationStatus, w.NormalizedStatus))
+            .Select(w => new HookRow(w.Gateway, w.ProcessingStatus, w.VerificationStatus, w.NormalizedStatus, w.EventType, w.GatewayTransactionId))
             .ToListAsync(ct);
 
         var quoteIds = txs.Where(t => t.QuoteId != null).Select(t => t.QuoteId!).Distinct().ToList();
@@ -255,6 +255,8 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
             if (MatchesAttribution(r.Source, r.Medium, r.Campaign, r.Profession, f)) data.Regs.Add(r);
         }
 
+        var failedRefs = hooks.Where(h => h.EventType.Contains("failed", StringComparison.OrdinalIgnoreCase) && h.Ref is not null)
+            .Select(h => h.Ref!).ToHashSet(StringComparer.Ordinal);
         var allSales = new Dictionary<Guid, Sale>();
         foreach (var t in txs)
         {
@@ -273,8 +275,11 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
             if (IsPaidStatus(t.Status) && t.Amount <= 0) { data.FreeTx++; continue; }
             if (!MatchesSale(sale, f)) continue;
 
+            // A provider "payment failed" notice leaves the payment pending on purpose (the buyer may retry), so the report reads it from the notice.
+            var outcome = OutcomeOf(t.Status, t.Amount, t.CreatedAt);
+            if (outcome != "paid" && (failedRefs.Contains(t.Reference) || (t.QuoteId is not null && failedRefs.Contains(t.QuoteId)))) outcome = "failed";
             data.Checkouts.Add(sale);
-            data.CheckoutOutcomes.Add((sale, OutcomeOf(t.Status, t.Amount, t.CreatedAt)));
+            data.CheckoutOutcomes.Add((sale, outcome));
             if (IsPaidStatus(t.Status) && t.Amount > 0) data.Sales.Add(sale);
         }
 
