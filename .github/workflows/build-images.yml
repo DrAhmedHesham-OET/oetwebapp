@@ -301,6 +301,17 @@ jobs:
       digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      # A Next compile that has to redo most routes (a change to the root layout) needs more than the 16 GB of a hosted runner and was
+      # OOM-killed ("Killed", exit 137) three times on 1 Nov 2026. Swap lets it finish, slower, instead of failing the release.
+      - name: Add swap for the Next compile
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/oet-swap
+          sudo chmod 600 /mnt/oet-swap
+          sudo mkswap /mnt/oet-swap
+          sudo swapon /mnt/oet-swap
+          free -h
       - uses: ./.github/actions/prewarm-buildkit
       - uses: docker/setup-buildx-action@v3
         with:
