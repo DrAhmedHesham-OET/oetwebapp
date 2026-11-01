@@ -1098,6 +1098,16 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminBillingMarkPaidWrite", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "billing:mark_paid_write", "system_admin")));
+    // Marketing Analytics: viewing and the aggregated (agency) exports are separate from the internal order-level level.
+    options.AddPolicy("AdminMarketingAnalyticsRead", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "marketing:analytics_read", "system_admin")));
+    options.AddPolicy("AdminMarketingAnalyticsExport", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "marketing:analytics_export", "system_admin")));
+    options.AddPolicy("AdminMarketingAnalyticsInternal", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "billing:read", "system_admin")));
     options.AddPolicy("AdminBillingCatalogWrite", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "billing:catalog_write", "billing:write", "system_admin")));
@@ -1691,6 +1701,7 @@ builder.Services.AddHostedService<OetLearner.Api.Services.Billing.BillingMetrics
 // daily sweep uses, instead of a second copy of that logic.
 builder.Services.AddSingleton<OetLearner.Api.Services.Billing.BillingReconciliationWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Billing.BillingReconciliationWorker>());
+builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingAnalyticsService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
@@ -3453,6 +3464,7 @@ app.MapVideoLibraryWebhookEndpoints();
 // & coupon CRUD + Stripe Tax registrations). Each route requires a specific
 // granular billing permission (read/refund_write/catalog_write).
 app.MapAdminBillingEndpoints();
+app.MapAdminMarketingAnalyticsEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();
 app.MapAiAnalyticsEndpoints();

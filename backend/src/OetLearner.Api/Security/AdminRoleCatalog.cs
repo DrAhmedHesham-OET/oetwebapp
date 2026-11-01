@@ -26,6 +26,7 @@ public static class AdminRoleCatalog
     public const string RefundSpecialist = "refund_specialist";
     public const string CatalogEditor = "catalog_editor";
     public const string SubscriptionManager = "subscription_manager";
+    public const string MarketingAnalyst = "marketing_analyst";
 
     private static readonly IReadOnlyList<AdminRoleDefinition> BuiltInRoleList =
     [
@@ -41,7 +42,8 @@ public static class AdminRoleCatalog
         new(CustomerSupport, "Customer Support", "Ticket-linked, time-limited candidate support access", [AdminPermissions.CustomerSupportRead, AdminPermissions.CustomerSupportWrite]),
         new(RefundSpecialist, "Refund Specialist", "Read billing data and issue refunds / handle disputes only", [AdminPermissions.BillingRead, AdminPermissions.BillingRefundWrite]),
         new(CatalogEditor, "Catalog Editor", "Read billing data and edit plans, add-ons, coupons, wallet tiers, free-tier, score-guarantee", [AdminPermissions.BillingRead, AdminPermissions.BillingCatalogWrite]),
-        new(SubscriptionManager, "Subscription Manager", "Read billing data and manage subscriptions + wallet spend only", [AdminPermissions.BillingRead, AdminPermissions.BillingSubscriptionWrite])
+        new(SubscriptionManager, "Subscription Manager", "Read billing data and manage subscriptions + wallet spend only", [AdminPermissions.BillingRead, AdminPermissions.BillingSubscriptionWrite]),
+        new(MarketingAnalyst, "Marketing Analyst", "View Marketing Analytics and download the aggregated, privacy-safe exports only", [AdminPermissions.MarketingAnalyticsRead, AdminPermissions.MarketingAnalyticsExport])
     ];
 
     public static IReadOnlyList<AdminRoleDefinition> BuiltInRoles => BuiltInRoleList;

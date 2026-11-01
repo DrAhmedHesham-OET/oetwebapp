@@ -307,6 +307,12 @@ public static class AdminPermissions
     public const string CustomerSupportRead = "support:ticket_read";
     public const string CustomerSupportWrite = "support:ticket_write";
 
+    /// <summary>View the Marketing Analytics reports. Never includes candidate personal data.</summary>
+    public const string MarketingAnalyticsRead = "marketing:analytics_read";
+
+    /// <summary>Download the aggregated Marketing Analytics exports (the agency level). Internal order-level exports also need billing:read.</summary>
+    public const string MarketingAnalyticsExport = "marketing:analytics_export";
+
     /// <summary>Full permission set granted to system administrators.</summary>
     public static readonly string[] All =
     [
@@ -322,7 +328,8 @@ public static class AdminPermissions
         ReviewOps, QualityAnalytics, AiConfig,
         FeatureFlags, Notifications, AuditLogs, SystemAdmin,
         ManagePermissions, SecurityRead, SecurityWrite,
-        CustomerSupportRead, CustomerSupportWrite
+        CustomerSupportRead, CustomerSupportWrite,
+        MarketingAnalyticsRead, MarketingAnalyticsExport
     ];
 }
 
