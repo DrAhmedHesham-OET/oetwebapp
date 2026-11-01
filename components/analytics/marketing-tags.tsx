@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { useAuth } from '@/contexts/auth-context';
-import { apiClient } from '@/lib/api';
 import { captureAttribution } from '@/lib/attribution';
 import { onConsentChange, readConsent, readCookie } from '@/lib/consent';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
-import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
+import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, marketingApi, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
 
 /** A route whose address carries personal data (an email or token in the query) is never reported as a page view. */
 const SENSITIVE_QUERY = /(^|[?&])(email|token|code|name|fullname|phone|mobile|password)=/i;
+
+/** Staff areas are never reported: they would mix admin and tutor activity into the candidate funnel and carry user ids in their addresses. */
+const STAFF_AREA = /^\/(admin|expert|tutor)(\/|$)/;
 
 /**
  * Loads Google Analytics and the Meta Pixel in the browser Web App once the visitor has agreed, sends one page view per route per destination,
@@ -29,7 +31,7 @@ export function MarketingTags() {
   useEffect(() => {
     if (getAppRuntimeKind() !== 'web') return undefined;
     let cancelled = false;
-    apiClient
+    marketingApi
       .get<{ ga4MeasurementId?: string; metaPixelId?: string }>('/v1/public/marketing-config')
       .then((config) => {
         if (cancelled) return;
@@ -58,7 +60,7 @@ export function MarketingTags() {
     // Withdrawn consent stops sending at once; the cookies themselves clear when the visitor clears them.
     if (loaded.ga4 && !consent?.analytics) window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
     if (loaded.pixel && !consent?.marketing) window.fbq?.('consent', 'revoke');
-    if (SENSITIVE_QUERY.test(window.location.search)) return;
+    if (STAFF_AREA.test(window.location.pathname) || SENSITIVE_QUERY.test(window.location.search)) return;
 
     if (consent?.analytics && loaded.ga4 && lastGa.current !== pathname) {
       lastGa.current = pathname;
@@ -73,7 +75,8 @@ export function MarketingTags() {
 
   useEffect(() => {
     if (getAppRuntimeKind() !== 'web') return undefined;
-    if (!user) {
+    // Only candidates have a consent snapshot and orders; staff accounts are never reported.
+    if (!user || user.role !== 'learner') {
       setGaUserId(null);
       return undefined;
     }
@@ -93,7 +96,7 @@ export function MarketingTags() {
       const key = JSON.stringify(body);
       if (key === lastContext.current) return;
       lastContext.current = key;
-      apiClient.post('/v1/marketing/context', body).catch(() => {
+      marketingApi.post('/v1/marketing/context', body).catch(() => {
         lastContext.current = '';
       });
     }, 3000);

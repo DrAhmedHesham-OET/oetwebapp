@@ -11,8 +11,14 @@
  * The browser never sends the Google purchase: the server sends it from the paid-order ledger, so it cannot be counted twice.
  * Nothing loads or sends until the matching consent is true, and no personal data (name, email, phone, learning content) is ever a parameter.
  */
-import { apiClient } from '@/lib/api';
+// The light request core, not the '@/lib/api' barrel: this module sits in the root layout graph and must not pull the whole API layer into every route.
+import { apiRequest } from '@/lib/api/client';
 import { readConsent, readCookie } from '@/lib/consent';
+
+export const marketingApi = {
+  get: <T>(path: string) => apiRequest<T>(path, { method: 'GET' }),
+  post: (path: string, body: unknown) => apiRequest(path, { method: 'POST', body: JSON.stringify(body) }, { json: true }),
+};
 
 type Gtag = (...args: unknown[]) => void;
 
@@ -205,7 +211,7 @@ export async function reportVerifiedPurchase(quoteId: string): Promise<void> {
   }
   reported.purchase.add(quoteId);
   try {
-    const event = await apiClient.get<{ eligible: boolean; eventId: string; orderKey: string; value: number; currency: string; itemId: string }>(
+    const event = await marketingApi.get<{ eligible: boolean; eventId: string; orderKey: string; value: number; currency: string; itemId: string }>(
       `/v1/marketing/purchase-event?quoteId=${encodeURIComponent(quoteId)}`,
     );
     if (!event.eligible) return;
