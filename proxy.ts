@@ -88,6 +88,9 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     ...recaptchaOrigins,
     'https://cdn.whop.com',
     ...walletOrigins,
+    // Consent-gated Google Analytics and Meta Pixel (components/analytics/marketing-tags.tsx).
+    'https://www.googletagmanager.com',
+    'https://connect.facebook.net',
     ...(isDev ? ["'unsafe-eval'"] : []),
   ].join(' ');
 
@@ -109,6 +112,11 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     ...mediaCdnOrigins,
     'https://video.bunnycdn.com',
     'https://*.googleapis.com',
+    'https://www.googletagmanager.com',
+    'https://*.google-analytics.com',
+    'https://*.analytics.google.com',
+    'https://www.facebook.com',
+    'https://connect.facebook.net',
     // Gemini Live AI patient: the browser opens this WebSocket itself with an
     // ephemeral token. Without it every Gemini role-play failed to connect
     // ("The Gemini Live connection could not be established"). OpenAI GPT-Live
@@ -121,7 +129,7 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')} https://*.whop.com ${walletOrigins.join(' ')}`,
+    `img-src 'self' data: blob: ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')} https://*.whop.com ${walletOrigins.join(' ')} https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com`,
     `connect-src ${connectSrc}`,
     `media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')}`,
     `worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}`,

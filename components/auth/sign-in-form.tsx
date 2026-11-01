@@ -22,6 +22,7 @@ import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
 import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
 import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
+import { trackMarketing } from '@/lib/marketing/tags';
 
 interface SignInFormProps {
   nextHref?: string | null;
@@ -160,6 +161,7 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
         return;
       }
 
+      trackMarketing('login', { method: 'email' });
       router.replace(resolveAuthenticatedDestination(result.session.currentUser, nextHref));
     } catch (authError) {
       if (readErrorCode(authError) === 'email_verification_required') {

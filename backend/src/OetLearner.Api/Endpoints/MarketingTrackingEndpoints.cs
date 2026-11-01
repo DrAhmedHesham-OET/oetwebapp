@@ -145,6 +145,7 @@ public static class MarketingTrackingEndpoints
             metaServerEnabled = Tunables.MarketingMetaServerEnabled.Value,
             ga4ServerEnabled = Tunables.MarketingGa4ServerEnabled.Value,
             metaTestEventCode = Tunables.MarketingMetaTestEventCode.Value.Trim(),
+            testAccounts = string.Join(", ", Tunables.MarketingTestAccounts.Value),
             secrets = status.Select(s => new { name = s.Name, configured = s.Configured, updatedAt = s.UpdatedAt, updatedBy = s.UpdatedBy }),
             outbox = counts,
         });

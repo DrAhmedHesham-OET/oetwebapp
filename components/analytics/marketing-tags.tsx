@@ -1,0 +1,104 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+
+import { useAuth } from '@/contexts/auth-context';
+import { apiClient } from '@/lib/api';
+import { captureAttribution } from '@/lib/attribution';
+import { onConsentChange, readConsent, readCookie } from '@/lib/consent';
+import { getAppRuntimeKind } from '@/lib/runtime-signals';
+import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
+
+/** A route whose address carries personal data (an email or token in the query) is never reported as a page view. */
+const SENSITIVE_QUERY = /(^|[?&])(email|token|code|name|fullname|phone|mobile|password)=/i;
+
+/**
+ * Loads Google Analytics and the Meta Pixel in the browser Web App once the visitor has agreed, sends one page view per route per destination,
+ * and tells the server the consent and click identifiers of the signed-in candidate so verified purchases can be reported, and only for those
+ * who agreed. Renders nothing. Native apps are out of scope (separate measurement workstream).
+ */
+export function MarketingTags() {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const [tick, setTick] = useState(0);
+  const lastGa = useRef<string | null>(null);
+  const lastPixel = useRef<string | null>(null);
+  const lastContext = useRef('');
+
+  useEffect(() => {
+    if (getAppRuntimeKind() !== 'web') return undefined;
+    let cancelled = false;
+    apiClient
+      .get<{ ga4MeasurementId?: string; metaPixelId?: string }>('/v1/public/marketing-config')
+      .then((config) => {
+        if (cancelled) return;
+        configureTags(config);
+        setTick((n) => n + 1);
+      })
+      .catch(() => {
+        // No configuration means no tags: the site works the same without them.
+      });
+    const stopListening = onConsentChange(() => setTick((n) => n + 1));
+    return () => {
+      cancelled = true;
+      stopListening();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (getAppRuntimeKind() !== 'web') return;
+    const consent = readConsent();
+    if (consent?.analytics) loadGa4();
+    if (consent?.marketing) loadPixel();
+    const loaded = tagsLoaded();
+    // Campaign tags (UTM) are kept for this session only once analytics is allowed, so a sign-up later is credited to the campaign.
+    if (consent?.analytics) captureAttribution();
+
+    // Withdrawn consent stops sending at once; the cookies themselves clear when the visitor clears them.
+    if (loaded.ga4 && !consent?.analytics) window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
+    if (loaded.pixel && !consent?.marketing) window.fbq?.('consent', 'revoke');
+    if (SENSITIVE_QUERY.test(window.location.search)) return;
+
+    if (consent?.analytics && loaded.ga4 && lastGa.current !== pathname) {
+      lastGa.current = pathname;
+      const { location, path } = cleanLocation();
+      window.gtag?.('event', 'page_view', { page_location: location, page_path: path, page_title: document.title });
+    }
+    if (consent?.marketing && loaded.pixel && lastPixel.current !== pathname) {
+      lastPixel.current = pathname;
+      window.fbq?.('track', 'PageView');
+    }
+  }, [pathname, tick]);
+
+  useEffect(() => {
+    if (getAppRuntimeKind() !== 'web') return undefined;
+    if (!user) {
+      setGaUserId(null);
+      return undefined;
+    }
+
+    if (readConsent()?.analytics) setGaUserId(user.userId);
+    // A short wait lets the Google and Meta cookies be written before they are read.
+    const timer = window.setTimeout(() => {
+      const consent = readConsent();
+      const body = {
+        analytics: consent?.analytics === true,
+        marketing: consent?.marketing === true,
+        fbp: readCookie('_fbp'),
+        fbc: readCookie('_fbc'),
+        gaClientId: gaClientId(),
+        gaSessionId: gaSessionId(),
+      };
+      const key = JSON.stringify(body);
+      if (key === lastContext.current) return;
+      lastContext.current = key;
+      apiClient.post('/v1/marketing/context', body).catch(() => {
+        lastContext.current = '';
+      });
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [user, pathname, tick]);
+
+  return null;
+}

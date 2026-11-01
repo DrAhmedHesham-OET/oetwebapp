@@ -8,6 +8,8 @@ import { AuthProvider } from '@/contexts/auth-context';
 import { AccessibilityProvider } from '@/contexts/accessibility-context';
 import { MobileRuntimeGate } from '@/components/mobile/mobile-runtime-gate';
 import { RuntimeLifecycleBridge } from '@/components/runtime/runtime-lifecycle-bridge';
+import { CookieConsentBanner } from '@/components/analytics/cookie-consent-banner';
+import { MarketingTags } from '@/components/analytics/marketing-tags';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { AuthenticatedNotificationCenter } from '@/components/providers/authenticated-notification-center';
 import { Toaster } from '@/components/ui/toaster';
@@ -99,6 +101,8 @@ export function AppProviders({
           <AuthProvider>
             <RuntimeLifecycleBridge />
             <MobileRuntimeGate />
+            <MarketingTags />
+            <CookieConsentBanner />
             {/*
               AccessibilityProvider reads the learner's saved Settings →
               Accessibility preferences (large text, high contrast, reduce

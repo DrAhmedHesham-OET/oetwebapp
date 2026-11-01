@@ -258,13 +258,13 @@ public sealed partial class AuthService(
             AgreeToTerms = request.AgreeToTerms ?? false,
             AgreeToPrivacy = request.AgreeToPrivacy ?? false,
             MarketingOptIn = request.MarketingOptIn ?? false,
-            UtmSource = request.UtmSource,
-            UtmMedium = request.UtmMedium,
-            UtmCampaign = request.UtmCampaign,
-            UtmTerm = request.UtmTerm,
-            UtmContent = request.UtmContent,
-            ReferrerUrl = request.ReferrerUrl,
-            LandingPath = request.LandingPath,
+            UtmSource = ClipAttribution(request.UtmSource, 128),
+            UtmMedium = ClipAttribution(request.UtmMedium, 128),
+            UtmCampaign = ClipAttribution(request.UtmCampaign, 256),
+            UtmTerm = ClipAttribution(request.UtmTerm, 128),
+            UtmContent = ClipAttribution(request.UtmContent, 128),
+            ReferrerUrl = ClipAttribution(request.ReferrerUrl, 512),
+            LandingPath = ClipAttribution(request.LandingPath, 512),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -1075,6 +1075,14 @@ public sealed partial class AuthService(
     }
 
     private static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+
+    /// <summary>Campaign tags come straight from the browser: cut them to the column width so a long ad referrer can never fail a sign-up.</summary>
+    private static string? ClipAttribution(string? value, int max)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        return text.Length <= max ? text : text[..max];
+    }
 
     private static string BuildDefaultDisplayName(string email)
         => email.Split('@', 2)[0];

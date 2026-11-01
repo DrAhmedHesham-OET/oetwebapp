@@ -58,8 +58,8 @@ const paymentEmbedOrigins = [
 
 const metaScriptSrc =
   process.env.NODE_ENV === 'production'
-    ? `script-src 'self' 'unsafe-inline' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com ${walletOrigins.join(' ')}`
-    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com ${walletOrigins.join(' ')}`;
+    ? `script-src 'self' 'unsafe-inline' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net ${walletOrigins.join(' ')}`
+    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net ${walletOrigins.join(' ')}`;
 
 function getOrigin(value: string | undefined, fallback: string): string {
   try {
@@ -154,7 +154,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         */}
         <meta
           httpEquiv="Content-Security-Policy"
-          content={`default-src 'self'; ${metaScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: ${apiOrigins.join(' ')} ${apiWebSocketOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${zoomWebSocketOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')} ${bunnyOrigins.join(' ')} https://*.oetwithdrhesham.co.uk wss://*.oetwithdrhesham.co.uk https://*.googleapis.com ${geminiLiveOrigins.join(' ')}; media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${bunnyOrigins.join(' ')}; worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}; frame-src 'self' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self';`}
+          content={`default-src 'self'; ${metaScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: ${apiOrigins.join(' ')} ${apiWebSocketOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${zoomWebSocketOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')} ${bunnyOrigins.join(' ')} https://*.oetwithdrhesham.co.uk wss://*.oetwithdrhesham.co.uk https://*.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net ${geminiLiveOrigins.join(' ')}; media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${bunnyOrigins.join(' ')}; worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}; frame-src 'self' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self';`}
         />
       </head>
       <body className="font-sans antialiased min-h-[var(--app-viewport-height,100dvh)] bg-background-light text-navy overflow-x-hidden selection:bg-primary/15 selection:text-navy" suppressHydrationWarning>

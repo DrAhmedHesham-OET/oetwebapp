@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { PageHeader } from '@/components/admin/ui/page-header';
 
+const MarketingConnectionsCard = dynamic(() => import('@/components/admin/marketing/marketing-connections-card'), { loading: () => null });
 const MarketingAnalyticsView = dynamic(() => import('@/components/admin/marketing/marketing-analytics-view'), {
   loading: () => <p className="text-sm text-muted">Loading…</p>,
 });
@@ -19,6 +20,7 @@ export default function AdminMarketingAnalyticsPage() {
         description="Sign-ups, checkouts, confirmed sales and revenue by campaign and course. Every report downloads as CSV, Excel and PDF."
       />
       <Suspense fallback={null}>
+        <MarketingConnectionsCard />
         <MarketingAnalyticsView />
       </Suspense>
     </AdminPageShell>

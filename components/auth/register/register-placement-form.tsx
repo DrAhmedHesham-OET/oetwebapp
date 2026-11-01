@@ -12,6 +12,7 @@ import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { PasswordField } from '@/components/auth/password-field';
 import { registerLearner } from '@/lib/auth-client';
 import { captureAttribution, readAttribution } from '@/lib/attribution';
+import { trackMarketing } from '@/lib/marketing/tags';
 import { appendAuthNextParam, AUTH_ROUTES } from '@/lib/auth/routes';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import {
@@ -117,6 +118,7 @@ export function RegisterPlacementForm() {
       // Confirm the email address, then straight back into the placement test —
       // never the dashboard and never the enrolment summary page.
       const verifyParams = new URLSearchParams({ email: values.email.trim(), next: nextPath });
+      trackMarketing('sign_up', { method: 'email' });
       router.push(`${AUTH_ROUTES.twoStepVerification}?${verifyParams.toString()}`);
     } catch (error) {
       setErrorMessage(readErrorMessage(error, 'Unable to create your account right now.'));

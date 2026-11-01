@@ -38,6 +38,7 @@ import {
 } from '@/lib/api';
 import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
+import { trackCheckoutStart, trackViewItemOnce } from '@/lib/marketing/tags';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
 import { formatMoney } from '@/lib/money';
 import { openCheckoutUrl } from '@/lib/mobile/web-checkout';
@@ -252,6 +253,7 @@ function CheckoutReviewContent() {
         result = await request('');
       }
       setQuote(result);
+      trackViewItemOnce(result.planCode ?? result.quoteId, result);
       setError(null);
       return true;
     } catch (err) {
@@ -415,6 +417,7 @@ function CheckoutReviewContent() {
     currentQuoteId: string,
   ) => {
     const quoteId = checkout.quoteId ?? currentQuoteId;
+    trackCheckoutStart(quoteId, quote);
     if (selectedGateway === 'whop') {
       if (isWhopPlanId(checkout.clientSecret) && checkout.checkoutUrl) {
         setWhopCheckout({
@@ -533,6 +536,7 @@ function CheckoutReviewContent() {
       gateway: selectedGateway || 'paypal',
       idempotencyKey: newIdempotencyKey(),
     });
+    trackCheckoutStart(quote.quoteId, quote);
     return checkout.checkoutSessionId;
   }, [quote, productType, quantity, priceId, couponCode, addOnCodes, parentSubscriptionId, selectedGateway]);
 

@@ -18,6 +18,7 @@ import {
 } from '@/lib/billing/checkout-return-ref';
 import type { BillingPaymentStatus } from '@/lib/billing-types';
 import { formatMoney } from '@/lib/money';
+import { reportVerifiedPurchase } from '@/lib/marketing/tags';
 import {
   clearStashedCheckoutContinuation,
   readStashedCheckoutContinuation,
@@ -107,6 +108,7 @@ function BillingPaymentReturnContent() {
         setStatus(result);
         if (result.status === 'completed') {
           setPhase('completed');
+          if (quoteId) void reportVerifiedPurchase(quoteId);
           // Re-fetch every authoritative balance/entitlement surface so the
           // learner never sees stale state after a confirmed payment.
           getQueryClient().invalidateQueries({

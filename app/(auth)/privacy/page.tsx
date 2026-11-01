@@ -6,6 +6,7 @@ import shellStyles from '@/components/auth/auth-screen-shell.module.scss';
 import legalStyles from '../../terms/terms.module.scss';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 
+import { CookieSettingsButton } from '@/components/analytics/cookie-settings-button';
 export const metadata: Metadata = {
   title: 'Privacy Notice · OET with Dr Ahmed Hesham',
   description:
@@ -149,8 +150,12 @@ const sections: LegalSection[] = [
     bullets: [
       'Strictly necessary cookies: used for authentication, CSRF protection, and session continuity. These cannot be disabled without breaking sign-in.',
       'Functional storage: remembers your theme, language, and study-plan preferences locally.',
-      'Analytics: privacy-respecting, aggregated, IP-truncated. No cross-site tracking. No third-party advertising cookies are set.',
+      'Analytics (only if you accept): Google Analytics shows us, in aggregate, which pages are used so we can improve the platform. It stays off until you accept.',
+      'Marketing (only if you accept): the Meta Pixel measures whether our Facebook and Instagram adverts lead to sign-ups and purchases. If you accept, our servers also confirm a completed purchase to Meta. Nothing is sent to Meta if you decline.',
+      'Campaign record: we keep the advert or campaign link (its UTM tags) that brought you to us with your account, to understand which marketing works.',
+      'Your choice is shared with our public website and you can change or withdraw it at any time below.',
     ],
+    callout: <CookieSettingsButton />,
   },
   {
     id: 'children',
