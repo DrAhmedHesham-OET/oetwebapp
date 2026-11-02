@@ -18,7 +18,7 @@ public enum NotificationGroup
     /// <summary>Class, private speaking, mock and deadline reminders and confirmations.</summary>
     Classes,
 
-    /// <summary>Study plan, streak and progress nudges. Off by default.</summary>
+    /// <summary>Study plan, streak and progress nudges. On by default, switch off any time.</summary>
     Motivation,
 
     /// <summary>Course launches and promotions. Off by default, explicit opt-in.</summary>
@@ -117,7 +117,7 @@ public static class NotificationGroups
         new(NotificationGroup.Motivation, "motivation", "Study motivation & streaks",
             "Gentle nudges to keep studying: daily plan reminders, streaks and your weekly progress.",
             "You are 2 days from a 7-day streak",
-            false, null, false),
+            false, null, true),
         new(NotificationGroup.Offers, "offers", "Offers & promotions",
             "News about new courses, discounts and special offers. Only sent if you switch it on.",
             "A new course has just launched",

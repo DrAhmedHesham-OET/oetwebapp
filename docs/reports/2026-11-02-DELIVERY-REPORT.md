@@ -56,7 +56,7 @@ A non-technical candidate can find subscriptions (Settings > My Subscriptions & 
 | # | Item | Owner |
 |---|---|---|
 | 1 | Nothing in this delivery has been executed. The first compile is the `Build images` run; two hand-written migrations and snapshot edits are the highest-risk part | CI, then owner |
-| 2 | Learners who never touched notification settings stop receiving the 12 study-motivation and promotional notifications until they opt in (the "never auto-enrol" rule). Keeping existing study-plan reminders would need a one-off migration to explicit opt-ins | Owner decision |
+| 2 | Decided by the owner 3 Nov 2026: learners who never touched notification settings keep their study reminders (restored built-in defaults); only the 4 promotional notifications default off until a learner opts in | Done |
 | 3 | Tutor Book add-on for enrolments that already include the Tutor Book (Ultimate, GBP 165 bundle, Crash Complete): they qualify, a second copy is blocked as "already owned" | Owner decision (B, section 3) |
 | 4 | About 80 history-style learner screens still show times in the browser zone; the converted and remaining screens are listed in A2 | Follow-up if wanted |
 | 5 | Package granted by an administrator to an already-frozen candidate is paused by the periodic check (default every 15 minutes, an admin tunable), not instantly | Follow-up if wanted |

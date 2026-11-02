@@ -61,7 +61,7 @@ Every save shows a "Saving... / Saved / failed" line that screen readers announc
 | Essential account & security | Always delivered in the notification centre and by e-mail | Nothing: locked. PATCH of this group returns `locked_notification_group` |
 | Assessment results & feedback | In-app, e-mail, push on | Switch In-app / Email / Push per group |
 | Classes & exam reminders | On | Same. Policy-protected events inside it (booking confirmations and the 1-hour reminder) stay locked |
-| Study motivation & streaks | OFF | Opt in per channel |
+| Study motivation & streaks | On (the defaults these reminders always had; owner decision 3 Nov 2026) | Switch each channel off |
 | Offers & promotions | OFF (explicit opt-in) | Opt in per channel |
 
 * The UI shows only these five groups, each with plain-English text and an example (for instance "Your writing feedback is ready", "Class starts tomorrow", "Your subscription has resumed"). No raw event names or truncated labels remain.
@@ -159,17 +159,17 @@ Columns: built-in default in-app/e-mail/push, "protected" = cannot be disabled b
 | 3 Classes & exam reminders | `LearnerClassCancelledByUser` | Class Cancellation Confirmed | live_classes | off/on/off | no | no |
 | 3 Classes & exam reminders | `LearnerClassWaitlistOpening` | Waitlist Slot Available | live_classes | on/off/on | no | no |
 | 3 Classes & exam reminders | `LearnerClassFeedbackRequest` | Class Feedback Request | live_classes | off/on/off | no | no |
-| 4 Study motivation & streaks | `LearnerStudyPlanRegenerated` | Study Plan Regenerated | study_plan | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerStudyPlanDueReminder` | Study Plan Reminder | reminders | off/off/off | no | yes |
+| 4 Study motivation & streaks | `LearnerStudyPlanRegenerated` | Study Plan Regenerated | study_plan | on/off/on | no | yes |
+| 4 Study motivation & streaks | `LearnerStudyPlanDueReminder` | Study Plan Reminder | reminders | on/on/on | no | yes |
 | 4 Study motivation & streaks | `LearnerCompanionReminder` | Sami Reminder | reminders | on/off/off | no | yes |
 | 4 Study motivation & streaks | `LearnerCompanionWeeklyProgress` | Weekly Progress Summary | progress | on/off/off | no | yes |
 | 4 Study motivation & streaks | `LearnerCompanionPositiveMoment` | Positive Moment | progress | on/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerDailyStudyReminder` | Daily Study Reminder | reminders | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerWeakSkillReminder` | Weak Skill Reminder | learning | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerStreakReminder` | Streak Reminder | engagement | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerMockRetakeRecommended` | Mock Retake Recommended | mocks | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerInactiveNudge` | Inactive Learner Nudge | engagement | off/off/off | no | yes |
-| 4 Study motivation & streaks | `LearnerExamUrgencyReminder` | Exam Urgency Reminder | engagement | off/off/off | no | yes |
+| 4 Study motivation & streaks | `LearnerDailyStudyReminder` | Daily Study Reminder | reminders | on/on/on | no | yes |
+| 4 Study motivation & streaks | `LearnerWeakSkillReminder` | Weak Skill Reminder | learning | on/on/on | no | yes |
+| 4 Study motivation & streaks | `LearnerStreakReminder` | Streak Reminder | engagement | on/off/on | no | yes |
+| 4 Study motivation & streaks | `LearnerMockRetakeRecommended` | Mock Retake Recommended | mocks | on/on/on | no | yes |
+| 4 Study motivation & streaks | `LearnerInactiveNudge` | Inactive Learner Nudge | engagement | on/on/on | no | yes |
+| 4 Study motivation & streaks | `LearnerExamUrgencyReminder` | Exam Urgency Reminder | engagement | on/on/on | no | yes |
 | 5 Offers & promotions | `LearnerTrialConversionNudge` | Trial Conversion Nudge | marketing | off/off/off | no | yes |
 | 5 Offers & promotions | `LearnerAbandonedCheckout` | Abandoned Checkout | marketing | off/off/off | no | yes |
 | 5 Offers & promotions | `LearnerWinBack` | Win-Back | marketing | off/off/off | no | yes |
@@ -180,8 +180,8 @@ The reconciliation against the real catalogue found exactly the 93 learner keys 
 
 ## 4. Migration and preservation rules
 * No stored data is rewritten. Every earlier per-event opt-out and explicit opt-in lives in the same `NotificationPreference.EventOverridesJson` and keeps winning over any default, so the group view simply reads it.
-* The new OFF defaults for groups 4 and 5 are the **built-in channel defaults** of those 12 events in the catalogue (`DefaultChannels` set to off; the e-mail mode is kept so an opt-in still sends). They apply to a learner only where that learner has **no stored choice** for the event. Nobody is auto-enrolled into study nudges or promotions, and nobody previously opted out is re-enrolled. This is the "equivalent" of a one-time marker: no marker is needed because the stored choice itself is the marker.
-* Consequence to be aware of: a learner who never touched anything stops receiving study-plan, daily, streak, weak-skill, inactivity, exam-urgency, retake and the four promotional notifications until they opt in. This is the owner decision ("Study motivation & streaks: OFF").
+* Owner decision 3 Nov 2026: the 8 study-reminder events (study plan, daily, weak skill, streak, retake, inactivity, exam urgency) keep the built-in channel defaults they had before this release, so a learner who never chose keeps receiving them and can switch the group off. Only the 4 promotional events of group 5 are OFF by default (`DefaultChannels` off; the e-mail mode is kept so an opt-in still sends). Defaults apply only where a learner has **no stored choice** for the event; a stored opt-out or opt-in always wins, nobody is auto-enrolled into promotions and nobody previously opted out is re-enrolled. No marker is needed because the stored choice itself is the marker.
+* Consequence: a learner who never touched anything keeps their study reminders and stops receiving only the four promotional notifications until they opt in.
 * An admin policy override row saved earlier for one of these events still wins over the built-in default (existing admin precedence is unchanged).
 * An old opt-out of an event that is now Essential (for example a credit warning or a freeze confirmation) no longer silences its in-app and e-mail delivery. This is the intended meaning of "always delivered when necessary".
 * A marketing unsubscribe recorded in the suppression list still blocks promotional e-mail even if the candidate later switches the group on.
@@ -239,7 +239,7 @@ Left on the browser's zone on purpose:
 | S-02 | Settings editable while frozen | Freeze the account (admin or self-service), open Settings, change low-bandwidth, exam format, time zone, notifications | No view-only banner, every change saves with a "Saved" line | NOT RUN - owner QA |
 | S-03 | Save failure is visible | Turn the network off, flip a notification chip | "Could not save" message, state unchanged on reload | NOT RUN - owner QA |
 | N-01 | Five groups only | Settings > Notifications | Exactly the five groups, no raw keys, no cut-off text | NOT RUN - owner QA |
-| N-02 | Defaults | New candidate, open Notifications | Essential locked; Results and Classes on; Motivation and Offers off | NOT RUN - owner QA |
+| N-02 | Defaults | New candidate, open Notifications | Essential locked; Results, Classes and Motivation on; Offers off | NOT RUN - owner QA |
 | N-03 | Group fan-out | Switch Motivation / Email on, reload and open on a second device | Stays on; Customised not shown | NOT RUN - owner QA |
 | N-04 | Opt-out preserved | Account with an old per-event opt-out inside Results | Group shows on with "Customised"; that event stays off | NOT RUN - owner QA |
 | N-05 | No auto-enrol | Account that opted out of marketing before | Offers still off; no promotional e-mail | NOT RUN - owner QA |
@@ -270,4 +270,4 @@ Left on the browser's zone on purpose:
 * Group state treats a channel as on when any event delivers; a mixed group shows on with "Customised".
 * `SubmitGoalsAsync` and the other freeze write gates were not touched (Freeze engineer).
 * Mobile push (FCM) is not enabled; reported as PENDING.
-* Decision for the owner: the 12 study and promotional events now default off for everyone with no stored choice. If the owner wants existing learners who currently receive study-plan reminders to keep them, those learners need a one-off migration to explicit opt-ins (not done, because it would conflict with "never auto-enrol").
+* Decided by the owner (3 Nov 2026): existing learners keep their study reminders (restored built-in defaults, no data migration); the 4 promotional events default off.
