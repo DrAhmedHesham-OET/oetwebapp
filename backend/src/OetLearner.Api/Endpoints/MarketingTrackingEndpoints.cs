@@ -42,6 +42,7 @@ public static class MarketingTrackingEndpoints
         admin.MapGet("/", GetConnections);
         admin.MapPut("/secrets/{name}", SetSecret).WithAdminWrite("AdminSystemAdmin");
         admin.MapPost("/send-now", SendNow).WithAdminWrite("AdminSystemAdmin");
+        admin.MapPost("/test-events", SendTestEvents).WithAdminWrite("AdminSystemAdmin");
         return app;
     }
 
@@ -165,6 +166,15 @@ public static class MarketingTrackingEndpoints
             http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown", actorName,
             string.IsNullOrEmpty(value) ? "marketing.secret_cleared" : "marketing.secret_saved", name, new { name }, ct);
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> SendTestEvents(HttpContext http, MarketingEventSender sender, MarketingAnalyticsService audit, CancellationToken ct)
+    {
+        var results = await sender.SendTestEventsAsync(ct);
+        await audit.RecordExportAsync(
+            http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown", http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin",
+            "marketing.test_events_sent", "test", new { results = results.Select(r => new { r.Destination, r.Ok }) }, ct);
+        return Results.Ok(results);
     }
 
     private static async Task<IResult> SendNow(MarketingEventSender sender, CancellationToken ct)

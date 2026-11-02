@@ -11,6 +11,8 @@ namespace OetLearner.Api.Services.Marketing;
 
 public sealed record MarketingSendSummary(int Considered, int Sent, int Skipped, int Retrying, int Dead, string Note);
 
+public sealed record MarketingTestResult(string Destination, bool Ok, string Message);
+
 /// <summary>What the browser last told us about this learner: consent and the ad-click identifiers. Stored on one analytics row per learner.</summary>
 public sealed class MarketingContext
 {
@@ -292,6 +294,94 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
 
         row.PayloadJson = JsonSerializer.Serialize(payload);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Admin-click check of the saved secrets. Meta: one Purchase of GBP 1.00 sent with the test event code, so it appears only under Events Manager
+    /// > Test events and never counts as a real sale (refused when no test code is set). Google: one custom event named server_event_test; Google gives
+    /// no error for a wrong secret, so success is confirmed in Analytics > Realtime. Writes nothing and touches no order.
+    /// </summary>
+    public async Task<IReadOnlyList<MarketingTestResult>> SendTestEventsAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<MarketingSecretStore>();
+        var results = new List<MarketingTestResult>();
+
+        var pixelId = Tunables.MarketingMetaPixelId.Value.Trim();
+        var token = await secrets.GetAsync(MarketingSecretStore.MetaCapiToken, ct);
+        var testCode = Tunables.MarketingMetaTestEventCode.Value.Trim();
+        if (pixelId.Length == 0 || string.IsNullOrEmpty(token))
+        {
+            results.Add(new MarketingTestResult("Meta", false, "The Pixel ID or the Conversions API access token is missing."));
+        }
+        else if (testCode.Length == 0)
+        {
+            results.Add(new MarketingTestResult("Meta", false, "Set the Meta test event code first, so this test can never count as a real purchase."));
+        }
+        else
+        {
+            try
+            {
+                var evt = new JsonObject
+                {
+                    ["event_name"] = "Purchase",
+                    ["event_time"] = clock.GetUtcNow().ToUnixTimeSeconds(),
+                    ["event_id"] = "test_" + Guid.NewGuid().ToString("N"),
+                    ["action_source"] = "website",
+                    ["event_source_url"] = "https://app.oetwithdrhesham.co.uk/checkout/success",
+                    ["user_data"] = new JsonObject
+                    {
+                        ["external_id"] = new JsonArray(JsonValue.Create(MarketingIds.Hash("oet-admin-test", 64))),
+                        ["client_user_agent"] = "OET admin test",
+                    },
+                    ["custom_data"] = new JsonObject { ["currency"] = "GBP", ["value"] = 1.00m },
+                };
+                var body = new JsonObject { ["data"] = new JsonArray(evt), ["access_token"] = token, ["test_event_code"] = testCode };
+                var url = $"https://graph.facebook.com/{Tunables.MarketingMetaGraphVersion.Value.Trim()}/{Uri.EscapeDataString(pixelId)}/events";
+                using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+                using var response = await Http.SendAsync(request, ct);
+                var text = await response.Content.ReadAsStringAsync(ct);
+                var (error, _) = Classify(response, text);
+                results.Add(new MarketingTestResult("Meta", error is null,
+                    error ?? "Accepted by Meta. It shows under Events Manager > Test events as a Purchase of GBP 1.00 and does not count as a real sale."));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                results.Add(new MarketingTestResult("Meta", false, "Could not reach Meta: " + ex.GetType().Name));
+            }
+        }
+
+        var ga4Id = Tunables.MarketingGa4MeasurementId.Value.Trim();
+        var ga4Secret = await secrets.GetAsync(MarketingSecretStore.Ga4ApiSecret, ct);
+        if (ga4Id.Length == 0 || string.IsNullOrEmpty(ga4Secret))
+        {
+            results.Add(new MarketingTestResult("Google Analytics", false, "The measurement ID or the API secret is missing."));
+        }
+        else
+        {
+            try
+            {
+                var evtParams = new JsonObject { ["engagement_time_msec"] = 1 };
+                var body = new JsonObject
+                {
+                    ["client_id"] = "oet-admin-test.1",
+                    ["events"] = new JsonArray(new JsonObject { ["name"] = "server_event_test", ["params"] = evtParams }),
+                };
+                var url = $"https://www.google-analytics.com/mp/collect?measurement_id={Uri.EscapeDataString(ga4Id)}&api_secret={Uri.EscapeDataString(ga4Secret)}";
+                using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+                using var response = await Http.SendAsync(request, ct);
+                var text = await response.Content.ReadAsStringAsync(ct);
+                var (error, _) = Classify(response, text);
+                results.Add(new MarketingTestResult("Google Analytics", error is null,
+                    error ?? "Sent an event named server_event_test. Check Google Analytics > Realtime within a minute: Google gives no error for a wrong secret, so the event appearing there is the proof."));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                results.Add(new MarketingTestResult("Google Analytics", false, "Could not reach Google: " + ex.GetType().Name));
+            }
+        }
+
+        return results;
     }
 
     private static (string? Error, bool Retry) Classify(HttpResponseMessage response, string body)

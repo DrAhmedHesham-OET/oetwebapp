@@ -23,6 +23,8 @@ type Connections = {
   outbox: { status: string; count: number }[];
 };
 
+type TestResult = { destination: string; ok: boolean; message: string };
+
 type SendSummary = { considered: number; sent: number; skipped: number; retrying: number; dead: number; note: string };
 
 const TEXT_SETTINGS = [
@@ -50,6 +52,7 @@ export default function MarketingConnectionsCard() {
   const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [summary, setSummary] = useState<SendSummary | null>(null);
+  const [testResults, setTestResults] = useState<TestResult[] | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -181,10 +184,27 @@ export default function MarketingConnectionsCard() {
           >
             {busy === 'send-now' ? 'Sending…' : 'Send due events now'}
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => run('test-events', async () => setTestResults(await apiClient.post<TestResult[]>(`${BASE}/test-events`)), 'Test events sent.')}
+          >
+            {busy === 'test-events' ? 'Sending…' : 'Send a test event to Meta and Google'}
+          </Button>
           <p className="text-xs text-admin-fg-muted">
             Server events so far: {outbox.mkt_out_sent ?? 0} sent, {outbox.mkt_out_pending ?? 0} waiting, {outbox.mkt_out_skipped ?? 0} skipped (no consent), {outbox.mkt_out_dead ?? 0} failed.
           </p>
         </div>
+        {testResults ? (
+          <div className="space-y-2">
+            {testResults.map((r) => (
+              <InlineAlert key={r.destination} variant={r.ok ? 'success' : 'error'}>
+                <strong>{r.destination}:</strong> {r.message}
+              </InlineAlert>
+            ))}
+          </div>
+        ) : null}
         {summary ? (
           <InlineAlert variant="info">
             {summary.note} Considered {summary.considered}: {summary.sent} sent, {summary.skipped} skipped, {summary.retrying} will retry, {summary.dead} failed.
