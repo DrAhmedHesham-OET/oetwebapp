@@ -96,6 +96,58 @@ export async function fetchEligibilityMatrix(): Promise<EligibilityMatrixRespons
   return apiRequest('/v1/admin/billing/eligibility/matrix');
 }
 
+export interface AddonEligibilityCheckRow {
+  section: string;
+  subject: string;
+  expected: string;
+  actual: string;
+  status: 'PASS' | 'FAIL' | 'NOT_IN_CATALOGUE';
+  detail?: string | null;
+}
+
+export interface AddonEligibilityReport {
+  generatedAt: string;
+  passed: number;
+  failed: number;
+  notInCatalogue: number;
+  rows: AddonEligibilityCheckRow[];
+}
+
+/** Admin click only: checks the approved add-on matrix against the live catalogue. Writes nothing. */
+export async function runAddonEligibilitySelfCheck(): Promise<AddonEligibilityReport> {
+  return apiRequest('/v1/admin/billing/eligibility/self-check', { method: 'POST' }, { maxRetries: 0 });
+}
+
+export interface AddonEligibilityDiagnosisRow {
+  subscriptionId: string;
+  status: string;
+  planId: string;
+  planCode?: string | null;
+  family?: string | null;
+  startedAt: string;
+  expiresAt?: string | null;
+  countsAsEnrolment: boolean;
+  excludedBecause?: string | null;
+  unlocksWriting: boolean;
+  unlocksSpeaking: boolean;
+  unlocksTutorBook: boolean;
+}
+
+export interface AddonEligibilityDiagnosis {
+  userId: string;
+  addOnCode?: string | null;
+  eligible?: boolean | null;
+  reason?: string | null;
+  subscriptions: AddonEligibilityDiagnosisRow[];
+}
+
+/** Admin click only: why a learner was (not) offered an add-on, subscription by subscription. */
+export async function diagnoseAddonEligibility(userId: string, addOnCode?: string): Promise<AddonEligibilityDiagnosis> {
+  const params = new URLSearchParams({ userId });
+  if (addOnCode) params.set('addOnCode', addOnCode);
+  return apiRequest(`/v1/admin/billing/eligibility/diagnose?${params.toString()}`);
+}
+
 export interface MyEntitlementSnapshot {
   hasEligibleSubscription: boolean;
   tier: string;

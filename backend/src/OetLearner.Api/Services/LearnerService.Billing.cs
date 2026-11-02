@@ -119,16 +119,10 @@ public partial class LearnerService
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(quote.CouponVersionId))
-        {
-            if (liveCouponVersion is null
-                || !string.Equals(liveCouponVersion.Id, quote.CouponVersionId, StringComparison.Ordinal))
-            {
-                throw ApiException.Conflict(
-                    "billing_quote_snapshot_drift",
-                    $"Quote coupon version '{quote.CouponVersionId}' is no longer the active catalog version. Re-quote required.");
-            }
-        }
+        // A discount code is deliberately NOT re-checked here (owner handover 2 Nov 2026, section 09): the quote already carries the
+        // discounted total the buyer approved and the code version it was priced on. An admin pausing, editing or stopping the code
+        // after the quote was made must never strand a payment that has settled, so a changed coupon version is not drift.
+        _ = liveCouponVersion;
     }
 
     private async Task EnsureQuoteSnapshotMatchesCurrentCatalogAsync(BillingQuote quote, CancellationToken cancellationToken)

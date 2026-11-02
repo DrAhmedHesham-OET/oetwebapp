@@ -17,6 +17,8 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { Select, Textarea } from '@/components/ui/form-controls';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatInTimeZone, formatOriginalSchedule, utcToZonedParts } from '@/lib/domain/local-time';
 import {
   fetchPrivateSpeakingConfig,
   fetchPrivateSpeakingTutors,
@@ -164,8 +166,13 @@ const FRIENDLY_STATUS: Record<string, string> = {
   NoShow: 'No Show',
 };
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** The session start in the candidate's own time zone (Settings > Time Zone & Quiet Hours), for example "Mon, 2 Nov 2026, 21:00". */
+function formatDate(iso: string, timeZone: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone,
+  }).format(date);
 }
 
 function formatPrice(minorUnits: number, currency: string) {
@@ -178,15 +185,13 @@ const UK_TIME_ZONE = 'Europe/London';
 const JOIN_LEAD_MINUTES = 15;
 
 /**
- * Format a UTC instant as a candidate-local + UK time pair (PDF §3.2.5 /
- * edge case #8). e.g. "6:00 PM (your time) · 11:00 AM UK".
+ * A UTC instant as the candidate's time plus the UK time the tutor scheduled it in (PDF §3.2.5 / edge case #8), for example
+ * "21:00 (your time) · 19:00 UK time". When the candidate's zone is the UK, only the UK time is shown.
  */
-function formatLocalAndUkTime(utcIso: string): string {
-  const instant = new Date(utcIso);
-  const timeOpts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
-  const local = new Intl.DateTimeFormat(undefined, timeOpts).format(instant);
-  const uk = new Intl.DateTimeFormat('en-GB', { ...timeOpts, timeZone: UK_TIME_ZONE }).format(instant);
-  return `${local} (your time) · ${uk} UK`;
+function formatLocalAndUkTime(utcIso: string, timeZone: string): string {
+  const uk = formatOriginalSchedule(utcIso, UK_TIME_ZONE) ?? '';
+  if (timeZone === UK_TIME_ZONE) return uk;
+  return `${formatInTimeZone(utcIso, timeZone, 'time')} (your time) · ${uk}`;
 }
 
 /** Surface the refund / penalty outcome for a settled booking (PDF §11). */
@@ -229,6 +234,8 @@ function getWeekRange(offset: number): { from: string; to: string; label: string
 type ViewMode = 'browse' | 'bookings';
 
 export default function PrivateSpeakingPage() {
+  // Every session time is shown in the candidate's own time zone; the UK start time stays beside it.
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const [config, setConfig] = useState<Config | null>(null);
   const [tutors, setTutors] = useState<Tutor[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -365,7 +372,7 @@ export default function PrivateSpeakingPage() {
         tutorProfileId: selectedSlot.tutorProfileId,
         sessionStartUtc: selectedSlot.startTimeUtc,
         durationMinutes: selectedSlot.durationMinutes,
-        learnerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        learnerTimezone: candidateZone,
         learnerNotes: bookingNotes || undefined,
         professionTrack,
         sessionFormat: bookingFormat,
@@ -412,7 +419,7 @@ export default function PrivateSpeakingPage() {
         tutorProfileId: selectedSlot.tutorProfileId,
         sessionStartUtc: selectedSlot.startTimeUtc,
         durationMinutes: selectedSlot.durationMinutes,
-        learnerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        learnerTimezone: candidateZone,
         learnerNotes: bookingNotes || undefined,
         professionTrack,
         sessionFormat: bookingFormat,
@@ -461,7 +468,7 @@ export default function PrivateSpeakingPage() {
     try {
       const result = await reschedulePrivateSpeakingBooking(rescheduleTarget.id, {
         sessionStartUtc: selectedSlot.startTimeUtc,
-        learnerTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        learnerTimezone: candidateZone,
         learnerNotes: bookingNotes || undefined,
         idempotencyKey: crypto.randomUUID(),
       });
@@ -554,7 +561,8 @@ export default function PrivateSpeakingPage() {
 
   // Group slots by date
   const slotsByDate = slots.reduce<Record<string, Slot[]>>((acc, slot) => {
-    (acc[slot.date] ??= []).push(slot);
+    // Grouped by the candidate's own calendar day, so a late UK slot is listed on the day it falls in for them.
+    (acc[utcToZonedParts(slot.startTimeUtc, candidateZone)?.date ?? slot.date] ??= []).push(slot);
     return acc;
   }, {});
 
@@ -583,12 +591,12 @@ export default function PrivateSpeakingPage() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
-              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDate(booking.sessionStartUtc)}</span>
+              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDate(booking.sessionStartUtc, candidateZone)}</span>
               <span>{booking.durationMinutes} min</span>
               <span>{booking.entitlementConsumed ? 'Session credit' : formatPrice(booking.priceMinorUnits, booking.currency)}</span>
             </div>
             <div className="mt-1 flex items-center gap-1 text-xs text-muted tabular-nums">
-              <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatLocalAndUkTime(booking.sessionStartUtc)}
+              <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatLocalAndUkTime(booking.sessionStartUtc, candidateZone)}
             </div>
           </div>
 
@@ -762,7 +770,7 @@ export default function PrivateSpeakingPage() {
                       <span className="block font-medium tabular-nums text-navy">{slot.startTimeLocal}</span>
                       <span className="mt-0.5 flex items-start gap-1 text-2xs text-muted">
                         <Globe className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{formatLocalAndUkTime(slot.startTimeUtc)}</span>
+                        <span>{formatLocalAndUkTime(slot.startTimeUtc, candidateZone)}</span>
                       </span>
                       <span className="mt-0.5 block text-xs text-muted">{slot.tutorDisplayName}</span>
                       <span className="mt-1 block text-xs text-primary tabular-nums">
@@ -908,8 +916,8 @@ export default function PrivateSpeakingPage() {
           </div>
           <div className="mb-4 space-y-2 text-sm text-muted">
             <div className="flex items-center gap-2"><User className="h-4 w-4 shrink-0" aria-hidden="true" /> {selectedSlot.tutorDisplayName}</div>
-            <div className="flex items-center gap-2"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" /> {formatDate(selectedSlot.startTimeUtc)}</div>
-            <div className="flex items-start gap-2"><Globe className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {formatLocalAndUkTime(selectedSlot.startTimeUtc)}</div>
+            <div className="flex items-center gap-2"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" /> {formatDate(selectedSlot.startTimeUtc, candidateZone)}</div>
+            <div className="flex items-start gap-2"><Globe className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {formatLocalAndUkTime(selectedSlot.startTimeUtc, candidateZone)}</div>
             <div className="flex items-center gap-2"><Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {selectedSlot.durationMinutes} minutes</div>
             <div className="flex items-center gap-2"><CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" /> Uses 1 session credit</div>
           </div>
@@ -1031,7 +1039,7 @@ export default function PrivateSpeakingPage() {
           <p className="text-sm text-muted">{RESCHEDULE_POLICY_TEXT}</p>
           {selectedSlot && (
             <p className="text-xs text-muted">
-              New time: {formatLocalAndUkTime(selectedSlot.startTimeUtc)}
+              New time: {formatLocalAndUkTime(selectedSlot.startTimeUtc, candidateZone)}
             </p>
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

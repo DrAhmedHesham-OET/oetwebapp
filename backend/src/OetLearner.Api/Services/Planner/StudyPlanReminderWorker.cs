@@ -88,10 +88,14 @@ public sealed class StudyPlanReminderWorker(
             .Where(u => userIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.Timezone, ct);
 
+        // Study nudges are suppressed while a candidate's subscriptions are frozen (owner handover 2 Nov 2026).
+        var frozenUserIds = await AccountFreezePauser.ActiveFreezeUserIdsAsync(db, userIds, ct);
+
         var dispatched = 0;
 
         foreach (var plan in plans)
         {
+            if (frozenUserIds.Contains(plan.UserId)) continue;
             if (!users.TryGetValue(plan.UserId, out var tz)) tz = "UTC";
             var localNow = ConvertToLocal(nowUtc, tz);
             var localHour = localNow.Hour;

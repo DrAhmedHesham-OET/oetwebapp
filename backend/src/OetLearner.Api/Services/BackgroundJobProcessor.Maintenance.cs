@@ -172,8 +172,17 @@ public partial class BackgroundJobProcessor
             .Where(w => w.CreditBalance < lowCreditThreshold)
             .ToListAsync(cancellationToken);
 
+        // Nudges are not sent to a candidate whose subscriptions are frozen: they chose to pause (owner handover 2 Nov 2026).
+        var frozenCreditUserIds = await AccountFreezePauser.ActiveFreezeUserIdsAsync(
+            db, lowCreditLearners.Select(w => w.UserId).Distinct().ToList(), cancellationToken);
+
         foreach (var wallet in lowCreditLearners)
         {
+            if (frozenCreditUserIds.Contains(wallet.UserId))
+            {
+                continue;
+            }
+
             await notifications.CreateForLearnerAsync(
                 NotificationEventKey.LearnerCreditsLow,
                 wallet.UserId,
@@ -202,8 +211,16 @@ public partial class BackgroundJobProcessor
                     && user.Role == ApplicationUserRoles.Learner)
                 .ToListAsync(cancellationToken);
 
+        var frozenInactiveUserIds = await AccountFreezePauser.ActiveFreezeUserIdsAsync(
+            db, inactiveLearners.Select(user => user.Id).ToList(), cancellationToken);
+
         foreach (var user in inactiveLearners)
         {
+            if (frozenInactiveUserIds.Contains(user.Id))
+            {
+                continue;
+            }
+
             await notifications.CreateForLearnerAsync(
                 NotificationEventKey.LearnerInactiveNudge,
                 user.Id,

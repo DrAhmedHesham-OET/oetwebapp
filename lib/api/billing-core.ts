@@ -170,6 +170,8 @@ export async function fetchBillingQuote(input: {
       currency: String(item.currency ?? 'AUD'),
       quantity: Number(item.quantity ?? 1),
       description: toNullableString(item.description),
+      discountAmount: item.discountAmount == null ? null : Number(item.discountAmount),
+      payableAmount: item.payableAmount == null ? null : Number(item.payableAmount),
     })),
     expiresAt: quote.expiresAt,
     summary: String(quote.summary ?? ''),

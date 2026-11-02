@@ -223,6 +223,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('people', '/admin/people/sponsors', 'Sponsors', 'institutions enterprise employer sponsor accounts'),
   more('people', '/admin/billing/revenue', 'Revenue', 'analytics metrics churn subscription health contribution mrr'),
   more('people', '/admin/marketing-analytics', 'Marketing analytics', 'meta facebook instagram ads ga4 utm campaign attribution funnel conversion exports agency reports sales'),
+  more('people', '/admin/marketing/discount-codes', 'Marketing: Discount codes', 'coupon coupons promo promotional code codes black friday campaign sale percent off final price schedule uk time redemptions report export pause stop duplicate'),
   more('people', '/admin/community', 'Community'),
   more('people', '/admin/live-classes', 'Live classes'),
   page('people', '/admin/billing/affiliates', 'Affiliates'),

@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cardClassName } from '@/components/ui/card';
 import { LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { WritingReleaseCountdown } from '@/components/domain/writing/WritingReleaseCountdown';
-import { formatDateTime } from '@/lib/domain/datetime';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { getWritingMyWork, retryWritingGrade } from '@/lib/writing/api';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import type {
@@ -56,6 +56,7 @@ export interface WritingMyWorkListProps {
 
 export function WritingMyWorkList({ onCountChange }: WritingMyWorkListProps) {
   const t = useTranslations();
+  const { format: formatInZone } = useLearnerTimeZone();
   const router = useRouter();
   const [items, setItems] = useState<MyWorkRow[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -212,7 +213,7 @@ export function WritingMyWorkList({ onCountChange }: WritingMyWorkListProps) {
                   ? t(`writing.practice.library.letterType.${item.letterType}`)
                   : item.letterType
                 : null;
-              const time = formatDateTime(item.lastActivityAt);
+              const time = formatInZone(item.lastActivityAt, 'dateTime', 'Not recorded');
               return (
                 <li
                   key={item.key}

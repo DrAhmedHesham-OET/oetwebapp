@@ -82,6 +82,10 @@ public static class LearnerEndpoints
         v1.MapPost("/freeze/request", async (HttpContext http, FreezeRequestRequest request, LearnerService service, CancellationToken ct) => Results.Ok(await service.RequestFreezeAsync(http.UserId(), request, ct)));
         v1.MapPost("/freeze/{freezeId}/confirm", async (HttpContext http, string freezeId, LearnerService service, CancellationToken ct) => Results.Ok(await service.ConfirmFreezeAsync(http.UserId(), freezeId, ct)));
         v1.MapPost("/freeze/{freezeId}/cancel", async (HttpContext http, string freezeId, LearnerService service, CancellationToken ct) => Results.Ok(await service.CancelFreezeAsync(http.UserId(), freezeId, ct)));
+        // "Resume My Subscriptions": the candidate ends their own running freeze at any time (idempotent).
+        v1.MapPost("/freeze/{freezeId}/resume", async (HttpContext http, string freezeId, LearnerService service, CancellationToken ct) => Results.Ok(await service.ResumeFreezeAsync(http.UserId(), freezeId, ct)));
+        // Settings > My Subscriptions & Packages: purchases, expiry clocks, credits, add-ons, history and the freeze state.
+        v1.MapGet("/me/subscriptions/overview", async (HttpContext http, LearnerService service, CancellationToken ct) => Results.Ok(await service.GetSubscriptionsOverviewAsync(http.UserId(), ct)));
 
         v1.MapGet("/reference/professions", async (LearnerService service, CancellationToken ct) => Results.Ok(await service.GetProfessionsAsync(ct)));
         v1.MapGet("/reference/subtests", async (LearnerService service, CancellationToken ct) => Results.Ok(await service.GetSubtestsAsync(ct)));

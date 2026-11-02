@@ -143,38 +143,15 @@ public sealed class CartService : ICartService
 
     public async Task<CartDto> ApplyPromoCodeAsync(string cartId, string userId, string code, CancellationToken ct = default)
     {
-        var cart = await LoadCartAsync(cartId, userId, ct);
+        // The cart's own owner check still runs (a foreign or missing cart is the same 404 as before).
+        _ = await LoadCartAsync(cartId, userId, ct);
 
-        // Validate against BillingCoupon (EndsAt is the expiry field in this entity)
-        var coupon = await _db.BillingCoupons
-            .Where(c => c.Code == code && c.Status == OetLearner.Api.Domain.BillingCouponStatus.Active)
-            .Where(c => c.StartsAt == null || c.StartsAt <= DateTimeOffset.UtcNow)
-            .Where(c => c.EndsAt == null || c.EndsAt >= DateTimeOffset.UtcNow)
-            .FirstOrDefaultAsync(ct)
-            ?? throw ApiException.Validation("promo_code_invalid", $"Promo code '{code}' is not valid or expired.");
-
-        // Don't apply the same code twice
-        if (cart.AppliedPromoCodes.Any(p => p.Code == code))
-            return MapCart(cart);
-
-        decimal? discountAmount = coupon.DiscountType == OetLearner.Api.Domain.BillingDiscountType.FixedAmount
-            ? coupon.DiscountValue : null;
-        decimal? discountPercent = coupon.DiscountType == OetLearner.Api.Domain.BillingDiscountType.Percentage
-            ? coupon.DiscountValue : null;
-
-        cart.AppliedPromoCodes.Add(new AppliedPromoCode
-        {
-            Id = Guid.NewGuid(),
-            CartId = cart.Id,
-            Code = code,
-            DiscountAmount = discountAmount,
-            DiscountPercent = discountPercent,
-            CreatedAt = DateTimeOffset.UtcNow
-        });
-
-        cart.UpdatedAt = DateTimeOffset.UtcNow;
-        await _db.SaveChangesAsync(ct);
-        return MapCart(cart);
+        // Owner handover 2 Nov 2026 (Part C): one pricing authority. A discount code is checked, priced and counted ONLY by the
+        // checkout quote (eligibility per product, schedule, usage limits, one code at a time). This cart route used to add any
+        // active code to every cart with none of those rules and could stack several, so it no longer prices anything.
+        throw ApiException.Validation(
+            "promo_code_use_checkout",
+            "Enter your discount code on the checkout page, where it is checked against what you are buying.");
     }
 
     public async Task<CartDto> RemovePromoCodeAsync(string cartId, string userId, string code, CancellationToken ct = default)
@@ -301,15 +278,9 @@ public sealed class CartService : ICartService
         var subtotal = items.Sum(i => i.LineTotal);
         var currency = items.FirstOrDefault()?.Currency ?? "AUD";
 
-        // Apply promo discounts
+        // The cart never discounts (owner handover 2 Nov 2026, Part C): codes already stored on old carts are ignored, so a code can
+        // not stack or skip its rules here. The checkout quote is the only place a discount code is priced.
         var discount = 0m;
-        foreach (var promo in cart.AppliedPromoCodes)
-        {
-            if (promo.DiscountAmount.HasValue)
-                discount += promo.DiscountAmount.Value;
-            else if (promo.DiscountPercent.HasValue)
-                discount += subtotal * (promo.DiscountPercent.Value / 100m);
-        }
 
         var total = Math.Max(0, subtotal - discount);
 
@@ -318,7 +289,7 @@ public sealed class CartService : ICartService
             cart.UserId,
             cart.Status,
             items,
-            cart.AppliedPromoCodes.Select(p => p.Code).ToList(),
+            new List<string>(),
             subtotal,
             discount,
             total,

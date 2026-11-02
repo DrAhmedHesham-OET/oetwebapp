@@ -26,10 +26,22 @@ public sealed partial class NotificationService
         CancellationToken ct)
     {
         var preference = await EnsurePreferenceAsync(authAccountId, audienceRole, ct);
+        var isLearnerAudience = string.Equals(audienceRole, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase);
 
+        // Only a zone that actually differs from the current one counts as a deliberate choice (an older client re-sends the
+        // unchanged zone with every save and must not turn automatic mode into manual).
+        string? requestedTimeZone = null;
         if (!string.IsNullOrWhiteSpace(request.Timezone))
         {
-            preference.Timezone = request.Timezone;
+            var canonicalZone = LearnerTimeZone.Canonical(request.Timezone) ?? throw ApiException.Validation(
+                "invalid_time_zone",
+                "That time zone is not recognised. Choose one from the list.",
+                [new ApiFieldError("timezone", "invalid_time_zone", "Use an IANA time zone such as Africa/Cairo.")]);
+            if (!string.Equals(canonicalZone, preference.Timezone, StringComparison.Ordinal))
+            {
+                requestedTimeZone = canonicalZone;
+                preference.Timezone = canonicalZone;
+            }
         }
 
         if (request.GlobalInAppEnabled.HasValue)
@@ -99,12 +111,40 @@ public sealed partial class NotificationService
             }
         }
 
+        if (request.GroupPreferences is { Count: > 0 })
+        {
+            if (!isLearnerAudience)
+            {
+                throw ApiException.Validation(
+                    "notification_groups_learner_only",
+                    "Notification groups are only available to candidate accounts.",
+                    [new ApiFieldError("groupPreferences", "learner_only", "Use eventPreferences for this account.")]);
+            }
+
+            ApplyGroupPreferences(overrides, request.GroupPreferences);
+        }
+
         preference.EventOverridesJson = JsonSupport.Serialize(overrides);
         preference.UpdatedAt = timeProvider.GetUtcNow();
 
-        if (string.Equals(audienceRole, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+        if (isLearnerAudience)
         {
             await MirrorLegacyLearnerNotificationsAsync(authAccountId, preference, ct);
+        }
+
+        // A zone sent to the notification preferences by a candidate account is a deliberate choice: it becomes the permanent
+        // (manual) learner time zone, the single source of truth every reminder and quiet-hours window reads.
+        if (isLearnerAudience && requestedTimeZone is not null)
+        {
+            var learnerId = await db.Users
+                .AsNoTracking()
+                .Where(user => user.AuthAccountId == authAccountId)
+                .Select(user => user.Id)
+                .FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(learnerId))
+            {
+                await LearnerTimeZone.UpdateAsync(db, learnerId, LearnerTimeZone.ModeManual, requestedTimeZone, null, ct);
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -247,6 +287,25 @@ public sealed partial class NotificationService
             changed |= await ApplyLegacyLearnerSettingsToPreferenceAsync(authAccountId, preference, ct);
         }
 
+        if (string.Equals(audienceRole, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase))
+        {
+            // The learner's own time zone (LearnerTimeZone) is the single source of truth; this row only keeps a copy.
+            var learnerId = await db.Users
+                .AsNoTracking()
+                .Where(user => user.AuthAccountId == authAccountId)
+                .Select(user => user.Id)
+                .FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(learnerId))
+            {
+                var zoneState = await LearnerTimeZone.GetAsync(db, learnerId, ct);
+                if (!string.Equals(preference.Timezone, zoneState.TimeZone, StringComparison.Ordinal))
+                {
+                    preference.Timezone = zoneState.TimeZone;
+                    changed = true;
+                }
+            }
+        }
+
         if (changed)
         {
             preference.UpdatedAt = now;
@@ -290,7 +349,10 @@ public sealed partial class NotificationService
             NotificationScheduling.FormatMinutesAsLocalTime(preference.QuietHoursStartMinutes),
             NotificationScheduling.FormatMinutesAsLocalTime(preference.QuietHoursEndMinutes),
             eventPreferences,
-            legacyLearnerSettings);
+            legacyLearnerSettings,
+            string.Equals(audienceRole, ApplicationUserRoles.Learner, StringComparison.OrdinalIgnoreCase)
+                ? BuildGroupPayloads(preference)
+                : null);
     }
 
     private async Task<Dictionary<string, object?>> LoadLegacyLearnerSettingsAsync(
@@ -625,7 +687,9 @@ public sealed partial class NotificationService
 
         var overrides = ReadStoredEventPreferences(preference.EventOverridesJson);
 
-        if (TryReadBoolean(values, "emailReminders", out var emailReminders))
+        // Only a legacy OPT-OUT is carried over. The seeded default ("emailReminders": true) is not a choice: since 2 Nov 2026 the
+        // study-plan events are off until the candidate opts in (Study motivation & streaks), so a true here must never switch them on.
+        if (TryReadBoolean(values, "emailReminders", out var emailReminders) && !emailReminders)
         {
             changed |= SetEventOverride(
                 overrides,
@@ -650,14 +714,8 @@ public sealed partial class NotificationService
                     emailEnabled: false,
                     emailMode: NormalizeEmailMode(NotificationEmailMode.Off));
             }
-            else if (normalizedCadence is "daily" or "weekly")
-            {
-                changed |= SetEventOverride(
-                    overrides,
-                    NotificationCatalog.GetKey(NotificationEventKey.LearnerStudyPlanDueReminder),
-                    emailEnabled: true,
-                    emailMode: NormalizeEmailMode(NotificationEmailMode.DailyDigest));
-            }
+
+            // "daily" / "weekly" are not carried over as an opt-in for the same reason: they are the old defaults, not a choice.
         }
 
         if (TryReadBoolean(values, "reviewUpdates", out var reviewUpdates))

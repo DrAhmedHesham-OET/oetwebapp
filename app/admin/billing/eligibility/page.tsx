@@ -22,6 +22,7 @@ import {
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Switch } from '@/components/admin/ui/switch';
 import { InlineAlert } from '@/components/ui/alert';
+import { AddonEligibilityCheckPanel } from '@/components/admin/billing/addon-eligibility-check-panel';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
 import { fetchEligibilityMatrix } from '@/lib/api';
 import { exportToCsv } from '@/lib/csv-export';
@@ -153,6 +154,8 @@ export default function AdminEligibilityMatrixPage() {
           <KpiTile label="Hidden" value={counts.hidden} />
         </KpiStrip>
       ) : null}
+
+      <AddonEligibilityCheckPanel />
 
       <Card>
         <CardContent className="pt-6">

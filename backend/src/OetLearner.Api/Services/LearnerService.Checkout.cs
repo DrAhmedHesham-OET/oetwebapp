@@ -26,7 +26,6 @@ public partial class LearnerService
     public async Task<object> GetBillingQuoteAsync(string userId, BillingQuoteRequest request, CancellationToken cancellationToken)
     {
         await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         return await BuildBillingQuoteAsync(userId, request, cancellationToken, persistQuote: true);
     }
 
@@ -558,7 +557,6 @@ public partial class LearnerService
     public async Task<object> CreateCheckoutSessionAsync(string userId, CheckoutSessionCreateRequest request, CancellationToken cancellationToken)
     {
         var checkoutUser = await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
 
         var normalizedProductType = (request.ProductType ?? string.Empty).Trim().ToLowerInvariant();
         if (normalizedProductType is not ("review_credits" or "plan_purchase" or "plan_upgrade" or "plan_downgrade" or "addon_purchase"))

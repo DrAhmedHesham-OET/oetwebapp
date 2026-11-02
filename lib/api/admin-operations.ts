@@ -3,8 +3,9 @@
  * content bulk actions, AI config, flags, freeze — extracted from `lib/api.ts`.
  * Re-exported there, so `@/lib/api` imports keep working.
  */
-import { apiRequest } from './client';
-import type { FreezePolicy } from '../types/freeze';
+import { apiBlobRequest, apiRequest } from './client';
+import type { FreezePolicy, LearnerFreezeStatus } from '../types/freeze';
+import type { SubscriptionsOverview } from '../types/subscriptions-overview';
 
 export async function adminCreateSubscription(payload: {
   userId: string;
@@ -288,6 +289,36 @@ export async function confirmFreeze(freezeId: string) {
 
 export async function cancelFreeze(freezeId: string) {
   return apiRequest(`/v1/freeze/${encodeURIComponent(freezeId)}/cancel`, { method: 'POST' });
+}
+
+/**
+ * "Resume My Subscriptions": ends the candidate's own running freeze. Every paused entitlement gets exactly the time it had
+ * when it was frozen. Safe to repeat (a second call changes nothing).
+ */
+export async function resumeFreeze(freezeId: string) {
+  return apiRequest<LearnerFreezeStatus>(`/v1/freeze/${encodeURIComponent(freezeId)}/resume`, { method: 'POST' });
+}
+
+/** Everything on Settings > My Subscriptions & Packages in one read (purchases, expiry clocks, credits, add-ons, freeze). */
+export async function fetchSubscriptionsOverview() {
+  return apiRequest<SubscriptionsOverview>('/v1/me/subscriptions/overview');
+}
+
+/** Admin: downloads the freeze & entitlement audit (one CSV row per freeze per paused entitlement). */
+export async function downloadAdminFreezeAuditCsv(): Promise<void> {
+  const blob = await apiBlobRequest('/v1/admin/freeze/audit-export');
+  const url = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `freeze-entitlement-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    // Revoke on the next tick so the click has started the download.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }
 
 export async function fetchAdminFreezeOverview() {

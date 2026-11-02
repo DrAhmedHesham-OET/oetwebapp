@@ -260,7 +260,6 @@ public partial class LearnerService
     public async Task<object> StartOnboardingAsync(string userId, CancellationToken cancellationToken)
     {
         var user = await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         user.OnboardingStartedAt ??= DateTimeOffset.UtcNow;
         user.OnboardingCurrentStep = Math.Max(user.OnboardingCurrentStep, 1);
         user.LastActiveAt = DateTimeOffset.UtcNow;
@@ -272,7 +271,6 @@ public partial class LearnerService
     public async Task<object> CompleteOnboardingAsync(string userId, CancellationToken cancellationToken)
     {
         var user = await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         user.OnboardingCompleted = true;
         user.OnboardingCurrentStep = user.OnboardingStepCount;
         user.OnboardingCompletedAt = DateTimeOffset.UtcNow;
@@ -360,10 +358,27 @@ public partial class LearnerService
         return r is "expert" or "admin" ? r : "learner";
     }
 
+    // The exam format a candidate can save (one preference, three entry points). A value already stored before this list existed
+    // stays valid and is still read as it was; only a NEW write is checked.
+    private static readonly string[] SupportedExamModes = ["paper", "computer", "home", "unsure"];
+
     private static string? NormalizeExamMode(string? mode)
     {
         var m = (mode ?? string.Empty).Trim().ToLowerInvariant();
-        return m.Length == 0 ? null : m;
+        if (m.Length == 0)
+        {
+            return null;
+        }
+
+        if (!SupportedExamModes.Contains(m))
+        {
+            throw ApiException.Validation(
+                "invalid_exam_mode",
+                "Choose Paper-Based, Computer-Based, OET@Home or Not sure.",
+                [new ApiFieldError("targetExamMode", "invalid_exam_mode", "Use paper, computer, home or unsure.")]);
+        }
+
+        return m;
     }
 
     private static string? NormalizeConfidence(string? level)
@@ -404,7 +419,8 @@ public partial class LearnerService
     {
         await EnsureLearnerProfileAsync(userId, cancellationToken);
         await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
+        // Goals, exam date and exam format are settings, not paid content: a subscription freeze pauses paid access only, so they
+        // stay editable while frozen (owner handover 2 Nov 2026, section 02). No EnsureLearnerMutationAllowedAsync here.
         var goal = await db.Goals.FirstAsync(x => x.UserId == userId, cancellationToken);
         var examFamilyCode = NormalizeExamFamilyCode(request.ExamFamilyCode ?? goal.ExamFamilyCode);
         var examFamilyExists = await db.ExamFamilies.AsNoTracking()
@@ -498,7 +514,6 @@ public partial class LearnerService
     {
         await EnsureLearnerProfileAsync(userId, cancellationToken);
         await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -580,7 +595,7 @@ public partial class LearnerService
     {
         await EnsureLearnerProfileAsync(userId, cancellationToken);
         var user = await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
+        // Settings stay editable while a subscription is frozen (a freeze pauses paid access only), so no write gate here.
         var settings = await db.Settings.FirstAsync(x => x.UserId == userId, cancellationToken);
         var goal = await db.Goals.FirstAsync(x => x.UserId == userId, cancellationToken);
         if (section.Equals("goals", StringComparison.OrdinalIgnoreCase))

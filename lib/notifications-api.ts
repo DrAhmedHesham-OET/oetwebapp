@@ -98,6 +98,13 @@ export async function updateNotificationPreferences(
   });
 }
 
+/** Switches whole candidate notification groups on or off (a fan-out to the per-event choices; protected events are skipped). */
+export async function updateNotificationGroupPreferences(
+  groupPreferences: NonNullable<NotificationPreferencePatchRequest['groupPreferences']>,
+): Promise<NotificationPreferencePayload> {
+  return updateNotificationPreferences({ groupPreferences });
+}
+
 export async function fetchPushConfiguration(): Promise<PushConfigurationResponse> {
   return requestJson<PushConfigurationResponse>('/v1/notifications/push-config', {
     method: 'GET',

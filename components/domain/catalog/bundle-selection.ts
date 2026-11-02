@@ -15,13 +15,13 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/contexts/auth-context';
-import { updateUserProfile } from '@/lib/api';
+import { saveExamMode } from '@/hooks/use-exam-format';
 import {
   resolveCourseCategory,
   type CourseCategoryId,
 } from '@/lib/billing/course-category';
 import { examFormatFromGoalMode } from '@/lib/billing/exam-format';
-import { queryKeys, useQueryClient, useUserProfileQuery } from '@/lib/query/hooks';
+import { useQueryClient, useUserProfileQuery } from '@/lib/query/hooks';
 import type { BundleExamFormat } from '@/lib/types/catalog-bundles';
 
 export const EXAM_FORMAT_STORAGE_KEY = 'oet.catalog.examFormat';
@@ -143,13 +143,11 @@ export function useBundleSelection(): BundleSelection {
       if (!userId) return;
       setFormatSaveState('saving');
       try {
-        // Only `targetExamMode` is sent; the goals PATCH leaves every other field as it is.
-        const updated = await updateUserProfile({ targetExamMode: next });
-        queryClient.setQueryData(queryKeys.profile.self(userId), updated);
-        // The server tops up website Listening/Reading when a learner moves off Paper, so refresh what depends on it.
-        void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.entitlement(userId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.aiPackageCredits(userId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.activeAccess(userId) });
+        // The one shared write (hooks/use-exam-format): only `targetExamMode` is sent, the server answer goes into the profile cache,
+        // and the profile, dashboard, entitlement and credit views are refreshed so every entry point shows the same value.
+        await saveExamMode(queryClient, userId, next);
+        // The server value is authoritative from here on, so the local pick no longer overrides a later change made elsewhere.
+        setFormatChoice(null);
         setFormatSaveState('saved');
       } catch {
         setFormatSaveState('error');

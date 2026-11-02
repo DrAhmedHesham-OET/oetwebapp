@@ -56,21 +56,7 @@ public partial class AdminService
     /// validation — never trust client-supplied timestamps.
     /// </summary>
     public static string? EvaluateCouponWindow(BillingCoupon coupon, DateTimeOffset now)
-    {
-        if (coupon.Status != BillingCouponStatus.Active)
-        {
-            return "coupon_inactive";
-        }
-        if (coupon.StartsAt is { } startsAt && startsAt > now)
-        {
-            return "coupon_not_started";
-        }
-        if (coupon.EndsAt is { } endsAt && endsAt <= now)
-        {
-            return "coupon_expired";
-        }
-        return null;
-    }
+        => OetLearner.Api.Services.Billing.CouponRules.CheckWindow(OetLearner.Api.Services.Billing.CouponTerms.From(coupon), now)?.Code;
 
     /// <summary>
     /// Throws when an admin attempts to start a NEW subscription against an
@@ -157,7 +143,7 @@ public static class BillingCouponRedemptionAtomic
 
         var rowsAffected = await db.BillingCoupons
             .Where(c => c.Id == couponId
-                && c.Status == BillingCouponStatus.Active
+                && (c.Status == BillingCouponStatus.Active || c.Status == BillingCouponStatus.Scheduled)
                 && (c.StartsAt == null || c.StartsAt <= now)
                 && (c.EndsAt == null || c.EndsAt > now)
                 && (c.UsageLimitTotal == null || c.RedemptionCount < c.UsageLimitTotal))

@@ -282,10 +282,11 @@ public class BillingCoupon
 
     public decimal? MinimumSubtotal { get; set; }
 
-    [MaxLength(2048)]
+    // 8192 (was 2048): a campaign that selects many profession variants lists a lot of plan codes (migration 20270302100000).
+    [MaxLength(8192)]
     public string ApplicablePlanCodesJson { get; set; } = "[]";
 
-    [MaxLength(2048)]
+    [MaxLength(8192)]
     public string ApplicableAddOnCodesJson { get; set; } = "[]";
 
     [MaxLength(64)]
@@ -364,10 +365,10 @@ public class BillingCouponVersion
 
     public decimal? MinimumSubtotal { get; set; }
 
-    [MaxLength(2048)]
+    [MaxLength(8192)]
     public string ApplicablePlanCodesJson { get; set; } = "[]";
 
-    [MaxLength(2048)]
+    [MaxLength(8192)]
     public string ApplicableAddOnCodesJson { get; set; } = "[]";
 
     public bool IsStackable { get; set; }
@@ -478,7 +479,8 @@ public class BillingQuote
     [MaxLength(64)]
     public string? ExperimentAssignmentId { get; set; }
 
-    [MaxLength(4096)]
+    // 16384 (was 4096): the snapshot now also holds the per-line coupon breakdown and the amount actually collected (migration 20270302100000).
+    [MaxLength(16384)]
     public string SnapshotJson { get; set; } = "{}";
 }
 

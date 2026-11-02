@@ -669,6 +669,8 @@ public partial class AdminService
             ApplicablePlanCodesJson = validated.ApplicablePlanCodesJson,
             ApplicableAddOnCodesJson = validated.ApplicableAddOnCodesJson,
             Notes = validated.Notes,
+            // The campaign owner defaults to the admin who creates it.
+            VariantMetadataJson = CouponCampaignMeta.Write(null, validated.Purpose, validated.OwnerName ?? adminName),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -680,16 +682,26 @@ public partial class AdminService
         db.BillingCoupons.Add(coupon);
         db.BillingCouponVersions.Add(version);
         await db.SaveChangesAsync(ct);
-        await LogAuditAsync(adminId, adminName, "Created", "BillingCoupon", coupon.Id, $"Created coupon: {validated.Code}", ct);
+        await LogAuditAsync(adminId, adminName, "Created", "BillingCoupon", coupon.Id, $"Created discount code {validated.Code}: {DescribeCouponForAudit(coupon)}", ct);
         return MapBillingCoupon(coupon);
     }
 
     public async Task<object> UpdateBillingCouponAsync(string adminId, string adminName, string couponId, AdminBillingCouponUpdateRequest request, CancellationToken ct)
     {
-        var coupon = await db.BillingCoupons.FirstOrDefaultAsync(coupon => coupon.Id == couponId || coupon.Code == couponId, ct)
-            ?? throw ApiException.NotFound("billing_coupon_not_found", "Billing coupon not found.");
+        var coupon = await FindBillingCouponForAdminAsync(couponId, ct);
 
-        await ThrowIfCatalogCodeChangedWithAuditAsync(adminId, adminName, "BillingCoupon", coupon.Id, request.Code, coupon.Code, "billing_coupon_invalid", "Billing coupon catalog data is invalid.", ct);
+        // The code can be renamed until a buyer has priced or used it; after that it is the key of real orders and stays fixed.
+        if (!string.Equals(request.Code?.Trim() ?? string.Empty, coupon.Code, StringComparison.Ordinal)
+            && await IsCouponCodeInUseAsync(coupon, ct))
+        {
+            await LogCatalogCodeImmutabilityViolationAsync(adminId, adminName, "BillingCoupon", coupon.Id, coupon.Code, request.Code, ct);
+            throw ApiException.Validation(
+                "billing_coupon_code_locked",
+                "This code has already been used, so it cannot be renamed. Duplicate the campaign to get a new code.",
+                [new ApiFieldError("code", "immutable", "A code that buyers have already used cannot be changed.")]);
+        }
+
+        var before = DescribeCouponForAudit(coupon);
         var validated = await ValidateBillingCouponCatalogAsync(ToBillingCouponCatalogInput(request), coupon.Id, coupon.Status, ct);
         var now = DateTimeOffset.UtcNow;
         var latestVersionNumber = await EnsureBillingCouponVersionBaselineAsync(coupon, adminId, adminName, now, ct);
@@ -709,6 +721,7 @@ public partial class AdminService
         coupon.ApplicablePlanCodesJson = validated.ApplicablePlanCodesJson;
         coupon.ApplicableAddOnCodesJson = validated.ApplicableAddOnCodesJson;
         coupon.Notes = validated.Notes;
+        coupon.VariantMetadataJson = CouponCampaignMeta.Write(coupon.VariantMetadataJson, validated.Purpose, validated.OwnerName);
         coupon.UpdatedAt = now;
 
         var version = CreateBillingCouponVersion(coupon, latestVersionNumber + 1, adminId, adminName, now);
@@ -717,7 +730,7 @@ public partial class AdminService
         db.BillingCouponVersions.Add(version);
 
         await db.SaveChangesAsync(ct);
-        await LogAuditAsync(adminId, adminName, "Updated", "BillingCoupon", coupon.Id, $"Updated coupon: {validated.Code}", ct);
+        await LogAuditAsync(adminId, adminName, "Updated", "BillingCoupon", coupon.Id, $"Updated discount code {validated.Code}. Before: {before}. After: {DescribeCouponForAudit(coupon)}", ct);
         return MapBillingCoupon(coupon);
     }
 

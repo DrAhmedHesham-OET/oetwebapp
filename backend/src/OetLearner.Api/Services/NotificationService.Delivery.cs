@@ -326,6 +326,28 @@ public sealed partial class NotificationService
             pushEnabled = systemPushEnabled && catalog.DefaultChannels.PushEnabled;
         }
 
+        // Essential account notices (receipts, access changes, freeze and resume confirmations, credit warnings) reach the
+        // notification centre and the inbox whatever the candidate chose before (2 Nov 2026). Admin policy and the system
+        // switches still apply, and push stays the candidate's own choice.
+        var isEssential = !isPolicyProtected && NotificationGroups.IsEssential(eventKey);
+        if (isEssential)
+        {
+            inAppEnabled = ResolveChannelState(
+                systemInAppEnabled,
+                globalAdminOverride?.InAppEnabled ?? true,
+                eventAdminOverride?.InAppEnabled,
+                true,
+                null,
+                catalog.DefaultChannels.InAppEnabled);
+            emailEnabled = ResolveChannelState(
+                systemEmailEnabled,
+                globalAdminOverride?.EmailEnabled ?? true,
+                eventAdminOverride?.EmailEnabled,
+                true,
+                null,
+                catalog.DefaultChannels.EmailEnabled);
+        }
+
         string? emailDisabledReasonCode = null;
         string? emailDisabledMessage = null;
         string? pushDisabledReasonCode = null;
@@ -361,13 +383,15 @@ public sealed partial class NotificationService
         var emailMode = emailEnabled
             ? isPolicyProtected
                 ? catalog.DefaultChannels.EmailMode
-                : ResolveEmailMode(catalog.DefaultChannels.EmailMode, eventAdminOverride?.EmailMode, userOverride?.EmailMode)
+                : ResolveEmailMode(catalog.DefaultChannels.EmailMode, eventAdminOverride?.EmailMode, isEssential ? null : userOverride?.EmailMode)
             : NotificationEmailMode.Off;
         var frequencyCap = ResolveEffectiveFrequencyCap(catalog, globalAdminOverride, eventAdminOverride, isPolicyProtected);
 
         DateTimeOffset? deferredPushUntilUtc = null;
+        // Quiet hours defer only non-urgent push: protected, critical, essential and class / exam reminder events go out at once.
         if (pushEnabled
             && preference.QuietHoursEnabled
+            && !NotificationGroups.IsQuietHoursUrgent(catalog)
             && NotificationScheduling.IsWithinQuietHours(
                 timeProvider.GetUtcNow(),
                 preference.Timezone,

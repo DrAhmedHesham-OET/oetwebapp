@@ -694,7 +694,7 @@ export interface AdminBillingCoupon {
   versionCount?: number;
   name: string;
   description: string;
-  discountType: 'percentage' | 'fixed';
+  discountType: 'percentage' | 'fixed' | 'final_price';
   discountValue: number;
   currency: string;
   startsAt: string | null;

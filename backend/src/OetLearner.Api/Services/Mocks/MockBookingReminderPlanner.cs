@@ -1,4 +1,5 @@
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Mocks;
 
@@ -13,17 +14,42 @@ namespace OetLearner.Api.Services.Mocks;
 public static class MockBookingReminderPlanner
 {
     /// <summary>
-    /// The reminder offsets in **descending** order. The worker iterates in
-    /// this order so larger offsets are evaluated first; each one is
-    /// dispatched through the dedupe-aware notification service so
-    /// re-evaluation of the same offset is a cheap no-op.
+    /// Every reminder time the platform knows, with the notification key that carries it. The key name always matches the
+    /// offset (owner handover 2 Nov 2026: a "15m" key used to fire at 30 minutes and a "1h" key at 2 hours).
     /// </summary>
-    public static readonly ReminderOffset[] Offsets =
+    private static readonly ReminderOffset[] KnownOffsets =
     [
         new(TimeSpan.FromHours(24), NotificationEventKey.LearnerMockReminder24h, NotificationEventKey.ExpertMockReminder24h, "reminder-24h"),
-        new(TimeSpan.FromHours(2), NotificationEventKey.LearnerMockReminder1h, NotificationEventKey.ExpertMockReminder1h, "reminder-1h"),
-        new(TimeSpan.FromMinutes(30), NotificationEventKey.LearnerMockReminder15m, NotificationEventKey.ExpertMockReminder15m, "reminder-15m"),
+        new(TimeSpan.FromHours(2), NotificationEventKey.LearnerMockReminder2h, NotificationEventKey.ExpertMockReminder2h, "reminder-2h"),
+        new(TimeSpan.FromHours(1), NotificationEventKey.LearnerMockReminder1h, NotificationEventKey.ExpertMockReminder1h, "reminder-1h"),
+        new(TimeSpan.FromMinutes(30), NotificationEventKey.LearnerMockReminder30m, NotificationEventKey.ExpertMockReminder30m, "reminder-30m"),
+        new(TimeSpan.FromMinutes(15), NotificationEventKey.LearnerMockReminder15m, NotificationEventKey.ExpertMockReminder15m, "reminder-15m"),
     ];
+
+    /// <summary>
+    /// The reminder offsets in **descending** order, from the admin tunable <c>notify.mock_reminder_offsets_minutes</c>
+    /// (default 1440,60 = 24 hours and 1 hour). Anything that is not a known offset is ignored, and a list that leaves
+    /// nothing falls back to the default so a bad value can never switch the reminders off. Each one is dispatched through
+    /// the dedupe-aware notification service, so re-evaluation of the same offset is a cheap no-op.
+    /// </summary>
+    public static IReadOnlyList<ReminderOffset> Offsets => ResolveOffsets(Tunables.NotifyMockReminderOffsetsMinutes.Value);
+
+    internal static IReadOnlyList<ReminderOffset> ResolveOffsets(IEnumerable<string> configuredMinutes)
+    {
+        var wanted = new HashSet<int>();
+        foreach (var raw in configuredMinutes)
+        {
+            if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var minutes))
+            {
+                wanted.Add(minutes);
+            }
+        }
+
+        var resolved = KnownOffsets.Where(offset => wanted.Contains((int)offset.Offset.TotalMinutes)).ToArray();
+        return resolved.Length > 0
+            ? resolved
+            : KnownOffsets.Where(offset => (int)offset.Offset.TotalMinutes is 1440 or 60).ToArray();
+    }
 
     /// <summary>
     /// Status values a booking must hold for reminders to fire. Once a
@@ -53,25 +79,30 @@ public static class MockBookingReminderPlanner
     }
 
     /// <summary>
-    /// Plan dispatches for a single booking at instant <paramref name="now"/>.
-    /// Returns one entry per reminder offset whose window the booking has
-    /// crossed (i.e. <c>(start - now) ≤ offset</c>). The worker delegates
-    /// dedupe to <c>NotificationService</c>, so the same plan emitted on
-    /// the next tick will simply hit the dedupe-key short-circuit.
+    /// Plan dispatches for a single booking at instant <paramref name="now"/>. Deduplication policy: a booking gets AT MOST ONE
+    /// reminder per recipient per call, the nearest configured offset it has crossed (<c>(start - now) &lt;= offset</c>). A
+    /// booking made late, or a worker that was down, therefore never produces a burst of 24h + 2h + 1h + 30m + 15m reminders;
+    /// it sends the one that is still meaningful. The worker delegates repeat protection to <c>NotificationService</c>, so the
+    /// same plan emitted on the next tick simply hits the dedupe-key short-circuit.
     /// </summary>
     public static IEnumerable<PlannedReminder> Plan(MockBooking booking, DateTimeOffset now)
     {
         if (!IsInHorizon(booking, now)) yield break;
 
         var until = booking.ScheduledStartAt - now;
+        ReminderOffset? nearest = null;
         foreach (var offset in Offsets)
         {
             if (until > offset.Offset) continue;
-            yield return new PlannedReminder(booking.Id, booking.UserId, ApplicationUserRoles.Learner, offset.LearnerEventKey, offset.Bucket, until);
-            foreach (var expertId in AssignedExpertIds(booking))
-            {
-                yield return new PlannedReminder(booking.Id, expertId, ApplicationUserRoles.Expert, offset.ExpertEventKey, $"expert-{offset.Bucket}", until);
-            }
+            nearest = offset; // descending order: the last crossed offset is the nearest one
+        }
+
+        if (nearest is not { } chosen) yield break;
+
+        yield return new PlannedReminder(booking.Id, booking.UserId, ApplicationUserRoles.Learner, chosen.LearnerEventKey, chosen.Bucket, until);
+        foreach (var expertId in AssignedExpertIds(booking))
+        {
+            yield return new PlannedReminder(booking.Id, expertId, ApplicationUserRoles.Expert, chosen.ExpertEventKey, $"expert-{chosen.Bucket}", until);
         }
     }
 

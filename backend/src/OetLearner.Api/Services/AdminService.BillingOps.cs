@@ -270,7 +270,9 @@ public partial class AdminService
         var query = db.BillingCouponRedemptions.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(couponCode) && couponCode != "all")
         {
-            query = query.Where(redemption => redemption.CouponCode == couponCode);
+            // Trimmed and case-insensitive, like every other place a code is matched.
+            var normalizedCouponCode = couponCode.Trim().ToLowerInvariant();
+            query = query.Where(redemption => redemption.CouponCode.ToLower() == normalizedCouponCode);
         }
 
         if (!string.IsNullOrWhiteSpace(userId))

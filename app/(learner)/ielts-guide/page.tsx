@@ -17,14 +17,14 @@ export default function IeltsGuidePage() {
     <>
       {/* No highlight chips: "beta gated" and "OET only" restated the description, they were not data. */}
       <LearnerPageHero
-        eyebrow="Beta foundation"
+        eyebrow="IELTS"
         icon={Globe}
         accent="primary"
-        title="IELTS is not a public launch product"
-        description="OET is the only public launch product. IELTS foundations remain informational beta work and are not available as learner practice, guidance, or adaptive content."
+        title="IELTS preparation is not available yet"
+        description="This platform is built for the OET. IELTS practice and guidance are not available at the moment."
       />
       <InlineAlert variant="info" live="polite" title="IELTS unavailable">
-        IELTS content and practice routes are closed until their dedicated beta readiness, content, support, and billing gates are complete.
+        IELTS practice is not open yet. Everything you need to prepare for the OET is available from your dashboard.
       </InlineAlert>
       <div className="flex flex-wrap gap-3">
         <Button asChild>

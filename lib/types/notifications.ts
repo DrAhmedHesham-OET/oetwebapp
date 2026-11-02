@@ -39,6 +39,41 @@ export interface NotificationEventPreferencePayload {
   emailMode: NotificationEmailMode | null;
 }
 
+/** The five candidate-facing notification groups. Event-level routing stays in `eventPreferences`; a group is a derived view. */
+export type NotificationGroupKey = 'essential' | 'results' | 'classes' | 'motivation' | 'offers';
+
+export interface NotificationGroupChannel {
+  /** True when at least one event in the group delivers on this channel. */
+  enabled: boolean;
+  /** True when the candidate stored individual choices inside the group that disagree with the group state. */
+  customised: boolean;
+}
+
+export interface NotificationGroupPreference {
+  key: NotificationGroupKey;
+  label: string;
+  description: string;
+  /** Plain-English example, for instance "Your writing feedback is ready". */
+  example: string;
+  /** Essential groups are always delivered and cannot be changed. */
+  locked: boolean;
+  note: string | null;
+  defaultEnabled: boolean;
+  eventCount: number;
+  /** How many events in the group are always sent (policy-protected) whatever the switches say. */
+  lockedEventCount: number;
+  inApp: NotificationGroupChannel;
+  email: NotificationGroupChannel;
+  push: NotificationGroupChannel;
+}
+
+/** Only the channels that are present are changed, for every unlocked event in the group. */
+export interface NotificationGroupPatch {
+  inAppEnabled?: boolean;
+  emailEnabled?: boolean;
+  pushEnabled?: boolean;
+}
+
 export interface NotificationPreferencePayload {
   timezone: string;
   globalInAppEnabled: boolean;
@@ -49,6 +84,8 @@ export interface NotificationPreferencePayload {
   quietHoursEndLocalTime: string | null;
   eventPreferences: Record<string, NotificationEventPreferencePayload>;
   legacyLearnerSettings: Record<string, unknown>;
+  /** Candidate accounts only: the five notification groups, derived from the stored per-event choices. */
+  groups?: NotificationGroupPreference[] | null;
 }
 
 export interface NotificationPreferencePatchRequest {
@@ -60,6 +97,8 @@ export interface NotificationPreferencePatchRequest {
   quietHoursStartLocalTime?: string | null;
   quietHoursEndLocalTime?: string | null;
   eventPreferences?: Record<string, NotificationEventPreferencePayload>;
+  /** Candidate accounts only. Applied after `eventPreferences`; protected events and the locked group are never changed. */
+  groupPreferences?: Partial<Record<NotificationGroupKey, NotificationGroupPatch>>;
 }
 
 export interface PushSubscriptionPayload {
@@ -173,6 +212,8 @@ export interface AdminNotificationCatalogEntry {
   defaultWhatsAppEnabled: boolean;
   defaultEmailMode: NotificationEmailMode;
   isPolicyProtected: boolean;
+  /** The candidate-facing group of a learner event (null for expert and admin events). */
+  group?: NotificationGroupKey | null;
 }
 
 export interface AdminNotificationPolicyRow {

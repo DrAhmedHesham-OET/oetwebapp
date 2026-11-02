@@ -15,7 +15,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMoney } from '@/lib/money';
-import { formatDate } from '@/lib/domain/datetime';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { BillingPortalLauncher } from '@/components/billing/BillingPortalLauncher';
 
 /**
@@ -25,6 +25,7 @@ import { BillingPortalLauncher } from '@/components/billing/BillingPortalLaunche
  * stay on `/billing`; this page links over for them.
  */
 export default function AccountBillingPage() {
+  const { format: formatInZone } = useLearnerTimeZone();
   const [subscription, setSubscription] = useState<SubscriptionMe | null>(null);
   const [recentInvoices, setRecentInvoices] = useState<SubscriptionInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,9 +94,9 @@ export default function AccountBillingPage() {
               </p>
               <p className="mt-2 text-xs text-muted">
                 {subscription.endDate
-                  ? `Access expires: ${formatDate(subscription.endDate)}`
+                  ? `Access expires: ${formatInZone(subscription.endDate, 'date')}`
                   : subscription.nextRenewalAt
-                    ? `Next renewal: ${formatDate(subscription.nextRenewalAt)}`
+                    ? `Next renewal: ${formatInZone(subscription.nextRenewalAt, 'date')}`
                     : 'Not scheduled'}
               </p>
             </>
@@ -159,7 +160,7 @@ export default function AccountBillingPage() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-navy">{invoice.number ?? invoice.invoiceId}</p>
                   <p className="text-xs text-muted">
-                    {invoice.date ? formatDate(invoice.date) : '-'} - {invoice.status}
+                    {invoice.date ? formatInZone(invoice.date, 'date') : '-'} - {invoice.status}
                   </p>
                 </div>
                 <p className="shrink-0 font-semibold text-navy">

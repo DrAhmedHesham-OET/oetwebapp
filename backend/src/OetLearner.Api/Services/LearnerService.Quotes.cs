@@ -557,7 +557,32 @@ public partial class LearnerService
         public decimal DiscountValue { get; set; }
         public decimal DiscountAmount { get; set; }
         public string Currency { get; set; } = "AUD";
+
+        // Owner handover 2 Nov 2026, section 09: what the order record keeps about the code so it can be audited later.
+        /// <summary>Discount mode: percentage | fixed | final_price.</summary>
+        public string Mode { get; set; } = string.Empty;
+        /// <summary>all | selected.</summary>
+        public string Scope { get; set; } = string.Empty;
+        /// <summary>The product codes the code was applied to.</summary>
+        public List<string> EligibleProductCodes { get; set; } = [];
+        /// <summary>Total before the code, and what is payable after it.</summary>
+        public decimal OriginalTotal { get; set; }
+        public decimal PayableTotal { get; set; }
+        /// <summary>Per line: original price, saving, payable.</summary>
+        public List<BillingQuoteCouponLineSnapshot> Lines { get; set; } = [];
     }
+
+    private sealed class BillingQuoteCouponLineSnapshot
+    {
+        public string Kind { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
+        public decimal Original { get; set; }
+        public decimal Discount { get; set; }
+        public decimal Payable { get; set; }
+    }
+
+    private static ApiException CouponRejected(CouponRejection rejection)
+        => ApiException.Validation(rejection.Code, rejection.Message, [new ApiFieldError("couponCode", rejection.Key, rejection.Hint)]);
 
     private static BillingQuoteCatalogSnapshot BuildQuoteCatalogSnapshot(
         DateTimeOffset capturedAt,
@@ -567,7 +592,9 @@ public partial class LearnerService
         IReadOnlyDictionary<string, BillingCatalogVersionRef> addOnVersions,
         BillingCoupon? coupon,
         BillingCatalogVersionRef? couponVersion,
-        decimal discountAmount)
+        decimal discountAmount,
+        CouponPriceResult? couponPricing = null,
+        decimal? payableTotal = null)
         => new()
         {
             SchemaVersion = 2,
@@ -612,7 +639,22 @@ public partial class LearnerService
                     DiscountType = coupon.DiscountType.ToString(),
                     DiscountValue = coupon.DiscountValue,
                     DiscountAmount = discountAmount,
-                    Currency = coupon.Currency
+                    Currency = coupon.Currency,
+                    Mode = CouponRules.ModeName(coupon.DiscountType),
+                    Scope = CouponTerms.From(coupon).AppliesToAll ? "all" : "selected",
+                    EligibleProductCodes = couponPricing?.EligibleCodes.ToList() ?? [],
+                    OriginalTotal = couponPricing?.Subtotal ?? 0m,
+                    PayableTotal = payableTotal ?? couponPricing?.Total ?? 0m,
+                    Lines = couponPricing?.Lines
+                        .Select(line => new BillingQuoteCouponLineSnapshot
+                        {
+                            Kind = line.Kind,
+                            Code = line.Code,
+                            Original = line.ListAmount,
+                            Discount = line.Discount,
+                            Payable = line.PayableAmount,
+                        })
+                        .ToList() ?? [],
                 }
         };
 
@@ -695,17 +737,10 @@ public partial class LearnerService
 
                 if (string.IsNullOrWhiteSpace(parentSubscriptionId))
                 {
-                    if (eligibilityResult.EligibleParents.Count == 1)
-                    {
-                        parentSubscriptionId = eligibilityResult.EligibleParents[0].SubscriptionId;
-                    }
-                    else
-                    {
-                        throw ApiException.Validation(
-                            "parent_subscription_required",
-                            "Choose which eligible enrolment this add-on should apply to.",
-                            [new ApiFieldError("parentSubscriptionId", "required", "Choose an eligible parent enrolment.")]);
-                    }
+                    // One qualifying enrolment is enough (owner handover 2 Nov 2026). With several, the eligibility
+                    // service lists the longest-lived first, so a direct link or a native app that names no parent
+                    // is never refused for it. The checkout page still passes an explicit choice when the buyer made one.
+                    parentSubscriptionId = eligibilityResult.EligibleParents[0].SubscriptionId;
                 }
                 else if (!eligibilityResult.EligibleParents.Any(parent =>
                     string.Equals(parent.SubscriptionId, parentSubscriptionId, StringComparison.OrdinalIgnoreCase)))
@@ -1040,12 +1075,14 @@ public partial class LearnerService
                 reviewPack.Description));
         }
 
-        // Apply any running pricing experiment for this product.
+        // Apply any running pricing experiment for this product. A discount code replaces a price test, it never stacks with it
+        // (owner handover 2 Nov 2026: one code at a time, no stacking with other codes or sales), so a quote that carries a code is
+        // priced from the list prices and takes no experiment assignment.
         var expTargetType = normalizedProductType is "plan_upgrade" or "plan_downgrade" ? "plan" : "addon";
         var expTargetId = normalizedProductType is "plan_upgrade" or "plan_downgrade"
             ? (planCode ?? string.Empty)
             : (items.Count > 0 ? items[0].Code : string.Empty);
-        var (experimentAssignmentId, priceMultiplier) = string.IsNullOrEmpty(expTargetId)
+        var (experimentAssignmentId, priceMultiplier) = string.IsNullOrEmpty(expTargetId) || !string.IsNullOrWhiteSpace(request.CouponCode)
             ? (null, 1m)
             : await TryApplyPricingExperimentAsync(userId, expTargetType, expTargetId, cancellationToken);
         if (priceMultiplier != 1m && items.Count > 0)
@@ -1066,110 +1103,79 @@ public partial class LearnerService
             ["addOnCodes"] = addOnCodes
         };
 
+        CouponPriceResult? couponPricing = null;
         if (!string.IsNullOrWhiteSpace(request.CouponCode))
         {
+            // Owner handover 2 Nov 2026, sections 09 and 10: the server alone decides eligibility, status, schedule and price.
+            // A code that cannot be applied raises its own distinct error and NEVER lowers the total.
             coupon = await FindBillingCouponAsync(request.CouponCode, cancellationToken);
             if (coupon is null)
             {
                 throw ApiException.Validation(
                     "coupon_not_found",
-                    "The coupon code could not be found.",
-                    [new ApiFieldError("couponCode", "unknown", "Enter a valid coupon code.")]);
+                    "We could not find that code. Check the spelling and try again.",
+                    [new ApiFieldError("couponCode", "unknown", "Enter a valid discount code.")]);
             }
 
-            if (coupon.Status != BillingCouponStatus.Active)
+            var couponTerms = CouponTerms.From(coupon);
+            if (CouponRules.CheckWindow(couponTerms, now) is { } windowRejection)
             {
-                throw ApiException.Validation(
-                    "coupon_inactive",
-                    "The coupon is not active.",
-                    [new ApiFieldError("couponCode", "inactive", "Use a currently active coupon.")]);
+                throw CouponRejected(windowRejection);
             }
 
-            if (coupon.StartsAt is not null && coupon.StartsAt > now)
+            var couponCurrency = items.FirstOrDefault()?.Currency ?? "GBP";
+            couponPricing = CouponRules.Price(
+                couponTerms,
+                items.Select(line => new CouponPriceLine(line.Kind, line.Code, line.Name, line.Quantity, line.Amount)).ToList());
+
+            if (couponPricing.EligibleCodes.Count == 0)
             {
-                throw ApiException.Validation(
-                    "coupon_not_started",
-                    "The coupon is not yet active.",
-                    [new ApiFieldError("couponCode", "not_started", "Try again once the coupon start date has passed.")]);
+                throw CouponRejected(new CouponRejection(
+                    "coupon_not_applicable",
+                    "This code only works on selected products, and none of the items in your order are included.",
+                    "not_applicable",
+                    "Choose a code that matches what you are buying."));
             }
 
-            if (coupon.EndsAt is not null && coupon.EndsAt < now)
+            if (couponTerms.MinimumSubtotal is { } minimumBasket && subtotal < minimumBasket)
             {
-                throw ApiException.Validation(
-                    "coupon_expired",
-                    "The coupon has expired.",
-                    [new ApiFieldError("couponCode", "expired", "Use a valid coupon code.")]);
-            }
-
-            if (coupon.MinimumSubtotal is not null && subtotal < coupon.MinimumSubtotal.Value)
-            {
-                throw ApiException.Validation(
+                throw CouponRejected(new CouponRejection(
                     "coupon_minimum_not_met",
-                    "The coupon minimum purchase amount was not met.",
-                    [new ApiFieldError("couponCode", "minimum_not_met", "Add more to your order or use another coupon.")]);
+                    $"This code needs an order of at least {couponCurrency} {minimumBasket:0.00}. Your order is {couponCurrency} {subtotal:0.00}.",
+                    "minimum_not_met",
+                    "Add more to your order or use another code."));
             }
 
-            var planAllowList = JsonSupport.Deserialize<List<string>>(coupon.ApplicablePlanCodesJson, []);
-            var addOnAllowList = JsonSupport.Deserialize<List<string>>(coupon.ApplicableAddOnCodesJson, []);
-            if (planAllowList.Count > 0 && (planCode is null || !planAllowList.Any(code => string.Equals(code, planCode, StringComparison.OrdinalIgnoreCase))))
+            // trial_extension_days and free_months shift subscription dates after checkout; they carry no price discount at quote time.
+            discount = couponPricing.Discount;
+            if (discount <= 0m && coupon.CouponVariant is not ("trial_extension_days" or "free_months"))
             {
-                throw ApiException.Validation(
-                    "coupon_not_applicable",
-                    "The coupon does not apply to the selected plan.",
-                    [new ApiFieldError("couponCode", "not_applicable", "Choose a coupon that matches the selected plan.")]);
+                throw CouponRejected(new CouponRejection(
+                    "coupon_no_saving",
+                    "This code would not lower the price of what you are buying, so it was not applied.",
+                    "no_saving",
+                    "Your order stays at its current price."));
             }
 
-            if (addOnAllowList.Count > 0 && !addOnCodes.Any(code => addOnAllowList.Any(allowed => string.Equals(allowed, code, StringComparison.OrdinalIgnoreCase))))
+            // The saving per line. Amount stays the price BEFORE the code, so the buyer sees original, saving and what they pay.
+            for (var lineIndex = 0; lineIndex < items.Count && lineIndex < couponPricing.Lines.Count; lineIndex++)
             {
-                throw ApiException.Validation(
-                    "coupon_not_applicable",
-                    "The coupon does not apply to the selected add-on.",
-                    [new ApiFieldError("couponCode", "not_applicable", "Choose a coupon that matches the selected add-on.")]);
-            }
-
-            await ReleaseExpiredCouponReservationsAsync(coupon, now, cancellationToken);
-
-            var couponRedemptionCount = await CountCouponRedemptionsAsync(coupon, userId: null, cancellationToken);
-            if (coupon.UsageLimitTotal is not null && couponRedemptionCount >= coupon.UsageLimitTotal.Value)
-            {
-                throw ApiException.Validation(
-                    "coupon_exhausted",
-                    "The coupon usage limit has been reached.",
-                    [new ApiFieldError("couponCode", "usage_limit", "Choose a different coupon.")]);
-            }
-
-            var perUserRedemptionCount = await CountCouponRedemptionsAsync(coupon, userId, cancellationToken);
-            if (coupon.UsageLimitPerUser is not null && perUserRedemptionCount >= coupon.UsageLimitPerUser.Value)
-            {
-                throw ApiException.Validation(
-                    "coupon_user_limit",
-                    "You have already used this coupon.",
-                    [new ApiFieldError("couponCode", "user_limit", "This coupon can only be used once per user.")]);
-            }
-
-            // trial_extension_days and free_months shift subscription dates post-checkout;
-            // they carry no price discount at quote time.
-            if (coupon.CouponVariant is "trial_extension_days" or "free_months")
-            {
-                discount = 0m;
-            }
-            else
-            {
-                discount = coupon.DiscountType == BillingDiscountType.Percentage
-                    ? Math.Round(subtotal * Math.Min(coupon.DiscountValue, 100m) / 100m, 2, MidpointRounding.AwayFromZero)
-                    : Math.Round(Math.Min(coupon.DiscountValue, subtotal), 2, MidpointRounding.AwayFromZero);
-
-                if (discount > subtotal)
+                items[lineIndex] = items[lineIndex] with
                 {
-                    discount = subtotal;
-                }
+                    DiscountAmount = couponPricing.Lines[lineIndex].Discount,
+                    PayableAmount = couponPricing.Lines[lineIndex].PayableAmount,
+                };
             }
 
             validation["couponCode"] = coupon.Code;
-            validation["couponStatus"] = coupon.Status.ToString().ToLowerInvariant();
-            validation["discountType"] = coupon.DiscountType.ToString().ToLowerInvariant();
+            validation["couponStatus"] = CouponRules.EffectiveStatus(couponTerms, coupon.RedemptionCount, now);
+            validation["discountType"] = CouponRules.ModeName(coupon.DiscountType);
             validation["discountValue"] = coupon.DiscountValue;
             validation["discount"] = discount;
+            validation["couponScope"] = couponTerms.AppliesToAll ? "all" : "selected";
+            validation["couponEligibleCodes"] = couponPricing.EligibleCodes;
+            validation["couponIneligibleItems"] = couponPricing.IneligibleNames;
+            validation["couponOffer"] = CouponRules.DescribeOffer(couponTerms);
         }
 
         var total = Math.Max(0m, Math.Round(subtotal - discount, 2, MidpointRounding.AwayFromZero));
@@ -1236,7 +1242,7 @@ public partial class LearnerService
             SnapshotJson = JsonSupport.Serialize(new
             {
                 items,
-                catalog = BuildQuoteCatalogSnapshot(now, snapshotPlan, planVersion, snapshotAddOns, addOnVersions, coupon, couponVersion, discount),
+                catalog = BuildQuoteCatalogSnapshot(now, snapshotPlan, planVersion, snapshotAddOns, addOnVersions, coupon, couponVersion, discount, couponPricing, total),
                 validation,
                 summary,
                 subtotal,
@@ -1254,24 +1260,42 @@ public partial class LearnerService
                 {
                     couponReservationTransaction = await BeginTransactionIfNeededAsync(cancellationToken);
                     await LockBillingCouponForReservationAsync(coupon, now, cancellationToken);
-                    await ReleaseExpiredCouponReservationsAsync(coupon, now, cancellationToken);
 
-                    var lockedPerUserRedemptionCount = await CountCouponRedemptionsAsync(coupon, userId, cancellationToken);
-                    if (coupon.UsageLimitPerUser is not null && lockedPerUserRedemptionCount >= coupon.UsageLimitPerUser.Value)
+                    // Under the lock: give back uses that can no longer become a sale, and this buyer's own earlier open reservation, so
+                    // tapping Apply again replaces the reservation instead of adding another (and never fails the buyer's own limit).
+                    var releasedStale = await BillingCouponLedger.ReleaseStaleReservationsAsync(db, coupon, now, cancellationToken);
+                    var replacedOwn = await BillingCouponLedger.VoidOwnOpenReservationsAsync(db, coupon, userId, cancellationToken);
+                    if (releasedStale + replacedOwn > 0)
                     {
-                        throw ApiException.Validation(
-                            "coupon_user_limit",
-                            "You have already used this coupon.",
-                            [new ApiFieldError("couponCode", "user_limit", "This coupon can only be used once per user.")]);
+                        await BillingCouponLedger.RecountAsync(db, coupon, now, cancellationToken);
                     }
 
+                    var usedByBuyer = await BillingCouponLedger.CountAppliedAsync(db, coupon, userId, cancellationToken);
+                    if (coupon.UsageLimitPerUser is not null && usedByBuyer >= coupon.UsageLimitPerUser.Value)
+                    {
+                        throw CouponRejected(new CouponRejection(
+                            "coupon_user_limit",
+                            coupon.UsageLimitPerUser.Value == 1
+                                ? "You have already used this code."
+                                : $"You have already used this code the {coupon.UsageLimitPerUser.Value} times it allows each person.",
+                            "user_limit",
+                            "Each person can use this code a limited number of times."));
+                    }
+
+                    // The total limit is enforced by one atomic UPDATE ... WHERE RedemptionCount < limit, so two buyers racing for the
+                    // last use cannot both get it.
                     var couponReservation = await BillingCouponRedemptionAtomic.TryReserveAsync(db, coupon.Id, now, cancellationToken);
                     if (!couponReservation.Reserved)
                     {
-                        throw ApiException.Validation(
-                            couponReservation.RejectionCode ?? "coupon_exhausted",
-                            "The coupon could not be reserved.",
-                            [new ApiFieldError("couponCode", "usage_limit", "Choose a different coupon.")]);
+                        var latestCoupon = await db.BillingCoupons.AsNoTracking().FirstOrDefaultAsync(item => item.Id == coupon.Id, cancellationToken);
+                        var refusal = latestCoupon is null
+                            ? new CouponRejection("coupon_not_found", "We could not find that code. Check the spelling and try again.", "unknown", "Enter a valid discount code.")
+                            : CouponRules.CheckWindow(CouponTerms.From(latestCoupon), now);
+                        throw CouponRejected(refusal ?? new CouponRejection(
+                            "coupon_exhausted",
+                            "This code has reached its usage limit.",
+                            "usage_limit",
+                            "Choose a different code."));
                     }
                 }
 

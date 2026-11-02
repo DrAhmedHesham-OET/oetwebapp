@@ -21,15 +21,22 @@ import {
   type LiveClassSessionSummary,
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { LONDON_TIME_ZONE, formatOriginalSchedule } from '@/lib/domain/local-time';
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-AU', {
+/** A class start in the candidate's own time zone, with the UK start time the instructor scheduled beside it. */
+function formatDate(value: string, timeZone: string) {
+  const local = new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
+    timeZone,
   }).format(new Date(value));
+  const original = timeZone === LONDON_TIME_ZONE ? null : formatOriginalSchedule(value, LONDON_TIME_ZONE);
+  return original ? `${local} (originally ${original})` : local;
 }
 
 function nextSession(item: LiveClassListItem) {
@@ -48,6 +55,7 @@ function isJoinAvailable(session: LiveClassSessionSummary, now: number) {
 }
 
 export default function LiveClassesPage() {
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const [classes, setClasses] = useState<LiveClassListItem[]>([]);
   const [upcoming, setUpcoming] = useState<LiveClassListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +156,7 @@ export default function LiveClassesPage() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="break-words text-sm font-semibold text-navy">{item.title}</p>
-                            <p className="mt-1 flex items-center gap-1 text-xs text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> {formatDate(session.scheduledStartAt)}</p>
+                            <p className="mt-1 flex items-center gap-1 text-xs text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> {formatDate(session.scheduledStartAt, candidateZone)}</p>
                           </div>
                           <Badge variant={canJoin ? 'success' : 'info'} className="shrink-0">{canJoin ? 'Join now' : session.status}</Badge>
                         </div>
@@ -216,7 +224,7 @@ export default function LiveClassesPage() {
 
                         {session ? (
                           <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl bg-background-light p-4 text-sm md:grid-cols-3">
-                            <div className="flex items-center gap-2 text-muted"><Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {formatDate(session.scheduledStartAt)}</div>
+                            <div className="flex items-center gap-2 text-muted"><Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {formatDate(session.scheduledStartAt, candidateZone)}</div>
                             <div className="flex items-center gap-2 text-muted"><Users className="h-4 w-4 shrink-0" aria-hidden="true" /> {seatsLabel(session)}</div>
                             <div className="flex items-center gap-2 text-muted"><GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" /> {item.tutorDisplayName ?? 'Tutor to confirm'}</div>
                           </div>

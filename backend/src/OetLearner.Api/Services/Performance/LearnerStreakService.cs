@@ -30,8 +30,8 @@ public sealed record DailyLearningStreak(
 
 public interface ILearnerStreakService
 {
-    /// <param name="clientTimeZone">The browser's IANA zone. It is only used to capture the learner's zone ONCE, while the
-    /// saved one is still the UTC default; afterwards the saved zone wins so every device cuts the same days.</param>
+    /// <param name="clientTimeZone">The browser's IANA zone. It updates the saved zone only while the learner's time zone mode is
+    /// automatic (the default); a zone chosen by hand in Settings is permanent and wins over every device.</param>
     Task<DailyLearningStreak> GetAsync(string userId, string? clientTimeZone, CancellationToken ct);
 
     /// <summary>Uses one streak freeze to cover exactly one missed day. False when none is available or none is needed.</summary>
@@ -51,9 +51,6 @@ public interface ILearnerStreakService
 /// </summary>
 public sealed class LearnerStreakService(LearnerDbContext db, TimeProvider clock) : ILearnerStreakService
 {
-    private const int MaxZoneIdLength = 64;
-    private const string DefaultZone = "UTC";
-
     public async Task<DailyLearningStreak> GetAsync(string userId, string? clientTimeZone, CancellationToken ct)
     {
         var zone = await ResolveZoneAsync(userId, clientTimeZone, ct);
@@ -131,34 +128,11 @@ public sealed class LearnerStreakService(LearnerDbContext db, TimeProvider clock
 
     private async Task<TimeZoneInfo> ResolveZoneAsync(string userId, string? clientTimeZone, CancellationToken ct)
     {
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        var saved = user?.Timezone;
-        var savedZone = TryFindZone(saved);
-        var savedIsDefault = savedZone is null || string.Equals(saved?.Trim(), DefaultZone, StringComparison.OrdinalIgnoreCase);
-
-        // Capture the learner's real zone exactly once. After that the saved zone is authoritative, so two devices in two
-        // zones can never disagree about which day a submission belongs to.
-        if (user is not null && savedIsDefault && !string.IsNullOrWhiteSpace(clientTimeZone))
-        {
-            var candidate = clientTimeZone.Trim();
-            var candidateZone = candidate.Length <= MaxZoneIdLength ? TryFindZone(candidate) : null;
-            if (candidateZone is not null && !string.Equals(candidate, DefaultZone, StringComparison.OrdinalIgnoreCase))
-            {
-                user.Timezone = candidate;
-                try
-                {
-                    await db.SaveChangesAsync(ct);
-                    return candidateZone;
-                }
-                catch (DbUpdateException)
-                {
-                    // A concurrent request saved a zone first; fall through and use whatever is stored.
-                    db.Entry(user).State = EntityState.Detached;
-                }
-            }
-        }
-
-        return savedZone ?? TimeZoneInfo.Utc;
+        // The learner's zone is the single stored value (LearnerTimeZone). A device report is adopted only while the account
+        // follows the device (automatic mode, the default); a zone the learner chose by hand is never moved by a device, so two
+        // devices in two zones still cut the same days for a manual account.
+        var zoneId = await LearnerTimeZone.ResolveAsync(db, userId, clientTimeZone, ct);
+        return TryFindZone(zoneId) ?? TimeZoneInfo.Utc;
     }
 
     private static TimeZoneInfo? TryFindZone(string? id)

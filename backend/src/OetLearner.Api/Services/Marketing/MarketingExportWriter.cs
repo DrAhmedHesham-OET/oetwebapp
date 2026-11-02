@@ -89,6 +89,16 @@ public static class MarketingExportWriter
         return Encoding.UTF8.GetPreamble().Concat(Utf8.GetBytes(sb.ToString())).ToArray();
     }
 
+    /// <summary>Any table as CSV (information lines first, then the headers and rows). Used by the Discount Codes reports as well.</summary>
+    public static byte[] CsvRows(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IEnumerable<(string Key, string Value)> info)
+    {
+        var sb = new StringBuilder();
+        foreach (var (key, value) in info) sb.Append(CsvText(key)).Append(',').Append(CsvText(value)).Append("\r\n");
+        sb.Append("\r\n").Append(string.Join(',', headers.Select(CsvText))).Append("\r\n");
+        foreach (var row in rows) sb.Append(string.Join(',', row.Select(CsvCell))).Append("\r\n");
+        return Encoding.UTF8.GetPreamble().Concat(Utf8.GetBytes(sb.ToString())).ToArray();
+    }
+
     // ── Excel (.xlsx) ───────────────────────────────────────────────────────────
 
     private static string ColumnName(int index)
@@ -174,7 +184,13 @@ public static class MarketingExportWriter
     {
         var (rows, truncated) = Capped(table, c.MaxRows);
         var info = MetaLines(table, c, truncated).Select(l => (object?[])[l.Key, l.Value]);
-        var sheet1 = Sheet(table.Headers, rows, true);
+        return XlsxRows(table.Headers, rows, info);
+    }
+
+    /// <summary>Any table as an Excel file with a second "Export info" sheet. Used by the Discount Codes reports as well.</summary>
+    public static byte[] XlsxRows(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IEnumerable<object?[]> info)
+    {
+        var sheet1 = Sheet(headers, rows, true);
         var sheet2 = Sheet(["item", "value"], info, false);
 
         const string ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

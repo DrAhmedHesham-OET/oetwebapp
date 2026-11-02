@@ -83,7 +83,6 @@ public partial class LearnerService
     public async Task<object> CreateWalletTopUpAsync(string userId, WalletTopUpRequest request, CancellationToken ct)
     {
         await EnsureUserAsync(userId, ct);
-        await EnsureLearnerMutationAllowedAsync(userId, ct);
 
         var gateway = string.IsNullOrWhiteSpace(request.Gateway)
             ? PaymentGatewayNames.Whop

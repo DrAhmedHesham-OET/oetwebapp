@@ -43,6 +43,20 @@ public sealed record AddonEligibilityResult(
     string? Reason,
     string? RedirectSku);
 
+public sealed record AddonEligibilityDiagnosisRow(
+    string SubscriptionId,
+    string Status,
+    string PlanId,
+    string? PlanCode,
+    string? Family,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? ExpiresAt,
+    bool CountsAsEnrolment,
+    string? ExcludedBecause,
+    bool UnlocksWriting,
+    bool UnlocksSpeaking,
+    bool UnlocksTutorBook);
+
 public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibilityService
 {
     private static readonly HashSet<string> TutorBookParentPlanCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -135,29 +149,7 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
 
         var flag = addOn.EligibilityFlag?.Trim().ToLowerInvariant() ?? string.Empty;
 
-        // Query the user's active subscriptions joined to their plan to read the three flag columns.
-        var candidateRows = await db.Subscriptions.AsNoTracking()
-            .Where(s => s.UserId == userId
-                && (s.Status == SubscriptionStatus.Active
-                    || s.Status == SubscriptionStatus.Trial
-                    || s.Status == SubscriptionStatus.FreezeRequested)
-                && s.StartedAt <= now
-                && (s.ExpiresAt == null || s.ExpiresAt > now))
-            .SelectMany(
-                s => db.BillingPlans.AsNoTracking()
-                    .Where(p => p.Code == s.PlanId || p.Id == s.PlanId),
-                (s, p) => new
-                {
-                    s.Id,
-                    s.ExpiresAt,
-                    PlanCode = p.Code,
-                    PlanName = p.Name,
-                    p.WritingAddonsEnabled,
-                    p.SpeakingAddonsEnabled,
-                    p.TutorBookDiscountEnabled,
-                    p.ExtensionAllowed
-                })
-            .ToListAsync(ct);
+        var candidateRows = await LoadParentEnrolmentsAsync(userId, now, ct);
 
         // Phase 6a — the Extend Access add-on carries no eligibilityFlag; it is
         // eligible against any active subscription whose plan permits extension
@@ -165,10 +157,16 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
         // every existing add-on continues to match purely on its flag.
         var isAccessExtension = string.Equals(addOn.AddonKind, "access_extension", StringComparison.OrdinalIgnoreCase);
 
-        var matches = candidateRows.Where(row => isAccessExtension
-            ? row.ExtensionAllowed
-            : (!isTutorBookAddon || IsTutorBookParentPlanCode(row.PlanCode))
-              && FlagMatches(row.WritingAddonsEnabled, row.SpeakingAddonsEnabled, row.TutorBookDiscountEnabled, flag)).ToList();
+        // Owner handover 2 Nov 2026 (Part B): one qualifying enrolment unlocks the add-on whether or not the base package already
+        // bundles the same service. The approved matrix (AddonEligibilityPolicy) decides for the governed families; the stored
+        // per-plan flag only decides for plans outside it.
+        var matches = candidateRows
+            .Where(row => isAccessExtension
+                ? row.Plan.ExtensionAllowed
+                : QualifiesFor(row.Plan, flag))
+            .OrderByDescending(row => row.ExpiresAt ?? DateTimeOffset.MaxValue)
+            .ThenBy(row => row.Id, StringComparer.Ordinal)
+            .ToList();
 
         if (matches.Count == 0)
         {
@@ -178,7 +176,7 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
         }
 
         var parents = matches
-            .Select(row => new EligibleParentEnrolment(row.Id, row.PlanCode, row.PlanName, row.ExpiresAt))
+            .Select(row => new EligibleParentEnrolment(row.Id, row.Plan.Code, row.Plan.Name, row.ExpiresAt))
             .ToList();
 
         return new AddonEligibilityResult(
@@ -192,35 +190,179 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
             RedirectSku: null);
     }
 
-    private static bool FlagMatches(bool writingAddons, bool speakingAddons, bool tutorBookDiscount, string flag) => flag switch
+    /// <summary>
+    /// True when <paramref name="plan"/> unlocks the add-on family named by <paramref name="flag"/>: the approved matrix when it
+    /// governs the plan, otherwise the stored per-plan flags. Shared by the quote, the catalogue, the entitlement snapshot and
+    /// the admin matrix so every surface answers the same way.
+    /// </summary>
+    public static bool QualifiesFor(BillingPlan plan, string? flag)
+        => AddonEligibilityPolicy.Qualifies(
+            plan.Code,
+            flag,
+            plan.WritingAddonsEnabled,
+            plan.SpeakingAddonsEnabled,
+            plan.TutorBookDiscountEnabled,
+            IsTutorBookParentPlanCode);
+
+    // An enrolment that the learner currently holds and can hang an add-on on. Frozen is included: a frozen
+    // enrolment is still the learner's qualifying course, and the add-on keeps its own validity clock.
+    private static readonly SubscriptionStatus[] ParentStatuses =
+    [
+        SubscriptionStatus.Active,
+        SubscriptionStatus.Trial,
+        SubscriptionStatus.FreezeRequested,
+        SubscriptionStatus.Frozen,
+    ];
+
+    private sealed record ParentEnrolment(string Id, DateTimeOffset? ExpiresAt, BillingPlan Plan);
+
+    private sealed record SubscriptionRef(
+        string Id,
+        string PlanId,
+        string? PlanVersionId,
+        SubscriptionStatus Status,
+        DateTimeOffset StartedAt,
+        DateTimeOffset? ExpiresAt);
+
+    private static IEnumerable<string> KeyVariants(string? value)
     {
-        "writing_addons" => writingAddons,
-        "speaking_addons" => speakingAddons,
-        "tutor_book_discount" => tutorBookDiscount,
-        _ => false
-    };
+        var raw = (value ?? string.Empty).Trim();
+        if (raw.Length == 0) yield break;
+        var lower = raw.ToLowerInvariant();
+        var bare = lower.StartsWith("plan_", StringComparison.Ordinal) ? lower[5..] : lower;
+        yield return raw;
+        yield return lower;
+        yield return bare;
+        yield return "plan_" + bare;
+    }
+
+    /// <summary>
+    /// Joins each subscription to its billing plan. A subscription points at its plan by code, by <c>plan_</c> id or (for
+    /// some admin grants and older purchases) only by plan version id, so all three are resolved. Subscriptions whose plan
+    /// cannot be found are simply absent from the result.
+    /// </summary>
+    private async Task<Dictionary<string, BillingPlan>> BindPlansAsync(IReadOnlyList<SubscriptionRef> subs, CancellationToken ct)
+    {
+        var bound = new Dictionary<string, BillingPlan>(StringComparer.Ordinal);
+        if (subs.Count == 0) return bound;
+
+        var versionIds = subs
+            .Where(s => !string.IsNullOrWhiteSpace(s.PlanVersionId))
+            .Select(s => s.PlanVersionId!)
+            .Distinct()
+            .ToList();
+        var versionToPlan = versionIds.Count == 0
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : await db.BillingPlanVersions.AsNoTracking()
+                .Where(v => versionIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.PlanId })
+                .ToDictionaryAsync(v => v.Id, v => v.PlanId, StringComparer.Ordinal, ct);
+
+        var keys = subs
+            .SelectMany(s => KeyVariants(s.PlanId))
+            .Concat(versionToPlan.Values.SelectMany(KeyVariants))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var plans = await db.BillingPlans.AsNoTracking()
+            .Where(p => keys.Contains(p.Code) || keys.Contains(p.Id))
+            .ToListAsync(ct);
+        if (plans.Count == 0) return bound;
+
+        BillingPlan? Find(string? key)
+        {
+            foreach (var variant in KeyVariants(key))
+            {
+                var hit = plans.FirstOrDefault(p => p.Code == variant || p.Id == variant);
+                if (hit is not null) return hit;
+            }
+
+            return null;
+        }
+
+        foreach (var sub in subs)
+        {
+            var plan = Find(sub.PlanId)
+                ?? (sub.PlanVersionId is not null && versionToPlan.TryGetValue(sub.PlanVersionId, out var versionPlanId)
+                    ? Find(versionPlanId)
+                    : null);
+            if (plan is not null) bound[sub.Id] = plan;
+        }
+
+        return bound;
+    }
+
+    /// <summary>The learner's live enrolments (status, start and expiry all current), each joined to its billing plan.</summary>
+    private async Task<List<ParentEnrolment>> LoadParentEnrolmentsAsync(string userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var subs = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId
+                && s.PlanId != Subscription.StandaloneAddonPlanId
+                && ParentStatuses.Contains(s.Status)
+                && s.StartedAt <= now
+                && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .Select(s => new SubscriptionRef(s.Id, s.PlanId, s.PlanVersionId, s.Status, s.StartedAt, s.ExpiresAt))
+            .ToListAsync(ct);
+
+        var bound = await BindPlansAsync(subs, ct);
+        return subs
+            .Where(s => bound.ContainsKey(s.Id))
+            .Select(s => new ParentEnrolment(s.Id, s.ExpiresAt, bound[s.Id]))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Admin diagnosis (on-demand, read-only): every subscription the learner has, whether it counts as a qualifying
+    /// enrolment right now, why not, and which of the three add-on families its plan unlocks. This is how a rejected add-on
+    /// purchase is traced to its cause without guessing from a screenshot.
+    /// </summary>
+    public async Task<IReadOnlyList<AddonEligibilityDiagnosisRow>> DiagnoseAsync(string userId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var subs = await db.Subscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(s => s.StartedAt)
+            .Select(s => new SubscriptionRef(s.Id, s.PlanId, s.PlanVersionId, s.Status, s.StartedAt, s.ExpiresAt))
+            .ToListAsync(ct);
+        var bound = await BindPlansAsync(subs, ct);
+
+        return subs.Select(s =>
+        {
+            bound.TryGetValue(s.Id, out var plan);
+            string? excluded = null;
+            if (s.PlanId == Subscription.StandaloneAddonPlanId) excluded = "standalone add-on container (never a parent enrolment)";
+            else if (!ParentStatuses.Contains(s.Status)) excluded = $"status is {s.Status}";
+            else if (s.StartedAt > now) excluded = "start date is in the future";
+            else if (s.ExpiresAt is not null && s.ExpiresAt <= now) excluded = "access has expired";
+            else if (plan is null) excluded = "no billing plan matches this subscription's plan id or plan version";
+
+            return new AddonEligibilityDiagnosisRow(
+                s.Id,
+                s.Status.ToString(),
+                s.PlanId,
+                plan?.Code,
+                plan is null ? null : AddonEligibilityPolicy.GovernedFamily(plan.Code),
+                s.StartedAt,
+                s.ExpiresAt,
+                excluded is null,
+                excluded,
+                plan is not null && QualifiesFor(plan, AddonEligibilityPolicy.WritingFlag),
+                plan is not null && QualifiesFor(plan, AddonEligibilityPolicy.SpeakingFlag),
+                plan is not null && QualifiesFor(plan, AddonEligibilityPolicy.TutorBookFlag));
+        }).ToList();
+    }
 
     private async Task<string?> ResolveCheapestEligiblePlanCodeAsync(string flag, CancellationToken ct)
     {
-        var query = db.BillingPlans.AsNoTracking()
-            .Where(p => p.Status == BillingPlanStatus.Active && p.IsVisible && !p.IsDraft);
+        var plans = await db.BillingPlans.AsNoTracking()
+            .Where(p => p.Status == BillingPlanStatus.Active && p.IsVisible && !p.IsDraft)
+            .ToListAsync(ct);
 
-        query = flag switch
-        {
-            "writing_addons" => query.Where(p => p.WritingAddonsEnabled),
-            "speaking_addons" => query.Where(p => p.SpeakingAddonsEnabled),
-            "tutor_book_discount" => query.Where(p => p.TutorBookDiscountEnabled
-                && TutorBookParentPlanCodes.Contains(p.Code)),
-            _ => query.Where(p => false)
-        };
-
-        var cheapest = await query
+        return plans
+            .Where(p => QualifiesFor(p, flag))
             .OrderBy(p => p.Price)
             .ThenBy(p => p.DisplayOrder)
             .Select(p => p.Code)
-            .FirstOrDefaultAsync(ct);
-
-        return cheapest;
+            .FirstOrDefault();
     }
 
     private static AddonEligibilityResult Fail(string code, string name, string? kind, string? flag, string reason, string? redirect)

@@ -151,7 +151,6 @@ public partial class LearnerService
 
     public async Task<object> SubmitScoreGuaranteeClaimAsync(string userId, ScoreGuaranteeClaimRequest request, CancellationToken ct)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, ct);
         var pledge = await db.ScoreGuaranteePledges
             .FirstOrDefaultAsync(p => p.UserId == userId && p.Status == "active", ct)
             ?? throw ApiException.NotFound("no_pledge", "No active score guarantee found.");
@@ -235,6 +234,7 @@ public partial class LearnerService
 
     public async Task<object> GenerateReferralCodeAsync(string userId, CancellationToken ct)
     {
+        // Kept closed while frozen on purpose: the referral page itself pauses new codes during a freeze, and the server must agree.
         await EnsureLearnerMutationAllowedAsync(userId, ct);
         var existing = await db.ReferralRecords
             .FirstOrDefaultAsync(r => r.ReferrerUserId == userId && r.Status == "pending", ct);

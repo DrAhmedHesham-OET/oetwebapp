@@ -45,15 +45,115 @@ public partial class LearnerService
                 used = entitlement.ConsumedAt is not null && entitlement.ResetAt is null
             },
             eligibility = eligibility,
+            selfFreeze = BuildSelfFreezeSummary(policy, currentFreeze, history, eligibility),
             history = history.Select(MapFreezeRecord).ToList()
         };
+    }
+
+    /// <summary>
+    /// What the candidate page needs about the one-time freeze in plain terms: whether it can be used, why not, the maximum
+    /// length, when the running (or last) freeze started and resumes, and the exact validity saved for each entitlement.
+    /// </summary>
+    private static object BuildSelfFreezeSummary(
+        AccountFreezePolicy policy,
+        AccountFreezeRecord? currentFreeze,
+        IReadOnlyList<AccountFreezeRecord> history,
+        FreezeEligibilityResult eligibility)
+    {
+        var reasonCodes = eligibility.ReasonCodes;
+        var used = reasonCodes.Contains("self_service_entitlement_used");
+        string reason;
+        string reasonMessage;
+        if (eligibility.Eligible)
+        {
+            reason = "ok";
+            reasonMessage = "You can pause your paid access once for up to 365 days. Remaining time will be preserved.";
+        }
+        else if (reasonCodes.Contains("current_freeze_exists"))
+        {
+            reason = "already_frozen";
+            reasonMessage = "Your subscriptions are already frozen.";
+        }
+        else if (used)
+        {
+            reason = "already_used";
+            reasonMessage = "Your one-time freeze has already been used, so it cannot be used again.";
+        }
+        else if (reasonCodes.Contains("policy_disabled") || reasonCodes.Contains("self_service_disabled"))
+        {
+            reason = "freeze_unavailable";
+            reasonMessage = "Freezing is not available right now. Please contact support if you need help.";
+        }
+        else
+        {
+            reason = "no_active_access";
+            reasonMessage = "You do not have active paid access to freeze at the moment.";
+        }
+
+        var latest = currentFreeze
+            ?? history.FirstOrDefault(x => x.StartedAt is not null && x.Status is FreezeStatus.Active or FreezeStatus.Completed or FreezeStatus.ForceEnded);
+        var latestIsRunning = latest is not null && latest.Status == FreezeStatus.Active;
+        var preserved = latest is null
+            ? new List<object>()
+            : AccountFreezePauser.ReadSnapshot(latest.PausedEntitlementsJson)
+                .Where(item => !item.Internal && item.State != PausedEntitlementStates.Superseded)
+                .Select(item => (object)new
+                {
+                    kind = item.Kind,
+                    label = item.Label,
+                    state = item.State,
+                    unlimited = item.Unlimited,
+                    remainingSeconds = item.RemainingSeconds,
+                    remainingDays = (int)Math.Ceiling(TimeSpan.FromTicks(item.RemainingTicks).TotalDays),
+                    previousExpiresAt = item.PreviousExpiresAt,
+                    restoredExpiresAt = item.RestoredExpiresAt,
+                    addedDuringFreeze = item.AddedDuringFreeze
+                })
+                .ToList();
+
+        return new
+        {
+            used,
+            canFreeze = eligibility.Eligible,
+            reason,
+            reasonMessage,
+            maxDays = Math.Min(policy.MaxDurationDays, AccountFreezePauser.MaxFreezeDays),
+            requiresApproval = policy.ApprovalMode == FreezeApprovalMode.AdminApprovalRequired,
+            isFrozen = latestIsRunning,
+            freezeId = latest?.Id,
+            freezeStatus = latest?.Status.ToString(),
+            isSelfService = latest?.IsSelfService,
+            startedAt = latest?.StartedAt,
+            autoResumeAt = latest is null ? null : latest.AutoResumeAt ?? (latest.ActualResumeAt is null ? latest.EndedAt : null),
+            actualResumeAt = latest?.ActualResumeAt,
+            preserved
+        };
+    }
+
+    /// <summary>
+    /// "One self-service freeze per account, ever." The record itself is the proof: a purchase used to reset the stored
+    /// entitlement (the old "once per subscription" rule), so the entitlement flag alone is no longer trusted.
+    /// </summary>
+    private async Task<bool> HasUsedSelfServiceFreezeAsync(string userId, AccountFreezeEntitlement? entitlement, CancellationToken cancellationToken)
+    {
+        if (entitlement is not null && entitlement.ConsumedAt is not null && entitlement.ResetAt is null)
+        {
+            return true;
+        }
+
+        return await db.AccountFreezeRecords.AsNoTracking()
+            .AnyAsync(
+                x => x.UserId == userId
+                    && x.IsSelfService
+                    && x.StartedAt != null
+                    && (x.Status == FreezeStatus.Active || x.Status == FreezeStatus.Completed || x.Status == FreezeStatus.ForceEnded),
+                cancellationToken);
     }
 
     public async Task<object> RequestFreezeAsync(string userId, FreezeRequestRequest request, CancellationToken cancellationToken)
     {
         await EnsureLearnerProfileAsync(userId, cancellationToken);
         var user = await EnsureUserAsync(userId, cancellationToken);
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
 
         var policy = await GetCurrentFreezePolicyAsync(cancellationToken);
         if (!policy.IsEnabled || !policy.SelfServiceEnabled)
@@ -61,28 +161,26 @@ public partial class LearnerService
             throw ApiException.Forbidden("freeze_unavailable", "Freezes are not available for self-service right now.");
         }
 
+        // The server clock decides when the freeze starts; a start in the past is the same as "now".
         var now = DateTimeOffset.UtcNow;
-        var startAt = request.StartAt ?? now;
-        if (request.StartAt is not null && startAt > now && !policy.AllowScheduling)
+        var startAt = request.StartAt is { } requestedStart && requestedStart > now ? requestedStart : now;
+        if (startAt > now && !policy.AllowScheduling)
         {
             throw ApiException.Validation("freeze_scheduling_disabled", "Future-dated freezes are not enabled under the current policy.");
         }
 
-        var endAt = request.EndAt ?? startAt.AddDays(policy.MinDurationDays);
+        // Default length is the maximum (365 days or less if the policy says so): the candidate resumes whenever they like.
+        var maxDays = Math.Min(policy.MaxDurationDays, AccountFreezePauser.MaxFreezeDays);
+        var endAt = request.EndAt ?? startAt.AddDays(maxDays);
         if (endAt <= startAt)
         {
             throw ApiException.Validation("freeze_date_range_invalid", "Freeze end time must be after the start time.");
         }
 
-        if (policy.RequireReason && string.IsNullOrWhiteSpace(request.Reason))
-        {
-            throw ApiException.Validation("freeze_reason_required", "A reason is required for freeze requests under the current policy.");
-        }
-
         var durationDays = Math.Max(1, (int)Math.Ceiling((endAt - startAt).TotalDays));
-        if (durationDays < policy.MinDurationDays || durationDays > policy.MaxDurationDays || durationDays > 365)
+        if (durationDays < policy.MinDurationDays || durationDays > maxDays)
         {
-            throw ApiException.Validation("freeze_duration_invalid", $"Freeze duration must be between {policy.MinDurationDays} and {Math.Min(policy.MaxDurationDays, 365)} days.");
+            throw ApiException.Validation("freeze_duration_invalid", $"Freeze duration must be between {policy.MinDurationDays} and {maxDays} days.");
         }
 
         var currentFreeze = await GetCurrentFreezeRecordAsync(userId, cancellationToken);
@@ -92,9 +190,9 @@ public partial class LearnerService
         }
 
         var entitlement = await GetFreezeEntitlementAsync(userId, cancellationToken);
-        if (entitlement is not null && entitlement.ConsumedAt is not null && entitlement.ResetAt is null)
+        if (await HasUsedSelfServiceFreezeAsync(userId, entitlement, cancellationToken))
         {
-            throw ApiException.Conflict("freeze_limit_reached", "Self-service freeze entitlement has already been used for this learner.");
+            throw ApiException.Conflict("freeze_limit_reached", "Your one-time freeze has already been used, so it cannot be used again.");
         }
 
         var eligibility = await BuildFreezeEligibilityAsync(userId, policy, currentFreeze, entitlement, request, cancellationToken);
@@ -123,9 +221,12 @@ public partial class LearnerService
             RequestedAt = now,
             ScheduledStartAt = startAt,
             StartedAt = status == FreezeStatus.Active ? now : null,
+            // EndedAt is overwritten by the actual end; AutoResumeAt keeps the schedule for the audit trail.
             EndedAt = endAt,
+            AutoResumeAt = endAt,
             DurationDays = durationDays,
-            Reason = (request.Reason ?? string.Empty).Trim(),
+            // The approved confirmation modal asks no reason, so the policy's "reason required" switch is not applied to this flow.
+            Reason = string.IsNullOrWhiteSpace(request.Reason) ? "Candidate pause request" : request.Reason.Trim(),
             InternalNotes = null,
             PolicySnapshotJson = JsonSupport.Serialize(MapFreezePolicy(policy)),
             PolicyVersionSnapshot = policy.Version,
@@ -164,6 +265,14 @@ public partial class LearnerService
             await QueueFreezeLifecycleJobsAsync(record, cancellationToken);
         }
 
+        // Pausing the entitlements happens in the same save as the freeze record: the freeze either exists with every clock
+        // parked, or (a lost race on the one-current-freeze index) does not exist at all.
+        var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
+        if (status == FreezeStatus.Active)
+        {
+            await pauser.PauseAsync(record, cancellationToken);
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -185,18 +294,7 @@ public partial class LearnerService
         if (status == FreezeStatus.Active)
         {
             await RecordEventAsync(userId, "freeze_started", new { freezeId = record.Id, startedAt = now }, cancellationToken);
-            await notifications.CreateForLearnerAsync(
-                NotificationEventKey.LearnerFreezeStarted,
-                userId,
-                nameof(AccountFreezeRecord),
-                record.Id,
-                record.PolicyVersionSnapshot.ToString(),
-                new Dictionary<string, object?>
-                {
-                    ["freezeId"] = record.Id,
-                    ["message"] = "Your freeze is now active."
-                },
-                cancellationToken);
+            await pauser.NotifyStartedAsync(record, cancellationToken);
         }
         else if (status == FreezeStatus.Scheduled)
         {
@@ -263,11 +361,16 @@ public partial class LearnerService
         }
 
         var now = DateTimeOffset.UtcNow;
+        var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
+        var startedNow = false;
         if (record.Status == FreezeStatus.Scheduled && record.ScheduledStartAt is not null && record.ScheduledStartAt <= now)
         {
             record.Status = FreezeStatus.Active;
-            record.StartedAt ??= record.ScheduledStartAt;
+            // The pause (and the saved remaining validity) is measured from the real start, not from the scheduled time.
+            record.StartedAt = now;
             await AccountFreezeEntitlements.ConsumeSelfServiceAsync(db, record, now, cancellationToken);
+            await pauser.PauseAsync(record, cancellationToken);
+            startedNow = true;
         }
 
         record.UpdatedAt = now;
@@ -278,6 +381,58 @@ public partial class LearnerService
         }
         await RecordEventAsync(userId, "freeze_confirmed", new { freezeId = record.Id, status = record.Status }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (startedNow)
+        {
+            await pauser.NotifyStartedAsync(record, cancellationToken);
+        }
+
+        return await GetFreezeStatusAsync(userId, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Resume My Subscriptions": the candidate ends their own freeze at any time. Every paused entitlement gets exactly
+    /// the validity it had when it was frozen. Pressing it twice, or racing the automatic resume, changes nothing the second
+    /// time. A freeze set up by an administrator is ended by an administrator.
+    /// </summary>
+    public async Task<object> ResumeFreezeAsync(string userId, string freezeId, CancellationToken cancellationToken)
+    {
+        await EnsureLearnerProfileAsync(userId, cancellationToken);
+        await EnsureUserAsync(userId, cancellationToken);
+
+        var owned = await db.AccountFreezeRecords.AsNoTracking()
+            .Where(x => x.Id == freezeId && x.UserId == userId)
+            .Select(x => new { x.Status, x.IsSelfService })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw ApiException.NotFound("freeze_not_found", "Freeze not found.");
+
+        if (owned.Status is FreezeStatus.Scheduled or FreezeStatus.PendingApproval)
+        {
+            return await CancelFreezeAsync(userId, freezeId, cancellationToken);
+        }
+
+        if (owned.Status == FreezeStatus.Active && !owned.IsSelfService)
+        {
+            throw ApiException.Forbidden("freeze_admin_managed", "This freeze was set up by our team. Please contact support to resume your subscriptions.");
+        }
+
+        if (owned.Status == FreezeStatus.Active)
+        {
+            var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
+            var result = await pauser.ResumeByIdAsync(
+                freezeId,
+                FreezeResumeKind.Learner,
+                FreezeStatus.Completed,
+                adminId: null,
+                adminName: null,
+                reason: null,
+                cancellationToken);
+            if (result.Changed)
+            {
+                await RecordEventAsync(userId, "freeze_resumed", new { freezeId, resumedAt = result.Record?.ActualResumeAt }, cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         return await GetFreezeStatusAsync(userId, cancellationToken);
     }
 
@@ -496,24 +651,9 @@ public partial class LearnerService
         FreezeRequestRequest? request,
         CancellationToken cancellationToken)
     {
-        var subscription = await db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
-        if (subscription is null)
-        {
-            return new FreezeEligibilityResult(
-                false,
-                false,
-                false,
-                policy.MaxDurationDays,
-                policy.MinDurationDays,
-                "unknown",
-                ["subscription_missing"],
-                policy.Version);
-        }
-
-        var currentPlan = await db.BillingPlans.AsNoTracking().FirstOrDefaultAsync(x => x.Code == subscription.PlanId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
+        var maxDays = Math.Min(policy.MaxDurationDays, AccountFreezePauser.MaxFreezeDays);
         var reasonCodes = new List<string>();
-        var subscriptionState = ToSubscriptionState(subscription.Status);
 
         if (!policy.IsEnabled)
         {
@@ -525,26 +665,22 @@ public partial class LearnerService
             reasonCodes.Add("self_service_disabled");
         }
 
-        if (currentFreeze is not null && currentFreeze.Status is FreezeStatus.Active or FreezeStatus.PendingApproval or FreezeStatus.Scheduled)
+        if (currentFreeze is not null && IsOpenFreezeStatus(currentFreeze.Status))
         {
             reasonCodes.Add("current_freeze_exists");
         }
 
-        if (entitlement is not null && entitlement.ConsumedAt is not null && entitlement.ResetAt is null)
+        // One self-service freeze per account, ever.
+        if (await HasUsedSelfServiceFreezeAsync(userId, entitlement, cancellationToken))
         {
             reasonCodes.Add("self_service_entitlement_used");
         }
 
         if (request is not null)
         {
-            if (policy.RequireReason && string.IsNullOrWhiteSpace(request.Reason))
-            {
-                reasonCodes.Add("reason_required");
-            }
-
-            var startAt = request.StartAt ?? now;
-            var endAt = request.EndAt ?? startAt.AddDays(policy.MinDurationDays);
-            if (request.StartAt is not null && startAt > now && !policy.AllowScheduling)
+            var startAt = request.StartAt is { } requestedStart && requestedStart > now ? requestedStart : now;
+            var endAt = request.EndAt ?? startAt.AddDays(maxDays);
+            if (startAt > now && !policy.AllowScheduling)
             {
                 reasonCodes.Add("scheduling_disabled");
             }
@@ -555,40 +691,66 @@ public partial class LearnerService
             }
 
             var durationDays = Math.Max(1, (int)Math.Ceiling((endAt - startAt).TotalDays));
-            if (durationDays < policy.MinDurationDays || durationDays > policy.MaxDurationDays || durationDays > 365)
+            if (durationDays < policy.MinDurationDays || durationDays > maxDays)
             {
                 reasonCodes.Add("duration_invalid");
             }
         }
 
-        if (subscription.Status == SubscriptionStatus.Active && !policy.AllowActivePaid)
+        // What a freeze would pause right now. Access that has already ended, a package that never started and the
+        // internal sign-in clock do not count: there must be real, paid, time-limited access with time left.
+        var preview = await new AccountFreezePauser(db, TimeProvider.System).PreviewAsync(userId, cancellationToken);
+        var hasQualifying = false;
+        var excludedCodes = new List<string>();
+        foreach (var item in preview)
         {
-            reasonCodes.Add("active_paid_excluded");
-        }
-        else if (subscription.Status == SubscriptionStatus.PastDue && !policy.AllowPastDue && !policy.AllowGracePeriod)
-        {
-            reasonCodes.Add("past_due_excluded");
-        }
-        else if (subscription.Status == SubscriptionStatus.Trial && !policy.AllowTrial)
-        {
-            reasonCodes.Add("trial_excluded");
-        }
-        else if (subscription.Status == SubscriptionStatus.Cancelled && !policy.AllowCancelled)
-        {
-            reasonCodes.Add("cancelled_excluded");
-        }
-        else if (subscription.Status == SubscriptionStatus.Expired && !policy.AllowExpired)
-        {
-            reasonCodes.Add("expired_excluded");
-        }
-        else if (subscription.Status == SubscriptionStatus.Suspended && !policy.AllowSuspended)
-        {
-            reasonCodes.Add("suspended_excluded");
+            if (item.Internal
+                || item.Kind is PausedEntitlementKinds.CompanionAccess or PausedEntitlementKinds.CreditAccount)
+            {
+                continue;
+            }
+
+            if (item.Kind == PausedEntitlementKinds.Subscription)
+            {
+                if (string.Equals(item.PlanCode, Subscription.StandaloneAddonPlanId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (item.Status == SubscriptionStatus.Trial && !policy.AllowTrial)
+                {
+                    excludedCodes.Add("trial_excluded");
+                    continue;
+                }
+
+                if (item.Status is SubscriptionStatus.Active or SubscriptionStatus.FreezeRequested && !policy.AllowActivePaid)
+                {
+                    excludedCodes.Add("active_paid_excluded");
+                    continue;
+                }
+
+                if (item.PlanCode is { } planCode
+                    && planCode.Contains("complimentary", StringComparison.OrdinalIgnoreCase)
+                    && !policy.AllowComplimentary)
+                {
+                    excludedCodes.Add("complimentary_excluded");
+                    continue;
+                }
+            }
+
+            hasQualifying = true;
         }
 
-        if (!string.IsNullOrWhiteSpace(currentPlan?.Code) && currentPlan.Code.Contains("complimentary", StringComparison.OrdinalIgnoreCase) && !policy.AllowComplimentary)
+        if (!hasQualifying)
         {
-            reasonCodes.Add("complimentary_excluded");
+            if (excludedCodes.Count > 0)
+            {
+                reasonCodes.AddRange(excludedCodes.Distinct());
+            }
+            else
+            {
+                reasonCodes.Add("no_active_access");
+            }
         }
 
         var eligible = reasonCodes.Count == 0;
@@ -596,9 +758,9 @@ public partial class LearnerService
             eligible,
             eligible,
             policy.AllowScheduling,
-            policy.MaxDurationDays,
+            maxDays,
             policy.MinDurationDays,
-            subscriptionState,
+            hasQualifying ? "active" : "none",
             reasonCodes,
             policy.Version);
     }

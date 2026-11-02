@@ -70,10 +70,15 @@ export interface BillingQuoteLineItem {
   kind: string;
   code: string;
   name: string;
+  /** The line's price BEFORE any discount code. */
   amount: number;
   currency: string;
   quantity: number;
   description?: string | null;
+  /** What the discount code takes off this line (null when no code is applied). */
+  discountAmount?: number | null;
+  /** What is left to pay for this line after the code (null when no code is applied). */
+  payableAmount?: number | null;
 }
 
 export interface BillingQuote {

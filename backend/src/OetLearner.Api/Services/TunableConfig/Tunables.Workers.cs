@@ -102,6 +102,10 @@ public static partial class Tunables
         "worker.freeze_reconcile_seconds", AreaWorkers, "Freeze safety-net interval",
         "How often subscription freezes whose start or end job never ran are reconciled.", 60, 10, 3600, "seconds");
 
+    public static readonly Tunable<int> WorkerFreezeActivePauseCheckMinutes = Int(
+        "worker.freeze_active_pause_check_minutes", AreaWorkers, "Frozen-account pause check interval",
+        "How often every running freeze is checked for access added while it runs (for example a package granted by an administrator), so that new access is paused too. Purchases made by the candidate are paused straight away.", 15, 1, 240, "minutes");
+
     // ── WK-02 scheduling extras (billing dunning dispatch, Private Speaking sweeps) ────────────
     public static readonly Tunable<int> WorkerDunningDispatchMinutes = Int(
         "worker.dunning_dispatch_minutes", AreaWorkers, "Dunning retry dispatch interval",

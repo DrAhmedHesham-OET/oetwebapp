@@ -390,7 +390,11 @@ public sealed partial class AiPackageCreditService
             where subscription.UserId == userId
                   && (subscription.Status == SubscriptionStatus.Active
                       || subscription.Status == SubscriptionStatus.Trial
-                      || subscription.Status == SubscriptionStatus.FreezeRequested)
+                      || subscription.Status == SubscriptionStatus.FreezeRequested
+                      // A frozen package still OWNS its add-on grants: the freeze parks their clocks, it never reverses
+                      // or deletes a balance (owner handover 2 Nov 2026). Without this an admin opening the access
+                      // screen of a frozen candidate would have reversed the add-on credits.
+                      || subscription.Status == SubscriptionStatus.Frozen)
                   && subscription.StartedAt <= now
                   && (subscription.ExpiresAt == null || subscription.ExpiresAt > now)
                   && item.Status == SubscriptionItemStatus.Active
@@ -422,7 +426,10 @@ public sealed partial class AiPackageCreditService
             where subscription.UserId == userId
                   && (subscription.Status == SubscriptionStatus.Active
                       || subscription.Status == SubscriptionStatus.Trial
-                      || subscription.Status == SubscriptionStatus.FreezeRequested)
+                      || subscription.Status == SubscriptionStatus.FreezeRequested
+                      // Frozen: the grants stay materialized (not parked or expired) so a freeze preserves them; paid
+                      // practice itself is blocked while frozen by the freeze guards, not by dropping the balance.
+                      || subscription.Status == SubscriptionStatus.Frozen)
                   && subscription.StartedAt <= now
                   && (subscription.ExpiresAt == null || subscription.ExpiresAt > now)
                   && item.Status == SubscriptionItemStatus.Active

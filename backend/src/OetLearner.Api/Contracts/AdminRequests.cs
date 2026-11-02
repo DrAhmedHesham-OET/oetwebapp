@@ -489,6 +489,9 @@ public record AdminBillingContentEntry(
 public record AdminBillingContentReplaceRequest(
     IReadOnlyList<AdminBillingContentEntry> Entries);
 
+// Owner handover 2 Nov 2026, Part C. DiscountType is percentage | fixed | final_price. IsStackable is accepted for older clients
+// but ignored: one code applies at a time, never stacked. ScopeMode is "all" | "selected" (null = infer from the code lists);
+// Purpose and OwnerName are the campaign's tracking fields.
 public record AdminBillingCouponCreateRequest(
     string Code,
     string Name,
@@ -505,7 +508,10 @@ public record AdminBillingCouponCreateRequest(
     string? Status = null,
     string? ApplicablePlanCodesJson = null,
     string? ApplicableAddOnCodesJson = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? ScopeMode = null,
+    string? Purpose = null,
+    string? OwnerName = null);
 
 public record AdminBillingCouponUpdateRequest(
     string Code,
@@ -523,7 +529,13 @@ public record AdminBillingCouponUpdateRequest(
     string? Status = null,
     string? ApplicablePlanCodesJson = null,
     string? ApplicableAddOnCodesJson = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? ScopeMode = null,
+    string? Purpose = null,
+    string? OwnerName = null);
+
+/// <summary>Body of the campaign actions (publish, pause, resume, stop, duplicate, delete). Reason is optional and goes into the audit trail.</summary>
+public record AdminDiscountCodeActionRequest(string? Reason = null, string? NewCode = null, string? NewName = null);
 
 // ── Subscription Lifecycle (Admin manual actions) ──
 

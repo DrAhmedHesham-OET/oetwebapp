@@ -12,7 +12,7 @@ import {
   Snowflake,
   Stethoscope,
 } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -35,7 +35,6 @@ import { formatBillingInterval, formatSubscriptionStatus } from '@/lib/domain/fo
 import type { BillingData } from '@/lib/billing-types';
 import type { LearnerFreezeStatus } from '@/lib/types/freeze';
 import { isFreezeEffective, maskProviderId } from '@/components/domain/billing';
-import { FreezeRequestModal } from '@/components/billing/FreezeRequestModal';
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
@@ -116,7 +115,6 @@ const TAB_COPY_KEYS: Record<BillingTabId, string> = {
 // ─── Component ───────────────────────────────────────────────────────
 
 export default function BillingPage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const paymentStatus = searchParams?.get('payment') ?? null;
   const paymentGateway = searchParams?.get('gateway') ?? null;
@@ -143,7 +141,6 @@ export default function BillingPage() {
 
   const [freezeState, setFreezeState] = useState<LearnerFreezeStatus | null>(null);
   const [freezeLoadFailed, setFreezeLoadFailed] = useState(false);
-  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
 
   // Double-submit guard for the invoice download handler.
   const submittingRef = useRef(false);
@@ -154,19 +151,6 @@ export default function BillingPage() {
   );
   const isFrozen = isFreezeEffective(freezeState);
   const isPastDue = data?.status?.toLowerCase() === 'pastdue' || data?.status?.toLowerCase() === 'past_due';
-  const freezeEligible = freezeState
-    ? Boolean(
-        freezeState.policy?.isEnabled &&
-          freezeState.policy?.selfServiceEnabled &&
-          !freezeState.currentFreeze &&
-          freezeState.entitlement?.used !== true &&
-          freezeState.eligibility?.eligible !== false &&
-          freezeState.eligibility?.canRequest !== false,
-      )
-    : false;
-  const freezeDisabledReason = freezeState?.entitlement?.used
-    ? 'You’ve already used your one freeze for this subscription. Buying a new course renews it.'
-    : 'A freeze isn’t available for your account right now.';
 
   const loadBilling = useCallback(() => {
     setLoading(true);
@@ -269,8 +253,6 @@ export default function BillingPage() {
   const invoiceDownloadsAvailable = data.entitlements?.invoiceDownloadsAvailable ?? false;
   const recentInvoices = invoices.slice(0, 3);
 
-  const currentFreeze = freezeState?.currentFreeze ?? null;
-  const freezeStart = currentFreeze?.startedAt ?? currentFreeze?.scheduledStartAt ?? null;
 
   return (
     <>
@@ -379,74 +361,30 @@ export default function BillingPage() {
             </Card>
           </MotionItem>
 
-          {/* Subscription freeze */}
+          {/* Subscription freeze: one place only (Settings > My Subscriptions & Packages) */}
           <MotionItem delayIndex={1}>
             <Card padding="lg" className="flex h-full flex-col">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="eyebrow text-muted">Subscription</p>
-                  <h2 className="mt-2 text-lg font-bold tracking-tight text-navy">Subscription freeze</h2>
+                  <h2 className="mt-2 text-lg font-bold tracking-tight text-navy">Pause or resume your access</h2>
                 </div>
                 <div className={`rounded-xl p-2.5 ${isFrozen ? 'bg-info/10 text-info' : 'bg-success/10 text-success-strong'}`}>
                   {isFrozen ? <Snowflake className="h-5 w-5" aria-hidden="true" /> : <CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
                 </div>
               </div>
 
-              {isFrozen && currentFreeze ? (
-                <>
-                  <dl className="mt-4 space-y-3 text-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Status</dt>
-                      <dd className="font-semibold text-navy">{currentFreeze.status}</dd>
-                    </div>
-                    {currentFreeze.reason ? (
-                      <div className="flex items-start justify-between gap-3">
-                        <dt className="text-muted">Reason</dt>
-                        <dd className="max-w-[60%] text-end font-semibold text-navy">{currentFreeze.reason}</dd>
-                      </div>
-                    ) : null}
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">From</dt>
-                      <dd className="font-semibold tabular-nums text-navy">{formatOptionalDate(freezeStart, 'Now')}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Until</dt>
-                      <dd className="font-semibold tabular-nums text-navy">{formatOptionalDate(currentFreeze.endedAt, 'Indefinite')}</dd>
-                    </div>
-                    {currentFreeze.durationDays ? (
-                      <div className="flex items-center justify-between gap-3">
-                        <dt className="text-muted">Duration</dt>
-                        <dd className="font-semibold tabular-nums text-navy">{currentFreeze.durationDays} days</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                  <p className="mt-4 text-xs leading-5 text-muted">
-                    While your subscription is frozen, access is paused. Your billing history stays available.
-                  </p>
-                </>
-              ) : (
-                <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
-                  <p className="text-sm font-semibold text-navy">No active freeze</p>
-                  <p className="text-xs leading-5 text-muted">Your subscription is running normally.</p>
-                </div>
-              )}
+              <p className="mt-4 flex-1 text-sm leading-6 text-muted">
+                {isFrozen
+                  ? 'Your subscriptions are frozen and your remaining time is saved. You can resume them whenever you like.'
+                  : 'You can pause your paid access once for up to 365 days. Remaining time will be preserved. Freezing and resuming now live in one place, together with every package, credit balance and expiry date.'}
+              </p>
 
-              <div className="mt-auto space-y-2 pt-4">
-                {!isFrozen ? (
-                  <Button
-                    fullWidth
-                    onClick={() => setFreezeModalOpen(true)}
-                    disabled={!freezeEligible}
-                    title={!freezeEligible ? freezeDisabledReason : undefined}
-                  >
-                    <Snowflake className="h-4 w-4" aria-hidden="true" /> Freeze my subscription
-                  </Button>
-                ) : null}
-                {!isFrozen && !freezeEligible ? (
-                  <p className="text-center text-2xs leading-4 text-muted">{freezeDisabledReason}</p>
-                ) : null}
-                <Button variant="outline" fullWidth onClick={() => router.push('/freeze')}>
-                  View freeze details &amp; history
+              <div className="mt-auto pt-4">
+                <Button asChild variant="outline" fullWidth>
+                  <Link href="/settings/subscriptions">
+                    <Snowflake className="h-4 w-4" aria-hidden="true" /> My Subscriptions &amp; Packages
+                  </Link>
                 </Button>
               </div>
             </Card>
@@ -556,21 +494,6 @@ export default function BillingPage() {
         ) : null}
       </TabPanel>
 
-      <FreezeRequestModal
-        open={freezeModalOpen}
-        onClose={() => setFreezeModalOpen(false)}
-        freezeState={freezeState}
-        onCompleted={async () => {
-          setSuccess('Your subscription freeze has been submitted.');
-          try {
-            const refreshed = await fetchFreezeStatus();
-            setFreezeState(refreshed as LearnerFreezeStatus);
-            setFreezeLoadFailed(false);
-          } catch {
-            /* status refresh is best-effort; the page reloads it on next visit */
-          }
-        }}
-      />
     </>
   );
 }

@@ -57,7 +57,8 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
                   void triggerImpactHaptic('LIGHT');
                 }}
                 className={cn(
-                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-1 py-0.5 text-2xs font-semibold leading-none',
+                  // px-0.5 + tracking-tight: with seven items on a 375 px phone each cell is ~47 px wide, so the short labels (Home, Listen, Read ...) must not be cut off.
+                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-0.5 py-0.5 text-2xs font-semibold leading-none tracking-tight',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   active ? 'text-white shadow-md' : 'text-muted hover-primary',
                 )}
@@ -78,7 +79,7 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
                 <div className={cn('relative z-10 rounded-full p-1 transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px]', active ? 'bg-white/15' : 'bg-transparent')}>
                   {item.icon}
                 </div>
-                <span className="relative z-10 block max-w-full truncate">{item.mobileLabel ?? item.label}</span>
+                <span className="relative z-10 block max-w-full truncate" title={item.label}>{item.mobileLabel ?? item.label}</span>
               </Link>
             </li>
           );

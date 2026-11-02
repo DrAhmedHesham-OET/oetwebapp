@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { BadgeCheck, Clock3, PlayCircle, Shield, SquarePen, Users } from 'lucide-react';
+import { BadgeCheck, Clock3, Download, PlayCircle, Shield, SquarePen, Users } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminQuickAction } from '@/components/domain/admin-quick-action';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
@@ -17,6 +17,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import {
   approveAdminFreeze,
   createAdminManualFreeze,
+  downloadAdminFreezeAuditCsv,
   endAdminFreeze,
   fetchAdminFreezeOverview,
   forceEndAdminFreeze,
@@ -25,6 +26,7 @@ import {
 } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { analytics } from '@/lib/analytics';
+import { LONDON_TIME_ZONE, formatInTimeZone } from '@/lib/domain/local-time';
 import type { AdminFreezeOverview, FreezeCounts, FreezePolicy } from '@/lib/types/freeze';
 
 const DEFAULT_POLICY: FreezePolicy = {
@@ -128,6 +130,7 @@ function AdminFreezePageInner() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [policyDraft, setPolicyDraft] = useState<FreezePolicy | null>(null);
   const [manualUserId, setManualUserId] = useState(initialUserId);
@@ -264,6 +267,21 @@ function AdminFreezePageInner() {
     }
   };
 
+  const exportAudit = async () => {
+    setExportBusy(true);
+    setError(null);
+    try {
+      await downloadAdminFreezeAuditCsv();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to export the freeze and entitlement audit.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  // Admin screens show Europe/London (the admin scheduling zone), whatever the candidate's own zone is.
+  const londonTime = (value?: string | null) => formatInTimeZone(value, LONDON_TIME_ZONE, 'dateTimeZone', 'not set');
+
   const act = async (action: 'approve' | 'reject' | 'end' | 'forceEnd', freezeId: string) => {
     if (policy.requireInternalNotes && !actionNotes.trim()) {
       setError('Internal notes are required before processing freeze lifecycle actions.');
@@ -308,8 +326,13 @@ function AdminFreezePageInner() {
         <CardTitle>Records</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="mb-4">
-          <Input label="Action notes" value={actionNotes} onChange={(event) => setActionNotes(event.target.value)} hint="Saved to the audit trail." />
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div className="md:flex-1">
+            <Input label="Action notes" value={actionNotes} onChange={(event) => setActionNotes(event.target.value)} hint="Saved to the audit trail." />
+          </div>
+          <Button variant="outline" onClick={() => void exportAudit()} loading={exportBusy} disabled={exportBusy}>
+            <Download className="h-4 w-4" aria-hidden="true" /> Export freeze &amp; entitlement audit (CSV)
+          </Button>
         </div>
         <div className="space-y-3">
           {records.length > 0 ? records.map((record) => {
@@ -319,7 +342,13 @@ function AdminFreezePageInner() {
                 <div>
                   <p className="text-sm font-semibold text-admin-fg-strong">{record.id}</p>
                   <p className="text-xs text-admin-fg-muted">
-                    {record.userId} · {record.status} · requested {record.requestedAt ? new Date(record.requestedAt).toLocaleString() : 'unknown time'}
+                    {record.userId} · {record.status} · {record.isSelfService ? 'started by the candidate' : 'started by an administrator'} · requested {record.requestedAt ? new Date(record.requestedAt).toLocaleString() : 'unknown time'}
+                  </p>
+                  <p className="text-xs text-admin-fg-muted">
+                    Started {londonTime(record.startedAt)} · automatic resume {londonTime(record.autoResumeAt)} · actual resume {londonTime(record.actualResumeAt)}
+                    {record.pausedEntitlements && record.pausedEntitlements.length > 0
+                      ? ` · ${record.pausedEntitlements.filter((item) => !item.internal).length} entitlements paused`
+                      : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

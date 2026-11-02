@@ -356,6 +356,8 @@ export {
   fetchAdminBillingCoupons, fetchAdminBillingCouponVersions, createAdminBillingCoupon,
   updateAdminBillingCoupon, fetchAdminBillingSubscriptions,
 } from './api/admin-billing-coupons';
+// Admin Panel > Marketing > Discount Codes (campaign list, product picker, lifecycle actions, report and export)
+export * from './api/admin-discount-codes';
 // Scoring policy + rulebook PDFs
 export {
   adminGetScoringPolicy, adminUpdateScoringPolicy, adminListScoringPolicyHistory,
@@ -420,6 +422,7 @@ export {
   createAdminManualFreeze,
   deactivateAdminFlag,
   deleteAdminAIConfig,
+  downloadAdminFreezeAuditCsv,
   endAdminFreeze,
   fetchAdminAuditLogDetail,
   fetchAdminBillingCouponRedemptions,
@@ -440,10 +443,12 @@ export {
   fetchAdminSubscriptionHealth,
   fetchAdminTaxonomyImpact,
   fetchFreezeStatus,
+  fetchSubscriptionsOverview,
   forceEndAdminFreeze,
   reopenAdminReview,
   rejectAdminFreeze,
   requestFreeze,
+  resumeFreeze,
   updateAdminFreezePolicy,
 } from './api/admin-operations';
 
@@ -1507,6 +1512,10 @@ export {
 
 // ── OET 2026 catalog API ─────────────────────────────────────────────────
 export type {
+  AddonEligibilityCheckRow,
+  AddonEligibilityDiagnosis,
+  AddonEligibilityDiagnosisRow,
+  AddonEligibilityReport,
   AdminCatalogPresentationResponse,
   MyEntitlementSnapshot,
   Oet2026ReseedResponse,
@@ -1514,12 +1523,14 @@ export type {
   SaveWebsitePackagesResult,
 } from './api/catalog';
 export {
+  diagnoseAddonEligibility,
   fetchAdminCatalogPresentation,
   fetchEligibilityMatrix,
   fetchMyEntitlementSnapshot,
   fetchPublicCatalog,
   quoteAddonEligibility,
   reseedOet2026Catalog,
+  runAddonEligibilitySelfCheck,
   saveAdminStorefront,
   saveAdminWebsitePackages,
 } from './api/catalog';

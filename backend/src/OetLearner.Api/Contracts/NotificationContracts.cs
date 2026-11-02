@@ -22,7 +22,37 @@ public sealed record NotificationPreferencePayload(
     string? QuietHoursStartLocalTime,
     string? QuietHoursEndLocalTime,
     IReadOnlyDictionary<string, NotificationEventPreferencePayload> EventPreferences,
-    IReadOnlyDictionary<string, object?> LegacyLearnerSettings);
+    IReadOnlyDictionary<string, object?> LegacyLearnerSettings,
+    IReadOnlyList<NotificationGroupPreferencePayload>? Groups = null);
+
+/// <summary>One channel of a candidate notification group. <paramref name="Customised"/> is true when the events inside the group
+/// are not all set the same way (a candidate once chose individual events), so the UI can say "Customised".</summary>
+public sealed record NotificationGroupChannelPayload(bool Enabled, bool Customised);
+
+/// <summary>
+/// A candidate-facing notification group (Essential, Results, Classes, Motivation, Offers), derived on every read from the
+/// stored per-event choices. <paramref name="Locked"/> groups cannot be changed; <paramref name="EventCount"/> is how many
+/// events the group contains and <paramref name="LockedEventCount"/> how many of them are policy-protected (always sent).
+/// </summary>
+public sealed record NotificationGroupPreferencePayload(
+    string Key,
+    string Label,
+    string Description,
+    string Example,
+    bool Locked,
+    string? Note,
+    bool DefaultEnabled,
+    int EventCount,
+    int LockedEventCount,
+    NotificationGroupChannelPayload InApp,
+    NotificationGroupChannelPayload Email,
+    NotificationGroupChannelPayload Push);
+
+/// <summary>A change to one group: only the channels that are present are changed, for every unlocked event in the group.</summary>
+public sealed record NotificationGroupChannelPatch(
+    bool? InAppEnabled,
+    bool? EmailEnabled,
+    bool? PushEnabled);
 
 public sealed record NotificationEventPreferencePayload(
     bool? InAppEnabled,
@@ -143,7 +173,8 @@ public sealed record NotificationPreferencePatchRequest(
     bool? QuietHoursEnabled,
     string? QuietHoursStartLocalTime,
     string? QuietHoursEndLocalTime,
-    Dictionary<string, NotificationEventPreferencePayload>? EventPreferences);
+    Dictionary<string, NotificationEventPreferencePayload>? EventPreferences,
+    Dictionary<string, NotificationGroupChannelPatch>? GroupPreferences = null);
 
 public sealed record NotificationFeedResponse(
     IReadOnlyList<NotificationFeedItem> Items,
@@ -165,7 +196,8 @@ public sealed record AdminNotificationCatalogEntry(
     bool DefaultSmsEnabled,
     bool DefaultWhatsAppEnabled,
     string DefaultEmailMode,
-    bool IsPolicyProtected);
+    bool IsPolicyProtected,
+    string? Group = null);
 
 public sealed record AdminNotificationPolicyRow(
     string AudienceRole,

@@ -126,124 +126,26 @@ public static class BillingSubscriptionEndpoints
         return TypedResults.Ok(await ProjectAsync(db, sub, ct));
     }
 
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> RequestFreezeLatestSubscription(
-        HttpContext http,
-        LearnerDbContext db,
-        CancellationToken ct)
-    {
-        var sub = await GetCurrentSubscriptionAsync(db, GetUserId(http), ct);
-        if (sub is null) return new ApiErrorResult(400, "subscription_not_found", "No subscription found.");
-        return await RequestFreezeCore(db, sub, "candidate_requested_freeze", ct);
-    }
+    // Owner handover 2 Nov 2026: a candidate has ONE freeze, the account freeze (POST /v1/freeze/request and
+    // POST /v1/freeze/{id}/resume), which pauses every time-limited entitlement. The four per-subscription endpoints below
+    // used to start a second, admin-approved freeze system; they now answer 409 so no client can reach it. The admin
+    // handlers for the per-subscription freeze (AdminService.Subscriptions) are unchanged.
+    private static readonly ApiErrorResult UseAccountFreeze = new(
+        409,
+        "freeze_use_account_freeze",
+        "Subscriptions are frozen and resumed together from Settings > My Subscriptions & Packages.");
 
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> ResumeLatestSubscription(
-        HttpContext http,
-        LearnerDbContext db,
-        CancellationToken ct)
-    {
-        var sub = await GetCurrentSubscriptionAsync(db, GetUserId(http), ct);
-        if (sub is null) return new ApiErrorResult(400, "subscription_not_found", "No subscription found.");
-        return await ResumeCore(db, sub, ct);
-    }
+    private static Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> RequestFreezeLatestSubscription()
+        => Task.FromResult<Results<Ok<SubscriptionMeDto>, ApiErrorResult>>(UseAccountFreeze);
 
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> RequestFreeze(
-        string subscriptionId,
-        HttpContext http,
-        LearnerDbContext db,
-        CancellationToken ct)
-    {
-        var sub = await db.Subscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId && s.UserId == GetUserId(http), ct);
-        if (sub is null) return new ApiErrorResult(400, "subscription_not_found", "Subscription not found.");
-        return await RequestFreezeCore(db, sub, "candidate_requested_freeze", ct);
-    }
+    private static Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> ResumeLatestSubscription()
+        => Task.FromResult<Results<Ok<SubscriptionMeDto>, ApiErrorResult>>(UseAccountFreeze);
 
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> Resume(
-        string subscriptionId,
-        HttpContext http,
-        LearnerDbContext db,
-        CancellationToken ct)
-    {
-        var sub = await db.Subscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId && s.UserId == GetUserId(http), ct);
-        if (sub is null) return new ApiErrorResult(400, "subscription_not_found", "Subscription not found.");
-        return await ResumeCore(db, sub, ct);
-    }
+    private static Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> RequestFreeze(string subscriptionId)
+        => Task.FromResult<Results<Ok<SubscriptionMeDto>, ApiErrorResult>>(UseAccountFreeze);
 
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> RequestFreezeCore(
-        LearnerDbContext db,
-        Subscription sub,
-        string reason,
-        CancellationToken ct)
-    {
-        var now = DateTimeOffset.UtcNow;
-        if (sub.Status != SubscriptionStatus.Active && sub.Status != SubscriptionStatus.Trial)
-        {
-            return new ApiErrorResult(400, "subscription_freeze_not_active", "Only active subscriptions can request a freeze.");
-        }
-        var remaining = CalculateRemainingDays(sub, now);
-        if (remaining <= 0) return new ApiErrorResult(400, "subscription_freeze_no_remaining_days", "A subscription with no remaining days cannot be frozen.");
-        if (sub.TotalFreezeDaysUsed >= sub.MaxFreezeDaysAllowed) return new ApiErrorResult(400, "subscription_freeze_allowance_used", "Freeze allowance has already been used.");
-        var hasPending = await db.SubscriptionFreezes.AnyAsync(f => f.SubscriptionId == sub.Id && f.RequestStatus == "pending", ct);
-        if (hasPending) return new ApiErrorResult(400, "subscription_freeze_already_pending", "A freeze request is already pending.");
-
-        var freeze = new SubscriptionFreeze
-        {
-            Id = $"subfreeze-{Guid.NewGuid():N}",
-            SubscriptionId = sub.Id,
-            UserId = sub.UserId,
-            RequestedBy = "candidate",
-            RequestStatus = "pending",
-            FreezeRequestDate = now,
-            FreezeReason = reason,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.SubscriptionFreezes.Add(freeze);
-        SubscriptionStateMachine.Transition(sub, SubscriptionStatus.FreezeRequested, "candidate_request_freeze");
-        sub.PendingFreezeRequestDate = now;
-        sub.ChangedAt = now;
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(await ProjectAsync(db, sub, ct));
-    }
-
-    private static async Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> ResumeCore(
-        LearnerDbContext db,
-        Subscription sub,
-        CancellationToken ct)
-    {
-        var now = DateTimeOffset.UtcNow;
-        if (sub.Status != SubscriptionStatus.Frozen)
-        {
-            return new ApiErrorResult(400, "subscription_resume_not_frozen", "Only frozen subscriptions can be resumed.");
-        }
-
-        var open = await db.SubscriptionFreezes
-            .Where(f => f.SubscriptionId == sub.Id && f.RequestStatus == "approved" && f.FreezeEndDate == null)
-            .OrderByDescending(f => f.FreezeStartDate)
-            .FirstOrDefaultAsync(ct);
-        if (open is null || open.FreezeStartDate is null)
-        {
-            return new ApiErrorResult(400, "subscription_freeze_record_missing", "Open freeze record was not found.");
-        }
-
-        var used = Math.Max(1, (int)Math.Ceiling((now - open.FreezeStartDate.Value).TotalDays));
-        var allowanceRemaining = Math.Max(0, sub.MaxFreezeDaysAllowed - sub.TotalFreezeDaysUsed);
-        used = Math.Min(used, allowanceRemaining);
-        var preserved = Math.Max(0, sub.PreservedRemainingDays ?? open.PreservedRemainingDaysAtFreeze ?? 0);
-
-        open.FreezeEndDate = now;
-        open.FreezeDaysUsed = used;
-        open.UpdatedAt = now;
-        sub.TotalFreezeDaysUsed += used;
-        sub.ExpiresAt = now.AddDays(preserved);
-        sub.PreservedRemainingDays = null;
-        sub.FrozenSince = null;
-        sub.PendingFreezeRequestDate = null;
-        SubscriptionStateMachine.Transition(sub, SubscriptionStatus.Active, "subscription_resume");
-        sub.ChangedAt = now;
-
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(await ProjectAsync(db, sub, ct));
-    }
+    private static Task<Results<Ok<SubscriptionMeDto>, ApiErrorResult>> Resume(string subscriptionId)
+        => Task.FromResult<Results<Ok<SubscriptionMeDto>, ApiErrorResult>>(UseAccountFreeze);
 
     private static IQueryable<Subscription> QueryUserSubscriptions(LearnerDbContext db, string userId)
         => db.Subscriptions

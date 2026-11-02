@@ -7,6 +7,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { TimeZonePicker } from '@/components/settings/time-zone-picker';
 import { Input, Select } from '@/components/ui/form-controls';
 import { cn } from '@/lib/utils';
 import type { NotificationEmailMode, NotificationPreferencePayload } from '@/lib/types/notifications';
@@ -255,13 +256,12 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
       {showQuietInputs ? (
       <section className="space-y-2">
         <h3 className="eyebrow text-muted">Timezone &amp; quiet hours</h3>
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <Input
-            label="Timezone"
-            value={draft.timezone}
-            onChange={(event) => updateDraft((current) => ({ ...current, timezone: event.target.value }))}
-            placeholder="Asia/Karachi"
-          />
+        <TimeZonePicker
+          value={draft.timezone}
+          onChange={(zone) => updateDraft((current) => ({ ...current, timezone: zone }))}
+          label="Timezone"
+        />
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <Input
             label="Quiet hours start"
             type="time"
@@ -288,25 +288,30 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
               <Badge variant={pushEnabled ? 'success' : 'muted'}>
                 {pushEnabled ? 'Browser Push Enabled' : 'Browser Push Disabled'}
               </Badge>
-              <Badge variant={pushPermission === 'denied' ? 'danger' : pushPermission === 'granted' ? 'info' : 'muted'}>
-                Permission: {pushPermission}
-              </Badge>
+              {pushSupported ? (
+                <Badge variant={pushPermission === 'denied' ? 'danger' : pushPermission === 'granted' ? 'info' : 'muted'}>
+                  Permission: {pushPermission}
+                </Badge>
+              ) : (
+                <Badge variant="muted">Not available on this device</Badge>
+              )}
             </div>
             <p className="text-sm text-muted">
               Prompting for browser push only happens from this preferences panel or the notification center.
             </p>
           </div>
-          <Button
-            type="button"
-            variant={pushEnabled ? 'outline' : 'primary'}
-            onClick={handlePushToggle}
-            loading={isUpdatingPush}
-            disabled={!pushSupported || !pushPublicKeyConfigured}
-            className="gap-2"
-          >
-            <Smartphone className="h-4 w-4" />
-            {pushEnabled ? 'Disable Push' : 'Enable Push'}
-          </Button>
+          {pushSupported && pushPublicKeyConfigured ? (
+            <Button
+              type="button"
+              variant={pushEnabled ? 'outline' : 'primary'}
+              onClick={handlePushToggle}
+              loading={isUpdatingPush}
+              className="gap-2"
+            >
+              <Smartphone className="h-4 w-4" />
+              {pushEnabled ? 'Disable Push' : 'Enable Push'}
+            </Button>
+          ) : null}
         </div>
         {!pushSupported ? (
           <p className="mt-3 text-xs text-muted">This browser does not support the Push API or service workers.</p>

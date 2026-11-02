@@ -8,15 +8,15 @@ namespace OetLearner.Api.Services.Mocks;
 /// <summary>
 /// Mocks Wave 5 (May 2026 closure addendum).
 ///
-/// Background service that dispatches the three learner- and expert-facing
+/// Background service that dispatches the learner- and expert-facing
 /// pre-booking reminder notifications for upcoming
 /// <see cref="MockBooking"/> rows whose <c>Status</c> is
-/// <c>scheduled</c> or <c>confirmed</c>:
-///
-///   • <c>LearnerMockReminder24h</c> — fires once when the booking is
-///     within 24 h of <c>ScheduledStartAt</c>.
-///   • <c>LearnerMockReminder2h</c> — fires once when within 2 h.
-///   • <c>LearnerMockReminder30m</c> — fires once when within 30 min.
+/// <c>scheduled</c> or <c>confirmed</c>. The reminder times are the admin
+/// tunable <c>notify.mock_reminder_offsets_minutes</c> (default 24 hours and
+/// 1 hour); a booking gets at most one reminder per recipient per tick, the
+/// nearest configured time it has crossed (see
+/// <see cref="MockBookingReminderPlanner.Plan"/>), so a late booking never
+/// produces a burst of reminders.
 ///
 /// Tick interval is 5 minutes — small enough that the 30-minute
 /// reminder still lands inside the 30..25 min window. Each reminder is

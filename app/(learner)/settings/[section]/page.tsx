@@ -49,6 +49,7 @@ import { Input, Select, Textarea } from '@/components/ui/form-controls';
 import { MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { ExamFormatSelector } from '@/components/settings/exam-format-selector';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { analytics } from '@/lib/analytics';
@@ -338,7 +339,7 @@ const SECTION_CONFIG: Record<SettingsSectionId, SectionConfig> = {
     accent: 'navy',
     helperBadge: 'Study Planning',
     helperCardTitle: 'Study planning',
-    helperCardBody: 'These values influence your readiness score, study-plan pacing, and reminder timing.',
+    helperCardBody: 'These values influence your readiness, study-plan pacing and weekly plan. Study reminders are managed in Notifications, so there is only one place to change them.',
     fields: [
       {
         key: 'targetExamDate',
@@ -372,21 +373,6 @@ const SECTION_CONFIG: Record<SettingsSectionId, SectionConfig> = {
         secondaryTag: 'Required',
         secondaryTagTone: 'muted',
         options: TARGET_COUNTRY_OPTIONS.map((country) => ({ value: country, label: country })),
-      },
-      {
-        key: 'reminderCadence',
-        label: 'Study reminder cadence',
-        type: 'select',
-        description: 'Controls how often the learner is prompted to stay on plan.',
-        icon: BellRing,
-        primaryTag: 'Reminders',
-        secondaryTag: 'Prompt timing',
-        secondaryTagTone: 'muted',
-        options: [
-          { value: 'daily', label: 'Daily' },
-          { value: 'weekly', label: 'Weekly' },
-          { value: 'off', label: 'Off' },
-        ],
       },
     ],
   },
@@ -935,6 +921,30 @@ function PrivacyControlsCard() {
   );
 }
 
+/** Signed-in device management lives beside Privacy (Settings > Account > Privacy & Active Sessions). */
+function SignedInDevicesCard() {
+  return (
+    <Card padding="lg">
+      <div className="flex items-start gap-4">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-lavender text-primary">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1 space-y-4">
+          <div>
+            <h3 className="text-lg font-bold tracking-tight text-navy">Active sessions &amp; signed-in devices</h3>
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">
+              See where your account is signed in, and sign out any device you do not recognise.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href="/settings/sessions">Manage signed-in devices</Link>
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function DangerZoneDeleteSection() {
   const { signOut } = useAuth();
   const router = useRouter();
@@ -1221,7 +1231,12 @@ export default function LearnerSettingsSectionPage() {
       {!loading && (section === 'privacy' || section === 'danger-zone') && config ? (
         <MotionSection className="space-y-4">
           {sectionHeader}
-          {section === 'privacy' ? <PrivacyControlsCard /> : <DangerZoneDeleteSection />}
+          {section === 'privacy' ? (
+            <>
+              <PrivacyControlsCard />
+              <SignedInDevicesCard />
+            </>
+          ) : <DangerZoneDeleteSection />}
         </MotionSection>
       ) : null}
 
@@ -1240,6 +1255,7 @@ export default function LearnerSettingsSectionPage() {
               onEmailPasswordChange={setEmailPassword}
               invalid={Boolean(actionError)}
             />
+            {section === 'study' ? <ExamFormatSelector /> : null}
           </MotionSection>
 
           <MotionSection delayIndex={1}>

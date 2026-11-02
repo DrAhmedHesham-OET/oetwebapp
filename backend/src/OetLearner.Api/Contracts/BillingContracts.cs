@@ -8,6 +8,8 @@ public record BillingQuoteRequest(
     List<string>? AddOnCodes = null,
     string? ParentSubscriptionId = null);
 
+// Amount is the line's price BEFORE any code. With a discount code, DiscountAmount is what the code takes off this line and
+// PayableAmount what is left to pay (both null on a line the code does not touch or when no code is applied).
 public record BillingQuoteLineItem(
     string Kind,
     string Code,
@@ -15,7 +17,9 @@ public record BillingQuoteLineItem(
     decimal Amount,
     string Currency,
     int Quantity,
-    string? Description = null);
+    string? Description = null,
+    decimal? DiscountAmount = null,
+    decimal? PayableAmount = null);
 
 public record BillingQuoteResponse(
     string QuoteId,

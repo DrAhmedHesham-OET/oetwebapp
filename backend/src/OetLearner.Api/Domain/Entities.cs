@@ -764,6 +764,22 @@ public class AccountFreezeRecord
     public string? EndReason { get; set; }
     public string? CancellationReason { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// When the freeze resumes by itself (start + chosen duration, never more than 365 days). Set once when the freeze is
+    /// created and never overwritten: <see cref="EndedAt"/> becomes the actual end when the freeze finishes, so the original
+    /// schedule must live here. Null on records created before the real-pause release (their schedule is <see cref="EndedAt"/>).
+    /// </summary>
+    public DateTimeOffset? AutoResumeAt { get; set; }
+
+    /// <summary>When the freeze actually ended (learner resume, automatic resume or an administrator). Null while it is open.</summary>
+    public DateTimeOffset? ActualResumeAt { get; set; }
+
+    /// <summary>
+    /// JSON array of the entitlements this freeze paused: for each one its kind, id, the exact remaining validity saved at the
+    /// freeze start and, after the resume, the expiry it was restored to. See <c>AccountFreezePauser</c>.
+    /// </summary>
+    public string PausedEntitlementsJson { get; set; } = "[]";
 }
 
 public class AccountFreezeEntitlement

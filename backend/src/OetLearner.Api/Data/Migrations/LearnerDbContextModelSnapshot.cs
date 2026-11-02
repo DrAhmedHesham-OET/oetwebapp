@@ -228,6 +228,9 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("ActualResumeAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ApprovedByAdminId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -235,6 +238,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("ApprovedByAdminName")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("AutoResumeAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CancellationReason")
                         .HasColumnType("text");
@@ -277,6 +283,10 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.Property<bool>("IsSelfService")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("PausedEntitlementsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("PolicySnapshotJson")
                         .IsRequired()
@@ -4852,13 +4862,13 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.Property<string>("ApplicableAddOnCodesJson")
                         .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
 
                     b.Property<string>("ApplicablePlanCodesJson")
                         .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -5031,13 +5041,13 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.Property<string>("ApplicableAddOnCodesJson")
                         .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
 
                     b.Property<string>("ApplicablePlanCodesJson")
                         .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -5750,8 +5760,8 @@ namespace OetLearner.Api.Data.Migrations
 
                     b.Property<string>("SnapshotJson")
                         .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("character varying(4096)");
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

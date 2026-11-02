@@ -18,24 +18,22 @@ public sealed class PromoCodeService : IPromoCodeService
     public async Task<PromoCodeValidationResult> ValidateAsync(
         string code, string? userId = null, CancellationToken ct = default)
     {
+        // Trimmed and case-insensitive, like checkout. This answers "is the code live"; the price is only ever set by a checkout quote.
+        var normalized = BillingCouponLedger.Normalise(code);
         var coupon = await _db.BillingCoupons
-            .Where(c => c.Code == code)
+            .Where(c => c.Code.ToLower() == normalized)
             .AsNoTracking()
             .FirstOrDefaultAsync(ct);
 
         if (coupon is null)
             return new PromoCodeValidationResult(false, "Code not found.", null, null, null);
 
-        if (coupon.Status != BillingCouponStatus.Active)
-            return new PromoCodeValidationResult(false, "Code is not active.", null, null, null);
-
         var now = DateTimeOffset.UtcNow;
-        if (coupon.StartsAt.HasValue && coupon.StartsAt.Value > now)
-            return new PromoCodeValidationResult(false, "Code is not yet valid.", null, null, null);
+        var refusal = CouponRules.CheckWindow(CouponTerms.From(coupon), now);
+        if (refusal is not null)
+            return new PromoCodeValidationResult(false, refusal.Message, null, null, null);
 
-        if (coupon.EndsAt.HasValue && coupon.EndsAt.Value < now)
-            return new PromoCodeValidationResult(false, "Code has expired.", null, null, null);
-
+        // A "set the final price" code has no percentage or amount-off figure to show here.
         decimal? discountPercent = coupon.DiscountType == BillingDiscountType.Percentage
             ? coupon.DiscountValue : null;
         decimal? discountAmount = coupon.DiscountType == BillingDiscountType.FixedAmount

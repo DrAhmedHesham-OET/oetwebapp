@@ -124,6 +124,8 @@ function CheckoutReviewContent() {
   // A failed coupon belongs next to the coupon field: it must never discard the order that was already prepared.
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
+  // A code that was in the link or on the last quote but could not be applied when the order was (re)priced.
+  const [droppedCoupon, setDroppedCoupon] = useState<{ code: string; message: string } | null>(null);
   const [planBlock, setPlanBlock] = useState<PlanBlock | null>(null);
   const [quoteSecondsLeft, setQuoteSecondsLeft] = useState<number | null>(null);
   const [quoteRefreshed, setQuoteRefreshed] = useState(false);
@@ -188,6 +190,8 @@ function CheckoutReviewContent() {
   }, [searchParams]);
 
   const courseLabel = quote?.items?.[0]?.name ?? '';
+  // The server's plain description of the offer ("20% off", "GBP 15.00 off", "final price GBP 72.00") shown beside the applied code.
+  const couponOffer = quote && typeof quote.validation?.couponOffer === 'string' ? String(quote.validation.couponOffer) : '';
 
   // The plan's delivery method decides whether payment alone releases access. The
   // quote DTO does not carry it yet, so this is null until the backend adds it —
@@ -246,12 +250,16 @@ function CheckoutReviewContent() {
       } catch (err) {
         const couponFailed = err instanceof ApiError && isCouponErrorCode(err.code) && couponOverride.trim().length > 0;
         if (!couponFailed) throw err;
-        setCouponError(quoteFailureMessage(err));
+        const reason = quoteFailureMessage(err);
+        setCouponError(reason);
         if (mode === 'coupon') return false;
-        // A coupon from the link or a refresh no longer applies: the order itself is still good, so price it without.
+        // A coupon from the link or a refresh no longer applies: the order itself is still good, so price it without, and
+        // SAY SO. The buyer must never find the full price on screen without being told why the code was dropped.
+        setDroppedCoupon({ code: couponOverride.trim(), message: reason });
         setCouponCode('');
         result = await request('');
       }
+      if (result.couponCode) setDroppedCoupon(null);
       setQuote(result);
       trackViewItemOnce(result.planCode ?? result.quoteId, result);
       setError(null);
@@ -494,6 +502,14 @@ function CheckoutReviewContent() {
           parentSubscriptionId,
         });
         setQuote(refreshed);
+        // Never charge more than the buyer approved: if the re-quote came back higher (for example a price changed while they
+        // were deciding), stop and show the new total instead of paying it automatically.
+        if (refreshed.totalAmount > activeQuote.totalAmount + 0.004) {
+          setQuoteRefreshed(true);
+          setError(`The price has changed to ${formatMoney(refreshed.totalAmount, { currency: refreshed.currency })}. Check your order, then continue if you are happy with it.`);
+          setBusy(false);
+          return;
+        }
         activeQuote = refreshed;
         checkout = await createBillingCheckoutSession({
           productType,
@@ -826,9 +842,21 @@ function CheckoutReviewContent() {
                       ) : null}
                       <p className="mt-1 text-2xs font-medium uppercase tracking-wide text-muted">Qty {item.quantity}</p>
                     </div>
-                    <p className="shrink-0 text-sm font-bold text-navy">
-                      {formatMoney(item.amount, { currency: item.currency })}
-                    </p>
+                    {item.discountAmount != null && item.discountAmount > 0 ? (
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs text-muted line-through">{formatMoney(item.amount, { currency: item.currency })}</p>
+                        <p className="text-xs font-medium text-success-strong">
+                          You save {formatMoney(item.discountAmount, { currency: item.currency })}
+                        </p>
+                        <p className="text-sm font-bold text-navy">
+                          {formatMoney(item.payableAmount ?? item.amount - item.discountAmount, { currency: item.currency })}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="shrink-0 text-sm font-bold text-navy">
+                        {formatMoney(item.amount, { currency: item.currency })}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -837,9 +865,23 @@ function CheckoutReviewContent() {
             )}
 
             <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-              <Row label="Subtotal" value={quote ? formatMoney(quote.subtotalAmount, { currency: quote.currency }) : '—'} />
-              <Row label="Discount" value={quote ? `-${formatMoney(quote.discountAmount, { currency: quote.currency })}` : '—'} />
-              <Row strong label="Amount due" value={quote ? formatMoney(quote.totalAmount, { currency: quote.currency }) : '—'} />
+              {quote && quote.couponCode && quote.discountAmount > 0 ? (
+                <>
+                  <Row label="Original" value={formatMoney(quote.subtotalAmount, { currency: quote.currency })} />
+                  <Row label={`Coupon ${quote.couponCode} applied`} value={couponOffer} />
+                  <p className="flex items-center justify-between gap-3 font-medium text-success-strong">
+                    <span>You save</span>
+                    <span>{formatMoney(quote.discountAmount, { currency: quote.currency })}</span>
+                  </p>
+                  <Row strong label="Pay" value={formatMoney(quote.totalAmount, { currency: quote.currency })} />
+                </>
+              ) : (
+                <>
+                  <Row label="Subtotal" value={quote ? formatMoney(quote.subtotalAmount, { currency: quote.currency }) : '—'} />
+                  <Row label="Discount" value={quote ? `-${formatMoney(quote.discountAmount, { currency: quote.currency })}` : '—'} />
+                  <Row strong label="Amount due" value={quote ? formatMoney(quote.totalAmount, { currency: quote.currency }) : '—'} />
+                </>
+              )}
             </div>
 
             {quote && quoteSecondsLeft !== null ? (
@@ -878,6 +920,13 @@ function CheckoutReviewContent() {
               </label>
               {couponError ? (
                 <p role="alert" className="mt-2 text-xs text-danger-strong">{couponError}</p>
+              ) : null}
+              {droppedCoupon && !quote?.couponCode ? (
+                <div className="mt-3">
+                  <InlineAlert variant="warning">
+                    Your code {droppedCoupon.code} was not applied: {droppedCoupon.message} The price shown is without the discount.
+                  </InlineAlert>
+                </div>
               ) : null}
             </div>
           </div>

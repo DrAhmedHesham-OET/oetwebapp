@@ -584,6 +584,12 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             return new(false, "unsupported_subtest", "Only Listening and Reading use deterministic practice allowances.", null);
         }
 
+        // Paid practice is paused while the candidate's subscriptions are frozen (the balance is untouched).
+        if (await AccountFreezePauser.IsAccountFrozenAsync(db, userId, ct))
+        {
+            return new(false, "account_frozen", "Your paid access is paused while your subscriptions are frozen. Resume them to practise again.", null);
+        }
+
         return await InLedgerTransactionAsync<AiPackageDebitResult>(async () =>
         {
             var account = await GetOrCreateAccountAsync(userId, ct);
@@ -707,6 +713,9 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
     {
         var normalized = NormalizeSubtest(subtest);
         if (normalized is not ("listening" or "reading")) return false;
+
+        // A frozen account holds no objective-practice allowance until it is resumed.
+        if (await AccountFreezePauser.IsAccountFrozenAsync(db, userId, ct)) return false;
 
         // An Ultimate holder may have no credit account at all: the plan is the allowance.
         if (await HasActiveUltimateAsync(userId, DateTimeOffset.UtcNow, ct)) return true;

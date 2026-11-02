@@ -271,7 +271,10 @@ public partial class AdminService
         string? Status,
         string? ApplicablePlanCodesJson,
         string? ApplicableAddOnCodesJson,
-        string? Notes);
+        string? Notes,
+        string? ScopeMode = null,
+        string? Purpose = null,
+        string? OwnerName = null);
 
     private sealed record CatalogStringArray(string Json, IReadOnlyList<string> Values);
 
@@ -330,7 +333,9 @@ public partial class AdminService
         BillingCouponStatus Status,
         string ApplicablePlanCodesJson,
         string ApplicableAddOnCodesJson,
-        string? Notes);
+        string? Notes,
+        string? Purpose = null,
+        string? OwnerName = null);
 
     private sealed record BillingEntitlementContentShape(bool IsLegacy, string Reason);
 
@@ -496,7 +501,10 @@ public partial class AdminService
         request.Status,
         request.ApplicablePlanCodesJson,
         request.ApplicableAddOnCodesJson,
-        request.Notes);
+        request.Notes,
+        request.ScopeMode,
+        request.Purpose,
+        request.OwnerName);
 
     private static BillingCouponCatalogInput ToBillingCouponCatalogInput(AdminBillingCouponUpdateRequest request) => new(
         request.Code,
@@ -514,10 +522,13 @@ public partial class AdminService
         request.Status,
         request.ApplicablePlanCodesJson,
         request.ApplicableAddOnCodesJson,
-        request.Notes);
+        request.Notes,
+        request.ScopeMode,
+        request.Purpose,
+        request.OwnerName);
 
     private static string MapBillingDiscountType(BillingDiscountType discountType)
-        => discountType == BillingDiscountType.FixedAmount ? "fixed" : "percentage";
+        => CouponRules.ModeName(discountType);
 
     private static void AddCatalogError(List<ApiFieldError> errors, string field, string code, string message)
         => errors.Add(new ApiFieldError(field, code, message));
@@ -644,19 +655,20 @@ public partial class AdminService
         var normalized = (value ?? string.Empty).Trim().Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
         return normalized switch
         {
-            "percentage" => BillingDiscountType.Percentage,
+            "percentage" or "percent" => BillingDiscountType.Percentage,
             "fixed" or "fixedamount" => BillingDiscountType.FixedAmount,
+            "finalprice" or "final" or "setfinalprice" => BillingDiscountType.FinalPrice,
             _ => AddInvalidDiscountType(errors)
         };
 
         static BillingDiscountType AddInvalidDiscountType(List<ApiFieldError> errors)
         {
-            AddCatalogError(errors, "discountType", "invalid", "Discount type must be percentage or fixed.");
+            AddCatalogError(errors, "discountType", "invalid", "Discount type must be percentage, fixed or final_price.");
             return BillingDiscountType.Percentage;
         }
     }
 
-    private static CatalogStringArray ValidateCatalogStringArrayJson(List<ApiFieldError> errors, string field, string? json)
+    private static CatalogStringArray ValidateCatalogStringArrayJson(List<ApiFieldError> errors, string field, string? json, int maxLength = CatalogJsonMaxLength)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -699,7 +711,7 @@ public partial class AdminService
             }
 
             var serialized = JsonSupport.Serialize(values);
-            if (serialized.Length > CatalogJsonMaxLength)
+            if (serialized.Length > maxLength)
             {
                 AddCatalogError(errors, field, "too_long", $"{field} is too large.");
             }
@@ -1089,29 +1101,120 @@ public partial class AdminService
         CancellationToken ct)
     {
         var errors = new List<ApiFieldError>();
+        var now = DateTimeOffset.UtcNow;
         var code = ValidateCatalogCode(errors, "code", request.Code);
         var name = ValidateCatalogText(errors, "name", request.Name, 128);
         var description = ValidateCatalogText(errors, "description", request.Description, 1024, required: false);
         var notes = ValidateCatalogText(errors, "notes", request.Notes, 1024, required: false);
-        var currency = ValidateCatalogCurrency(errors, request.Currency);
+        var purpose = ValidateCatalogText(errors, "purpose", request.Purpose, 512, required: false);
+        var ownerName = ValidateCatalogText(errors, "ownerName", request.OwnerName, 128, required: false);
+        // Discount codes are GBP: a blank currency means GBP, never the old AUD default.
+        var currency = ValidateCatalogCurrency(errors, string.IsNullOrWhiteSpace(request.Currency) ? "GBP" : request.Currency);
         var status = ValidateCatalogEnum(errors, "status", request.Status, fallbackStatus);
         var discountType = ValidateBillingDiscountType(errors, request.DiscountType);
-        var applicablePlanCodes = ValidateCatalogStringArrayJson(errors, "applicablePlanCodesJson", request.ApplicablePlanCodesJson);
-        var applicableAddOnCodes = ValidateCatalogStringArrayJson(errors, "applicableAddOnCodesJson", request.ApplicableAddOnCodesJson);
+        var applicablePlanCodes = ValidateCatalogStringArrayJson(errors, "applicablePlanCodesJson", request.ApplicablePlanCodesJson, CouponCodeListJsonMaxLength);
+        var applicableAddOnCodes = ValidateCatalogStringArrayJson(errors, "applicableAddOnCodesJson", request.ApplicableAddOnCodesJson, CouponCodeListJsonMaxLength);
 
-        if (request.DiscountValue <= 0)
+        // Exactly one discount mode, with a value that makes sense for that mode.
+        switch (discountType)
         {
-            AddCatalogError(errors, "discountValue", "min", "Discount value must be greater than zero.");
+            case BillingDiscountType.Percentage:
+                if (request.DiscountValue <= 0)
+                {
+                    AddCatalogError(errors, "discountValue", "min", "Enter a percentage above 0.");
+                }
+                else if (request.DiscountValue > 100)
+                {
+                    AddCatalogError(errors, "discountValue", "max", "A percentage discount cannot be more than 100%.");
+                }
+
+                break;
+            case BillingDiscountType.FixedAmount:
+                if (request.DiscountValue <= 0)
+                {
+                    AddCatalogError(errors, "discountValue", "min", "Enter the amount to take off, above GBP 0.");
+                }
+                else if (request.DiscountValue > 100000m)
+                {
+                    AddCatalogError(errors, "discountValue", "max", "That amount is too large.");
+                }
+
+                break;
+            case BillingDiscountType.FinalPrice:
+                if (request.DiscountValue < 0)
+                {
+                    AddCatalogError(errors, "discountValue", "negative", "The final price cannot be negative.");
+                }
+                else if (request.DiscountValue > 100000m)
+                {
+                    AddCatalogError(errors, "discountValue", "max", "That price is too large.");
+                }
+
+                break;
         }
 
-        if (discountType == BillingDiscountType.Percentage && request.DiscountValue > 100)
+        if (decimal.Round(request.DiscountValue, 2) != request.DiscountValue)
         {
-            AddCatalogError(errors, "discountValue", "max", "Percentage discounts cannot exceed 100%.");
+            AddCatalogError(errors, "discountValue", "precision", "Use at most two decimal places.");
         }
 
         if (request.StartsAt is not null && request.EndsAt is not null && request.StartsAt >= request.EndsAt)
         {
-            AddCatalogError(errors, "endsAt", "range", "Coupon end date must be later than the start date.");
+            AddCatalogError(errors, "endsAt", "range", "The end date and time must be later than the start date and time.");
+        }
+
+        // Publishing (Draft/Paused/new -> live) needs a usable schedule. A campaign that is already live may still be edited
+        // (renamed, its limits changed) after its end has passed, so this only guards the move to live.
+        var wasLive = existingCouponId is not null
+            && (fallbackStatus == BillingCouponStatus.Active || fallbackStatus == BillingCouponStatus.Scheduled);
+        var publishing = (status == BillingCouponStatus.Active || status == BillingCouponStatus.Scheduled) && !wasLive;
+        if (status == BillingCouponStatus.Scheduled && request.StartsAt is null)
+        {
+            // The start date was cleared ("leave empty = starts as soon as it is live"), so there is nothing left to wait for.
+            status = BillingCouponStatus.Active;
+        }
+
+        if (publishing && request.EndsAt is { } publishEnd && publishEnd <= now)
+        {
+            AddCatalogError(errors, "endsAt", "past", "The end date and time has already passed. Choose a later end, or keep the campaign as a draft.");
+        }
+
+        // Stored status follows the schedule at the moment of saving: a live code with a future start is Scheduled, and a Scheduled
+        // code whose start has passed is simply Active. (The clock still decides what buyers see; this keeps the record honest.)
+        if (status == BillingCouponStatus.Active && request.StartsAt is { } futureStart && futureStart > now)
+        {
+            status = BillingCouponStatus.Scheduled;
+        }
+        else if (status == BillingCouponStatus.Scheduled && request.StartsAt is { } pastStart && pastStart <= now)
+        {
+            status = BillingCouponStatus.Active;
+        }
+
+        // Eligible products: the explicit ALL or selected choice. "Selected" with nothing chosen is an error, never a silent ALL.
+        var hasSelection = applicablePlanCodes.Values.Count + applicableAddOnCodes.Values.Count > 0;
+        var scopeMode = (request.ScopeMode ?? string.Empty).Trim().ToLowerInvariant();
+        if (scopeMode.Length == 0)
+        {
+            scopeMode = hasSelection ? "selected" : "all";
+        }
+
+        var planCodesJson = applicablePlanCodes.Json;
+        var addOnCodesJson = applicableAddOnCodes.Json;
+        if (scopeMode == "all")
+        {
+            planCodesJson = "[]";
+            addOnCodesJson = "[]";
+        }
+        else if (scopeMode == "selected")
+        {
+            if (!hasSelection)
+            {
+                AddCatalogError(errors, "scopeMode", "empty", "Choose at least one product, or switch to All products.");
+            }
+        }
+        else
+        {
+            AddCatalogError(errors, "scopeMode", "invalid", "Eligible products must be All products or Selected products.");
         }
 
         if (request.UsageLimitTotal is not null && request.UsageLimitTotal.Value <= 0)
@@ -1180,11 +1283,13 @@ public partial class AdminService
             request.UsageLimitTotal,
             request.UsageLimitPerUser,
             request.MinimumSubtotal,
-            request.IsStackable,
+            false, // one code at a time: a code never stacks with another code or a sale
             status,
-            applicablePlanCodes.Json,
-            applicableAddOnCodes.Json,
-            string.IsNullOrWhiteSpace(notes) ? null : notes);
+            planCodesJson,
+            addOnCodesJson,
+            string.IsNullOrWhiteSpace(notes) ? null : notes,
+            string.IsNullOrWhiteSpace(purpose) ? null : purpose,
+            string.IsNullOrWhiteSpace(ownerName) ? null : ownerName);
     }
 
     private static BillingCatalogVersionMetadata CreateCatalogVersionMetadata(
@@ -1386,34 +1491,48 @@ public partial class AdminService
         packageManaged
     };
 
-    private static object MapBillingCoupon(BillingCoupon coupon, BillingCatalogVersionMetadata? versionMetadata = null) => new
+    private static object MapBillingCoupon(BillingCoupon coupon, BillingCatalogVersionMetadata? versionMetadata = null)
     {
-        coupon.Id,
-        code = coupon.Code,
-        activeVersionId = coupon.ActiveVersionId,
-        activeVersionNumber = versionMetadata?.ActiveVersionNumber,
-        latestVersionId = coupon.LatestVersionId,
-        latestVersionNumber = versionMetadata?.LatestVersionNumber,
-        versionCount = versionMetadata?.VersionCount ?? 0,
-        coupon.Name,
-        coupon.Description,
-        discountType = MapBillingDiscountType(coupon.DiscountType),
-        coupon.DiscountValue,
-        coupon.Currency,
-        coupon.StartsAt,
-        coupon.EndsAt,
-        coupon.UsageLimitTotal,
-        coupon.UsageLimitPerUser,
-        coupon.MinimumSubtotal,
-        coupon.IsStackable,
-        status = coupon.Status.ToString().ToLowerInvariant(),
-        applicablePlanCodes = JsonSupport.Deserialize<List<string>>(coupon.ApplicablePlanCodesJson, []),
-        applicableAddOnCodes = JsonSupport.Deserialize<List<string>>(coupon.ApplicableAddOnCodesJson, []),
-        coupon.RedemptionCount,
-        coupon.Notes,
-        coupon.CreatedAt,
-        coupon.UpdatedAt
-    };
+        var terms = CouponTerms.From(coupon);
+        var now = DateTimeOffset.UtcNow;
+        var (purpose, ownerName) = CouponCampaignMeta.Read(coupon.VariantMetadataJson);
+        return new
+        {
+            coupon.Id,
+            code = coupon.Code,
+            activeVersionId = coupon.ActiveVersionId,
+            activeVersionNumber = versionMetadata?.ActiveVersionNumber,
+            latestVersionId = coupon.LatestVersionId,
+            latestVersionNumber = versionMetadata?.LatestVersionNumber,
+            versionCount = versionMetadata?.VersionCount ?? 0,
+            coupon.Name,
+            coupon.Description,
+            discountType = MapBillingDiscountType(coupon.DiscountType),
+            coupon.DiscountValue,
+            coupon.Currency,
+            coupon.StartsAt,
+            coupon.EndsAt,
+            coupon.UsageLimitTotal,
+            coupon.UsageLimitPerUser,
+            coupon.MinimumSubtotal,
+            isStackable = false,
+            status = coupon.Status.ToString().ToLowerInvariant(),
+            // What buyers see right now: the schedule and the usage count decide Scheduled, Expired and Exhausted.
+            effectiveStatus = CouponRules.EffectiveStatus(terms, coupon.RedemptionCount, now),
+            scopeMode = terms.AppliesToAll ? "all" : "selected",
+            offerSummary = CouponRules.DescribeOffer(terms),
+            applicablePlanCodes = terms.PlanCodes,
+            applicableAddOnCodes = terms.AddOnCodes,
+            coupon.RedemptionCount,
+            purpose,
+            ownerName,
+            coupon.Notes,
+            startsAtLondon = coupon.StartsAt is { } startsAt ? LondonTime.Format(startsAt) : null,
+            endsAtLondon = coupon.EndsAt is { } endsAt ? LondonTime.Format(endsAt) : null,
+            coupon.CreatedAt,
+            coupon.UpdatedAt
+        };
+    }
 
     private static BillingPlanVersion CreateBillingPlanVersion(BillingPlan plan, int versionNumber, string? adminId, string? adminName, DateTimeOffset createdAt) => new()
     {

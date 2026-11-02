@@ -55,9 +55,16 @@ public sealed class CompanionProgressNotificationService(
         var weekBucket = weekStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var sent = 0;
 
+        // No weekly summaries or practice alerts while the candidate's subscriptions are frozen (owner handover 2 Nov 2026).
+        var frozenUserIds = await AccountFreezePauser.ActiveFreezeUserIdsAsync(db, consented, ct);
+
         foreach (var userId in consented)
         {
             ct.ThrowIfCancellationRequested();
+            if (frozenUserIds.Contains(userId))
+            {
+                continue;
+            }
 
             // F-118 — the weekly progress summary, from the ACTIVE plan's real
             // items. A learner with no plan gets no summary (nothing to report is
@@ -135,6 +142,7 @@ public sealed class CompanionProgressNotificationService(
         var consented = await db.CompanionPreferences.AsNoTracking()
             .AnyAsync(p => p.UserId == userId && p.ProgressNotificationsEnabled, ct);
         if (!consented) return false;
+        if (await AccountFreezePauser.IsAccountFrozenAsync(db, userId, ct)) return false;
 
         // Cooldown: the 30-day bucket in the dedup key means at most one positive
         // prompt per learner per 30 days, and a repeated identical achievement in

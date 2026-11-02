@@ -389,9 +389,9 @@ public partial class LearnerService : IOfflineOrderFulfilment
                         ct);
                 }
 
-                // Freeze rule is "once per subscription purchase" — buying a new plan
-                // renews the learner's one-time self-service freeze entitlement.
-                await ResetFreezeEntitlementForNewPurchaseAsync(transaction.LearnerUserId, ct);
+                // Owner rule (2 Nov 2026): ONE self-service freeze per account, ever. Buying a plan no longer
+                // renews the freeze (the old "once per subscription purchase" reset is gone); an administrator
+                // can still grant another freeze from the admin freeze page.
 
                 // Final rule: Before payment = Draft only. Successful payment +
                 // admin approval required = Pending; automatic = Active.
@@ -643,21 +643,21 @@ public partial class LearnerService : IOfflineOrderFulfilment
             }
         }
 
-        var redemptions = await db.BillingCouponRedemptions
-            .Where(x => x.QuoteId == quote.Id && x.Status == BillingRedemptionStatus.Reserved)
-            .ToListAsync(ct);
-        foreach (var redemption in redemptions)
-        {
-            redemption.Status = BillingRedemptionStatus.Applied;
-            redemption.CheckoutSessionId = transaction.GatewayTransactionId;
-            redemption.SubscriptionId = subscription.Id;
-            redemption.CouponVersionId ??= quote.CouponVersionId;
-            if (string.IsNullOrWhiteSpace(redemption.CouponId) && !string.IsNullOrWhiteSpace(quote.CouponCode))
-            {
-                var coupon = await FindBillingCouponAsync(quote.CouponCode, ct);
-                redemption.CouponId = coupon?.Id;
-            }
-        }
+        // A settled payment is ALWAYS honoured (owner handover 2 Nov 2026): the order's redemption becomes Applied whether its
+        // reservation is still held, was given back meanwhile (an expired quote, an abandoned checkout) or never existed, so card,
+        // hosted, Egypt and approved bank-transfer orders all end with the same redemption record.
+        await BillingCouponLedger.FinaliseAppliedAsync(db, quote, subscription.Id, transaction.GatewayTransactionId, now, ct);
+
+        // What was actually collected, stored next to the original prices, discount and payable total already on the snapshot.
+        BillingCouponLedger.RecordCollected(
+            quote,
+            transaction.Amount,
+            transaction.Currency,
+            transaction.Gateway,
+            transaction.GatewayTransactionId,
+            now,
+            matchesQuote: transaction.Amount == quote.TotalAmount
+                && string.Equals(transaction.Currency, quote.Currency, StringComparison.OrdinalIgnoreCase));
 
         // Apply coupon variant side effects (trial extension, free months date shifts)
         if (couponVariantApplicator is not null && !string.IsNullOrWhiteSpace(quote.CouponCode))
@@ -800,6 +800,10 @@ public partial class LearnerService : IOfflineOrderFulfilment
                 ["status"] = "active"
             },
             ct);
+
+        // A purchase made while the account is frozen is paused too (plan, add-on, extension, credit pack): its validity
+        // starts at the resume, never during the freeze. No-op without a running freeze.
+        await new AccountFreezePauser(db, TimeProvider.System).ReconcileActiveFreezeAsync(transaction.LearnerUserId, ct);
     }
 
     private async Task MarkCheckoutFailedAsync(PaymentTransaction transaction, CancellationToken ct)
@@ -889,6 +893,9 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         var reversedWalletCredits = await ReverseCheckoutWalletCreditsAsync(transaction, ct);
         var reversedEntitlements = await ReverseCheckoutEntitlementsAsync(transaction, ct);
+
+        // A fully refunded order is not a confirmed sale and no longer holds a discount-code use.
+        await BillingCouponLedger.VoidForRefundAsync(db, quote.Id, DateTimeOffset.UtcNow, ct);
 
         var subscription = await db.Subscriptions.FirstOrDefaultAsync(x => x.UserId == transaction.LearnerUserId, ct);
         var reversedAiCredits = false;

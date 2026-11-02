@@ -1,18 +1,18 @@
 // ── Freeze copy helpers ─────────────────────────────────────────────
-// Shared between the billing freeze modal and the standalone /freeze page so
-// eligibility reason codes are described identically everywhere.
+// Used by Settings > My Subscriptions & Packages so freeze eligibility reason codes are described identically
+// everywhere. The freeze is ONE self-service pause per account, ever (owner handover 2 Nov 2026).
 
 /** Human-readable explanations for each backend freeze eligibility reason code. */
 export const FREEZE_REASON_LABELS: Record<string, string> = {
   policy_disabled: 'Freeze requests are currently disabled by policy.',
   self_service_disabled: 'Self-service freeze requests are currently disabled.',
   current_freeze_exists: 'There is already an open freeze request for this account.',
-  self_service_entitlement_used: 'Your one freeze for this subscription has already been used.',
-  reason_required: 'A reason is required before you can submit a freeze request.',
+  self_service_entitlement_used: 'Your one-time freeze has already been used, so it cannot be used again.',
   duration_invalid: 'The requested duration is outside the allowed policy window.',
   date_range_invalid: 'The end time must be after the start time.',
   scheduling_disabled: 'Future-dated freezes are not enabled under the current policy.',
   subscription_missing: 'No active subscription record was found for this account.',
+  no_active_access: 'You do not have active paid access to freeze at the moment.',
   active_paid_excluded: 'Active paid subscriptions are excluded by the current policy.',
   past_due_excluded: 'Past-due subscriptions are excluded by the current policy.',
   trial_excluded: 'Trial plans are excluded by the current policy.',

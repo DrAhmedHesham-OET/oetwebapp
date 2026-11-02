@@ -168,6 +168,17 @@ public sealed class ManualPaymentService : IManualPaymentService
                 "Open this package from its checkout page to pay by bank transfer, InstaPay or Vodafone Cash, so the payment is linked to your order and your access can be activated once it is verified.");
         }
 
+        // The amount sent must be the total the SERVER priced for this order (owner handover 2 Nov 2026, sections 09 and 10). A
+        // discount code lowers that total on the server, and the page's own amount is only a pre-filled hint, so a hand-edited amount
+        // can neither under-pay nor hide a wrong price. The accepted amount is then the amount recorded as collected on approval.
+        if (submittedQuote is not null
+            && (Math.Abs(request.AmountAmount - submittedQuote.TotalAmount) >= 0.005m
+                || !string.Equals((request.Currency ?? string.Empty).Trim(), submittedQuote.Currency, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                $"The amount must match your order total of {submittedQuote.Currency} {submittedQuote.TotalAmount:0.00}. Go back to checkout and choose the bank transfer again so the amount is filled in for you.");
+        }
+
         // A proof file is evidence for exactly one order. Reject it when it has already
         // been used by anyone else, or by this learner against a *different* order —
         // one receipt must not pay for two packages. Re-uploading against the same order
@@ -597,6 +608,23 @@ public sealed class ManualPaymentService : IManualPaymentService
         {
             quote.Status = BillingQuoteStatus.Completed;
             quote.CheckoutSessionId = gatewayTransactionId;
+
+            // Approval ALWAYS leaves an Applied discount-code redemption (owner handover 2 Nov 2026): the bank-transfer quote's
+            // reservation may have been given back after its 15 minutes, and the approval honours it anyway.
+            await BillingCouponLedger.FinaliseAppliedAsync(_db, quote, subscription.Id, gatewayTransactionId, now, ct);
+            if (!isVerifiedGatewayFulfilment)
+            {
+                // The amount the proof says was collected, kept beside the quote's original prices and payable total.
+                BillingCouponLedger.RecordCollected(
+                    quote,
+                    row.AmountAmount,
+                    row.Currency,
+                    row.Method,
+                    row.Reference,
+                    now,
+                    matchesQuote: row.AmountAmount == quote.TotalAmount
+                        && string.Equals(row.Currency, quote.Currency, StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         row.Status = "paid";

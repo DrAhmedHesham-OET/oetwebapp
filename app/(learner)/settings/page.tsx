@@ -1,31 +1,34 @@
 'use client';
 
-import { useContext, useState, useEffect } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MotionSection } from '@/components/ui/motion-primitives';
 import {
-  ChevronRight,
-  User,
-  Target,
-  Bell,
-  Shield,
   Accessibility,
-  Wifi,
-  Volume2,
+  Bell,
   Calendar,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Laptop,
   Settings as SettingsIcon,
+  Shield,
+  Snowflake,
+  Target,
   Trash2,
-  MonitorSmartphone,
+  User,
+  Volume2,
+  Wifi,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { AuthContext } from '@/contexts/auth-context';
 import { analytics } from '@/lib/analytics';
-import { fetchFreezeStatus, fetchSettingsData, fetchUserProfile, updateSettingsSection } from '@/lib/api';
+import { fetchSettingsData, fetchUserProfile, updateSettingsSection } from '@/lib/api';
 import { queryKeys } from '@/lib/query/hooks';
-import type { LearnerFreezeStatus } from '@/lib/types/freeze';
 import { InlineAlert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
+import { SaveStatus, type SettingsSaveState } from '@/components/settings/save-status';
 import { cn } from '@/lib/utils';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 
@@ -37,7 +40,8 @@ interface SettingItem {
   description: string;
   icon: React.ElementType;
   type: SettingType;
-  defaultToggleState?: boolean;
+  /** Where a link row goes. */
+  href?: string;
 }
 
 interface SettingGroup {
@@ -45,46 +49,55 @@ interface SettingGroup {
   items: SettingItem[];
 }
 
+// Candidate settings navigation (owner handover 2 Nov 2026, section 01). A subscription freeze pauses paid access only, so
+// every row below stays available and editable while a subscription is frozen.
 const settingsGroups: SettingGroup[] = [
   {
-    title: 'Account & Privacy',
+    title: 'Account',
     items: [
-      { id: 'profile', title: 'Profile', description: 'Manage your personal information and credentials', icon: User, type: 'link' },
-      { id: 'privacy', title: 'Privacy', description: 'Control your data, visibility, and security', icon: Shield, type: 'link' },
-      { id: 'sessions', title: 'Active Sessions', description: 'View and manage devices signed into your account', icon: MonitorSmartphone, type: 'link' },
+      { id: 'profile', title: 'My Profile', description: 'Your name, email, profession and profile photo', icon: User, type: 'link', href: '/settings/profile' },
+      { id: 'privacy', title: 'Privacy & Active Sessions', description: 'Your data, recordings, and the devices signed in to your account', icon: Shield, type: 'link', href: '/settings/privacy' },
     ],
   },
   {
-    title: 'Study Journey',
+    title: 'Subscriptions',
     items: [
-      { id: 'goals', title: 'Goals', description: 'Set your target scores and milestones', icon: Target, type: 'link' },
-      { id: 'study', title: 'Exam Date & Study Preferences', description: 'Update your test date, study schedule, and reminder cadence', icon: Calendar, type: 'link' },
+      { id: 'subscriptions', title: 'My Subscriptions & Packages', description: 'Every purchase, expiry date and credit balance in one place', icon: CreditCard, type: 'link', href: '/settings/subscriptions' },
+      { id: 'freeze', title: 'Freeze / Resume My Subscriptions', description: 'Pause your paid access once, and resume it whenever you like', icon: Snowflake, type: 'link', href: '/settings/subscriptions#freeze' },
     ],
   },
   {
-    title: 'App Preferences',
+    title: 'Study',
     items: [
-      { id: 'notifications', title: 'Notifications', description: 'Choose what alerts and emails you receive', icon: Bell, type: 'link' },
-      { id: 'audio', title: 'Audio Preferences', description: 'Manage playback speed, volume, and transcripts', icon: Volume2, type: 'link' },
+      { id: 'study', title: 'Exam Date & Study Preferences', description: 'Your test date, weekly study hours and target country', icon: Calendar, type: 'link', href: '/settings/study' },
+      { id: 'exam-format', title: 'Computer / Paper selection', description: 'Choose the OET format you are preparing for', icon: Laptop, type: 'link', href: '/settings/study#exam-format' },
+      { id: 'goals', title: 'Goals', description: 'Set your target scores and milestones', icon: Target, type: 'link', href: '/settings/goals' },
     ],
   },
   {
-    title: 'Accessibility & Performance',
+    title: 'Preferences',
     items: [
-      { id: 'accessibility', title: 'Accessibility', description: 'Text size, contrast, and screen reader options', icon: Accessibility, type: 'link' },
-      { id: 'low-bandwidth', title: 'Low-Bandwidth Mode', description: 'Reduce data usage for slower connections', icon: Wifi, type: 'toggle', defaultToggleState: false },
+      { id: 'notifications', title: 'Notifications', description: 'Choose which updates you get, and where', icon: Bell, type: 'link', href: '/settings/notifications' },
+      { id: 'time-zone', title: 'Time Zone & Quiet Hours', description: 'See every session in your own time, and set quiet hours', icon: Clock, type: 'link', href: '/settings/time-zone' },
+    ],
+  },
+  {
+    title: 'Accessibility',
+    items: [
+      { id: 'accessibility', title: 'Accessibility', description: 'Text size, contrast, reduced motion and keyboard hints', icon: Accessibility, type: 'link', href: '/settings/accessibility' },
+      { id: 'audio', title: 'Audio Preferences', description: 'Playback speed and listening defaults', icon: Volume2, type: 'link', href: '/settings/audio' },
+      { id: 'low-bandwidth', title: 'Performance options', description: 'Low-bandwidth mode reduces data use on slower connections', icon: Wifi, type: 'toggle' },
     ],
   },
   {
     title: 'Danger Zone',
     items: [
-      { id: 'danger-zone', title: 'Delete Account', description: 'Permanently delete your account and all associated data', icon: Trash2, type: 'link' },
+      { id: 'danger-zone', title: 'Delete Account', description: 'Permanently delete your account and all associated data', icon: Trash2, type: 'link', href: '/settings/danger-zone' },
     ],
   },
 ];
 
 export default function Settings() {
-  const router = useRouter();
   const authContext = useContext(AuthContext);
   const queryClient = useQueryClient();
   const queryUserId = authContext?.user?.userId ?? 'current';
@@ -101,16 +114,10 @@ export default function Settings() {
     staleTime: 60_000,
     enabled: queriesEnabled,
   });
-  const freezeQuery = useQuery({
-    queryKey: queryKeys.settings.freeze(queryUserId),
-    queryFn: fetchFreezeStatus,
-    staleTime: 30_000,
-    retry: false,
-    enabled: queriesEnabled,
-  });
   const [toggleOverride, setToggleOverride] = useState<{ userId: string; value: boolean } | null>(null);
+  const [saveState, setSaveState] = useState<SettingsSaveState>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const settingsMutation = useMutation({
     mutationFn: ({ lowBandwidthMode }: { userId: string; lowBandwidthMode: boolean }) =>
       updateSettingsSection('audio', { lowBandwidthMode }),
@@ -135,48 +142,35 @@ export default function Settings() {
   const toggles: Record<string, boolean> = { 'low-bandwidth': lowBandwidthEnabled };
   const profileName = profileQuery.data?.displayName ?? '';
   const profileEmail = profileQuery.data?.email ?? '';
-  const freezeState = (freezeQuery.data ?? null) as LearnerFreezeStatus | null;
-  const loading = queriesEnabled && (settingsQuery.isPending || profileQuery.isPending || freezeQuery.isPending);
+  const loading = queriesEnabled && (settingsQuery.isPending || profileQuery.isPending);
   const queryError = settingsQuery.error ?? profileQuery.error;
-  const error = actionError ?? (queryError instanceof Error ? queryError.message : queryError ? 'Failed to load settings.' : null);
+  const loadError = queryError instanceof Error ? queryError.message : queryError ? 'Failed to load settings.' : null;
 
   useEffect(() => {
     analytics.track('content_view', { page: 'settings' });
   }, []);
 
   const handleToggle = async (id: string) => {
-    if (freezeState?.currentFreeze) {
-      setActionError('Settings are read-only while your account is frozen.');
-      return;
-    }
     const nextValue = !toggles[id];
     setToggleOverride({ userId: queryUserId, value: nextValue });
     setSavingId(id);
-    setActionError(null);
+    setSaveState('saving');
+    setSaveError(null);
     try {
       if (id === 'low-bandwidth') {
         await settingsMutation.mutateAsync({ userId: queryUserId, lowBandwidthMode: nextValue });
       }
+      setSaveState('saved');
       analytics.track('content_view', { page: 'settings', setting: id, value: String(nextValue) });
     } catch (err) {
+      // The switch goes back to what is really saved, and the failure is announced.
       setToggleOverride({ userId: queryUserId, value: !nextValue });
-      setActionError(err instanceof Error ? err.message : 'Failed to save setting.');
+      setSaveError(err instanceof Error ? err.message : 'Could not save this setting. Please try again.');
+      setSaveState('error');
     } finally {
       setSavingId(null);
     }
   };
-
-  const handleOpen = (id: string) => {
-    if (freezeState?.currentFreeze) {
-      setActionError('Settings are read-only while your account is frozen.');
-      return;
-    }
-    const target = id === 'goals' ? '/settings/goals' : `/settings/${id}`;
-    router.push(target);
-    analytics.track('content_view', { page: 'settings', setting: id, action: 'open' });
-  };
-
-  const isFrozen = Boolean(freezeState?.currentFreeze);
 
   return (
     <>
@@ -185,7 +179,7 @@ export default function Settings() {
         icon={SettingsIcon}
         accent="primary"
         title="Adjust account and study settings without hunting for them"
-        description="Use this page to move quickly between identity, goals, app preferences, and accessibility controls with the impact of each change kept obvious."
+        description="Subscriptions, study choices, notifications, time zone and accessibility all live here. Settings stay available even while a subscription is frozen."
         highlights={[
           { icon: User, label: 'Profile', value: loading ? 'Loading...' : profileName || 'Learner' },
           { icon: Bell, label: 'Account email', value: loading ? 'Loading...' : profileEmail || 'No email available' },
@@ -193,12 +187,7 @@ export default function Settings() {
         ]}
       />
 
-      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-      {isFrozen ? (
-        <InlineAlert variant="warning">
-          Your account is currently frozen, so settings are view-only until the freeze ends. You can still review your information, but updates are paused.
-        </InlineAlert>
-      ) : null}
+      {loadError ? <InlineAlert variant="error">{loadError}</InlineAlert> : null}
 
       {settingsGroups.map((group, groupIndex) => (
         <MotionSection key={group.title} delayIndex={groupIndex} className="space-y-3">
@@ -207,26 +196,9 @@ export default function Settings() {
             {group.items.map((item) => {
               const Icon = item.icon;
               const isDanger = item.id === 'danger-zone';
-              const isLink = item.type === 'link';
-
-              return (
-                <div
-                  key={item.id}
-                  role={isLink ? 'button' : 'group'}
-                  tabIndex={isLink ? 0 : undefined}
-                  onClick={isLink ? () => handleOpen(item.id) : undefined}
-                  onKeyDown={isLink ? (event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      handleOpen(item.id);
-                    }
-                  } : undefined}
-                  className={cn(
-                    'group flex items-center gap-4 px-4 py-4 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5',
-                    isLink && (isDanger ? 'cursor-pointer hover:bg-danger/5' : 'cursor-pointer hover:bg-background-light'),
-                    isLink && isFrozen && 'cursor-not-allowed opacity-60',
-                  )}
-                >
+              const rowClass = 'group flex min-h-16 items-center gap-4 px-4 py-4 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5';
+              const body = (
+                <>
                   <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', isDanger ? 'bg-danger/10 text-danger-strong' : 'bg-lavender text-primary')}>
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
@@ -234,7 +206,18 @@ export default function Settings() {
                     <h3 className={cn('text-base font-semibold', isDanger ? 'text-danger-strong' : 'text-navy')}>{item.title}</h3>
                     <p className={cn('mt-0.5 text-sm', isDanger ? 'text-danger-strong/80' : 'text-muted')}>{item.description}</p>
                   </div>
-                  {isLink ? (
+                </>
+              );
+
+              if (item.type === 'link' && item.href) {
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={() => analytics.track('content_view', { page: 'settings', setting: item.id, action: 'open' })}
+                    className={cn(rowClass, isDanger ? 'hover:bg-danger/5' : 'hover:bg-background-light')}
+                  >
+                    {body}
                     <ChevronRight
                       className={cn(
                         'h-5 w-5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5',
@@ -242,18 +225,24 @@ export default function Settings() {
                       )}
                       aria-hidden="true"
                     />
-                  ) : (
-                    <Switch
-                      checked={Boolean(toggles[item.id])}
-                      onChange={() => handleToggle(item.id)}
-                      disabled={savingId === item.id || isFrozen}
-                      label={`Toggle ${item.title}`}
-                    />
-                  )}
+                  </Link>
+                );
+              }
+
+              return (
+                <div key={item.id} role="group" className={rowClass}>
+                  {body}
+                  <Switch
+                    checked={Boolean(toggles[item.id])}
+                    onChange={() => { void handleToggle(item.id); }}
+                    disabled={savingId === item.id}
+                    label={`Toggle ${item.title}`}
+                  />
                 </div>
               );
             })}
           </Card>
+          {group.title === 'Accessibility' ? <SaveStatus state={saveState} error={saveError} savedLabel="Setting saved" /> : null}
         </MotionSection>
       ))}
     </>

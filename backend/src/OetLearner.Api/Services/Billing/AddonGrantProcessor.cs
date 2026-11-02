@@ -166,6 +166,10 @@ public sealed class AddonGrantProcessor(
 
             throw;
         }
+
+        // An add-on granted while the learner's account is frozen is paused too: its validity starts at the resume
+        // (credits included). No-op without a running freeze; the periodic freeze sweep is the safety net.
+        await new AccountFreezePauser(db, TimeProvider.System).ReconcileActiveFreezeAsync(subscription.UserId, ct);
         logger.LogInformation("AddonGrantProcessor — applied {AddOn} to {Subscription} (event {EventId}).", addOnCode, subscriptionId, eventId);
         return new(true, false, null);
     }

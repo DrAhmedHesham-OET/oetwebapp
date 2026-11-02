@@ -590,24 +590,4 @@ public partial class LearnerService
 
         return new { scanned = userIds.Count, created };
     }
-
-    /// <summary>
-    /// Renews the learner's one-time self-service freeze entitlement when they buy a
-    /// new subscription/plan. The freeze rule is "once per subscription purchase": a
-    /// fresh course purchase should grant a fresh freeze. We reuse the existing
-    /// <see cref="AccountFreezeEntitlement.ResetAt"/> semantics — eligibility treats a
-    /// reset entitlement as available, and the next freeze re-consumes it
-    /// (clearing ResetAt). No-op if the entitlement was never consumed.
-    /// </summary>
-    private async Task ResetFreezeEntitlementForNewPurchaseAsync(string userId, CancellationToken cancellationToken)
-    {
-        var entitlement = await db.AccountFreezeEntitlements.FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
-        if (entitlement is null || entitlement.ConsumedAt is null || entitlement.ResetAt is not null)
-        {
-            return;
-        }
-
-        entitlement.ResetAt = DateTimeOffset.UtcNow;
-        entitlement.ResetReason = "new_subscription_purchase";
-    }
 }

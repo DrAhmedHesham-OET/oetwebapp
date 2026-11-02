@@ -20,6 +20,7 @@ import {
 } from '@/lib/api';
 import type { MockAvailabilitySlot } from '@/lib/api';
 import type { MockBooking } from '@/lib/mock-data';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const STATUS_VARIANT: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'muted' | 'default'> = {
   scheduled: 'info',
@@ -64,6 +65,8 @@ function formatSlot(iso: string, timezone: string): string {
 }
 
 export default function MockBookingsPage() {
+  // Every session time is shown in the candidate's own time zone (the booking keeps the zone it was made in).
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const [items, setItems] = useState<MockBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +134,7 @@ export default function MockBookingsPage() {
     setSlotsLoadingId(booking.id);
     setError(null);
     try {
-      const result = await fetchMockAvailability(date, booking.timezoneIana, booking.mockBundleId);
+      const result = await fetchMockAvailability(date, candidateZone, booking.mockBundleId);
       setAvailableSlots((prev) => ({
         ...prev,
         [booking.id]: result.slots.filter(
@@ -144,7 +147,7 @@ export default function MockBookingsPage() {
     } finally {
       setSlotsLoadingId(null);
     }
-  }, [rescheduleDates]);
+  }, [candidateZone, rescheduleDates]);
 
   return (
     <>
@@ -196,10 +199,11 @@ export default function MockBookingsPage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-navy">
-                          {formatScheduled(b.scheduledStartAt, b.timezoneIana)}
+                          {formatScheduled(b.scheduledStartAt, candidateZone)}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /> {b.timezoneIana}
+                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /> {candidateZone}
+                          {b.timezoneIana && b.timezoneIana !== candidateZone ? <span>(booked in {b.timezoneIana})</span> : null}
                           <span aria-hidden="true">·</span>
                           <span>{b.deliveryMode}</span>
                           <span aria-hidden="true">·</span>
@@ -244,7 +248,7 @@ export default function MockBookingsPage() {
                                 }`}
                                 aria-pressed={draft === slot.startAt}
                               >
-                                <span className="block font-semibold tabular-nums">{formatSlot(slot.startAt, b.timezoneIana)}</span>
+                                <span className="block font-semibold tabular-nums">{formatSlot(slot.startAt, candidateZone)}</span>
                                 <span className="block text-xs text-muted">{slot.tutorDisplayName}</span>
                               </button>
                             ))}

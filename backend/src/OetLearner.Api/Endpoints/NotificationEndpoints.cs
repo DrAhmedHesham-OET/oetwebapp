@@ -261,6 +261,8 @@ public static class NotificationEndpoints
             Results.Ok(await service.TriggerProofNotificationAsync(http.AdminId(), http.AdminName(), request, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
+        app.MapLearnerTimeZoneEndpoints();
+
         return app;
     }
 

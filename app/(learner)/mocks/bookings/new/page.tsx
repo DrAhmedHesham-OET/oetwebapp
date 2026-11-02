@@ -7,6 +7,7 @@
 // availability so the learner immediately sees the updated grid.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CalendarDays,
@@ -97,13 +98,8 @@ export default function NewMockBookingPage() {
   const mockAttemptId = searchParams?.get('mockAttemptId') ?? undefined;
   const mockSectionId = searchParams?.get('mockSectionId') ?? undefined;
 
-  const timezone = useMemo(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
-  }, []);
+  // The candidate's own time zone (Settings > Time Zone & Quiet Hours): slots are searched, booked and shown in it.
+  const { timeZone: timezone } = useLearnerTimeZone();
 
   const todayStart = useMemo(() => {
     const now = new Date();
@@ -448,7 +444,7 @@ export default function NewMockBookingPage() {
               {slots.map((slot) => {
                 const isSelected = selectedSlot === slot.startAt && selectedTutorProfileId === slot.tutorProfileId;
                 const disabled = !slot.isAvailable;
-                const label = formatTimeSlot(slot.startAt, slot.tutorTimezone || timezone);
+                const label = formatTimeSlot(slot.startAt, timezone);
                 return (
                   <button
                     key={`${slot.tutorProfileId}:${slot.startAt}`}

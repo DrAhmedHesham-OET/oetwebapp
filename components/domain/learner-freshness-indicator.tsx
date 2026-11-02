@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatDateTime } from '@/lib/domain/datetime';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type LearnerFreshnessIndicatorProps = {
   updatedAt?: string | Date | null;
@@ -55,6 +55,7 @@ export function LearnerFreshnessIndicator({
   source = 'updated',
   className,
 }: LearnerFreshnessIndicatorProps) {
+  const { format: formatInZone } = useLearnerTimeZone();
   const [nowMs] = useState(() => Date.now());
 
   const date = toDate(updatedAt);
@@ -73,7 +74,7 @@ export function LearnerFreshnessIndicator({
           : 'text-muted/70',
         className,
       )}
-      title={date ? formatDateTime(date) : 'No freshness timestamp available'}
+      title={date ? formatInZone(date, 'dateTime', 'Not recorded') : 'No freshness timestamp available'}
     >
       <Clock className="h-3 w-3 opacity-60" aria-hidden="true" />
       <time dateTime={date?.toISOString()}>{label}</time>

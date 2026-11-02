@@ -14,6 +14,8 @@ import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/empty-error';
 import { isApiError } from '@/lib/api/client';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { LONDON_TIME_ZONE, formatOriginalSchedule } from '@/lib/domain/local-time';
 import {
   cancelLiveClassEnrollment,
   enrollLiveClassSession,
@@ -24,15 +26,20 @@ import {
   type LiveClassSessionSummary,
 } from '@/lib/api';
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-AU', {
+/** A class time in the candidate's own time zone, with the UK start time the instructor scheduled beside it. */
+function formatDate(value: string, timeZone: string, showOriginal = false) {
+  const local = new Intl.DateTimeFormat('en-GB', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
+    timeZone,
   }).format(new Date(value));
+  const original = showOriginal && timeZone !== LONDON_TIME_ZONE ? formatOriginalSchedule(value, LONDON_TIME_ZONE) : null;
+  return original ? `${local} (originally ${original})` : local;
 }
 
 function statusVariant(status: string): 'success' | 'warning' | 'danger' | 'info' | 'muted' {
@@ -50,6 +57,7 @@ function isJoinAvailable(session: LiveClassSessionSummary, now: number) {
 }
 
 export default function LiveClassDetailPage() {
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const params = useParams();
   const id = typeof params?.id === 'string' ? params.id : null;
   const [detail, setDetail] = useState<LiveClassDetail | null>(null);
@@ -190,9 +198,9 @@ export default function LiveClassDetailPage() {
                         <Badge variant={statusVariant(session.status)}>{session.status}</Badge>
                         {session.isEnrolled ? <Badge variant="success">Reserved</Badge> : null}
                       </div>
-                      <h3 className="text-lg font-semibold text-navy">{formatDate(session.scheduledStartAt)}</h3>
+                      <h3 className="text-lg font-semibold text-navy">{formatDate(session.scheduledStartAt, candidateZone, true)}</h3>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
-                        <span className="flex items-center gap-1"><Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> Ends {formatDate(session.scheduledEndAt)}</span>
+                        <span className="flex items-center gap-1"><Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> Ends {formatDate(session.scheduledEndAt, candidateZone)}</span>
                         <span className="flex items-center gap-1"><Users className="h-4 w-4 shrink-0" aria-hidden="true" /> {session.enrolledCount}/{session.capacity} enrolled</span>
                         <span className="flex items-center gap-1"><Wallet className="h-4 w-4 shrink-0" aria-hidden="true" /> {session.creditCost} credits</span>
                       </div>

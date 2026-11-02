@@ -76,6 +76,24 @@ internal static class AccountFreezeEntitlements
         record.RejectionReason,
         record.EndReason,
         record.CancellationReason,
-        record.UpdatedAt
+        record.UpdatedAt,
+        // The scheduled automatic resume (older records keep it in EndedAt) and the actual resume: EndedAt is overwritten by
+        // the actual end, so the schedule is shown from here.
+        autoResumeAt = record.AutoResumeAt ?? (record.ActualResumeAt is null ? record.EndedAt : null),
+        record.ActualResumeAt,
+        pausedEntitlements = AccountFreezePauser.ReadSnapshot(record.PausedEntitlementsJson)
+            .Select(item => new
+            {
+                item.Kind,
+                item.Label,
+                item.State,
+                item.Internal,
+                item.AddedDuringFreeze,
+                item.RemainingSeconds,
+                item.PreviousExpiresAt,
+                item.RestoredExpiresAt,
+                item.SkipReason
+            })
+            .ToList()
     };
 }

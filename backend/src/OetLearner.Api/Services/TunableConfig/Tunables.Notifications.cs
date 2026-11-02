@@ -59,6 +59,13 @@ public static partial class Tunables
         "notify.mock_reminder_tick_minutes", AreaNotifications, "Mock booking reminder check interval",
         "How often upcoming mock bookings are checked for a reminder. Must stay at 5 or less so the 30-minute reminder still lands in its window.", 5, 1, 5, "minutes");
 
+    public static readonly Tunable<IReadOnlyList<string>> NotifyMockReminderOffsetsMinutes = Csv(
+        "notify.mock_reminder_offsets_minutes", AreaNotifications, "Mock booking reminder times",
+        "Minutes before a mock booking when a reminder is sent, separated by commas. Recognised times: 1440 (24 hours), 120 (2 hours), 60 (1 hour), 30 and 15 minutes. "
+        + "A booking gets at most one reminder per listed time, and when several listed times are already past (a late booking) only the nearest one is sent, so nobody receives a burst. "
+        + "The 60-minute reminder is a protected service notice. Default 1440,60.",
+        "1440,60");
+
     public static readonly Tunable<int> NotifyMockReminderMaxBookingsPerTick = Int(
         "notify.mock_reminder_max_bookings_per_tick", AreaNotifications, "Mock reminder bookings per check",
         "Most upcoming mock bookings examined per check.", 500, 10, 5000, "bookings");

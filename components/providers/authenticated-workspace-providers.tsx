@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { TourProvider } from '@/components/onboarding/tour-provider';
+import { LearnerTimeZoneSync } from '@/components/settings/learner-time-zone-sync';
 import { LearnerPasteGuard } from '@/components/system/LearnerPasteGuard';
 import { NotificationCenterProvider } from '@/contexts/notification-center-context';
 
@@ -14,6 +15,7 @@ export function AuthenticatedWorkspaceProviders({ children }: { children: ReactN
   return (
     <NotificationCenterProvider>
       <LearnerPasteGuard />
+      <LearnerTimeZoneSync />
       <TourProvider>{children}</TourProvider>
     </NotificationCenterProvider>
   );

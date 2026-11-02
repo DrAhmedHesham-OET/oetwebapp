@@ -15,6 +15,8 @@ import { type ExamFamilyCode, type SubTest } from '@/lib/mock-data';
 import { fetchExamFamilies, fetchUserProfile, updateUserProfile } from '@/lib/api';
 import { TARGET_COUNTRY_OPTIONS, isTargetCountry } from '@/lib/auth/target-countries';
 import { resetExamDateGateCache } from '@/hooks/use-exam-date-gate';
+import { invalidateExamModeDependants } from '@/hooks/use-exam-format';
+import { getQueryClient } from '@/components/providers/query-provider';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -51,7 +53,7 @@ const EXAM_FAMILY_COPY: Record<ExamFamilyCode, { label: string; scoreHint: strin
     scorePlaceholder: 'e.g. 7',
     attemptsLabel: 'Previous IELTS Attempts',
     studyLabel: 'Hours per week for IELTS prep',
-    helperText: 'IELTS foundations are beta-gated and cannot be selected for public launch study plans yet.',
+    helperText: 'IELTS study plans are not available yet. Your study plan is built for OET.',
   },
   pte: {
     label: 'PTE',
@@ -59,7 +61,7 @@ const EXAM_FAMILY_COPY: Record<ExamFamilyCode, { label: string; scoreHint: strin
     scorePlaceholder: 'e.g. 65',
     attemptsLabel: 'Previous PTE Attempts',
     studyLabel: 'Hours per week for PTE prep',
-    helperText: 'PTE foundations are beta-gated until a dedicated simulation and remediation engine is ready.',
+    helperText: 'PTE study plans are not available yet. Your study plan is built for OET.',
   },
   toefl: {
     label: 'TOEFL iBT',
@@ -67,7 +69,7 @@ const EXAM_FAMILY_COPY: Record<ExamFamilyCode, { label: string; scoreHint: strin
     scorePlaceholder: 'e.g. 80',
     attemptsLabel: 'Previous TOEFL Attempts',
     studyLabel: 'Hours per week for TOEFL prep',
-    helperText: 'TOEFL iBT foundations are beta-gated until dedicated multi-section simulation workflows are active.',
+    helperText: 'TOEFL study plans are not available yet. Your study plan is built for OET.',
   },
 };
 
@@ -289,6 +291,8 @@ export default function GoalSetupPage() {
       });
 
       resetExamDateGateCache();
+      // The saved exam format is the one shared preference: refresh the profile, dashboard and entitlement views so Settings, the home panel and the catalogue show it now.
+      void invalidateExamModeDependants(getQueryClient());
       if (data.examMode) track('welcome_exam_mode_set', { mode: data.examMode });
       if (data.confidence) track('welcome_confidence_set', { level: data.confidence });
       track('goals_saved', { examFamilyCode: data.examFamilyCode });
@@ -331,7 +335,7 @@ export default function GoalSetupPage() {
               error={errors.examFamilyCode?.message}
             />
             <InlineAlert variant="info">
-              IELTS and PTE remain beta-gated foundations. OET is the only public-launch study-plan exam family.
+              Your study plan is built for the OET. IELTS and PTE preparation are not available yet.
             </InlineAlert>
             {selectedExamFamily === 'ielts' && (
               <Select

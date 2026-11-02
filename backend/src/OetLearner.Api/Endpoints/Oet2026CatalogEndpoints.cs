@@ -45,6 +45,10 @@ public static class Oet2026CatalogEndpoints
         // Admin eligibility matrix.
         var admin = v1.MapGroup("/admin/billing");
         admin.MapGet("/eligibility/matrix", AdminEligibilityMatrix).RequireAuthorization("AdminBillingRead");
+        // On-demand PASS/FAIL report of the approved add-on matrix against the live catalogue, and a per-learner diagnosis of
+        // why an add-on was refused. Both are read-only and run only on an admin click (owner handover 2 Nov 2026).
+        admin.MapPost("/eligibility/self-check", AdminAddonEligibilitySelfCheck).RequireAuthorization("AdminBillingRead");
+        admin.MapGet("/eligibility/diagnose", AdminAddonEligibilityDiagnose).RequireAuthorization("AdminBillingRead");
         admin.MapGet("/portfolio/export", AdminPortfolioExport).RequireAuthorization("AdminBillingRead");
         // Re-seed catalog button (Wave 3.4).
         admin.MapPost("/catalog/seed-oet-2026", AdminReseedOet2026Catalog).WithAdminWrite("AdminBillingCatalogWrite");
@@ -246,10 +250,10 @@ public static class Oet2026CatalogEndpoints
             p.AccessDurationDays,
             string.IsNullOrEmpty(p.ProductCategory) ? "standalone" : p.ProductCategory,
             string.IsNullOrEmpty(p.Profession) ? "all" : p.Profession,
-            p.WritingAddonsEnabled,
-            p.SpeakingAddonsEnabled,
+            MatchesFlag(p, AddonEligibilityPolicy.WritingFlag),
+            MatchesFlag(p, AddonEligibilityPolicy.SpeakingFlag),
             p.SpeakingPracticeAccessEnabled,
-            p.TutorBookDiscountEnabled,
+            MatchesFlag(p, AddonEligibilityPolicy.TutorBookFlag),
             p.BundledWritingAssessments,
             p.BundledSpeakingSessions,
             p.BundledAiCredits,
@@ -372,23 +376,58 @@ public static class Oet2026CatalogEndpoints
                 string.IsNullOrEmpty(p.ProductCategory) ? "standalone" : p.ProductCategory,
                 p.IsDraft,
                 p.IsVisible,
-                p.WritingAddonsEnabled,
-                p.SpeakingAddonsEnabled,
-                p.TutorBookDiscountEnabled,
+                MatchesFlag(p, AddonEligibilityPolicy.WritingFlag),
+                MatchesFlag(p, AddonEligibilityPolicy.SpeakingFlag),
+                MatchesFlag(p, AddonEligibilityPolicy.TutorBookFlag),
                 eligible);
         }).ToList();
 
         return TypedResults.Ok(new EligibilityMatrixResponse(rows));
     }
 
-    private static bool MatchesFlag(BillingPlan plan, string flag) => flag?.ToLowerInvariant() switch
+    private static async Task<Ok<AddonEligibilityReportResult>> AdminAddonEligibilitySelfCheck(
+        LearnerDbContext db,
+        CancellationToken ct)
+        => TypedResults.Ok(await AddonEligibilityReport.RunAsync(db, ct));
+
+    private sealed record AddonEligibilityDiagnoseResponse(
+        string UserId,
+        string? AddOnCode,
+        bool? Eligible,
+        string? Reason,
+        IReadOnlyList<AddonEligibilityDiagnosisRow> Subscriptions);
+
+    private static async Task<Results<Ok<AddonEligibilityDiagnoseResponse>, BadRequest<string>>> AdminAddonEligibilityDiagnose(
+        string? userId,
+        string? addOnCode,
+        LearnerDbContext db,
+        CancellationToken ct)
     {
-        "writing_addons" => plan.WritingAddonsEnabled,
-        "speaking_addons" => plan.SpeakingAddonsEnabled,
-        "tutor_book_discount" => plan.TutorBookDiscountEnabled
-            && AddonEligibilityService.IsTutorBookParentPlanCode(plan.Code),
-        _ => false
-    };
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return TypedResults.BadRequest("userId is required.");
+        }
+
+        var service = new AddonEligibilityService(db);
+        var subscriptions = await service.DiagnoseAsync(userId.Trim(), ct);
+        AddonEligibilityResult? result = null;
+        if (!string.IsNullOrWhiteSpace(addOnCode))
+        {
+            result = await service.ResolveAsync(userId.Trim(), addOnCode.Trim(), ct);
+        }
+
+        return TypedResults.Ok(new AddonEligibilityDiagnoseResponse(
+            userId.Trim(),
+            result?.AddOnCode,
+            result?.Eligible,
+            result?.Reason,
+            subscriptions));
+    }
+
+    // The same rule the quote and the checkout use (the approved matrix, then the stored flag), so the admin table can
+    // never disagree with what a buyer is actually offered.
+    private static bool MatchesFlag(BillingPlan plan, string flag)
+        => AddonEligibilityService.QualifiesFor(plan, flag);
 
     private sealed record PortfolioExportResponse(
         DateTimeOffset GeneratedAt,

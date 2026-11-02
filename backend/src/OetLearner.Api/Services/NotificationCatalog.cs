@@ -16,7 +16,11 @@ public sealed record NotificationCatalogEntry(
     string Label,
     string Description,
     NotificationSeverity DefaultSeverity,
-    NotificationChannelDefaults DefaultChannels);
+    NotificationChannelDefaults DefaultChannels)
+{
+    /// <summary>The candidate-facing group of a learner event (null for expert / admin events). See <see cref="NotificationGroups"/>.</summary>
+    public NotificationGroup? Group => NotificationGroups.GroupOf(Key);
+}
 
 public static class NotificationCatalog
 {
@@ -29,6 +33,9 @@ public static class NotificationCatalog
 
     public static NotificationCatalogEntry Get(NotificationEventKey key)
         => Entries[key];
+
+    public static string? TryGetCategory(NotificationEventKey key)
+        => Entries.TryGetValue(key, out var entry) ? entry.Category : null;
 
     public static bool TryParseKey(string value, out NotificationEventKey key)
     {
@@ -72,7 +79,8 @@ public static class NotificationCatalog
                 false,
                 false,
                 NormalizeEmailMode(entry.DefaultChannels.EmailMode),
-                IsPolicyProtected(entry)))
+                IsPolicyProtected(entry),
+                entry.Group is { } group ? NotificationGroups.KeyOf(group) : null))
             .ToArray();
 
     public static bool IsPolicyProtected(NotificationEventKey key)
@@ -92,6 +100,11 @@ public static class NotificationCatalog
         NotificationEventKey.LearnerRefundProcessed,
         NotificationEventKey.LearnerAccessGranted,
         NotificationEventKey.LearnerAccessGrantedEmail,
+
+        // Subscription freeze (owner handover 2 Nov 2026): starting and resuming a freeze are essential transactional
+        // messages the candidate must always receive, whatever the notification preferences say.
+        NotificationEventKey.LearnerFreezeStarted,
+        NotificationEventKey.LearnerFreezeEnded,
 
         // Speaking booking workflow contract: confirmation, access/reminder,
         // and the tutor-side assignment/reminder cannot be disabled or
@@ -132,7 +145,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerFreezeApproved => "Your freeze request has been approved",
             NotificationEventKey.LearnerFreezeRejected => "Your freeze request was rejected",
             NotificationEventKey.LearnerFreezeStarted => "Your freeze is now active",
-            NotificationEventKey.LearnerFreezeEnded => "Your freeze has ended",
+            NotificationEventKey.LearnerFreezeEnded => "Your subscription has resumed",
             NotificationEventKey.ExpertReviewAssigned => "A review has been assigned to you",
             NotificationEventKey.ExpertReviewClaimed => "Review claimed",
             NotificationEventKey.ExpertReviewReleased => "Review released back to the queue",
@@ -180,6 +193,13 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "headline", "Your access is now active"),
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "subject", "Your Access Is Ready | OET with Dr Ahmed Hesham"),
             NotificationEventKey.LearnerPlacementResultReady => "Your placement test result is ready",
+            // Mock exam reminders: the wording follows the real time left (the reminder set is an admin tunable), never the event name.
+            NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
+                or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
+                => $"Your mock exam starts in {ReadMinutesUntil(tokens)}",
+            NotificationEventKey.ExpertMockReminder24h or NotificationEventKey.ExpertMockReminder2h or NotificationEventKey.ExpertMockReminder1h
+                or NotificationEventKey.ExpertMockReminder30m or NotificationEventKey.ExpertMockReminder15m
+                => $"A mock exam you are assigned to starts in {ReadMinutesUntil(tokens)}",
             _ when Entries.TryGetValue(key, out var entry) => entry.Label,
             _ => "Notification update"
         };
@@ -207,8 +227,8 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerFreezeRequested => ReadToken(tokens, "message", "We received your freeze request and will process it shortly."),
             NotificationEventKey.LearnerFreezeApproved => ReadToken(tokens, "message", "Your freeze request was approved and will take effect according to the schedule."),
             NotificationEventKey.LearnerFreezeRejected => ReadToken(tokens, "message", "Your freeze request was rejected by an admin."),
-            NotificationEventKey.LearnerFreezeStarted => ReadToken(tokens, "message", "Your freeze is now active and the learner workspace is read-only."),
-            NotificationEventKey.LearnerFreezeEnded => ReadToken(tokens, "message", "Your freeze period has finished and study access is restored."),
+            NotificationEventKey.LearnerFreezeStarted => ReadToken(tokens, "message", "Your freeze is now active. Your paid access is paused and your remaining time is saved; sign-in, settings and support stay available."),
+            NotificationEventKey.LearnerFreezeEnded => ReadToken(tokens, "message", "Your subscription has resumed and your paid access is active again. Your remaining time was saved while you were away."),
             NotificationEventKey.ExpertReviewAssigned => $"Review {ReadToken(tokens, "reviewRequestId", string.Empty)} is ready in your expert queue.",
             NotificationEventKey.ExpertReviewClaimed => $"You successfully claimed review {ReadToken(tokens, "reviewRequestId", string.Empty)}.",
             NotificationEventKey.ExpertReviewReleased => $"Review {ReadToken(tokens, "reviewRequestId", string.Empty)} was released back to the shared queue.",
@@ -255,6 +275,12 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerPlacementResultReady => "Your responses have been assessed. Open your placement test to see your Indicative CEFR Placement Estimate.",
+            NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
+                or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
+                => "Check your device and connection, then join from your mock booking when the session opens.",
+            NotificationEventKey.ExpertMockReminder24h or NotificationEventKey.ExpertMockReminder2h or NotificationEventKey.ExpertMockReminder1h
+                or NotificationEventKey.ExpertMockReminder30m or NotificationEventKey.ExpertMockReminder15m
+                => "Open the booking from your schedule to join the session when it opens.",
             _ when Entries.TryGetValue(key, out var entry) => entry.Description,
             _ => "A new notification is available."
         };
@@ -338,6 +364,10 @@ public static class NotificationCatalog
 
     private static IReadOnlyCollection<NotificationCatalogEntry> BuildEntries()
     {
+        // Candidate groups (NotificationGroups): the built-in channel defaults below are the group defaults too. Study motivation
+        // & streaks and Offers & promotions events are off for everyone who has never chosen otherwise (2 Nov 2026); a stored
+        // per-event choice always wins, so nobody is switched into them and nobody loses an explicit opt-in. The three Sami
+        // events (reminder the learner asked for, consented weekly summary and positive moment) keep their own defaults.
         return
         [
             new(NotificationEventKey.LearnerEvaluationCompleted, ApplicationUserRoles.Learner, "results", "Evaluation Completed", "Notify learners when an AI evaluation completes successfully.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
@@ -346,8 +376,8 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerReviewRequested, ApplicationUserRoles.Learner, "reviews", "Review Requested", "Acknowledge tutor review submission requests.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerReviewCompleted, ApplicationUserRoles.Learner, "reviews", "Review Completed", "Notify learners when tutor feedback is published.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerReviewReworkRequested, ApplicationUserRoles.Learner, "reviews", "Review Rework Requested", "Notify learners when a review requires follow-up work.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerStudyPlanRegenerated, ApplicationUserRoles.Learner, "study_plan", "Study Plan Regenerated", "Notify learners when the study plan is refreshed.", NotificationSeverity.Info, new(true, false, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerStudyPlanDueReminder, ApplicationUserRoles.Learner, "reminders", "Study Plan Reminder", "Remind learners about due study plan items.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerStudyPlanRegenerated, ApplicationUserRoles.Learner, "study_plan", "Study Plan Regenerated", "Notify learners when the study plan is refreshed.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerStudyPlanDueReminder, ApplicationUserRoles.Learner, "reminders", "Study Plan Reminder", "Remind learners about due study plan items.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerCompanionReminder, ApplicationUserRoles.Learner, "reminders", "Sami Reminder", "A reminder Sami set at the learner's request.", NotificationSeverity.Info, new(true, false, false, NotificationEmailMode.Off)),
             new(NotificationEventKey.LearnerCompanionWeeklyProgress, ApplicationUserRoles.Learner, "progress", "Weekly Progress Summary", "The learner's consented weekly study-progress summary.", NotificationSeverity.Info, new(true, false, false, NotificationEmailMode.Off)),
             new(NotificationEventKey.LearnerCompanionPositiveMoment, ApplicationUserRoles.Learner, "progress", "Positive Moment", "A consented prompt after a genuinely qualifying positive event.", NotificationSeverity.Info, new(true, false, false, NotificationEmailMode.Off)),
@@ -410,12 +440,12 @@ public static class NotificationCatalog
             new(NotificationEventKey.AdminLiveClassSessionAlert, ApplicationUserRoles.Admin, "operations", "Live Class Session Alert", "Notify admins about live-class session failures, cancellations, and webhook issues.", NotificationSeverity.Warning, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerMockSubmitted, ApplicationUserRoles.Learner, "mocks", "Mock Submitted", "Confirm mock submission and processing status.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerInvoiceGenerated, ApplicationUserRoles.Learner, "billing", "Invoice Generated", "Notify learners when a new invoice is generated.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerDailyStudyReminder, ApplicationUserRoles.Learner, "reminders", "Daily Study Reminder", "Prompt learners to return to their daily OET study tasks.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerDailyStudyReminder, ApplicationUserRoles.Learner, "reminders", "Daily Study Reminder", "Prompt learners to return to their daily OET study tasks.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerMissedLesson, ApplicationUserRoles.Learner, "lessons", "Missed Lesson", "Notify learners after a missed lesson and route them to recovery steps.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerWeakSkillReminder, ApplicationUserRoles.Learner, "learning", "Weak Skill Reminder", "Nudge learners to practice weak OET skill areas.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerWeakSkillReminder, ApplicationUserRoles.Learner, "learning", "Weak Skill Reminder", "Nudge learners to practice weak OET skill areas.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerHomeworkDue, ApplicationUserRoles.Learner, "lessons", "Homework Due", "Remind learners about homework due dates.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerLessonUnlocked, ApplicationUserRoles.Learner, "lessons", "Lesson Unlocked", "Notify learners when a new lesson is available.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerStreakReminder, ApplicationUserRoles.Learner, "engagement", "Streak Reminder", "Encourage learners to keep their study streak active.", NotificationSeverity.Info, new(true, false, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerStreakReminder, ApplicationUserRoles.Learner, "engagement", "Streak Reminder", "Encourage learners to keep their study streak active.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerMockScheduled, ApplicationUserRoles.Learner, "mocks", "Mock Scheduled", "Confirm scheduled mock exams.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerMockReminder24h, ApplicationUserRoles.Learner, "mocks", "Mock Reminder 24h", "Remind learners twenty-four hours before a mock exam.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerMockReminder2h, ApplicationUserRoles.Learner, "mocks", "Mock Reminder 2h", "Remind learners two hours before a mock exam.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
@@ -432,7 +462,7 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerMockIncomplete, ApplicationUserRoles.Learner, "mocks", "Mock Incomplete", "Notify learners when a mock attempt remains incomplete.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerMockAutoScoreReady, ApplicationUserRoles.Learner, "results", "Mock Auto Score Ready", "Notify learners when automated mock scores are ready.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerMockTeacherFeedbackReady, ApplicationUserRoles.Learner, "results", "Mock Teacher Feedback Ready", "Notify learners when teacher feedback for a mock is ready.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerMockRetakeRecommended, ApplicationUserRoles.Learner, "mocks", "Mock Retake Recommended", "Recommend a mock retake when the platform detects a useful practice opportunity.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerMockRetakeRecommended, ApplicationUserRoles.Learner, "mocks", "Mock Retake Recommended", "Recommend a mock retake when the platform detects a useful practice opportunity.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.LearnerSpeakingBooked, ApplicationUserRoles.Learner, "speaking", "Speaking Booked", "Confirm speaking session bookings.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerSpeakingReminder24h, ApplicationUserRoles.Learner, "speaking", "Speaking Reminder 24h", "Remind learners twenty-four hours before speaking sessions.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerSpeakingReminder30m, ApplicationUserRoles.Learner, "speaking", "Speaking Reminder 30m", "Remind learners thirty minutes before speaking sessions.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
@@ -467,12 +497,12 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerCreditsLow, ApplicationUserRoles.Learner, "billing", "Credits Low", "Notify learners when credits are running low.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerCreditsExpiring, ApplicationUserRoles.Learner, "billing", "Credits Expiring", "Notify learners when credits will expire soon.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerRefundProcessed, ApplicationUserRoles.Learner, "billing", "Refund Processed", "Notify learners when a refund is processed.", NotificationSeverity.Info, new(true, true, false, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerTrialConversionNudge, ApplicationUserRoles.Learner, "marketing", "Trial Conversion Nudge", "Encourage trial learners to choose a plan when consent allows marketing contact.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerAbandonedCheckout, ApplicationUserRoles.Learner, "marketing", "Abandoned Checkout", "Recover learners who leave checkout before payment.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerInactiveNudge, ApplicationUserRoles.Learner, "engagement", "Inactive Learner Nudge", "Encourage inactive learners to return to study.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerExamUrgencyReminder, ApplicationUserRoles.Learner, "engagement", "Exam Urgency Reminder", "Remind learners about upcoming exam urgency and study focus.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerWinBack, ApplicationUserRoles.Learner, "marketing", "Win-Back", "Invite inactive or churned learners back when consent allows marketing contact.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
-            new(NotificationEventKey.LearnerCourseLaunch, ApplicationUserRoles.Learner, "marketing", "Course Launch", "Notify opted-in learners about new course launches.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerTrialConversionNudge, ApplicationUserRoles.Learner, "marketing", "Trial Conversion Nudge", "Encourage trial learners to choose a plan when consent allows marketing contact.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerAbandonedCheckout, ApplicationUserRoles.Learner, "marketing", "Abandoned Checkout", "Recover learners who leave checkout before payment.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerInactiveNudge, ApplicationUserRoles.Learner, "engagement", "Inactive Learner Nudge", "Encourage inactive learners to return to study.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerExamUrgencyReminder, ApplicationUserRoles.Learner, "engagement", "Exam Urgency Reminder", "Remind learners about upcoming exam urgency and study focus.", NotificationSeverity.Warning, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerWinBack, ApplicationUserRoles.Learner, "marketing", "Win-Back", "Invite inactive or churned learners back when consent allows marketing contact.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
+            new(NotificationEventKey.LearnerCourseLaunch, ApplicationUserRoles.Learner, "marketing", "Course Launch", "Notify opted-in learners about new course launches.", NotificationSeverity.Info, new(false, false, false, NotificationEmailMode.DailyDigest)),
             new(NotificationEventKey.AdminSuspiciousActivityAlert, ApplicationUserRoles.Admin, "security", "Suspicious Activity Alert", "Alert admins about suspicious account activity.", NotificationSeverity.Critical, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.AdminProviderOutageAlert, ApplicationUserRoles.Admin, "operations", "Provider Outage Alert", "Alert admins when an external provider appears unavailable.", NotificationSeverity.Critical, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.AdminOverdueFeedbackSpikeAlert, ApplicationUserRoles.Admin, "operations", "Overdue Feedback Spike", "Alert admins when overdue feedback crosses configured thresholds.", NotificationSeverity.Critical, new(true, true, false, NotificationEmailMode.Immediate)),
@@ -557,6 +587,28 @@ public static class NotificationCatalog
         }
 
         return "a few hours";
+    }
+
+    /// <summary>"1 hour", "45 minutes", "1 hour 30 minutes" from the <c>minutesUntilStart</c> token the reminder worker sends.</summary>
+    private static string ReadMinutesUntil(IReadOnlyDictionary<string, string?> tokens)
+    {
+        if (tokens.TryGetValue("minutesUntilStart", out var raw)
+            && int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var minutes)
+            && minutes > 0)
+        {
+            static string Minutes(int value) => value == 1 ? "1 minute" : $"{value} minutes";
+            if (minutes < 60)
+            {
+                return Minutes(minutes);
+            }
+
+            var hours = minutes / 60;
+            var rest = minutes % 60;
+            var hourText = hours == 1 ? "1 hour" : $"{hours} hours";
+            return rest == 0 ? hourText : $"{hourText} {Minutes(rest)}";
+        }
+
+        return ReadReminderTimeUntil(tokens);
     }
 
     private static string NormalizeSeverity(NotificationSeverity severity)

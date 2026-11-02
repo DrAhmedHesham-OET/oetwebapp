@@ -76,7 +76,6 @@ public partial class LearnerService
 
     private async Task<object> CompleteStudyPlanItemInternalAsync(string userId, string itemId, int? feedbackRating, int? actualMinutesSpent, CancellationToken cancellationToken)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         var alreadyCompleted = item.Status == StudyPlanItemStatus.Completed;
         item.Status = StudyPlanItemStatus.Completed;
@@ -151,7 +150,6 @@ public partial class LearnerService
 
     public async Task<object> SkipStudyPlanItemAsync(string userId, string itemId, CancellationToken cancellationToken)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         item.Status = StudyPlanItemStatus.Skipped;
         var plan = await db.StudyPlans.FirstAsync(x => x.Id == item.StudyPlanId, cancellationToken);
@@ -162,7 +160,6 @@ public partial class LearnerService
 
     public async Task<object> RescheduleStudyPlanItemAsync(string userId, string itemId, StudyPlanRescheduleRequest request, CancellationToken cancellationToken)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         item.Status = StudyPlanItemStatus.Rescheduled;
         item.DueDate = request.DueDate ?? item.DueDate.AddDays(1);
@@ -174,7 +171,6 @@ public partial class LearnerService
 
     public async Task<object> ResetStudyPlanItemAsync(string userId, string itemId, CancellationToken cancellationToken)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         item.Status = StudyPlanItemStatus.NotStarted;
         await db.SaveChangesAsync(cancellationToken);
@@ -183,7 +179,6 @@ public partial class LearnerService
 
     public async Task<object> SwapStudyPlanItemAsync(string userId, string itemId, StudyPlanSwapRequest request, CancellationToken cancellationToken)
     {
-        await EnsureLearnerMutationAllowedAsync(userId, cancellationToken);
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
 
         // Mode 1: candidates-only — list 3 alternatives without mutating.

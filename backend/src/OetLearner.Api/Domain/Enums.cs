@@ -279,13 +279,20 @@ public enum BillingCouponStatus
     Inactive,
     Expired,
     Exhausted,
-    Archived
+    Archived,
+    // Owner handover 2 Nov 2026 (Part C). Appended so every stored integer keeps its meaning.
+    /// <summary>Published with a start in the future. Behaves exactly like Active once the start has passed.</summary>
+    Scheduled,
+    /// <summary>Switched off by an admin: blocks every NEW redemption at once. Resume puts it back on its schedule.</summary>
+    Paused
 }
 
 public enum BillingDiscountType
 {
     Percentage,
-    FixedAmount
+    FixedAmount,
+    /// <summary>Owner handover 2 Nov 2026: a new unit selling price for each selected eligible product (DiscountValue is that price).</summary>
+    FinalPrice
 }
 
 public enum BillingQuoteStatus

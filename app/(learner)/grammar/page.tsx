@@ -121,7 +121,7 @@ export default function GrammarPage() {
       <LearnerPageHero
         eyebrow="Grammar Foundations"
         title="Fix the grammar mistakes that cost you marks"
-        description="Targeted OET grammar lessons for healthcare communication. IELTS and PTE grammar foundations remain beta-only and are not exposed during public launch."
+        description="Targeted OET grammar lessons for healthcare communication."
         icon={BookMarked}
         highlights={heroHighlights}
       />

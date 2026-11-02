@@ -183,7 +183,9 @@ public partial class AdminService
             RequestedAt = now,
             ScheduledStartAt = startAt,
             StartedAt = status == FreezeStatus.Active ? now : null,
+            // EndedAt is overwritten by the actual end; AutoResumeAt keeps the schedule for the audit trail.
             EndedAt = endAt,
+            AutoResumeAt = endAt,
             DurationDays = durationDays,
             Reason = request.Reason?.Trim() ?? string.Empty,
             InternalNotes = request.InternalNotes?.Trim(),
@@ -195,6 +197,13 @@ public partial class AdminService
 
         db.AccountFreezeRecords.Add(record);
         await QueueFreezeLifecycleJobsAsync(record, ct);
+        // An admin freeze really pauses every time-limited entitlement too (same engine as the candidate's own freeze).
+        var pauser = new AccountFreezePauser(db, timeProvider, notifications);
+        if (status == FreezeStatus.Active)
+        {
+            await pauser.PauseAsync(record, ct);
+        }
+
         await db.SaveChangesAsync(ct);
 
         await LogAuditAsync(
@@ -206,18 +215,25 @@ public partial class AdminService
             $"Created freeze for {target.Name} ({request.UserId}).",
             ct);
 
-        await notifications.CreateForLearnerAsync(
-            status == FreezeStatus.Active ? NotificationEventKey.LearnerFreezeStarted : NotificationEventKey.LearnerFreezeApproved,
-            request.UserId,
-            nameof(AccountFreezeRecord),
-            record.Id,
-            record.PolicyVersionSnapshot.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["freezeId"] = record.Id,
-                ["message"] = status == FreezeStatus.Active ? "Your freeze is now active." : "Your freeze has been approved."
-            },
-            ct);
+        if (status == FreezeStatus.Active)
+        {
+            await pauser.NotifyStartedAsync(record, ct);
+        }
+        else
+        {
+            await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerFreezeApproved,
+                request.UserId,
+                nameof(AccountFreezeRecord),
+                record.Id,
+                record.PolicyVersionSnapshot.ToString(),
+                new Dictionary<string, object?>
+                {
+                    ["freezeId"] = record.Id,
+                    ["message"] = "Your freeze has been approved."
+                },
+                ct);
+        }
 
         await notifications.CreateForAdminsAsync(
             NotificationEventKey.AdminFreezeLifecycleAction,
@@ -259,9 +275,15 @@ public partial class AdminService
         {
             record.InternalNotes = request.InternalNotes.Trim();
         }
+        var approvePauser = new AccountFreezePauser(db, timeProvider, notifications);
         if (record.Status == FreezeStatus.Active)
         {
             await AccountFreezeEntitlements.ConsumeSelfServiceAsync(db, record, now, ct);
+            // The chosen length runs from the moment the freeze really starts (approval), not from the request.
+            record.StartedAt = now;
+            record.AutoResumeAt = now.AddDays(Math.Min(Math.Max(1, record.DurationDays), AccountFreezePauser.MaxFreezeDays));
+            record.EndedAt = record.AutoResumeAt;
+            await approvePauser.PauseAsync(record, ct);
         }
 
         await QueueFreezeLifecycleJobsAsync(record, ct);
@@ -269,18 +291,25 @@ public partial class AdminService
 
         await LogAuditAsync(adminId, adminName, "Approved Freeze", nameof(AccountFreezeRecord), record.Id, $"Approved freeze for user {record.UserId}.", ct);
 
-        await notifications.CreateForLearnerAsync(
-            record.Status == FreezeStatus.Active ? NotificationEventKey.LearnerFreezeStarted : NotificationEventKey.LearnerFreezeApproved,
-            record.UserId,
-            nameof(AccountFreezeRecord),
-            record.Id,
-            record.PolicyVersionSnapshot.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["freezeId"] = record.Id,
-                ["message"] = record.Status == FreezeStatus.Active ? "Your freeze is now active." : "Your freeze has been approved."
-            },
-            ct);
+        if (record.Status == FreezeStatus.Active)
+        {
+            await approvePauser.NotifyStartedAsync(record, ct);
+        }
+        else
+        {
+            await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerFreezeApproved,
+                record.UserId,
+                nameof(AccountFreezeRecord),
+                record.Id,
+                record.PolicyVersionSnapshot.ToString(),
+                new Dictionary<string, object?>
+                {
+                    ["freezeId"] = record.Id,
+                    ["message"] = "Your freeze has been approved."
+                },
+                ct);
+        }
 
         await notifications.CreateForAdminsAsync(
             NotificationEventKey.AdminFreezeLifecycleAction,
@@ -374,34 +403,48 @@ public partial class AdminService
 
         var policy = await GetCurrentFreezePolicyAsync(ct);
         EnsureInternalNotesPolicy(policy, request.InternalNotes);
-        record.EndedByAdminId = adminId;
-        record.EndedByAdminName = adminName;
-        record.EndReason = request.Reason?.Trim();
-        record.Status = finalStatus;
-        record.IsCurrent = false;
-        record.EndedAt = timeProvider.GetUtcNow();
-        record.UpdatedAt = record.EndedAt ?? timeProvider.GetUtcNow();
+        var wasActive = record.Status == FreezeStatus.Active;
         if (!string.IsNullOrWhiteSpace(request.InternalNotes))
         {
             record.InternalNotes = request.InternalNotes.Trim();
         }
         await ReleaseSelfServiceFreezeEntitlementAsync(record, adminId, adminName, "Ended by administrator before activation", ct);
 
-        await db.SaveChangesAsync(ct);
+        // Ending a running freeze restores every paused entitlement to "now + its saved remaining validity" in one
+        // transaction (the same engine as the candidate's own Resume), and keeps the originally scheduled automatic
+        // resume on the record. A second end click or a racing automatic resume is a no-op.
+        var pauser = new AccountFreezePauser(db, timeProvider, notifications);
+        var result = await pauser.ResumeByIdAsync(
+            record.Id,
+            FreezeResumeKind.Admin,
+            finalStatus,
+            adminId,
+            adminName,
+            request.Reason?.Trim(),
+            ct);
+        if (!result.Changed)
+        {
+            return await GetFreezeOverviewAsync(ct);
+        }
+
         await LogAuditAsync(adminId, adminName, finalStatus == FreezeStatus.ForceEnded ? "Force End Freeze" : "End Freeze", nameof(AccountFreezeRecord), record.Id, $"Ended freeze for user {record.UserId}.", ct);
 
-        await notifications.CreateForLearnerAsync(
-            finalStatus == FreezeStatus.ForceEnded ? NotificationEventKey.LearnerFreezeEnded : NotificationEventKey.LearnerFreezeEnded,
-            record.UserId,
-            nameof(AccountFreezeRecord),
-            record.Id,
-            record.PolicyVersionSnapshot.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["freezeId"] = record.Id,
-                ["message"] = finalStatus == FreezeStatus.ForceEnded ? "Your freeze was force-ended by an administrator." : "Your freeze has ended."
-            },
-            ct);
+        if (!wasActive)
+        {
+            // A freeze that never started: the candidate is simply told the request was closed.
+            await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerFreezeEnded,
+                record.UserId,
+                nameof(AccountFreezeRecord),
+                record.Id,
+                "closed",
+                new Dictionary<string, object?>
+                {
+                    ["freezeId"] = record.Id,
+                    ["message"] = "Your freeze request was closed by our team. Your subscriptions were not changed."
+                },
+                ct);
+        }
 
         await notifications.CreateForAdminsAsync(
             NotificationEventKey.AdminFreezeLifecycleAction,
@@ -418,6 +461,108 @@ public partial class AdminService
             ct);
 
         return await GetFreezeOverviewAsync(ct);
+    }
+
+    /// <summary>
+    /// "Export freeze &amp; entitlement audit (CSV)": one row per freeze per paused entitlement (a freeze that paused nothing
+    /// still gets one row). Owner handover 2 Nov 2026, Part D: user, freeze id, who started it, start, scheduled automatic
+    /// resume, actual resume, what was paused, the exact validity left at the freeze and the expiry it was restored to.
+    /// </summary>
+    public async Task<string> ExportFreezeAuditCsvAsync(CancellationToken ct)
+    {
+        var records = db.Database.IsSqlite()
+            ? (await db.AccountFreezeRecords.AsNoTracking().ToListAsync(ct)).OrderByDescending(x => x.RequestedAt).Take(5000).ToList()
+            : await db.AccountFreezeRecords.AsNoTracking().OrderByDescending(x => x.RequestedAt).Take(5000).ToListAsync(ct);
+
+        var userIds = records.Select(x => x.UserId).Distinct().ToList();
+        var users = new Dictionary<string, (string Name, string Email)>();
+        if (userIds.Count > 0)
+        {
+            var people = await db.Users.AsNoTracking()
+                .Where(u => userIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.DisplayName, u.Email })
+                .ToListAsync(ct);
+            foreach (var person in people)
+            {
+                users[person.Id] = (person.DisplayName ?? string.Empty, person.Email ?? string.Empty);
+            }
+        }
+
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine(string.Join(",", new[]
+        {
+            "freeze_id", "user_id", "candidate_name", "candidate_email", "started_by", "freeze_status",
+            "freeze_started_at_utc", "scheduled_auto_resume_utc", "actual_resume_utc", "resume_type",
+            "entitlement_type", "entitlement", "entitlement_state",
+            "remaining_at_freeze_days", "remaining_at_freeze_seconds",
+            "expiry_before_freeze_utc", "restored_expiry_utc", "added_during_freeze", "note"
+        }));
+
+        static string Iso(DateTimeOffset? value)
+            => value is { } v ? v.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+        // Spreadsheet-safe: quote every field and defuse a leading formula character.
+        static string Cell(string? value)
+        {
+            var text = value ?? string.Empty;
+            if (text.Length > 0 && (text[0] is '=' or '+' or '-' or '@' or '\t' or '\r'))
+            {
+                text = "'" + text;
+            }
+
+            return "\"" + text.Replace("\"", "\"\"") + "\"";
+        }
+
+        foreach (var record in records)
+        {
+            users.TryGetValue(record.UserId, out var candidate);
+            var startedBy = record.IsSelfService
+                ? "Candidate"
+                : $"Administrator {record.RequestedByAdminName ?? record.RequestedByAdminId ?? string.Empty}".Trim();
+            var resumeType = record.ActualResumeAt is null
+                ? string.Empty
+                : !string.IsNullOrWhiteSpace(record.EndedByAdminId)
+                    ? "Administrator"
+                    : (record.EndReason ?? string.Empty).StartsWith("Automatic", StringComparison.OrdinalIgnoreCase)
+                        ? "Automatic"
+                        : "Candidate";
+            var scheduled = record.AutoResumeAt ?? (record.ActualResumeAt is null ? record.EndedAt : null);
+            var items = AccountFreezePauser.ReadSnapshot(record.PausedEntitlementsJson);
+
+            string[] Head() => new[]
+            {
+                record.Id, record.UserId, candidate.Name ?? string.Empty, candidate.Email ?? string.Empty, startedBy,
+                record.Status.ToString(), Iso(record.StartedAt), Iso(scheduled), Iso(record.ActualResumeAt), resumeType
+            };
+
+            if (items.Count == 0)
+            {
+                builder.AppendLine(string.Join(",", Head().Concat(new[]
+                {
+                    string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty,
+                    string.Empty, string.Empty, "Nothing was paused"
+                }).Select(Cell)));
+                continue;
+            }
+
+            foreach (var item in items)
+            {
+                builder.AppendLine(string.Join(",", Head().Concat(new[]
+                {
+                    item.Kind,
+                    item.Label,
+                    item.State,
+                    item.Unlimited ? "no expiry" : Math.Round(TimeSpan.FromTicks(item.RemainingTicks).TotalDays, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                    item.Unlimited ? string.Empty : item.RemainingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Iso(item.PreviousExpiresAt),
+                    Iso(item.RestoredExpiresAt),
+                    item.AddedDuringFreeze ? "yes" : "no",
+                    item.SkipReason ?? string.Empty
+                }).Select(Cell)));
+            }
+        }
+
+        return builder.ToString();
     }
 
     private async Task QueueFreezeLifecycleJobsAsync(AccountFreezeRecord record, CancellationToken ct)

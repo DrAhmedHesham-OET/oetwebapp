@@ -72,6 +72,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/review/analytics': [AdminPermission.QualityAnalytics],
   '/admin/billing/revenue': [AdminPermission.BillingRead, AdminPermission.QualityAnalytics],
   '/admin/marketing-analytics': [AdminPermission.MarketingAnalyticsRead],
+  // Discount codes reuse the billing permissions the coupons always used: read = billing read, saving = billing catalog write (the API enforces it).
+  '/admin/marketing/discount-codes': [AdminPermission.BillingRead],
   '/admin/people/sponsors': [AdminPermission.UsersRead, AdminPermission.SystemAdmin],
   '/admin/notifications/templates': [AdminPermission.Notifications, AdminPermission.BillingRead],
   // Review hubs: explicit for the same prefix reason, and the union of the tab permissions (HubTabs

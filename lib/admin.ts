@@ -204,7 +204,8 @@ function normalizeRedemptionStatus(value: unknown): 'pending' | 'applied' | 'rej
   const normalized = toStringValue(value, 'pending').toLowerCase();
   if (normalized === 'applied') return 'applied';
   if (normalized === 'rejected') return 'rejected';
-  if (normalized === 'reversed') return 'reversed';
+  // The server's redemption states are reserved (priced, not paid yet), applied and voided (given back or refunded).
+  if (normalized === 'reversed' || normalized === 'voided') return 'reversed';
   return 'pending';
 }
 

@@ -7,7 +7,7 @@ import { quoteAddonEligibility } from '@/lib/api';
 import type { AddonQuoteResponse, AddonEligibleParent } from '@/lib/types/admin';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
-import { formatDate } from '@/lib/domain/datetime';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type Status = 'idle' | 'loading' | 'eligible' | 'ineligible' | 'error';
 
@@ -55,10 +55,10 @@ export function AddonPurchaseModal({
         setQuote(response);
         if (!response.eligible) {
           setStatus('ineligible');
-        } else if (response.eligibleParents.length <= 1) {
-          setSelectedParent(response.eligibleParents[0]?.subscriptionId ?? null);
-          setStatus('eligible');
         } else {
+          // One qualifying enrolment is enough. With several, the longest-lived one (listed first) is preselected so the
+          // buyer is never blocked from continuing; they can still pick another.
+          setSelectedParent(response.eligibleParents[0]?.subscriptionId ?? null);
           setStatus('eligible');
         }
       } catch (err) {
@@ -137,10 +137,17 @@ export function AddonPurchaseModal({
               <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning-strong">
                 <AlertCircle className="mt-0.5 h-4 w-4 flex-none" />
                 <div>
-                  <p className="font-medium text-navy">You need an eligible course first.</p>
+                  <p className="font-medium text-navy">
+                    {quote.reason === 'addon_already_owned'
+                      ? 'You already have this on your account.'
+                      : 'This add-on needs a qualifying course.'}
+                  </p>
                   <p className="mt-1 text-xs text-muted">
-                    This add-on requires a parent enrolment with{' '}
-                    <code className="rounded bg-warning/15 text-warning-strong px-1">{quote.requiredFlag ?? 'required flag'}</code> set.
+                    {quote.reason === 'addon_already_owned'
+                      ? 'It is already active, so nothing needs to be bought. Nothing was charged.'
+                      : quote.addonKind === 'speaking_sessions'
+                        ? 'Private Speaking sessions can be added to an Ultimate, Full, Full Crash, Double Special or Mega Special course. They are not available with a Writing Crash course.'
+                        : 'It can be added on top of an Ultimate, Full, Full Crash, Double Special, Mega Special or Writing Crash course. Your current enrolment does not include one that is active.'}
                   </p>
                 </div>
               </div>
@@ -233,6 +240,8 @@ function ParentRow({
   selected: boolean;
   onSelect: () => void;
 }) {
+  // Access dates are shown in the candidate's own time zone.
+  const { format: formatInZone } = useLearnerTimeZone();
   return (
     <li>
       <button
@@ -248,7 +257,7 @@ function ParentRow({
           <div className="font-medium">{parent.planName}</div>
           {parent.expiresAt && (
             <div className="text-xs text-muted">
-              Access until {formatDate(parent.expiresAt)}
+              Access until {formatInZone(parent.expiresAt, 'date')}
             </div>
           )}
         </div>

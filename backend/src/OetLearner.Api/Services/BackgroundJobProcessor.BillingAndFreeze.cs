@@ -88,7 +88,8 @@ public partial class BackgroundJobProcessor
             return;
         }
 
-        if (record.Status is FreezeStatus.Active or FreezeStatus.Completed or FreezeStatus.ForceEnded or FreezeStatus.Cancelled or FreezeStatus.Rejected)
+        // Only a freeze that is still waiting for its start can start; a retried or duplicate job finds it already running.
+        if (record.Status != FreezeStatus.Scheduled)
         {
             return;
         }
@@ -99,26 +100,30 @@ public partial class BackgroundJobProcessor
             return;
         }
 
+        await StartScheduledFreezeAsync(db, notifications, record, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// Scheduled -> Active: the freeze really starts now, so every time-limited entitlement is paused from this instant
+    /// (the saved remaining validity is measured from the actual start, never from the scheduled time).
+    /// </summary>
+    private static async Task StartScheduledFreezeAsync(
+        LearnerDbContext db,
+        NotificationService notifications,
+        AccountFreezeRecord record,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         record.Status = FreezeStatus.Active;
         record.IsCurrent = true;
-        record.StartedAt ??= record.ScheduledStartAt ?? now;
+        record.StartedAt = now;
         record.UpdatedAt = now;
         await AccountFreezeEntitlements.ConsumeSelfServiceAsync(db, record, now, cancellationToken);
 
+        var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
+        await pauser.PauseAsync(record, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-
-        await notifications.CreateForLearnerAsync(
-            NotificationEventKey.LearnerFreezeStarted,
-            record.UserId,
-            nameof(AccountFreezeRecord),
-            record.Id,
-            record.PolicyVersionSnapshot.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["freezeId"] = record.Id,
-                ["message"] = "Your freeze is now active."
-            },
-            cancellationToken);
+        await pauser.NotifyStartedAsync(record, cancellationToken);
     }
 
     private static async Task CompleteFreezeEndAsync(LearnerDbContext db, NotificationService notifications, BackgroundJobItem job, CancellationToken cancellationToken)
@@ -128,7 +133,7 @@ public partial class BackgroundJobProcessor
             return;
         }
 
-        var record = await db.AccountFreezeRecords.FirstOrDefaultAsync(x => x.Id == job.ResourceId, cancellationToken);
+        var record = await db.AccountFreezeRecords.AsNoTracking().FirstOrDefaultAsync(x => x.Id == job.ResourceId, cancellationToken);
         if (record is null)
         {
             return;
@@ -140,46 +145,39 @@ public partial class BackgroundJobProcessor
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (record.EndedAt is not null && record.EndedAt > now)
+        var resumeAt = record.AutoResumeAt ?? record.EndedAt;
+        if (resumeAt is not null && resumeAt > now)
         {
             return;
         }
 
-        record.Status = FreezeStatus.Completed;
-        record.IsCurrent = false;
-        record.StartedAt ??= record.ScheduledStartAt ?? now;
-        record.EndedAt ??= now;
-        record.EndReason ??= "Freeze period ended";
-        record.UpdatedAt = now;
-
-        await db.SaveChangesAsync(cancellationToken);
-
-        await notifications.CreateForLearnerAsync(
-            NotificationEventKey.LearnerFreezeEnded,
-            record.UserId,
-            nameof(AccountFreezeRecord),
+        // Safe to retry: a freeze already resumed (by the candidate, an administrator or an earlier run) is left untouched.
+        var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
+        await pauser.ResumeByIdAsync(
             record.Id,
-            record.PolicyVersionSnapshot.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["freezeId"] = record.Id,
-                ["message"] = "Your freeze period has ended."
-            },
+            FreezeResumeKind.Automatic,
+            FreezeStatus.Completed,
+            adminId: null,
+            adminName: null,
+            reason: null,
             cancellationToken);
     }
 
     /// <summary>
     /// Freeze records that are due a lifecycle transition right now: a Scheduled one
-    /// whose start has passed, or an Active one whose end has passed. These are
-    /// exactly the two conditions the loop in <see cref="ReconcileFreezeLifecycleAsync"/>
-    /// acts on, evaluated in SQL (indexed on Status + ScheduledStartAt / EndedAt) so
-    /// the common case (nothing due) loads no rows. The sweep used to load every
-    /// Scheduled and Active record, tracked, and filter in memory.
+    /// whose start has passed, or an Active one whose automatic resume has passed (the
+    /// schedule is AutoResumeAt; records made before it existed keep it in EndedAt).
+    /// Evaluated in SQL (indexed on Status + ScheduledStartAt / EndedAt) so the common
+    /// case (nothing due) loads no rows.
     /// </summary>
     internal static IQueryable<AccountFreezeRecord> DueFreezeRecords(LearnerDbContext db, DateTimeOffset now)
         => db.AccountFreezeRecords.Where(x =>
             (x.Status == FreezeStatus.Scheduled && x.ScheduledStartAt != null && x.ScheduledStartAt <= now)
-            || (x.Status == FreezeStatus.Active && x.EndedAt != null && x.EndedAt <= now));
+            || (x.Status == FreezeStatus.Active
+                && ((x.AutoResumeAt != null && x.AutoResumeAt <= now)
+                    || (x.AutoResumeAt == null && x.EndedAt != null && x.EndedAt <= now))));
+
+    private static DateTimeOffset _lastActiveFreezePauseCheckAt = DateTimeOffset.MinValue;
 
     private static async Task ReconcileFreezeLifecycleAsync(IServiceProvider services, LearnerDbContext db, CancellationToken cancellationToken)
     {
@@ -198,59 +196,47 @@ public partial class BackgroundJobProcessor
                 .OrderBy(x => x.ScheduledStartAt)
                 .ToListAsync(cancellationToken);
 
-        var changed = false;
+        var pauser = new AccountFreezePauser(db, TimeProvider.System, notifications);
         foreach (var record in records)
         {
             if (record.Status == FreezeStatus.Scheduled && record.ScheduledStartAt is not null && record.ScheduledStartAt <= now)
             {
-                record.Status = FreezeStatus.Active;
-                record.StartedAt ??= record.ScheduledStartAt ?? now;
-                record.UpdatedAt = now;
-                changed = true;
-                await AccountFreezeEntitlements.ConsumeSelfServiceAsync(db, record, now, cancellationToken);
-
-                await notifications.CreateForLearnerAsync(
-                    NotificationEventKey.LearnerFreezeStarted,
-                    record.UserId,
-                    nameof(AccountFreezeRecord),
-                    record.Id,
-                    record.PolicyVersionSnapshot.ToString(),
-                    new Dictionary<string, object?>
-                    {
-                        ["freezeId"] = record.Id,
-                        ["message"] = "Your freeze is now active."
-                    },
-                    cancellationToken);
+                await StartScheduledFreezeAsync(db, notifications, record, now, cancellationToken);
             }
 
-            if (record.Status == FreezeStatus.Active && record.EndedAt is not null && record.EndedAt <= now)
+            if (record.Status == FreezeStatus.Active)
             {
-                record.Status = FreezeStatus.Completed;
-                record.IsCurrent = false;
-                record.StartedAt ??= record.ScheduledStartAt ?? now;
-                record.EndedAt ??= now;
-                record.EndReason ??= "Freeze period ended";
-                record.UpdatedAt = now;
-                changed = true;
-
-                await notifications.CreateForLearnerAsync(
-                    NotificationEventKey.LearnerFreezeEnded,
-                    record.UserId,
-                    nameof(AccountFreezeRecord),
-                    record.Id,
-                    record.PolicyVersionSnapshot.ToString(),
-                    new Dictionary<string, object?>
-                    {
-                        ["freezeId"] = record.Id,
-                        ["message"] = "Your freeze period has ended."
-                    },
-                    cancellationToken);
+                var resumeAt = record.AutoResumeAt ?? record.EndedAt;
+                if (resumeAt is not null && resumeAt <= now)
+                {
+                    await pauser.ResumeByIdAsync(
+                        record.Id,
+                        FreezeResumeKind.Automatic,
+                        FreezeStatus.Completed,
+                        adminId: null,
+                        adminName: null,
+                        reason: null,
+                        cancellationToken);
+                }
             }
         }
 
-        if (changed)
+        // Safety net for access added to a frozen account without a purchase (an administrator grant, a restored
+        // package): every running freeze is topped up at a slower, admin-set cadence. Candidate purchases are paused
+        // straight away at fulfilment and never wait for this.
+        var checkEvery = TimeSpan.FromMinutes(TunableConfig.Tunables.WorkerFreezeActivePauseCheckMinutes.Value);
+        if (now - _lastActiveFreezePauseCheckAt >= checkEvery)
         {
-            await db.SaveChangesAsync(cancellationToken);
+            _lastActiveFreezePauseCheckAt = now;
+            var frozenUserIds = await db.AccountFreezeRecords.AsNoTracking()
+                .Where(x => x.Status == FreezeStatus.Active && x.IsCurrent)
+                .Select(x => x.UserId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            foreach (var userId in frozenUserIds)
+            {
+                await pauser.ReconcileActiveFreezeAsync(userId, cancellationToken);
+            }
         }
     }
 }

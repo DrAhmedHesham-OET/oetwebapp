@@ -45,6 +45,16 @@ internal static class AdminBillingOpsEndpoints
         admin.MapPost("/freeze/{freezeId}/force-end", async (string freezeId, HttpContext http, FreezeActionRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.ForceEndFreezeAsync(http.AdminId(), http.AdminName(), freezeId, request, ct)))
             .WithAdminWrite("AdminFreezeWrite");
+        // Owner handover 2 Nov 2026 (Part D): one row per freeze per paused entitlement, for the sign-off audit.
+        admin.MapGet("/freeze/audit-export", async (AdminService service, CancellationToken ct) =>
+            {
+                var csv = await service.ExportFreezeAuditCsvAsync(ct);
+                return Results.File(
+                    System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(),
+                    "text/csv; charset=utf-8",
+                    $"freeze-entitlement-audit-{DateTimeOffset.UtcNow:yyyyMMdd-HHmm}.csv");
+            })
+            .WithAdminRead("AdminFreezeRead");
 
         // ── Billing ─────────────────────────────────────────
 
@@ -188,6 +198,51 @@ internal static class AdminBillingOpsEndpoints
 
         admin.MapPut("/billing/coupons/{couponId}", async (string couponId, HttpContext http, AdminBillingCouponUpdateRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.UpdateBillingCouponAsync(http.AdminId(), http.AdminName(), couponId, request, ct)))
+            .WithAdminWrite("AdminBillingCatalogWrite");
+
+        // ── Admin Panel > Marketing > Discount Codes (owner handover 2 Nov 2026, Part C) ──
+        // Create and edit use POST/PUT /billing/coupons above. These add the campaign list with its KPIs, the product picker, the
+        // lifecycle actions (publish, pause, resume, stop, duplicate, delete), the audit trail and the evidence-grade report + export.
+        admin.MapGet("/billing/discount-codes", async (AdminService service, CancellationToken ct, string? status, string? search)
+            => Results.Ok(await service.GetDiscountCodesAsync(status, search, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/billing/discount-codes/catalogue", async (AdminService service, CancellationToken ct)
+            => Results.Ok(await service.GetDiscountCodeCatalogueAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/billing/discount-codes/report", async (AdminService service, CancellationToken ct,
+            string? couponId, string? dateFrom, string? dateTo, string? status, string? product, string? profession,
+            string? paymentMethod, string? search, int? page, int? pageSize)
+            => Results.Ok(await service.GetDiscountCodeReportAsync(
+                DiscountReportFilter.FromQuery(couponId, dateFrom, dateTo, status, product, profession, paymentMethod, search),
+                page ?? 1,
+                pageSize ?? 50,
+                ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/billing/discount-codes/report/export", async (HttpContext http, AdminService service, CancellationToken ct,
+            string? couponId, string? dateFrom, string? dateTo, string? status, string? product, string? profession,
+            string? paymentMethod, string? search, string? format) =>
+        {
+            var file = await service.ExportDiscountCodeReportAsync(
+                DiscountReportFilter.FromQuery(couponId, dateFrom, dateTo, status, product, profession, paymentMethod, search),
+                format ?? "csv",
+                http.AdminName(),
+                ct);
+            return Results.File(file.Bytes, file.ContentType, fileDownloadName: file.FileName);
+        }).WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/billing/discount-codes/{couponId}", async (string couponId, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.GetDiscountCodeAsync(couponId, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/billing/discount-codes/{couponId}/audit", async (string couponId, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.GetDiscountCodeAuditAsync(couponId, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/billing/discount-codes/{couponId}/{action}", async (string couponId, string action, HttpContext http, AdminDiscountCodeActionRequest? request, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.RunDiscountCodeActionAsync(http.AdminId(), http.AdminName(), couponId, action, request ?? new AdminDiscountCodeActionRequest(), ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");
 
         admin.MapGet("/billing/coupons/{couponId}/versions", async (string couponId, AdminService service, CancellationToken ct)

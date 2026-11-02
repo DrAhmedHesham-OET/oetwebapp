@@ -236,6 +236,8 @@ public sealed class RefundService
         var reversedEntitlements = await ReverseEntitlementsAsync(transaction, ct);
         var reversedAiCredits = await ReverseAiPackageCreditsAsync(transaction, refund.Id.ToString("N"), ct);
         refund.ReversedEntitlements = refund.ReversedEntitlements || reversedEntitlements || reversedAiCredits;
+        // A fully refunded order is not a confirmed sale and no longer holds a discount-code use (owner handover 2 Nov 2026).
+        await BillingCouponLedger.VoidForRefundAsync(_db, transaction.QuoteId, DateTimeOffset.UtcNow, ct);
         transaction.Status = "refunded";
         transaction.UpdatedAt = DateTimeOffset.UtcNow;
         refund.UpdatedAt = DateTimeOffset.UtcNow;

@@ -37,18 +37,18 @@ public static class EmailLanes
         EmailTemplateKeys.SecurityAlert
     };
 
+    // Promotional mail only ("Offers & promotions" and the study-nudge events). Credit warnings (LearnerCreditsLow,
+    // LearnerCreditsExpiring and the billing codes credits_low / credits_expiring) are TRANSACTIONAL service notices in the
+    // Essential group since 2 Nov 2026: a marketing unsubscribe must never stop a candidate hearing that their credits are
+    // running out or about to expire.
     private static readonly HashSet<string> MarketingEventKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "LearnerCreditsLow",
-        "LearnerCreditsExpiring",
         "LearnerTrialConversionNudge",
         "LearnerAbandonedCheckout",
         "LearnerWinBack",
         "LearnerCourseLaunch",
         "LearnerInactiveNudge",
-        "LearnerExamUrgencyReminder",
-        "credits_low",
-        "credits_expiring"
+        "LearnerExamUrgencyReminder"
     };
 
     public static EmailLane Resolve(EmailMessage message)

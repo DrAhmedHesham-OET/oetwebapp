@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { BookOpen, FilePenLine, Headphones, Mic } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { MyEntitlementSnapshot } from '@/lib/api';
 import type { AiPackageCreditSnapshot } from '@/lib/billing-types';
-import { examFormatFromGoalMode, examFormatLabel } from '@/lib/billing/exam-format';
+import { examFormatFromGoalMode, examFormatLabel, type ExamFormat } from '@/lib/billing/exam-format';
+import { useExamFormat } from '@/hooks/use-exam-format';
 import { hasVisibleCreditActivity } from './credit-balance-card';
 
 /** At or above this a "startable activities" figure means no cap (the API sends int.MaxValue for unlimited). */
@@ -73,6 +74,14 @@ export interface AllowanceSummaryProps {
 export function AllowanceSummary({ entitlement, credits, examMode }: AllowanceSummaryProps) {
   const format = examFormatFromGoalMode(examMode);
   const paper = format === 'paper';
+  // The same shared preference as Settings > Study and the catalogue: this is an in-place action, not a link to another page.
+  const examFormat = useExamFormat();
+  const [pendingFormat, setPendingFormat] = useState<ExamFormat | null>(null);
+  const confirmFormat = async () => {
+    if (!pendingFormat) return;
+    const saved = await examFormat.setFormat(pendingFormat);
+    if (saved) setPendingFormat(null);
+  };
 
   const letters = entitlement?.hasEligibleSubscription ? entitlement.writingAssessmentsRemaining : 0;
   const sessions = entitlement?.hasEligibleSubscription ? entitlement.speakingSessionsRemaining : 0;
@@ -177,24 +186,70 @@ export function AllowanceSummary({ entitlement, credits, examMode }: AllowanceSu
         </div>
       ) : null}
 
-      <p className="border-t border-border/70 pt-3 text-xs text-muted">
-        {format ? (
-          <>
+      <div className="border-t border-border/70 pt-3 text-xs text-muted">
+        {pendingFormat ? (
+          <div className="space-y-2" role="group" aria-label="Confirm exam format change">
+            <p>
+              Switch your exam format to <span className="font-semibold text-navy">{examFormatLabel(pendingFormat)}</span>?
+              Changing your study preference never changes what you have paid for or an official OET booking.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={examFormat.isSaving}
+                onClick={() => { void confirmFormat(); }}
+                className="pressable inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-60"
+              >
+                {examFormat.isSaving ? 'Saving...' : `Yes, switch to ${examFormatLabel(pendingFormat)}`}
+              </button>
+              <button
+                type="button"
+                disabled={examFormat.isSaving}
+                onClick={() => setPendingFormat(null)}
+                className="pressable inline-flex min-h-11 items-center rounded-control border border-border px-4 text-sm font-semibold text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                Cancel
+              </button>
+            </div>
+            {examFormat.saveState === 'error' ? (
+              <p role="status" className="font-semibold text-danger-strong">{examFormat.error}</p>
+            ) : null}
+          </div>
+        ) : format ? (
+          <p>
             Exam format: <span className="font-semibold text-navy">{examFormatLabel(format)}</span>
             {' · '}
-            <Link href="/goals" className="font-semibold text-primary hover:text-primary-dark">
+            <button
+              type="button"
+              onClick={() => setPendingFormat(paper ? 'computer' : 'paper')}
+              className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
               Switch to {examFormatLabel(paper ? 'computer' : 'paper')}
-            </Link>
-          </>
+            </button>
+            {examFormat.saveState === 'saved' ? <span role="status" className="ms-2 font-semibold text-success-strong">Saved</span> : null}
+          </p>
         ) : (
-          <>
+          <p>
             Exam format not set{' · '}
-            <Link href="/goals" className="font-semibold text-primary hover:text-primary-dark">
-              Set your exam format
-            </Link>
-          </>
+            <button
+              type="button"
+              onClick={() => { void examFormat.setFormat('computer'); }}
+              className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Computer-Based
+            </button>
+            {' or '}
+            <button
+              type="button"
+              onClick={() => { void examFormat.setFormat('paper'); }}
+              className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Paper-Based
+            </button>
+            {examFormat.saveState === 'error' ? <span role="status" className="ms-2 font-semibold text-danger-strong">{examFormat.error}</span> : null}
+          </p>
         )}
-      </p>
+      </div>
     </section>
   );
 }
