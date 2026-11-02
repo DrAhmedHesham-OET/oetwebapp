@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Clock, Laptop, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
-import { claimDeviceVerificationOtpSend, formatDeviceCountdown, getPendingDeviceChallenge, selectReplacementDevice, sendDeviceVerificationOtp } from '@/lib/auth-client';
+import { claimDeviceVerificationOtpSend, formatDeviceCountdown, getPendingDeviceChallenge, releaseDeviceVerificationOtpClaim, selectReplacementDevice, sendDeviceVerificationOtp } from '@/lib/auth-client';
+import { describeDevice } from '@/lib/auth/describe-device';
 import { obtainFirebaseOtpRecaptchaToken } from '@/lib/auth/firebase-otp-recaptcha';
 import { describeOtpDelivery } from '@/lib/auth/otp-delivery';
 import { appendAuthNextParam, AUTH_ROUTES } from '@/lib/auth/routes';
@@ -23,7 +24,7 @@ interface DeviceChallengeFormProps {
 function formatTrustTime(value: string | null | undefined): string {
   if (!value) return 'unknown';
   try {
-    return new Date(value).toLocaleString();
+    return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   } catch {
     return value;
   }
@@ -143,6 +144,8 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
       return;
     }
     if (stored.otpRequestedForToken === activeChallengeToken) {
+      // Say so instead of staying silent: with no notice the form looks like no code was ever requested.
+      setNotice((current) => current ?? 'We already sent a verification code. If it has not arrived, tap "Resend it" below.');
       return;
     }
     // For replacement_required without a selection, do not auto-send OTP — user must pick a slot first
@@ -167,6 +170,8 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
           applyChallengeNotice(challenge.destinationHint, challenge.deliveryChannel);
         }
       } catch (sendError) {
+        // The claim above was written before the request; hand it back so a retry or remount can send.
+        await releaseDeviceVerificationOtpClaim(activeChallengeToken);
         if (!cancelled) {
           sentForToken.current = null; // allow a retry on transient failure
           const msg = readErrorMessage(sendError, 'Unable to send the device verification code.');
@@ -319,6 +324,7 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
             <div className="space-y-2">
               {registeredDevices.map((device) => {
                 const isSelected = selectedDeviceId === device.id;
+                const label = describeDevice(device.deviceName, device.platform);
                 return (
                   <label
                     key={device.id}
@@ -332,13 +338,13 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
                       onChange={() => void handleSelectDevice(device.id)}
                       disabled={isSubmitting || isSelecting}
                       className="mt-1"
-                      aria-label={`Replace ${device.maskedDeviceId}`}
+                      aria-label={`Replace ${label.title}`}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="font-mono text-xs font-medium">{device.maskedDeviceId}</span>
-                      {device.deviceName ? <span className="ml-2 text-xs text-muted">{device.deviceName}</span> : null}
-                      {device.platform ? <span className="ml-2 rounded border border-border bg-background-light px-1.5 py-0.5 text-2xs">{device.platform}</span> : null}
-                      <span className="block text-xs text-muted">Trusted: {formatTrustTime(device.trustedAt)}{device.lastSeenAt ? ` · Last seen: ${formatTrustTime(device.lastSeenAt)}` : ''}</span>
+                      <span className="block font-semibold">{label.title}</span>
+                      {label.detail ? <span className="block text-xs text-muted">{label.detail}</span> : null}
+                      <span className="block text-xs text-muted">Approved {formatTrustTime(device.trustedAt)}{device.lastSeenAt ? ` · Last used ${formatTrustTime(device.lastSeenAt)}` : ''}</span>
+                      <span className="block font-mono text-2xs text-muted">ID {device.maskedDeviceId}</span>
                     </span>
                   </label>
                 );

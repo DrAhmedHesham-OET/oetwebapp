@@ -899,6 +899,21 @@ export async function claimDeviceVerificationOtpSend(challengeToken: string): Pr
   });
 }
 
+/** Undoes `claimDeviceVerificationOtpSend` when the request it guarded failed. The claim is written
+ * BEFORE the email request, so a failed send (network blip, rate limit) used to leave it set: every later
+ * mount then saw "already requested", sent nothing and showed nothing, and the learner sat on an empty
+ * code form with no email on its way. */
+export async function releaseDeviceVerificationOtpClaim(challengeToken: string): Promise<void> {
+  const challenge = loadPendingDeviceChallenge();
+  if (!challenge
+    || challenge.challengeToken !== challengeToken
+    || challenge.otpRequestedForToken !== challengeToken) {
+    return;
+  }
+
+  await savePendingDeviceChallenge({ ...challenge, otpRequestedForToken: null });
+}
+
 export async function completeDeviceVerification(code: string): Promise<AuthSession> {
   const challenge = loadPendingDeviceChallenge();
   if (!challenge) {

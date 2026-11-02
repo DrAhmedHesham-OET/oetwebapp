@@ -55,6 +55,10 @@ export function AuthScreenShell({
       <div className={`${styles.shape} ${styles.dot}`} />
       <div className={`${styles.shape} ${styles.blobLeft}`} />
       <div className={`${styles.shape} ${styles.blobRight}`} />
+      {/* Edge-to-edge native apps draw the page under the status bar and the 3-button/gesture bar, so scrolled
+          text collided with the clock and the nav icons. These cover only the inset bands (0px on the web). */}
+      <div className={`${styles.barScrim} ${styles.barScrimTop}`} aria-hidden="true" />
+      <div className={`${styles.barScrim} ${styles.barScrimBottom}`} aria-hidden="true" />
 
       <main className={styles.content}>
         <div className={`${styles.stack} ${stackClassName ?? ''}`.trim()}>
