@@ -73,6 +73,9 @@ export default function MarketingAnalyticsView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // An owner at the internal level can preview, and export, exactly what the advertising agency receives.
+  const [asAgency, setAsAgency] = useState(false);
+  const levelExtra: Record<string, string> = asAgency ? { level: 'agency' } : {};
 
   useEffect(() => {
     apiClient.get<Catalogue>(`${BASE}/catalogue`).then(setCatalogue).catch((err: any) => setError(err?.userMessage ?? err?.message ?? 'Could not load the report list.'));
@@ -83,14 +86,14 @@ export default function MarketingAnalyticsView() {
     setLoading(true);
     setError(null);
     try {
-      setReport(await apiClient.get<ReportResponse>(`${BASE}/reports/${activeKey}?${toQuery(applied)}`));
+      setReport(await apiClient.get<ReportResponse>(`${BASE}/reports/${activeKey}?${toQuery(applied, asAgency ? { level: 'agency' } : undefined)}`));
     } catch (err: any) {
       setReport(null);
       setError(err?.userMessage ?? err?.message ?? 'Could not load this report.');
     } finally {
       setLoading(false);
     }
-  }, [activeKey, applied]);
+  }, [activeKey, applied, asAgency]);
 
   useEffect(() => { void loadReport(); }, [loadReport]);
 
@@ -119,7 +122,7 @@ export default function MarketingAnalyticsView() {
     [info, applied.from, applied.to],
   );
   const canExport = catalogue?.canExport ?? false;
-  const levelLabel = catalogue?.level === 'internal' ? 'Internal level: order-level records included' : 'Agency level: aggregated figures only';
+  const levelLabel = catalogue?.level === 'internal' && !asAgency ? 'Internal level: order-level records included' : 'Agency level: aggregated figures only';
 
   return (
     <div className="space-y-4">
@@ -132,9 +135,9 @@ export default function MarketingAnalyticsView() {
             variant="secondary"
             disabled={busy !== null}
             startIcon={<FileArchive className="h-4 w-4" />}
-            onClick={() => download(`${BASE}/export-all?${toQuery(applied)}`, `OET_Marketing_${catalogue?.level ?? 'agency'}_pack_${applied.from}_${applied.to}.zip`)}
+            onClick={() => download(`${BASE}/export-all?${toQuery(applied, levelExtra)}`, `OET_Marketing_${asAgency ? 'agency' : (catalogue?.level ?? 'agency')}_pack_${applied.from}_${applied.to}.zip`)}
           >
-            {busy?.includes('/export-all') ? 'Preparing…' : 'Export all reports (ZIP)'}
+            {busy?.includes('/export-all') ? 'Preparing…' : asAgency ? 'Export agency pack (ZIP)' : 'Export all reports (ZIP)'}
           </Button>
         ) : null}
       </div>
@@ -156,6 +159,14 @@ export default function MarketingAnalyticsView() {
             <NativeSelect label="Profession" value={draft.profession} onChange={(e) => setDraft({ ...draft, profession: e.target.value })} options={optionList(options?.professions ?? [], 'All professions')} />
             <NativeSelect label="Course / package code" value={draft.sku} onChange={(e) => setDraft({ ...draft, sku: e.target.value })} options={optionList(options?.skus ?? [], 'All courses')} />
             <NativeSelect label="Payment provider" value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })} options={optionList(options?.gateways ?? [], 'All providers')} />
+            {catalogue?.level === 'internal' ? (
+              <NativeSelect
+                label="View and export as"
+                value={asAgency ? 'agency' : 'internal'}
+                onChange={(e) => { setAsAgency(e.target.value === 'agency'); if (e.target.value === 'agency' && activeKey === 'orders_ledger') setActiveKey('overview'); }}
+                options={[{ value: 'internal', label: 'Internal (order-level records)' }, { value: 'agency', label: 'Agency pack (aggregated only)' }]}
+              />
+            ) : null}
             <NativeSelect label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} options={optionList(options?.currencies ?? [], 'All currencies')} />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -169,7 +180,7 @@ export default function MarketingAnalyticsView() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_1fr]">
         <nav aria-label="Reports" className="space-y-1">
-          {(catalogue?.reports ?? []).map((r) => (
+          {(catalogue?.reports ?? []).filter((r) => !(asAgency && r.internalOnly)).map((r) => (
             <button
               key={r.key}
               type="button"
@@ -194,7 +205,7 @@ export default function MarketingAnalyticsView() {
                 {canExport ? (
                   <div className="flex flex-wrap gap-2">
                     {(['csv', 'xlsx', 'pdf'] as const).map((format) => {
-                      const path = `${BASE}/export/${info.key}?${toQuery(applied, { format })}`;
+                      const path = `${BASE}/export/${info.key}?${toQuery(applied, { format, ...levelExtra })}`;
                       return (
                         <Button
                           key={format}

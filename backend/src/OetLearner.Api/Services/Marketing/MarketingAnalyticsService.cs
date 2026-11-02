@@ -629,7 +629,8 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 foreach (var g in gateways)
                 {
                     var hooks = d.Hooks.Where(h => h.Gateway == g).ToList();
-                    var providerPaid = hooks.Count(h => h.Processing == "completed" && h.Normalized == "completed");
+                    // One order can have several paid notices (for example payment and membership events), so orders are counted, not notices.
+                    var providerPaid = hooks.Where(h => h.Processing == "completed" && h.Normalized == "completed").Select(h => h.Ref ?? string.Empty).Distinct().Count();
                     var internalPaid = sales.Count(s => s.Gateway == g);
                     rows.Add([Provider(g), hooks.Count, hooks.Count(h => h.Verification == "verified"), hooks.Count(h => h.Processing == "failed"),
                         providerPaid, internalPaid, internalPaid - providerPaid, "see totals row", "see totals row"]);
@@ -643,9 +644,9 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 }
 
                 rows.Add(["All providers (totals)", d.Hooks.Count, d.Hooks.Count(h => h.Verification == "verified"), d.Hooks.Count(h => h.Processing == "failed"),
-                    d.Hooks.Count(h => h.Processing == "completed" && h.Normalized == "completed"), sales.Count, "n/a", Sent("mktout-m-p-"), Sent("mktout-g-p-")]);
+                    d.Hooks.Where(h => h.Processing == "completed" && h.Normalized == "completed").Select(h => h.Ref ?? string.Empty).Distinct().Count(), sales.Count, "n/a", Sent("mktout-m-p-"), Sent("mktout-g-p-")]);
 
-                var t = Table(info, ["provider", "provider_notices", "signature_verified", "processing_failed", "provider_paid_notices", "internal_paid_orders", "difference", "meta_purchase_events_sent", "ga4_purchase_events_sent"], rows);
+                var t = Table(info, ["provider", "provider_notices", "signature_verified", "processing_failed", "provider_paid_orders", "internal_paid_orders", "difference", "meta_purchase_events_sent", "ga4_purchase_events_sent"], rows);
                 t.Notes.Add("A difference can be genuine: repeated notices are ignored, manual payments have no provider notice, and an order paid outside the range has its notice in another range.");
                 t.Notes.Add("Events are sent from the paid-order ledger only for candidates who accepted marketing (Meta) or analytics (Google) cookies; the others are counted as skipped.");
                 return t;
