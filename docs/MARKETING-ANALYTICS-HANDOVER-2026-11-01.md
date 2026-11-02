@@ -25,7 +25,7 @@ GTM is deliberately **not used** (the brief allows a documented alternative): ta
 | --- | --- |
 | Google Analytics 4 | Account "OET with Dr. Hesham" (404559204), property "OET Website" (549793570), web stream "My website" (15432141747), measurement ID `G-PM9X3G8S3S`, receiving traffic. One stream serves the site and the Web App. |
 | Google Tag Manager | None exists; not needed. |
-| Meta Business portfolio, Pixel / dataset | **Not yet connected**: Facebook was signed out in the connected browser. Steps in section 8. |
+| Meta Business portfolio, Pixel / dataset | Portfolio "Oet with Dr- Ahmed Hesham" (2824872231189926; people: owner and Dr Faisal Maqsood with full access, two with partial). Dataset "OET Website and App" created 2 Nov 2026, ID `1870691390955366`, connected to the OET ad account 932475982500706, portfolio-wide automatic Conversions API connection left off. Domain `oetwithdrhesham.co.uk` is added and **not yet verified** (meta tag is in the website source; it counts once the website is pulled on the server). Conversions API access token not yet created. Other datasets: `wacrmdrfaisal` (app) and a WhatsApp one. |
 | Whop, Fawaterak | Live webhooks exist. Sandbox / test credentials not yet supplied. |
 
 ## 3. Sale definition (hard rule)

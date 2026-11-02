@@ -10,8 +10,8 @@ public static partial class Tunables
 
     public static readonly Tunable<string> MarketingMetaPixelId = Text(
         "marketing.meta_pixel_id", AreaMarketing, "Meta Pixel (dataset) ID",
-        "The numeric Pixel or dataset ID from Meta Events Manager. The Web App loads the Meta Pixel with it, after marketing consent, and server purchase events use it. Blank keeps the Meta Pixel off.",
-        "");
+        "The numeric Pixel or dataset ID from Meta Events Manager (dataset 'OET Website and App' in the portfolio 'Oet with Dr- Ahmed Hesham'). The Web App and the website load the Meta Pixel with it, after marketing consent, and server purchase events use it. Blank keeps the Meta Pixel off.",
+        "1870691390955366");
 
     public static readonly Tunable<bool> MarketingMetaServerEnabled = Bool(
         "marketing.meta_server_events_enabled", AreaMarketing, "Send paid orders to Meta (Conversions API)",
