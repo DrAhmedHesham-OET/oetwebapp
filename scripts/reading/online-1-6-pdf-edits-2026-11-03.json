@@ -54,7 +54,7 @@
   ]},
   {"test": 4, "atlas": 19, "paperId": "5e4fc44714cc452e91c3f4428bc42194", "part": "A", "media": "5da5c9f44c934eeabaa876ec4d0d67f5", "edits": [
    {"page": 6, "find": "13- How long will treatment for Hashimoto's thyroiditis typically last?",
-    "replace": "13- In approximately what percentage of Hashimoto's thyroiditis patients are thyroid peroxidase antibodies elevated?"},
+    "replace": "13- In approximately what percentage of Hashimoto's thyroiditis patients are thyroid peroxidase antibodies elevated?", "useAbove": true},
    {"page": 7, "find": "20-The amount of medication a patient receives may need to be_________________from time to time.",
     "replace": "20- Oral levothyroxine doses greater than _________________ mcg/day are seldom required."}
   ]},
@@ -70,13 +70,13 @@
    {"find": "D. take pills in extreme weather.", "replace": "D. When urine is pale yellow.", "ocr": true},
    {"find": "A. how the sufferers of both conditions feel a lot of shame.", "replace": "A. that both conditions always cause severe physical disability.", "ocr": true},
    {"find": "B. how people suffering from these conditions have social problems.", "replace": "B. that both conditions can expose sufferers to similar levels of social stigma.", "ocr": true},
-   {"find": "C. Pains and worries.", "replace": "C. Anxiety and depression.", "ocr": true},
+   {"find": "C. Pains and worries.", "replace": "C. Anxiety and depression.", "ocr": true, "size": 8.5},
    {"find": "the constant worry that they may strike at any moment", "word": "they", "unmark": true, "ocr": true},
    {"find": "They also make it much more difficult to cope", "word": "They", "highlight": true, "underline": true, "ocr": true}
   ]},
   {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "A", "media": "13586a03dd3e419eab2670ef3a74a5d5", "edits": [
    {"page": 5, "find": "9-What might patients with dengue fever complain of?",
-    "replace": "9- Which TWO additional complaints are mentioned immediately after the description of typical dengue symptoms in Text B?"},
+    "replace": "9- Which TWO additional complaints are mentioned immediately after the description of typical dengue symptoms in Text B?", "useAbove": true},
    {"page": 3, "find": "NSI", "word": "NSI", "replaceWord": "NS1", "font": "mono"}
   ]},
   {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "B", "media": "87763c60595c4d7bb4303d6776375996", "edits": [
