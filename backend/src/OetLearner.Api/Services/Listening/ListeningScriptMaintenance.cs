@@ -61,7 +61,7 @@ public sealed class ListeningScriptMaintenanceService(
     internal const string SnapshotAction = "listening.integrity.snapshot";
 
     /// <summary>Bump to write a new snapshot after the next deploy.</summary>
-    internal const int SnapshotRevision = 2;
+    internal const int SnapshotRevision = 3;
 
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(3);
 

@@ -94,6 +94,29 @@ public static class ListeningAnswerKey
         return tokens;
     }
 
+    /// <summary>
+    /// The printed forms no stored answer covers. The explanation joins the alternatives with ", ", so an alternative that
+    /// itself holds a comma ("All vital signs blood pressure, chest") arrives in pieces: consecutive pieces that together
+    /// spell a stored form (longest first) count as that form. A piece that is part of no stored form is still reported.
+    /// </summary>
+    public static IReadOnlyList<string> UncoveredPrintedTokens(IReadOnlyList<string> printed, IReadOnlySet<string> storedKeys)
+    {
+        var uncovered = new List<string>();
+        for (var i = 0; i < printed.Count; i++)
+        {
+            var end = -1;
+            for (var j = printed.Count - 1; j >= i && end < 0; j--)
+            {
+                if (storedKeys.Contains(Normalize(string.Join(", ", printed.Skip(i).Take(j - i + 1))))) end = j;
+            }
+
+            if (end < 0) uncovered.Add(printed[i]);
+            else i = end;
+        }
+
+        return uncovered;
+    }
+
     /// <summary>Alternatives to the canonical answer, de-duplicated ignoring case, in authored order.</summary>
     public static IReadOnlyList<string> Alternatives(string? canonical, IEnumerable<string> accepted)
     {

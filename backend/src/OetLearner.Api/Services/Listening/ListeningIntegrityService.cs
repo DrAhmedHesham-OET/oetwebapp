@@ -201,7 +201,7 @@ public sealed class ListeningIntegrityService(
 
                 // A canonical answer written as a slash list ("Yellow / Jaundiced") lists alternatives of its own. The rule that
                 // adds them (ListeningPrintedKeyAlternatives) is the rule the audit applies, so what it would still add is reported.
-                if (printed.Any(token => !storedKeys.Contains(ListeningAnswerKey.Normalize(token)))
+                if (ListeningAnswerKey.UncoveredPrintedTokens(printed, storedKeys).Count > 0
                     || ListeningPrintedKeyAlternatives.MissingAlternatives(question.CorrectAnswerJson, question.AcceptedSynonymsJson, out _).Count > 0)
                 {
                     printedMismatch.Add(question.QuestionNumber);
