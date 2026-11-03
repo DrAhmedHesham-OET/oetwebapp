@@ -1,0 +1,45 @@
+{
+ "generated": "2026-11-03",
+ "note": "The three panels of reviewed-panels-online-1-6-2026-11-03.json that wait for their part's page text (second pass).",
+ "items": [
+  {
+   "paper": "Online 1",
+   "number": 8,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "d8b8311cd1c54a4ca767dc14f2ebd50e",
+   "part": "A",
+   "expectedKey": "\"physiological and behavioural tools\"",
+   "sourceReference": "Text A, opening paragraph (Assessing Pain)",
+   "sourceEvidence": "There are challenges in assessing paediatric pain, none more so than in the pre-verbal and developmentally disabled child. Therefore, physiological and behavioural tools are used in place of the self report of pain.",
+   "meaning": "Children who cannot yet speak, and children with a developmental disability, cannot reliably rate their own pain. For them, staff measure pain with two other kinds of tool: physiological and behavioural.",
+   "whyCorrect": "The question asks for the TWO TYPES of tool used instead of self-report for children who cannot communicate their pain verbally. Text A says 'physiological and behavioural tools are used in place of the self report of pain' for the 'pre-verbal and developmentally disabled child'. Both types must be named: FLACC, described in Text D, is one example of a behavioural tool, not a type.",
+   "whyNotOthers": null
+  },
+  {
+   "paper": "Online 4",
+   "number": 7,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "24df1d8567a04915bff2f133314736d7",
+   "part": "C",
+   "expectedKey": "\"A\"",
+   "sourceReference": "Text 1, paragraph 1",
+   "sourceEvidence": "However, recent research suggests there is bias in industry-funded research studies, the full extent of which is still unknown. \"We're starting a whole program of work in this area.",
+   "meaning": "The writer says bias has been found in research paid for by industry, but nobody yet knows how far it goes, and Lisa Bero's team is starting a programme of work to find out.",
+   "whyCorrect": "A: because 'the full extent' of bias in industry-funded studies 'is still unknown', and Bero's team is 'starting a whole program of work in this area', research into nutrition and health requires further investigation of whether commercial funding can bias reported results.",
+   "whyNotOthers": "B and C are not mentioned: the paragraph does not call for new ideas or more money. D goes far beyond the text: nobody suggests ending all externally funded studies, immediately or otherwise."
+  },
+  {
+   "paper": "Online 4",
+   "number": 15,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "b35632e1752147ac8ef6baee2dfff94b",
+   "part": "C",
+   "expectedKey": "\"B\"",
+   "sourceReference": "Text 2, paragraph 1",
+   "sourceEvidence": "People who drink three to four cups of coffee a day are more likely to see health benefits than problems, experiencing lower risks of premature death and heart disease than those who abstain, scientists have said.",
+   "meaning": "The research in paragraph 1 found that moderate coffee drinkers gained more health benefits than problems, including lower risks of premature death, heart disease, type-2 diabetes, dementia and several cancers.",
+   "whyCorrect": "B: the paragraph reports that coffee drinkers 'are more likely to see health benefits than problems' and lists lower risks of premature death, heart disease, diabetes, dementia and several cancers. Its overall message is that coffee is better for health than was generally thought.",
+   "whyNotOthers": "A is contradicted: drinking more than three cups 'was not linked to harm'. C gives only one detail, that benefits were less pronounced above three cups, not what the paragraph mainly tells us. D is not stated: the paragraph reports lower risks, not a comparison of lifespans."
+  }
+ ]
+}

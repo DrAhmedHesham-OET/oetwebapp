@@ -1,0 +1,15 @@
+{
+ "generated": "2026-11-03",
+ "note": "Second pass of source-supplements-online-1-6-2026-11-03.json: Test 1 (Atlas 16) Part A, read by the platform after the first pass, and Test 4 (Atlas 19) Part C, whose scanned pages the platform took as text because each carries a printed page label (all pages read).",
+ "items": [
+  {
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "part": "A"
+  },
+  {
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "part": "C",
+   "forceAll": true
+  }
+ ]
+}
