@@ -18,6 +18,7 @@ Last updated: 2026-11-04
 - D2: the grader and the reviewer are told what really happened to the transcript and which readings were not confirmed (`WritingPaperGraderNote`).
 - D3: admin **Correct and regrade** after the fact, in place on the same submission, no second charge, audited; still no admin step before grading. `Verified` is true only when two reads agreed or a person checked.
 - No historical result changed; regrading is the owner's call per attempt. Not tested - owner QA.
+- Live at `d802ae04e`: Build images 41733757821 (attempt 2; attempt 1 lost `build-web` to a full runner disk), Deploy production 41735585579, health green, slot green.
 
 ## Active checkpoint - Reading: independent tutor review merged, 23 Nova keys applied, final PASS/FAIL (2026-10-26)
 
