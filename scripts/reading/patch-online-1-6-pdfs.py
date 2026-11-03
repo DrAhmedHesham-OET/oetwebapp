@@ -130,12 +130,15 @@ class Render:
         return tuple(statistics.median(c[i] for c in dark) / 255 for i in range(3))
     def clear_rows(self, x0, x1, y_from, y_to, bg, step):
         """Free height (pt) from y_from towards y_to (step +1 down / -1 up) before a row holds something that is not background."""
-        y = y_from
+        # starts clear of the text's own anti-aliased edge; a row counts as content when several samples differ (JPEG noise does not)
+        # every 0.7 pt across, from 12 pt left of the text (radio buttons, bullets), so a small mark such as an asterisk is seen
+        y = y_from + 1.5 * step
+        y_to = y_from + 80 * step if step > 0 else max(y_to, y_from - 80)
+        xs = [x0 - 12 + k * 0.7 for k in range(int((x1 - x0 + 12) / 0.7) + 1)]
         while (y < y_to if step > 0 else y > y_to):
-            row = [self.px(x0 + (x1 - x0) * t / 40, y) for t in range(41)]
-            if any(sum(abs(a - b) for a, b in zip(c, bg)) > 60 for c in row): break
+            if sum(1 for x in xs if sum(abs(a - b) for a, b in zip(self.px(x, y), bg)) > 80) > 2: break
             y += 0.5 * step
-        return abs(y - y_from)
+        return max(0.0, abs(y - y_from) - 0.5)
 
 def font_for(page, rect, source, want=None):
     if want: return want, False
@@ -242,7 +245,7 @@ def apply_edit(page, e, log):
     right = e.get("right", page.rect.width - 30)
     below = rd.clear_rows(area.x0, right, area.y1 + 0.5, page.rect.height, bg, +1)
     above = rd.clear_rows(area.x0, right, area.y0 - 0.5, 0, bg, -1)
-    top_room = max(0.0, above - size * 0.6) if e.get("useAbove", True) else 0.0
+    top_room = max(0.0, above - size * 0.6) if e.get("useAbove", False) else 0.0
     bottom = area.y1 + max(0.0, below - size * 0.55)
     chosen = None
     for scale in (1.0, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72):

@@ -24,7 +24,7 @@
    {"page": 2, "find": "C. Social integration assists in minimising heart disease by altering nerve impulses.",
     "replace": "C. Social integration may reduce cardiovascular risk by modifying physiological stress responses."},
    {"page": 5, "find": "What does the word they in the fourth paragraph refer to?",
-    "replace": "In the statement that some vitamins may reduce cardiovascular events because they are anti-inflammatory, what does the highlighted word \"they\" refer to?"},
+    "replace": "In the statement that some vitamins may reduce cardiovascular events because they are anti-inflammatory, what does the highlighted word \"they\" refer to?", "useAbove": true},
    {"page": 5, "find": "vitamins may reduce cardiovascular events because they are anti-inflammatory", "word": "they", "highlight": true, "ocr": true},
    {"page": 6, "find": "B. do have their place as a method of treatment.", "replace": "B. can be appropriate for certain life stages or high-risk groups."},
    {"page": 6, "find": "D. are still being investigated as a way of treating serious illness.",
