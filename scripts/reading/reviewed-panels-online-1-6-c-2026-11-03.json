@@ -1,0 +1,19 @@
+{
+ "generated": "2026-11-04",
+ "note": "Test 6 Part C Q22: the panel the worker held when page 7's text was missing, restored with its previous wording once the text is stored.",
+ "items": [
+  {
+   "paper": "Online 6",
+   "number": 22,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "4cd67ce1d62044779bf19276621fa8c0",
+   "part": "C",
+   "expectedKey": "\"D\"",
+   "sourceReference": "Text 2 (C6.2), paragraph 7",
+   "sourceEvidence": "Serious side effects are rare, and study authors seem to agree that the substantial proven benefits of statins have been compromised by “serious misrepresentations of the evidence for its safety.”",
+   "meaning": "The writer means that false or misleading claims about statins’ safety have undermined recognition of their substantial, proven benefits.",
+   "whyCorrect": "D matches the writer’s explanation that the benefits have been undermined by serious misrepresentations of safety evidence. The problem is false claims about their effects, not a lack of genuine benefits.",
+   "whyNotOthers": "C is tempting because the paragraph mentions debate, but debate itself is not the stated cause of the benefits being compromised. The writer specifically identifies misrepresentations of safety evidence as the cause."
+  }
+ ]
+}
