@@ -300,6 +300,8 @@ public sealed class WritingModelAnswerService(
                     and use only facts present in the case notes. Do not add diagnoses, tests,
                     treatment, dates, or requests that are not in the case notes.
 
+                    {{WritingReaderKnowledge.PromptSection(WritingReaderKnowledge.Classify(report.TaskSnapshot, report.CaseNotesSnapshot, report.LetterType))}}
+
                     Written task:
                     ---
                     {{report.TaskSnapshot}}

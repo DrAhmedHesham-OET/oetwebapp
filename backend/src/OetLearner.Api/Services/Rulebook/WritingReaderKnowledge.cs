@@ -309,7 +309,7 @@ public static class WritingReaderKnowledge
             WritingReaderRelationship.Unclear =>
                 "a GP whose relationship to the patient is NOT stated (" + profile.Evidence + "). Write for a reader who may not know the patient (concise relevant background only); this answer is flagged for human review of the reader.",
             _ =>
-                "not a doctor who already treats the patient. Select only what this reader needs for their role, safety, continuity or the requested action.",
+                "not a doctor who already treats the patient. Select only what this reader needs for their role, safety, continuity or the requested action. A care home or nurse-in-charge writing about its own resident already holds the resident's long-standing, unchanged diagnoses and non-drug allergies: leave them out, but state a drug allergy when the letter is about medicines.",
         };
         var mandates = new List<string>();
         if (profile.TaskAsksForHistory) mandates.Add("the task asks for history or background: give it concisely, focused on what bears on the request");

@@ -61,9 +61,13 @@ Read the Writing Task first and decide who the reader is to the patient (`Writin
   whether a fact is new, changed, action-critical or task-required is a relevance judgement (FINAL MASTER §8, R14.4), made
   by the semantic review, the independent reviewer and the owner's sign-off. The validator self-check has a "Reader" group.
   `ValidatorVersion` is unchanged because no deterministic detector or severity changed.
-- **Candidate grading** is not changed by this section. Whether the grader must stop treating omitted known-reader history
-  (and Addendum Five R4 medicine reconciliation) as an omission is an open owner question in
-  `docs/writing-gp-recipient-audit-2026-11/06-OPEN-QUESTIONS.md`.
+- **Care homes** (owner decision D7): a care home or nurse-in-charge writing about its own resident already holds the
+  resident's long-standing, unchanged diagnoses and non-drug allergies. Leave them out, but always state a drug allergy
+  when the letter is about medicines.
+- **Candidate grading** (owner decision D5): leaving out what a reader who knows the patient already holds is never an
+  omission unless the task asks for it, or it is new, changed or bears on the request or safety (firewall item 28 in
+  `WritingRev8HouseStyle.CandidateGradingRules`); Addendum Five R4 (medicine reconciliation) carries the same guard.
+  Including such a fact concisely is not an error either. No grade band changed.
 
 ## 4. LANGUAGE RULES (each enforced — wrong → right, all real corrections)
 

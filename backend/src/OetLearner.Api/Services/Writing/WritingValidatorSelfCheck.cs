@@ -210,6 +210,14 @@ public static class WritingValidatorSelfCheck
                 var ok = WritingRev8HouseStyle.ModelAnswerCanonicalRules.Contains("ALREADY KNOWS the patient", StringComparison.Ordinal);
                 return (ok, ok ? "rule 42 is in the Model Answer rules" : "rule 42 missing");
             }),
+        new("Reader", "The grader never counts known-reader history as an omission (firewall item 28 and the R4 guard)", ReaderCheck, true,
+            () =>
+            {
+                var rules = WritingRev8HouseStyle.CandidateGradingRules;
+                var ok = rules.Contains("28. Known reader", StringComparison.Ordinal)
+                    && rules.Contains("GUARD (owner decision 4 Nov 2026, firewall item 28)", StringComparison.Ordinal);
+                return (ok, ok ? "firewall item 28 and the R4 guard are in the candidate grading rules" : "known-reader grading guard missing");
+            }),
         // The two facts the owner saw wrongly flagged in live Physiotherapy testing.
         new("SourceGrounding", "DOB is in the case notes: the 'invented DOB' claim is removed", "source_grounding", true,
             () => Removed("28 February 1968", DobClaim, MillerLetter, MillerNotes)),
