@@ -68,6 +68,11 @@ public static class WritingValidatorSelfCheck
         new("Action", "Referrals 'to be initiated' are not written as initiated", "Referrals are to be initiated to a dietician and a district nurse", "Referrals have been initiated to a dietician and a district nurse.", CompletedCheck, true),
         new("Action", "'Plan: counsel' written as 'I counselled' is held", "Plan: counsel on lifestyle, exercise and diet", "I counselled Mrs Jones on lifestyle, exercise and diet.", CompletedCheck, true),
         new("Action", "'Quitline contact to be encouraged' written as done is held", "Contact with Quitline to be encouraged", "Quitline contact has been encouraged.", CompletedCheck, true),
+        // Known-reader audit (4 Nov 2026): correct English the validator used to refuse.
+        new("Correct English", "'A daily dose ... costs ...' is a complete sentence", "A daily dose of 10 g costs $50 per week", "Mrs Jones was told that a daily dose of 10 g was advised. A daily dose of 10 g costs $50 per week.", "sentence_fragment", false),
+        new("Correct English", "'Her pharmacy record lists ...' is a complete sentence", "Allergies: none known", "Despite this suspected allergy, her pharmacy record lists no known allergies.", "sentence_fragment", false),
+        new("Correct English", "'Mrs Jones commenced chemoradiotherapy' is not note-form medication English", "Chemoradiotherapy commenced", "Mrs Jones commenced chemoradiotherapy on 1 March 2010.", "medication_passive_grammar", false),
+        new("Correct English", "'Amlodipine commenced' is still note-form medication English", "Amlodipine commenced", "Amlodipine commenced on 1 March 2010.", "medication_passive_grammar", true),
     ];
 
     // ---------------------------------------------------------------------------------------------------------

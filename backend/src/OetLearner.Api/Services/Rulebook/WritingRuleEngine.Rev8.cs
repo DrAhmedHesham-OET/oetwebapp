@@ -115,6 +115,10 @@ public sealed partial class WritingRuleEngine
     /// ("current pair ... 4 years old", spectacles) as the patient's.
     /// Every stored Model Answer must be revalidated and re-approved under this
     /// version, and the frozen Medicine set must be byte-matched against production.
+    /// Known-reader audit (4 Nov 2026), deliberately NOT bumped: four false positives on correct English were removed
+    /// (sentence_fragment verbs "costs/lists/accounts"; medication_passive_grammar on a titled surname; re_line_full_name
+    /// when the notes carry no first name; relationship_label_patient_reference in a letter addressed to the patient).
+    /// Each can only remove a finding, so no stored answer becomes unverified. A bump would hide every answer.
     /// </summary>
     public const string ValidatorVersion = "writing-rules.cross-profession.2026-09-19.1";
 
@@ -336,7 +340,15 @@ public sealed partial class WritingRuleEngine
     // caught by OWN-W-013 for Model Answers).
     private static IEnumerable<LintFinding> DetectRelationshipLabel(OetRule rule, WritingLintInput input, LetterStructure s)
     {
-        if (ResolvePatientName(input, s) is null || s.BodyParagraphs.Count < 2) yield break;
+        var patient = ResolvePatientName(input, s);
+        if (patient is null || s.BodyParagraphs.Count < 2) yield break;
+        // Known-reader audit (4 Nov 2026): in a letter written TO the patient, "your wife" is the patient's relative, never
+        // the patient ("Dear Mr Morrison, ... your wife presented your prescription").
+        if (s.SalutationIndex is { } salutation && !string.IsNullOrEmpty(patient.Last)
+            && s.Lines[salutation].Contains(patient.Last, StringComparison.OrdinalIgnoreCase))
+        {
+            yield break;
+        }
         var count = 0;
         foreach (var p in s.BodyParagraphs.Skip(1))
         {
@@ -727,6 +739,8 @@ public sealed partial class WritingRuleEngine
         "ward", "school", "dr", "mr", "mrs", "ms", "miss", "mx",
     };
 
+    private static readonly Regex TitleBeforeNameRe = new(@"\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?\s+$", RegexOptions.CultureInvariant);
+
     // A bare auxiliary is never a medication name: "she had ceased reporting hallucinations"
     // was flagged on "had ceased".
     private static readonly HashSet<string> BareAuxiliarySubjects = new(StringComparer.OrdinalIgnoreCase)
@@ -774,6 +788,8 @@ public sealed partial class WritingRuleEngine
             // "the hospital commenced the infusion" are correct clinical
             // English; only a medication-name subject is note-form.
             if (PersonSubjects.Contains(drug)) continue;
+            // Known-reader audit (4 Nov 2026): a titled surname is a person too: "Ms Mitchell commenced chemoradiotherapy".
+            if (TitleBeforeNameRe.IsMatch(s.Body[..m.Groups["drug"].Index])) continue;
             // Cross-profession repair (18 Sep 2026): a verb can never be the medication either.
             // "Alison is also becoming withdrawn at home" was reported as note-form English with
             // the suggested repair "becoming was discontinued", and "she had ceased reporting
@@ -1050,6 +1066,14 @@ public sealed partial class WritingRuleEngine
                 tokens.RemoveAt(tokens.Count - 1);
             if (tokens.Count < 2)
             {
+                // Known-reader audit (4 Nov 2026): the Re: line carries the identity the source records. When the case
+                // notes never give a first name ("Mrs Daniels", WR-0220), title + surname is the full identity: demanding
+                // a first name would force an invented one (OA2 source-facts control).
+                if (input.CaseNotesText is { Length: > 0 } sourceNotes
+                    && !Regex.IsMatch(sourceNotes, @"\b(?!(?:Mr|Mrs|Ms|Miss|Master|Dr|Prof|Patient|Client|Name)\b)[A-Z][a-z]+\s+" + Regex.Escape(tokens[0]) + @"\b"))
+                {
+                    yield break;
+                }
                 var title = titled.Groups[1].Value;
                 yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
                     $"The Re: line identifies the patient by surname only (\"{title} {tokens[0]}\"). Use the full name — title + first + last name for an adult, first + last name for a child.",

@@ -225,6 +225,9 @@ public sealed partial class WritingRuleEngine
         "moves", "turns", "brings", "buys", "pays", "sells", "writes", "reads", "studies", "cooks", "cleans",
         "shops", "swims", "cycles", "trains", "volunteers", "feeds", "flies", "rides", "misses", "forgets",
         "remembers", "loses", "gains", "equals", "totals", "represents", "reflects", "warrants",
+        // Known-reader audit (4 Nov 2026): complete sentences reported as fragments ("A daily dose of 10-20 g costs $50-100 per
+        // week.", "Her pharmacy record lists no known allergies.", "This obstructing calculus accounts for her presentation.").
+        "costs", "lists", "accounts",
         "necessitates", "triggers", "exacerbates", "aggravates", "alleviates", "subsides", "disappears",
         "begins", "ends", "happens", "arises", "migrates", "restricts", "interferes", "disturbs", "makes",
         "gives", "rents", "assists", "supervises", "handles", "prepares", "organises", "organizes",
