@@ -14,7 +14,8 @@ public static class WritingPaperGraderNote
     private const string AssessInstruction =
         "Assess it exactly as you would a typed letter against the case notes and the six criteria. Do NOT comment on handwriting, neatness, or scan or photo quality, and do NOT penalise stray line breaks or spacing that transcription may have introduced (paragraph breaks are as the candidate wrote them). The case notes remain the source of truth.";
 
-    private const int MaxTokenChars = 80;
+    // Long enough for the gate's list of up to eight single-read tokens; only a long struck-through span is ever shortened.
+    private const int MaxTokenChars = 160;
 
     /// <summary>The attempt a paper submission belongs to, from its idempotency key (grading can start before the attempt row links the submission).</summary>
     public static Guid? AttemptIdFromKey(string? idempotencyKey)
