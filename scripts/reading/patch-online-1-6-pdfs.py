@@ -37,6 +37,8 @@ FONTS = {
     "dejavu-bold": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "liberation": "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "liberation-bold": "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "mono": "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "mono-bold": "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
 }
 for k, p in list(FONTS.items()):
     if not os.path.exists(p):
@@ -127,7 +129,10 @@ class Render:
                 c = self.pix.pixel(min(x, self.pix.width - 1), min(y, self.pix.height - 1))[:3]
                 if sum(bg) - sum(c) > 200: dark.append(c)
         if not dark: return (0.2, 0.2, 0.2)
-        return tuple(statistics.median(c[i] for c in dark) / 255 for i in range(3))
+        # the core of the strokes, not their anti-aliased edges (a median comes out paler than the printed text)
+        dark.sort(key=sum)
+        core = dark[: max(1, len(dark) // 6)]
+        return tuple(statistics.median(c[i] for c in core) / 255 for i in range(3))
     def clear_rows(self, x0, x1, y_from, y_to, bg, step):
         """Free height (pt) from y_from towards y_to (step +1 down / -1 up) before a row holds something that is not background."""
         # starts clear of the text's own anti-aliased edge; a row counts as content when several samples differ (JPEG noise does not)
@@ -143,22 +148,30 @@ class Render:
 def font_for(page, rect, source, want=None):
     if want: return want, False
     if source == "layer":
-        for b in page.get_text("dict", clip=rect)["blocks"]:
-            for l in b.get("lines", []):
-                for s in l["spans"]:
-                    if s["text"].strip():
-                        n = s["font"].lower(); bold = "bold" in n
-                        fam = "carlito" if "calibri" in n else "dejavu" if ("verdana" in n or "tahoma" in n or "dejavu" in n) else "opensans" if "opensans" in n.replace(" ", "") else "liberation"
-                        return fam, bold
+        spans = spans_in(page, rect)
+        if spans:
+            n = max(spans, key=lambda x: len(x["text"].strip()))["font"].lower(); bold = "bold" in n
+            fam = "mono" if ("mono" in n or "courier" in n) else "carlito" if "calibri" in n else "dejavu" if ("verdana" in n or "tahoma" in n or "dejavu" in n) \
+                else "opensans" if "opensans" in n.replace(" ", "") else "liberation"
+            return fam, bold
     return "opensans", False
 
+def spans_in(page, rect):
+    return [s for b in page.get_text("dict", clip=rect)["blocks"] for l in b.get("lines", []) for s in l["spans"] if s["text"].strip()]
+
 def span_style(page, rect):
-    for b in page.get_text("dict", clip=rect)["blocks"]:
-        for l in b.get("lines", []):
-            for s in l["spans"]:
-                if s["text"].strip():
-                    c = s["color"]; return s["size"], ((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255), s["origin"][1]
-    return None, None, None
+    """Size, colour and baseline of the line's main text (its longest span), not of a bold question number in front of it."""
+    spans = spans_in(page, rect)
+    if not spans: return None, None, None
+    s = max(spans, key=lambda x: len(x["text"].strip()))
+    c = s["color"]
+    return s["size"], ((c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255), s["origin"][1]
+
+def bold_number_prefix(page, rect):
+    """True when the line starts with a short bold question number ('20-') followed by regular text."""
+    spans = spans_in(page, rect)
+    return bool(spans) and "bold" in spans[0]["font"].lower() and re.fullmatch(r"\s*\d{1,2}\s*-?\s*", spans[0]["text"]) is not None \
+        and any("bold" not in s["font"].lower() for s in spans[1:])
 
 def wrap(text, font, size, width):
     lines, cur = [], ""
@@ -175,8 +188,8 @@ def estimate(words, i, j):
     first = [w for w in run if w[2] == run[0][2]]
     base = [w[1].y1 for w in first if not re.search(r"[gjpqy,;]", w[0])] or [w[1].y1 for w in first]
     baseline = statistics.median(base)
-    asc = [baseline - w[1].y0 for w in first if re.search(r"[bdfhklt]|[A-Z0-9]", w[0])] or [baseline - w[1].y0 for w in first]
-    return statistics.median(asc) / 0.72, baseline
+    asc = [baseline - w[1].y0 for w in first if re.search(r"[bdhkl]|[A-Z0-9]", w[0])] or [baseline - w[1].y0 for w in first]
+    return statistics.median(asc) / 0.76, baseline
 
 # ── one page edit ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 CACHE = {}
@@ -240,6 +253,7 @@ def apply_edit(page, e, log):
         size, baseline = estimate(words, i, j); ink = rd.ink(area, bg)
     size = e.get("size", size)
     fam, bold = font_for(page, rects[0], source, e.get("font"))
+    prefix_bold = source == "layer" and bold_number_prefix(page, rects[0])
     font = fitz.Font(fontfile=FONTS[fam + ("-bold" if bold and fam + "-bold" in FONTS else "")])
     lh = (rects[1].y0 - rects[0].y0) if len(rects) > 1 else size * 1.25
     right = e.get("right", page.rect.width - 30)
@@ -264,7 +278,13 @@ def apply_edit(page, e, log):
     for r in rects: page.add_redact_annot(fitz.Rect(r.x0 - 0.8, r.y0 - pad_y, r.x1 + 0.8, r.y1 + pad_y), fill=bgf)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS, graphics=0)
     tw_ = fitz.TextWriter(page.rect)
-    for n, line in enumerate(lines): tw_.append((area.x0, first + n * l), line, font=font, fontsize=s)
+    number_font = fitz.Font(fontfile=FONTS[fam + "-bold"]) if prefix_bold and fam + "-bold" in FONTS else None
+    for n, line in enumerate(lines):
+        x = area.x0
+        m = re.match(r"\s*\d{1,2}\s*-\s*", line) if n == 0 and number_font else None
+        if m:  # the question number stays bold, as printed
+            tw_.append((x, first), m.group(0), font=number_font, fontsize=s); x += number_font.text_length(m.group(0), fontsize=s); line = line[m.end():]
+        tw_.append((x, first + n * l), line, font=font, fontsize=s)
     tw_.write_text(page, color=ink)
     log.append(f"replaced ({source}, ratio {ratio:.2f}, {len(rects)}->{len(lines)} lines, size {size:.1f}->{s:.1f}, {fam}{' bold' if bold else ''}): {e['replace'][:70]}")
     return source
@@ -400,13 +420,16 @@ toc_before = doc.get_toc(simple=False)
 coll_log = []
 for part in built:
     pd = fitz.open(f"{OUT}/atlas-{part['atlas']}-Part{part['part']}-live.pdf")
-    def to_coll(p, pd=pd):
+    mapped = {}
+    def to_coll(p, pd=pd):  # checked once, before the collection page is edited
+        if p in mapped: return mapped[p]
         label = re.search(r"Page\s+(\d{2,3})", pd[p - 1].get_text())
         guess = int(label.group(1)) - 1 if label else None
         assert guess is not None, f"no printed page number on {part['atlas']} {part['part']} page {p}"
         a = pd[p - 1].get_pixmap(dpi=30).samples; b = doc[guess].get_pixmap(dpi=30).samples
         diff = sum(abs(x - y) for x, y in zip(a, b)) / max(len(a), 1)
         assert diff < 3, f"collection page {guess + 1} does not look like atlas {part['atlas']} {part['part']} page {p} (diff {diff:.1f})"
+        mapped[p] = guess
         return guess
     # the page each edit landed on in the part PDF (searched there when the manifest names none)
     specs = [{**{k: v for k, v in e.items() if k != "_page"}, "page": e.get("page") or e["_page"]} for e in part["edits"]]
