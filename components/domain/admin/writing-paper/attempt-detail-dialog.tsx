@@ -29,6 +29,7 @@ import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import {
   approveWritingPaperAttempt,
   correctAndRegradeWritingPaperAttempt,
+  rereadAndRegradeWritingPaperAttempt,
   correctWritingPaperAttempt,
   getWritingPaperAdminAttempt,
   holdWritingPaperAttempt,
@@ -46,7 +47,7 @@ import type {
 } from '@/lib/writing/paper-types';
 import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
 
-export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reupload' | 'hold' | 'release' | 'requeue';
+export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reread' | 'reupload' | 'hold' | 'release' | 'requeue';
 
 const STAGE_ORDER: WritingPaperCallStage[] = ['ocr', 'grade', 'review', 'canon', 'advisory'];
 const STAGE_LABEL: Record<WritingPaperCallStage, string> = {
@@ -75,6 +76,7 @@ export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAtt
     case 'correct':
       return ['held', 'unable', 'delayed'].includes(status);
     case 'regrade':
+    case 'reread':
       return status === 'assessing' && row.submissionId !== null;
     case 'reupload':
     case 'requeue':
@@ -258,6 +260,11 @@ const CONFIRMATIONS: Partial<Record<AttemptActionKey, { title: string; body: str
     body: 'A new billed grading run assesses this text and replaces the candidate\'s current score and report. They are not charged again. The previous text and result stay in the audit trail.',
     confirm: 'Correct and regrade',
   },
+  reread: {
+    title: 'Read the pages again and regrade?',
+    body: 'The pages are read again with the current second read within a minute or two, then a new billed grading run replaces the candidate\'s current score and report. Nobody checks the transcript. They are not charged again, the current result stays until the new read is done, and the previous text and result stay in the audit trail.',
+    confirm: 'Read again and regrade',
+  },
   reupload: {
     title: 'Ask the candidate to re-upload?',
     body: 'They are notified and the attempt waits for new pages.',
@@ -340,6 +347,7 @@ export function AttemptDetailDialog({
         approve: () => approveWritingPaperAttempt(attemptId, trimmed || undefined),
         correct: () => correctWritingPaperAttempt(attemptId, transcript, trimmed),
         regrade: () => correctAndRegradeWritingPaperAttempt(attemptId, transcript, trimmed),
+        reread: () => rereadAndRegradeWritingPaperAttempt(attemptId, trimmed),
         reupload: () => requestWritingPaperReupload(attemptId, trimmed || undefined),
         hold: () => holdWritingPaperAttempt(attemptId, trimmed || undefined),
         release: () => releaseWritingPaperAttempt(attemptId, trimmed || undefined),
@@ -550,7 +558,7 @@ export function AttemptDetailDialog({
               />
               <Textarea
                 label="Reason"
-                hint="Required for Correct transcript, Correct and regrade, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
+                hint="Required for Correct transcript, Correct and regrade, Read again and regrade, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
                 rows={2}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -575,6 +583,15 @@ export function AttemptDetailDialog({
                 >
                   Correct and regrade
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canRunAction('reread', row) || reasonMissing || busy !== null}
+                  loading={busy === 'reread'}
+                  onClick={() => void run('reread', 'Requested. The pages will be read again and the result replaced when that is done.')}
+                >
+                  Read again and regrade
+                </Button>
                 {ACTIONS.map((a) => (
                   <Button
                     key={a.key}
@@ -597,7 +614,7 @@ export function AttemptDetailDialog({
               />
               <p className="text-xs text-admin-fg-muted">
                 Actions that do not apply to the current status are disabled; the server makes the final decision.
-                Correct and regrade works on a letter that has already gone to assessment, with the text changed or left as read; nothing waits for it.
+                Correct and regrade works on a letter that has already gone to assessment, with the text changed or left as read, and records that you checked it. Read again and regrade reads the pages again with no person involved. Nothing waits for either.
               </p>
               <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
               {actionError ? <p role="alert" className="text-sm text-admin-danger">{actionError}</p> : null}

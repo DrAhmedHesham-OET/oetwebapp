@@ -4,7 +4,9 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiPipeline;
+using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Paper;
 
@@ -19,6 +21,10 @@ public interface IWritingPaperAdminService
     Task<WritingPaperAdminAttemptDetail> CorrectAsync(Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct);
     /// <summary>After the fact, on an attempt already assessed: replaces the letter's text and its result with a new assessment of the corrected text. One submission, no second charge, audited.</summary>
     Task<WritingPaperAdminAttemptDetail> CorrectAndRegradeAsync(Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct);
+    /// <summary>After the fact, on an attempt already assessed: the sweep reads the pages again with the current second read, then replaces the result. The current result stays until then. One submission, no second charge, audited.</summary>
+    Task<WritingPaperAdminAttemptDetail> RequestRereadAsync(Guid attemptId, string adminId, string reason, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> DueRereadIdsAsync(int take, CancellationToken ct);
+    Task RereadAndRegradeAsync(Guid attemptId, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
@@ -31,7 +37,9 @@ public sealed class WritingPaperAdminService(
     IWritingPaperSettingsService settingsService,
     IWritingPaperProcessingService processing,
     IWritingPaperVisionReader vision,
-    TimeProvider clock) : IWritingPaperAdminService
+    IFileStorage storage,
+    TimeProvider clock,
+    ILogger<WritingPaperAdminService> logger) : IWritingPaperAdminService
 {
     private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
     // Every feature code one Writing grade run can record: the grade, the Codex/API reviewer, canon detection and the Jev advisory calls.
@@ -507,6 +515,191 @@ public sealed class WritingPaperAdminService(
             throw ApiException.Validation("writing_paper_reason_required", "A reason is required to correct a transcript.");
         }
         var attempt = await LoadAsync(attemptId, ct);
+        var submission = await LoadFinishedSubmissionAsync(attempt, ct);
+        await ReplaceResultAsync(
+            attempt, submission, adminId, "writing.paper.corrected_regraded", reason,
+            transcriptText.Replace("\r\n", "\n").Trim(), WritingPaperVerification.Corrected, ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    /// <summary>
+    /// Asks the sweep to read a finished letter's pages again with the current second read and then replace its result. Nobody
+    /// checks the transcript, so unlike <see cref="CorrectAndRegradeAsync"/> the grader is told what the two reads really did.
+    /// The status stays Assessing and the current result stays until the new one replaces it; a due
+    /// <see cref="WritingPaperAttempt.NextProcessAt"/> on an Assessing attempt is the request (nothing else sets one).
+    /// </summary>
+    public async Task<WritingPaperAdminAttemptDetail> RequestRereadAsync(Guid attemptId, string adminId, string reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw ApiException.Validation("writing_paper_reason_required", "A reason is required to read a letter again.");
+        }
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "read again", WritingPaperStatuses.Assessing);
+        await LoadFinishedSubmissionAsync(attempt, ct);
+        var settings = await settingsService.GetAsync(ct);
+        if (!settings.SecondReadEnabled || !await vision.IsConfiguredAsync(ct))
+        {
+            throw ApiException.Conflict("writing_paper_second_read_unavailable", "The second read is off or not configured, so the pages cannot be read again.");
+        }
+        var now = clock.GetUtcNow();
+        attempt.ProcessAttempts = 0;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = now;
+        attempt.LastErrorCode = null;
+        attempt.UpdatedAt = now;
+        Audit(adminId, "writing.paper.reread_requested", attempt, new { reason, previousFlags = attempt.OcrFlagsJson });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<IReadOnlyList<Guid>> DueRereadIdsAsync(int take, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var leaseCutoff = now - TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
+        return await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.Status == WritingPaperStatuses.Assessing
+                && !a.AdminHold
+                && a.NextProcessAt != null && a.NextProcessAt <= now
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .OrderBy(a => a.NextProcessAt)
+            .Select(a => a.Id)
+            .Take(Math.Max(1, take))
+            .ToListAsync(ct);
+    }
+
+    public async Task RereadAndRegradeAsync(Guid attemptId, CancellationToken ct)
+    {
+        var claimedAt = clock.GetUtcNow();
+        var leaseCutoff = claimedAt - TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
+        var claimed = await db.WritingPaperAttempts
+            .Where(a => a.Id == attemptId
+                && a.Status == WritingPaperStatuses.Assessing
+                && !a.AdminHold
+                && a.NextProcessAt != null && a.NextProcessAt <= claimedAt
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(a => a.ProcessingClaimedAt, claimedAt)
+                .SetProperty(a => a.ProcessAttempts, a => a.ProcessAttempts + 1), ct);
+        if (claimed == 0) return;
+
+        var attempt = await LoadAsync(attemptId, ct);
+        await db.Entry(attempt).ReloadAsync(ct);
+        var attemptsSoFar = attempt.ProcessAttempts;
+        try
+        {
+            await RereadClaimedAsync(attempt, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            db.ChangeTracker.Clear();
+            await db.WritingPaperAttempts.Where(a => a.Id == attemptId)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.ProcessingClaimedAt, (DateTimeOffset?)null), CancellationToken.None);
+            throw;
+        }
+        catch (ApiException ex) when (ex.StatusCode is >= 400 and < 500)
+        {
+            logger.LogWarning(ex, "Paper attempt {AttemptId} cannot be read again ({Code}); its result stands.", attemptId, ex.ErrorCode);
+            await EndRereadAsync(attemptId, ex.ErrorCode, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Reading paper attempt {AttemptId} again failed (try {Attempt}); its result stands.", attemptId, attemptsSoFar);
+            // Computed in double so a high admin attempt cap can never overflow into a negative (immediate) retry.
+            var delaySeconds = (int)Math.Min(
+                Tunables.WritingPaperRetryCapSeconds.Value,
+                Tunables.WritingPaperRetryBaseSeconds.Value * Math.Pow(2, Math.Max(0, attemptsSoFar - 1)));
+            await EndRereadAsync(
+                attemptId,
+                "reread_failed",
+                attemptsSoFar >= Tunables.WritingPaperMaxProcessAttempts.Value ? null : clock.GetUtcNow().AddSeconds(delaySeconds));
+        }
+    }
+
+    private async Task RereadClaimedAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        var submission = await LoadFinishedSubmissionAsync(attempt, ct);
+        var settings = await settingsService.GetAsync(ct);
+        var pages = await db.WritingPaperPages
+            .Where(p => p.AttemptId == attempt.Id && !p.IsRemoved)
+            .OrderBy(p => p.PageNo)
+            .ToListAsync(ct);
+        var evidence = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+
+        // Read 1 stays: only the second read was cut off. Read 2 reads images only, as on the first run.
+        foreach (var page in pages.Where(p => p.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (page.FileDeleted || !await storage.ExistsAsync(page.StorageKey, ct))
+            {
+                throw ApiException.Conflict("writing_paper_page_missing", "A page of this letter is no longer stored.");
+            }
+
+            byte[] bytes;
+            await using (var stream = await storage.OpenReadAsync(page.StorageKey, ct))
+            using (var buffer = new MemoryStream())
+            {
+                await stream.CopyToAsync(buffer, ct);
+                bytes = buffer.ToArray();
+            }
+
+            // Heartbeat: a long second read can outlast the claim lease.
+            attempt.ProcessingClaimedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+
+            var read = await vision.ReadPageAsync(attempt.UserId, attempt.Id, page.PageNo, bytes, page.ContentType, ct)
+                ?? throw new InvalidOperationException("The second read returned nothing.");
+            page.OcrSecondaryText = read.Text;
+            evidence.SecondReads.RemoveAll(r => r.PageId == page.Id);
+            evidence.SecondReads.Add(new WritingPaperService.SecondReadEvidence(
+                page.Id, page.PageNo, read.FinishReason, read.Complete, read.BudgetTokens, read.ReasoningTokens, read.Calls, clock.GetUtcNow()));
+        }
+
+        var stoppedEarly = evidence.SecondReads.Where(r => !r.Complete).Select(r => r.PageId).ToHashSet();
+        var reads = pages.Select(p => new PaperPageRead(p.PageNo, p.OcrPrimaryText, p.OcrSecondaryText, stoppedEarly.Contains(p.Id))).ToList();
+        var gate = WritingPaperConfidenceGate.Evaluate(
+            reads,
+            new PaperGateOptions(
+                true,
+                settings.DriftThresholdPercent,
+                PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary)),
+                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value));
+        if (gate.BlankPages.Count > 0 || string.IsNullOrWhiteSpace(gate.Transcript))
+        {
+            throw ApiException.Conflict("writing_paper_reread_blank", "The reads left a page or the letter blank, so the result stands.");
+        }
+
+        evidence.Flags = gate.Flags.ToList();
+        evidence.CrossedOut = gate.CrossedOut.ToList();
+        evidence.DriftPercent = gate.DriftPercent;
+        evidence.SecondReadAvailable = true;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(evidence);
+        attempt.OcrVersion = WritingPaperConfidenceGate.OcrVersion;
+        attempt.NextProcessAt = null;
+        attempt.ProcessingClaimedAt = null;
+        attempt.LastErrorCode = null;
+        await ReplaceResultAsync(
+            attempt, submission, "paper-reread", "writing.paper.reread_regraded", "Pages read again on an admin request.",
+            gate.Transcript, gate.Pass ? WritingPaperVerification.Passed : WritingPaperVerification.Approved, ct);
+    }
+
+    /// <summary>Ends or re-schedules a read-again run without touching the result. Cleared first: a failed save must not be saved again here.</summary>
+    private async Task EndRereadAsync(Guid attemptId, string code, DateTimeOffset? retryAt)
+    {
+        db.ChangeTracker.Clear();
+        var failedCode = Truncate(code, 64);
+        var now = clock.GetUtcNow();
+        await db.WritingPaperAttempts.Where(a => a.Id == attemptId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(a => a.NextProcessAt, retryAt)
+                .SetProperty(a => a.ProcessingClaimedAt, (DateTimeOffset?)null)
+                .SetProperty(a => a.LastErrorCode, failedCode)
+                .SetProperty(a => a.UpdatedAt, now), CancellationToken.None);
+    }
+
+    /// <summary>The letter's submission when it can be replaced: a run in flight would write its grade for the old text, and a person's marking is never discarded by a new machine grade.</summary>
+    private async Task<WritingSubmission> LoadFinishedSubmissionAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
         if (attempt.SubmissionId is not { } submissionId)
         {
             throw ApiException.Conflict("writing_paper_not_assessed", "This attempt has not gone to assessment yet. Use Correct transcript instead.");
@@ -514,33 +707,38 @@ public sealed class WritingPaperAdminService(
         var submission = await db.WritingSubmissions.FirstOrDefaultAsync(s => s.Id == submissionId, ct)
             ?? throw ApiException.NotFound("writing_submission_not_found", "Submission was not found.");
 
-        // A run in flight (or about to be picked up) would write its grade for the old text. Only a finished letter is replaced.
         if (submission.Status is not (WritingSubmissionStatuses.Graded or WritingSubmissionStatuses.Failed))
         {
             throw ApiException.Conflict("writing_paper_assessment_running", "This letter is being assessed right now. Correct it when that run has finished.");
         }
-        // A person's marking is never discarded by a new machine grade.
         if (await db.WritingTutorReviews.AnyAsync(r => r.SubmissionId == submissionId && r.Status == "submitted", ct)
             || await db.WritingModerations.AnyAsync(m => m.SubmissionId == submissionId && m.Status == "finalized", ct)
             || await db.WritingScoreAppeals.AnyAsync(a => a.SubmissionId == submissionId, ct))
         {
             throw ApiException.Conflict("writing_paper_human_marked", "A tutor has reviewed this letter or the candidate has appealed it, so it cannot be regraded.");
         }
+        return submission;
+    }
 
+    private async Task ReplaceResultAsync(
+        WritingPaperAttempt attempt, WritingSubmission submission, string actorId, string auditAction, string reason,
+        string transcript, string verification, CancellationToken ct)
+    {
+        var submissionId = submission.Id;
         var grades = await db.WritingGrades.Where(g => g.SubmissionId == submissionId).ToListAsync(ct);
         var report = await db.WritingAssessmentReportsV11.FirstOrDefaultAsync(r => r.SubmissionId == submissionId, ct);
         var violations = await db.WritingCanonViolations.Where(v => v.SubmissionId == submissionId).ToListAsync(ct);
 
         var before = submission.LetterContent;
-        var corrected = transcriptText.Replace("\r\n", "\n").Trim();
-        Audit(adminId, "writing.paper.corrected_regraded", attempt, new
+        Audit(actorId, auditAction, attempt, new
         {
             reason,
             submissionId,
-            transcriptChanged = !string.Equals(before, corrected, StringComparison.Ordinal),
+            transcriptChanged = !string.Equals(before, transcript, StringComparison.Ordinal),
             before,
-            after = corrected,
+            after = transcript,
             previousVerification = attempt.VerificationState,
+            newVerification = verification,
             previousScaledScore = report?.EstimatedPracticeScore,
             previousGrades = grades.Select(g => new
             {
@@ -555,9 +753,9 @@ public sealed class WritingPaperAdminService(
         db.WritingCanonViolations.RemoveRange(violations);
 
         var now = clock.GetUtcNow();
-        submission.LetterContent = corrected;
-        submission.LetterContentHash = WritingSubmissionEvaluationPipeline.ComputeHash(corrected);
-        submission.WordCount = WritingSubmissionEvaluationPipeline.CountWords(corrected);
+        submission.LetterContent = transcript;
+        submission.LetterContentHash = WritingSubmissionEvaluationPipeline.ComputeHash(transcript);
+        submission.WordCount = WritingSubmissionEvaluationPipeline.CountWords(transcript);
         // The stored provider result is the old text's grade: left in place, the next run would resume from it.
         submission.ProviderResultJson = null;
         submission.ReuseKeyHash = null;
@@ -570,8 +768,8 @@ public sealed class WritingPaperAdminService(
         submission.FailureCode = null;
         submission.FailureRetryable = null;
 
-        attempt.TranscriptText = corrected;
-        attempt.VerificationState = WritingPaperVerification.Corrected;
+        attempt.TranscriptText = transcript;
+        attempt.VerificationState = verification;
         attempt.AdminHold = false;
         attempt.GradingVersion = null;
         attempt.ReviewerVersion = null;
@@ -579,7 +777,6 @@ public sealed class WritingPaperAdminService(
         await db.SaveChangesAsync(ct);
 
         await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, attempt.UserId, ct);
-        return await GetDetailAsync(attemptId, ct);
     }
 
     /// <summary>Takes back what the replaced result fed into the learner's error record and mistake counts, so a misread never keeps counting as the learner's own mistake. Stages only.</summary>
@@ -649,7 +846,8 @@ public sealed class WritingPaperAdminService(
     {
         var attempt = await LoadAsync(attemptId, ct);
         attempt.AdminHold = false;
-        attempt.NextProcessAt = clock.GetUtcNow();
+        // A due NextProcessAt on an Assessing attempt is a read-again request, so releasing one must not set it.
+        if (attempt.Status != WritingPaperStatuses.Assessing) attempt.NextProcessAt = clock.GetUtcNow();
         attempt.UpdatedAt = clock.GetUtcNow();
         Audit(adminId, "writing.paper.admin_release", attempt, new { reason });
         await db.SaveChangesAsync(ct);

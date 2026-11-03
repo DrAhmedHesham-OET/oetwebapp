@@ -42,6 +42,8 @@ Paper-Based is a second **submission format** of the existing Writing assessment
 
 **Correct and regrade** (`POST /attempts/{id}/correct-and-regrade`, reason required). The admin compares the page images with the transcript and corrects it, or leaves it as read. Nothing waits for this: it exists only after the fact, and the owner's no-admin-step rule stands. It replaces the letter's text, grade, report and canon findings in place on the same submission, so one attempt keeps one result and one charge (the credit reference is reused). The grading sweep regrades within about a minute and the grader is told a person checked the transcript. The audit row `writing.paper.corrected_regraded` keeps the before and after text and the previous scores and feedback. What the old result fed into the learner's Error DNA and mistake counts is withdrawn. It is refused while a grading run is in flight and when a tutor has reviewed or the candidate has appealed the letter. Results are never regraded automatically.
 
+**Read again and regrade** (`POST /attempts/{id}/reread-and-regrade`, reason required). Nobody checks the transcript. The sweep reads the pages again with the current second read, keeps read 1, runs the gate again, and replaces the result in place in the same way, on the same charge. The grader is told what the two reads really did, never that a person checked. The current result stays until the new read is done, and a failed read leaves it standing. The audit rows are `writing.paper.reread_requested` and `writing.paper.reread_regraded`. It runs only on an admin click: the owner ordered it for the letters whose second read was cut off (4 Nov 2026).
+
 OCR transcribes; the Writing engine evaluates. OCR output is never improved, autocorrected or completed. Misspellings and tense errors stay as written.
 
 OCR is **not** an `AiPipelineStages` stage: the pipeline store only accepts text-chat providers and its single-writer / Claude Max order contract is guarded by `verify-pipeline-contract.mjs`. The AI Pipelines page shows a read-only "Paper-Based Intake & OCR" panel; provider and timeouts live in `WritingPaperSettings`.
@@ -72,7 +74,7 @@ Learner, `/v1/writing/paper` (policy `LearnerOnly`):
 | DELETE | `/handoff/pages/{pageId}?token=` | anonymous |
 | GET | `/handoff/pages/{pageId}/content?token=` | anonymous thumbnail |
 
-Admin, `/v1/admin/writing/paper` (policy `AdminAiConfig`): `GET|PUT /settings`; `GET|PUT /rules`, `DELETE /rules/{id}`; `GET /overview?window=today|7d|30d|all`; `GET /attempts?status=&search=&page=&pageSize=`; `GET /attempts/{id}`; `GET /attempts/{id}/pages/{pageId}/content`; `POST /attempts/{id}/{approve|correct|correct-and-regrade|request-reupload|hold|release|requeue}`; `POST /self-check`.
+Admin, `/v1/admin/writing/paper` (policy `AdminAiConfig`): `GET|PUT /settings`; `GET|PUT /rules`, `DELETE /rules/{id}`; `GET /overview?window=today|7d|30d|all`; `GET /attempts?status=&search=&page=&pageSize=`; `GET /attempts/{id}`; `GET /attempts/{id}/pages/{pageId}/content`; `POST /attempts/{id}/{approve|correct|correct-and-regrade|reread-and-regrade|request-reupload|hold|release|requeue}`; `POST /self-check`.
 
 Response shapes: `backend/src/OetLearner.Api/Contracts/WritingPaperContracts.cs` (TypeScript mirror: `lib/writing/paper-types.ts`).
 

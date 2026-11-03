@@ -224,6 +224,10 @@ public static class WritingPaperEndpoints
         group.MapPost("/attempts/{id:guid}/correct-and-regrade", async (Guid id, WritingPaperAdminCorrectRequest body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.CorrectAndRegradeAsync(id, AdminId(http), body.TranscriptText, body.Reason, ct)));
 
+        // After the fact only: the sweep reads the pages again with the current second read, then replaces the result. Nobody checks the transcript.
+        group.MapPost("/attempts/{id:guid}/reread-and-regrade", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.RequestRereadAsync(id, AdminId(http), body?.Reason ?? string.Empty, ct)));
+
         group.MapPost("/attempts/{id:guid}/request-reupload", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.RequestReuploadAsync(id, AdminId(http), body?.Reason, ct)));
 

@@ -56,6 +56,37 @@ public sealed class WritingPaperProcessingCron(
         {
             Logger.LogInformation("Paper processing sweep handled {Count} attempt(s).", due.Count);
         }
+
+        await ReadAgainRequestedAsync(ct);
+    }
+
+    /// <summary>Finished letters an admin asked to read again and regrade. Their current result stays until the new one replaces it.</summary>
+    private async Task ReadAgainRequestedAsync(CancellationToken ct)
+    {
+        List<Guid> due;
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            var admin = scope.ServiceProvider.GetRequiredService<IWritingPaperAdminService>();
+            due = (await admin.DueRereadIdsAsync(Tunables.WritingPaperSweepBatchSize.Value, ct)).ToList();
+        }
+
+        foreach (var id in due)
+        {
+            using var rowScope = ScopeFactory.CreateScope();
+            var admin = rowScope.ServiceProvider.GetRequiredService<IWritingPaperAdminService>();
+            try
+            {
+                await admin.RereadAndRegradeAsync(id, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Reading paper attempt {AttemptId} again failed in the sweep.", id);
+            }
+        }
     }
 
     /// <summary>Attempts nobody ever read again (the lazy expiry on read never ran) are closed here.</summary>
