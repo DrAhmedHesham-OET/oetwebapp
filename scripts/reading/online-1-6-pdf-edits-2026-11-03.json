@@ -77,7 +77,7 @@
   {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "A", "media": "13586a03dd3e419eab2670ef3a74a5d5", "edits": [
    {"page": 5, "find": "9-What might patients with dengue fever complain of?",
     "replace": "9- Which TWO additional complaints are mentioned immediately after the description of typical dengue symptoms in Text B?"},
-   {"page": 3, "find": "PCR NSI IgM", "word": "NSI", "replaceWord": "NS1"}
+   {"page": 3, "find": "NSI", "word": "NSI", "replaceWord": "NS1"}
   ]},
   {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "B", "media": "87763c60595c4d7bb4303d6776375996", "edits": [
    {"find": "C. advise that no position has yet been reached about electronic cigarettes.",

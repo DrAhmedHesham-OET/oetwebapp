@@ -254,7 +254,10 @@ def apply_edit(page, e, log):
         if first + l * (len(lines) - 1) + s * 0.25 <= bottom: chosen = (s, l, lines, first); break
     if chosen is None: raise RuntimeError(f"does not fit: {e['replace']!r} (free below {below:.0f} pt, above {above:.0f} pt)")
     s, l, lines, first = chosen
-    for r in rects: page.add_redact_annot(fitz.Rect(r.x0 - 0.8, r.y0 - 0.8, r.x1 + 0.8, r.y1 + 0.8), fill=bgf)
+    # text-layer word boxes already span the full line height (padding could take a character of the next line with them); OCR boxes are
+    # tight to the ink, so they get a margin for the anti-aliased edge
+    pad_y = -0.4 if source == "layer" else 0.8
+    for r in rects: page.add_redact_annot(fitz.Rect(r.x0 - 0.8, r.y0 - pad_y, r.x1 + 0.8, r.y1 + pad_y), fill=bgf)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS, graphics=0)
     tw_ = fitz.TextWriter(page.rect)
     for n, line in enumerate(lines): tw_.append((area.x0, first + n * l), line, font=font, fontsize=s)
@@ -270,15 +273,16 @@ def flatten(page, dpi=200):
     page.insert_image(page.rect, stream=jpg)
 
 def edit_doc(doc, specs, page_map, label):
-    log, scanned = [], set()
+    log, scanned, layer_words = [], set(), {}
     for e in specs:
         where = e.get("page") or e.get("_page")
         pages = [page_map(where)] if where else range(len(doc))
         done = False
         for pi in pages:
             try:
+                layer_words.setdefault(pi, len(doc[pi].get_text("words")))  # before any edit of this page
                 src = apply_edit(doc[pi], e, log)
-                if src == "ocr" and len(doc[pi].get_text("words")) < 60: scanned.add(pi)
+                if src == "ocr" and layer_words[pi] < 60: scanned.add(pi)
                 if not where: e["_page"] = pi + 1  # the collection copy of this page is edited the same way
                 done = True; break
             except RuntimeError as ex:
