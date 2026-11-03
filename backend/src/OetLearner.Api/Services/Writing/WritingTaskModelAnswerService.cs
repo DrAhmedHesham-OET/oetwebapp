@@ -66,7 +66,11 @@ public sealed record WritingModelAnswerValidationReport(
     string RulePackHash,
     string? RulebookVersion,
     string HouseStyleVersion,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    // Recipient-aware content selection (owner P0 brief, 3 Nov 2026): who the reader is to the patient and, for a reader
+    // who already knows the patient, the sentences that restate known background. A review aid only: it never holds a
+    // letter (relevance is judged by the semantic review and the owner's sign-off, R14.4).
+    WritingReaderReview? Reader = null);
 
 public sealed record WritingModelAnswerRevalidationRequest(
     bool Apply,
@@ -1425,7 +1429,8 @@ public sealed class WritingTaskModelAnswerService(
             rulePackHash,
             rulebookVersion,
             WritingRev8HouseStyle.Version,
-            now);
+            now,
+            WritingReaderKnowledge.Review(scenario.TaskPromptMarkdown, facts, letterText, scenario.LetterType));
     }
 
     /// <summary>
@@ -1580,6 +1585,8 @@ public sealed class WritingTaskModelAnswerService(
             Sign off after the closing phrase with exactly: {{DesignationFor(profession)}} (unless the task gives the writer's exact name).
 
             {{WritingRev8HouseStyle.ModelAnswerCanonicalRules}}
+
+            {{WritingReaderKnowledge.PromptSection(WritingReaderKnowledge.Classify(taskSnapshot, caseNotesText, scenario.LetterType))}}
 
             Writing task:
             ---

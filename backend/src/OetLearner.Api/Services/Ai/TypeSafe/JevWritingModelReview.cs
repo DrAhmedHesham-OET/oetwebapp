@@ -52,7 +52,8 @@ public static class JevWritingModelReview
     private sealed record Item(string Id, string Instructions, string Yes, string No, string Message);
 
     // Order mirrors the 10-item checklist in WritingModelAnswerSemanticValidator.BuildUserInput
-    // (closure split into two items).
+    // (closure split into two items). Checklist item 11 (known reader, owner brief 3 Nov 2026) is not mirrored yet:
+    // a new Noul needs a calibration run first (tools/typesafe/calibrate.mjs). The review is off by default.
     private static readonly Item[] Items =
     [
         new("purpose_immediate",

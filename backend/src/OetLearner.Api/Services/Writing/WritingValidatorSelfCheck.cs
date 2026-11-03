@@ -136,8 +136,80 @@ public static class WritingValidatorSelfCheck
         return (ok, ok ? "reviewer prompt tells the reviewer the DOB IS in the case notes" : "source check line missing from the reviewer prompt");
     }
 
+    // Recipient-aware content selection (owner P0 brief 3 Nov 2026; owner decisions 4 Nov 2026): real task shapes.
+    private const string ReaderCheck = "known_reader";
+
+    private static (bool Actual, string Detail) ReaderIs(string task, string notes, string letterType, string expected)
+    {
+        var profile = WritingReaderKnowledge.Classify(task, notes, letterType);
+        return (profile.Code == expected, profile.Code + (profile.Evidence.Length == 0 ? string.Empty : " (" + profile.Evidence + ")"));
+    }
+
+    private const string SmithTask =
+        "Using the information given in the case notes, write a letter to Mr Smith's medical practitioner, Dr Richard Black, 33 Gardiner Rd, Lakeside. Outline your concerns with Mr Smith's medication regime and provide appropriate recommendations.";
+
+    private const string SmithNotes =
+        "Social background: 52-year-old accountant.\nMedical history: gout, diagnosed 2 years ago.\nHe frequently forgets to take his metoprolol tablet in the evening.\nHe 'compensates' by taking two tablets the next morning.";
+
+    private const string SmithLetter =
+        "Dr Richard Black\n33 Gardiner Rd\nLakeside\n\n20 September 2015\n\nDear Dr Black,\nRe: Mr Bruce Smith, DOB: 14 February 1963\n\n"
+        + "I am writing to outline my concerns about Mr Smith's metoprolol regimen.\n\n"
+        + "Mr Smith frequently forgets his evening metoprolol tablet and takes two tablets the next morning.\n\n"
+        + "Mr Smith, an accountant, has had gout for two years.\n\n"
+        + "I would be grateful if you could review his metoprolol regimen.\n\n"
+        + "Should there be any queries, kindly do not hesitate to contact me.\n\nYours sincerely,\n\nPharmacist";
+
+    private static (bool Actual, string Detail) KnownBackgroundListed(string task, string letterType, int expected)
+    {
+        var review = WritingReaderKnowledge.Review(task, SmithNotes.Split('\n'), SmithLetter, letterType);
+        return (review.KnownBackground.Count == expected,
+            review.Relationship + ": " + (review.KnownBackground.Count == 0 ? "nothing listed" : string.Join(" | ", review.KnownBackground.Select(i => i.Category + ": " + i.Sentence))));
+    }
+
     private static readonly Probe[] Probes =
     [
+        new("Reader", "The patient's own medical practitioner already knows the patient", ReaderCheck, true,
+            () => ReaderIs(SmithTask, SmithNotes, "LT-RR", "known_treating_doctor")),
+        new("Reader", "The notes name the recipient as the patient's regular GP", ReaderCheck, true,
+            () => ReaderIs("Using the information in the case notes, write to Dr Gordon Pry outlining Mr. Rodin's concerns, his recent history and current medications. Address the letter to: Dr Gordon Pry, 24 Askin St, Dilla.",
+                "His regular GP, Dr Gordon Pry, was away on holiday", "LT-RR", "known_treating_doctor")),
+        new("Reader", "The referring GP already knows the patient", ReaderCheck, true,
+            () => ReaderIs("Using the information given in the case notes, write a letter to the referring general practitioner, Dr Helen Park, Lakeside Surgery, 23 Foreshore Drive, Lakeside, explaining why the scan could not be completed.",
+                "GP referred for MRI lumbar spine", "LT-RR", "known_treating_doctor")),
+        new("Reader", "A discharge letter to a named GP counts as the patient's GP (owner decision)", ReaderCheck, true,
+            () => ReaderIs("Using the information in the case notes, write a discharge letter to Dr Helen Moore, General Practitioner, Riverside Medical Centre, 8 Cowbridge Road, Cardiff, summarising Mrs Collins's occupational therapy.",
+                "Discharged home on 3 March", "LT-DG", "known_treating_doctor")),
+        new("Reader", "A new GP is new to the patient", ReaderCheck, true,
+            () => ReaderIs("Using the information in the case notes, write a letter to Mrs Aoki's new GP, Dr Wu, informing her of the client's medication history. Address the letter to Dr Lucy Wu, Newtown Medical Clinic, 77 Main Street, Newtown.",
+                "Her previous GP, from 03/2010 to 10/2014, was Dr Sian Williams", "LT-RR", "new_doctor")),
+        new("Reader", "Notes saying the patient has no doctor yet make the doctor new", ReaderCheck, true,
+            () => ReaderIs("Using the information in the case notes, write a letter of referral to Dr Sally Windwood, 9 Blewston St, Newtown, to explain your discussion and advice.",
+                "She is new to the area, having moved 1 month ago, and has no doctor yet.", "LT-RR", "new_doctor")),
+        new("Reader", "A specialist meeting the patient for the first time is not a known reader", ReaderCheck, true,
+            () => ReaderIs("Using the information given in the case notes, write a letter of referral to Dr Moon, an endodontist at Newtown Dentistry Hospital. In your letter, outline Mr Ivanov's relevant history and request further treatment.",
+                "Patient: Mr Ivanov", "LT-RR", "other")),
+        new("Reader", "A GP writer does not make the reader a GP", ReaderCheck, true,
+            () => ReaderIs("You are the GP, Dr Ivan Henjak. Write a referral letter to psychiatrist Dr Peta Cassimatis, requesting assessment and further management.",
+                "Alison Martin has attended the GP's clinic for 10 years.", "LT-RR", "other")),
+        new("Reader", "A GP whose relationship is not stated is flagged for human review", ReaderCheck, true,
+            () => ReaderIs("Write a referral letter to Dr Silver Ballet, Medical Practitioner at the Prospect Medical Centre 22 Prospect Road, Prospect 5086 requesting review of your patient.",
+                "Referred to GP for further testing and contraceptive advice.", "LT-RR", "unclear")),
+        new("Reader", "A task asking for recent history is recorded as a task requirement", ReaderCheck, true,
+            () =>
+            {
+                var profile = WritingReaderKnowledge.Classify("write to Dr Gordon Pry outlining Mr. Rodin's concerns, his recent history and current medications", null);
+                return (profile.TaskAsksForHistory && profile.TaskAsksForMedicines, "history " + profile.TaskAsksForHistory + ", medicines " + profile.TaskAsksForMedicines);
+            }),
+        new("Reader", "Known background in a letter to the patient's own doctor is listed for review", ReaderCheck, true,
+            () => KnownBackgroundListed(SmithTask, "LT-RR", 1)),
+        new("Reader", "The same sentence is not listed for a new GP", ReaderCheck, true,
+            () => KnownBackgroundListed("Using the information in the case notes, write a letter to Mr Smith's new GP, Dr Black.", "LT-RR", 0)),
+        new("Reader", "The generator rules carry the known-reader rule", ReaderCheck, true,
+            () =>
+            {
+                var ok = WritingRev8HouseStyle.ModelAnswerCanonicalRules.Contains("ALREADY KNOWS the patient", StringComparison.Ordinal);
+                return (ok, ok ? "rule 42 is in the Model Answer rules" : "rule 42 missing");
+            }),
         // The two facts the owner saw wrongly flagged in live Physiotherapy testing.
         new("SourceGrounding", "DOB is in the case notes: the 'invented DOB' claim is removed", "source_grounding", true,
             () => Removed("28 February 1968", DobClaim, MillerLetter, MillerNotes)),

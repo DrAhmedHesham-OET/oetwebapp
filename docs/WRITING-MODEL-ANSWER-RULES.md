@@ -33,6 +33,37 @@ The 180–200-word body cap means selection is a tested skill: **do NOT copy eve
 2. Drop first (lowest clinical value for the recipient): prosthesis/implant brands, operative approach, drains, pets, entitlement cards (DVA etc.), transient mild symptoms, medicines already **ceased**, day-numbering administrative details.
 3. Never buy word count by deleting a clinical fact; buy it from connective tissue.
 4. Whatever the writer claims was retained MUST be in the final letter — explanation and letter are always consistent.
+5. The never-drop list in item 1 yields to §3A for a reader who already knows the patient (owner decision, 4 Nov 2026).
+
+## 3A. KNOWN READER — RECIPIENT-AWARE CONTENT SELECTION (owner P0 brief 3 Nov 2026; owner decisions 4 Nov 2026)
+
+Read the Writing Task first and decide who the reader is to the patient (`WritingReaderKnowledge.Classify`).
+
+- **A reader who already knows the patient** (`known_treating_doctor`): the patient's own GP, any discharge or update letter
+  to a named GP, the referring GP or doctor (a radiography report, a physiotherapy reply) and the patient's own specialist
+  ("Mrs Paloma's oncologist"). Never retell established medical history, family history, social history, habits,
+  occupation, unchanged long-term medicines, previous prescriptions or routine facts they hold. Include only (a) new or
+  changed information, (b) information essential to the requested action or to safety, (c) detail the task expressly
+  requires, and keep even that concise. Unchanged medicines, smoking/alcohol and "no known allergies" are omitted unless
+  (a), (b) or (c) applies (owner decision D1).
+- **A new GP, new specialist or new team** (`new_doctor`, for example "new GP", "has no doctor yet", "introduce ... to Dr X"):
+  concise relevant background for safe continuation of care. Every other reader (`other`): relevance for their role (§3, OA2-13).
+- **Unclear** (`unclear`: a GP, but neither the task nor the notes say whether they know the patient): write for a reader
+  who may not know the patient, and the answer goes to the Exceptions Register for human review.
+- **An explicit task requirement always wins.** "His recent history and current medications" (Roden), "summarising the
+  client's history" (Martinez), "relevant medication history" (Barta) are answered concisely, never deleted.
+- **Word count stays 180-200** (owner decision D2): reach it with findings, the reasons for the request and safety advice,
+  never by retelling what the reader knows.
+- **Enforcement.** The generator runs the selection step before writing (`WritingReaderKnowledge.PromptSection`, Model
+  Answer rule 42 in `WritingRev8HouseStyle`); the semantic validator has checklist item 11; every validation report carries
+  `reader` (relationship, evidence, task requirements, `needsHumanReview`, and `knownBackground`: the letter sentences that
+  restate a background case-note line for a known reader). `knownBackground` is a review aid and never blocks or deducts:
+  whether a fact is new, changed, action-critical or task-required is a relevance judgement (FINAL MASTER §8, R14.4), made
+  by the semantic review, the independent reviewer and the owner's sign-off. The validator self-check has a "Reader" group.
+  `ValidatorVersion` is unchanged because no deterministic detector or severity changed.
+- **Candidate grading** is not changed by this section. Whether the grader must stop treating omitted known-reader history
+  (and Addendum Five R4 medicine reconciliation) as an omission is an open owner question in
+  `docs/writing-gp-recipient-audit-2026-11/06-OPEN-QUESTIONS.md`.
 
 ## 4. LANGUAGE RULES (each enforced — wrong → right, all real corrections)
 
