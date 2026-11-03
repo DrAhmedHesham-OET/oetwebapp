@@ -32,16 +32,32 @@ function loadPushModule(): Promise<PushModule> {
   return pushModulePromise;
 }
 
-// Disabled 2026-09-02: google-services.json was removed from the Android
-// build when the applicationId changed to com.oetwithdrhesham.app (Firebase
-// was reported unused, and no Firebase app is registered under the new
-// package). Without it, FirebaseApp is never initialized, so
-// PushNotifications.register() below throws immediately after the user
+// 2026-09-02: google-services.json was removed from the Android build when the
+// applicationId changed to com.oetwithdrhesham.app. Without it FirebaseApp is
+// never initialized, so PushNotifications.register() throws right after the user
 // grants notification permission -- a hard crash on every fresh install,
-// confirmed via Play Console internal testing. Re-enable only after a new
-// Firebase Android app is registered for com.oetwithdrhesham.app and a
-// matching google-services.json is added back to android/app/.
-const FCM_REGISTRATION_ENABLED = false;
+// confirmed via Play Console internal testing.
+// 2026-11-03: the Firebase Android app for com.oetwithdrhesham.app exists and
+// android/app/google-services.json is back. This file is served to every
+// installed copy, so Android registers only on a build that shipped that file
+// (versionCode >= ANDROID_PUSH_MIN_BUILD); older installs keep skipping it.
+// Cut the Android release with exactly this versionCode (or raise the constant
+// to match the code actually released). iOS registers with APNs directly and
+// needs no Firebase file.
+const ANDROID_PUSH_MIN_BUILD = 17;
+
+async function nativePushRegistrationSupported(): Promise<boolean> {
+  const platform = Capacitor.getPlatform();
+  if (platform === 'ios') return true;
+  if (platform !== 'android') return false;
+  try {
+    const { App } = await import('@capacitor/app');
+    const info = await App.getInfo();
+    return Number(info.build) >= ANDROID_PUSH_MIN_BUILD;
+  } catch {
+    return false;
+  }
+}
 
 // ── Permission Check ────────────────────────────────────────────
 
@@ -92,7 +108,7 @@ export async function registerPushNotifications(
       return () => undefined;
     }
 
-    if (!FCM_REGISTRATION_ENABLED) {
+    if (!(await nativePushRegistrationSupported())) {
       return () => undefined;
     }
 

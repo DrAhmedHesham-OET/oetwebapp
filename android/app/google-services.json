@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "824972136314",
+    "project_id": "oet-prep-learner",
+    "storage_bucket": "oet-prep-learner.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:824972136314:android:9930c4c4de39968472d0c3",
+        "android_client_info": {
+          "package_name": "com.oetprep.learner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAtRF5JQ0ejKSplBTXKKj7huQEf1LEbvYs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:824972136314:android:541d526320c27dd272d0c3",
+        "android_client_info": {
+          "package_name": "com.oetwithdrhesham.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAtRF5JQ0ejKSplBTXKKj7huQEf1LEbvYs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
