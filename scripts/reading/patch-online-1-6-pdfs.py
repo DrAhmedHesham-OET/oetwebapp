@@ -246,7 +246,7 @@ def apply_edit(page, e, log):
     below = rd.clear_rows(area.x0, right, area.y1 + 0.5, page.rect.height, bg, +1)
     above = rd.clear_rows(area.x0, right, area.y0 - 0.5, 0, bg, -1)
     top_room = max(0.0, above - size * 0.6) if e.get("useAbove", False) else 0.0
-    bottom = area.y1 + max(0.0, below - size * 0.55)
+    bottom = area.y1 + max(0.0, below - size * 0.3)
     chosen = None
     for scale in (1.0, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72):
         s = size * scale; l = lh * scale if len(rects) > 1 else s * 1.25
@@ -254,7 +254,8 @@ def apply_edit(page, e, log):
         first = baseline - (s - size) * 0.2
         if len(lines) > len(rects) and top_room > 0:  # start higher when the block needs more lines than the old text had
             first = max(baseline - min(top_room, l * (len(lines) - len(rects))), area.y0 - top_room + s * 0.8)
-        if first + l * (len(lines) - 1) + s * 0.25 <= bottom: chosen = (s, l, lines, first); break
+        # no more lines than the old text: the old lines' own baselines hold it; more lines: they must fit the free space
+        if len(lines) <= len(rects) or first + l * (len(lines) - 1) + s * 0.22 <= bottom: chosen = (s, l, lines, first); break
     if chosen is None: raise RuntimeError(f"does not fit: {e['replace']!r} (free below {below:.0f} pt, above {above:.0f} pt)")
     s, l, lines, first = chosen
     # text-layer word boxes already span the full line height (padding could take a character of the next line with them); OCR boxes are
@@ -299,13 +300,16 @@ def preview(doc, pages, name):
         doc[pi].get_pixmap(dpi=90).save(f"{OUT}/preview/{name}-p{pi + 1}.png")
 
 # ── 1. part question papers ──────────────────────────────────────────────────────────────────────────────────────────────────
-built = []
+built, problems = [], []
 for part in EDITS["parts"]:
     name = f"atlas-{part['atlas']}-Part{part['part']}"
     src = f"{OUT}/{name}-live.pdf"
     sha = download(part["media"], src)
     doc = fitz.open(src)
-    log, scanned = edit_doc(doc, part["edits"], lambda p: p - 1, name)
+    try:
+        log, scanned = edit_doc(doc, part["edits"], lambda p: p - 1, name)
+    except RuntimeError as ex:  # report every part's problem in one run; nothing is uploaded while any remains
+        problems.append(str(ex)); print(f"PROBLEM {ex}"); continue
     dst = f"{OUT}/{name}-corrected-2026-11-03.pdf"
     doc.save(dst, garbage=4, deflate=True)
     touched = sorted({(e.get("page") or e["_page"]) - 1 for e in part["edits"]} | set(scanned))
@@ -315,6 +319,9 @@ for part in EDITS["parts"]:
     print(f"{name}: {len(doc)} pages, {os.path.getsize(dst)} bytes (was {os.path.getsize(src)}), flattened {[p + 1 for p in scanned]}")
     for l in log: print("   ", l)
     built.append({**part, "liveSha": sha, "file": dst, "sha": hashlib.sha256(open(dst, "rb").read()).hexdigest()})
+
+if problems:
+    print(f"{len(problems)} PART(S) NOT BUILT:"); [print("  ", p) for p in problems]
 
 # before / after evidence: every edited page of the part papers, the live page beside the corrected one
 cmp = fitz.open()
@@ -384,6 +391,7 @@ for t in range(1, 7):
     preview(fitz.open(path), range(2), f"key-test-{t}")
 
 # ── 3. the collection: same page edits, key pages replaced in place ─────────────────────────────────────────────────────────
+if problems: sys.exit(1)
 coll = EDITS["collection"]
 src = f"{OUT}/collection-live.pdf"
 download(coll["media"], src, coll["sha"])
