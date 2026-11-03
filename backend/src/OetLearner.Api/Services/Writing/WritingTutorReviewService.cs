@@ -515,6 +515,15 @@ public sealed class WritingTutorReviewService(
             db.WritingTutorReviewAssignments.Add(assignment);
             await db.SaveChangesAsync(ct);
         }
+        else if (assignment.Status == "released" && string.IsNullOrEmpty(assignment.TutorId))
+        {
+            // A closed row from a flag only keeps its reasons; the learner's own request opens it for a tutor.
+            assignment.Status = "pending";
+            assignment.ClaimedAt = now;
+            assignment.DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value);
+            assignment.ReleasedAt = null;
+            await db.SaveChangesAsync(ct);
+        }
         return new WritingTutorReviewView(Guid.Empty, submission.Id, string.Empty, assignment.Status, null, null, null, null);
     }
 

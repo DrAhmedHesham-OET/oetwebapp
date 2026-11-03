@@ -36,7 +36,6 @@ public sealed class LearnerPerformanceService(
     TimeProvider clock) : ILearnerPerformanceService
 {
     private const int RecentCount = 5;
-    private const string JevReviewFlag = "jev_review";
     private const string LowConfidenceFlag = "low";
 
     private static readonly Regex ScoreOutOf500 = new(@"^\s*(\d{1,3})\s*/\s*500\s*$", RegexOptions.Compiled);
@@ -578,8 +577,7 @@ public sealed class LearnerPerformanceService(
 
         var valid = perLetter
             .Where(g => scaledByLetter.ContainsKey(g.SubmissionId)
-                && submittedAtById.ContainsKey(g.SubmissionId)
-                && !string.Equals(g.ConfidenceFlag, JevReviewFlag, StringComparison.OrdinalIgnoreCase))
+                && submittedAtById.ContainsKey(g.SubmissionId))
             .Select(g =>
             {
                 var scaled = scaledByLetter[g.SubmissionId];

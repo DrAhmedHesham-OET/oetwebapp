@@ -122,6 +122,7 @@ Detail and the root causes: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`.
 - **Readiness is an evidence status** (Target met / Below target / Insufficient evidence) against the learner's own Goals target. No 0-100 gauge, no fixed 70% target, no target-date probability and no forecast until a numerical model has been independently validated. There is no default target.
 - **One Daily Learning Streak** (`LearnerStreakService`), derived from recorded study in the learner's saved time zone. Do not add another counter, mirror or per-module streak.
 - A graded result must be visible everywhere at once: learner views are computed live (`no-store`, `staleTime: 0`); call `LearnerEvidenceFreshness.ExpireAsync` where a new grading path lands.
+- **A Writing result never waits for a tutor (owner order 2026-11-04):** a letter flagged by Jev or the secondary reviewer is final, keeps its score and counts everywhere at once; its reasons stay on a closed (`released`) assignment for optional sampling. Never re-add a flag or queue that keeps a graded result out of any surface. A learner's own request and mocks still go to a tutor, and "Mentor-Reviewed" still needs a real human review.
 
 ## Stack
 

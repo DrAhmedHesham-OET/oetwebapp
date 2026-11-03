@@ -308,10 +308,11 @@ public static class WritingV2ResponseMapper
         }
         catch (JsonException) { /* ignore */ }
 
-        // The Jev review flag is an internal state: a candidate only learns that the result is awaiting review.
+        // A flagged result is final and never waits for a tutor (owner order 4 Nov 2026). The old flag can still be
+        // read from a row written during a rollout, and a candidate never sees it.
         var confidenceFlag = grade.ConfidenceFlag ?? "medium";
         if (candidate && string.Equals(confidenceFlag, "jev_review", StringComparison.OrdinalIgnoreCase))
-            confidenceFlag = "awaiting_review";
+            confidenceFlag = "medium";
 
         return new WritingGradeResponseV2(
             Id: grade.Id,

@@ -15,8 +15,14 @@ follows its current source, and each row says what the live letter does today.
 | D6 | Repair the 4 Medicine/Nursing defects and the smaller omissions | 8 letters live (report 05) |
 | D7 | A care home already holds its resident's unchanged history, except drug allergies when the letter is about medicines | Rule 42 and the generator step |
 | D8 | Apply the recommended source fixes | Report 05 lists the 9 applied; the source PDFs were not changed |
+| D9 | Correct the candidate-facing PDFs to match the corrected source | Its own task, not done here (C1) |
+| D10 | The owner reviews the clinical points in section B; the letters stay as they are | Section B |
+| D11 | Every recommendation in section C is accepted | Letters unchanged; the WR-0211 title is the only further edit |
+| D12 | Regrade the paper letters affected by the second-read defect once the fix is live | Handed to the OCR session (section D) |
+| D13 | Calibrate before any band or label change | A separate study (section D) |
+| D14 | Finalize and publish every result held for tutor review; do not wait for tutors | Section D |
 
-## B. Still open: clinical sign-off (the letters follow the source; a person must decide)
+## B. With the owner: clinical sign-off (the letters follow the source; decision D10)
 
 | # | Task | Issue | Recommended decision |
 |---|---|---|---|
@@ -29,11 +35,11 @@ follows its current source, and each row says what the live letter does today.
 | B7 | Podiatry George Wilson; Linda Chen | No medicines are recorded in the notes or the PDF (twelve years of diabetes; after an angioplasty). | Accept, or add a list to the source; nothing was invented. |
 | B8 | Physiotherapy WR-0118 Sophie Bennett | The source PDF describes the patient both as walking with a limp and as not able to bear weight; whether two medicines continue is not recorded. | Correct the source; the letter states neither walking claim and only the recorded change. |
 
-## C. Still open: source and task wording
+## C. Source and task wording (recommendations accepted, decision D11)
 
 | # | Task | Issue | Recommended decision |
 |---|---|---|---|
-| C1 | All corrected tasks | The candidate-facing stimulus PDFs still carry the old wording (for example the old first name, surname spelling, weekday date wording, age and one medicine spelling). | Replace the PDFs through the stimulus-swap workflow if you want them to match. |
+| C1 | All corrected tasks | The candidate-facing stimulus PDFs still carry the old wording (for example the old first name, surname spelling, weekday date wording, age and one medicine spelling). | Replace the PDFs through the stimulus-swap workflow (decision D9). |
 | C2 | Pharmacy WR-0056 Ellington | Re-catalogued as a discharge letter. Candidates who choose by letter type now find it under discharge. | Confirm. |
 | C3 | Nursing WR-0211, WR-0077 | The recipient's relationship is not stated, so the live reader check says "unclear". WR-0211's task has a typing error in the recipient's title. | Treat both as a doctor new to the patient (both letters already fit); correct the title to Dr. |
 | C4 | Nursing WR-0077 Julia Montoa | The first name appears in the production title, not in the stored notes, and the scanned PDF could not be read by the audit. | Confirm from the PDF. (The names for WR-0075 and WR-0044 are confirmed by their PDFs.) |
@@ -47,9 +53,9 @@ follows its current source, and each row says what the live letter does today.
 
 | # | Issue | Recommended decision |
 |---|---|---|
-| D1 | The Paper-Based second read stops about halfway on full pages, so 12 of 13 graded paper letters were auto-approved after a failed check; the grader was told the transcript was checked; such a transcript cannot be corrected or regraded. | Being fixed in a separate session. Afterwards decide whether to regrade the affected paper letters, including the Roden and Smith regression letters. |
-| D2 | The /500 is the grader's overall estimate with no calibration evidence, yet candidates see "Confidence: medium"; equal raw totals get different grades. | Run a calibration study before any band change; meanwhile consider an honest label (candidate wording rules apply). |
-| D3 | 59% of graded letters are held for tutor review: the result page shows them, Dashboard, Progress and Readiness leave them out, and 231 tutor assignments are pending with none completed. | Decide the tutor-review policy. |
+| D1 | The Paper-Based second read stops about halfway on full pages, so 12 of 13 graded paper letters were auto-approved after a failed check; the grader was told the transcript was checked; such a transcript cannot be corrected or regraded. | Fixed in a separate session. The owner ordered the affected paper letters regraded (D12), including the Roden and Smith regression letters. |
+| D2 | The /500 is the grader's overall estimate with no calibration evidence, yet candidates see "Confidence: medium"; equal raw totals get different grades. | Decided (D13): a calibration study comes first. No band or label changes until there is evidence. |
+| D3 | 230 graded letters were flagged and held for a tutor (214 still belonging to a live account, across 71 learners): the result page showed them, Dashboard, Progress and Readiness left them out, and no tutor review was ever completed. | Decided (D14) and applied: all 230 are final and count everywhere, and later flagged letters never wait. No score changed and **no person or agent re-marked them**. Of the 214, 17 are at 350 or above and none at 400 or above; the 21 the secondary reviewer could not resolve are all below 350. The reasons stay on the closed assignments. The one open tutor row whose grade was not flagged is left open. |
 
 ## E. Follow-ups outside this audit
 

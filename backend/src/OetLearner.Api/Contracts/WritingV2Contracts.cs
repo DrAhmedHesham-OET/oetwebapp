@@ -195,7 +195,7 @@ public sealed record WritingPerCriterionFeedbackResponse(
 
 /// <summary>
 /// The legacy grade response. For a candidate, <see cref="ModelUsed"/> and <see cref="CanonVersion"/> are
-/// empty, <see cref="ConfidenceFlag"/> never reads "jev_review" (it reads "awaiting_review") and a canon
+/// empty, <see cref="ConfidenceFlag"/> never reads "jev_review" (it reads "medium") and a canon
 /// violation carries no rule id or rule text. There is no revision invitation.
 /// </summary>
 public sealed record WritingGradeResponseV2(

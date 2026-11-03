@@ -91,8 +91,8 @@ public sealed class TypeSafeOptions
 
     /// <summary>Post-grading citation verification (per AI finding: supported
     /// / contradicted / not-in-evidence). Contradicted or low-confidence
-    /// findings flag the grade for tutor review via
-    /// <c>WritingGrade.ConfidenceFlag</c> + a pending tutor assignment.</summary>
+    /// findings record a reason on a closed tutor assignment for optional sampling.
+    /// The result itself never waits for a tutor (owner order 4 Nov 2026).</summary>
     public bool WritingVerifyEnabled { get => Tunables.AiTypeSafeWritingVerifyEnabled.Value; set { } }
 
     /// <summary>Advisory per-criterion jev Scores merged into the grade's

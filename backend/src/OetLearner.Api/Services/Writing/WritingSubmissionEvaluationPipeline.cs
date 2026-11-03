@@ -636,7 +636,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
                         "Jev guard blocked submission {SubmissionId} for user {UserId}: signal {Signal}.",
                         submission.Id, submission.UserId, guard.TriggeredSignal);
                     submission.Status = "failed";
-                    await EnqueueJevTutorReviewAsync(submission.Id, [WritingJevReviewReasons.GuardBlock], ct);
+                    await EnqueueJevTutorReviewAsync(submission.Id, [WritingJevReviewReasons.GuardBlock], ct, awaitTutor: true);
                     await db.SaveChangesAsync(ct);
                     throw ApiException.Conflict(
                         "writing_submission_flagged",
@@ -727,8 +727,8 @@ public sealed class WritingSubmissionEvaluationPipeline(
         //    mapper reads only known fields inside each object, so this is inert until a UI chooses
         //    to surface it — plus a divergence check against the grader's six scores.
         //  - outcome: one Noul "reaches Grade B (350/500)" against the grader's own verdict.
-        // Every flag only raises a reason; ONE pending assignment + ConfidenceFlag 'jev_review' is
-        // staged below. Each Jev call is fail-soft on its own.
+        // Every flag only raises a reason, recorded below on ONE closed assignment; the result never
+        // waits for a tutor (owner order 4 Nov 2026). Each Jev call is fail-soft on its own.
         IReadOnlyList<AiGradeFinding>? aiFindings = rubric.AiFindings;
         // Kept so the advisory radar can be merged again when the secondary review rebuilds the criterion cards.
         IReadOnlyDictionary<string, double>? jevAdvisoryScores = null;
@@ -927,7 +927,10 @@ public sealed class WritingSubmissionEvaluationPipeline(
 
         if (jevReviewReasons.Count > 0)
         {
-            grade.ConfidenceFlag = JevWritingPilot.TutorReviewConfidenceFlag;
+            // Owner order 4 Nov 2026: a flagged result is final, counts everywhere at once and never waits for a tutor.
+            // The flag lowers the shown confidence and keeps its reasons for optional sampling; the score stands.
+            if (!string.Equals(grade.ConfidenceFlag, "low", StringComparison.OrdinalIgnoreCase))
+                grade.ConfidenceFlag = "medium";
             await EnqueueJevTutorReviewAsync(submission.Id, jevReviewReasons, ct);
         }
 
@@ -1039,7 +1042,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
     }
 
     /// <summary>
-    /// Idempotently stages a pending tutor-review assignment for a submission
+    /// Idempotently stages a tutor-review assignment for a submission
     /// a Jev hook flagged (guard block, verify, outcome flip, criteria
     /// divergence, valid-alternative finding) or the secondary reviewer flagged
     /// (rv_override, rv_unresolved). Stages only — the caller's
@@ -1050,8 +1053,11 @@ public sealed class WritingSubmissionEvaluationPipeline(
     /// on <see cref="WritingTutorReviewAssignment.ReviewReason"/> (fixed
     /// vocabulary, comma-separated, first reason first): an existing
     /// assignment keeps its first reason and gains any new distinct ones.
+    /// A new row is closed ("released") unless <paramref name="awaitTutor"/> is set: the letter has its
+    /// result already, so the row only keeps the reasons (owner order 4 Nov 2026). Only the enforced guard
+    /// (no grade at all, default off) leaves a row a person must open.
     /// </summary>
-    private async Task EnqueueJevTutorReviewAsync(Guid submissionId, IReadOnlyCollection<string> reasons, CancellationToken ct)
+    private async Task EnqueueJevTutorReviewAsync(Guid submissionId, IReadOnlyCollection<string> reasons, CancellationToken ct, bool awaitTutor = false)
     {
         var reasonText = string.Join(',', reasons);
         // Tracked on purpose: an existing row's ReviewReason is updated by the caller's SaveChanges.
@@ -1074,11 +1080,12 @@ public sealed class WritingSubmissionEvaluationPipeline(
             TutorId = string.Empty,
             ClaimedAt = now,
             DueAt = now.AddHours(Tunables.WritingLeftTutorReviewDueHours.Value),
-            Status = "pending",
+            Status = awaitTutor ? "pending" : "released",
+            ReleasedAt = awaitTutor ? null : now,
             ReviewReason = MergeJevReviewReasons(null, reasons),
         });
         logger.LogWarning(
-            "Jev flagged writing submission {SubmissionId} for tutor review: {Reasons}.",
+            "Jev flagged writing submission {SubmissionId}: {Reasons}.",
             submissionId, reasonText);
     }
 

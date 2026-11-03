@@ -342,7 +342,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> AiTypeSafeWritingVerifyEnabled = Bool(
         "ai.typesafe.writing_verify_enabled", AreaAiTypeSafe, "Jev: Writing citation verify",
-        "Checks each AI finding against the letter; contradicted or low-confidence findings flag the grade for tutor review.",
+        "Checks each AI finding against the letter; contradicted or low-confidence findings record a flag on the letter for optional tutor sampling; the result never waits.",
         false, configKey: "TypeSafe:WritingVerifyEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingCriteriaEnabled = Bool(
@@ -352,7 +352,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> AiTypeSafeWritingOutcomeEnabled = Bool(
         "ai.typesafe.writing_outcome_enabled", AreaAiTypeSafe, "Jev: Writing pass/fail cross-check",
-        "Advisory pass/fail cross-check beside the grader's verdict; a flip only flags tutor review.",
+        "Advisory pass/fail cross-check beside the grader's verdict; a flip only records a flag for optional tutor sampling.",
         false, configKey: "TypeSafe:WritingOutcomeEnabled");
 
     public static readonly Tunable<bool> AiTypeSafeWritingFindingsEnabled = Bool(
@@ -482,7 +482,7 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiTypeSafeVerifyConfidenceThreshold = Decimal(
         "ai.typesafe.verify_confidence_threshold", AreaAiTypeSafe, "Jev threshold: citation verify",
-        "A supported verdict below this confidence counts as unproven and flags the grade for tutor review.",
+        "A supported verdict below this confidence counts as unproven and records a flag for optional tutor sampling.",
         0.60, 0, 1, configKey: "TypeSafe:VerifyConfidenceThreshold");
 
     public static readonly Tunable<int> AiTypeSafeVerifyMaxFindingsPerCall = Int(

@@ -237,7 +237,6 @@ public sealed class JevWritingPilot(
     ILogger<JevWritingPilot> logger) : IJevWritingPilot
 {
     public const string AdvisoryFieldName = "jevAdvisory";
-    public const string TutorReviewConfidenceFlag = "jev_review";
 
     // Levels follow the OFFICIAL descriptors in WritingOetDescriptors (the grader's own
     // rubric): Purpose has 4 levels (0-3); the other five have one level per score 0-7 with
