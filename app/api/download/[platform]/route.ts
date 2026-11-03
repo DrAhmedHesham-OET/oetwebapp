@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { IOS_DOWNLOAD_URL } from '@/lib/app-downloads';
 import {
   getDownloadFallbackUrl,
   isMacDownloadDisabled,
@@ -32,6 +33,11 @@ export async function GET(
       },
       { status: 503, headers: { 'Cache-Control': 'no-store' } },
     );
+  }
+
+  // iOS: the one central link (TestFlight beta now, App Store once live), never the raw-IPA sideload feed.
+  if (platform === 'ios' && IOS_DOWNLOAD_URL) {
+    return NextResponse.redirect(IOS_DOWNLOAD_URL, 302);
   }
 
   const downloadUrl = resolveDownloadUrl(platform as DownloadPlatform);
