@@ -26,8 +26,8 @@ interface AppDownloadPromoProps {
 // Windows and Mac point straight at the platform download resolver; Android
 // keeps the install-instructions page because a bare .apk link downloads a
 // file without ever triggering Android's install step. iOS resolves to the
-// App Store / TestFlight, or renders a disabled "coming soon" badge when
-// neither is configured (IOS_DOWNLOAD_URL is null). Built per render so the
+// App Store / public TestFlight link (IOS_DOWNLOAD_URL, see IOS_DOWNLOAD_COPY
+// for the exact beta wording). Built per render so the
 // mac kill-switch (17 Sep 2026 handover) is honored on every render.
 function appDownloadLinks(): AppDownloadLinks {
   return {
@@ -72,7 +72,7 @@ export function AppDownloadPromo({ variant = 'card', onClose }: AppDownloadPromo
               All prices are in GBP (£). Checkout happens securely inside the Candidates App.
             </p>
           </div>
-          <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} compact />
+          <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} placement="promo_banner" compact />
         </div>
       </section>
     );
@@ -98,7 +98,7 @@ export function AppDownloadPromo({ variant = 'card', onClose }: AppDownloadPromo
         Course videos and interactive practice tools are available through our official Candidates App. All prices are in GBP (£). Checkout happens securely inside the Candidates App, with full access activated upon payment verification.
       </p>
 
-      <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} className="mt-4" />
+      <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} placement="promo_card" className="mt-4" />
     </div>
   );
 }
@@ -147,7 +147,7 @@ function PostLoginAppModalContent({ onClose }: { onClose?: () => void }) {
               Course videos and interactive practice tools are available through our official Candidates App. Download the app on your preferred platform for secure video playback, live sync, and offline study.
             </p>
 
-            <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} className="mt-6 grid-cols-1 min-[400px]:grid-cols-2" />
+            <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} placement="post_login_modal" className="mt-6 grid-cols-1 min-[400px]:grid-cols-2" />
 
             <button
               type="button"

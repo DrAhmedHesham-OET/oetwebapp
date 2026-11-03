@@ -56,12 +56,18 @@ export const ANDROID_PLAY_STORE_URL =
 
 export const ANDROID_STORE_URL = ANDROID_PLAY_STORE_URL;
 
-/** Official App Store listing, once the release is live. */
+/**
+ * Official App Store listing, once the release is live. Setting
+ * NEXT_PUBLIC_IOS_APP_STORE_URL (a verified, publicly reachable listing) is the
+ * ONE switch that moves every iOS card/badge from the beta to the App Store.
+ */
 export const IOS_STORE_URL = process.env.NEXT_PUBLIC_IOS_APP_STORE_URL || null;
 
-/** Public TestFlight external-testing link — the approved one-tap candidate
- * path until the App Store release is live. */
-export const IOS_TESTFLIGHT_URL = process.env.NEXT_PUBLIC_IOS_TESTFLIGHT_URL || null;
+/** Public TestFlight external-testing link (owner brief, 3 Nov 2026) — the
+ * approved one-tap candidate path, no individual invitation code, until the
+ * App Store release is live. */
+export const IOS_TESTFLIGHT_URL =
+  process.env.NEXT_PUBLIC_IOS_TESTFLIGHT_URL || 'https://testflight.apple.com/join/trrrMBj8';
 
 /**
  * Direct IPA resolver. Retained for internal/administrative use only — it is
@@ -75,14 +81,40 @@ export const IOS_DIRECT_DOWNLOAD_URL = '/api/download/ios';
 
 /**
  * The candidate-facing iOS destination: the App Store listing when configured,
- * otherwise the TestFlight public link. `null` when neither is available — the
- * UI must then show a non-clickable "coming soon" state, never a fake download.
+ * otherwise the public TestFlight link. Typed `string | null` so the disabled
+ * badge path in the UI stays valid, but it is always set today.
  */
 export const IOS_DOWNLOAD_URL: string | null = IOS_STORE_URL || IOS_TESTFLIGHT_URL;
 
 /** Which approved channel `IOS_DOWNLOAD_URL` resolves to, for labelling. */
 export const IOS_DOWNLOAD_CHANNEL: 'app-store' | 'testflight' | null =
   IOS_STORE_URL ? 'app-store' : IOS_TESTFLIGHT_URL ? 'testflight' : null;
+
+/**
+ * The exact iOS card wording (owner brief, 3 Nov 2026), switched centrally with
+ * the channel above so the Web App never shows beta wording once the App Store
+ * listing is configured.
+ */
+export const IOS_RELEASE_STATE: 'beta' | 'live' = IOS_STORE_URL ? 'live' : 'beta';
+
+export const IOS_DOWNLOAD_COPY =
+  IOS_RELEASE_STATE === 'live'
+    ? {
+        title: 'iOS App',
+        status: 'Available on the App Store',
+        badgeNote: '',
+        availability: 'For iPhone and iPad',
+        button: 'Download on the App Store',
+        helper: '',
+      }
+    : {
+        title: 'iOS App',
+        status: 'iOS Beta',
+        badgeNote: 'Beta',
+        availability: 'Available via Apple TestFlight',
+        button: 'Download via TestFlight',
+        helper: 'For iPhone and iPad. App Store release coming soon.',
+      };
 
 /**
  * Android ships as a direct APK (no Play Store listing yet), so app-download

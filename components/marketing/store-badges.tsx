@@ -1,3 +1,7 @@
+'use client';
+
+import { IOS_DOWNLOAD_CHANNEL, IOS_DOWNLOAD_COPY } from '@/lib/app-downloads';
+import { trackIosDownloadClick } from '@/lib/marketing/tags';
 import { cn } from '@/lib/utils';
 
 export type PlatformKey = 'windows' | 'mac' | 'android' | 'ios';
@@ -7,8 +11,8 @@ export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   mac: 'Mac',
   android: 'Google Play',
   // Short label everywhere. The iOS badge resolves to the App Store listing or
-  // the TestFlight public link, and renders as a disabled "coming soon" badge
-  // when neither is configured — see IOS_DOWNLOAD_URL.
+  // the public TestFlight link (see IOS_DOWNLOAD_URL), with the exact beta
+  // wording from IOS_DOWNLOAD_COPY.
   ios: 'iOS',
 };
 
@@ -16,7 +20,7 @@ export const PLATFORM_ARIA_LABELS: Record<PlatformKey, string> = {
   windows: 'Download the OET app for Windows',
   mac: 'Download the OET app for Mac',
   android: 'Get the OET app on Google Play',
-  ios: 'Download the OET app on the App Store',
+  ios: 'Download the OET app for iPhone and iPad',
 };
 
 export const PLATFORM_ORDER: PlatformKey[] = ['windows', 'mac', 'android', 'ios'];
@@ -75,6 +79,10 @@ export interface PlatformDownloadBadgeProps {
   /** Short note shown next to the label on the disabled badge
    * (e.g. "Soon" for iOS, "Use Web App" for the disabled mac download). */
   disabledNote?: string;
+  /** Replaces the platform name as the visible label (the iOS card uses the exact button wording). */
+  label?: string;
+  /** Where the badge sits, reported with the iOS download click event. */
+  placement?: string;
   compact?: boolean;
   className?: string;
 }
@@ -83,12 +91,16 @@ const badgeBaseClassName = 'inline-flex w-full items-center justify-center round
 
 const badgeDisabledClassName = 'inline-flex w-full cursor-not-allowed items-center justify-center rounded-2xl border border-dashed border-border bg-surface text-muted shadow-none';
 
-export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', compact = false, className }: PlatformDownloadBadgeProps) {
-  const label = PLATFORM_LABELS[platform];
-  const ariaLabel = PLATFORM_ARIA_LABELS[platform];
+export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', label: labelOverride, placement = 'app_download', compact = false, className }: PlatformDownloadBadgeProps) {
+  const isIos = platform === 'ios';
+  const label = labelOverride ?? PLATFORM_LABELS[platform];
+  const ariaLabel = isIos && href
+    ? `${IOS_DOWNLOAD_COPY.button} - ${IOS_DOWNLOAD_COPY.status}, for iPhone and iPad`
+    : PLATFORM_ARIA_LABELS[platform];
   const sizeClassName = compact ? 'h-16 gap-3 px-5' : 'h-14 gap-3 px-4 sm:h-20 sm:gap-4 sm:px-6';
   const labelClassName = cn(
-    'font-semibold leading-tight text-center sm:leading-none whitespace-nowrap',
+    'font-semibold leading-tight text-center sm:leading-none',
+    labelOverride ? 'whitespace-normal' : 'whitespace-nowrap',
     compact ? 'text-sm' : 'text-xs min-[400px]:text-sm sm:text-base',
   );
 
@@ -117,13 +129,21 @@ export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', c
     <a
       href={href}
       aria-label={ariaLabel}
+      onClick={isIos ? () => trackIosDownloadClick(placement, IOS_DOWNLOAD_CHANNEL ?? 'testflight') : undefined}
       className={cn(badgeBaseClassName, sizeClassName, className)}
     >
       <PlatformGlyph
         platform={platform}
         className={cn(compact ? 'h-7 w-7' : 'h-8 w-8 sm:h-9 sm:w-9', 'shrink-0')}
       />
-      <span className={labelClassName}>{label}</span>
+      <span className={labelClassName}>
+        {label}
+        {isIos && !labelOverride && IOS_DOWNLOAD_COPY.badgeNote && (
+          <span className="ml-1.5 text-3xs font-medium uppercase tracking-wide opacity-80">
+            {IOS_DOWNLOAD_COPY.badgeNote}
+          </span>
+        )}
+      </span>
     </a>
   );
 }
@@ -134,11 +154,13 @@ interface AppDownloadGridProps {
   links: AppDownloadLinks;
   /** Per-platform note for disabled (null-link) badges — see disabledNote. */
   disabledNotes?: Partial<Record<PlatformKey, string>>;
+  /** Where the grid sits, reported with the iOS download click event. */
+  placement?: string;
   compact?: boolean;
   className?: string;
 }
 
-export function AppDownloadGrid({ links, disabledNotes, compact = false, className }: AppDownloadGridProps) {
+export function AppDownloadGrid({ links, disabledNotes, placement, compact = false, className }: AppDownloadGridProps) {
   return (
     <div className={cn('grid w-full grid-cols-1 gap-3 min-[520px]:grid-cols-2', className)}>
       {PLATFORM_ORDER.map((platform) => (
@@ -147,9 +169,18 @@ export function AppDownloadGrid({ links, disabledNotes, compact = false, classNa
           platform={platform}
           href={links[platform]}
           disabledNote={disabledNotes?.[platform]}
+          placement={placement}
           compact={compact}
         />
       ))}
+      {links.ios && (
+        <p className="col-span-full text-center text-xs leading-relaxed opacity-80">
+          <strong className="font-semibold">{IOS_DOWNLOAD_COPY.status}</strong>
+          {' — '}
+          {IOS_DOWNLOAD_COPY.availability}.
+          {IOS_DOWNLOAD_COPY.helper ? ` ${IOS_DOWNLOAD_COPY.helper}` : ''}
+        </p>
+      )}
     </div>
   );
 }

@@ -14,7 +14,7 @@ import {
 import {
   ANDROID_INSTALL_URL,
   detectVisitorOs,
-  IOS_DOWNLOAD_CHANNEL,
+  IOS_DOWNLOAD_COPY,
   IOS_DOWNLOAD_URL,
   isMacDownloadDisabled,
   MAC_DOWNLOAD_URL,
@@ -105,6 +105,8 @@ export default function GetAppPage() {
               platform={heroCta.platform}
               href={heroCta.href}
               disabledNote={heroCta.platform === 'mac' && macDisabled ? 'Use Web App' : undefined}
+              label={heroCta.platform === 'ios' ? IOS_DOWNLOAD_COPY.button : undefined}
+              placement="get_app_hero"
               className="mx-auto mt-6 max-w-[240px]"
             />
           )}
@@ -150,16 +152,22 @@ export default function GetAppPage() {
           <div className="group flex h-full flex-col items-center rounded-2xl border border-border bg-surface p-5 sm:p-6 text-center shadow-sm transition-[border-color,box-shadow,transform] duration-200 hover:border-primary hover:shadow-md hoverable:-translate-y-0.5">
             <PlatformGlyph platform="ios" className="h-8 w-8 text-primary shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="my-3 flex flex-1 flex-col items-center justify-start w-full min-h-[64px] sm:min-h-[76px]">
-              <h2 className="text-sm sm:text-base font-bold text-navy">iPhone &amp; iPad</h2>
-              <p className="mt-1 text-xs text-muted leading-relaxed">
-                {IOS_DOWNLOAD_CHANNEL === 'app-store'
-                  ? 'Official App Store download'
-                  : IOS_DOWNLOAD_CHANNEL === 'testflight'
-                    ? 'TestFlight public beta — one-tap install'
-                    : 'Coming soon — App Store / TestFlight'}
-              </p>
+              <h2 className="text-sm sm:text-base font-bold text-navy">{IOS_DOWNLOAD_COPY.title}</h2>
+              <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-primary">
+                {IOS_DOWNLOAD_COPY.status}
+              </span>
+              <p className="mt-1 text-xs font-semibold text-navy leading-relaxed">{IOS_DOWNLOAD_COPY.availability}</p>
+              {IOS_DOWNLOAD_COPY.helper && (
+                <p className="mt-1 text-xs text-muted leading-relaxed">{IOS_DOWNLOAD_COPY.helper}</p>
+              )}
             </div>
-            <PlatformDownloadBadge platform="ios" href={IOS_DOWNLOAD_URL} className="w-full max-w-[220px] mt-auto justify-center" />
+            <PlatformDownloadBadge
+              platform="ios"
+              href={IOS_DOWNLOAD_URL}
+              label={IOS_DOWNLOAD_COPY.button}
+              placement="get_app_card"
+              className="w-full max-w-[220px] mt-auto justify-center"
+            />
           </div>
         </section>
 

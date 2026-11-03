@@ -39,7 +39,7 @@ export function WebNotAllowedNotice() {
         </p>
       </div>
 
-      <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} className="mt-2 max-w-2xl" />
+      <AppDownloadGrid links={appDownloadLinks()} disabledNotes={{ mac: 'Use Web App' }} placement="video_notice" className="mt-2 max-w-2xl" />
     </div>
   );
 }

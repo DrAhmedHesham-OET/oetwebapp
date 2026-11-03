@@ -156,6 +156,21 @@ export function trackMarketing(name: MarketingEventName, params: TrackParams = {
   }
 }
 
+/**
+ * An iOS download button was clicked (owner brief 3 Nov 2026). Google Analytics only, consent-gated, no personal data.
+ * A click is intent, never a confirmed install, and is never sent to Meta.
+ */
+export function trackIosDownloadClick(placement: string, destination: 'testflight' | 'app-store'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (readConsent()?.analytics && state.ga4Loaded) {
+      window.gtag?.('event', 'ios_download_click', { placement, destination, page_path: cleanLocation().path });
+    }
+  } catch {
+    // A tag must never break the page.
+  }
+}
+
 /** Google Analytics client id from the `_ga` cookie ("GA1.2.123456789.1700000000" -> "123456789.1700000000"). */
 export function gaClientId(): string | null {
   const parts = (readCookie('_ga') ?? '').split('.');
