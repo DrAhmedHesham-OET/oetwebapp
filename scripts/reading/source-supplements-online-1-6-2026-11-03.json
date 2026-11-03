@@ -1,0 +1,14 @@
+{
+ "generated": "2026-11-03",
+ "note": "OET Online Reading 1-6 corrections (owner handover 3 Nov 2026): the corrected question papers replace the primary question paper of these parts, so the text of their page images is read again and stored after the platform's own reading, exactly as it was for the papers they replace (source-supplements-2026-10-27.json and source-supplements-held-2026-10-28.json). Run with mode mistral-apply after the new files have been read by the platform.",
+ "items": [
+  {"paperId": "f0fbc15366f545c9a98874941a081dec", "part": "A"},
+  {"paperId": "f0fbc15366f545c9a98874941a081dec", "part": "B"},
+  {"paperId": "f0fbc15366f545c9a98874941a081dec", "part": "C"},
+  {"paperId": "d9fc1487a7304334805651b26d87e271", "part": "B"},
+  {"paperId": "d9fc1487a7304334805651b26d87e271", "part": "C"},
+  {"paperId": "e085f7ab3f0d48ecbdcd53028018810c", "part": "B"},
+  {"paperId": "5e4fc44714cc452e91c3f4428bc42194", "part": "A", "forceAll": true},
+  {"paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "C"}
+ ]
+}

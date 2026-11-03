@@ -1,0 +1,96 @@
+{
+ "generated": "2026-11-03",
+ "note": "Page edits for the OET Online Reading 1-6 question papers (Atlas 16-21), owner handover of 3 Nov 2026 with the owner's rulings of 4 Nov 2026 (Test 3 B Q2 and Test 6 B Q4 options keep their linking words; Test 5 Q21 marks the last 'They'). 'find' is the wording printed on the page now; 'replace' keeps the printed question number or option letter. 'page' is 1-based in the part PDF; without it the page is searched.",
+ "collection": {
+  "fileId": "mfl_55bf77518b544ac0a3eb0d952ced389f",
+  "folderId": "mfd_8f42d1438068436c98e8f740763353c0",
+  "media": "b3c19d8b82be45f998c7fecc820402b1",
+  "sha": "84c5ed998434323bcc996b5a6b2542e17d0c52946c09520f747adb8beec29a40",
+  "keyPages": {"16": 346, "17": 365, "18": 383, "19": 403, "20": 422, "21": 440}
+ },
+ "parts": [
+  {"test": 1, "atlas": 16, "paperId": "f0fbc15366f545c9a98874941a081dec", "part": "A", "media": "c4c9077aa711418386a4512e6ea8b028", "edits": [
+   {"page": 6, "find": "8- Which pain assessment tools should be used in children who are developmentally disabled or too young to speak?",
+    "replace": "8- Which TWO TYPES of pain-assessment tools are recommended instead of self-report for children who cannot communicate their pain verbally?"}
+  ]},
+  {"test": 1, "atlas": 16, "paperId": "f0fbc15366f545c9a98874941a081dec", "part": "B", "media": "c27f8fcb27f94bee9d469bade4e0e9ed", "edits": [
+   {"page": 1, "find": "What needs to be considered when recommending the use of cough and cold medicines in children?",
+    "replace": "What is the overriding concern clinicians are advised to weigh before recommending cough and cold medicines to young children?"},
+   {"page": 1, "find": "A. The possible dangers.", "replace": "A. The potential safety risks and benefits of treatment."},
+   {"page": 1, "find": "B. The low success rate.", "replace": "B. A proven low success rate for all such medicines."},
+   {"page": 1, "find": "C. The age of the child.", "replace": "C. Whether every child is over eleven years of age."}
+  ]},
+  {"test": 1, "atlas": 16, "paperId": "f0fbc15366f545c9a98874941a081dec", "part": "C", "media": "90e574bd7db242e3bb711096919f06c5", "edits": [
+   {"page": 2, "find": "C. Social integration assists in minimising heart disease by altering nerve impulses.",
+    "replace": "C. Social integration may reduce cardiovascular risk by modifying physiological stress responses."},
+   {"page": 5, "find": "What does the word they in the fourth paragraph refer to?",
+    "replace": "In the statement that some vitamins may reduce cardiovascular events because they are anti-inflammatory, what does the highlighted word \"they\" refer to?"},
+   {"page": 5, "find": "vitamins may reduce cardiovascular events because they are anti-inflammatory", "word": "they", "highlight": true, "ocr": true},
+   {"page": 6, "find": "B. do have their place as a method of treatment.", "replace": "B. can be appropriate for certain life stages or high-risk groups."},
+   {"page": 6, "find": "D. are still being investigated as a way of treating serious illness.",
+    "replace": "D. are still being studied for preventing serious diseases such as cancer and cardiovascular disease."}
+  ]},
+  {"test": 2, "atlas": 17, "paperId": "d9fc1487a7304334805651b26d87e271", "part": "B", "media": "cfd8e756aa314f80a022308bff205f48", "edits": [
+   {"page": 1, "find": "To eliminate the risk of contamination from infectious agents or certain types of fluids, aprons and gowns should be",
+    "replace": "According to the guidance, when must gowns and aprons be changed?"},
+   {"page": 1, "find": "A. worn over all clothing.", "replace": "A. Between patients."},
+   {"page": 1, "find": "B. changed when they become soiled.", "replace": "B. Only when they become visibly soiled."},
+   {"page": 1, "find": "C. discarded if they are damaged.", "replace": "C. Only when they are torn or damaged."}
+  ]},
+  {"test": 2, "atlas": 17, "paperId": "d9fc1487a7304334805651b26d87e271", "part": "C", "media": "91cc017f186a4603ad2c4ef45d0ca742", "edits": [
+   {"page": 1, "find": "C. only fluoride can remove plaque.", "replace": "C. fluoride plays an important role in combating plaque and preventing cavities."}
+  ]},
+  {"test": 3, "atlas": 18, "paperId": "e085f7ab3f0d48ecbdcd53028018810c", "part": "B", "media": "31cc3e43418a481d90c32cac90ce47b2", "edits": [
+   {"page": 1, "find": "A. they reflect everything that occurred.", "replace": "A. they accurately document consultations, observations and care decisions."},
+   {"page": 1, "find": "C. their colleagues will be able to understand them.", "replace": "C. they record only events that result in a new prescription."},
+   {"page": 3, "find": "The guidelines inform us that GPs leaving general practice for more than three months",
+    "replace": "According to the guidelines, what discretion do GPs on the RACGP Fellows List have if they leave general practice for more than three months?", "ocr": true},
+   {"page": 3, "find": "A. have a choice to make about whether or not to continue being recognised.",
+    "replace": "A. They must permanently remove their names from the Medicare recognised list.", "ocr": true},
+   {"page": 3, "find": "B. don't need to fulfil QI&CPD requirements if Medicare still recognises them.",
+    "replace": "B. They are exempt from all QI&CPD requirements while listed.", "ocr": true},
+   {"page": 3, "find": "C. can decide whether or not to be recognised by Medicare if they are a fellow.",
+    "replace": "C. They may choose whether to remain on the Medicare list of recognised GPs.", "ocr": true}
+  ]},
+  {"test": 4, "atlas": 19, "paperId": "5e4fc44714cc452e91c3f4428bc42194", "part": "A", "media": "5da5c9f44c934eeabaa876ec4d0d67f5", "edits": [
+   {"page": 6, "find": "13- How long will treatment for Hashimoto's thyroiditis typically last?",
+    "replace": "13- In approximately what percentage of Hashimoto's thyroiditis patients are thyroid peroxidase antibodies elevated?"},
+   {"page": 7, "find": "20-The amount of medication a patient receives may need to be_________________from time to time.",
+    "replace": "20- Oral levothyroxine doses greater than _________________ mcg/day are seldom required."}
+  ]},
+  {"test": 4, "atlas": 19, "paperId": "5e4fc44714cc452e91c3f4428bc42194", "part": "C", "media": "a67c051716f24b2089f0b9457e7735f5", "edits": [
+   {"find": "A. further study.", "replace": "A. further investigation of whether commercial funding can bias reported research results.", "ocr": true, "minRatio": 0.99},
+   {"find": "D. greater independence.", "replace": "D. ending all externally funded scientific studies immediately.", "ocr": true, "minRatio": 0.99}
+  ]},
+  {"test": 5, "atlas": 20, "paperId": "0190f7b6a7264a4aacb97081970c76c3", "part": "C", "media": "9ae77e759f36494aad59f7cf225d5c04", "edits": [
+   {"find": "Dr McKinley expresses concern about people who", "replace": "Under what condition can drinking excessive water become particularly dangerous?", "ocr": true},
+   {"find": "A. drink dangerous quantities of water.", "replace": "A. Whenever a person drinks the normal daily recommended amount.", "ocr": true},
+   {"find": "B. have trouble passing surplus urine.", "replace": "B. When the kidneys cannot excrete excess water efficiently.", "ocr": true},
+   {"find": "C. consumes small amounts of salt.", "replace": "C. Whenever a person drinks fluids after exercising.", "ocr": true},
+   {"find": "D. take pills in extreme weather.", "replace": "D. When urine is pale yellow.", "ocr": true},
+   {"find": "A. how the sufferers of both conditions feel a lot of shame.", "replace": "A. that both conditions always cause severe physical disability.", "ocr": true},
+   {"find": "B. how people suffering from these conditions have social problems.", "replace": "B. that both conditions can expose sufferers to similar levels of social stigma.", "ocr": true},
+   {"find": "C. Pains and worries.", "replace": "C. Anxiety and depression.", "ocr": true},
+   {"find": "the constant worry that they may strike at any moment", "word": "they", "unmark": true, "ocr": true},
+   {"find": "They also make it much more difficult to cope", "word": "They", "highlight": true, "underline": true, "ocr": true}
+  ]},
+  {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "A", "media": "13586a03dd3e419eab2670ef3a74a5d5", "edits": [
+   {"page": 5, "find": "9-What might patients with dengue fever complain of?",
+    "replace": "9- Which TWO additional complaints are mentioned immediately after the description of typical dengue symptoms in Text B?"},
+   {"page": 3, "find": "PCR NSI IgM", "word": "NSI", "replaceWord": "NS1"}
+  ]},
+  {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "B", "media": "87763c60595c4d7bb4303d6776375996", "edits": [
+   {"find": "C. advise that no position has yet been reached about electronic cigarettes.",
+    "replace": "C. advise that the current hospital e-cigarette policy remains unchanged pending further safety evidence.", "ocr": true}
+  ]},
+  {"test": 6, "atlas": 21, "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4", "part": "C", "media": "e9507c8fb09d4825b5bc19da8bc93750", "edits": [
+   {"find": "B. could lead to depression.", "replace": "B. can be associated with serious psychological distress including suicidal thoughts.", "ocr": true, "minRatio": 0.99},
+   {"find": "Dr Brian Koo suggests it's important for clinicians to treat any suicidal thoughts because",
+    "replace": "Why is it important for clinicians to assess suicidal thinking in patients with severe restless legs syndrome?", "ocr": true},
+   {"find": "A. older people are more likely to suffer from RLS.", "replace": "A. RLS usually occurs only in elderly patients.", "ocr": true},
+   {"find": "B. the effects of RLS can be better identified.", "replace": "B. Suicidal risk can be excluded whenever depression is absent.", "ocr": true},
+   {"find": "C. it makes managing RLS much easier.", "replace": "C. Severe RLS may be linked to suicidal thoughts and attempts even after accounting for depression.", "ocr": true},
+   {"find": "D. RLS is a mental health condition.", "replace": "D. RLS is classified as a primary psychiatric disorder.", "ocr": true}
+  ]}
+ ]
+}

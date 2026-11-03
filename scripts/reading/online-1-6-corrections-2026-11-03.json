@@ -1,0 +1,901 @@
+{
+ "generated": "2026-11-03",
+ "reasonPrefix": "OET Online Reading 1-6 corrections (owner handover 3 Nov 2026)",
+ "note": "Owner academic handover of 3 Nov 2026 (Online Tests 1-6 = Atlas 16-21), with the owner's decisions of 4 Nov 2026 on the conflicts flagged. E2 papers untouched.",
+ "items": [
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "d8b8311cd1c54a4ca767dc14f2ebd50e",
+   "part": "A",
+   "number": 8,
+   "label": "OET Online Test 1 (Atlas 16) Part A Q8",
+   "old": {
+    "stem": "Which pain assessment tools should be used in children who are developmentally disabled or too young to speak?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"physiological and behavioural\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Which TWO TYPES of pain-assessment tools are recommended instead of self-report for children who cannot communicate their pain verbally?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"physiological and behavioural tools\"",
+    "acceptedSynonymsJson": "[\"physiological and behavioral tools\", \"physiological and behavioural\", \"physiological and behavioral\", \"behavioural and physiological tools\", \"behavioral and physiological tools\", \"behavioural and physiological\", \"behavioral and physiological\", \"physiological tools and behavioural tools\", \"physiological tools and behavioral tools\"]",
+    "evidenceSentence": "Therefore, physiological and behavioural tools are used in place of the self report of pain.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part A Q8): physiological and behavioural tools."
+   },
+   "remark": [
+    {
+     "attemptId": "438e0589edb5445facf418dd61633646",
+     "credit": "FLACC",
+     "note": "answered FLACC under the original unqualified stem (legacy credit, 3 Nov 2026 handover)"
+    },
+    {
+     "attemptId": "46b1bdf8c0e9421e922ff38b5c84acf2",
+     "note": "corrected key"
+    },
+    {
+     "attemptId": "09e3f3c273a94414af98236168cb2d2c",
+     "note": "corrected key"
+    }
+   ]
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "7e271bd94fb148749edd9b32fc4e01c9",
+   "part": "A",
+   "number": 15,
+   "label": "OET Online Test 1 (Atlas 16) Part A Q15",
+   "old": {
+    "stem": "You should avoid using _______ observations on their own as a way of measuring pain.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"physiological / clinical\"",
+    "acceptedSynonymsJson": "[\"physiological\", \"clinical\"]"
+   },
+   "new": {
+    "stem": "You should avoid using _______ observations on their own as a way of measuring pain.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"physiological\"",
+    "acceptedSynonymsJson": "[\"clinical\", \"physiological / clinical\"]",
+    "evidenceSentence": "Physiological - clinical observations",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part A Q15): physiological."
+   },
+   "remark": []
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "92eafe51e87547a3a6131cb490699fc9",
+   "part": "B",
+   "number": 2,
+   "label": "OET Online Test 1 (Atlas 16) Part B Q2",
+   "old": {
+    "stem": "What needs to be considered when recommending the use of cough and cold medicines in children?",
+    "optionsJson": "[\"The possible dangers\", \"The low success rate\", \"The age of the child\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "What is the overriding concern clinicians are advised to weigh before recommending cough and cold medicines to young children?",
+    "optionsJson": "[\"The potential safety risks and benefits of treatment.\", \"A proven low success rate for all such medicines.\", \"Whether every child is over eleven years of age.\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "These recommendations for treatment should not be made without serious consideration of the risks and benefits.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part B Q2): A."
+   },
+   "remark": [
+    {
+     "attemptId": "09e3f3c273a94414af98236168cb2d2c",
+     "credit": "C",
+     "note": "answered C under the original broad stem (A or C credited, 3 Nov 2026 handover)"
+    }
+   ]
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "59a804f260bc444aa84a7e68d99a7c76",
+   "part": "C",
+   "number": 10,
+   "label": "OET Online Test 1 (Atlas 16) Part C Q10",
+   "old": {
+    "stem": "What point does the writer make in the third paragraph?",
+    "optionsJson": "[\"The causes of social isolation differ between the US and Europe\", \"More research has been done into social isolation than social integration\", \"Social integration assists in minimising heart disease by altering nerve impulses\", \"Social isolation affects women while social integration has a greater effect on men\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "What point does the writer make in the third paragraph?",
+    "optionsJson": "[\"The causes of social isolation differ between the US and Europe\", \"More research has been done into social isolation than social integration\", \"Social integration may reduce cardiovascular risk by modifying physiological stress responses.\", \"Social isolation affects women while social integration has a greater effect on men\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "In another US study social integration was found to modify physiologic pathways influenced by stress, such as blood pressure, reducing risk of cardiovascular disease.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part C Q10): C."
+   },
+   "remark": []
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "36093fe170e1454cb765c522c1bdc29f",
+   "part": "C",
+   "number": 17,
+   "label": "OET Online Test 1 (Atlas 16) Part C Q17",
+   "old": {
+    "stem": "The writer explains the systematic review and meta-analysis of the studies reviewed by Dr Kim to highlight",
+    "optionsJson": "[\"the amount of categories it covered\", \"how many people it included\", \"the age of the participants\", \"its global scope\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The writer explains the systematic review and meta-analysis of the studies reviewed by Dr Kim to highlight",
+    "optionsJson": "[\"the amount of categories it covered\", \"how many people it included\", \"the age of the participants\", \"its global scope\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "Kim and colleagues did a systematic review and meta-analysis of 18 studies with more than 2 million adults",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part C Q17): B."
+   },
+   "remark": [
+    {
+     "attemptId": "ff5dc7b3bb5f45a38c704b92efac4a13",
+     "note": "corrected key"
+    }
+   ]
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "a704b48943434fa88b26f2f8f819c810",
+   "part": "C",
+   "number": 18,
+   "label": "OET Online Test 1 (Atlas 16) Part C Q18",
+   "old": {
+    "stem": "What does the word 'they' in the fourth paragraph refer to?",
+    "optionsJson": "[\"Multivitamins\", \"Some vitamins\", \"Health and well-being\", \"Cardiovascular events\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "In the statement that some vitamins may reduce cardiovascular events because they are anti-inflammatory, what does the highlighted word \"they\" refer to?",
+    "optionsJson": "[\"Multivitamins\", \"Some vitamins\", \"Health and well-being\", \"Cardiovascular events\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "In the case of multivitamins, it is logical that some vitamins may reduce cardiovascular events because they are anti-inflammatory",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part C Q18): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "c7ebaa183cd142fca3188e4946be4d5d",
+   "part": "C",
+   "number": 21,
+   "label": "OET Online Test 1 (Atlas 16) Part C Q21",
+   "old": {
+    "stem": "In the fifth paragraph, Dr Manson explains that supplements",
+    "optionsJson": "[\"should be regulated for use with particular diseases\", \"do have their place as a method of treatment\", \"work better in some people than others\", \"are helpful for vegetarians\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "In the fifth paragraph, Dr Manson explains that supplements",
+    "optionsJson": "[\"should be regulated for use with particular diseases\", \"can be appropriate for certain life stages or high-risk groups.\", \"work better in some people than others\", \"are helpful for vegetarians\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "Thus, routine multivitamin supplementation is not recommended for the general population, but a targeted approach is appropriate for certain life stages and high-risk groups.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part C Q21): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 1,
+   "atlas": 16,
+   "paperId": "f0fbc15366f545c9a98874941a081dec",
+   "questionId": "e12c78ddd13844c3b07f4f90dbe6e6b4",
+   "part": "C",
+   "number": 22,
+   "label": "OET Online Test 1 (Atlas 16) Part C Q22",
+   "old": {
+    "stem": "The writer mentions the Physicians' Health Study II to highlight that supplements",
+    "optionsJson": "[\"are ineffective in most situations\", \"may work better depending on a person's gender\", \"may work best when combined with other vitamins\", \"are still being investigated as a way of treating serious illness\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The writer mentions the Physicians' Health Study II to highlight that supplements",
+    "optionsJson": "[\"are ineffective in most situations\", \"may work better depending on a person's gender\", \"may work best when combined with other vitamins\", \"are still being studied for preventing serious diseases such as cancer and cardiovascular disease.\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "This finding is being explored further in an ongoing COcoa Supplement and Multivitamin Outcomes Study (COSMOS) trial",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 1 / Atlas 16 Part C Q22): D."
+   },
+   "remark": []
+  },
+  {
+   "test": 2,
+   "atlas": 17,
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "questionId": "a7c7c440015340bca16702664e633ba7",
+   "part": "A",
+   "number": 12,
+   "label": "OET Online Test 2 (Atlas 17) Part A Q12",
+   "old": {
+    "stem": "If a child is obese for a length period of time, then they are more likely to experience _______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"complication\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "If a child is obese for a length period of time, then they are more likely to experience _______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"complications\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "For obese children, complications are more likely to develop because they are obese longer.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 2 / Atlas 17 Part A Q12): complications."
+   },
+   "remark": [
+    {
+     "attemptId": "917ab5d9f72a4d6cba7f281bd8a8d784",
+     "note": "corrected key"
+    },
+    {
+     "attemptId": "2a4b2b2b73db46c6b6a6eaa67d3fd46a",
+     "note": "corrected key"
+    },
+    {
+     "attemptId": "cbec96e1da904cab94586ce109bd2b12",
+     "note": "corrected key"
+    }
+   ]
+  },
+  {
+   "test": 2,
+   "atlas": 17,
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "questionId": "e7e815fa945c4dd8a4ca3da2512c6e30",
+   "part": "A",
+   "number": 16,
+   "label": "OET Online Test 2 (Atlas 17) Part A Q16",
+   "old": {
+    "stem": "What increases in children once they reach pubescence?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"food intake\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "What increases in children once they reach pubescence?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"food intake\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "After puberty, food intake increases",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 2 / Atlas 17 Part A Q16): food intake."
+   },
+   "remark": []
+  },
+  {
+   "test": 2,
+   "atlas": 17,
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "questionId": "02783f52c32a41e3818aa79d84171361",
+   "part": "B",
+   "number": 2,
+   "label": "OET Online Test 2 (Atlas 17) Part B Q2",
+   "old": {
+    "stem": "To eliminate the risk of contamination from infectious agents or certain types of fluids, aprons and gowns should be",
+    "optionsJson": "[\"worn over all clothing\", \"changed when they become soiled\", \"discarded if they are damaged\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "According to the guidance, when must gowns and aprons be changed?",
+    "optionsJson": "[\"Between patients.\", \"Only when they become visibly soiled.\", \"Only when they are torn or damaged.\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "Gowns and aprons must be changed between patients.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 2 / Atlas 17 Part B Q2): A."
+   },
+   "remark": [
+    {
+     "attemptId": "cbec96e1da904cab94586ce109bd2b12",
+     "credit": "B",
+     "note": "answered B under the original ambiguous question (A or B credited, 3 Nov 2026 handover)"
+    },
+    {
+     "attemptId": "1907479d76b249d2b9f7a02db6ca2395",
+     "credit": "B",
+     "note": "answered B under the original ambiguous question (A or B credited, 3 Nov 2026 handover)"
+    }
+   ]
+  },
+  {
+   "test": 2,
+   "atlas": 17,
+   "paperId": "d9fc1487a7304334805651b26d87e271",
+   "questionId": "76f7e4cfcf8c4447923bbd5774bb1d98",
+   "part": "C",
+   "number": 8,
+   "label": "OET Online Test 2 (Atlas 17) Part C Q8",
+   "old": {
+    "stem": "Philippe Hujoel's comments in the first paragraph indicate that he believes",
+    "optionsJson": "[\"no one knows how to prevent plaque\", \"everyone has plaque on their teeth\", \"only fluoride can remove plaque\", \"plaque is impossible to remove\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Philippe Hujoel's comments in the first paragraph indicate that he believes",
+    "optionsJson": "[\"no one knows how to prevent plaque\", \"everyone has plaque on their teeth\", \"fluoride plays an important role in combating plaque and preventing cavities.\", \"plaque is impossible to remove\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "only fluoride can remove plaque",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 2 / Atlas 17 Part C Q8): C."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "31817ab52824470cb82c803036ffe104",
+   "part": "A",
+   "number": 10,
+   "label": "OET Online Test 3 (Atlas 18) Part A Q10",
+   "old": {
+    "stem": "If clinical evidence warrants administration of antivenom, you should ensure it is done in conjunction with a ______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"clinical toxicologist\"",
+    "acceptedSynonymsJson": "[\"clinical toxicology\"]"
+   },
+   "new": {
+    "stem": "If clinical evidence warrants administration of antivenom, you should ensure it is done in conjunction with a ______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"clinical toxicologist\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "Giving antivenom should occur in consultation with a clinical toxicologist.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part A Q10): clinical toxicologist."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "98d0ebc65f4140ef94bd264b0ca686e7",
+   "part": "A",
+   "number": 11,
+   "label": "OET Online Test 3 (Atlas 18) Part A Q11",
+   "old": {
+    "stem": "You will need to affix a ______ if it hasn't been done.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"PIB\"",
+    "acceptedSynonymsJson": "[\"pressure immobilisation bandage\", \"pressure immobilization bandage\", \"PIB\"]"
+   },
+   "new": {
+    "stem": "You will need to affix a ______ if it hasn't been done.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"pressure immobilisation bandage (PIB)\"",
+    "acceptedSynonymsJson": "[\"pressure immobilisation bandage\", \"pressure immobilization bandage\", \"PIB\", \"pressure immobilization bandage (PIB)\"]",
+    "evidenceSentence": "PIB",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part A Q11): pressure immobilisation bandage (PIB)."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "207fc514b67c4e2a954fee9b1cc2d1df",
+   "part": "A",
+   "number": 13,
+   "label": "OET Online Test 3 (Atlas 18) Part A Q13",
+   "old": {
+    "stem": "What TWO signs should you look for if snakebite is suspected?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"fang marks\"",
+    "acceptedSynonymsJson": "[\"one or multiple scratches\", \"fang marks / one or multiple scratches\"]"
+   },
+   "new": {
+    "stem": "What TWO signs should you look for if snakebite is suspected?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"fang marks / one or multiple scratches\"",
+    "acceptedSynonymsJson": "[\"fang marks\", \"one or multiple scratches\"]",
+    "evidenceSentence": "fang marks",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part A Q13): fang marks / one or multiple scratches."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "af279b6eac3f4de2a98b894bcf93d9ee",
+   "part": "A",
+   "number": 15,
+   "label": "OET Online Test 3 (Atlas 18) Part A Q15",
+   "old": {
+    "stem": "In cases where neurotoxicity is rare or not severe, what type of snakebite could it indicate?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"a brown snake bite\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "In cases where neurotoxicity is rare or not severe, what type of snakebite could it indicate?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"a brown snake bite\"",
+    "acceptedSynonymsJson": "[\"brown\", \"brown snake\", \"brown snake bite\", \"a brown snake\"]",
+    "evidenceSentence": "a brown snake bite",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part A Q15): a brown snake bite."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "c8143b96c525491ea64396cf102f4449",
+   "part": "A",
+   "number": 16,
+   "label": "OET Online Test 3 (Atlas 18) Part A Q16",
+   "old": {
+    "stem": "After removing the PIB, when should you conduct another blood test if there is no evidence of poisoning from a snakebite?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"1 hour\"",
+    "acceptedSynonymsJson": "[\"one hour\"]"
+   },
+   "new": {
+    "stem": "After removing the PIB, when should you conduct another blood test if there is no evidence of poisoning from a snakebite?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"1 hour\"",
+    "acceptedSynonymsJson": "[\"one hour\", \"1 hour after PIB removal\", \"1 hour after removal of PIB\", \"1 hour after removal of the PIB\", \"1 hour after removing the PIB\", \"1 hour after removing PIB\", \"1 hour post removal of PIB\", \"1 hour after the PIB is removed\", \"one hour after PIB removal\", \"one hour after removal of the PIB\", \"after 1 hour\", \"1 hour later\", \"1 hr\", \"after 1 hour, then 6 and 12 hours post bite\", \"1 hour, then 6 and 12 hours post bite\", \"1 hour post removal of PIB, then 6 and 12 hours post bite\", \"1 hour after PIB removal, then 6 and 12 hours post bite\"]",
+    "evidenceSentence": "Repeat neurological exam, examine for bleeding and repeat blood tests 1 hour post removal of PIB, then 6 and 12 hours post bite.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part A Q16): 1 hour."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "7f68e37543604e5cb8bd0466e64b53e4",
+   "part": "B",
+   "number": 2,
+   "label": "OET Online Test 3 (Atlas 18) Part B Q2",
+   "old": {
+    "stem": "According to the memo, when keeping records staff should ensure",
+    "optionsJson": "[\"they reflect everything that occurred\", \"important information is written down first\", \"their colleagues will be able to understand them\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "According to the memo, when keeping records staff should ensure",
+    "optionsJson": "[\"they accurately document consultations, observations and care decisions.\", \"important information is written down first\", \"they record only events that result in a new prescription.\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "records should be an accurate chronology of events - recording all consultations, assessments, observations, decisions and outcomes.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part B Q2): A."
+   },
+   "remark": []
+  },
+  {
+   "test": 3,
+   "atlas": 18,
+   "paperId": "e085f7ab3f0d48ecbdcd53028018810c",
+   "questionId": "04768d5178c94fea85a20ea59f1dbe23",
+   "part": "B",
+   "number": 5,
+   "label": "OET Online Test 3 (Atlas 18) Part B Q5",
+   "old": {
+    "stem": "The guidelines inform us that GPs leaving general practice for more than three months",
+    "optionsJson": "[\"have a choice to make about whether or not to continue being recognised\", \"don't need to fulfil QI&CPD requirements if Medicare still recognises them\", \"can decide whether or not to be recognised by Medicare if they are a fellow\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "According to the guidelines, what discretion do GPs on the RACGP Fellows List have if they leave general practice for more than three months?",
+    "optionsJson": "[\"They must permanently remove their names from the Medicare recognised list.\", \"They are exempt from all QI&CPD requirements while listed.\", \"They may choose whether to remain on the Medicare list of recognised GPs.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "General practitioners on the Royal Australian College of General Practitioners (RACGP) Fellows List may choose to remove or not remove their name from Medicare Australia's list of Recognised GPs if they are planning to leave general practice for more than three months.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 3 / Atlas 18 Part B Q5): C."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "0f06bff53f6c41589322483033b89645",
+   "part": "A",
+   "number": 12,
+   "label": "OET Online Test 4 (Atlas 19) Part A Q12",
+   "old": {
+    "stem": "What medication is used to treat Hashimoto's thyroiditis?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"synthetic T4\"",
+    "acceptedSynonymsJson": "[\"thyroxine\",\"synthetic T4 / thyroxine\",\"synthetic T4 or thyroxine\"]"
+   },
+   "new": {
+    "stem": "What medication is used to treat Hashimoto's thyroiditis?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"synthetic T4 / thyroxine\"",
+    "acceptedSynonymsJson": "[\"synthetic T4\", \"thyroxine\", \"synthetic T4 or thyroxine\"]",
+    "evidenceSentence": "synthetic T4",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part A Q12): synthetic T4 / thyroxine."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "e2720ffacb784be0af6012f2e8e468af",
+   "part": "A",
+   "number": 13,
+   "label": "OET Online Test 4 (Atlas 19) Part A Q13",
+   "old": {
+    "stem": "How long will treatment for Hashimoto's thyroiditis typically last?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"throughout the patient's lifetime\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "In approximately what percentage of Hashimoto's thyroiditis patients are thyroid peroxidase antibodies elevated?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"90%\"",
+    "acceptedSynonymsJson": "[\"90\", \"90 %\", \"90 percent\", \"90 per cent\", \"approximately 90%\", \"about 90%\", \"around 90%\"]",
+    "evidenceSentence": "Thyroid peroxidise antibodies high in 90% of Hashimotos",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part A Q13): 90%."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "fe6da6be559d4ebb828f6238a7d375c9",
+   "part": "A",
+   "number": 14,
+   "label": "OET Online Test 4 (Atlas 19) Part A Q14",
+   "old": {
+    "stem": "What can occur if a patient isn't receiving enough medication?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"sub-clinical hypothyroidism\"",
+    "acceptedSynonymsJson": "[\"subclinical hypothyroidism\"]"
+   },
+   "new": {
+    "stem": "What can occur if a patient isn't receiving enough medication?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"subclinical hypothyroidism\"",
+    "acceptedSynonymsJson": "[\"sub-clinical hypothyroidism\"]",
+    "evidenceSentence": "subclinical hypothyroidism",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part A Q14): subclinical hypothyroidism."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "e25bc937ccc54c1990372e4918a5b9b2",
+   "part": "A",
+   "number": 17,
+   "label": "OET Online Test 4 (Atlas 19) Part A Q17",
+   "old": {
+    "stem": "Check for a ______ if a patient returns a high result in all tests.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"Lab error\"",
+    "acceptedSynonymsJson": "[\"laboratory error\"]"
+   },
+   "new": {
+    "stem": "Check for a ______ if a patient returns a high result in all tests.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"laboratory error\"",
+    "acceptedSynonymsJson": "[\"Lab error\"]",
+    "evidenceSentence": "laboratory error",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part A Q17): laboratory error."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "edc29ab2322141229c0d43b457b1f9ca",
+   "part": "A",
+   "number": 20,
+   "label": "OET Online Test 4 (Atlas 19) Part A Q20",
+   "old": {
+    "stem": "The amount of medication a patient receives may need to be ______ from time to time.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"adjusted\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Oral levothyroxine doses greater than ______ mcg/day are seldom required.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"200\"",
+    "acceptedSynonymsJson": "[\"200 mcg\", \"200mcg\", \"200 mcg/day\"]",
+    "evidenceSentence": "Doses greater than 200 mcg/day orally are seldom required.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part A Q20): 200."
+   },
+   "remark": []
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "24df1d8567a04915bff2f133314736d7",
+   "part": "C",
+   "number": 7,
+   "label": "OET Online Test 4 (Atlas 19) Part C Q7",
+   "old": {
+    "stem": "The writer says that research into nutrition and health requires",
+    "optionsJson": "[\"further study\", \"innovative ideas\", \"additional resources\", \"greater independence\"]",
+    "correctAnswerJson": "\"D\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The writer says that research into nutrition and health requires",
+    "optionsJson": "[\"further investigation of whether commercial funding can bias reported research results.\", \"innovative ideas\", \"additional resources\", \"ending all externally funded scientific studies immediately.\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "However, recent research suggests there is bias in industry-funded research studies, the full extent of which is still unknown.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part C Q7): A."
+   },
+   "remark": [
+    {
+     "attemptId": "a383931aef9747d7964e4747a8b1a498",
+     "note": "corrected key"
+    }
+   ]
+  },
+  {
+   "test": 4,
+   "atlas": 19,
+   "paperId": "5e4fc44714cc452e91c3f4428bc42194",
+   "questionId": "b35632e1752147ac8ef6baee2dfff94b",
+   "part": "C",
+   "number": 15,
+   "label": "OET Online Test 4 (Atlas 19) Part C Q15",
+   "old": {
+    "stem": "In the first paragraph, what do we learn about drinking coffee?",
+    "optionsJson": "[\"Having more than four cups a day can be harmful\", \"It is healthier than scientists had previously believed\", \"Beneficial effects reduce if you drink four or more cups a day\", \"People who drink coffee usually live longer than those who don't\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "In the first paragraph, what do we learn about drinking coffee?",
+    "optionsJson": "[\"Having more than four cups a day can be harmful\", \"It is healthier than scientists had previously believed\", \"Beneficial effects reduce if you drink four or more cups a day\", \"People who drink coffee usually live longer than those who don't\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "People who drink three to four cups of coffee a day are more likely to see health benefits than problems",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 4 / Atlas 19 Part C Q15): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 5,
+   "atlas": 20,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "0f4f65bae49544488621dada9324cdcf",
+   "part": "A",
+   "number": 8,
+   "label": "OET Online Test 5 (Atlas 20) Part A Q8",
+   "old": {
+    "stem": "Scurvy takes only a ______ of deficiency to develop.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"few months\"",
+    "acceptedSynonymsJson": "[\"a few months\"]"
+   },
+   "new": {
+    "stem": "Scurvy takes only a ______ of deficiency to develop.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"a few months\"",
+    "acceptedSynonymsJson": "[\"few months\"]",
+    "evidenceSentence": "a few months",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 5 / Atlas 20 Part A Q8): a few months."
+   },
+   "remark": []
+  },
+  {
+   "test": 5,
+   "atlas": 20,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "3881cbb9279c4fe591927e0e446515df",
+   "part": "C",
+   "number": 14,
+   "label": "OET Online Test 5 (Atlas 20) Part C Q14",
+   "old": {
+    "stem": "Dr McKinley expresses concern about people who",
+    "optionsJson": "[\"drink dangerous quantities of water.\", \"have trouble passing surplus urine.\", \"consumes small amounts of salt.\", \"take pills in extreme weather.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Under what condition can drinking excessive water become particularly dangerous?",
+    "optionsJson": "[\"Whenever a person drinks the normal daily recommended amount.\", \"When the kidneys cannot excrete excess water efficiently.\", \"Whenever a person drinks fluids after exercising.\", \"When urine is pale yellow.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "But sometimes, factors like heat, physical stress or certain drugs can switch off the hormonal signal that causes the kidneys to excrete excess water.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 5 / Atlas 20 Part C Q14): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 5,
+   "atlas": 20,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "cb022b968f7f4db69446f9fb6410d932",
+   "part": "C",
+   "number": 15,
+   "label": "OET Online Test 5 (Atlas 20) Part C Q15",
+   "old": {
+    "stem": "The writer makes the comparison between migraines and epilepsy to show",
+    "optionsJson": "[\"how the sufferers of both conditions feel a lot of shame.\", \"how people suffering from these conditions have social problems.\", \"how both conditions affect the amount of work a person is able to do.\", \"how friends and colleagues find it hard to trust people with these conditions.\"]",
+    "correctAnswerJson": "\"A\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The writer makes the comparison between migraines and epilepsy to show",
+    "optionsJson": "[\"that both conditions always cause severe physical disability.\", \"that both conditions can expose sufferers to similar levels of social stigma.\", \"how both conditions affect the amount of work a person is able to do.\", \"how friends and colleagues find it hard to trust people with these conditions.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "chronic migraine sufferers experience as much social stigma as people with epilepsy",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 5 / Atlas 20 Part C Q15): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 5,
+   "atlas": 20,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "0ae9aab3f714406b949ad2285dcc899f",
+   "part": "C",
+   "number": 21,
+   "label": "OET Online Test 5 (Atlas 20) Part C Q21",
+   "old": {
+    "stem": "What does the word 'they' in the final paragraph refer to?",
+    "optionsJson": "[\"Triggers.\", \"Migraines.\", \"Pains and worries.\", \"Physical conditions.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "What does the word 'they' in the final paragraph refer to?",
+    "optionsJson": "[\"Triggers.\", \"Migraines.\", \"Anxiety and depression.\", \"Physical conditions.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "They also make it much more difficult to cope with a condition like migraine.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 5 / Atlas 20 Part C Q21): C."
+   },
+   "remark": []
+  },
+  {
+   "test": 6,
+   "atlas": 21,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "322275f17c4446a3beb9915b7c5553ab",
+   "part": "A",
+   "number": 9,
+   "label": "OET Online Test 6 (Atlas 21) Part A Q9",
+   "old": {
+    "stem": "What might patients with dengue fever complain of?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"weight loss and nausea\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Which TWO additional complaints are mentioned immediately after the description of typical dengue symptoms in Text B?",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"weight loss and nausea\"",
+    "acceptedSynonymsJson": "[\"nausea and weight loss\"]",
+    "evidenceSentence": "weight loss and nausea",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 6 / Atlas 21 Part A Q9): weight loss and nausea."
+   },
+   "remark": []
+  },
+  {
+   "test": 6,
+   "atlas": 21,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "c2b1baba46854a949e4f61f430203e01",
+   "part": "A",
+   "number": 15,
+   "label": "OET Online Test 6 (Atlas 21) Part A Q15",
+   "old": {
+    "stem": "Dengue fever does not spread ______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"directly\"",
+    "acceptedSynonymsJson": "[\"person to person\",\"directly (person to person)\",\"directly from person to person\"]"
+   },
+   "new": {
+    "stem": "Dengue fever does not spread ______.",
+    "optionsJson": "[]",
+    "correctAnswerJson": "\"directly (person to person)\"",
+    "acceptedSynonymsJson": "[\"directly\", \"person to person\", \"directly from person to person\"]",
+    "evidenceSentence": "directly",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 6 / Atlas 21 Part A Q15): directly (person to person)."
+   },
+   "remark": []
+  },
+  {
+   "test": 6,
+   "atlas": 21,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "346c1aa3cdfa4eee93a4300a42a328ce",
+   "part": "B",
+   "number": 4,
+   "label": "OET Online Test 6 (Atlas 21) Part B Q4",
+   "old": {
+    "stem": "The purpose of this memo to staff is to",
+    "optionsJson": "[\"state the potential risks to patients who smoke electronic cigarettes.\", \"provide information about the substances used in electronic cigarettes.\", \"advise that no position has yet been reached about electronic cigarettes.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The purpose of this memo to staff is to",
+    "optionsJson": "[\"state the potential risks to patients who smoke electronic cigarettes.\", \"provide information about the substances used in electronic cigarettes.\", \"advise that the current hospital e-cigarette policy remains unchanged pending further safety evidence.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "As a result, there will be no change to hospital policy at this time.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 6 / Atlas 21 Part B Q4): C."
+   },
+   "remark": []
+  },
+  {
+   "test": 6,
+   "atlas": 21,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "499e401f28f44904993345430bf34ffa",
+   "part": "C",
+   "number": 7,
+   "label": "OET Online Test 6 (Atlas 21) Part C Q7",
+   "old": {
+    "stem": "The writer suggests that restless legs syndrome (RLS)",
+    "optionsJson": "[\"is impossible to cure.\", \"could lead to depression.\", \"doesn't occur during the day.\", \"may relate to pain management.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "The writer suggests that restless legs syndrome (RLS)",
+    "optionsJson": "[\"is impossible to cure.\", \"can be associated with serious psychological distress including suicidal thoughts.\", \"doesn't occur during the day.\", \"may relate to pain management.\"]",
+    "correctAnswerJson": "\"B\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "Experts now speculate that patients with RLS, like those with unrelieved chronic pain, might feel hopeless, leading to suicidal thoughts and actions.",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 6 / Atlas 21 Part C Q7): B."
+   },
+   "remark": []
+  },
+  {
+   "test": 6,
+   "atlas": 21,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "36902f9da7a544b882cd60a0a6718bb1",
+   "part": "C",
+   "number": 8,
+   "label": "OET Online Test 6 (Atlas 21) Part C Q8",
+   "old": {
+    "stem": "Dr Brian Koo suggests it's important for clinicians to treat any suicidal thoughts because",
+    "optionsJson": "[\"older people are more likely to suffer from RLS.\", \"the effects of RLS can be better identified.\", \"it makes managing RLS much easier.\", \"RLS is a mental health condition.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null
+   },
+   "new": {
+    "stem": "Why is it important for clinicians to assess suicidal thinking in patients with severe restless legs syndrome?",
+    "optionsJson": "[\"RLS usually occurs only in elderly patients.\", \"Suicidal risk can be excluded whenever depression is absent.\", \"Severe RLS may be linked to suicidal thoughts and attempts even after accounting for depression.\", \"RLS is classified as a primary psychiatric disorder.\"]",
+    "correctAnswerJson": "\"C\"",
+    "acceptedSynonymsJson": null,
+    "evidenceSentence": "People with severe RLS are more likely to plan and attempt suicide than people without it, even after controlling for depression",
+    "explanationMarkdown": "Corrected answer 3 Nov 2026 (OET Online Test 6 / Atlas 21 Part C Q8): C."
+   },
+   "remark": []
+  }
+ ]
+}

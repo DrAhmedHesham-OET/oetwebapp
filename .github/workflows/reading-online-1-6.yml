@@ -1,0 +1,96 @@
+name: reading-online-1-6
+
+# Owner handover of 3 Nov 2026 (OET Online Reading Tests 1-6 = Atlas 16-21; E2 untouched), with the owner's rulings of 4 Nov 2026.
+#   pdf-preview      build the corrected question papers, the collection and the six clean answer keys; artifact only, changes nothing
+#   pdf-apply        also upload them, swap the collection into its Materials row and publish the six keys; prints PDF_ASSETS
+#   questions-plan   read-only check of the question-bank changes (and of PDF_ASSETS)
+#   questions-apply  apply stems, options, keys, accepted answers and the corrected question papers, then the governed re-marks
+#   verify           the 252-question production verification (admin read-back + QA learner part-practice attempts)
+# Manual dispatch only; no model is called. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'pdf-preview | pdf-apply | questions-plan | questions-apply | verify'
+        required: false
+        default: 'pdf-preview'
+      pdf_assets:
+        description: 'JSON {"<paperId>:<part>": "<mediaAssetId>"} printed by pdf-apply (questions-* and verify)'
+        required: false
+        default: '{}'
+      old_media:
+        description: 'verify: comma-separated media ids that must no longer be served to candidates'
+        required: false
+        default: ''
+      key_media:
+        description: 'verify: comma-separated media ids of the new downloads'
+        required: false
+        default: ''
+      rounds:
+        description: 'verify: answer rounds per part (1 = the key only; 4 = key + three rounds of alternatives, wrong answers and distractors)'
+        required: false
+        default: '4'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reading-online-1-6
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PDF, OCR and font packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils tesseract-ocr fonts-crosextra-carlito fonts-open-sans fonts-dejavu-core fonts-liberation
+          pip install --quiet pymupdf pytesseract pillow
+
+      - name: Corrections
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
+          OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
+          MODE: ${{ github.event.inputs.mode }}
+          PDF_ASSETS: ${{ github.event.inputs.pdf_assets }}
+          OLD_MEDIA: ${{ github.event.inputs.old_media }}
+          KEY_MEDIA: ${{ github.event.inputs.key_media }}
+          ROUNDS: ${{ github.event.inputs.rounds }}
+        run: |
+          case "$MODE" in
+            pdf-preview) python3 scripts/reading/patch-online-1-6-pdfs.py ;;
+            pdf-apply) python3 scripts/reading/patch-online-1-6-pdfs.py --apply ;;
+            questions-plan) node scripts/reading/apply-online-1-6-corrections.mjs ;;
+            questions-apply) node scripts/reading/apply-online-1-6-corrections.mjs --apply ;;
+            verify) node scripts/reading/verify-online-1-6.mjs ;;
+            *) echo "unknown mode $MODE"; exit 1 ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reading-online-1-6-${{ github.event.inputs.mode }}
+          path: |
+            out/preview/*.png
+            out/*.json
+            out/*corrected*.pdf
+            out/before-after-online-1-6.pdf
+            out/OET Online Reading Test *.pdf
+            verify-work/verification-results.json
+          if-no-files-found: ignore
+          retention-days: 3
