@@ -45,6 +45,7 @@ import {
 } from '@/lib/api';
 import { fetchStudyPlanSummary } from '@/lib/api/study-plan';
 import { queryKeys } from '@/lib/query/hooks';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import type { SubTest } from '@/lib/mock-data';
 import type { LearnerSurfaceCardModel } from '@/lib/learner-surface';
 
@@ -71,6 +72,7 @@ function formatExamDate(value: string | null | undefined): string | null {
 
 export default function Dashboard() {
   const router = useRouter();
+  const { formatLocale } = useLearnerTimeZone();
   const searchParams = useSearchParams();
   const authContext = useContext(AuthContext);
   const queryClient = useQueryClient();
@@ -275,13 +277,13 @@ export default function Dashboard() {
                 <div>
                   <p className="tile-label text-muted">Started</p>
                   <p className="mt-1 text-sm font-normal text-navy">
-                    {freeze.startedAt ? new Date(freeze.startedAt).toLocaleString() : 'Pending'}
+                    {freeze.startedAt ? formatLocale(freeze.startedAt, 'dateTime') : 'Pending'}
                   </p>
                 </div>
                 <div>
                   <p className="tile-label text-muted">Ends</p>
                   <p className="mt-1 text-sm font-normal text-navy">
-                    {freeze.endedAt ? new Date(freeze.endedAt).toLocaleString() : 'Not set'}
+                    {freeze.endedAt ? formatLocale(freeze.endedAt, 'dateTime') : 'Not set'}
                   </p>
                 </div>
               </CardContent>

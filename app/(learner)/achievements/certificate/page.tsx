@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LearnerPageHero } from '@/components/domain';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 /* ── types ─────────────────────────────────────── */
 interface Certificate {
@@ -38,6 +39,7 @@ const TYPE_CONFIG: Record<string, { icon: typeof Award; color: string; bg: strin
 const DEFAULT_TYPE = { icon: Award, color: 'text-primary', bg: 'bg-primary/5' };
 
 export default function CertificatePage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -88,7 +90,7 @@ export default function CertificatePage() {
               <Calendar className="mx-auto mb-1.5 h-5 w-5 text-muted" aria-hidden="true" />
               <p className="text-sm font-medium tabular-nums text-navy">
                 {certificates.length > 0
-                  ? new Date(certificates[0].issuedAt).toLocaleDateString()
+                  ? formatLocale(certificates[0].issuedAt, 'date')
                   : '–'}
               </p>
               <p className="tile-label text-muted">Latest Issued</p>
@@ -121,7 +123,7 @@ export default function CertificatePage() {
                                   {cert.type.replace(/_/g, ' ')}
                                 </Badge>
                                 <span className="text-xs text-muted">
-                                  Issued {new Date(cert.issuedAt).toLocaleDateString()}
+                                  Issued {formatLocale(cert.issuedAt, 'date')}
                                 </span>
                               </div>
                             </div>

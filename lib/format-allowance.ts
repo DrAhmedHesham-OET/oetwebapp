@@ -1,3 +1,5 @@
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
+
 export type AllowanceValue = number | null | undefined;
 
 /**
@@ -67,16 +69,20 @@ export function calculateDaysLeft(expiryDate?: string | Date | null, from: Date 
   return Math.max(0, Math.ceil((expiry.getTime() - from.getTime()) / MS_PER_DAY));
 }
 
-export function formatValidityWindow(validFrom?: string | null, expiresAt?: string | null): string {
+/**
+ * `timeZone` is the candidate's zone (`useLearnerTimeZone().timeZone`); omitted, the device zone is used as before.
+ */
+export function formatValidityWindow(validFrom?: string | null, expiresAt?: string | null, timeZone?: string): string {
   const start = validFrom ? new Date(validFrom) : null;
   const end = expiresAt ? new Date(expiresAt) : null;
+  const dayOptions: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
   const startLabel = start && !Number.isNaN(start.getTime())
-    ? start.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? formatLocaleInTimeZone(start, timeZone, 'date', undefined, dayOptions)
     : null;
   if (!end || Number.isNaN(end.getTime())) {
     return startLabel ? `${startLabel} — no expiry` : 'No active expiry';
   }
-  const endLabel = end.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const endLabel = formatLocaleInTimeZone(end, timeZone, 'date', undefined, dayOptions);
   const days = calculateDaysLeft(end);
   const suffix = days === null ? '' : days > 0 ? ` · ${days} day${days === 1 ? '' : 's'} left` : ' · expired';
   return startLabel ? `${startLabel} → ${endLabel}${suffix}` : `${endLabel}${suffix}`;

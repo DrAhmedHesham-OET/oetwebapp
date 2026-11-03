@@ -9,6 +9,8 @@ import {
   listMyReadingAssignments,
   type ReadingAssignmentDto,
 } from '@/lib/reading-tutor-api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 /**
  * MyReadingAssignments — learner-facing list of reading work assigned by a
@@ -38,17 +40,10 @@ function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind.replace(/_/g, ' ');
 }
 
-function formatDue(dueAt: string | null): string | null {
+function formatDue(dueAt: string | null, timeZone: string): string | null {
   if (!dueAt) return null;
-  try {
-    return new Date(dueAt).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return null;
-  }
+  const label = formatLocaleInTimeZone(dueAt, timeZone, 'date', 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }, '');
+  return label || null;
 }
 
 export interface MyReadingAssignmentsProps {
@@ -56,6 +51,7 @@ export interface MyReadingAssignmentsProps {
 }
 
 export function MyReadingAssignments({ className }: MyReadingAssignmentsProps) {
+  const { timeZone } = useLearnerTimeZone();
   const [items, setItems] = useState<ReadingAssignmentDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -94,7 +90,7 @@ export function MyReadingAssignments({ className }: MyReadingAssignmentsProps) {
       </div>
       <ul className="space-y-2">
         {items.map((item) => {
-          const due = formatDue(item.dueAt);
+          const due = formatDue(item.dueAt, timeZone);
           return (
             <li
               key={item.id}

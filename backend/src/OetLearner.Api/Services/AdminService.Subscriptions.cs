@@ -327,6 +327,9 @@ public partial class AdminService
 
         await db.SaveChangesAsync(ct);
 
+        // An extension of a package on a frozen account is folded into its saved remaining time at once, not at the next sweep.
+        await new AccountFreezePauser(db, TimeProvider.System).ReconcileActiveFreezeAsync(subscription.UserId, ct);
+
         var details = $"Renewal {previousRenewal:o} → {newRenewal:o}"
             + (string.IsNullOrWhiteSpace(request.Reason) ? "" : $"; reason: {request.Reason}");
         await LogAuditAsync(adminId, adminName, "Subscription Extension", "Subscription", subscriptionId, details, ct);

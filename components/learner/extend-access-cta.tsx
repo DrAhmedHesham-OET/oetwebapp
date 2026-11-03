@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarClock, Clock } from 'lucide-react';
 import { AddonPurchaseModal } from '@/components/billing/addon-purchase-modal';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 /** Code of the seeded access-extension add-on (90 days). */
 const EXTEND_ACCESS_ADDON_CODE = 'addon-extend-90';
@@ -31,6 +32,7 @@ interface ExtendAccessCtaProps {
  */
 export function ExtendAccessCta({ hasEligibleSubscription = false, expiresAt }: ExtendAccessCtaProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const { formatLocale } = useLearnerTimeZone();
 
   const expiryInfo = useMemo(() => {
     if (!expiresAt) return null;
@@ -45,7 +47,7 @@ export function ExtendAccessCta({ hasEligibleSubscription = false, expiresAt }: 
   if (expiryInfo.daysRemaining > EXPIRY_WINDOW_DAYS) return null;
 
   const expired = expiryInfo.daysRemaining < 0;
-  const expiryLabel = expiryInfo.expiry.toLocaleDateString();
+  const expiryLabel = formatLocale(expiryInfo.expiry, 'date');
 
   return (
     <>

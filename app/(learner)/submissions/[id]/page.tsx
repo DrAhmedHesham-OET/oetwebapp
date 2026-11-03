@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { analytics } from '@/lib/analytics';
 import { fetchAuthorizedObjectUrl, fetchSubmissionDetail } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import type { SubmissionDetail } from '@/lib/mock-data';
 
 function reviewRoute(detail: SubmissionDetail): string | null {
@@ -43,6 +44,7 @@ function CriterionTile({ name, score, maxScore, explanation }: { name: string; s
 
 export default function SubmissionEvidencePage() {
   const params = useParams<{ id: string }>();
+  const { formatLocale } = useLearnerTimeZone();
   const searchParams = useSearchParams();
   const router = useRouter();
   const submissionId = params?.id;
@@ -216,7 +218,7 @@ export default function SubmissionEvidencePage() {
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
                           <p className="break-words text-sm font-bold text-navy">{note.fileName}</p>
-                          <p className="text-xs text-muted">Returned {new Date(note.createdAt).toLocaleString()}</p>
+                          <p className="text-xs text-muted">Returned {formatLocale(note.createdAt, 'dateTime')}</p>
                         </div>
                         {note.durationSeconds ? <span className="shrink-0 text-xs font-bold tabular-nums text-muted">{Math.round(note.durationSeconds / 60)} min</span> : null}
                       </div>

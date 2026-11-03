@@ -260,6 +260,8 @@ public sealed class UserAccessAllocationService(
             await SyncAccessExpiryAsync(learner, ct);
             await AuditAsync(adminId, adminName, "Package Re-granted", existing.Id,
                 $"Adjusted package {plan.Code} for {userId}", ct);
+            // A package granted to an account that is frozen right now is paused at once (its validity starts at the resume).
+            await new OetLearner.Api.Services.AccountFreezePauser(db, timeProvider).ReconcileActiveFreezeAsync(userId, ct);
             return await GetAccessAsync(userId, ct);
         }
 
@@ -390,6 +392,8 @@ public sealed class UserAccessAllocationService(
             $"Granted package {plan.Code} to {userId} (starts {startsAt:u}, expires {(subscription.ExpiresAt is { } e ? e.ToString("u") : "never")}"
             + (computerBasedOverride is { } computer ? $", exam mode {(computer ? "computer" : "paper")}" : "") + ")"
             + (string.IsNullOrWhiteSpace(request.Reason) ? "" : $"; reason: {request.Reason}"), ct);
+        // A package granted to an account that is frozen right now is paused at once (its validity starts at the resume).
+        await new OetLearner.Api.Services.AccountFreezePauser(db, timeProvider).ReconcileActiveFreezeAsync(userId, ct);
         return await GetAccessAsync(userId, ct);
     }
 

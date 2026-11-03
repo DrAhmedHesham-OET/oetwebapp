@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/form-controls';
 import { MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchClassTranscript, type LiveClassTranscript } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -36,6 +37,7 @@ function highlight(text: string, query: string): React.ReactNode {
 
 export default function ClassTranscriptPage() {
   const params = useParams();
+  const { formatLocale } = useLearnerTimeZone();
   const sessionId = typeof params?.sessionId === 'string' ? params.sessionId : null;
 
   const [transcript, setTranscript] = useState<LiveClassTranscript | null>(null);
@@ -127,7 +129,7 @@ export default function ClassTranscriptPage() {
 
           {transcript?.processedAt ? (
             <p className="text-xs tabular-nums text-muted">
-              Processed {new Date(transcript.processedAt).toLocaleString()}
+              Processed {formatLocale(transcript.processedAt, 'dateTime')}
             </p>
           ) : null}
         </>

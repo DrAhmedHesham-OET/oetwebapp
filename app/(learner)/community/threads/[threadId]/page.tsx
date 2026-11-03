@@ -28,6 +28,8 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton, EmptyState, ErrorState } from '@/components/ui';
 import { useAuth } from '@/contexts/auth-context';
 import { fetchForumThread, fetchThreadReplies, createReply, pinCommunityThread, lockCommunityThread, adminDeleteCommunityThread, adminDeleteCommunityReply } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import { analytics } from '@/lib/analytics';
 
 interface ForumThread {
@@ -65,7 +67,7 @@ interface RepliesResponse {
 
 const REPLIES_PAGE_SIZE = 20;
 
-function formatDate(dateStr: string) {
+function formatDate(dateStr: string, timeZone: string) {
   const d = new Date(dateStr);
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
@@ -76,7 +78,7 @@ function formatDate(dateStr: string) {
   if (diffHours < 24) return `${diffHours}h ago`;
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) return `${diffDays}d ago`;
-  return d.toLocaleDateString();
+  return formatLocaleInTimeZone(d, timeZone, 'date');
 }
 
 function roleVariant(role: string): 'default' | 'danger' | 'info' {
@@ -89,6 +91,7 @@ function roleVariant(role: string): 'default' | 'danger' | 'info' {
 
 export default function ThreadPage() {
   const router = useRouter();
+  const { timeZone } = useLearnerTimeZone();
   const params = useParams();
   const threadId = params?.threadId as string;
   const { user, role } = useAuth();
@@ -312,7 +315,7 @@ export default function ThreadPage() {
                 {thread.authorRole}
               </Badge>
             </span>
-            <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden="true" /> {formatDate(thread.createdAt)}</span>
+            <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden="true" /> {formatDate(thread.createdAt, timeZone)}</span>
             <span className="flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> {thread.replyCount} replies</span>
             <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" aria-hidden="true" /> {thread.viewCount} views</span>
             <span className="flex items-center gap-1"><ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" /> {thread.likeCount}<span className="sr-only"> likes</span></span>
@@ -366,7 +369,7 @@ export default function ThreadPage() {
                             <ShieldCheck className="h-3 w-3" aria-hidden="true" /> Verified
                           </Badge>
                         )}
-                        <span className="text-xs text-muted">{formatDate(reply.createdAt)}</span>
+                        <span className="text-xs text-muted">{formatDate(reply.createdAt, timeZone)}</span>
                         {reply.editedAt && <span className="text-xs italic text-muted">(edited)</span>}
                       </div>
                       <p className="whitespace-pre-wrap break-words text-sm leading-6 text-navy">{reply.body}</p>

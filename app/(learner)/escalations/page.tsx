@@ -20,6 +20,7 @@ import { Badge, Button, Card, InlineAlert, Input, Textarea } from '@/components/
 import { cardClassName } from '@/components/ui/card';
 import { LearnerPageHero } from '@/components/domain';
 import { fetchMyEscalations, submitEscalation } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { analytics } from '@/lib/analytics';
 import type { EscalationStatus, LearnerEscalation } from '@/lib/types/learner';
 
@@ -41,13 +42,14 @@ function StatusBadge({ status }: { status: EscalationStatus }) {
   );
 }
 
-function formatDate(value: string) {
+function formatDate(value: string, timeZone: string) {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    timeZone,
   }).format(parsed);
 }
 
@@ -57,6 +59,7 @@ function truncate(text: string, max: number) {
 
 export default function EscalationsPage() {
   const router = useRouter();
+  const { timeZone } = useLearnerTimeZone();
   const [escalations, setEscalations] = useState<LearnerEscalation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -233,7 +236,7 @@ export default function EscalationsPage() {
                     </div>
                     <p className="text-sm text-muted">{truncate(esc.reason, 80)}</p>
                   </div>
-                  <span className="whitespace-nowrap text-xs text-muted tabular-nums">{formatDate(esc.createdAt)}</span>
+                  <span className="whitespace-nowrap text-xs text-muted tabular-nums">{formatDate(esc.createdAt, timeZone)}</span>
                 </div>
               </div>
             </MotionItem>

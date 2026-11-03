@@ -157,6 +157,6 @@ The Android, iOS, Windows and macOS apps load the remote web origin, so this web
 - A legacy credit account that has no lots and gets its first lot created while frozen is not re-keyed to the account's saved clock (the lot is paused from its creation time). Rare; documented rather than handled.
 - A package whose start date is still in the future when the freeze starts is paused when it starts (validity measured from that moment).
 - A candidate cannot choose a shorter freeze in the UI (the approved wording is "up to 365 days, resume manually or automatically"); the API still accepts an end date inside the policy window.
-- The freeze sweep adds access granted to a frozen candidate by an administrator within the admin-set interval (default 15 minutes); candidate purchases are paused immediately.
+- Access granted to a frozen candidate by an administrator (Grant package / re-grant, Mark as Fulfilled, Extend subscription) is paused at once (3 Nov 2026): each of those calls `ReconcileActiveFreezeAsync` before it returns. The periodic sweep (admin-set interval, default 15 minutes) stays as the safety net for any other grant route; candidate purchases are paused immediately.
 - "Another self-service freeze for this candidate" is not a switch: the owner's rule is one ever, and the admin override is a manual freeze. If the owner wants a one-click "grant another freeze", it needs a decision.
 - Migration `20270302090000_AccountFreezeRealPause` is hand-authored; the model snapshot was edited to match. The pipeline's pending-model-changes check is the proof.

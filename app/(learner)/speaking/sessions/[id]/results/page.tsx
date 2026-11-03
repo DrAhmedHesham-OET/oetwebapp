@@ -56,6 +56,7 @@ import {
   type SpeakingResultVisibilityDto,
 } from '@/lib/api/speaking-result-visibility';
 import { trackSpeaking } from '@/lib/analytics/speaking-events';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import {
   getSpeakingSimulationV11Assessment,
   type SpeakingSimulationV11AssessmentResponse,
@@ -164,6 +165,7 @@ function VisibilityLockedCta({ title, body }: { title: string; body: string }) {
 
 export default function SpeakingSessionResultsPage() {
   const params = useParams();
+  const { formatLocale } = useLearnerTimeZone();
   const rawId = params?.id;
   const sessionId = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
 
@@ -367,7 +369,7 @@ export default function SpeakingSessionResultsPage() {
     ? `/speaking/roleplay/${encodeURIComponent(session.card.cardId)}`
     : '/speaking/selection';
   const submissionAtLabel = session?.submittedAt
-    ? new Date(session.submittedAt).toLocaleString()
+    ? formatLocale(session.submittedAt, 'dateTime')
     : null;
 
   if (loading) {

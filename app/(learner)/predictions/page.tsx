@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert, Toast } from '@/components/ui/alert';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 interface Prediction {
   id: string;
@@ -40,6 +41,7 @@ const CONFIDENCE_BADGE: Record<string, { label: string; variant: 'default' | 'su
 const apiRequest = apiClient.request;
 
 export default function ScoreEstimatorPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +176,7 @@ export default function ScoreEstimatorPage() {
 
                           <div className="mt-3 flex items-center justify-between gap-2">
                             <span className="text-xs text-muted">
-                              Updated {new Date(pred.computedAt).toLocaleDateString()}
+                              Updated {formatLocale(pred.computedAt, 'date')}
                             </span>
                             <Button size="sm" variant="ghost" onClick={() => handleCompute(subtest)} disabled={computing === subtest} aria-label="Generate Prediction">
                               <RefreshCw className={`h-3.5 w-3.5 ${computing === subtest ? 'animate-spin' : ''}`} aria-hidden="true" />

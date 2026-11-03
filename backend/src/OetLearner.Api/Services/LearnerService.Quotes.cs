@@ -300,7 +300,7 @@ public partial class LearnerService
               : null;
       }
 
-      private static bool IsAddOnCompatibleWithPlan(BillingAddOn addOn, BillingPlan? plan)
+      private static bool IsAddOnCompatibleWithPlan(BillingAddOn addOn, BillingPlan? plan, bool eligibilityCheckedByCaller = true)
       {
           var compatiblePlanCodes = JsonSupport.Deserialize<List<string>>(addOn.CompatiblePlanCodesJson, []);
 
@@ -309,12 +309,18 @@ public partial class LearnerService
               return true;
           }
 
-          if (!addOn.RequiresEligibleParent && compatiblePlanCodes.Count == 0)
+          // No explicit plan list: nothing restricts the add-on here. An add-on that needs an eligible parent (Writing letters,
+          // private Speaking, Tutor Book) is seeded with AppliesToAllPlans = false and an empty list because its eligibility
+          // is decided by AddonEligibilityService / AddonEligibilityPolicy, which every quote runs first. Refusing the empty
+          // list here made every such add-on fail checkout with "addon_incompatible" (the Ultimate refusal, 2 Nov 2026).
+          // The review-credit-pack path runs no eligibility check, so it passes eligibilityCheckedByCaller = false and an add-on
+          // that needs an eligible parent is still refused there (it must never be bought as a review pack).
+          if (compatiblePlanCodes.Count == 0)
           {
-              return true;
+              return eligibilityCheckedByCaller || !addOn.RequiresEligibleParent;
           }
 
-          if (compatiblePlanCodes.Count == 0 || plan is null)
+          if (plan is null)
           {
               return false;
           }
@@ -1034,7 +1040,7 @@ public partial class LearnerService
                         $"Unknown billing add-on '{request.PriceId}'.",
                         [new ApiFieldError("priceId", "unknown", "Choose a published review credit pack.")]);
 
-                if (!IsAddOnCompatibleWithPlan(reviewPack, currentPlan))
+                if (!IsAddOnCompatibleWithPlan(reviewPack, currentPlan, eligibilityCheckedByCaller: false))
                 {
                     throw ApiException.Validation(
                         "addon_incompatible",
@@ -1047,14 +1053,14 @@ public partial class LearnerService
                 .Where(addOn => addOn.Status == BillingAddOnStatus.Active && addOn.GrantCredits == request.Quantity)
                 .OrderBy(addOn => addOn.DisplayOrder)
                 .ToListAsync(cancellationToken))
-                .FirstOrDefault(addOn => IsAddOnCompatibleWithPlan(addOn, currentPlan));
+                .FirstOrDefault(addOn => IsAddOnCompatibleWithPlan(addOn, currentPlan, eligibilityCheckedByCaller: false));
 
             reviewPack ??= (await db.BillingAddOns.AsNoTracking()
                 .Where(addOn => addOn.Status == BillingAddOnStatus.Active && addOn.GrantCredits > 0)
                 .OrderBy(addOn => addOn.DisplayOrder)
                 .ThenBy(addOn => addOn.Price)
                 .ToListAsync(cancellationToken))
-                .FirstOrDefault(addOn => IsAddOnCompatibleWithPlan(addOn, currentPlan))
+                .FirstOrDefault(addOn => IsAddOnCompatibleWithPlan(addOn, currentPlan, eligibilityCheckedByCaller: false))
                 ?? throw ApiException.Validation(
                     "review_pack_unavailable",
                     "No review credit pack is available for the requested quantity.",

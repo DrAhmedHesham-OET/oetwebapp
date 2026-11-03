@@ -69,6 +69,46 @@ public sealed record DiscountReportRow(
     string Currency,
     string? CouponVersionId);
 
+/// <summary>The headline figures of a report in one currency (currencies are never added together). The JSON, the CSV/Excel export and the PDF summary all read these.</summary>
+public sealed record DiscountReportTotals(
+    string Currency,
+    int Redemptions,
+    int ConfirmedOrders,
+    decimal GrossOriginalSales,
+    decimal TotalDiscountGiven,
+    decimal NetSales,
+    int IncompleteOrders,
+    int ReleasedUses,
+    int RefundedOrders,
+    decimal RefundedAmount);
+
+public sealed record DiscountReportBreakdownItem(string Label, string Currency, int Orders, decimal Gross, decimal Discount, decimal Net);
+
+public sealed record DiscountReportProductItem(string Code, string Name, string Currency, int Orders, decimal Gross, decimal Discount, decimal Net);
+
+public sealed record DiscountReportSummary(
+    string Definition,
+    IReadOnlyList<DiscountReportTotals> Totals,
+    IReadOnlyList<DiscountReportProductItem> ByProduct,
+    IReadOnlyList<DiscountReportBreakdownItem> ByProfession,
+    IReadOnlyList<DiscountReportBreakdownItem> ByPaymentMethod);
+
+/// <summary>Refused attempts of one reason. <see cref="Reason"/> is the refusal's error code, <see cref="Label"/> its plain wording.</summary>
+public sealed record DiscountFailedAttemptReason(string Reason, string Label, int Count);
+
+/// <summary>
+/// Refused code entries counted by reason. <see cref="ByReason"/> and <see cref="Total"/> cover the codes that match a campaign (the one
+/// being reported, or every campaign in the all-campaigns report); <see cref="UnknownCodes"/> is every attempt, in the same dates, whose
+/// typed code matches no campaign (a count only: the typed text is not listed). <see cref="Recording"/> is the admin switch.
+/// </summary>
+public sealed record DiscountFailedAttempts(
+    bool Recording,
+    int Total,
+    IReadOnlyList<DiscountFailedAttemptReason> ByReason,
+    int UnknownCodes,
+    bool Truncated,
+    string Note);
+
 public partial class AdminService
 {
     private const string DiscountSaleDefinition =
@@ -336,6 +376,112 @@ public partial class AdminService
     private static decimal? ReadNumber(JsonNode? node)
         => node is JsonValue value && value.TryGetValue<decimal>(out var number) ? number : null;
 
+    // ── Failed attempts ─────────────────────────────────────────────────────────
+
+    private const string DiscountFailedAttemptsNote =
+        "Refused code entries (a code that is unknown, paused, not started or expired, a limit reached, a product that is not eligible, or a minimum order not met), counted by reason. "
+        + "Only the date filter applies to them. They are not redemptions and never count as sales. Each learner, code and reason is recorded at most once per short window, so these are attempts to a good approximation, not keystrokes.";
+
+    /// <summary>
+    /// Refused code entries in the report's dates, counted by reason. Entries are matched to a campaign by the typed code (trimmed, lower
+    /// case): for one campaign only its own code is counted; with no campaign every code that belongs to a campaign is counted. Entries
+    /// whose code matches no campaign are returned only as <see cref="DiscountFailedAttempts.UnknownCodes"/>.
+    /// </summary>
+    public async Task<DiscountFailedAttempts> LoadDiscountFailedAttemptsAsync(DiscountReportFilter filter, BillingCoupon? campaign, CancellationToken ct)
+    {
+        var maxRows = Math.Max(100, Tunables.BillingCouponReportMaxRows.Value);
+
+        var attempts = db.AuditEvents.AsNoTracking().Where(item =>
+            item.ResourceType == CouponAttemptReasons.AuditResourceType && item.Action == CouponAttemptReasons.AuditAction);
+        if (filter.From is { } fromDay)
+        {
+            var startUtc = LondonTime.DayBoundsUtc(fromDay).StartUtc;
+            attempts = attempts.Where(item => item.OccurredAt >= startUtc);
+        }
+
+        if (filter.To is { } toDay)
+        {
+            var endUtc = LondonTime.DayBoundsUtc(toDay).EndUtc;
+            attempts = attempts.Where(item => item.OccurredAt < endUtc);
+        }
+
+        var knownCodes = (await db.BillingCoupons.AsNoTracking().Select(item => item.Code).ToListAsync(ct))
+            .Select(BillingCouponLedger.Normalise)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Counted per typed code in the database; a code that no campaign carries is "unknown".
+        var perCode = await attempts
+            .GroupBy(item => item.ResourceId)
+            .Select(group => new { Code = group.Key, Count = group.Count() })
+            .ToListAsync(ct);
+        var unknown = perCode.Where(item => item.Code is null || !knownCodes.Contains(item.Code)).Sum(item => item.Count);
+
+        var scopeCode = campaign is null ? null : BillingCouponLedger.Normalise(campaign.Code);
+        var matched = perCode
+            .Where(item => item.Code is not null && (scopeCode is null ? knownCodes.Contains(item.Code) : item.Code == scopeCode))
+            .Sum(item => item.Count);
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var loaded = 0;
+        if (matched > 0)
+        {
+            IQueryable<AuditEvent> scoped;
+            if (scopeCode is not null)
+            {
+                scoped = attempts.Where(item => item.ResourceId == scopeCode);
+            }
+            else
+            {
+                var known = knownCodes.ToList();
+                scoped = attempts.Where(item => item.ResourceId != null && known.Contains(item.ResourceId));
+            }
+
+            var events = await ToOrderedListDescendingAsync(scoped, item => item.OccurredAt, ct, take: maxRows);
+            loaded = events.Count;
+            foreach (var attempt in events)
+            {
+                var reason = CouponAttemptReasons.ReadReason(attempt.Details);
+                if (reason is null) continue;
+                counts[reason] = counts.GetValueOrDefault(reason) + 1;
+            }
+        }
+
+        var byReason = CouponAttemptReasons.Order(counts)
+            .Select(item => new DiscountFailedAttemptReason(item.Reason, item.Label, item.Count))
+            .ToList();
+        return new DiscountFailedAttempts(
+            Recording: Tunables.BillingCouponFailedAttemptLogging.Value,
+            Total: byReason.Sum(item => item.Count),
+            ByReason: byReason,
+            UnknownCodes: unknown,
+            Truncated: matched > loaded,
+            Note: DiscountFailedAttemptsNote);
+    }
+
+    /// <summary>The Failed attempts section (CSV) or sheet (Excel): attempts by reason, the total for the report's campaigns and the unknown-code count.</summary>
+    private static ExportSection DiscountFailedAttemptsSection(DiscountFailedAttempts failed, BillingCoupon? campaign)
+    {
+        var rows = failed.ByReason.Select(item => (object?[])[item.Label, item.Reason, item.Count]).ToList();
+        rows.Add([campaign is null ? "Total (codes that match a campaign)" : $"Total for {campaign.Code}", string.Empty, failed.Total]);
+        rows.Add(["Unknown codes (match no campaign)", "unknown_code", failed.UnknownCodes]);
+        return new ExportSection("Failed attempts", ["Reason", "Reason code", "Attempts"], rows);
+    }
+
+    /// <summary>The filters of a report in words, as printed in the export information block and on the PDF summary.</summary>
+    private static string DescribeDiscountFilter(DiscountReportFilter filter, BillingCoupon? campaign)
+    {
+        var parts = new List<string>();
+        if (campaign is not null) parts.Add($"campaign={campaign.Code}");
+        if (filter.From is { } firstDay) parts.Add($"from={firstDay:yyyy-MM-dd}");
+        if (filter.To is { } lastDay) parts.Add($"to={lastDay:yyyy-MM-dd}");
+        if (!string.IsNullOrWhiteSpace(filter.Status)) parts.Add($"status={filter.Status}");
+        if (!string.IsNullOrWhiteSpace(filter.Product)) parts.Add($"product={filter.Product}");
+        if (!string.IsNullOrWhiteSpace(filter.Profession)) parts.Add($"profession={filter.Profession}");
+        if (!string.IsNullOrWhiteSpace(filter.PaymentMethod)) parts.Add($"payment_method={filter.PaymentMethod}");
+        if (!string.IsNullOrWhiteSpace(filter.Search)) parts.Add($"search={filter.Search}");
+        return parts.Count == 0 ? "none" : string.Join("; ", parts);
+    }
+
     // ── Summary ─────────────────────────────────────────────────────────────────
 
     private sealed class MoneyBucket
@@ -347,28 +493,26 @@ public partial class AdminService
     }
 
     /// <summary>Totals and breakdowns of a set of report rows. Currencies are never added together.</summary>
-    public static object SummariseDiscountReport(IReadOnlyList<DiscountReportRow> rows)
+    public static DiscountReportSummary SummariseDiscountReport(IReadOnlyList<DiscountReportRow> rows)
     {
         var totals = rows
             .GroupBy(row => row.Currency)
             .Select(group =>
             {
                 var confirmed = group.Where(row => row.ConfirmedSale).ToList();
-                return new
-                {
-                    currency = group.Key,
-                    redemptions = group.Count(),
-                    confirmedOrders = confirmed.Count,
-                    grossOriginalSales = confirmed.Sum(row => row.OriginalAmount),
-                    totalDiscountGiven = confirmed.Sum(row => row.DiscountAmount),
-                    netSales = confirmed.Sum(row => row.CollectedAmount > 0m ? row.CollectedAmount : row.PayableAmount),
-                    incompleteOrders = group.Count(row => row.Status == "reserved"),
-                    releasedUses = group.Count(row => row.Status == "released"),
-                    refundedOrders = group.Count(row => row.Status == "refunded"),
-                    refundedAmount = group.Where(row => row.Status == "refunded").Sum(row => row.RefundedAmount),
-                };
+                return new DiscountReportTotals(
+                    Currency: group.Key,
+                    Redemptions: group.Count(),
+                    ConfirmedOrders: confirmed.Count,
+                    GrossOriginalSales: confirmed.Sum(row => row.OriginalAmount),
+                    TotalDiscountGiven: confirmed.Sum(row => row.DiscountAmount),
+                    NetSales: confirmed.Sum(row => row.CollectedAmount > 0m ? row.CollectedAmount : row.PayableAmount),
+                    IncompleteOrders: group.Count(row => row.Status == "reserved"),
+                    ReleasedUses: group.Count(row => row.Status == "released"),
+                    RefundedOrders: group.Count(row => row.Status == "refunded"),
+                    RefundedAmount: group.Where(row => row.Status == "refunded").Sum(row => row.RefundedAmount));
             })
-            .OrderBy(item => item.currency)
+            .OrderBy(item => item.Currency)
             .ToList();
 
         var confirmedRows = rows.Where(row => row.ConfirmedSale).ToList();
@@ -392,42 +536,36 @@ public partial class AdminService
             }
         }
 
-        static object Group(IEnumerable<DiscountReportRow> source, Func<DiscountReportRow, string> label) => source
+        static List<DiscountReportBreakdownItem> Group(IEnumerable<DiscountReportRow> source, Func<DiscountReportRow, string> label) => source
             .GroupBy(row => (Label: label(row), row.Currency))
-            .Select(group => new
-            {
-                label = group.Key.Label,
-                currency = group.Key.Currency,
-                orders = group.Count(),
-                gross = group.Sum(row => row.OriginalAmount),
-                discount = group.Sum(row => row.DiscountAmount),
-                net = group.Sum(row => row.CollectedAmount > 0m ? row.CollectedAmount : row.PayableAmount),
-            })
-            .OrderByDescending(item => item.orders)
-            .ThenBy(item => item.label)
+            .Select(group => new DiscountReportBreakdownItem(
+                Label: group.Key.Label,
+                Currency: group.Key.Currency,
+                Orders: group.Count(),
+                Gross: group.Sum(row => row.OriginalAmount),
+                Discount: group.Sum(row => row.DiscountAmount),
+                Net: group.Sum(row => row.CollectedAmount > 0m ? row.CollectedAmount : row.PayableAmount)))
+            .OrderByDescending(item => item.Orders)
+            .ThenBy(item => item.Label)
             .ToList();
 
-        return new
-        {
-            definition = DiscountSaleDefinition,
-            totals,
-            byProduct = byProduct
-                .Select(pair => new
-                {
-                    code = pair.Key[(pair.Key.IndexOf('|') + 1)..],
-                    name = pair.Value.Name,
-                    currency = pair.Value.Currency,
-                    orders = pair.Value.Bucket.Orders,
-                    gross = pair.Value.Bucket.Gross,
-                    discount = pair.Value.Bucket.Discount,
-                    net = pair.Value.Bucket.Net,
-                })
-                .OrderByDescending(item => item.orders)
-                .ThenBy(item => item.name)
+        return new DiscountReportSummary(
+            Definition: DiscountSaleDefinition,
+            Totals: totals,
+            ByProduct: byProduct
+                .Select(pair => new DiscountReportProductItem(
+                    Code: pair.Key[(pair.Key.IndexOf('|') + 1)..],
+                    Name: pair.Value.Name,
+                    Currency: pair.Value.Currency,
+                    Orders: pair.Value.Bucket.Orders,
+                    Gross: pair.Value.Bucket.Gross,
+                    Discount: pair.Value.Bucket.Discount,
+                    Net: pair.Value.Bucket.Net))
+                .OrderByDescending(item => item.Orders)
+                .ThenBy(item => item.Name)
                 .ToList(),
-            byProfession = Group(confirmedRows, row => row.Profession),
-            byPaymentMethod = Group(confirmedRows, row => row.PaymentMethod),
-        };
+            ByProfession: Group(confirmedRows, row => row.Profession),
+            ByPaymentMethod: Group(confirmedRows, row => row.PaymentMethod));
     }
 
     /// <summary>The paged report for the admin screen: rows, summary and breakdowns for the same filter.</summary>
@@ -478,6 +616,7 @@ public partial class AdminService
             maxRows,
             items,
             summary = SummariseDiscountReport(rows),
+            failedAttempts = await LoadDiscountFailedAttemptsAsync(filter, campaign, ct),
         };
     }
 
@@ -498,7 +637,10 @@ public partial class AdminService
         CancellationToken ct)
     {
         var (rows, truncated, maxRows, campaign) = await LoadDiscountReportAsync(filter, ct);
+        var failedAttempts = await LoadDiscountFailedAttemptsAsync(filter, campaign, ct);
+        var failedSection = DiscountFailedAttemptsSection(failedAttempts, campaign);
         var now = DateTimeOffset.UtcNow;
+        var isExcel = string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase);
         var dataRows = rows.Select(row => (object?[])
         [
             LondonTime.Format(row.RedeemedAt),
@@ -525,20 +667,10 @@ public partial class AdminService
             row.CouponVersionId ?? string.Empty,
         ]).ToList();
 
-        var filterText = new List<string>();
-        if (campaign is not null) filterText.Add($"campaign={campaign.Code}");
-        if (filter.From is { } firstDay) filterText.Add($"from={firstDay:yyyy-MM-dd}");
-        if (filter.To is { } lastDay) filterText.Add($"to={lastDay:yyyy-MM-dd}");
-        if (!string.IsNullOrWhiteSpace(filter.Status)) filterText.Add($"status={filter.Status}");
-        if (!string.IsNullOrWhiteSpace(filter.Product)) filterText.Add($"product={filter.Product}");
-        if (!string.IsNullOrWhiteSpace(filter.Profession)) filterText.Add($"profession={filter.Profession}");
-        if (!string.IsNullOrWhiteSpace(filter.PaymentMethod)) filterText.Add($"payment_method={filter.PaymentMethod}");
-        if (!string.IsNullOrWhiteSpace(filter.Search)) filterText.Add($"search={filter.Search}");
-
         var info = new List<(string Key, string Value)>
         {
             ("report_name", campaign is null ? "Discount codes: all campaigns" : $"Discount code {campaign.Code}: {campaign.Name}"),
-            ("filters", filterText.Count == 0 ? "none" : string.Join("; ", filterText)),
+            ("filters", DescribeDiscountFilter(filter, campaign)),
             ("timezone", $"{LondonTime.Name}; dates in the first column are UK time (GMT or BST), the second column is UTC"),
             ("generated_at", $"{LondonTime.Format(now)} ({now.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ})"),
             ("generated_by", adminName),
@@ -546,21 +678,23 @@ public partial class AdminService
             ("currency", "Amounts are in each order's own currency; different currencies are never added together."),
             ("row_count", dataRows.Count.ToString(CultureInfo.InvariantCulture)),
             ("rows_truncated", truncated ? $"yes, newest {maxRows} redemptions only (the limit is set in Admin > Settings > All backend tunables)" : "no"),
+            ("failed_attempts", failedAttempts.Recording
+                ? $"{failedAttempts.Total} refused code entries matched to {(campaign is null ? "campaigns" : "this campaign")} and {failedAttempts.UnknownCodes} for codes that match no campaign, counted by reason in the Failed attempts {(isExcel ? "sheet" : "section at the end of this file")}. Only the date filter applies to them."
+                : "recording of refused code entries is switched off in Admin > Settings > All backend tunables; the Failed attempts counts cover the time it was on"),
         };
 
         var slug = campaign is null ? "all" : MarketingExportWriter.Slug(campaign.Code);
         var stamp = LondonTime.ToLondon(now).ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
-        var isExcel = string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase);
         if (isExcel)
         {
             return (
-                MarketingExportWriter.XlsxRows(DiscountExportHeaders, dataRows, info.Select(pair => (object?[])[pair.Key, pair.Value])),
+                MarketingExportWriter.XlsxRows(DiscountExportHeaders, dataRows, info.Select(pair => (object?[])[pair.Key, pair.Value]), [failedSection]),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 $"discount-codes-{slug}-{stamp}.xlsx");
         }
 
         return (
-            MarketingExportWriter.CsvRows(DiscountExportHeaders, dataRows, info),
+            MarketingExportWriter.CsvRows(DiscountExportHeaders, dataRows, info, [failedSection]),
             "text/csv; charset=utf-8",
             $"discount-codes-{slug}-{stamp}.csv");
     }

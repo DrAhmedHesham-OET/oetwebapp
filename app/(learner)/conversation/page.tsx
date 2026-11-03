@@ -15,6 +15,7 @@ import { cardClassName } from '@/components/ui/card';
 import { CardLink } from '@/components/ui/card-link';
 import { analytics } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import {
   createConversation,
   getConversationHistory,
@@ -45,6 +46,7 @@ const STATE_LABELS: Record<string, { label: string; variant: 'slate' | 'info' | 
 
 export default function ConversationPage() {
   const router = useRouter();
+  const { timeZone, formatLocale } = useLearnerTimeZone();
   const [history, setHistory] = useState<ConversationHistoryItem[]>([]);
   const [catalog, setCatalog] = useState<ConversationTaskTypeCatalog | null>(null);
   const [entitlement, setEntitlement] = useState<ConversationEntitlement | null>(null);
@@ -84,7 +86,7 @@ export default function ConversationPage() {
     }
   }
 
-  const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone });
   const formatDuration = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 
   const remainingLabel = (() => {
@@ -121,7 +123,7 @@ export default function ConversationPage() {
       {entitlement && !entitlement.allowed && (
         <InlineAlert variant="warning">
           {entitlement.reason}
-          {entitlement.resetAt && (<> {' '}Quota resets at <strong>{new Date(entitlement.resetAt).toLocaleString()}</strong>.</>)}
+          {entitlement.resetAt && (<> {' '}Quota resets at <strong>{formatLocale(entitlement.resetAt, 'dateTime')}</strong>.</>)}
         </InlineAlert>
       )}
 

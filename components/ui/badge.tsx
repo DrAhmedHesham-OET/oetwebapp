@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import { Sparkles } from 'lucide-react';
 import { type HTMLAttributes } from 'react';
 
@@ -156,6 +157,7 @@ export function RecallTierBadge({
   occurrences,
   setLabels,
   lastUpdatedAt,
+  timeZone,
 }: {
   count: number;
   className?: string;
@@ -173,6 +175,8 @@ export function RecallTierBadge({
    * from one that hasn't recurred in a while, without a separate UI.
    */
   lastUpdatedAt?: string | null;
+  /** IANA zone the "last repeated" date is shown in (the candidate's zone); the device zone when omitted. */
+  timeZone?: string;
 }) {
   if (!count || count < 2) return null;
 
@@ -195,7 +199,7 @@ export function RecallTierBadge({
         const d = new Date(lastUpdatedAt);
         return Number.isNaN(d.getTime())
           ? ''
-          : ` — last repeated ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+          : ` — last repeated ${formatLocaleInTimeZone(d, timeZone, 'date', undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       })()
     : '';
   const title = breakdown

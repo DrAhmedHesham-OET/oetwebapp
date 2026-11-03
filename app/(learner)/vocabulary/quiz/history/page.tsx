@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { fetchVocabularyQuizHistory } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type HistoryItem = {
   id: string;
@@ -31,6 +32,7 @@ type HistoryResponse = {
 };
 
 export default function VocabularyQuizHistoryPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export default function VocabularyQuizHistoryPage() {
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-navy capitalize">{item.format.replace(/_/g, ' ')}</div>
                   <div className="text-xs tabular-nums text-muted">
-                    {new Date(item.completedAt).toLocaleString()} · {item.durationSeconds}s
+                    {formatLocale(item.completedAt, 'dateTime')} · {item.durationSeconds}s
                   </div>
                 </div>
                 <div className="text-end">

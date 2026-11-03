@@ -32,6 +32,7 @@ import { analytics } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import type { MockReport } from '@/lib/mock-data';
 import { fetchMocksHome } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { LearnerPageHero, LearnerSurfaceCard, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
@@ -244,6 +245,7 @@ function SectionProgressDots({ mock }: { mock: FullMockCard }) {
 
 function MockCenterInner() {
   const searchParams = useSearchParams();
+  const { formatLocale } = useLearnerTimeZone();
   const scope: MockScope = useMemo(() => {
     const subtestParam = searchParams.get('subtest');
     const typeParam = searchParams.get('type');
@@ -678,7 +680,7 @@ function MockCenterInner() {
                         title: humanState(attempt.state),
                         description:
                           attempt.startedAt
-                            ? `Started ${new Date(attempt.startedAt).toLocaleString()}`
+                            ? `Started ${formatLocale(attempt.startedAt, 'dateTime')}`
                             : 'Resume to continue from your last saved section.',
                         metaItems: [{ icon: Layers, label: attempt.mockType === 'full' ? 'Full mock' : 'Sub-test mock' }],
                         primaryAction: {

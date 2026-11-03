@@ -40,6 +40,8 @@ import { findFreeSamplePaper } from '@/lib/free-sample';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { useReadingProfile } from '@/hooks/useReadingProfile';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 // The primary decision surface stays aligned with the OET sample-test pattern:
 // three Practice-by-Part cards plus one Full Reading Exam card. The only
@@ -291,6 +293,7 @@ function ReadingSecondaryDashboard({
   papers: ReadingHomePaperDto[];
   recentResults: ReadingHomeResultDto[];
 }) {
+  const { timeZone } = useLearnerTimeZone();
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <MotionItem delayIndex={0} className="h-full">
@@ -307,7 +310,7 @@ function ReadingSecondaryDashboard({
                 <li key={assignment.id} className="py-3 text-sm last:pb-0">
                   <p className="font-semibold capitalize text-navy">{assignment.kind.replace(/_/g, ' ')}</p>
                   <p className="mt-1 text-xs text-muted">
-                    Due {formatOptionalDate(assignment.dueAt)} · {assignment.status}
+                    Due {formatOptionalDate(assignment.dueAt, timeZone)} · {assignment.status}
                   </p>
                   {assignment.note ? <p className="mt-2 text-xs text-muted">{assignment.note}</p> : null}
                 </li>
@@ -436,13 +439,9 @@ function PanelEmpty({ icon: Icon, children }: { icon: LucideIcon; children: stri
   );
 }
 
-function formatOptionalDate(iso: string | null): string {
+function formatOptionalDate(iso: string | null, timeZone: string): string {
   if (!iso) return 'not set';
-  try {
-    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  } catch {
-    return iso;
-  }
+  return formatLocaleInTimeZone(iso, timeZone, 'date', 'en-GB', { day: 'numeric', month: 'short' }, iso);
 }
 
 function ResumeBanner({ attempts }: { attempts: ReadingHomeAttemptDto[] }) {

@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Skeleton, EmptyState } from '@/components/ui';
 import { fetchForumThreads, fetchForumCategories } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import { analytics } from '@/lib/analytics';
 
 interface ForumCategory {
@@ -40,7 +42,7 @@ interface ThreadsResponse {
 }
 
 
-function formatRelativeDate(dateStr: string) {
+function formatRelativeDate(dateStr: string, timeZone: string) {
   const d = new Date(dateStr);
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
@@ -51,11 +53,12 @@ function formatRelativeDate(dateStr: string) {
   if (diffHours < 24) return `${diffHours}h ago`;
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) return `${diffDays}d ago`;
-  return d.toLocaleDateString();
+  return formatLocaleInTimeZone(d, timeZone, 'date');
 }
 
 export default function MyThreadsPage() {
   const router = useRouter();
+  const { timeZone } = useLearnerTimeZone();
 
   const [categories, setCategories] = useState<ForumCategory[]>([]);
   const [threads, setThreads] = useState<ForumThreadSummary[]>([]);
@@ -167,7 +170,7 @@ export default function MyThreadsPage() {
                       <ThumbsUp className="h-3 w-3" aria-hidden="true" /> {thread.likeCount}<span className="sr-only"> likes</span>
                     </span>
                     <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" aria-hidden="true" /> {formatRelativeDate(thread.lastActivityAt)}
+                      <Clock className="h-3 w-3" aria-hidden="true" /> {formatRelativeDate(thread.lastActivityAt, timeZone)}
                     </span>
                   </div>
                 </CardLink>

@@ -43,6 +43,7 @@ import { hasApprovedListeningConversion } from '@/lib/listening-result-display';
 import { getListeningExpertFeedback } from '@/lib/expert-listening-api';
 import type { ListeningExpertBundle } from '@/lib/types/expert';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 /**
  * The one post-submit page for a Listening attempt (owner remediation spec, 21 Oct 2026):
@@ -692,6 +693,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
 }
 
 function TutorFeedbackCard({ feedback }: { feedback: NonNullable<ListeningExpertBundle['existingFeedback']> }) {
+  const { formatLocale } = useLearnerTimeZone();
   let perQuestion: Array<{ questionNumber: number; comment: string }> = [];
   if (feedback.perQuestionFeedbackJson) {
     try {
@@ -718,7 +720,7 @@ function TutorFeedbackCard({ feedback }: { feedback: NonNullable<ListeningExpert
         <div>
           <h2 className="text-lg font-bold text-navy">Tutor Feedback</h2>
           <p className="text-xs text-muted">
-            Submitted {new Date(feedback.submittedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
+            Submitted {formatLocale(feedback.submittedAt, 'date', undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         </div>
       </div>

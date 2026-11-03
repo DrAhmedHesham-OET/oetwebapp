@@ -35,13 +35,15 @@ import { formatBillingInterval, formatSubscriptionStatus } from '@/lib/domain/fo
 import type { BillingData } from '@/lib/billing-types';
 import type { LearnerFreezeStatus } from '@/lib/types/freeze';
 import { isFreezeEffective, maskProviderId } from '@/components/domain/billing';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-function formatOptionalDate(value?: string | null, fallback = 'Not scheduled') {
+function formatOptionalDate(value: string | null | undefined, timeZone: string, fallback = 'Not scheduled') {
   if (!value) return fallback;
   const time = new Date(value).getTime();
-  return Number.isNaN(time) ? fallback : new Date(time).toLocaleDateString();
+  return Number.isNaN(time) ? fallback : formatLocaleInTimeZone(time, timeZone, 'date');
 }
 
 function getPaymentBanner(payment: string | null, gateway: string | null) {
@@ -116,6 +118,7 @@ const TAB_COPY_KEYS: Record<BillingTabId, string> = {
 
 export default function BillingPage() {
   const searchParams = useSearchParams();
+  const { timeZone, formatLocale } = useLearnerTimeZone();
   const paymentStatus = searchParams?.get('payment') ?? null;
   const paymentGateway = searchParams?.get('gateway') ?? null;
   const initialTab = (searchParams?.get('tab') as BillingTabId | null) ?? 'overview';
@@ -260,7 +263,7 @@ export default function BillingPage() {
         {...heroProps}
         highlights={[
           { icon: CheckCircle2, label: 'Status', value: formatSubscriptionStatus(data.status) },
-          { icon: Calendar, label: 'Subscription ends', value: formatOptionalDate(data.nextRenewal) },
+          { icon: Calendar, label: 'Subscription ends', value: formatOptionalDate(data.nextRenewal, timeZone) },
         ]}
       />
 
@@ -330,7 +333,7 @@ export default function BillingPage() {
                     Ends
                   </dt>
                   <dd className="mt-1.5 text-sm font-semibold tabular-nums text-navy">
-                    {formatOptionalDate(data.nextRenewal)}
+                    {formatOptionalDate(data.nextRenewal, timeZone)}
                   </dd>
                 </div>
                 <div className="rounded-xl border border-border bg-background-light p-3.5">
@@ -418,7 +421,7 @@ export default function BillingPage() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold tabular-nums text-navy">
-                          {new Date(invoice.date).toLocaleDateString()}
+                          {formatLocale(invoice.date, 'date')}
                         </p>
                         <p className="text-2xs tabular-nums text-muted">
                           {invoice.amount} · <span title="Invoice reference (masked)">{maskProviderId(invoice.id)}</span>
@@ -460,7 +463,7 @@ export default function BillingPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold tabular-nums text-navy">
-                        {new Date(invoice.date).toLocaleDateString()}
+                        {formatLocale(invoice.date, 'date')}
                       </p>
                       <p className="text-sm tabular-nums text-muted">
                         {invoice.amount} · <span title="Invoice reference (masked)">{maskProviderId(invoice.id)}</span>

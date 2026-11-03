@@ -6,6 +6,7 @@ import { ArrowRight, BarChart3, Flame } from 'lucide-react';
 import { fetchPerformance, type DailyLearningStreak, type SubtestPerformance } from '@/lib/api/performance';
 import { queryKeys } from '@/lib/query/keys';
 import { PerformanceStatusBadge, formatResultDate } from '@/components/domain/performance/performance-status';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -32,10 +33,11 @@ function StreakChip({ streak }: { streak: DailyLearningStreak }) {
 }
 
 function ScoreCell({ item }: { item: SubtestPerformance }) {
+  const { timeZone } = useLearnerTimeZone();
   if (!item.latest) {
     return <span className="text-muted" aria-label="No valid scored result yet">—</span>;
   }
-  const date = formatResultDate(item.latest.at);
+  const date = formatResultDate(item.latest.at, timeZone);
   return (
     <span className="tabular-nums">
       <Link

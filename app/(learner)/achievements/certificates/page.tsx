@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { getCertificatesData } from '@/lib/learner-data';
 import { analytics } from '@/lib/analytics';
 import type { LearnerCertificate } from '@/lib/types/learner';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const TYPE_LABELS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
   study_plan_complete: { label: 'Study Plan', variant: 'info' },
@@ -22,6 +23,7 @@ const TYPE_LABELS: Record<string, { label: string; variant: BadgeProps['variant'
 };
 
 export default function CertificatesPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [certificates, setCertificates] = useState<LearnerCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export default function CertificatesPage() {
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <span className="flex items-center gap-1 text-xs tabular-nums text-muted">
                         <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                        {new Date(cert.issuedAt).toLocaleDateString()}
+                        {formatLocale(cert.issuedAt, 'date')}
                       </span>
                       {cert.downloadUrl && (
                         <Button asChild variant="outline" size="sm">

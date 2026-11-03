@@ -13,6 +13,7 @@ import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import {
   completeRemediationTask,
   fetchMockReadinessTrend,
@@ -54,6 +55,7 @@ function trendIcon(trend: MockReadinessTrend | null) {
 }
 
 export default function MockReadinessPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [trend, setTrend] = useState<MockReadinessTrend | null>(null);
   const [tasks, setTasks] = useState<RemediationTask[]>([]);
   const [status, setStatus] = useState<LoadState>('loading');
@@ -275,7 +277,7 @@ export default function MockReadinessPage() {
                           <span className="font-semibold text-navy">Day {task.dayIndex}: {task.title}</span>
                           {task.completedAt ? (
                             <span className="ms-1 text-xs tabular-nums">
-                              ({new Date(task.completedAt).toLocaleDateString()})
+                              ({formatLocale(task.completedAt, 'date')})
                             </span>
                           ) : null}
                         </span>

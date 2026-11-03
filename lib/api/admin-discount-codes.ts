@@ -209,6 +209,27 @@ export interface DiscountReportProductBreakdown {
   net: number;
 }
 
+/** Refused attempts of one reason: `reason` is the refusal's error code (for example `coupon_paused`), `label` its plain wording. */
+export interface DiscountFailedAttemptReason {
+  reason: string;
+  label: string;
+  count: number;
+}
+
+/**
+ * Refused code entries counted by reason. `byReason` and `total` cover the codes that match a campaign (this one, or every one in the
+ * all-campaigns report); `unknownCodes` counts typed codes that match no campaign (a count only). Only the date filter applies.
+ */
+export interface DiscountFailedAttempts {
+  /** The admin switch (Admin > Settings > All backend tunables). Off means no new refused attempts are being recorded. */
+  recording: boolean;
+  total: number;
+  byReason: DiscountFailedAttemptReason[];
+  unknownCodes: number;
+  truncated: boolean;
+  note: string;
+}
+
 export interface DiscountReport {
   campaign: { id: string; code: string; name: string } | null;
   total: number;
@@ -224,6 +245,8 @@ export interface DiscountReport {
     byProfession: DiscountReportBreakdown[];
     byPaymentMethod: DiscountReportBreakdown[];
   };
+  /** Absent when the server predates the refused-attempts counts; read it defensively. */
+  failedAttempts?: DiscountFailedAttempts;
 }
 
 const BASE = '/v1/admin/billing/discount-codes';
@@ -296,14 +319,12 @@ export function fetchDiscountCodeReport(filter: DiscountReportFilter, page = 1, 
   return apiRequest<DiscountReport>(`${BASE}/report${reportQuery(filter, { page, pageSize })}`);
 }
 
-/** Downloads the filtered report as a CSV or Excel file. */
-export async function downloadDiscountCodeReport(filter: DiscountReportFilter, format: 'csv' | 'xlsx'): Promise<void> {
-  const blob = await apiBlobRequest(`${BASE}/report/export${reportQuery(filter, { format })}`);
+function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `discount-codes-${new Date().toISOString().slice(0, 10)}.${format}`;
+    anchor.download = fileName;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -311,4 +332,16 @@ export async function downloadDiscountCodeReport(filter: DiscountReportFilter, f
     // Revoke on the next tick so the click has started the download.
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
+}
+
+/** Downloads the filtered report as a CSV or Excel file. */
+export async function downloadDiscountCodeReport(filter: DiscountReportFilter, format: 'csv' | 'xlsx'): Promise<void> {
+  const blob = await apiBlobRequest(`${BASE}/report/export${reportQuery(filter, { format })}`);
+  saveBlob(blob, `discount-codes-${new Date().toISOString().slice(0, 10)}.${format}`);
+}
+
+/** Downloads one campaign's one-to-two page PDF summary (the filter must name the campaign: `couponId`). */
+export async function downloadDiscountCodeSummaryPdf(filter: DiscountReportFilter): Promise<void> {
+  const blob = await apiBlobRequest(`${BASE}/report/summary-pdf${reportQuery(filter)}`);
+  saveBlob(blob, `discount-code-summary-${new Date().toISOString().slice(0, 10)}.pdf`);
 }

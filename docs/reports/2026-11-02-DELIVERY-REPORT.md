@@ -28,6 +28,16 @@ Android and iOS (Capacitor) load `https://app.oetwithdrhesham.co.uk`; Windows an
 | Admin Panel + API | Freeze audit export, Eligibility check, Marketing > Discount Codes | No | Same; NOT RUN - owner QA |
 | **Mobile push (Android/iOS)** | Not part of this delivery: registration is disabled in the app (`FCM_REGISTRATION_ENABLED = false`); the Settings screen now says so honestly instead of showing a working-looking toggle | **Yes (native rebuild with Firebase config)** | **PENDING** (not deployed, not done) |
 
+### 2a. Mobile push: what is left and who does it
+
+Not done, because it needs sign-ins only the owner holds (no Chrome is connected to the engineering assistant; computer use cannot operate a browser). In order:
+
+1. **Firebase (Android):** in the Firebase console create or open the project, add an Android app with package `com.oetwithdrhesham.app`, download `google-services.json` and give it to engineering to place at `android/app/google-services.json` (the Gradle file already applies the plugin when the file exists).
+2. **Apple (iOS):** in the Apple Developer account create an APNs Authentication Key (.p8), upload it to the Firebase project (Project settings > Cloud Messaging), add the iOS app (bundle id from `ios/App`) and download `GoogleService-Info.plist` for `ios/App/App/`. Enable the Push Notifications capability on the App ID.
+3. **Server:** Firebase console > Project settings > Service accounts > generate a private key; paste the JSON and the project id into Admin > Settings > Push notifications (`fcmServiceAccountJson`, `fcmProjectId`). Never into chat or the repository.
+4. **Code:** set `FCM_REGISTRATION_ENABLED` to true in `lib/mobile/push-notifications.ts` and re-declare push in the Play Data Safety form (`docs/play-console/release-checklist.md`).
+5. **Release:** native rebuild and store release through `release-all.yml` (`docs/app-release-playbook.md`); a web deploy alone does not enable push.
+
 ### End-to-end cross-device scenarios to run
 
 | ID | Scenario | Result |
@@ -57,12 +67,13 @@ A non-technical candidate can find subscriptions (Settings > My Subscriptions & 
 |---|---|---|
 | 1 | Nothing in this delivery has been executed. The first compile is the `Build images` run; two hand-written migrations and snapshot edits are the highest-risk part | CI, then owner |
 | 2 | Decided by the owner 3 Nov 2026: learners who never touched notification settings keep their study reminders (restored built-in defaults); only the 4 promotional notifications default off until a learner opts in | Done |
-| 3 | Tutor Book add-on for enrolments that already include the Tutor Book (Ultimate, GBP 165 bundle, Crash Complete): they qualify, a second copy is blocked as "already owned" | Owner decision (B, section 3) |
-| 4 | About 80 history-style learner screens still show times in the browser zone; the converted and remaining screens are listed in A2 | Follow-up if wanted |
-| 5 | Package granted by an administrator to an already-frozen candidate is paused by the periodic check (default every 15 minutes, an admin tunable), not instantly | Follow-up if wanted |
-| 6 | No PDF campaign summary (CSV and Excel only); mistyped or expired code attempts are not stored, so the report cannot list failed attempts | Follow-up if wanted |
-| 7 | Mobile push is PENDING a native rebuild (section 2) | Owner / release |
-| 8 | A coupon limited to certain plans no longer discounts an unrelated add-on in the same basket (this closed the eligibility leak but changes old behaviour) | Informational |
+| 3 | Decided 3 Nov 2026: learners on a course that already includes the Tutor Book (Ultimate, GBP 165 bundle, Crash Complete) can buy the GBP 32 add-on; one admin switch turns that off (`billing.tutor_book_addon_on_bundles`). Buying the add-on twice is always refused | Done (admin switch) |
+| 4 | Done 3 Nov 2026: about 55 learner screens and 14 components now show the candidate's saved time zone; calendar-date-only values, live clocks, sign-in screens and admin/expert/tutor screens are intentionally left (list and reasons in A2 section 7) | Done |
+| 5 | Done 3 Nov 2026: Grant package, Mark as Fulfilled and Extend subscription pause the access at once on a frozen account; the periodic check stays as the safety net for other grant routes | Done |
+| 6 | Done 3 Nov 2026: PDF campaign summary (Report tab) and refused-attempt counts by reason in the page, CSV, Excel and PDF (recorded as audit events, two admin switches in tunables) | Done |
+| 7 | Mobile push is PENDING and needs the owner's accounts (section 2a). The server side (`MobilePushDispatcher`, Admin > Settings > Push notifications: FCM project id and service-account JSON) already exists | Owner / release |
+| 8 | Root cause of the Ultimate refusal found and fixed 3 Nov 2026 (report B section 1): every add-on that needs a qualifying course was refused at quote time because its stored plan list is empty; it affected all such add-ons, not only Ultimate | Done |
+| 9 | A coupon limited to certain plans no longer discounts an unrelated add-on in the same basket (this closed the eligibility leak but changes old behaviour) | Informational |
 
 ## 6. Sign-off block
 

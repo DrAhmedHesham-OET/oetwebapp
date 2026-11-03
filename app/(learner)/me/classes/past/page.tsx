@@ -17,8 +17,12 @@ import {
   type LiveClassListItem,
   type LiveClassSessionSummary,
 } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
-function formatDate(value: string) {
+/** A past class time in the candidate's own time zone. */
+function formatDate(value: string, timeZone: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('en-AU', {
     weekday: 'short',
     day: 'numeric',
@@ -26,7 +30,8 @@ function formatDate(value: string) {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(value));
+    timeZone,
+  }).format(date);
 }
 
 function lastCompletedSession(item: LiveClassListItem): LiveClassSessionSummary | null {
@@ -36,6 +41,7 @@ function lastCompletedSession(item: LiveClassListItem): LiveClassSessionSummary 
 }
 
 export default function MyPastClassesPage() {
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const [classes, setClasses] = useState<LiveClassListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +101,7 @@ export default function MyPastClassesPage() {
                       <h2 className="text-lg font-semibold text-navy">{item.title}</h2>
                       <p className="flex flex-wrap items-center gap-1.5 text-sm tabular-nums text-muted">
                         <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                        {formatDate(session.scheduledStartAt)}
+                        {formatDate(session.scheduledStartAt, candidateZone)}
                         {item.tutorDisplayName ? ` · ${item.tutorDisplayName}` : null}
                       </p>
                     </div>

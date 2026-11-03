@@ -14,6 +14,7 @@ import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 interface NextAction {
   type: string;
@@ -48,6 +49,7 @@ const TYPE_ICONS: Record<string, ElementType> = {
 };
 
 export default function NextActionsPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [data, setData] = useState<NextActionsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +132,7 @@ export default function NextActionsPage() {
             })}
           </div>
           <p className="mt-4 text-end text-xs text-muted">
-            Generated {data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString() : 'now'}
+            Generated {data.generatedAt ? formatLocale(data.generatedAt, 'time') : 'now'}
           </p>
         </section>
       )}

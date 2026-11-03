@@ -19,15 +19,23 @@ import {
   type LiveClassListItem,
   type LiveClassSessionSummary,
 } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { LONDON_TIME_ZONE, formatOriginalSchedule } from '@/lib/domain/local-time';
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-AU', {
+/** A class time in the candidate's own time zone; the start also shows the UK time the instructor scheduled. */
+function formatDate(value: string, timeZone: string, showOriginal = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const local = new Intl.DateTimeFormat('en-AU', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(value));
+    timeZone,
+  }).format(date);
+  const original = showOriginal && timeZone !== LONDON_TIME_ZONE ? formatOriginalSchedule(value, LONDON_TIME_ZONE) : null;
+  return original ? `${local} (originally ${original})` : local;
 }
 
 function nextSession(item: LiveClassListItem): LiveClassSessionSummary | null {
@@ -40,6 +48,7 @@ function seatsLabel(session: LiveClassSessionSummary) {
 }
 
 export default function MyUpcomingClassesPage() {
+  const { timeZone: candidateZone } = useLearnerTimeZone();
   const [classes, setClasses] = useState<LiveClassListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -147,11 +156,11 @@ export default function MyUpcomingClassesPage() {
                       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm tabular-nums text-muted">
                         <span className="flex items-center gap-1.5">
                           <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                          {formatDate(session.scheduledStartAt)}
+                          {formatDate(session.scheduledStartAt, candidateZone, true)}
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Clock className="h-4 w-4" aria-hidden="true" />
-                          Ends {formatDate(session.scheduledEndAt)}
+                          Ends {formatDate(session.scheduledEndAt, candidateZone)}
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Users className="h-4 w-4" aria-hidden="true" />

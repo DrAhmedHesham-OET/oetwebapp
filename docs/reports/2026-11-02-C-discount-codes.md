@@ -23,18 +23,21 @@ Backend (`backend/src/OetLearner.Api`):
 | `Services/Billing/BillingCouponLedger.cs` (new) | Database side of redemptions: reserve once per buyer, give back stale reservations, finish on payment (always), void on refund, record the amount collected |
 | `Services/Billing/LondonTime.cs` (new) | Europe/London helper (GMT/BST, DST-safe), modelled on `CairoTime` |
 | `Services/Billing/CouponCampaignMeta.cs` (new) | Purpose and owner stored in the existing `VariantMetadataJson` bag (no new column) |
-| `Services/TunableConfig/Tunables.BillingCoupons.cs` (new) | Two admin-editable settings (section 8) |
+| `Services/TunableConfig/Tunables.BillingCoupons.cs` (new) | The admin-editable settings (section 8) |
 | `Services/AdminService.DiscountCodes.cs` (new) | Lifecycle actions, product picker data, campaign list with KPIs, detail, audit trail |
-| `Services/AdminService.DiscountCodeReports.cs` (new) | Evidence-grade report, breakdowns, CSV and Excel export |
+| `Services/AdminService.DiscountCodeReports.cs` (new) | Evidence-grade report, breakdowns (typed `DiscountReportSummary`), failed-attempt counts, CSV and Excel export |
+| `Services/AdminService.DiscountCodeSummaryPdf.cs`, `Services/DiscountCampaignSummaryPdf.cs` (new) | The one-campaign PDF summary (section 12) |
+| `Services/Billing/CouponAttemptAudit.cs`, `Services/LearnerService.CouponAttempts.cs` (new) | Records a refused code entry as an audit event (section 12) |
 | `Services/AdminService.CatalogValidation.cs`, `AdminService.BillingCatalogAdmin.cs`, `AdminService.BillingCatalog.cs`, `AdminService.BillingOps.cs` | Validation of the new fields and modes, create/update, atomic reservation accepts Scheduled, case-insensitive redemption filter |
 | `Services/LearnerService.Quotes.cs` | Quote pricing now calls the engine; idempotent reservation; no stacking with a price test; per-line detail and coupon snapshot |
 | `Services/LearnerService.Fulfillment.cs`, `LearnerService.Billing.cs` | A settled payment always finishes the redemption and records the amount collected; coupon edits no longer count as drift |
 | `Services/Billing/ManualPaymentService.cs` | Submitted amount must equal the server quote; approval always leaves an Applied redemption and records the collected amount |
 | `Services/Billing/RefundService.cs` | A full refund voids the redemption |
 | `Services/Billing/CartService.cs`, `PromoCodeService.cs` | The old cart promo route no longer prices anything; the public "validate" answer uses the same status rules |
-| `Services/Marketing/MarketingExportWriter.cs` | Two small generic writers (`CsvRows`, `XlsxRows`) reused by the report export |
+| `Services/Marketing/MarketingExportWriter.cs` | Two small generic writers (`CsvRows`, `XlsxRows`) reused by the report export; both take optional extra sections (the Failed attempts section/sheet) |
 | `Domain/Enums.cs`, `Domain/BillingEntities.cs`, `Contracts/*` | New statuses and mode, wider columns, optional quote-line fields |
-| `Endpoints/AdminBillingOpsEndpoints.cs` | New routes under `/v1/admin/billing/discount-codes` |
+| `Endpoints/AdminBillingOpsEndpoints.cs` | New routes under `/v1/admin/billing/discount-codes` (including `report/summary-pdf`) |
+| `Services/LearnerService.cs`, `LearnerService.Checkout.cs`, `Program.cs` | One optional constructor parameter, the two quote call sites now go through the recording wrapper, and one DI line for the recorder (section 12) |
 | `Data/Migrations/20270302100000_DiscountCodeEngine.cs` + snapshot | Column widening only (section 7) |
 
 Frontend: `app/admin/marketing/discount-codes/page.tsx` and `[id]/page.tsx`; `components/admin/marketing/discount-codes/*` (form, UK date-time field, product picker, report, shared helpers); `lib/api/admin-discount-codes.ts` (re-exported from `lib/api.ts`); registry and permission entries; the checkout page (`app/checkout/review/page.tsx`) and its types.
@@ -60,7 +63,9 @@ All steps are in Admin Panel > People & Billing > More > Marketing: Discount cod
 
 **Inspect usage and export**
 - The campaign page shows uses, confirmed orders, discount given and net sales.
-- **Report** tab (per campaign) and **Report (all campaigns)** tab on the list: search and filter by date (UK days), status, product, profession, payment method, buyer or order; **Download CSV** / **Download Excel** (information block lists filters, UK time zone, generation time and how a sale is counted).
+- **Report** tab (per campaign) and **Report (all campaigns)** tab on the list: search and filter by date (UK days), status, product, profession, payment method, buyer or order; **Download CSV** / **Download Excel** (information block lists filters, UK time zone, generation time and how a sale is counted; a **Failed attempts** section at the end of the CSV and a **Failed attempts** sheet in the Excel file count refused code entries by reason).
+- **PDF summary** (campaign Report tab only): a one-to-two page PDF with the campaign's terms (mode, products, schedule in UK time with GMT/BST, status, limits and use counts), the redemptions, gross, discount given and net revenue for the chosen dates, the top products and the failed code attempts by reason. It uses the filters last applied, exactly like the CSV and Excel buttons.
+- **Refused attempts** tile (campaign page, next to uses, orders, discount and net sales) and the **Failed code attempts** card on the Report tab: refused entries of this code counted by reason, plus an "Unknown codes" count (typed codes that match no campaign).
 - **History** tab: every create, edit, publish, pause, resume, stop, duplicate and delete with the admin and UK time.
 
 ## 3. The BLACK worked example
@@ -130,6 +135,8 @@ One hand-written migration, `20270302100000_DiscountCodeEngine`: widens `Billing
 Admin > Settings > All backend tunables > Billing:
 - "Discount code: give back unpaid uses after" (default 120 minutes, 1 to 10080).
 - "Discount code report: most rows in an export" (default 20000, 100 to 200000).
+- "Discount code: record refused attempts" (on/off, default on; key `billing.coupon_failed_attempt_logging`).
+- "Discount code: one refused-attempt record per learner, code and reason every" (default 10 minutes, 1 to 1440; key `billing.coupon_failed_attempt_window_minutes`).
 
 ## 9. Platform note
 
@@ -173,14 +180,41 @@ Result column is "NOT RUN - owner QA" for every row. Use real accounts and a tes
 | C-30 | No stacking | Try to add a code through the old cart promo route | Refused: "Enter your discount code on the checkout page" | NOT RUN - owner QA |
 | C-31 | Existing coupons | Open an existing percentage or fixed coupon from before | Listed, unchanged, still works; empty product list shows All products | NOT RUN - owner QA |
 | C-32 | Platforms | Repeat C-06 and C-16 in the website, web app, Android, iOS, Windows and macOS apps | Identical discounted total and gateway amount on each; record platform, build and screenshots | NOT RUN - owner QA |
+| C-33 | PDF summary | Open a campaign with at least one confirmed sale, Report tab, press **PDF summary** (try with and without a date range) | A one-to-two page PDF: name, code, mode, products, schedule in UK time with GMT/BST, status, limits and use counts, redemptions, gross, discount given, net revenue, top products, failed attempts, date range; the figures equal the Report tab, the CSV and the Excel file for the same filters | NOT RUN - owner QA |
+| C-34 | Refused attempts are recorded | With a test learner, enter a mistyped code, a paused code, a not-yet-started code, an expired code, a code on a product it excludes, a code with an unmet minimum, and (for a limited code) one past its total and per-candidate limit | Each is refused exactly as before; the campaign page shows the **Refused attempts** tile and the Report tab lists them by reason; the mistyped code is counted only under "Unknown codes" | NOT RUN - owner QA |
+| C-35 | Refused attempts are rate-limited | Press Apply with the same refused code 10 times in a row | One record for that learner, code and reason (not 10); after the window (default 10 minutes) a further attempt is recorded again; a 70-character garbage code is never recorded | NOT RUN - owner QA |
+| C-36 | Refused attempts in the exports | Download CSV and Excel for a campaign that has refused attempts | CSV ends with a "Failed attempts" section (reason, reason code, attempts, total, unknown codes); Excel has a "Failed attempts" sheet with the same rows | NOT RUN - owner QA |
+| C-37 | Recording switch | Switch "Discount code: record refused attempts" off, refuse a code, switch it on | Nothing new is recorded while off; the quote itself is unchanged either way | NOT RUN - owner QA |
 
 ## 11. Known limitations and open decisions
 
 - **Behaviour change for old coupons:** a coupon restricted to certain plans no longer discounts an unrelated add-on in the same basket (that was the leak). A coupon with an empty product list still means All.
 - **A buyer who pays on two separate quotes** with a single-use-per-candidate code can use it twice, because a settled payment is always honoured. Reservation, not payment, enforces the limit.
-- Failed or rejected code entries (a mistyped or expired code) are not stored, so the report cannot list them; it shows redemptions that were reserved, given back or refunded.
-- **PDF summary** was not built (the existing PDF writer carries marketing-specific wording); CSV and Excel are provided.
+- Refused code entries are recorded only from the learner quote route (`GET /v1/billing/quote`) and the checkout re-quote, both signed in. The anonymous public validate route (`POST /v1/promo-codes/validate`, used only by the legacy cart page) is not recorded, because an unauthenticated caller could flood the table with endless distinct codes. Refused attempts are counted as attempts, not keystrokes: the same learner, code and reason is recorded at most once per window (10 minutes by default), and a quick double-tap in two processes at the same instant can leave two rows.
+- Refused attempts are matched to a campaign by the typed code text (trimmed, lower case) at the time the report is read, so attempts typed before a campaign existed count for it once it does. They are counted by date only: the status, product, profession, payment-method and search filters do not apply to them.
 - An end time saved from this form is stored to the last second of its minute (23:59 means 23:59:59). A legacy exact end time re-saved from the form is extended by those seconds.
 - Editing a live campaign's price terms is allowed (each edit is a new version, and redemptions keep the figures they were priced with); the alternative of locking terms after the first use was not chosen.
 - Prices are GBP. A code's currency is stored but a mismatch with the order currency is not enforced for old AUD-labelled coupons, so they keep working as before.
 - Nothing was compiled, run or tested here.
+
+## 12. PDF summary and failed attempts (added 3 Nov 2026)
+
+Both are schema-free (no migration, no model-snapshot change). Nothing here was compiled, run or tested: not tested - owner QA.
+
+### PDF campaign summary
+
+- **Route:** `GET /v1/admin/billing/discount-codes/report/summary-pdf` (Billing read, like the CSV/Excel routes). Query: `couponId` (required: a campaign id or code) plus the same optional filters as the report (`dateFrom`, `dateTo`, `status`, `product`, `profession`, `paymentMethod`, `search`). Without `couponId` it answers `400 discount_code_required`.
+- **Content (A4, one to two pages):** campaign name and code, discount mode and offer, eligible products (all, or the selected products by name, first 30 then "and N more"), start and end in UK time with GMT/BST, effective status, total uses against the total limit, per-candidate limit, minimum order, the report period and filters, then per currency: redemptions, confirmed orders, gross sales, discount given and net revenue (plus what is not counted as a sale), the top five products, and the failed code attempts by reason with the unknown-code count.
+- **Same numbers by construction:** it calls `LoadDiscountReportAsync` and `SummariseDiscountReport` (the loader and summary the Report tab and the CSV/Excel export use; `SummariseDiscountReport` now returns the typed `DiscountReportSummary`, whose JSON is unchanged) and `LoadDiscountFailedAttemptsAsync`. QuestPDF Community licence and the built-in Lato font, set up exactly as in `InvoicePdfService`.
+- **Button:** "PDF summary" beside Download CSV / Download Excel on a campaign's Report tab (not shown on the all-campaigns report), via `downloadDiscountCodeSummaryPdf` in `lib/api/admin-discount-codes.ts` (same blob-download helper as the CSV button).
+
+### Failed attempts
+
+- **Audit action:** `discount_code.attempt_failed`, resource type `DiscountCode`, resource id = the typed code (trimmed, lower case, at most 64 characters), actor id = the learner id, actor name `learner`. The existing `AuditEvents` table is used. Details JSON: `{"reason":"coupon_paused","code":"black","learnerId":"...","productCodes":["..."],"occurredAtUtc":"2026-11-03T10:00:00Z"}` (at most 10 product codes).
+- **Reasons recorded** (the quote's refusal error code): `coupon_not_found` (unknown code), `coupon_inactive` (draft or archived), `coupon_not_started`, `coupon_expired`, `coupon_paused`, `coupon_exhausted` (total usage limit), `coupon_user_limit` (per-candidate limit), `coupon_not_applicable` (product not eligible), `coupon_minimum_not_met`, `coupon_no_saving`. The list and the plain labels live in `CouponAttemptReasons` (`Services/Billing/CouponEngine.cs`).
+- **Where it is decided:** the refusal stays decided where it always was (`CouponRules.CheckWindow` and the quote). `LearnerService.BuildBillingQuoteRecordingRefusalsAsync` (new file `LearnerService.CouponAttempts.cs`) wraps the quote builder, and the two callers in `LearnerService.Checkout.cs` (the quote route and the checkout re-quote) call it. A `coupon_*` `ApiException` passes through unchanged and is handed to `ICouponAttemptAudit` (`Services/Billing/CouponAttemptAudit.cs`, a singleton registered in `Program.cs`). `LearnerService.Quotes.cs` was not touched.
+- **Never breaks or slows a quote:** the recorder never throws (any failure is logged without the typed text and swallowed). It writes through its **own scope and database context**, so the half-finished quote that was refused (for example an unsaved draft subscription) can never be saved by it, the record survives the request failing, and it is not part of the quote's transaction.
+- **No flooding:** a typed code longer than 64 characters, empty, or holding control characters is never stored. The same learner, code and reason is recorded at most once per window: first an in-memory check (so a tap loop costs no database work), then the table (covers a restart and the other deployment slot).
+- **Tunables** (Admin > Settings > All backend tunables > Billing): `billing.coupon_failed_attempt_logging` (on/off, default on) and `billing.coupon_failed_attempt_window_minutes` (default 10, 1 to 1440).
+- **Report:** `GET /v1/admin/billing/discount-codes/report` now returns `failedAttempts` (`recording`, `total`, `byReason[]`, `unknownCodes`, `truncated`, `note`); the CSV has a trailing "Failed attempts" section and the Excel file a "Failed attempts" sheet (reason, reason code, attempts, a total row and an unknown-codes row); the PDF has a "Failed code attempts" table. Matching to a campaign is by the normalised typed code; attempts for codes that match no campaign appear only in the "Unknown codes" count (a count for the same dates across all codes, not listed by text). Only the date filter applies. Counted from the newest rows up to the existing export limit ("Discount code report: most rows in an export").
+- **Campaign page:** a "Refused attempts" tile next to uses, confirmed orders, discount given and net sales, and a "Failed code attempts" card on the Report tab.

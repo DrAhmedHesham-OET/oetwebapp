@@ -12,7 +12,7 @@ The screenshot proves the refusal, not its cause. A read of the code found that 
 - the Tutor Book additionally needed the plan code to be on a hard-coded allow-list that did not contain `ultimate-*`, `full-practice-*`, `full-tutorbook-*`, `crash-essential`, `crash-letters`, `crash-complete`, `full-physiotherapy` or `full-allied-health`;
 - if two enrolments qualified and the checkout link named no parent, the quote failed with `parent_subscription_required` instead of choosing one.
 
-Any one of these produces the shown "This add-on is not available on your current enrolment". Because the live database cannot be read from the repository, the exact trigger for the demonstrated account is confirmed with the new diagnosis tool (section 5), not guessed.
+**Confirmed root cause (3 Nov 2026, read-only production query).** None of the four points above caused the demonstrated refusal. Every eligible-parent add-on row in production (`addon-3/5/7/10-letters`, `speaking-1session`, `speaking-2sessions`, `tutor-book-addon`) is seeded with `AppliesToAllPlans = false` and an empty `CompatiblePlanCodesJson`, and the Ultimate plan rows and subscriptions were healthy (flags on, `Active`, in date). The add-on quote then ran `IsAddOnCompatibleWithPlan` AFTER eligibility had passed, and that function refused every empty plan list for an eligible-parent add-on, so the quote failed with `addon_incompatible`, which the checkout screen shows as "This add-on is not available on your current enrolment". It affected every eligible-parent add-on for every enrolment, not only Ultimate. Fixed in `LearnerService.Quotes.cs` (an empty list means no extra restriction; eligibility is decided by `AddonEligibilityService`). The four points above were real weaknesses and stay fixed.
 
 ## 2. What now decides eligibility
 
@@ -48,7 +48,7 @@ Other fixes in the same change:
 
 ## 3. Decisions to confirm (not silently decided)
 
-1. **Tutor Book for enrolments that already include it.** Ultimate, the GBP 165 Complete Bundle and `crash-complete` already bundle the Tutor Book. The matrix says these enrolments **qualify** for the GBP 32 add-on, and they do. The existing no-double-charge guard (`addon_already_owned`) still stops a second copy being sold and tells the candidate "You already have Tutor Book access", an explained entitlement restriction rather than the generic refusal. If the owner wants a second paid copy to be sellable, that guard is the one line to relax.
+1. **Tutor Book for enrolments that already include it (decided 3 Nov 2026).** Ultimate, the GBP 165 Complete Bundle and `crash-complete` already bundle the Tutor Book. Following the owner's instruction, a learner on such a course CAN now buy the GBP 32 add-on, as the matrix lists. This is an admin switch, not a code constant: Admin > Settings > All backend tunables > "Tutor Book add-on for courses that already include it" (`billing.tutor_book_addon_on_bundles`, default on); turn it off to refuse that purchase as "already owned" again. Buying the add-on twice, or on top of a separately bought `tutor-book` plan, is always refused. The plan-upgrade guard `tutor_book_already_owned` (a bundle bought by a learner who owns the Tutor Book) is unchanged.
 2. **Repeat purchases.** A repeat purchase of letters or sessions adds a further grant (`AddonGrantProcessor`, idempotent per payment event; counters are added to, never overwritten).
 3. **Purchases during a freeze.** Allowed; the new entitlement is paused with the rest of the account and its clock starts at resume (freeze report, section on purchases during a freeze).
 
@@ -94,7 +94,7 @@ Admin > Billing > **Eligibility** (`/admin/billing/eligibility`):
 |---|---|---|---|---|
 | B1 | Ultimate + each Writing size | Sign in as an Ultimate account, open the 3-letter add-on, continue to checkout, repeat for 5, 7, 10 | Quote created, no "not available" message, payment page shows the add-on price | NOT RUN - owner QA |
 | B2 | Ultimate + private Speaking 1 and 2 sessions | Same with `addon-speaking-1session` and `-2sessions` | Quote created | NOT RUN - owner QA |
-| B3 | Ultimate + GBP 32 Tutor Book | Open `tutor-book-addon` | Shows "You already have Tutor Book access" (decision 1) | NOT RUN - owner QA |
+| B3 | Ultimate + GBP 32 Tutor Book | Open `tutor-book-addon` | Quote created while the admin switch is on; "You already have Tutor Book access" when it is off (decision 1) | NOT RUN - owner QA |
 | B4 | Regular Nursing Full Course, Nursing Premium, every other Full tier and profession | Repeat B1, B2, B3 | Writing and Speaking quotes created; Tutor Book per ownership | NOT RUN - owner QA |
 | B5 | Full Crash Essential, + Letters, + TutorBook, Double, Mega | Repeat B1, B2, B3 | Same | NOT RUN - owner QA |
 | B6 | Writing Crash with and without assessments | Writing 3/5/7/10 and Tutor Book; then try either private Speaking add-on | Writing and Tutor Book allowed; Speaking refused with the plain-English explanation | NOT RUN - owner QA |

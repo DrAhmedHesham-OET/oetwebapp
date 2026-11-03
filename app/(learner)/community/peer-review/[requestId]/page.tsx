@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/form-controls';
 import { apiClient } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { useAuth } from '@/contexts/auth-context';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import Link from 'next/link';
 
 interface PeerReviewDetail {
@@ -49,6 +50,7 @@ export default function PeerReviewDetailPage() {
   const params = useParams();
   const requestId = params?.requestId as string;
   const { user } = useAuth();
+  const { formatLocale } = useLearnerTimeZone();
 
   const [request, setRequest] = useState<PeerReviewDetail | null>(null);
   const [feedback, setFeedback] = useState<PeerReviewFeedbackDetail | null>(null);
@@ -147,7 +149,7 @@ export default function PeerReviewDetailPage() {
     );
   }
 
-  const formatDay = (iso: string) => new Date(iso).toLocaleDateString();
+  const formatDay = (iso: string) => formatLocale(iso, 'date');
 
   return (
     <>

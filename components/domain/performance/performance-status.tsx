@@ -1,4 +1,5 @@
 import type { PerformanceStatus } from '@/lib/api/performance';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 const STYLE: Record<PerformanceStatus, string> = {
   target_met: 'bg-success/10 text-success-strong',
@@ -47,11 +48,11 @@ export function PerformanceStatusBadge({
   );
 }
 
-/** "12 Oct 2026" for a result date. Empty string for an unparseable value, never "Invalid Date". */
-export function formatResultDate(value: string | null | undefined): string {
+/**
+ * "12 Oct 2026" for a result date, in `timeZone` (the candidate's zone from `useLearnerTimeZone`; the device zone when omitted).
+ * Empty string for an unparseable value, never "Invalid Date".
+ */
+export function formatResultDate(value: string | null | undefined, timeZone?: string): string {
   if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatLocaleInTimeZone(value, timeZone, 'date', 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }, '');
 }

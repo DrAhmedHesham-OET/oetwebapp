@@ -29,6 +29,7 @@ import { playTransientAudio } from '@/lib/recalls-audio';
 import { isEditableEventTarget } from '@/lib/is-editable-target';
 import { cleanExampleSentencesForList } from '@/lib/vocabulary-example-sentence';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import type { VocabularyTerm, VocabularyCategoriesResponse } from '@/lib/types/vocabulary';
 
 // Toggle pills: a tint plus a border when pressed; 44px tall on touch layouts.
@@ -54,6 +55,7 @@ async function cacheVocabularyToIndexedDb(terms: unknown[]) {
 type TermRow = Pick<VocabularyTerm, 'id' | 'term' | 'definition' | 'category' | 'exampleSentence' | 'ipaPronunciation' | 'sourceProvenance' | 'isLocked' | 'isFreePreview' | 'examFrequencyCount' | 'recallSetOccurrences' | 'updatedAt'>;
 
 export default function BrowseVocabularyPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [terms, setTerms] = useState<TermRow[]>([]);
   const [recallSet, setRecallSet] = useState('');
   const [search, setSearch] = useState('');
@@ -313,6 +315,7 @@ export default function BrowseVocabularyPage() {
                           count={term.examFrequencyCount ?? 0}
                           occurrences={term.recallSetOccurrences}
                           lastUpdatedAt={term.updatedAt}
+                          timeZone={timeZone}
                         />
                         {term.ipaPronunciation && (
                           <span className="text-xs italic text-muted">{term.ipaPronunciation}</span>

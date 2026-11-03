@@ -1,6 +1,110 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Billing;
+
+/// <summary>
+/// The refusals of a discount code that are kept as "failed attempts" (an <c>AuditEvent</c> with action <see cref="AuditAction"/>), and the
+/// pure helpers the recorder (<c>CouponAttemptAudit</c>) and the campaign report share: one list of reasons, one set of plain labels, one
+/// way to normalise the typed text and one way to read the stored reason back. The reason is the error code the quote refused with.
+/// </summary>
+public static class CouponAttemptReasons
+{
+    public const string AuditAction = "discount_code.attempt_failed";
+    public const string AuditResourceType = "DiscountCode";
+
+    /// <summary>A typed code longer than this is clearly not a code and is never stored.</summary>
+    public const int MaxCodeLength = 64;
+
+    /// <summary>At most this many product codes are kept on one record.</summary>
+    public const int MaxProductCodes = 10;
+
+    /// <summary>Every recordable refusal with its plain label, in the order the reports list them.</summary>
+    public static readonly IReadOnlyList<(string Code, string Label)> Known =
+    [
+        ("coupon_not_found", "Code not recognised"),
+        ("coupon_inactive", "Not active (draft or archived)"),
+        ("coupon_not_started", "Not started yet"),
+        ("coupon_expired", "Expired or stopped"),
+        ("coupon_paused", "Paused"),
+        ("coupon_exhausted", "Usage limit reached"),
+        ("coupon_user_limit", "Per-candidate limit reached"),
+        ("coupon_not_applicable", "Product not eligible"),
+        ("coupon_minimum_not_met", "Minimum order not met"),
+        ("coupon_no_saving", "Would not lower the price"),
+    ];
+
+    public static bool IsRecordable([NotNullWhen(true)] string? errorCode)
+    {
+        if (errorCode is null) return false;
+        foreach (var (code, _) in Known)
+        {
+            if (code == errorCode) return true;
+        }
+
+        return false;
+    }
+
+    public static string Label(string reason)
+    {
+        foreach (var (code, label) in Known)
+        {
+            if (code == reason) return label;
+        }
+
+        return reason;
+    }
+
+    /// <summary>The typed text as it is stored (trimmed, lower case), or null when it is empty, longer than <see cref="MaxCodeLength"/> or holds control characters.</summary>
+    public static string? NormaliseTypedCode(string? typed)
+    {
+        var code = BillingCouponLedger.Normalise(typed);
+        if (code.Length == 0 || code.Length > MaxCodeLength) return null;
+        foreach (var ch in code)
+        {
+            if (char.IsControl(ch)) return null;
+        }
+
+        return code;
+    }
+
+    /// <summary>The reason stored in a record's details, or null when the details cannot be read.</summary>
+    public static string? ReadReason(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(details);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                   && document.RootElement.TryGetProperty("reason", out var reason)
+                   && reason.ValueKind == JsonValueKind.String
+                ? reason.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Counts by reason in the report order (known reasons first, any other reason after, by name). Reasons with no attempts are left out.</summary>
+    public static IReadOnlyList<(string Reason, string Label, int Count)> Order(IReadOnlyDictionary<string, int> counts)
+    {
+        var ordered = new List<(string Reason, string Label, int Count)>();
+        foreach (var (code, label) in Known)
+        {
+            if (counts.TryGetValue(code, out var count) && count > 0) ordered.Add((code, label, count));
+        }
+
+        foreach (var pair in counts.Where(pair => pair.Value > 0 && !IsRecordable(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            ordered.Add((pair.Key, pair.Key, pair.Value));
+        }
+
+        return ordered;
+    }
+}
 
 /// <summary>Plain wire names of the campaign statuses (the admin screens and the exports use these).</summary>
 public static class CouponStatusNames

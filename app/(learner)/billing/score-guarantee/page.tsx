@@ -25,6 +25,7 @@ import {
   FREEZE_UNVERIFIED_MESSAGE,
   isFreezeEffective,
 } from '@/components/domain/billing';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
@@ -40,6 +41,7 @@ const STATUS_BADGE: Record<
 };
 
 export default function ScoreGuaranteePage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [pledge, setPledge] = useState<ScoreGuaranteePledge | null>(null);
   const [freezeState, setFreezeState] = useState<LearnerFreezeStatus | null>(null);
   const [freezeLoadFailed, setFreezeLoadFailed] = useState(false);
@@ -236,7 +238,7 @@ export default function ScoreGuaranteePage() {
             <Card>
               <dt className="tile-label text-muted">Expires</dt>
               <dd className="mt-1 text-sm font-bold tabular-nums text-navy">
-                {new Date(pledge.expiresAt).toLocaleDateString()}
+                {formatLocale(pledge.expiresAt, 'date')}
               </dd>
             </Card>
           </dl>

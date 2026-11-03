@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
 import { fetchTutoringSessions, rateTutoringSession } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 type TutoringSession = {
   id: string; expertUserId: string; examTypeCode: string; subtestFocus: string | null;
@@ -25,11 +27,12 @@ const STATE_VARIANTS: Record<string, 'info' | 'success' | 'danger'> = {
   cancelled: 'danger',
 };
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function formatDate(iso: string, timeZone: string) {
+  return formatLocaleInTimeZone(iso, timeZone, 'dateTime', 'en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export default function TutoringPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [sessions, setSessions] = useState<TutoringSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +95,7 @@ export default function TutoringPage() {
                       <Badge variant={STATE_VARIANTS[session.state] ?? 'muted'} className="capitalize">{session.state}</Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
-                      <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" aria-hidden="true" />{formatDate(session.scheduledAt)}</span>
+                      <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" aria-hidden="true" />{formatDate(session.scheduledAt, timeZone)}</span>
                       <span>{session.durationMinutes} min</span>
                       <span>{session.price} credits</span>
                     </div>

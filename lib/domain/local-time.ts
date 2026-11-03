@@ -150,6 +150,34 @@ export function formatInTimeZone(
   return new Intl.DateTimeFormat(DISPLAY_LOCALE, { ...KIND_OPTIONS[kind], timeZone: zone }).format(date);
 }
 
+/** Which of `toLocaleDateString` (date), `toLocaleString` (dateTime) or `toLocaleTimeString` (time) a caller used before. */
+export type NativeFormatKind = 'date' | 'dateTime' | 'time';
+
+/**
+ * Show an instant in the candidate's zone while keeping the caller's OWN locale and options, so only the zone changes and the
+ * wording and layout stay exactly what `new Date(x).toLocaleDateString(locale, options)` (and `toLocaleString` / `toLocaleTimeString`)
+ * produced before. Use this to convert an existing per-screen `toLocale*` call; use `formatInTimeZone` for new en-GB displays.
+ *
+ * An unparseable value returns `fallback` (never "Invalid Date", never throws). A bad zone falls back to the device zone.
+ * Do not use it for a calendar date that has no time (an exam date, a study-plan day): those must not shift.
+ */
+export function formatLocaleInTimeZone(
+  value: LocalTimeInput,
+  timeZone: string | null | undefined,
+  kind: NativeFormatKind = 'dateTime',
+  locale?: string | string[],
+  options?: Intl.DateTimeFormatOptions,
+  fallback = '—',
+): string {
+  const date = toValidDate(value);
+  if (!date) return fallback;
+  const zone = isValidTimeZone(timeZone) ? timeZone!.trim() : resolveDeviceTimeZone();
+  const withZone: Intl.DateTimeFormatOptions = { ...options, timeZone: zone };
+  if (kind === 'date') return date.toLocaleDateString(locale, withZone);
+  if (kind === 'time') return date.toLocaleTimeString(locale, withZone);
+  return date.toLocaleString(locale, withZone);
+}
+
 /**
  * "Originally scheduled" line for an instructor-created session: `19:00 UK time` when the session was set in Europe/London.
  * Shown beside the candidate-local time, for example "21:00 Africa/Cairo (originally 19:00 UK time)".

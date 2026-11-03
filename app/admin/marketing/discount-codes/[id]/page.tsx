@@ -230,6 +230,12 @@ export default function DiscountCodePage() {
   const storedLive = coupon ? ['active', 'scheduled'].includes(coupon.status) : false;
   const storedPaused = coupon ? ['paused', 'inactive'].includes(coupon.status) : false;
   const totals = kpis?.summary.totals[0];
+  const failed = kpis?.failedAttempts;
+  const failedHint = failed
+    ? failed.byReason.length > 0
+      ? failed.byReason.slice(0, 3).map((item) => `${item.count} ${item.label.toLowerCase()}`).join(', ')
+      : 'none recorded'
+    : undefined;
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -321,11 +327,12 @@ export default function DiscountCodePage() {
               {coupon.ownerName ? `; owner ${coupon.ownerName}` : ''}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <KpiTile size="sm" label="Uses so far" value={coupon.redemptionCount} hint={coupon.usageLimitTotal != null ? `of ${coupon.usageLimitTotal} allowed (paid and reserved)` : 'paid and reserved; no total limit'} />
             <KpiTile size="sm" label="Confirmed orders" value={totals?.confirmedOrders ?? 0} />
             <KpiTile size="sm" label="Discount given" value={formatMoney(totals?.totalDiscountGiven ?? 0, totals?.currency ?? 'GBP')} tone="warning" />
             <KpiTile size="sm" label="Net sales" value={formatMoney(totals?.netSales ?? 0, totals?.currency ?? 'GBP')} tone="success" />
+            <KpiTile size="sm" label="Refused attempts" value={failed ? failed.total : '-'} hint={failedHint} />
           </div>
           <Suspense fallback={null}>
             <HubTabs tabs={tabs} param="tab" />

@@ -32,6 +32,7 @@ import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domai
 import { WritingMyWorkList } from '@/components/domain/writing/WritingMyWorkList';
 import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 // Sub-test identity (DESIGN.md §2 skill tokens), never a status colour.
 const SUBTEST_STYLE: Record<SubTest, { icon: React.ElementType; badge: string }> = {
@@ -47,7 +48,7 @@ const MOCK_BADGE = 'bg-lavender text-primary border-primary/20';
 // ("Marking in progress") is a state and gets the attention tone.
 const SCORE_LABEL = /^\d+\/\d+$/;
 
-function formatSubmissionAttemptDate(value: string) {
+function formatSubmissionAttemptDate(value: string, timeZone: string) {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return value;
@@ -55,6 +56,8 @@ function formatSubmissionAttemptDate(value: string) {
 
   const includesTime = /T\d{2}:\d{2}/.test(value);
 
+  // A value with a time is an instant, shown in the candidate's zone. A bare date is a calendar day and must not shift,
+  // and `new Date('2026-11-02')` is midnight UTC, so it is read in UTC.
   return new Intl.DateTimeFormat(undefined, includesTime
     ? {
         year: 'numeric',
@@ -62,11 +65,13 @@ function formatSubmissionAttemptDate(value: string) {
         day: 'numeric',
         hour: 'numeric',
         minute: '2-digit',
+        timeZone,
       }
     : {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
+        timeZone: 'UTC',
       }).format(parsed);
 }
 
@@ -105,6 +110,7 @@ export default function SubmissionHistory() {
 
 function SubmissionHistoryInner() {
   const router = useRouter();
+  const { timeZone } = useLearnerTimeZone();
   const searchParams = useSearchParams();
   // The Writing hub's "Past submissions" card links here with ?subtest=writing
   // so it never opens the global all-subtest history — see brief item 5.
@@ -230,7 +236,7 @@ function SubmissionHistoryInner() {
                         </p>
                         <p className="mt-0.5 text-xs text-muted">
                           <span className="capitalize">{attempt.subtest}</span>
-                          {' · '}started {formatSubmissionAttemptDate(attempt.startedAt)}
+                          {' · '}started {formatSubmissionAttemptDate(attempt.startedAt, timeZone)}
                           {' · '}
                           <span className={attempt.status === 'completed' ? 'font-bold text-success-strong' : attempt.status === 'ended' ? 'font-bold text-muted' : 'font-bold text-warning-strong'}>
                             {attempt.status === 'in_progress' ? 'In progress' : attempt.status === 'ended' ? 'Ended' : 'Completed'}
@@ -345,7 +351,7 @@ function SubmissionHistoryInner() {
                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                             {sub.subTest}
                           </span>
-                          <span className="text-sm font-medium text-muted">{formatSubmissionAttemptDate(sub.attemptDate)}</span>
+                          <span className="text-sm font-medium text-muted">{formatSubmissionAttemptDate(sub.attemptDate, timeZone)}</span>
                         </div>
                         <h3 className="text-lg font-bold leading-tight text-navy">{sub.taskName}</h3>
                       </div>

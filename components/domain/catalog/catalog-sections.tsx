@@ -14,6 +14,7 @@ import {
   formatPrice,
 } from '@/lib/catalog-presentation';
 import { resolveWebsitePackageWithOverlay } from '@/lib/catalog-website-packages';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 export function CatalogHero({ config }: { config: CatalogStorefrontConfig }) {
   const accent = normalizeAccent(config.hero.accent, config.accent);
@@ -154,6 +155,7 @@ export function CatalogAddOnsSection({
 }
 
 export function CatalogEntitlementSummary({ snapshot }: { snapshot: MyEntitlementSnapshot }) {
+  const { formatLocale } = useLearnerTimeZone();
   if (!snapshot.hasEligibleSubscription) return null;
 
   const stats: Array<{ label: string; value: string }> = [];
@@ -171,7 +173,7 @@ export function CatalogEntitlementSummary({ snapshot }: { snapshot: MyEntitlemen
   // overstates the balance. The ledger-backed AI Credits card is authoritative.
 
   const expiry = snapshot.expiresAt
-    ? new Date(snapshot.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? formatLocale(snapshot.expiresAt, 'date', undefined, { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
 
   return (

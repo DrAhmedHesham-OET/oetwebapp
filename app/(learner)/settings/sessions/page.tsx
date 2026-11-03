@@ -29,6 +29,8 @@ import {
   type ActiveSession,
   type TrustedDeviceSelf,
 } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 function maskIpAddress(ip: string | null): string {
   if (!ip) return 'Unknown';
@@ -72,7 +74,7 @@ function platformLabel(platform: string | null | undefined): string | null {
   }
 }
 
-function formatRelativeTime(dateStr: string | null): string {
+function formatRelativeTime(dateStr: string | null, timeZone: string): string {
   if (!dateStr) return 'Never';
   const date = new Date(dateStr);
   const now = new Date();
@@ -84,10 +86,11 @@ function formatRelativeTime(dateStr: string | null): string {
   if (diffHrs < 24) return `${diffHrs}h ago`;
   const diffDays = Math.floor(diffHrs / 24);
   if (diffDays < 30) return `${diffDays}d ago`;
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatLocaleInTimeZone(date, timeZone, 'date', 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export default function SessionsPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
   const [trustedDevice, setTrustedDevice] = useState<TrustedDeviceSelf | null>(null);
   const [loading, setLoading] = useState(true);
@@ -213,7 +216,7 @@ export default function SessionsPage() {
               </div>
               <p className="mt-0.5 text-xs text-muted">
                 {platformLabel(trustedDevice.platform) ? `${platformLabel(trustedDevice.platform)} · ` : ''}
-                Trusted {formatRelativeTime(trustedDevice.trustedAt)} · Last seen {formatRelativeTime(trustedDevice.lastSeenAt)}
+                Trusted {formatRelativeTime(trustedDevice.trustedAt, timeZone)} · Last seen {formatRelativeTime(trustedDevice.lastSeenAt, timeZone)}
               </p>
               <p className="mt-1 text-2xs tabular-nums text-muted">
                 Approved client identities: {trustedDevice.activeDeviceCount ?? 1}/{trustedDevice.maxDevices ?? 1}
@@ -272,7 +275,7 @@ export default function SessionsPage() {
                 sessions.map((session) => {
                   const { label: deviceLabel, icon: DeviceIcon } = parseDeviceLabel(session.deviceInfo);
                   const masked = maskIpAddress(session.ipAddress);
-                  const lastActive = session.isCurrent ? 'This device' : formatRelativeTime(session.lastUsedAt);
+                  const lastActive = session.isCurrent ? 'This device' : formatRelativeTime(session.lastUsedAt, timeZone);
                   const isConfirming = confirmId === session.id;
 
                   return (
@@ -298,7 +301,7 @@ export default function SessionsPage() {
                             {` · ${lastActive}`}
                           </p>
                           <p className="mt-0.5 text-2xs text-muted">
-                            Created {formatRelativeTime(session.createdAt)}
+                            Created {formatRelativeTime(session.createdAt, timeZone)}
                           </p>
                         </div>
                       </div>

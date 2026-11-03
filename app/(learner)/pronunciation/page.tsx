@@ -18,8 +18,10 @@ import {
   type PronunciationEntitlement,
 } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 export default function PronunciationPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [drills, setDrills] = useState<PronunciationDrillSummary[]>([]);
   const [entitlement, setEntitlement] = useState<PronunciationEntitlement | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +67,7 @@ export default function PronunciationPage() {
       {entitlement && !entitlement.allowed && (
         <InlineAlert variant="info" title="Practice limit reached">
           Your {entitlement.tier} plan refreshes pronunciation attempts
-          {entitlement.resetAt ? ` on ${new Date(entitlement.resetAt).toLocaleDateString()}` : ' at the next billing window'}.
+          {entitlement.resetAt ? ` on ${formatLocale(entitlement.resetAt, 'date')}` : ' at the next billing window'}.
         </InlineAlert>
       )}
 

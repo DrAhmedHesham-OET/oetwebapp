@@ -15,6 +15,7 @@ import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 interface PeerItem { id: string; subtestCode: string; attemptId?: string; status?: string; createdAt?: string; claimedAt?: string; completedAt?: string; feedback?: { rating: number; comments: string; strengths?: string; improvements?: string }[] }
 interface PoolData { availableToReview: PeerItem[]; mySubmissions: PeerItem[]; myReviews: PeerItem[]; stats: { reviewsGiven: number; reviewsReceived: number; averageHelpfulness: number } }
@@ -42,6 +43,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export default function PeerReviewPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [data, setData] = useState<PoolData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export default function PeerReviewPage() {
                 <Card padding="md" className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <SubtestBadge code={item.subtestCode} />
-                    <span className="text-sm text-muted tabular-nums">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</span>
+                    <span className="text-sm text-muted tabular-nums">{item.createdAt ? formatLocale(item.createdAt, 'date') : ''}</span>
                   </div>
                   <Button size="sm" onClick={() => claim(item.id)}><MessageSquare className="h-4 w-4" aria-hidden="true" /> Claim & Review</Button>
                 </Card>
@@ -150,7 +152,7 @@ export default function PeerReviewPage() {
                     <SubtestBadge code={item.subtestCode} />
                     <Badge variant={item.status === 'completed' ? 'default' : 'muted'} className="capitalize">{item.status}</Badge>
                   </div>
-                  <span className="text-xs text-muted tabular-nums">{item.completedAt ? new Date(item.completedAt).toLocaleDateString() : item.claimedAt ? 'In Progress' : ''}</span>
+                  <span className="text-xs text-muted tabular-nums">{item.completedAt ? formatLocale(item.completedAt, 'date') : item.claimedAt ? 'In Progress' : ''}</span>
                 </Card>
               </MotionItem>
             ))}

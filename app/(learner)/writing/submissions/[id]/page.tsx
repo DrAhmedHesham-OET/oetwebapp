@@ -17,6 +17,7 @@ import { PaperSubmissionCard } from '@/components/domain/writing/paper/PaperSubm
 import { getWritingSubmission, retryWritingGrade } from '@/lib/writing/api';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import type { WritingSubmissionDto, WritingSubmissionStatus } from '@/lib/writing/types';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const STATUS_BADGE_VARIANT: Record<WritingSubmissionStatus, 'info' | 'warning' | 'success' | 'danger' | 'muted'> = {
   queued: 'muted',
@@ -29,6 +30,7 @@ const STATUS_BADGE_VARIANT: Record<WritingSubmissionStatus, 'info' | 'warning' |
 
 export default function WritingSubmissionDetailPage() {
   const t = useTranslations();
+  const { formatLocale } = useLearnerTimeZone();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const submissionId = String(params?.id ?? '');
@@ -92,7 +94,7 @@ export default function WritingSubmissionDetailPage() {
         title={submission ? t('writing.submissions.detail.heroTitle', { mode: submission.mode }) : t('writing.submissions.detail.heroTitleFallback')}
         description={t('writing.submissions.detail.heroDescription')}
         highlights={submission ? [
-          { icon: Clock, label: t('writing.submissions.detail.highlights.submitted'), value: new Date(submission.submittedAt).toLocaleString() },
+          { icon: Clock, label: t('writing.submissions.detail.highlights.submitted'), value: formatLocale(submission.submittedAt, 'dateTime') },
           { icon: FileText, label: t('writing.submissions.detail.highlights.words'), value: `${submission.wordCount}` },
         ] : []}
       />

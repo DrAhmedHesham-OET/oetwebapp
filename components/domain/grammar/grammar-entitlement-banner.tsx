@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { analytics } from '@/lib/analytics';
 import type { GrammarEntitlement } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 /**
  * Learner-facing entitlement banner for grammar lessons.
@@ -14,6 +15,7 @@ import type { GrammarEntitlement } from '@/lib/api';
  * has exhausted their allowance. Paid/trial learners never see this.
  */
 export function GrammarEntitlementBanner({ entitlement, lessonId }: { entitlement: GrammarEntitlement; lessonId?: string }) {
+  const { formatLocale } = useLearnerTimeZone();
   const isBlocked = entitlement.tier === 'free' && !entitlement.allowed;
   // One paywall impression per blocked view; tracking during render fired it on every re-render.
   useEffect(() => {
@@ -22,7 +24,7 @@ export function GrammarEntitlementBanner({ entitlement, lessonId }: { entitlemen
 
   if (entitlement.tier !== 'free') return null;
   const resetLabel = entitlement.resetAt
-    ? new Date(entitlement.resetAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    ? formatLocale(entitlement.resetAt, 'date', undefined, { day: 'numeric', month: 'short' })
     : null;
 
   if (isBlocked) {

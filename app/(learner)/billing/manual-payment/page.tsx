@@ -27,6 +27,7 @@ import {
   type ManualPaymentSubmitRequest,
   type PaymentMethodConfigDto,
 } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const SUPPORT_EMAIL = 'support@oetwithdrhesham.co.uk';
 
@@ -159,6 +160,7 @@ function buildResubmitHref(row: ManualPaymentDto): string {
 function ManualPaymentContent() {
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const { formatLocale } = useLearnerTimeZone();
 
   // Order context comes from the checkout deep-link (?quoteId=&course=&amount=&currency=).
   const quoteId = searchParams.get('quoteId');
@@ -452,7 +454,7 @@ function ManualPaymentContent() {
                     <div className="min-w-0">
                       <p className="font-semibold tabular-nums text-navy">{row.method.replaceAll('_', ' ')} · {row.amountAmount.toFixed(2)} {row.currency}</p>
                       <p className="break-words text-xs text-muted">{row.courseName || 'Course not set'} · Ref: {row.reference || '-'}</p>
-                      <p className="text-xs tabular-nums text-muted">{new Date(row.submittedAt).toLocaleString()}</p>
+                      <p className="text-xs tabular-nums text-muted">{formatLocale(row.submittedAt, 'dateTime')}</p>
                     </div>
                     <Badge variant={statusVariant(row.status)} className="self-start sm:self-auto">{row.status}</Badge>
                   </div>

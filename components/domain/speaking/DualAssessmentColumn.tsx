@@ -16,6 +16,8 @@ import { ChevronDown, ChevronRight, Info, Sparkles, UserRound } from 'lucide-rea
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import {
   CLINICAL_CRITERIA,
   CRITERION_LABEL,
@@ -105,13 +107,9 @@ function readScore(
   return { score, max };
 }
 
-function formatTimestamp(iso?: string): string | null {
+function formatTimestamp(iso: string | undefined, timeZone: string): string | null {
   if (!iso) return null;
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+  return formatLocaleInTimeZone(iso, timeZone, 'dateTime', undefined, undefined, iso);
 }
 
 function CriterionRow({
@@ -270,6 +268,7 @@ export function DualAssessmentColumn({
   showReadinessBand = true,
   showScore = true,
 }: DualAssessmentColumnProps) {
+  const { timeZone } = useLearnerTimeZone();
   const styles = KIND_STYLES[kind];
   // Both sides report the same way: 0–500 in 10-point steps with the OET letter grade (no B+).
   const reportedScore = assessment ? oetReportedScoreFromScaled(assessment.estimatedScaledScore) : null;
@@ -295,8 +294,8 @@ export function DualAssessmentColumn({
               <p className="text-xs text-muted">
                 {/* The grader's internal route and model id ("writing-claude-sub · claude-opus-5-5") mean nothing to a candidate. */}
                 {kind === 'ai'
-                  ? formatTimestamp(attribution.submittedAt)
-                  : [attribution.name, formatTimestamp(attribution.submittedAt)].filter(Boolean).join(' · ')}
+                  ? formatTimestamp(attribution.submittedAt, timeZone)
+                  : [attribution.name, formatTimestamp(attribution.submittedAt, timeZone)].filter(Boolean).join(' · ')}
               </p>
             )}
           </div>

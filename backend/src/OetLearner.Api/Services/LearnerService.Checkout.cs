@@ -26,7 +26,7 @@ public partial class LearnerService
     public async Task<object> GetBillingQuoteAsync(string userId, BillingQuoteRequest request, CancellationToken cancellationToken)
     {
         await EnsureUserAsync(userId, cancellationToken);
-        return await BuildBillingQuoteAsync(userId, request, cancellationToken, persistQuote: true);
+        return await BuildBillingQuoteRecordingRefusalsAsync(userId, request, cancellationToken, persistQuote: true);
     }
 
     public async Task<BillingPaymentStatusResponse> GetBillingPaymentStatusAsync(
@@ -702,7 +702,7 @@ public partial class LearnerService
         }
         else
         {
-            quoteResponse = await BuildBillingQuoteAsync(userId, new BillingQuoteRequest(
+            quoteResponse = await BuildBillingQuoteRecordingRefusalsAsync(userId, new BillingQuoteRequest(
                 normalizedProductType,
                 request.Quantity,
                 request.PriceId,

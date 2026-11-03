@@ -15,6 +15,8 @@ import {
   saveCompanionScores,
   type CompanionPendingScoreProposal,
 } from '@/lib/api/companion';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 const SCORES_KEY = ['companion', 'scores'] as const;
 const PENDING_KEY = ['companion', 'scores', 'pending'] as const;
@@ -42,9 +44,13 @@ function formatScore(score: number | null): string {
   return score === null ? '—' : String(score);
 }
 
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function formatDate(iso: string, timeZone: string): string {
+  return formatLocaleInTimeZone(iso, timeZone, 'date', undefined, { year: 'numeric', month: 'short', day: 'numeric' }, iso);
+}
+
+/** A bare `yyyy-MM-dd` (the server's "best score on" day) is a calendar date, not an instant, so no zone may shift it. */
+function formatCalendarDate(day: string): string {
+  return formatLocaleInTimeZone(day, 'UTC', 'date', undefined, { year: 'numeric', month: 'short', day: 'numeric' }, day);
 }
 
 /**
@@ -64,6 +70,7 @@ function formatDate(iso: string): string {
  */
 export function CompanionScoresPanel() {
   const t = useTranslations();
+  const { timeZone } = useLearnerTimeZone();
   const queryClient = useQueryClient();
 
   const scores = useQuery({
@@ -204,7 +211,7 @@ export function CompanionScoresPanel() {
               <p className="mt-0.5 text-[11px] text-muted">
                 {row.current
                   ? t('companion.scores.recordedOn', {
-                      date: formatDate(row.current.recordedAt),
+                      date: formatDate(row.current.recordedAt, timeZone),
                       source: row.current.source
                         ? t(SOURCE_LABEL_KEYS[row.current.source] ?? 'companion.scores.source.unknown')
                         : t('companion.scores.source.unknown'),
@@ -214,7 +221,7 @@ export function CompanionScoresPanel() {
               {row.best && (
                 <p className="mt-0.5 text-[11px] text-muted">
                   {row.best.basis === 'multiple_results'
-                    ? t('companion.scores.best', { score: row.best.score, date: formatDate(row.best.on) })
+                    ? t('companion.scores.best', { score: row.best.score, date: formatCalendarDate(row.best.on) })
                     : t('companion.scores.bestSingle', { score: row.best.score })}
                 </p>
               )}

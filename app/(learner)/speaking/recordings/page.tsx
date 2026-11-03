@@ -23,14 +23,12 @@ import {
   type MyRecordingRow,
 } from '@/lib/api/speaking-compliance';
 import { trackSpeaking } from '@/lib/analytics/speaking-events';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
-function formatDate(iso: string | null): string {
+function formatDate(iso: string | null, timeZone: string): string {
   if (!iso) return '–';
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+  return formatLocaleInTimeZone(iso, timeZone, 'dateTime', undefined, undefined, iso);
 }
 
 function formatDuration(seconds: number): string {
@@ -41,6 +39,7 @@ function formatDuration(seconds: number): string {
 }
 
 export default function SpeakingRecordingsPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [rows, setRows] = useState<MyRecordingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -121,9 +120,9 @@ export default function SpeakingRecordingsPage() {
                             {r.isArchived && <Badge variant="warning">archived</Badge>}
                           </div>
                           <p className="text-xs tabular-nums text-muted">
-                            Captured {formatDate(r.createdAt)} · Duration {formatDuration(r.durationSeconds)}
+                            Captured {formatDate(r.createdAt, timeZone)} · Duration {formatDuration(r.durationSeconds)}
                             {r.retentionExpiresAt
-                              ? ` · Auto-deletes ${formatDate(r.retentionExpiresAt)}`
+                              ? ` · Auto-deletes ${formatDate(r.retentionExpiresAt, timeZone)}`
                               : ''}
                           </p>
                         </div>

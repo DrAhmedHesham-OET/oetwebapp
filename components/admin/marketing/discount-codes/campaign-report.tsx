@@ -13,7 +13,9 @@ import { InlineAlert } from '@/components/ui/alert';
 import { toast } from '@/components/ui/toaster';
 import {
   downloadDiscountCodeReport,
+  downloadDiscountCodeSummaryPdf,
   fetchDiscountCodeReport,
+  type DiscountFailedAttempts,
   type DiscountReport,
   type DiscountReportBreakdown,
   type DiscountReportFilter,
@@ -79,6 +81,53 @@ function BreakdownTable({ title, rows }: { title: string; rows: DiscountReportBr
   );
 }
 
+/** Refused code entries counted by reason. They are not redemptions; typed codes that match no campaign are only counted. */
+function FailedAttemptsCard({ failed, single }: { failed: DiscountFailedAttempts; single: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Failed code attempts ({failed.total})</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!failed.recording ? (
+          <InlineAlert variant="warning">
+            Recording of refused code entries is switched off (Admin &gt; Settings &gt; All backend tunables), so new refused attempts are not counted.
+          </InlineAlert>
+        ) : null}
+        {failed.byReason.length === 0 ? (
+          <p className="text-sm text-admin-fg-muted">
+            {single ? 'No refused entries of this code in these dates.' : 'No refused entries of any campaign code in these dates.'}
+          </p>
+        ) : (
+          <table className="w-full max-w-md text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-admin-fg-muted">
+                <th scope="col" className="py-1.5 pr-3 font-semibold">Reason</th>
+                <th scope="col" className="py-1.5 text-right font-semibold">Attempts</th>
+              </tr>
+            </thead>
+            <tbody>
+              {failed.byReason.map((item) => (
+                <tr key={item.reason} className="border-t border-[var(--admin-border)] tabular-nums">
+                  <td className="py-1.5 pr-3">{item.label}</td>
+                  <td className="py-1.5 text-right">{item.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="text-xs text-admin-fg-muted">
+          Unknown codes (typed codes that match no campaign, in the same dates): <span className="font-medium tabular-nums">{failed.unknownCodes}</span>
+        </p>
+        {failed.truncated ? (
+          <p className="text-xs text-admin-fg-muted">Only the newest entries were counted by reason (the export limit).</p>
+        ) : null}
+        <p className="text-xs text-admin-fg-muted">{failed.note}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * Searchable, downloadable evidence for one campaign (couponId set) or all of them. Refunded, incomplete (priced but not paid)
  * and given-back uses are listed but never counted as confirmed sales; the totals say exactly what they count.
@@ -90,7 +139,7 @@ export function CampaignReport({ couponId }: { couponId?: string }) {
   const [report, setReport] = useState<DiscountReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState<'csv' | 'xlsx' | null>(null);
+  const [exporting, setExporting] = useState<'csv' | 'xlsx' | 'pdf' | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,10 +158,11 @@ export function CampaignReport({ couponId }: { couponId?: string }) {
     void load();
   }, [load]);
 
-  const exportFile = async (format: 'csv' | 'xlsx') => {
+  const exportFile = async (format: 'csv' | 'xlsx' | 'pdf') => {
     setExporting(format);
     try {
-      await downloadDiscountCodeReport({ ...applied, couponId }, format);
+      if (format === 'pdf') await downloadDiscountCodeSummaryPdf({ ...applied, couponId });
+      else await downloadDiscountCodeReport({ ...applied, couponId }, format);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'The export could not be created.', { id: 'discount-export-error' });
     } finally {
@@ -167,6 +217,11 @@ export function CampaignReport({ couponId }: { couponId?: string }) {
             <Button variant="outline" size="sm" loading={exporting === 'xlsx'} onClick={() => void exportFile('xlsx')} startIcon={<Download className="h-4 w-4" />}>
               Download Excel
             </Button>
+            {couponId ? (
+              <Button variant="outline" size="sm" loading={exporting === 'pdf'} onClick={() => void exportFile('pdf')} startIcon={<Download className="h-4 w-4" />}>
+                PDF summary
+              </Button>
+            ) : null}
             <p className="text-xs text-admin-fg-muted">Downloads use the filters above (as last applied). Dates are UK calendar days.</p>
           </div>
         </CardContent>
@@ -198,6 +253,7 @@ export function CampaignReport({ couponId }: { couponId?: string }) {
             ))
           )}
           <p className="text-xs text-admin-fg-muted">{report.summary.definition}</p>
+          {report.failedAttempts ? <FailedAttemptsCard failed={report.failedAttempts} single={Boolean(couponId)} /> : null}
           {report.truncated ? (
             <InlineAlert variant="warning">
               This report shows the newest {report.maxRows} redemptions only. Narrow the dates to see older ones (the limit is set in Admin &gt; Settings &gt; All backend tunables).

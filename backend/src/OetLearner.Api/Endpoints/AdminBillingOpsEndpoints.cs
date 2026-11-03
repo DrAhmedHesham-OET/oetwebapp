@@ -233,6 +233,18 @@ internal static class AdminBillingOpsEndpoints
             return Results.File(file.Bytes, file.ContentType, fileDownloadName: file.FileName);
         }).WithAdminRead("AdminBillingRead");
 
+        // One campaign's summary as a one-to-two page PDF: the same report rows, totals and failed-attempt counts as the CSV/Excel export above.
+        admin.MapGet("/billing/discount-codes/report/summary-pdf", async (HttpContext http, AdminService service, CancellationToken ct,
+            string? couponId, string? dateFrom, string? dateTo, string? status, string? product, string? profession,
+            string? paymentMethod, string? search) =>
+        {
+            var file = await service.ExportDiscountCampaignSummaryPdfAsync(
+                DiscountReportFilter.FromQuery(couponId, dateFrom, dateTo, status, product, profession, paymentMethod, search),
+                http.AdminName(),
+                ct);
+            return Results.File(file.Bytes, file.ContentType, fileDownloadName: file.FileName);
+        }).WithAdminRead("AdminBillingRead");
+
         admin.MapGet("/billing/discount-codes/{couponId}", async (string couponId, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetDiscountCodeAsync(couponId, ct)))
             .WithAdminRead("AdminBillingRead");

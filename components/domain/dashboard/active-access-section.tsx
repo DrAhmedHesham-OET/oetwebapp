@@ -11,6 +11,8 @@ import {
   type ActiveAccessStatus,
 } from '@/lib/api/access-activations';
 import { queryKeys } from '@/lib/query/keys';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 /** Past this many additional rows the list collapses behind "Show all"; the featured Primary is never collapsed. */
 const COLLAPSED_ROW_COUNT = 3;
@@ -33,11 +35,10 @@ const STATUS_CLASS: Record<ActiveAccessStatus, string> = {
   cancelled: 'bg-danger/10 text-danger-strong',
 };
 
-function formatEndDate(value: string | null): string | null {
+function formatEndDate(value: string | null, timeZone: string): string | null {
   if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const label = formatLocaleInTimeZone(value, timeZone, 'date', 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }, '');
+  return label || null;
 }
 
 /** Remaining time of the featured Primary, from the server's own day count (never recomputed from a browser clock). */
@@ -50,8 +51,8 @@ function remainingLabel(item: ActiveAccessItem): string | null {
   return `${item.remainingDays} ${item.remainingDays === 1 ? 'day' : 'days'} left`;
 }
 
-function rowCaption(item: ActiveAccessItem): string | null {
-  const end = formatEndDate(item.expiresAt);
+function rowCaption(item: ActiveAccessItem, timeZone: string): string | null {
+  const end = formatEndDate(item.expiresAt, timeZone);
   // Assessment / credits products carry a validity window, not a course expiry; the balance itself is the ledger's.
   const dateText = end
     ? item.status !== 'active'
@@ -138,8 +139,9 @@ function FeaturedPrimary({ item }: { item: ActiveAccessItem }) {
 
 /** Every other product: one compact row, no extra large card. */
 function CompactRow({ item }: { item: ActiveAccessItem }) {
+  const { timeZone } = useLearnerTimeZone();
   const Icon = CATEGORY_ICON[item.category] ?? Package;
-  const caption = rowCaption(item);
+  const caption = rowCaption(item, timeZone);
   return (
     <li data-testid="active-access-row" className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
       <div className="flex min-w-0 flex-1 items-start gap-3">

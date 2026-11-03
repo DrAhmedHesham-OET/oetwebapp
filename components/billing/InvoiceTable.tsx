@@ -5,6 +5,7 @@ import { Download, ExternalLink, FileText } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SubscriptionInvoice } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 /**
  * Renders the learner-side paginated invoice table used on
@@ -19,6 +20,7 @@ export interface InvoiceTableProps {
 }
 
 export function InvoiceTable({ invoices, loading, emptyMessage }: InvoiceTableProps) {
+  const { formatLocale } = useLearnerTimeZone();
   if (loading) {
     return (
       <div className="space-y-2 rounded-2xl border border-border bg-surface p-4 shadow-sm" aria-label="Loading invoices">
@@ -56,7 +58,7 @@ export function InvoiceTable({ invoices, loading, emptyMessage }: InvoiceTablePr
           {invoices.map((invoice) => (
             <tr key={invoice.invoiceId} className="hover:bg-background-light/50">
               <td className="whitespace-nowrap px-4 py-3 text-muted">
-                {invoice.date ? new Date(invoice.date).toLocaleDateString() : '-'}
+                {invoice.date ? formatLocale(invoice.date, 'date') : '-'}
               </td>
               <td className="px-4 py-3 font-medium text-navy">{invoice.number ?? invoice.invoiceId}</td>
               <td className="px-4 py-3 text-muted">{invoice.description ?? '-'}</td>

@@ -13,6 +13,7 @@ import {
   describeCreditsAsActivities,
   formatValidityWindow,
 } from '@/lib/format-allowance';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const PRIMARY_ORDER = ['reading', 'listening', 'writing', 'speaking', 'shared'] as const;
 
@@ -60,9 +61,9 @@ function grantState(grant: AiPackageCreditGrantSource): AiPackageCreditGrantStat
   return hasPassed(grant.expiresAt) ? 'expired' : 'active';
 }
 
-function grantValidityLabel(grant: AiPackageCreditGrantSource): string {
+function grantValidityLabel(grant: AiPackageCreditGrantSource, timeZone: string): string {
   const state = grantState(grant);
-  const range = formatValidityWindow(grant.validFrom, grant.expiresAt);
+  const range = formatValidityWindow(grant.validFrom, grant.expiresAt, timeZone);
   // An exam-pass lapse ends a grant before its own end date: only a date already
   // behind us is printed, otherwise "N days left" would contradict the state.
   if (state === 'expired') return hasPassed(grant.expiresAt) ? range : 'Expired';
@@ -71,13 +72,13 @@ function grantValidityLabel(grant: AiPackageCreditGrantSource): string {
 
 // The validity line of one bucket, or null when nothing ever sourced it (the API then
 // falls back to the wallet-level expiry, which belongs to a different package).
-function bucketValidityLabel(bucket: AiPackageCreditBucket, grants: AiPackageCreditGrantSource[]): string | null {
+function bucketValidityLabel(bucket: AiPackageCreditBucket, grants: AiPackageCreditGrantSource[], timeZone: string): string | null {
   if (!bucket.unlimited && !bucket.sourcePackages && grants.length === 0) return null;
   const lapsed = grants.length > 0 && grants.every((grant) => grantState(grant) === 'expired');
   // Nothing live is left and the credits lapsed: that wallet-level window would
   // contradict the expired figure.
   if (!bucket.unlimited && bucket.remaining === 0 && ((bucket.expired ?? 0) > 0 || lapsed)) return 'Expired';
-  return formatValidityWindow(bucket.validFrom, bucket.expiresAt);
+  return formatValidityWindow(bucket.validFrom, bucket.expiresAt, timeZone);
 }
 
 function hasBucketActivity(bucket: AiPackageCreditBucket): boolean {
@@ -126,6 +127,7 @@ export function CreditBalanceCard({
   /** The learner's saved goal `targetExamMode`: `paper` stops listing the website Listening / Reading rows (nothing is removed). */
   examMode?: string | null;
 }) {
+  const { timeZone } = useLearnerTimeZone();
   const allBuckets = useMemo(() => {
     const source = snapshot.buckets && snapshot.buckets.length > 0 ? snapshot.buckets : null;
     if (!source) {
@@ -250,7 +252,7 @@ export function CreditBalanceCard({
           </span>
         ) : (
           snapshot.expiresAt && (
-            <span className="text-xs text-muted">{formatValidityWindow(null, snapshot.expiresAt)}</span>
+            <span className="text-xs text-muted">{formatValidityWindow(null, snapshot.expiresAt, timeZone)}</span>
           )
         )}
       </header>
@@ -273,7 +275,7 @@ export function CreditBalanceCard({
             // reads as what was bought (Total 52 / Used 0 / Remaining 0 / Expired 52).
             const expiredCredits = bucket.expired ?? 0;
             const total = bucket.totalGranted + expiredCredits;
-            const validityLine = [bucket.sourcePackages, bucketValidityLabel(bucket, grants)].filter(Boolean).join(' · ');
+            const validityLine = [bucket.sourcePackages, bucketValidityLabel(bucket, grants, timeZone)].filter(Boolean).join(' · ');
             return (
               <li
                 key={bucket.key}
@@ -312,7 +314,7 @@ export function CreditBalanceCard({
                         <span className="truncate" title={grant.description}>
                           {grant.totalGranted} · {grant.description || 'Package'}
                         </span>
-                        <span className="shrink-0 tabular-nums">{grantValidityLabel(grant)}</span>
+                        <span className="shrink-0 tabular-nums">{grantValidityLabel(grant, timeZone)}</span>
                       </li>
                     ))}
                   </ul>

@@ -15,6 +15,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { MotionItem } from '@/components/ui/motion-primitives';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type Submission = {
   id: string;
@@ -79,6 +80,7 @@ const DIFFICULTY_OPTIONS = [
 const apiFetch = apiClient.request;
 
 export default function MarketplacePage() {
+  const { timeZone } = useLearnerTimeZone();
   const [tab, setTab] = useState<MarketplaceTab>('browse');
   const [profile, setProfile] = useState<ContributorProfile | null>(null);
   const [browseItems, setBrowseItems] = useState<Submission[]>([]);
@@ -155,7 +157,7 @@ export default function MarketplacePage() {
     }
   }
 
-  const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone });
 
 
   return (

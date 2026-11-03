@@ -18,12 +18,11 @@ import {
   type PlacementHistorySkillChange,
 } from '@/lib/api/placement';
 import { readErrorMessage } from '@/lib/read-error-message';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+function formatDate(value: string, timeZone: string): string {
+  return formatLocaleInTimeZone(value, timeZone, 'date', undefined, { year: 'numeric', month: 'long', day: 'numeric' }, '');
 }
 
 /** "B1", "B1–B2", or null when the skill has no level in this attempt. */
@@ -102,6 +101,7 @@ function methodVersion(row: PlacementHistoryItem): string {
 }
 
 function HistoryRow({ row }: { row: PlacementHistoryItem }) {
+  const { timeZone } = useLearnerTimeZone();
   const headline = headlineText(row.headlineKind, row.headlineBand, row.headlineRange);
   const change = row.changeSincePrevious;
   const awaiting = skillsAwaitingReview(row);
@@ -111,14 +111,14 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
   const changeLines = change && !notComparable
     ? [describeHeadlineChange(change.headlineChange), ...change.skills.map(describeChange)].filter((line): line is string => Boolean(line))
     : [];
-  const previousDate = change ? formatDate(change.previousCreatedAt) : '';
+  const previousDate = change ? formatDate(change.previousCreatedAt, timeZone) : '';
   const resultHref = `/placement-test/results/${encodeURIComponent(row.id)}`;
 
   return (
     <Card className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-semibold text-navy">Attempt of {formatDate(row.createdAt)}</p>
+          <p className="text-sm font-semibold text-navy">Attempt of {formatDate(row.createdAt, timeZone)}</p>
           <p className="text-xs text-muted">
             {statusLine(row)}
             {' · '}Method version {methodVersion(row)}

@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { Modal } from '@/components/ui/modal';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import {
   fetchRecallsToday,
   fetchRecallsQueue,
@@ -108,6 +109,7 @@ function chipClass(active: boolean) {
  * Surfaces the queued cards (vocab + review) with a star toggle and audio button.
  */
 export default function RecallsWordsPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [today, setToday] = useState<RecallsTodayResponse | null>(null);
   const [items, setItems] = useState<RecallsQueueItem[] | null>(null);
   const [catalogTerms, setCatalogTerms] = useState<VocabularyTerm[]>([]);
@@ -781,6 +783,7 @@ export default function RecallsWordsPage() {
                             count={it.examFrequencyCount ?? 0}
                             occurrences={it.recallSetOccurrences}
                             lastUpdatedAt={it.updatedAt}
+                            timeZone={timeZone}
                           />
                         )}
                         <Badge variant={it.kind === 'vocab' ? 'info' : 'default'}>{it.kind}</Badge>

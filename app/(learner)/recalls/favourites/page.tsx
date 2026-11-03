@@ -19,6 +19,7 @@ import {
 } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { toast } from 'sonner';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const MASTERY_BADGES: Record<string, 'success' | 'info' | 'warning' | 'muted'> = {
   mastered: 'success',
@@ -33,6 +34,7 @@ const MASTERY_BADGES: Record<string, 'success' | 'info' | 'warning' | 'muted'> =
  * source of truth. From here learners can view or remove a favourite.
  */
 export default function RecallsFavouritesPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [today, setToday] = useState<RecallsTodayResponse | null>(null);
   const [items, setItems] = useState<RecallsLibraryItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -102,6 +104,7 @@ export default function RecallsFavouritesPage() {
                           count={it.examFrequencyCount ?? 0}
                           occurrences={it.recallSetOccurrences}
                           lastUpdatedAt={it.updatedAt}
+                          timeZone={timeZone}
                         />
                         <Badge variant={MASTERY_BADGES[it.mastery] ?? 'muted'}>{it.mastery}</Badge>
                         {it.starReason && <Badge variant="warning">{it.starReason}</Badge>}

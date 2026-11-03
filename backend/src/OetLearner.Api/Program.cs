@@ -1177,6 +1177,8 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddScoped<LearnerService>();
+// Records refused discount-code attempts through its own scope (never part of the quote's transaction or change tracker).
+builder.Services.AddSingleton<OetLearner.Api.Services.Billing.ICouponAttemptAudit, OetLearner.Api.Services.Billing.CouponAttemptAudit>();
 builder.Services.AddScoped<MockService>();
 builder.Services.AddScoped<MockBookingService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Mocks.MockBookingZoomProvisioner>();

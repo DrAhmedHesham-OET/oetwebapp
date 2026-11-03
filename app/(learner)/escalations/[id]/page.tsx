@@ -20,6 +20,7 @@ import { MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LearnerPageHero } from '@/components/domain';
 import { fetchEscalationDetails } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { analytics } from '@/lib/analytics';
 import type { EscalationStatus, LearnerEscalation } from '@/lib/types/learner';
 
@@ -41,7 +42,7 @@ function StatusBadge({ status }: { status: EscalationStatus }) {
   );
 }
 
-function formatDate(value: string) {
+function formatDate(value: string, timeZone: string) {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, {
@@ -50,12 +51,14 @@ function formatDate(value: string) {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    timeZone,
   }).format(parsed);
 }
 
 export default function EscalationDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { timeZone } = useLearnerTimeZone();
   const escalationId = params?.id;
   const [escalation, setEscalation] = useState<LearnerEscalation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,8 +104,8 @@ export default function EscalationDetailPage() {
             aside={<StatusBadge status={escalation.status} />}
             highlights={[
               { icon: FileText, label: 'Submission', value: escalation.submissionId },
-              { icon: Clock, label: 'Submitted', value: formatDate(escalation.createdAt) },
-              ...(escalation.updatedAt ? [{ icon: RotateCcw, label: 'Last Updated', value: formatDate(escalation.updatedAt) }] : []),
+              { icon: Clock, label: 'Submitted', value: formatDate(escalation.createdAt, timeZone) },
+              ...(escalation.updatedAt ? [{ icon: RotateCcw, label: 'Last Updated', value: formatDate(escalation.updatedAt, timeZone) }] : []),
             ]}
           />
 

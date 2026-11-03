@@ -26,7 +26,7 @@ No database migration and no model-snapshot change: group state is derived from 
 | Notifications | `components/settings/notifications-settings-view.tsx` (rewritten), `components/layout/notification-preferences-panel.tsx` (expert panel: shared zone picker, honest push state) |
 | Time Zone & Quiet Hours | `app/(learner)/settings/time-zone/page.tsx`, `components/settings/time-zone-settings-view.tsx`, `components/settings/time-zone-picker.tsx`, `components/settings/save-status.tsx` |
 | Device zone on every app open | `components/settings/learner-time-zone-sync.tsx`, mounted in `components/providers/authenticated-workspace-providers.tsx` |
-| Hooks and API helpers | `hooks/use-learner-time-zone.ts`, `hooks/use-exam-format.ts`, `lib/api/time-zone.ts`, `lib/notifications-api.ts`, `lib/types/notifications.ts`, `lib/domain/local-time.ts` (added `formatUtcOffset`, `describeTimeZone`) |
+| Hooks and API helpers | `hooks/use-learner-time-zone.ts` (`format`, `formatLocale`), `hooks/use-exam-format.ts`, `lib/api/time-zone.ts`, `lib/notifications-api.ts`, `lib/types/notifications.ts`, `lib/domain/local-time.ts` (added `formatUtcOffset`, `describeTimeZone`, `formatLocaleInTimeZone`) |
 | Exam format entry points | `components/domain/billing/allowance-summary.tsx`, `components/domain/catalog/bundle-selection.ts`, `app/(learner)/goals/page.tsx` |
 | Local-time display | see section 7 |
 | Copy and layout | `app/(learner)/goals/page.tsx`, `app/(learner)/ielts-guide/page.tsx`, `app/(learner)/grammar/page.tsx`, `components/layout/bottom-nav.tsx` |
@@ -201,19 +201,38 @@ The reconciliation against the real catalogue found exactly the 93 learner keys 
 * Entitlement duration arithmetic is UTC-instant based and unchanged.
 
 ## 7. Screens converted to the candidate's zone, and screens left
-Converted (they use `useLearnerTimeZone()`; instructor-created sessions also show the UK start time):
+Status: **written, not compiled, not tested - owner QA.** The follow-up pass of 3 Nov 2026 converted the remaining learner history-style screens (the "about 80 files" of the first version of this section), so a learner-facing instant is shown in the candidate's zone everywhere except the items listed at the end of this section, each with its reason.
+
+### The pattern (use it for every new learner screen)
+* **Hook:** `const { timeZone, format, formatLocale } = useLearnerTimeZone()` (`hooks/use-learner-time-zone.ts`). The zone is the device zone in automatic mode, the saved zone in manual mode, and the device zone for a signed-out visitor and for the expert, tutor and admin roles (so a shared component used by those roles looks exactly as before). On the server and during hydration the hook answers `UTC`, then re-renders with the real zone, so markup never differs.
+* **Wording stays:** `formatLocale(value, kind, locale?, options?, fallback?)` is the per-screen `toLocaleDateString` / `toLocaleString` / `toLocaleTimeString` with the caller's own locale and options kept; only the zone changes (`kind` is `'date' | 'dateTime' | 'time'`). It sits on the pure `formatLocaleInTimeZone()` in `lib/domain/local-time.ts`, which returns the fallback (a dash by default) for an unparseable value, never "Invalid Date", never throws, and falls back to the device zone for a bad zone id. Screens that already used `Intl.DateTimeFormat` simply got `timeZone` added to their options. `formatInTimeZone()` (fixed en-GB layout) stays for new displays.
+* **Module-level helpers** that cannot call a hook take the zone as a parameter (`formatDate(value, timeZone)`), and the component passes the hook's `timeZone`. Shared helpers got an optional zone argument that defaults to the device zone, so callers that do not pass one behave as before: `formatValidityWindow(from, to, timeZone?)` (`lib/format-allowance.ts`), `formatResultDate(value, timeZone?)` (`components/domain/performance/performance-status.tsx`), `RecallTierBadge timeZone` prop (`components/ui/badge.tsx`).
+* **Calendar dates are never shifted.** A value that is a calendar day and not an instant (exam date, study-plan day, a bare `yyyy-MM-dd`) is read in UTC (`new Date('2026-11-02')` is midnight UTC) or built from its own parts, so it prints the same day for everyone. Two places that used to shift a bare date for candidates west of UTC now read it in UTC: the submissions list (`formatSubmissionAttemptDate`, only when the value has no time) and the Sami "best score on" day (`formatCalendarDate`).
+
+### Converted earlier (2 Nov)
 * `/private-speaking`: booking list, slot list (grouped by the candidate's own calendar day), slot confirmation, reschedule, booking payload `learnerTimezone`.
 * `/mocks/bookings`: scheduled time, reschedule slot search and slot labels (shows "booked in X" when the booking was made in another zone). `/mocks/bookings/new`: slot search, labels and booking zone.
 * `/classes` and `/classes/[id]`: session start and end, with "originally 19:00 UK time".
 * `/account/billing`: access expiry, next renewal, invoice dates. Add-on purchase modal: "Access until". Writing My Work list: last activity. Learner freshness tooltip.
 * Notifications Settings and Time Zone pages (quiet hours, local time).
 
-Left on the browser's zone on purpose:
-* Date-only values (exam target date, study plan days, calendar month labels): they are calendar dates without a zone, so they do not shift.
-* Past-attempt and history timestamps across about 80 other learner files that call `toLocale*String` (scores, results, history): in automatic mode this is the same zone; converting them is mechanical follow-up, not done in this change.
-* Notification bell relative times ("5m ago"): zone independent. Dashboard freeze card (`app/(learner)/page.tsx`, belongs to the Freeze engineer). `/mocks` "Started ..." line. Speaking, Listening and Reading result screens.
+### Converted in the 3 Nov follow-up
+Pages (`app/(learner)/...` unless noted):
+* **Account and billing:** `billing` (renewal and invoice dates), `billing/manual-payment` (submitted at), `billing/score-guarantee` (pledge expiry), `affiliate` (commission dates), `settings/sessions` (device last used and created dates), `app/learner/tutor-book` (update dates), `components/billing/InvoiceTable.tsx` (`/account/billing/invoices`).
+* **Classes:** `me/classes/upcoming` (start in the candidate's zone with "originally ... UK time", end), `me/classes/past`, `me/classes/[sessionId]/transcript` (processed at).
+* **Results, history and progress:** `progress`, `readiness` and the dashboard performance section (result dates, through `formatResultDate`), `submissions` and `submissions/[id]` (attempt and returned dates), `predictions`, `placement-test/history`, `vocabulary/quiz/history`, `speaking/recordings`, `speaking/sessions/[id]/results` (submitted at), `writing/submissions/[id]` (submitted at), `writing/showcase`, `writing/buddy` (message times), `mocks/readiness` (task completed), `mocks` ("Started ..." line), `pronunciation` and `conversation` (quota reset time), `tutoring`, `marketplace`, `achievements/certificate` and `achievements/certificates` (issued dates), `reading` (assignment due date) and `reading/stats` (score history dates), `next-actions` ("Generated at"), `escalations` and `escalations/[id]`, `peer-review`, `community`, `community/threads/my`, `community/threads/[threadId]`, `community/peer-review` and `community/peer-review/[requestId]`, `vocabulary/browse`, `recalls/words` and `recalls/favourites` (the "last repeated" tooltip).
+* **Dashboard:** the freeze card start and end (`app/(learner)/page.tsx`; this card belongs to the Freeze engineer, only the two timestamp lines and one hook call were touched), active access end dates (`components/domain/dashboard/active-access-section.tsx`), the Extend access prompt (`components/learner/extend-access-cta.tsx`), the entitlement summary expiry (`components/domain/catalog/catalog-sections.tsx`), the credits card validity lines (`components/domain/billing/credit-balance-card.tsx`).
+* **Shared components:** notification centre (the "Today / Yesterday / Earlier" groups are now cut at midnight in the candidate's zone, and the older-than-a-week date is zone-aware; the "5m ago" style stays zone independent), Sami panels (`CompanionHandoffsPanel`, `CompanionMistakesPanel`, `CompanionScoresPanel`), grammar free-tier reset date, assigned reading due date, the Listening tutor feedback date, speaking assessment column timestamps, Writing band history chart axis, Writing mistake card "last seen".
+
+### Left on a fixed zone on purpose
+* **Calendar dates without a time** (they must not shift): exam target date and exam bookings (`exam-booking`, dashboard / `progress` / `readiness` "exam date", `study-plan-progress-panel`), study-plan calendar and the Writing "today" plan day, the day grid and week labels of `/private-speaking` and `/mocks/bookings/new`.
+* **Booking creation input:** `mocks/setup` sends the device zone with the slot the candidate typed into a `datetime-local` field, which is read in the device zone; changing only the label would make the two disagree. Same known limitation as the day grid below.
+* **Live "now" stamps:** the placement writing "Saved 14:32" autosave stamp (a callback with timer dependencies; it is the wall-clock moment of the save) and the video watermark overlay (an anti-piracy device clock).
+* **Signed-out screens:** device verification (`components/auth/device-challenge-form.tsx`) and registration have no saved zone.
+* **Not candidate screens:** the sponsor portal (`app/sponsor`), expert, tutor and admin screens, and the privileged Reading override view (`components/domain/reading/privileged-attempt-review.tsx`) keep their own zone. Admin screens remain Europe/London by design (`lib/domain/datetime.ts`).
+* **Server-formatted or card text:** the mock report `date` label (a string from the API), and the Statement of Results card (`lib/adapters/oet-sor-adapter.ts`, not restyled).
 * Known limitation: the day grid on the mock booking pages is built from the device's calendar days; for a candidate whose manual zone differs from the device the first/last day of the grid can be off by one.
-* Admin screens remain Europe/London by design.
+* Known limitation: a value the API sends **without** a `Z` or offset is read by the browser as device-local time and is then converted as if it were; candidate-facing timestamps are expected to be UTC instants.
 
 ## 8. Exam format: one value, every entry point
 * Stored value: `LearnerGoal.TargetExamMode` (unchanged). The server accepts `paper`, `computer`, `home`, `unsure` (and empty to clear); anything else is rejected with `invalid_exam_mode`. Values already stored stay valid and readable.
@@ -266,7 +285,7 @@ Left on the browser's zone on purpose:
 
 ## 12. Known limitations and open decisions
 * Not compiled or run. Every item in section 11 is unverified.
-* The remaining ~80 learner files that format past timestamps still use the browser zone (section 7).
+* The follow-up pass converted the remaining learner timestamp screens (section 7); it was written without a compiler or a test run, so every changed file is unverified until the `Build images` job and the owner's manual check.
 * Group state treats a channel as on when any event delivers; a mixed group shows on with "Customised".
 * `SubmitGoalsAsync` and the other freeze write gates were not touched (Freeze engineer).
 * Mobile push (FCM) is not enabled; reported as PENDING.

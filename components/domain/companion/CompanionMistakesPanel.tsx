@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { fetchCompanionMistakes, type CompanionMistake } from '@/lib/api/companion';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 const MISTAKES_KEY = ['companion', 'memory', 'errors'] as const;
 
@@ -34,9 +36,8 @@ const SUBTEST_LABEL_KEYS: Record<string, string> = {
   speaking: 'companion.scores.subtest.speaking',
 };
 
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function formatDate(iso: string, timeZone: string): string {
+  return formatLocaleInTimeZone(iso, timeZone, 'date', undefined, { year: 'numeric', month: 'short', day: 'numeric' }, iso);
 }
 
 /**
@@ -50,6 +51,7 @@ function formatDate(iso: string): string {
  */
 export function CompanionMistakesPanel() {
   const t = useTranslations();
+  const { timeZone } = useLearnerTimeZone();
   const mistakes = useQuery({
     queryKey: MISTAKES_KEY,
     queryFn: fetchCompanionMistakes,
@@ -110,7 +112,7 @@ export function CompanionMistakesPanel() {
                     <li key={`${occurrence.sourceKind}-${occurrence.sourceId}-${occurrence.occurredAt}`} className="text-[11px] text-muted">
                       {t(SOURCE_KIND_KEYS[occurrence.sourceKind] ?? 'companion.mistakes.source.unknown', {})}
                       {' · '}
-                      {formatDate(occurrence.occurredAt)}
+                      {formatDate(occurrence.occurredAt, timeZone)}
                     </li>
                   ))}
                 </ul>

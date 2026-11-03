@@ -11,6 +11,7 @@ import { CountUp } from '@/components/ui/count-up';
 import { EmptyState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { apiClient, isApiError } from '@/lib/api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 interface AffiliateStats {
   affiliateCode: string;
@@ -42,6 +43,7 @@ interface AffiliateStats {
  * a sign-up CTA. Production wires this to the affiliate-onboarding form.
  */
 export default function AffiliatePortalPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [stats, setStats] = useState<AffiliateStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,7 +104,7 @@ export default function AffiliatePortalPage() {
                   <div key={c.id} className="flex items-center justify-between gap-3 p-4 text-sm sm:px-5">
                     <div className="min-w-0">
                       <p className="font-semibold tabular-nums text-navy">{c.amountAmount.toFixed(2)} {c.currency}</p>
-                      <p className="text-xs tabular-nums text-muted">{new Date(c.accruedAt).toLocaleDateString()} · payment {c.paymentTransactionId.slice(0, 12)}…</p>
+                      <p className="text-xs tabular-nums text-muted">{formatLocale(c.accruedAt, 'date')} · payment {c.paymentTransactionId.slice(0, 12)}…</p>
                     </div>
                     <Badge variant={c.status === 'paid' ? 'success' : c.status === 'reversed' ? 'danger' : 'default'} className="shrink-0">{c.status}</Badge>
                   </div>

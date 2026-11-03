@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -117,10 +118,13 @@ public sealed class AddonEligibilityService(LearnerDbContext db) : IAddonEligibi
         var isTutorBookAddon = string.Equals(addOn.AddonKind, "tutor_book", StringComparison.OrdinalIgnoreCase);
         if (isTutorBookAddon)
         {
-            var alreadyOwnsPlatformTutorBook = await db.Subscriptions.AsNoTracking()
-                .Where(s => s.UserId == userId && s.StartedAt <= now)
-                .Where(CourseBundlePolicy.HoldsTutorBook(now))
-                .AnyAsync(ct);
+            // A course that already includes the Tutor Book does not block the add-on while the admin switch is on (the approved
+            // matrix lists Ultimate, Full and Crash Complete for it). A separately bought Tutor Book or an active add-on below always does.
+            var alreadyOwnsPlatformTutorBook = !Tunables.BillingTutorBookAddonOnBundles.Value
+                && await db.Subscriptions.AsNoTracking()
+                    .Where(s => s.UserId == userId && s.StartedAt <= now)
+                    .Where(CourseBundlePolicy.HoldsTutorBook(now))
+                    .AnyAsync(ct);
             var alreadyPurchasedTutorBook = await db.Subscriptions.AsNoTracking()
                 .Where(s => s.UserId == userId)
                 .AnyAsync(s =>

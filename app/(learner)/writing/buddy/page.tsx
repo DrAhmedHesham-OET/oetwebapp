@@ -18,6 +18,7 @@ import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import {
   endWritingBuddyPair,
@@ -47,6 +48,7 @@ const EMPTY_CHECK_IN: CheckInDraft = {
 };
 
 export default function WritingBuddyPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [pair, setPair] = useState<WritingBuddyPairDto | null>(null);
   const [optedIn, setOptedIn] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<WritingBuddyMessageDto[]>([]);
@@ -264,7 +266,7 @@ export default function WritingBuddyPage() {
                         className={`tile-label mt-1 block tabular-nums ${m.mineMessage ? 'text-white/70' : 'text-muted'}`}
                         dateTime={m.sentAt}
                       >
-                        {new Date(m.sentAt).toLocaleString()}
+                        {formatLocale(m.sentAt, 'dateTime')}
                       </time>
                     </article>
                   ))}

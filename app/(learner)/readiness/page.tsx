@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { LearnerPageHero } from '@/components/domain';
 import { PerformanceStatusBadge, formatResultDate } from '@/components/domain/performance/performance-status';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { WeeklyRecommendationCard } from '@/components/domain/performance/weekly-recommendation-card';
 import { AuthContext } from '@/contexts/auth-context';
 import { fetchReadiness, type ReadinessSubtestView } from '@/lib/api/readiness';
@@ -29,7 +30,8 @@ function formatExamDate(value: string | null): string {
 }
 
 function SubtestCard({ subtest }: { subtest: ReadinessSubtestView }) {
-  const date = formatResultDate(subtest.latestAt);
+  const { timeZone } = useLearnerTimeZone();
+  const date = formatResultDate(subtest.latestAt, timeZone);
   return (
     <Card padding="lg" data-testid={`readiness-${subtest.code}`} className="h-full">
       <div className="flex flex-wrap items-start justify-between gap-2">

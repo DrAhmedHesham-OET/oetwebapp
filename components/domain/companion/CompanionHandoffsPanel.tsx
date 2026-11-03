@@ -6,6 +6,8 @@ import { LifeBuoy } from 'lucide-react';
 import { fetchCompanionHandoffs, type CompanionHandoffSummary } from '@/lib/api/companion';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 const HANDOFFS_KEY = ['companion', 'handoffs'] as const;
 
@@ -28,9 +30,8 @@ const STATUS_LABEL_KEYS: Record<string, string> = {
   resolved: 'companion.handoffs.status.resolved',
 };
 
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function formatDate(iso: string, timeZone: string): string {
+  return formatLocaleInTimeZone(iso, timeZone, 'date', undefined, { year: 'numeric', month: 'short', day: 'numeric' }, iso);
 }
 
 /** The support case's observable state. The stored status stays "open" until an
@@ -53,6 +54,7 @@ function caseState(supportCase: NonNullable<CompanionHandoffSummary['supportCase
  */
 export function CompanionHandoffsPanel() {
   const t = useTranslations();
+  const { timeZone } = useLearnerTimeZone();
   const handoffs = useQuery({
     queryKey: HANDOFFS_KEY,
     queryFn: fetchCompanionHandoffs,
@@ -96,7 +98,7 @@ export function CompanionHandoffsPanel() {
               <p className="mt-1 text-[11px] text-muted">
                 {t(ROUTE_LABEL_KEYS[handoff.route] ?? 'companion.handoffs.route.unknown')}
                 {' · '}
-                {formatDate(handoff.createdAt)}
+                {formatDate(handoff.createdAt, timeZone)}
               </p>
 
               {handoff.supportCase ? (
@@ -109,9 +111,9 @@ export function CompanionHandoffsPanel() {
                       return t('companion.handoffs.case.closed', { ticket: ticketId });
                     }
                     if (state === 'expired') {
-                      return t('companion.handoffs.case.expired', { ticket: ticketId, date: formatDate(expiresAt) });
+                      return t('companion.handoffs.case.expired', { ticket: ticketId, date: formatDate(expiresAt, timeZone) });
                     }
-                    return t('companion.handoffs.case.open', { ticket: ticketId, date: formatDate(expiresAt) });
+                    return t('companion.handoffs.case.open', { ticket: ticketId, date: formatDate(expiresAt, timeZone) });
                   })()}
                 </p>
               ) : null}

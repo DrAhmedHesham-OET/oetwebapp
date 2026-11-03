@@ -16,12 +16,14 @@ import type {
   WritingProfession,
   WritingShowcasePostDto,
 } from '@/lib/writing/types';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const PROFESSIONS: WritingProfession[] = ['medicine', 'pharmacy', 'nursing', 'other'];
 const LETTER_TYPES: WritingLetterType[] = ['LT-RR', 'LT-UR', 'LT-DG', 'LT-TR', 'LT-NM', 'LT-OT'];
 
 export default function WritingShowcasePage() {
   const t = useTranslations();
+  const { formatLocale } = useLearnerTimeZone();
   const [posts, setPosts] = useState<WritingShowcasePostDto[]>([]);
   const [profession, setProfession] = useState<WritingProfession | null>(null);
   const [letterType, setLetterType] = useState<WritingLetterType | null>(null);
@@ -115,7 +117,7 @@ export default function WritingShowcasePage() {
                       <Badge variant="muted" size="sm">{post.letterType}</Badge>
                       <Badge variant="info" size="sm" className="capitalize">{post.profession}</Badge>
                     </div>
-                    <span className="text-xs tabular-nums text-muted">{new Date(post.publishedAt).toLocaleDateString()}</span>
+                    <span className="text-xs tabular-nums text-muted">{formatLocale(post.publishedAt, 'date')}</span>
                   </header>
                   {/* The anonymised letter is learner-authored English content. */}
                   <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-border bg-background p-3 font-sans text-xs leading-relaxed" dir="ltr">

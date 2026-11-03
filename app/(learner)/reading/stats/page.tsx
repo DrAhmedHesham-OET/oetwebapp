@@ -23,8 +23,10 @@ import {
   type ActivityCalendarDto,
   type VocabStatsDto,
 } from '@/lib/reading-pathway-api';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 export default function ReadingStatsPage() {
+  const { timeZone } = useLearnerTimeZone();
   const [dashboard, setDashboard] = useState<ReadingDashboardDto | null>(null);
   const [skillRadar, setSkillRadar] = useState<SkillRadarDto | null>(null);
   const [scoreHistory, setScoreHistory] = useState<ScoreHistoryDto | null>(null);
@@ -116,7 +118,7 @@ export default function ReadingStatsPage() {
                           <span className="ms-2 text-xs capitalize text-muted">{entry.sessionType}</span>
                         </div>
                         <span className="shrink-0 text-xs tabular-nums text-muted">
-                          {new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(new Date(entry.date))}
+                          {new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone }).format(new Date(entry.date))}
                         </span>
                       </li>
                     ))}

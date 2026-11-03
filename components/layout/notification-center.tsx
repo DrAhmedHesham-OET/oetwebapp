@@ -31,6 +31,8 @@ import { usePathname } from 'next/navigation';
 import { motion, useReducedMotionConfig } from 'motion/react';
 import { getMotionDelay, getSurfaceTransition, getSurfaceVariants, prefersReducedMotion } from '@/lib/motion';
 import { useRiseNudge } from '@/hooks/use-rise-nudge';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone, utcToZonedParts } from '@/lib/domain/local-time';
 import { useNotificationCenter, useNotificationState, useOptionalNotificationState } from '@/contexts/notification-center-context';
 import { useAdminAlerts, type AdminAlertItem } from '@/hooks/use-admin-alerts';
 import { Button } from '@/components/ui/button';
@@ -42,7 +44,7 @@ import type { NotificationFeedItem, NotificationSeverity } from '@/lib/types/not
 /*  Helpers                                                       */
 /* ────────────────────────────────────────────────────────────── */
 
-function relativeTime(value: string): string {
+function relativeTime(value: string, timeZone: string): string {
   const now = Date.now();
   const date = new Date(value);
   const diffMs = now - date.getTime();
@@ -56,7 +58,7 @@ function relativeTime(value: string): string {
   if (diffHr < 24) return `${diffHr}h ago`;
   if (diffDay === 1) return 'Yesterday';
   if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return formatLocaleInTimeZone(date, timeZone, 'date', undefined, { month: 'short', day: 'numeric' }, '');
 }
 
 function humanizeCategory(raw: string): string {
@@ -98,25 +100,26 @@ function itemIcon(item: NotificationFeedItem): ReactNode {
 
 /* ── Date grouping ── */
 
-function dateGroupLabel(value: string): string {
-  const date = new Date(value);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterday = new Date(today.getTime() - 86_400_000);
-  const itemDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+function dateGroupLabel(value: string, timeZone: string): string {
+  // Whole days are cut in the candidate's own time zone (`YYYY-MM-DD` keys compare in order).
+  const itemDay = utcToZonedParts(value, timeZone)?.date;
+  const today = utcToZonedParts(new Date(), timeZone)?.date;
+  if (!itemDay || !today) return 'Earlier';
+  const [year, month, day] = today.split('-').map(Number);
+  const yesterday = new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 
-  if (itemDate.getTime() >= today.getTime()) return 'Today';
-  if (itemDate.getTime() >= yesterday.getTime()) return 'Yesterday';
+  if (itemDay >= today) return 'Today';
+  if (itemDay >= yesterday) return 'Yesterday';
   return 'Earlier';
 }
 
 type DateGroup = { label: string; items: NotificationFeedItem[] };
 
-function groupByDate(items: NotificationFeedItem[]): DateGroup[] {
+function groupByDate(items: NotificationFeedItem[], timeZone: string): DateGroup[] {
   const groups: DateGroup[] = [];
   let currentLabel = '';
   for (const item of items) {
-    const label = dateGroupLabel(item.createdAt);
+    const label = dateGroupLabel(item.createdAt, timeZone);
     if (label !== currentLabel) {
       currentLabel = label;
       groups.push({ label, items: [item] });
@@ -204,11 +207,13 @@ function NotificationItem({
   item,
   index,
   reducedMotion,
+  timeZone,
   onOpen,
 }: {
   item: NotificationFeedItem;
   index: number;
   reducedMotion: boolean;
+  timeZone: string;
   onOpen: (item: NotificationFeedItem) => void;
 }) {
   const itemVariants = getSurfaceVariants('item', reducedMotion);
@@ -245,7 +250,7 @@ function NotificationItem({
           <p className={cn('text-sm leading-snug', item.isRead ? 'font-medium text-navy/75' : 'font-semibold text-navy')}>
             {item.title}
           </p>
-          <span className="mt-0.5 shrink-0 text-2xs tabular-nums text-muted/70">{relativeTime(item.createdAt)}</span>
+          <span className="mt-0.5 shrink-0 text-2xs tabular-nums text-muted/70">{relativeTime(item.createdAt, timeZone)}</span>
         </div>
         <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">{item.body}</p>
         <div className="mt-1.5 flex items-center gap-2">
@@ -301,6 +306,7 @@ function NotificationCenterContent({
   // group above the personal feed; adds to the bell's unread pill below.
   const { alerts: adminAlerts, totalAlertCount: adminAlertCount } = useAdminAlerts();
   const reducedMotion = prefersReducedMotion(useReducedMotionConfig());
+  const { timeZone } = useLearnerTimeZone();
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const [category, setCategory] = useState<string | null>(null);
 
@@ -319,7 +325,7 @@ function NotificationCenterContent({
     if (category) list = list.filter((n) => n.category === category);
     return list;
   }, [tab, category, notifications]);
-  const dateGroups = useMemo(() => groupByDate(filtered), [filtered]);
+  const dateGroups = useMemo(() => groupByDate(filtered, timeZone), [filtered, timeZone]);
 
   const handleOpen = async (item: NotificationFeedItem) => {
     if (!item.isRead) {
@@ -493,6 +499,7 @@ function NotificationCenterContent({
                   item={feedItem}
                   index={index}
                   reducedMotion={reducedMotion}
+                  timeZone={timeZone}
                   onOpen={handleOpenAdminAlert}
                 />
               );
@@ -560,6 +567,7 @@ function NotificationCenterContent({
                     item={item}
                     index={idx}
                     reducedMotion={reducedMotion}
+                    timeZone={timeZone}
                     onOpen={(n) => void handleOpen(n)}
                   />
                 );

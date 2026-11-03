@@ -23,6 +23,9 @@ public sealed record MarketingExportContext(MarketingFilter Filter, string Level
         : "Agency pack: aggregated figures only. No candidate names, emails, phone numbers, order ids or learning content.";
 }
 
+/// <summary>An extra table of an export: a titled block after the data in a CSV file, a further sheet in an Excel file.</summary>
+public sealed record ExportSection(string Title, IReadOnlyList<string> Headers, IReadOnlyList<object?[]> Rows);
+
 /// <summary>Builds the CSV, Excel, PDF and ZIP files of the Marketing Analytics reports. No third-party library: Excel is written as plain OOXML.</summary>
 public static class MarketingExportWriter
 {
@@ -90,12 +93,24 @@ public static class MarketingExportWriter
     }
 
     /// <summary>Any table as CSV (information lines first, then the headers and rows). Used by the Discount Codes reports as well.</summary>
-    public static byte[] CsvRows(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IEnumerable<(string Key, string Value)> info)
+    public static byte[] CsvRows(
+        IReadOnlyList<string> headers,
+        IEnumerable<object?[]> rows,
+        IEnumerable<(string Key, string Value)> info,
+        IReadOnlyList<ExportSection>? sections = null)
     {
         var sb = new StringBuilder();
         foreach (var (key, value) in info) sb.Append(CsvText(key)).Append(',').Append(CsvText(value)).Append("\r\n");
         sb.Append("\r\n").Append(string.Join(',', headers.Select(CsvText))).Append("\r\n");
         foreach (var row in rows) sb.Append(string.Join(',', row.Select(CsvCell))).Append("\r\n");
+        // Each extra section: a blank line, its title, then its own header row and rows.
+        foreach (var section in sections ?? Array.Empty<ExportSection>())
+        {
+            sb.Append("\r\n").Append(CsvText(section.Title)).Append("\r\n");
+            sb.Append(string.Join(',', section.Headers.Select(CsvText))).Append("\r\n");
+            foreach (var row in section.Rows) sb.Append(string.Join(',', row.Select(CsvCell))).Append("\r\n");
+        }
+
         return Encoding.UTF8.GetPreamble().Concat(Utf8.GetBytes(sb.ToString())).ToArray();
     }
 
@@ -188,10 +203,15 @@ public static class MarketingExportWriter
     }
 
     /// <summary>Any table as an Excel file with a second "Export info" sheet. Used by the Discount Codes reports as well.</summary>
-    public static byte[] XlsxRows(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IEnumerable<object?[]> info)
+    public static byte[] XlsxRows(
+        IReadOnlyList<string> headers,
+        IEnumerable<object?[]> rows,
+        IEnumerable<object?[]> info,
+        IReadOnlyList<ExportSection>? sections = null)
     {
         var sheet1 = Sheet(headers, rows, true);
         var sheet2 = Sheet(["item", "value"], info, false);
+        var extra = sections ?? Array.Empty<ExportSection>();
 
         const string ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         var parts = new List<(string Name, string Content)>
@@ -204,6 +224,21 @@ public static class MarketingExportWriter
             ("xl/worksheets/sheet1.xml", sheet1),
             ("xl/worksheets/sheet2.xml", sheet2),
         };
+
+        // Each extra section is a further sheet (sheet3.xml ...) with its own relationship, after the styles relationship (rId3).
+        for (var i = 0; i < extra.Count; i++)
+        {
+            var sheetNumber = i + 3;
+            var relationshipId = $"rId{i + 4}";
+            var sheetName = new string(extra[i].Title.Where(ch => "[]:*?/\\".IndexOf(ch) < 0).ToArray());
+            if (sheetName.Length > 31) sheetName = sheetName[..31];
+
+            parts[0] = (parts[0].Name, parts[0].Content.Replace("</Types>", $"<Override PartName=\"/xl/worksheets/sheet{sheetNumber}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"));
+            parts[2] = (parts[2].Name, parts[2].Content.Replace("</sheets>", $"<sheet name=\"{Xml(sheetName)}\" sheetId=\"{sheetNumber}\" r:id=\"{relationshipId}\"/></sheets>"));
+            parts[3] = (parts[3].Name, parts[3].Content.Replace("</Relationships>", $"<Relationship Id=\"{relationshipId}\" Type=\"{ns}/worksheet\" Target=\"worksheets/sheet{sheetNumber}.xml\"/></Relationships>"));
+            parts.Add(($"xl/worksheets/sheet{sheetNumber}.xml", Sheet(extra[i].Headers, extra[i].Rows, false)));
+        }
+
         return Zip(parts.Select(p => (p.Name, Utf8.GetBytes(p.Content))));
     }
 

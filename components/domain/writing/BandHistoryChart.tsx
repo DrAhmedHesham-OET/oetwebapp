@@ -13,6 +13,8 @@ import {
   Legend,
 } from '@/components/charts/dynamic-recharts';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 export interface BandHistoryDataPoint {
   date: string;
@@ -65,13 +67,8 @@ const LETTER_TYPE_LABEL: Record<string, string> = {
   'LT-OT': 'Other Letters',
 };
 
-function formatShortDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return iso;
-  }
+function formatShortDate(iso: string, timeZone: string): string {
+  return formatLocaleInTimeZone(iso, timeZone, 'date', undefined, { month: 'short', day: 'numeric' }, iso);
 }
 
 /**
@@ -82,6 +79,7 @@ function formatShortDate(iso: string): string {
  * C1 max 3 + 5 × C2-C6 max 7 = 38).
  */
 export function BandHistoryChart({ data, targetBand, className }: BandHistoryChartProps) {
+  const { timeZone } = useLearnerTimeZone();
   const enriched = useMemo(() => {
     const points = data
       .filter((d) => d && typeof d.rawTotal === 'number')
@@ -90,10 +88,10 @@ export function BandHistoryChart({ data, targetBand, className }: BandHistoryCha
     const trend = linearTrend(points.map((p, i) => ({ x: i, y: p.rawTotal })));
     return points.map((p, i) => ({
       ...p,
-      shortDate: formatShortDate(p.date),
+      shortDate: formatShortDate(p.date, timeZone),
       trend: trend[i],
     }));
-  }, [data]);
+  }, [data, timeZone]);
 
   if (enriched.length === 0) {
     return (

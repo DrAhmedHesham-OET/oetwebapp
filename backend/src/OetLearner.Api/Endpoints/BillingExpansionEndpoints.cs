@@ -718,6 +718,10 @@ public static class BillingExpansionEndpoints
         {
             return await HandleMarkFulfilledConcurrencyAsync(db, transaction, id, ct);
         }
+
+        // An order released for an account that is frozen right now is paused at once (its validity starts at the resume).
+        await new AccountFreezePauser(db, TimeProvider.System).ReconcileActiveFreezeAsync(subscription.UserId, ct);
+
         if (transaction is not null)
         {
             await transaction.CommitAsync(ct);

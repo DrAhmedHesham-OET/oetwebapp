@@ -11,6 +11,7 @@ import {
   type TutorBookUpdate,
 } from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { buttonClassName } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -216,6 +217,7 @@ function AudioTab({ audio }: { audio: TutorBookAudioScript[] }) {
 }
 
 function UpdatesTab({ updates }: { updates: TutorBookUpdate[] }) {
+  const { formatLocale } = useLearnerTimeZone();
   if (updates.length === 0) {
     return (
       <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
@@ -229,7 +231,7 @@ function UpdatesTab({ updates }: { updates: TutorBookUpdate[] }) {
         <li key={update.id} className="rounded-2xl border border-border bg-surface p-5">
           <header className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-base font-bold">{update.title}</h3>
-            <time className="text-xs text-muted">{new Date(update.publishedAt).toLocaleDateString()}</time>
+            <time className="text-xs text-muted">{formatLocale(update.publishedAt, 'date')}</time>
           </header>
           <p className="mt-2 whitespace-pre-line text-sm text-navy/90">{update.bodyMarkdown}</p>
           <p className="mt-2 text-3xs uppercase tracking-wider text-muted">Audience: {update.audience}</p>

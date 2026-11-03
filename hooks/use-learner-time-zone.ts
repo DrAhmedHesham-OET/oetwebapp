@@ -6,10 +6,12 @@ import { useAuth } from '@/contexts/auth-context';
 import { fetchLearnerTimeZone, type LearnerTimeZoneMode } from '@/lib/api/time-zone';
 import {
   formatInTimeZone,
+  formatLocaleInTimeZone,
   resolveDeviceTimeZone,
   resolveDisplayTimeZone,
   type LocalTimeInput,
   type LocalTimeKind,
+  type NativeFormatKind,
 } from '@/lib/domain/local-time';
 
 /** Query key of the candidate's stored time zone. Shared by the hook, the device sync and the Settings page. */
@@ -32,6 +34,17 @@ export interface LearnerTimeZone {
   ready: boolean;
   /** Formats an instant in the candidate's zone (en-GB). */
   format: (value: LocalTimeInput, kind?: LocalTimeKind, fallback?: string) => string;
+  /**
+   * Same as `toLocaleDateString` / `toLocaleString` / `toLocaleTimeString` (pick with `kind`) with the caller's own locale and
+   * options kept, but in the candidate's zone. Use it to convert an existing per-screen `toLocale*` call without changing wording.
+   */
+  formatLocale: (
+    value: LocalTimeInput,
+    kind?: NativeFormatKind,
+    locale?: string | string[],
+    options?: Intl.DateTimeFormatOptions,
+    fallback?: string,
+  ) => string;
 }
 
 /**
@@ -62,5 +75,16 @@ export function useLearnerTimeZone(): LearnerTimeZone {
     [timeZone],
   );
 
-  return { timeZone, mode, storedTimeZone, deviceTimeZone: deviceZone, ready: Boolean(query.data), format };
+  const formatLocale = useCallback(
+    (
+      value: LocalTimeInput,
+      kind: NativeFormatKind = 'dateTime',
+      locale?: string | string[],
+      options?: Intl.DateTimeFormatOptions,
+      fallback = '—',
+    ) => formatLocaleInTimeZone(value, timeZone, kind, locale, options, fallback),
+    [timeZone],
+  );
+
+  return { timeZone, mode, storedTimeZone, deviceTimeZone: deviceZone, ready: Boolean(query.data), format, formatLocale };
 }

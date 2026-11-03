@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { plainCategoryLabel } from '@/lib/writing/candidate-text';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import type { WritingCommonMistakeDto, WritingLearnerMistakeStatDto } from '@/lib/writing/types';
 
 export interface MistakeCardProps {
@@ -14,7 +16,7 @@ export interface MistakeCardProps {
   className?: string;
 }
 
-function formatRelative(iso: string | null | undefined): string {
+function formatRelative(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return '';
   try {
     const d = new Date(iso);
@@ -23,7 +25,7 @@ function formatRelative(iso: string | null | undefined): string {
     if (diff < 3600) return `${Math.round(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.round(diff / 3600)}h ago`;
     if (diff < 86400 * 30) return `${Math.round(diff / 86400)}d ago`;
-    return d.toLocaleDateString();
+    return formatLocaleInTimeZone(d, timeZone, 'date', undefined, undefined, '');
   } catch {
     return '';
   }
@@ -38,6 +40,7 @@ function formatRelative(iso: string | null | undefined): string {
  * for the rule the mistake breaks (if any), without showing the rule id.
  */
 export function MistakeCard({ mistake, personalStat, className }: MistakeCardProps) {
+  const { timeZone } = useLearnerTimeZone();
   return (
     <Card padding="md" className={cn('h-full', className)} aria-label={`Common mistake: ${mistake.summary}`}>
       <header className="mb-2 flex items-start justify-between gap-2">
@@ -80,7 +83,7 @@ export function MistakeCard({ mistake, personalStat, className }: MistakeCardPro
         {personalStat ? (
           <div className="text-xs font-bold tabular-nums text-muted">
             {personalStat.occurrenceCount}× in your letters
-            {personalStat.lastOccurredAt ? ` · last ${formatRelative(personalStat.lastOccurredAt)}` : ''}
+            {personalStat.lastOccurredAt ? ` · last ${formatRelative(personalStat.lastOccurredAt, timeZone)}` : ''}
           </div>
         ) : null}
       </footer>

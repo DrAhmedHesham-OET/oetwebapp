@@ -16,6 +16,7 @@ import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 type Tab = 'submit' | 'available' | 'my-submissions' | 'my-reviews';
 
@@ -69,6 +70,7 @@ function ListSkeleton() {
 }
 
 export default function PeerReviewPage() {
+  const { formatLocale } = useLearnerTimeZone();
   const [activeTab, setActiveTab] = useState<Tab>('submit');
   const [submissionText, setSubmissionText] = useState('');
   const [subtestCode, setSubtestCode] = useState<'writing' | 'speaking'>('writing');
@@ -232,7 +234,7 @@ export default function PeerReviewPage() {
                     <SubtestBadge code={item.subtestCode} />
                     <span className="flex items-center gap-1 text-xs text-muted tabular-nums">
                       <Clock className="h-3 w-3" aria-hidden="true" />
-                      {new Date(item.createdAt).toLocaleDateString()}
+                      {formatLocale(item.createdAt, 'date')}
                     </span>
                   </div>
                   <Button size="sm" variant="primary" onClick={() => handleClaim(item.id)}>
@@ -268,7 +270,7 @@ export default function PeerReviewPage() {
                       <SubtestBadge code={item.subtestCode} />
                     </div>
                     <span className="text-xs text-muted tabular-nums">
-                      {new Date(item.createdAt).toLocaleDateString()}
+                      {formatLocale(item.createdAt, 'date')}
                     </span>
                   </div>
                   {item.feedback && (
@@ -310,7 +312,7 @@ export default function PeerReviewPage() {
                       <SubtestBadge code={item.subtestCode} />
                     </div>
                     <span className="text-xs text-muted tabular-nums">
-                      {item.claimedAt ? new Date(item.claimedAt).toLocaleDateString() : ''}
+                      {item.claimedAt ? formatLocale(item.claimedAt, 'date') : ''}
                     </span>
                   </div>
                 </CardLink>

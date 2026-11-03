@@ -59,7 +59,8 @@ public partial class LearnerService(
     IMemoryCache? memoryCache = null,
     OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null,
     UserStateCache? userStateCache = null,
-    OetLearner.Api.Services.Performance.ILearnerStreakService? learnerStreaks = null)
+    OetLearner.Api.Services.Performance.ILearnerStreakService? learnerStreaks = null,
+    OetLearner.Api.Services.Billing.ICouponAttemptAudit? couponAttemptAudit = null)
 {
     private const string PaymentWebhookParserVersion = "payment-webhook-v1";
 

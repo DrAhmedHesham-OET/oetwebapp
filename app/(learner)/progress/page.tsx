@@ -16,6 +16,7 @@ import { LearnerPageHero } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { MiniTrend } from '@/components/domain/performance/mini-trend';
 import { PerformanceStatusBadge, formatResultDate } from '@/components/domain/performance/performance-status';
+import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { WeeklyRecommendationCard } from '@/components/domain/performance/weekly-recommendation-card';
 
 function plural(count: number, noun: string) {
@@ -42,6 +43,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 
 /** Part A / B / C practice with its OWN raw denominator. It is never converted into a 0-500 result. */
 function PartPractice({ subtest }: { subtest: SubtestPerformance }) {
+  const { timeZone } = useLearnerTimeZone();
   const parts: PartPracticeSummary[] = subtest.parts.filter((part) => part.completed > 0);
   if (parts.length === 0) return null;
   return (
@@ -63,7 +65,7 @@ function PartPractice({ subtest }: { subtest: SubtestPerformance }) {
                       className="min-w-0 truncate text-muted hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       title={result.title}
                     >
-                      {formatResultDate(result.at)}
+                      {formatResultDate(result.at, timeZone)}
                     </Link>
                     <span className="font-bold tabular-nums text-navy">{result.display}</span>
                   </li>
@@ -81,6 +83,7 @@ function PartPractice({ subtest }: { subtest: SubtestPerformance }) {
 
 /** One sub-test: how many tests were completed, the last five valid results (dated and clickable), latest, best and target. */
 function SubtestSection({ subtest, delayIndex }: { subtest: SubtestPerformance; delayIndex: number }) {
+  const { timeZone } = useLearnerTimeZone();
   const notes = [
     subtest.pending > 0 ? `${subtest.pending} awaiting a result` : null,
     subtest.failed > 0 ? `${subtest.failed} could not be graded` : null,
@@ -120,12 +123,12 @@ function SubtestSection({ subtest, delayIndex }: { subtest: SubtestPerformance; 
           <Stat
             label="Latest"
             value={subtest.latest?.display ?? '—'}
-            hint={subtest.latest ? [formatResultDate(subtest.latest.at), subtest.latest.note].filter(Boolean).join(' · ') : null}
+            hint={subtest.latest ? [formatResultDate(subtest.latest.at, timeZone), subtest.latest.note].filter(Boolean).join(' · ') : null}
           />
           <Stat
             label="Best"
             value={subtest.best?.display ?? '—'}
-            hint={subtest.best ? formatResultDate(subtest.best.at) : null}
+            hint={subtest.best ? formatResultDate(subtest.best.at, timeZone) : null}
           />
         </dl>
 
@@ -142,7 +145,7 @@ function SubtestSection({ subtest, delayIndex }: { subtest: SubtestPerformance; 
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-navy">{result.title}</span>
                       <span className="block text-2xs text-muted">
-                        {[formatResultDate(result.at), result.detail ? `Marks ${result.detail}` : null, result.note].filter(Boolean).join(' · ')}
+                        {[formatResultDate(result.at, timeZone), result.detail ? `Marks ${result.detail}` : null, result.note].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <span className="flex items-center gap-2">
