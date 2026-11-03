@@ -43,7 +43,10 @@ const FIELDS = ['stem', 'optionsJson', 'correctAnswerJson', 'acceptedSynonymsJso
 const same = (q, want) => FIELDS.every((f) => norm(q[f]) === norm(want[f]));
 const structure = async (paperId) => api('GET', `/v1/admin/papers/${paperId}/reading/structure`);
 const questionsOf = (s) => new Map(s.parts.flatMap((p) => p.questions).map((q) => [q.id, q]));
-const stateOf = (i, q) => (!q ? 'missing' : same(q, i.new) && norm(q.evidenceSentence) === norm(i.new.evidenceSentence) ? 'done' : same(q, i.old) || same(q, i.new) ? 'todo' : 'drift');
+// The admin structure response does not carry the evidence sentence, so it is compared only when present (production read-back
+// of 3 Nov 2026 confirmed it is written by the upsert).
+const evidenceOk = (q, i) => q.evidenceSentence === undefined || norm(q.evidenceSentence) === norm(i.new.evidenceSentence);
+const stateOf = (i, q) => (!q ? 'missing' : same(q, i.new) && evidenceOk(q, i) ? 'done' : same(q, i.old) || same(q, i.new) ? 'todo' : 'drift');
 const payloadOf = (q, over, reason) => ({
   id: q.id, readingPartId: q.readingPartId, readingTextId: q.readingTextId ?? null, displayOrder: q.displayOrder, points: q.points,
   questionType: q.questionType, stem: q.stem, optionsJson: q.optionsJson, correctAnswerJson: q.correctAnswerJson,
