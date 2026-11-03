@@ -2872,6 +2872,10 @@ public sealed class AiUsage
     /// <summary>Prompt-cache read tokens: Anthropic's cache_read_input_tokens, or the cached part of an OpenAI-compatible,
     /// Responses or Gemini prompt (already taken out of <see cref="PromptTokens"/>); disjoint from <see cref="PromptTokens"/>.</summary>
     public int CacheReadTokens { get; init; }
+
+    /// <summary>Tokens an OpenAI-compatible reply counted outside its prompt and completion (Gemini's thinking: total - prompt -
+    /// completion). Evidence only: nothing prices or limits on it.</summary>
+    public int ReasoningTokens { get; init; }
 }
 
 public sealed class PromptNotGroundedException(string message) : InvalidOperationException(message);

@@ -320,6 +320,9 @@ export interface WritingPaperAdminPage {
   ocrSecondaryText: string | null;
   ocrError: string | null;
   uploadedAt: string;
+  /** How the second read ended; null when no record exists (a read from before 2026-11-04, or no second read). */
+  secondReadFinishReason?: string | null;
+  secondReadComplete?: boolean | null;
 }
 
 export interface WritingPaperAdminSpan {
@@ -350,6 +353,8 @@ export interface WritingPaperAdminAttemptDetail {
   cashCostUsd: number;
   /** API-equivalent value of the calls a subscription served; never cash. */
   subscriptionEquivalentUsd: number;
+  /** A person confirmed this transcript. False on an automatic approval, which nobody checked. */
+  adminConfirmed?: boolean;
 }
 
 export interface WritingPaperAdminSubmissionSummary {

@@ -189,6 +189,12 @@ export const correctWritingPaperAttempt = (attemptId: string, transcriptText: st
     reason,
   });
 
+export const correctAndRegradeWritingPaperAttempt = (attemptId: string, transcriptText: string, reason: string) =>
+  apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/correct-and-regrade`, {
+    transcriptText,
+    reason,
+  });
+
 export const requestWritingPaperReupload = (attemptId: string, reason?: string) =>
   apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/request-reupload`, { reason });
 

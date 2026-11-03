@@ -184,7 +184,10 @@ public sealed partial class AiMonitoringService
 
             try
             {
-                var both = WritingPaperConfidenceGate.Evaluate(pageReads, new PaperGateOptions(true, settings.DriftThresholdPercent));
+                var both = WritingPaperConfidenceGate.Evaluate(
+                    pageReads, new PaperGateOptions(true, settings.DriftThresholdPercent, ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value));
+                // A second read that stopped early says nothing about agreement.
+                if (both.Flags.Any(f => f.Kind == WritingPaperConfidenceGate.KindSecondReadIncomplete)) continue;
                 var alone = WritingPaperConfidenceGate.Evaluate(
                     pageReads.Select(r => r with { Secondary = null }).ToList(),
                     new PaperGateOptions(false, settings.DriftThresholdPercent));

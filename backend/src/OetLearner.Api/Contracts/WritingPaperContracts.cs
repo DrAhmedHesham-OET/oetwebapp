@@ -229,7 +229,10 @@ public sealed record WritingPaperAdminPage(
     string? OcrPrimaryText,
     string? OcrSecondaryText,
     string? OcrError,
-    DateTimeOffset UploadedAt);
+    DateTimeOffset UploadedAt,
+    /// <summary>How the second read ended: null when no record exists (a read from before 2026-11-04, or no second read).</summary>
+    string? SecondReadFinishReason = null,
+    bool? SecondReadComplete = null);
 
 public sealed record WritingPaperAdminSpan(
     int Page,
@@ -252,7 +255,9 @@ public sealed record WritingPaperAdminAttemptDetail(
     IReadOnlyList<WritingPaperAdminGradingCall>? OcrCallRows = null,
     decimal TotalCostUsd = 0,
     decimal CashCostUsd = 0,
-    decimal SubscriptionEquivalentUsd = 0);
+    decimal SubscriptionEquivalentUsd = 0,
+    /// <summary>A person confirmed this transcript. False on an automatic approval, which nobody checked.</summary>
+    bool AdminConfirmed = false);
 
 /// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
 public sealed record WritingPaperAdminSubmissionSummary(

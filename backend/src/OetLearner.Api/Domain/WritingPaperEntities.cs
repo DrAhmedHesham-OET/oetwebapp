@@ -17,7 +17,7 @@ public static class WritingPaperStatuses
     /// <summary>Upload accepted; pages are being checked and read.</summary>
     public const string Checking = "checking";
     public const string ReadingHandwriting = "reading_handwriting";
-    /// <summary>The transcript has an uncertain clinical span: grading waits for an admin or a re-upload.</summary>
+    /// <summary>The gate held the transcript for an uncertain span. The paper sweep approves it within about a minute: nothing waits for an admin (owner directive 2026-10-22).</summary>
     public const string Held = "held";
     /// <summary>One or more pages must be replaced (same attempt, never a second charge).</summary>
     public const string NeedsReupload = "needs_reupload";
@@ -33,9 +33,12 @@ public static class WritingPaperStatuses
 public static class WritingPaperVerification
 {
     public const string None = "none";
+    /// <summary>Two independent reads agreed.</summary>
     public const string Passed = "passed";
     public const string Held = "held";
+    /// <summary>Assessed on read 1 although the gate did not pass: automatically unless the attempt's flags say an admin confirmed it.</summary>
     public const string Approved = "approved";
+    /// <summary>An admin checked the transcript against the pages.</summary>
     public const string Corrected = "corrected";
 }
 

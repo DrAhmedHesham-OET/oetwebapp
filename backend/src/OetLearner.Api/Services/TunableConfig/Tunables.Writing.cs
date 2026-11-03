@@ -294,7 +294,15 @@ public static partial class Tunables
 
     public static readonly Tunable<int> WritingPaperReadMaxTokens = Int(
         "writing.paper_read_max_tokens", AreaWriting, "Paper second-read reply size",
-        "Output tokens the paper handwriting second read may use per page.", 4000, 500, 32000, "tokens");
+        "Output tokens the paper handwriting second read may use per page. The model's thinking counts against this budget, so too small a value cuts the transcript off part-way down the page.", 16000, 500, 65536, "tokens");
+
+    public static readonly Tunable<int> WritingPaperReadRetryMaxTokens = Int(
+        "writing.paper_read_retry_max_tokens", AreaWriting, "Paper second-read replay size",
+        "Output tokens of the one replay when a second read stops early or comes back empty. At or below the reply size above, no replay runs.", 32000, 500, 65536, "tokens");
+
+    public static readonly Tunable<int> WritingPaperReadShortPercent = Int(
+        "writing.paper_read_short_percent", AreaWriting, "Paper second-read minimum coverage",
+        "A second read shorter than this share of the handwriting read counts as incomplete (never as disagreement), even when the provider reports a normal finish. 0 turns the check off.", 70, 0, 100, "percent");
 
     public static readonly Tunable<string> WritingPaperReadModelFallback = Text(
         "writing.paper_read_model", AreaWriting, "Paper second-read model (fallback)",

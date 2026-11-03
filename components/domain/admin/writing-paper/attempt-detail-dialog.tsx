@@ -28,6 +28,7 @@ import { Textarea } from '@/components/admin/ui/textarea';
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import {
   approveWritingPaperAttempt,
+  correctAndRegradeWritingPaperAttempt,
   correctWritingPaperAttempt,
   getWritingPaperAdminAttempt,
   holdWritingPaperAttempt,
@@ -45,7 +46,7 @@ import type {
 } from '@/lib/writing/paper-types';
 import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
 
-export type AttemptActionKey = 'approve' | 'correct' | 'reupload' | 'hold' | 'release' | 'requeue';
+export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reupload' | 'hold' | 'release' | 'requeue';
 
 const STAGE_ORDER: WritingPaperCallStage[] = ['ocr', 'grade', 'review', 'canon', 'advisory'];
 const STAGE_LABEL: Record<WritingPaperCallStage, string> = {
@@ -73,6 +74,8 @@ export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAtt
     case 'approve':
     case 'correct':
       return ['held', 'unable', 'delayed'].includes(status);
+    case 'regrade':
+      return status === 'assessing' && row.submissionId !== null;
     case 'reupload':
     case 'requeue':
       return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting'].includes(status);
@@ -250,6 +253,11 @@ const CONFIRMATIONS: Partial<Record<AttemptActionKey, { title: string; body: str
     body: 'It goes to billed grading and cannot be recalled.',
     confirm: 'Approve as read',
   },
+  regrade: {
+    title: 'Correct this transcript and regrade?',
+    body: 'A new billed grading run assesses this text and replaces the candidate\'s current score and report. They are not charged again. The previous text and result stay in the audit trail.',
+    confirm: 'Correct and regrade',
+  },
   reupload: {
     title: 'Ask the candidate to re-upload?',
     body: 'They are notified and the attempt waits for new pages.',
@@ -331,6 +339,7 @@ export function AttemptDetailDialog({
       const calls: Record<AttemptActionKey, () => Promise<WritingPaperAdminAttemptDetail>> = {
         approve: () => approveWritingPaperAttempt(attemptId, trimmed || undefined),
         correct: () => correctWritingPaperAttempt(attemptId, transcript, trimmed),
+        regrade: () => correctAndRegradeWritingPaperAttempt(attemptId, transcript, trimmed),
         reupload: () => requestWritingPaperReupload(attemptId, trimmed || undefined),
         hold: () => holdWritingPaperAttempt(attemptId, trimmed || undefined),
         release: () => releaseWritingPaperAttempt(attemptId, trimmed || undefined),
@@ -386,7 +395,10 @@ export function AttemptDetailDialog({
           <div className="space-y-6">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Fact label="Status" value={<Badge variant={statusVariant(row.status)}>{row.status}</Badge>} />
-              <Fact label="Verification" value={row.verificationState} />
+              <Fact
+                label="Verification"
+                value={row.verificationState === 'approved' && !detail.adminConfirmed ? 'approved automatically (nobody checked it)' : row.verificationState}
+              />
               <Fact label="Admin hold" value={row.adminHold ? <Badge variant="warning">Held by admin</Badge> : 'No'} />
               <Fact label="Late upload" value={row.submittedLate ? <Badge variant="warning">Late</Badge> : 'No'} />
               <Fact label="User id" value={row.userId} />
@@ -509,7 +521,12 @@ export function AttemptDetailDialog({
                       <PageImage key={p.id} attemptId={attemptId} page={p} />
                       <div className="space-y-3">
                         <ReadColumn title="Read 1" text={p.ocrPrimaryText} flags={flags} crossed={crossed} />
-                        <ReadColumn title="Read 2" text={p.ocrSecondaryText} flags={flags} crossed={crossed} />
+                        <ReadColumn
+                          title={p.secondReadComplete === false ? `Read 2 (stopped early: ${p.secondReadFinishReason ?? 'unknown'})` : 'Read 2'}
+                          text={p.ocrSecondaryText}
+                          flags={flags}
+                          crossed={crossed}
+                        />
                       </div>
                     </div>
                   </article>
@@ -525,7 +542,7 @@ export function AttemptDetailDialog({
             <section aria-label="Transcript and actions" className="space-y-3">
               <Textarea
                 label="Transcript sent to grading"
-                hint="Prefilled with the current verified transcript. Edit it only to fix a reading error; the before and after are audited."
+                hint="Prefilled with the current transcript. Edit it only to fix a reading error; the before and after are audited."
                 rows={10}
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
@@ -533,7 +550,7 @@ export function AttemptDetailDialog({
               />
               <Textarea
                 label="Reason"
-                hint="Required for Correct transcript, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
+                hint="Required for Correct transcript, Correct and regrade, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
                 rows={2}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -548,6 +565,15 @@ export function AttemptDetailDialog({
                   onClick={() => void run('correct', 'Transcript corrected. The corrected text goes to grading.')}
                 >
                   Correct transcript
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!canRunAction('regrade', row) || reasonMissing || transcript.trim() === '' || busy !== null}
+                  loading={busy === 'regrade'}
+                  onClick={() => void run('regrade', 'Transcript corrected. The letter is back in the grading queue and its result will be replaced.')}
+                >
+                  Correct and regrade
                 </Button>
                 {ACTIONS.map((a) => (
                   <Button
@@ -571,6 +597,7 @@ export function AttemptDetailDialog({
               />
               <p className="text-xs text-admin-fg-muted">
                 Actions that do not apply to the current status are disabled; the server makes the final decision.
+                Correct and regrade works on a letter that has already gone to assessment, with the text changed or left as read; nothing waits for it.
               </p>
               <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
               {actionError ? <p role="alert" className="text-sm text-admin-danger">{actionError}</p> : null}

@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-10-24
+Last updated: 2026-11-04
 
 ## How this file works
 
@@ -10,6 +10,14 @@ Last updated: 2026-10-24
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+
+## Active checkpoint - Paper-Based Writing OCR: second read, honest grader note, correct and regrade (2026-11-04)
+
+- From the read-only grading audit of 4 Nov 2026 (D1-D3, D12). Doc: `docs/WRITING-PAPER-BASED.md` section 3.
+- D1: on 4,000 tokens the second read stopped at 155-160 visible tokens on every 24-40 s call. The buffered path accepted `finish_reason=length`, so the gate reported the cut as 44-62% drift and 12 of 13 letters failed. Now 16,000 tokens plus one 32,000-token replay on an early stop (admin tunables), finish reason, budget and thinking recorded per call, and an incomplete read is its own flag and never adds drift. Whether thinking is the cause is confirmed by the first new usage row (`thinking=`).
+- D2: the grader and the reviewer are told what really happened to the transcript and which readings were not confirmed (`WritingPaperGraderNote`).
+- D3: admin **Correct and regrade** after the fact, in place on the same submission, no second charge, audited; still no admin step before grading. `Verified` is true only when two reads agreed or a person checked.
+- No historical result changed; regrading is the owner's call per attempt. Not tested - owner QA.
 
 ## Active checkpoint - Reading: independent tutor review merged, 23 Nova keys applied, final PASS/FAIL (2026-10-26)
 

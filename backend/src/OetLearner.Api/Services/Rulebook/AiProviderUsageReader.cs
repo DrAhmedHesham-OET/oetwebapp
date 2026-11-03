@@ -14,7 +14,19 @@ internal static class AiProviderUsageReader
 {
     /// <summary>OpenAI-compatible chat-completions usage (also a streamed chunk's usage object).</summary>
     public static AiUsage ReadChatCompletions(JsonElement usage)
-        => Compose(Count(usage, "prompt_tokens") ?? 0, Count(usage, "completion_tokens") ?? 0, CachedPromptTokens(usage));
+    {
+        var prompt = Count(usage, "prompt_tokens") ?? 0;
+        var completion = Count(usage, "completion_tokens") ?? 0;
+        var composed = Compose(prompt, completion, CachedPromptTokens(usage));
+        var uncounted = (long)(Count(usage, "total_tokens") ?? 0) - prompt - completion;
+        return new AiUsage
+        {
+            PromptTokens = composed.PromptTokens,
+            CompletionTokens = composed.CompletionTokens,
+            CacheReadTokens = composed.CacheReadTokens,
+            ReasoningTokens = uncounted > 0 ? (int)Math.Min(uncounted, int.MaxValue) : 0,
+        };
+    }
 
     /// <summary>
     /// The raw cached part of an OpenAI-compatible prompt: <c>prompt_tokens_details.cached_tokens</c> (OpenAI and compatible

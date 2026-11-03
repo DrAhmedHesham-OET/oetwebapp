@@ -20,6 +20,14 @@ namespace OetLearner.Api.Services.Writing.Paper;
 /// A null result means "no second read" (row inactive, keyless, refused or failed) and is never
 /// an error for the caller: the confidence gate then judges the page on read 1 alone.
 /// </para>
+///
+/// <para>
+/// A reply that stops early is an INCOMPLETE read, never a disagreement. The model's thinking counts against the output
+/// budget (measured 2026-11-04: on a 4,000-token budget every 24-40 s call answered at most 160 visible tokens, about 45%
+/// of a full page, and only 5-21 s calls answered more), so a stop other than <c>stop</c> is replayed once on a larger
+/// budget and the outcome is recorded: <see cref="PaperSecondRead"/> for the gate, and the finish reason, budget and
+/// thinking tokens in the call's <c>AiUsageRecord.PolicyTrace</c>.
+/// </para>
 /// </summary>
 public interface IWritingPaperVisionReader
 {
@@ -27,10 +35,18 @@ public interface IWritingPaperVisionReader
     Task<bool> IsConfiguredAsync(CancellationToken ct);
 
     /// <summary>The verbatim transcription of one page image, or null when no second read could be made.</summary>
-    Task<string?> ReadPageAsync(string userId, Guid attemptId, int pageNo, byte[] imageBytes, string mimeType, CancellationToken ct);
+    Task<PaperSecondRead?> ReadPageAsync(string userId, Guid attemptId, int pageNo, byte[] imageBytes, string mimeType, CancellationToken ct);
 
     string ProviderCode { get; }
 }
+
+/// <summary>One page's second read.</summary>
+/// <param name="FinishReason">The provider's finish reason for this text (<c>stop</c>, <c>length</c>, ...); null when it gave none.</param>
+/// <param name="Complete">False when the provider says the reply stopped before the end of the page.</param>
+/// <param name="BudgetTokens">The output budget of the call that produced this text.</param>
+/// <param name="ReasoningTokens">Thinking tokens that call reported outside its visible output.</param>
+/// <param name="Calls">Physical provider calls made for this page, each with its own usage row.</param>
+public sealed record PaperSecondRead(string Text, string? FinishReason, bool Complete, int BudgetTokens, int ReasoningTokens, int Calls);
 
 public sealed class WritingPaperVisionReader(
     IAiProviderRegistry registry,
@@ -58,6 +74,7 @@ public sealed class WritingPaperVisionReader(
 
     public string ProviderCode => Provider;
 
+    // The registry's "the provider returned no text" fault: a thinking model can spend the whole budget and answer nothing.
     private static bool IsEmptyOrTruncatedReply(InvalidOperationException ex)
         => ex.Message.Contains("returned no text", StringComparison.OrdinalIgnoreCase)
            || ex.Message.Contains("output limit", StringComparison.OrdinalIgnoreCase)
@@ -70,7 +87,7 @@ public sealed class WritingPaperVisionReader(
         return !string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync(Provider, ct));
     }
 
-    public async Task<string?> ReadPageAsync(
+    public async Task<PaperSecondRead?> ReadPageAsync(
         string userId, Guid attemptId, int pageNo, byte[] imageBytes, string mimeType, CancellationToken ct)
     {
         if (imageBytes.Length == 0 || !mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return null;
@@ -89,131 +106,147 @@ public sealed class WritingPaperVisionReader(
 
         var model = string.IsNullOrWhiteSpace(row.DefaultModel) ? DefaultModel : row.DefaultModel;
         var requestHash = Convert.ToHexString(SHA256.HashData(imageBytes));
-        var resourceId = $"wpp:{attemptId:N}:{pageNo}:{Guid.NewGuid().ToString("N")[..12]}";
+        var promptPrice = row.PricePer1kPromptTokens;
+        var completionPrice = row.PricePer1kCompletionTokens;
 
-        var lease = await recorder.BeginOperationAsync(new DirectAiOperationRequest
-        {
-            FeatureCode = AiFeatureCodes.OcrWritingVerifyRead,
-            Module = "writing",
-            UserId = userId,
-            ResourceId = resourceId,
-            ResourceType = "writing_paper_page",
-            RequestHash = requestHash,
-            PromptVersion = "paper-read2.v1",
-            ModelRoute = Provider,
-            OperationClass = AiBudgetClasses.ClassForFeature(AiFeatureCodes.OcrWritingVerifyRead),
-            AllowRetryAfterFailure = true,
-        }, ct);
+        var budget = Tunables.WritingPaperReadMaxTokens.Value;
+        var (first, replay) = await ReadOnceAsync(budget);
+        if (!replay) return first;
 
-        if (!lease.CanProceed)
-        {
-            logger.LogInformation("Paper second read not leased for attempt {AttemptId} page {Page}: {Reason}.", attemptId, pageNo, lease.Reason);
-            return null;
-        }
+        // The reply stopped early, or the budget went on thinking and nothing came back: one replay with a larger budget.
+        // Any other fault still fails the second read.
+        var largerBudget = Tunables.WritingPaperReadRetryMaxTokens.Value;
+        if (largerBudget <= budget) return first;
+        var (second, _) = await ReadOnceAsync(largerBudget);
+        if (second is null) return first is null ? null : first with { Calls = 2 };
+        return first is null || second.Complete || second.Text.Length >= first.Text.Length
+            ? second with { Calls = 2 }
+            : first with { Calls = 2 };
 
-        try
+        // One physical provider call under its own lease and usage row.
+        async Task<(PaperSecondRead? Read, bool Replay)> ReadOnceAsync(int maxTokens)
         {
-            return await DirectAiOperationReconciler.RunAsync(recorder, lease, Provider, async () =>
+            var resourceId = $"wpp:{attemptId:N}:{pageNo}:{Guid.NewGuid().ToString("N")[..12]}";
+            var lease = await recorder.BeginOperationAsync(new DirectAiOperationRequest
             {
-                var startedAt = clock.GetUtcNow();
-                var sw = Stopwatch.StartNew();
-                var context = new AiUsageContext(
-                    UserId: userId,
-                    AuthAccountId: null,
-                    TenantId: null,
-                    FeatureCode: AiFeatureCodes.OcrWritingVerifyRead,
-                    RulebookVersion: null,
-                    PromptTemplateId: "paper-read2.v1",
-                    SystemPrompt: SystemPrompt,
-                    UserPrompt: null,
-                    StartedAt: startedAt);
+                FeatureCode = AiFeatureCodes.OcrWritingVerifyRead,
+                Module = "writing",
+                UserId = userId,
+                ResourceId = resourceId,
+                ResourceType = "writing_paper_page",
+                RequestHash = requestHash,
+                PromptVersion = "paper-read2.v1",
+                ModelRoute = Provider,
+                OperationClass = AiBudgetClasses.ClassForFeature(AiFeatureCodes.OcrWritingVerifyRead),
+                AllowRetryAfterFailure = true,
+            }, ct);
 
-                try
+            if (!lease.CanProceed)
+            {
+                logger.LogInformation("Paper second read not leased for attempt {AttemptId} page {Page}: {Reason}.", attemptId, pageNo, lease.Reason);
+                return (null, false);
+            }
+
+            try
+            {
+                var read = await DirectAiOperationReconciler.RunAsync<PaperSecondRead?>(recorder, lease, Provider, async () =>
                 {
-                    var maxTokens = Tunables.WritingPaperReadMaxTokens.Value;
-                    AiProviderCompletion completion;
+                    var startedAt = clock.GetUtcNow();
+                    var sw = Stopwatch.StartNew();
+                    var context = new AiUsageContext(
+                        UserId: userId,
+                        AuthAccountId: null,
+                        TenantId: null,
+                        FeatureCode: AiFeatureCodes.OcrWritingVerifyRead,
+                        RulebookVersion: null,
+                        PromptTemplateId: "paper-read2.v1",
+                        SystemPrompt: SystemPrompt,
+                        UserPrompt: null,
+                        StartedAt: startedAt);
+
                     try
                     {
-                        completion = await CompleteOnceAsync(maxTokens);
+                        var completion = await new RegistryBackedProvider(httpClientFactory, registry, providerOptions).CompleteAsync(
+                            new AiProviderRequest
+                            {
+                                ProviderCode = Provider,
+                                Model = model,
+                                SystemPrompt = SystemPrompt,
+                                UserPrompt = "Transcribe this handwritten page.",
+                                Temperature = 0,
+                                MaxTokens = maxTokens,
+                                ApiKeyOverride = apiKey,
+                                BaseUrlOverride = baseUrl,
+                                Messages =
+                                [
+                                    new AiChatMessage { Role = "system", Content = SystemPrompt },
+                                    new AiChatMessage
+                                    {
+                                        Role = "user",
+                                        Content = "Transcribe this handwritten page.",
+                                        ImageAttachments =
+                                        [
+                                            new AiProviderImageAttachment { MimeType = mimeType, Data = imageBytes, FileName = $"page-{pageNo}" },
+                                        ],
+                                    },
+                                ],
+                            },
+                            ct);
+                        sw.Stop();
+
+                        var text = (completion.Text ?? string.Empty).Trim();
+                        var usage = completion.Usage;
+                        var finish = string.IsNullOrWhiteSpace(completion.FinishReason) ? null : completion.FinishReason.Trim().ToLowerInvariant();
+                        var reasoning = usage?.ReasoningTokens ?? 0;
+                        var cost = usage is null
+                            ? 0m
+                            : promptPrice * usage.PromptTokens / 1000m
+                              + completionPrice * usage.CompletionTokens / 1000m;
+                        var usageId = await recorder.RecordSuccessAsync(
+                            context, Provider, model, usage, (int)sw.ElapsedMilliseconds,
+                            $"paper.read2 finish={finish ?? "unknown"} budget={maxTokens} thinking={reasoning}", cost, CancellationToken.None,
+                            operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
+                        await recorder.CompleteOperationAsync(
+                            lease.OperationId!, AiOperationState.Completed, usageId,
+                            Provider, model, CancellationToken.None, lease.BudgetReservation);
+                        return text.Length == 0
+                            ? null
+                            : new PaperSecondRead(text, finish, finish is null or "stop", maxTokens, reasoning, Calls: 1);
                     }
-                    catch (InvalidOperationException ex) when (IsEmptyOrTruncatedReply(ex))
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {
-                        // A thinking model can spend the whole output budget on reasoning and answer nothing (an
-                        // InvalidOperationException "returned no text"). One replay with a larger budget; any other
-                        // fault still fails the second read exactly as before.
-                        completion = await CompleteOnceAsync(Math.Min(32000, Math.Max(maxTokens * 3, 12000)));
+                        throw;
                     }
-
-                    Task<AiProviderCompletion> CompleteOnceAsync(int budget) => new RegistryBackedProvider(httpClientFactory, registry, providerOptions).CompleteAsync(
-                        new AiProviderRequest
-                        {
-                            ProviderCode = Provider,
-                            Model = model,
-                            SystemPrompt = SystemPrompt,
-                            UserPrompt = "Transcribe this handwritten page.",
-                            Temperature = 0,
-                            MaxTokens = budget,
-                            ApiKeyOverride = apiKey,
-                            BaseUrlOverride = baseUrl,
-                            Messages =
-                            [
-                                new AiChatMessage { Role = "system", Content = SystemPrompt },
-                                new AiChatMessage
-                                {
-                                    Role = "user",
-                                    Content = "Transcribe this handwritten page.",
-                                    ImageAttachments =
-                                    [
-                                        new AiProviderImageAttachment { MimeType = mimeType, Data = imageBytes, FileName = $"page-{pageNo}" },
-                                    ],
-                                },
-                            ],
-                        },
-                        ct);
-                    sw.Stop();
-
-                    var text = (completion.Text ?? string.Empty).Trim();
-                    var usage = completion.Usage;
-                    var cost = usage is null
-                        ? 0m
-                        : row.PricePer1kPromptTokens * usage.PromptTokens / 1000m
-                          + row.PricePer1kCompletionTokens * usage.CompletionTokens / 1000m;
-                    var usageId = await recorder.RecordSuccessAsync(
-                        context, Provider, model, usage, (int)sw.ElapsedMilliseconds,
-                        "paper.read2", cost, CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    await recorder.CompleteOperationAsync(
-                        lease.OperationId!, AiOperationState.Completed, usageId,
-                        Provider, model, CancellationToken.None, lease.BudgetReservation);
-                    return text.Length == 0 ? null : text;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    sw.Stop();
-                    await recorder.RecordFailureAsync(
-                        context, Provider, model, AiCallOutcome.ProviderError,
-                        // The real class (provider_429, provider_quota_exhausted, provider_auth, provider_5xx ...), so the
-                        // daily report can tell a billing problem from an outage instead of one catch-all code.
-                        OetLearner.Api.Services.Rulebook.AiGatewayService.ClassifyError(ex), $"Second read failed ({ex.GetType().Name}).",
-                        (int)sw.ElapsedMilliseconds, "paper.read2.failed", CancellationToken.None,
-                        operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
-                    throw;
-                }
-            }, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // The second read is an extra safeguard: its failure holds the attempt through the gate, it never fails the upload.
-            logger.LogWarning(ex, "Paper second read failed for attempt {AttemptId} page {Page}.", attemptId, pageNo);
-            return null;
+                    catch (Exception ex)
+                    {
+                        sw.Stop();
+                        await recorder.RecordFailureAsync(
+                            context, Provider, model, AiCallOutcome.ProviderError,
+                            // The real class (provider_429, provider_quota_exhausted, provider_auth, provider_5xx ...), so the
+                            // daily report can tell a billing problem from an outage instead of one catch-all code.
+                            OetLearner.Api.Services.Rulebook.AiGatewayService.ClassifyError(ex), $"Second read failed ({ex.GetType().Name}).",
+                            (int)sw.ElapsedMilliseconds, $"paper.read2.failed budget={maxTokens}", CancellationToken.None,
+                            operationId: lease.OperationId, attemptNumber: lease.AttemptNumber);
+                        throw;
+                    }
+                }, ct);
+                return (read, read is { Complete: false });
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (InvalidOperationException ex) when (IsEmptyOrTruncatedReply(ex))
+            {
+                logger.LogInformation("Paper second read for attempt {AttemptId} page {Page} answered nothing on {Budget} tokens.", attemptId, pageNo, maxTokens);
+                return (null, true);
+            }
+            catch (Exception ex)
+            {
+                // The second read is an extra safeguard: its failure holds the attempt through the gate, it never fails the upload.
+                logger.LogWarning(ex, "Paper second read failed for attempt {AttemptId} page {Page}.", attemptId, pageNo);
+                return (null, false);
+            }
         }
     }
 }

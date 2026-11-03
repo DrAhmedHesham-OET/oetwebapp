@@ -191,12 +191,26 @@ public sealed class WritingPaperProcessingService(
 
             // Read 2: an independent vision read of the same image (images only). A page being re-processed after a
             // read-1 failure keeps the read 2 it already paid for: the image is immutable, so the text is still valid.
-            string? secondary = string.IsNullOrWhiteSpace(page.OcrSecondaryText) ? null : page.OcrSecondaryText;
+            // A read 2 that stopped early is read again; if that fails, the partial text stays as evidence.
+            var evidence = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+            var storedSecondary = string.IsNullOrWhiteSpace(page.OcrSecondaryText) ? null : page.OcrSecondaryText;
+            string? secondary = evidence.SecondReads.Any(r => r.PageId == page.Id && !r.Complete) ? null : storedSecondary;
             if (secondary is null && secondReadAvailable && page.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
+                // Heartbeat: read 1's retries and a long second read can together outlast the claim lease.
+                attempt.ProcessingClaimedAt = clock.GetUtcNow();
+                await db.SaveChangesAsync(ct);
                 try
                 {
-                    secondary = await vision.ReadPageAsync(attempt.UserId, attempt.Id, page.PageNo, bytes, page.ContentType, ct);
+                    var read = await vision.ReadPageAsync(attempt.UserId, attempt.Id, page.PageNo, bytes, page.ContentType, ct);
+                    if (read is not null)
+                    {
+                        secondary = read.Text;
+                        evidence.SecondReads.RemoveAll(r => r.PageId == page.Id);
+                        evidence.SecondReads.Add(new WritingPaperService.SecondReadEvidence(
+                            page.Id, page.PageNo, read.FinishReason, read.Complete, read.BudgetTokens, read.ReasoningTokens, read.Calls, clock.GetUtcNow()));
+                        attempt.OcrFlagsJson = JsonSerializer.Serialize(evidence);
+                    }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -207,10 +221,13 @@ public sealed class WritingPaperProcessingService(
                     logger.LogInformation(ex, "Paper read 2 failed for attempt {AttemptId} page {Page}.", attempt.Id, page.PageNo);
                 }
             }
+            secondary ??= storedSecondary;
 
             // With the fallback switched off, a missing handwriting read is a retry, never a silent substitution: read 2 is
             // kept on the page (it was paid for, and the retry reuses it above) but does not make the page readable.
-            var usableSecondary = primary is null && !settings.FallbackEnabled ? null : secondary;
+            // A read 2 that stopped early never stands in either: the letter would be graded on part of a page.
+            var secondaryIncomplete = evidence.SecondReads.Any(r => r.PageId == page.Id && !r.Complete);
+            var usableSecondary = primary is null && (!settings.FallbackEnabled || secondaryIncomplete) ? null : secondary;
 
             page.OcrPrimaryText = primary;
             page.OcrSecondaryText = secondary;
@@ -242,10 +259,16 @@ public sealed class WritingPaperProcessingService(
         }
 
         // Evidence validation + confidence gate over every live page.
-        var reads = pages.Select(p => new PaperPageRead(p.PageNo, p.OcrPrimaryText, p.OcrSecondaryText)).ToList();
+        var stoppedEarly = WritingPaperService.ReadFlags(attempt.OcrFlagsJson).SecondReads
+            .Where(r => !r.Complete).Select(r => r.PageId).ToHashSet();
+        var reads = pages.Select(p => new PaperPageRead(p.PageNo, p.OcrPrimaryText, p.OcrSecondaryText, stoppedEarly.Contains(p.Id))).ToList();
         var gate = WritingPaperConfidenceGate.Evaluate(
             reads,
-            new PaperGateOptions(secondReadAvailable, settings.DriftThresholdPercent, PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary))));
+            new PaperGateOptions(
+                secondReadAvailable,
+                settings.DriftThresholdPercent,
+                PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary)),
+                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value));
 
         if (gate.BlankPages.Count > 0)
         {
@@ -272,8 +295,9 @@ public sealed class WritingPaperProcessingService(
         if (!gate.Pass)
         {
             // Owner directive 2026-10-22: no admin step in Paper-Based assessment. An uncertain letter is assessed on its
-            // own, on the transcript the gate kept; the flags stay on the attempt and in this audit row as evidence, and
-            // an admin may still correct a transcript after the fact. Nothing waits in a queue.
+            // own, on the transcript the gate kept; the flags stay on the attempt and in this audit row as evidence, the
+            // grader is told it was not checked, and an admin may correct and regrade after the fact
+            // (IWritingPaperAdminService.CorrectAndRegradeAsync). Nothing waits in a queue.
             db.AuditEvents.Add(new AuditEvent
             {
                 Id = $"aud-{Guid.NewGuid():N}",
@@ -306,22 +330,38 @@ public sealed class WritingPaperProcessingService(
         var timeSpent = (int)Math.Clamp((writingEnd - writingStart).TotalSeconds, 0, 7200);
         var words = Math.Clamp(WritingPaperConfidenceGate.CountWords(transcript), 0, 5000);
 
+        // Saved first: grading starts the moment the submission exists, and the grader's note reads these from the attempt.
+        var previousVerification = attempt.VerificationState;
+        attempt.TranscriptText = transcript;
+        attempt.VerificationState = verification;
+        await db.SaveChangesAsync(ct);
+
         // One submission per attempt: the key is the attempt id, so a retry, a recovery sweep and an admin approval can
         // never create a second letter or a second charge. The credit is reserved by the existing grading pipeline, under
         // the same idempotent Writing reference as a Computer-Based letter.
-        var response = await submissions.CreatePaperSubmissionAsync(
-            attempt.UserId,
-            new WritingSubmissionCreateRequest(
-                ScenarioId: attempt.ScenarioId,
-                Mode: "timed",
-                LetterContent: transcript,
-                WordCount: words,
-                TimeSpentSeconds: timeSpent,
-                InputSource: "paper-ocr",
-                SimulationMode: "paper",
-                CaseNoteHighlightsJson: null,
-                IdempotencyKey: $"paper-attempt:{attempt.Id:N}"),
-            ct);
+        WritingSubmissionResponse response;
+        try
+        {
+            response = await submissions.CreatePaperSubmissionAsync(
+                attempt.UserId,
+                new WritingSubmissionCreateRequest(
+                    ScenarioId: attempt.ScenarioId,
+                    Mode: "timed",
+                    LetterContent: transcript,
+                    WordCount: words,
+                    TimeSpentSeconds: timeSpent,
+                    InputSource: "paper-ocr",
+                    SimulationMode: "paper",
+                    CaseNoteHighlightsJson: null,
+                    IdempotencyKey: $"paper-attempt:{attempt.Id:N}"),
+                ct);
+        }
+        catch
+        {
+            attempt.VerificationState = previousVerification;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
 
         var now = clock.GetUtcNow();
         attempt.SubmissionId = response.Id;

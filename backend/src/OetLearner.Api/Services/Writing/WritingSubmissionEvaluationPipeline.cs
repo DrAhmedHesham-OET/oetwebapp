@@ -386,6 +386,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             await BumpGradeEpochAsync(submission, ct);
             // Package 32 / OET Mastery priority lane: resolved once per run, from verified ownership, never stored.
             _lanePriority = await ResolveQueueLaneAsync(submission, ct);
+            _paperNote = await ResolvePaperNoteAsync(submission, ct);
             return await EvaluateClaimedAsync(submission, ct);
         }
         catch (Exception ex)
@@ -402,6 +403,21 @@ public sealed class WritingSubmissionEvaluationPipeline(
     /// stored on the submission, so a retry, re-queue or fallback recomputes it from ownership.
     /// </summary>
     private bool _lanePriority;
+
+    /// <summary>What the CURRENT run's grader and reviewer are told about a handwritten letter's transcript; null for a typed letter. Same lifetime as <see cref="_lanePriority"/>.</summary>
+    private string? _paperNote;
+
+    private async Task<string?> ResolvePaperNoteAsync(WritingSubmission submission, CancellationToken ct)
+    {
+        if (!string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal)) return null;
+        // By the key as well: grading starts before the attempt row links its new submission.
+        var attemptId = OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.AttemptIdFromKey(submission.IdempotencyKey);
+        var attempt = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.SubmissionId == submission.Id || (attemptId != null && a.Id == attemptId))
+            .Select(a => new { a.VerificationState, a.OcrFlagsJson })
+            .FirstOrDefaultAsync(ct);
+        return OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.Build(attempt?.VerificationState, attempt?.OcrFlagsJson);
+    }
 
     /// <summary>
     /// Decides the lane of this run (owner directive 13 Oct 2026): priority only when the kill switch is on AND the learner
@@ -1283,7 +1299,8 @@ public sealed class WritingSubmissionEvaluationPipeline(
             persisted,
             (stage, token) => PersistReviewStageAsync(submission, stage, token),
             mode,
-            _lanePriority);
+            _lanePriority,
+            _paperNote);
 
         // A re-queued letter that reaches the review with under 5 minutes left in its release window cannot finish a
         // review (a pass can take 8 minutes) before the window ends: complete it on the primary grade instead of
@@ -1979,7 +1996,7 @@ private async Task AttachTaskModelAnswerAsync(
     /// also keys every stored Model Answer), so identical letters are graded afresh after a behaviour change and never
     /// served a grade produced under the old doctrine. Bump it whenever candidate-facing grading changes.
     /// </summary>
-    private const string CandidateGradingVersion = "2026-10-09.1";
+    private const string CandidateGradingVersion = "2026-11-04.1";
 
     /// <summary>Reuse-key tag of the secondary review: only a grade produced WITH review is reusable while it is enforced.</summary>
     private string ReviewTagFor(WritingReviewMode mode)
@@ -2348,7 +2365,7 @@ private async Task AttachTaskModelAnswerAsync(
             throw ApiException.ServiceUnavailable("writing_rubric_unavailable", "Writing grading prompt is misconfigured.", retryable: true);
         }
 
-        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant, _lanePriority);
+        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant, _lanePriority, _paperNote);
         // A row is only ever written to the failure state by RecordFailureAsync,
         // after the whole run: no intermediate "failed" that a Retry could race.
         try
@@ -2491,9 +2508,10 @@ private async Task AttachTaskModelAnswerAsync(
         string? creditReservationId,
         AiGroundedPrompt prompt,
         bool freeSampleGrant,
-        bool lanePriority = false)
+        bool lanePriority = false,
+        string? paperNote = null)
     {
-        var userInput = BuildRubricInput(submission, scenario, caseNotesSnapshot, out var stableHeadChars);
+        var userInput = BuildRubricInput(submission, scenario, caseNotesSnapshot, paperNote, out var stableHeadChars);
         return new()
         {
             Prompt = prompt,
@@ -2533,6 +2551,7 @@ private async Task AttachTaskModelAnswerAsync(
         WritingSubmission submission,
         WritingScenario? scenario,
         string caseNotesSnapshot,
+        string? paperNote,
         out int stableHeadChars)
     {
         var sb = new StringBuilder();
@@ -2565,11 +2584,10 @@ private async Task AttachTaskModelAnswerAsync(
         sb.AppendLine();
         if (string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal))
         {
-            // Paper-Based Writing (docs/WRITING-PAPER-BASED.md): the letter below is a verified transcript of a
-            // handwritten answer. Assess the language and content exactly as for a typed letter, but never the
-            // handwriting, the scan or the transcription layout.
-            sb.AppendLine("Input source: a verified transcript of the candidate's HANDWRITTEN letter (the original pages were checked against the transcript before this assessment).");
-            sb.AppendLine("Assess it exactly as you would a typed letter against the case notes and the six criteria. Do NOT comment on handwriting, neatness, or scan or photo quality, and do NOT penalise stray line breaks or spacing that transcription may have introduced (paragraph breaks are as the candidate wrote them). The case notes remain the source of truth.");
+            // Paper-Based Writing (docs/WRITING-PAPER-BASED.md): the letter below is a transcript of a handwritten answer.
+            // Assess the language and content exactly as for a typed letter, but never the handwriting, the scan or the
+            // transcription layout. The note says what really happened to this transcript, never "checked" when nobody checked it.
+            sb.Append(paperNote ?? OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.Build(null, null));
             sb.AppendLine();
         }
         sb.AppendLine($"Word count: {submission.WordCount}");
@@ -3108,13 +3126,13 @@ private async Task AttachTaskModelAnswerAsync(
         return $"v{max ?? 1}";
     }
 
-    private static string ComputeHash(string input)
+    internal static string ComputeHash(string input)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(bytes)[..40];
     }
 
-    private static int CountWords(string content)
+    internal static int CountWords(string content)
         => string.IsNullOrWhiteSpace(content) ? 0 : content.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>

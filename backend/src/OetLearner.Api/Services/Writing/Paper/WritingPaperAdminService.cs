@@ -17,6 +17,8 @@ public interface IWritingPaperAdminService
     Task<WritingPaperAdminAttemptDetail> GetDetailAsync(Guid attemptId, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> CorrectAsync(Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct);
+    /// <summary>After the fact, on an attempt already assessed: replaces the letter's text and its result with a new assessment of the corrected text. One submission, no second charge, audited.</summary>
+    Task<WritingPaperAdminAttemptDetail> CorrectAndRegradeAsync(Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
@@ -286,7 +288,9 @@ public sealed class WritingPaperAdminService(
             ToRow(attempt, pages.Count(p => !p.IsRemoved)),
             pages.Select(p => new WritingPaperAdminPage(
                 p.Id, p.PageNo, p.ContentType, p.Bytes, p.Source, p.QualityState, p.QualityMessage,
-                p.IsRemoved, p.FileDeleted, p.OcrState, p.OcrPrimaryText, p.OcrSecondaryText, p.OcrError, p.UploadedAt)).ToList(),
+                p.IsRemoved, p.FileDeleted, p.OcrState, p.OcrPrimaryText, p.OcrSecondaryText, p.OcrError, p.UploadedAt,
+                flags.SecondReads.FirstOrDefault(r => r.PageId == p.Id)?.FinishReason,
+                flags.SecondReads.FirstOrDefault(r => r.PageId == p.Id)?.Complete)).ToList(),
             attempt.TranscriptText,
             detailFlags,
             flags.CrossedOut.Select(ToAdminSpan).ToList(),
@@ -299,7 +303,8 @@ public sealed class WritingPaperAdminService(
             ocrCallRows,
             Math.Round(ocrCallRows.Sum(c => c.CostUsd) + gradingCalls.Sum(c => c.CostUsd), 4),
             Math.Round(ocrCallRows.Sum(c => c.CashUsd) + gradingCalls.Sum(c => c.CashUsd), 4),
-            Math.Round(ocrCallRows.Where(c => c.IsSubscription).Sum(c => c.CostUsd) + gradingCalls.Where(c => c.IsSubscription).Sum(c => c.CostUsd), 4));
+            Math.Round(ocrCallRows.Where(c => c.IsSubscription).Sum(c => c.CostUsd) + gradingCalls.Where(c => c.IsSubscription).Sum(c => c.CostUsd), 4),
+            flags.AdminConfirmed);
     }
 
     private sealed record LetterRef(Guid SubmissionId, string UserId, string LetterContent, DateTimeOffset SubmittedAt);
@@ -454,6 +459,9 @@ public sealed class WritingPaperAdminService(
             throw ApiException.Validation("writing_paper_no_transcript", "There is no transcript to approve. Correct the transcript instead.");
         }
         attempt.AdminHold = false;
+        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        flags.AdminConfirmed = true;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         Audit(adminId, "writing.paper.approved", attempt, new { reason, transcriptLength = attempt.TranscriptText.Length });
         await processing.StartAssessmentAsync(attempt, attempt.TranscriptText, WritingPaperVerification.Approved, ct);
         return await GetDetailAsync(attemptId, ct);
@@ -479,6 +487,135 @@ public sealed class WritingPaperAdminService(
         Audit(adminId, "writing.paper.corrected", attempt, new { reason, before, after = corrected });
         await processing.StartAssessmentAsync(attempt, corrected, WritingPaperVerification.Corrected, ct);
         return await GetDetailAsync(attemptId, ct);
+    }
+
+    /// <summary>
+    /// The audited correction after the fact (Paper-Based has no admin step BEFORE grading; owner directive 2026-10-22).
+    /// A submission has one grade and one report, so the regrade replaces them in place: same submission, same credit
+    /// reference (no second charge), and the previous text and result stay in the audit row. Everything is one SaveChanges,
+    /// and the grading sweep picks the letter up as due.
+    /// </summary>
+    public async Task<WritingPaperAdminAttemptDetail> CorrectAndRegradeAsync(
+        Guid attemptId, string adminId, string transcriptText, string reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(transcriptText))
+        {
+            throw ApiException.Validation("writing_paper_empty_transcript", "The corrected transcript cannot be empty.");
+        }
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw ApiException.Validation("writing_paper_reason_required", "A reason is required to correct a transcript.");
+        }
+        var attempt = await LoadAsync(attemptId, ct);
+        if (attempt.SubmissionId is not { } submissionId)
+        {
+            throw ApiException.Conflict("writing_paper_not_assessed", "This attempt has not gone to assessment yet. Use Correct transcript instead.");
+        }
+        var submission = await db.WritingSubmissions.FirstOrDefaultAsync(s => s.Id == submissionId, ct)
+            ?? throw ApiException.NotFound("writing_submission_not_found", "Submission was not found.");
+
+        // A run in flight (or about to be picked up) would write its grade for the old text. Only a finished letter is replaced.
+        if (submission.Status is not (WritingSubmissionStatuses.Graded or WritingSubmissionStatuses.Failed))
+        {
+            throw ApiException.Conflict("writing_paper_assessment_running", "This letter is being assessed right now. Correct it when that run has finished.");
+        }
+        // A person's marking is never discarded by a new machine grade.
+        if (await db.WritingTutorReviews.AnyAsync(r => r.SubmissionId == submissionId && r.Status == "submitted", ct)
+            || await db.WritingModerations.AnyAsync(m => m.SubmissionId == submissionId && m.Status == "finalized", ct)
+            || await db.WritingScoreAppeals.AnyAsync(a => a.SubmissionId == submissionId, ct))
+        {
+            throw ApiException.Conflict("writing_paper_human_marked", "A tutor has reviewed this letter or the candidate has appealed it, so it cannot be regraded.");
+        }
+
+        var grades = await db.WritingGrades.Where(g => g.SubmissionId == submissionId).ToListAsync(ct);
+        var report = await db.WritingAssessmentReportsV11.FirstOrDefaultAsync(r => r.SubmissionId == submissionId, ct);
+        var violations = await db.WritingCanonViolations.Where(v => v.SubmissionId == submissionId).ToListAsync(ct);
+
+        var before = submission.LetterContent;
+        var corrected = transcriptText.Replace("\r\n", "\n").Trim();
+        Audit(adminId, "writing.paper.corrected_regraded", attempt, new
+        {
+            reason,
+            submissionId,
+            transcriptChanged = !string.Equals(before, corrected, StringComparison.Ordinal),
+            before,
+            after = corrected,
+            previousVerification = attempt.VerificationState,
+            previousScaledScore = report?.EstimatedPracticeScore,
+            previousGrades = grades.Select(g => new
+            {
+                g.RawTotal, g.C1Purpose, g.C2Content, g.C3Conciseness, g.C4Genre, g.C5Organisation, g.C6Language,
+                g.BandLabel, g.ModelUsed, g.GradedAt, g.PerCriterionFeedbackJson, g.TopThreePrioritiesJson,
+            }),
+        });
+
+        await WithdrawLetterEvidenceAsync(attempt.UserId, report?.Id, violations, ct);
+        db.WritingGrades.RemoveRange(grades);
+        if (report is not null) db.WritingAssessmentReportsV11.Remove(report);
+        db.WritingCanonViolations.RemoveRange(violations);
+
+        var now = clock.GetUtcNow();
+        submission.LetterContent = corrected;
+        submission.LetterContentHash = WritingSubmissionEvaluationPipeline.ComputeHash(corrected);
+        submission.WordCount = WritingSubmissionEvaluationPipeline.CountWords(corrected);
+        // The stored provider result is the old text's grade: left in place, the next run would resume from it.
+        submission.ProviderResultJson = null;
+        submission.ReuseKeyHash = null;
+        submission.Status = WritingSubmissionStatuses.Queued;
+        submission.ClaimedAt = null;
+        submission.ClaimOwner = null;
+        submission.AutoRetryCount = 0;
+        submission.NextAutoRetryAt = now;
+        submission.LastFailureAt = null;
+        submission.FailureCode = null;
+        submission.FailureRetryable = null;
+
+        attempt.TranscriptText = corrected;
+        attempt.VerificationState = WritingPaperVerification.Corrected;
+        attempt.AdminHold = false;
+        attempt.GradingVersion = null;
+        attempt.ReviewerVersion = null;
+        attempt.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, attempt.UserId, ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    /// <summary>Takes back what the replaced result fed into the learner's error record and mistake counts, so a misread never keeps counting as the learner's own mistake. Stages only.</summary>
+    private async Task WithdrawLetterEvidenceAsync(
+        string userId, Guid? reportId, IReadOnlyList<WritingCanonViolation> violations, CancellationToken ct)
+    {
+        if (reportId is { } id)
+        {
+            var sourceId = id.ToString();
+            var occurrences = await db.ErrorDnaOccurrences
+                .Where(o => o.UserId == userId && o.SourceKind == "writing_grade" && o.SourceId == sourceId)
+                .ToListAsync(ct);
+            var keys = occurrences.Select(o => o.PatternKey).Distinct().ToList();
+            var entries = await db.ErrorDnaEntries.Where(e => e.UserId == userId && keys.Contains(e.PatternKey)).ToListAsync(ct);
+            foreach (var entry in entries)
+            {
+                entry.EvidenceCount -= occurrences.Count(o => o.PatternKey == entry.PatternKey);
+                if (entry.EvidenceCount <= 0) db.ErrorDnaEntries.Remove(entry);
+            }
+            db.ErrorDnaOccurrences.RemoveRange(occurrences);
+        }
+
+        var byRule = violations.GroupBy(v => v.RuleId).ToDictionary(g => g.Key, g => g.Count());
+        if (byRule.Count == 0) return;
+        var ruleIds = byRule.Keys.ToList();
+        var mistakes = await db.WritingCommonMistakes.AsNoTracking()
+            .Where(m => m.CanonRuleId != null && ruleIds.Contains(m.CanonRuleId))
+            .Select(m => new { m.Id, m.CanonRuleId })
+            .ToListAsync(ct);
+        var mistakeIds = mistakes.Select(m => m.Id).ToList();
+        var stats = await db.WritingLearnerMistakeStats.Where(s => s.UserId == userId && mistakeIds.Contains(s.MistakeId)).ToListAsync(ct);
+        foreach (var stat in stats)
+        {
+            stat.OccurrenceCount -= byRule.GetValueOrDefault(mistakes.First(m => m.Id == stat.MistakeId).CanonRuleId!);
+            if (stat.OccurrenceCount <= 0) db.WritingLearnerMistakeStats.Remove(stat);
+        }
     }
 
     public async Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)

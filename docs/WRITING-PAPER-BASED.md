@@ -13,14 +13,14 @@ Paper-Based is a second **submission format** of the existing Writing assessment
 5. **Time-up (blocking popup)**: "Writing time has ended. Put down your pen. You can now upload your completed pages. This upload time does not extend the Writing test."
 6. **Upload-only window (15 min, configurable)**: take photos / choose files (JPG, PNG, WebP, HEIC where the device decodes it, PDF), 1-5 pages, 25 MB total, rotate / reorder / remove / retake, per-page quality check, phone handoff by QR, resume after interruption. Preview & Submit, then Submit for Assessment.
 7. **Status screen** (normal app shell, bottom bar restored): Uploaded, Checking Image Quality, Reading Handwriting, Assessment in Progress, Assessment Ready, plus Please re-upload / Verification needed / Temporary delay / Unable to assess, each with a reason and a next action.
-8. **Result**: the existing grading/results pages. Added: a Paper-Based label, the original pages, a read-only transcript, **Report transcription error**, and the line "Practice estimate - not an official OET result".
+8. **Result**: the existing grading/results pages. Added: a Paper-Based label, the original pages, a read-only transcript and **Report transcription error**. (The "Practice estimate" line was removed from Writing on 2026-10-17.)
 
 ## 2. Server rules
 
 - **Clock** is derived from stored timestamps: `ReadingStartedAt`, `+ReadingSeconds` (writing starts), `+WritingSeconds` (writing ends, or the early-finish instant), `+UploadSeconds` (upload ends). The window values are snapshotted on the attempt at start. A refresh, reconnect or second device sees the same clock. `finish-writing` is idempotent and can never extend or restart a clock.
 - **Late upload**: after the upload window the attempt stays uploadable for `LateGraceMinutes` (default 24 h). The row is marked `SubmittedLate`; it never changes the grade.
 - **Credits** (deliberate exception to the WAI-01 start debit): starting a paper attempt runs `WritingEntitlementService.CheckAsync` only - no debit. The charge happens when verified text is handed to the existing grading pipeline, through the existing idempotent hold (`AiCreditReservationService.ReserveWritingAsync`, which debits once under the Writing start reference when nothing has paid it yet). So abandoned attempts, retakes, OCR failures, verification holds and re-uploads never charge; a retry reuses the same reference. Same 2-credit rate as Computer-Based. Owner may approve a different rate after measuring OCR cost.
-- **Submission** is created only after the transcript is verified (never an empty `queued` row - the grading cron would grade it blank). Idempotency key `paper-attempt:{attemptId}`, `InputSource = paper-ocr`, simulation mode `paper`, mode `timed`.
+- **Submission** is created only after the gate has judged the transcript, with no admin step (never an empty `queued` row - the grading cron would grade it blank). Idempotency key `paper-attempt:{attemptId}`, `InputSource = paper-ocr`, simulation mode `paper`, mode `timed`.
 - **Originals** are stored through `IFileStorage` at `writing/paper/{userId}/{attemptId}/{sha256}.{ext}`, content-addressed (an existing key is never rewritten). A replacement is a new row; the old row is soft-removed. Files pass a magic-byte check and ClamAV. Retention: `RetentionDays` (default 365) then the file is deleted and the row kept for audit. User hard-delete removes them.
 
 ## 3. Reading the handwriting (two reads + gate)
@@ -30,8 +30,17 @@ Paper-Based is a second **submission format** of the existing Writing assessment
 | Read 1 | `IOcrService` with feature code `ocr.writing.handwriting` (the Mistral document OCR row, `mistral-ocr-latest`). One `AiUsageRecord` per call. |
 | Read 2 | Independent vision read, direct call (feature code `ocr.writing.verify_read`, provider row `gemini-text`), prompted to transcribe verbatim, never correct, `[?]` for illegible, `[crossed out: ...]` for strikethroughs. Images only (the client converts a chosen PDF to page images; a PDF sent straight to the API is read once and is therefore always held when it carries a high-risk token). |
 | Gate | `WritingPaperConfidenceGate` (pure): high-risk tokens (doses+units, frequency abbreviations QD/QID/QDS/QOD/BD/TDS/PRN/OD/OS/OU, dates, negations, bare numbers, `[?]`, crossed-out text that read 1 also contains) must agree between the reads; ordinary-text drift above `DriftThresholdPercent` also holds. Pass => verified. Anything else => **held** by the gate, then **auto-approved** by the paper sweep within about a minute (owner order 2026-10-22: no admin step in Paper-Based assessment; the letter is graded on the transcript the gate kept, and the flags stay on the attempt and in the audit row `writing.paper.auto_approved`). If read 1 fails and `FallbackEnabled`, read 2 stands in as read 1 and the attempt is **always held**. If read 2 is unavailable, the attempt is judged on read 1 only and held whenever a high-risk token is present. Uncertainty is recorded (flags, audit), never queued: a letter is not parked waiting for a person. |
-| Admin | Nobody has to act (owner order 2026-10-22). For review after the fact, the attempt list shows page images beside both reads and the flagged spans. Approve as read, correct the transcript (before/after audited), request re-upload, hold/release, requeue. |
-| Grader | Receives only the verified transcript, with a fixed note that it comes from handwriting: do not penalise layout or transcription artefacts, never assess neatness or scan quality. Case notes remain the primary truth. |
+| Admin | Nobody has to act (owner order 2026-10-22). For review after the fact, the attempt list shows page images beside both reads and the flagged spans. Before assessment starts (held, delayed or unable attempts): approve as read, correct the transcript, request re-upload, hold/release, requeue. **After assessment starts: Correct and regrade** (below). |
+| Grader and reviewer | Receive the transcript with a note (`WritingPaperGraderNote`) saying what really happened to it: two reads agreed, a person checked it, or it was assessed automatically after the comparison did not fully pass, in which case the note names each reading the second read did not confirm, and says so in any finding that quotes one. It changes no scoring rule. Never penalise layout or transcription artefacts, never assess neatness or scan quality. Case notes remain the primary truth. |
+
+**A second read that stops early is incomplete, not a disagreement** (audit of 4 Nov 2026). Gemini's thinking counts against `max_tokens`: on the old 4,000-token budget every 24-40 s call answered at most 160 visible tokens (about 45% of a full page), so 12 of the first 13 graded letters failed the gate on drift caused by the cut. Now:
+
+- A reply whose finish reason is not `stop`, or that comes back empty, is replayed once on a larger budget. Admin > Settings > All backend tunables: `writing.paper_read_max_tokens` (default 16,000), `writing.paper_read_retry_max_tokens` (default 32,000), `writing.paper_read_short_percent` (default 70). Each physical call has its own usage row, and its `AiUsageRecord.PolicyTrace` records `finish=`, `budget=` and `thinking=`.
+- The outcome is stored per page in `OcrFlagsJson.SecondReads` and shown on the admin attempt view.
+- A read that still stopped early, or covers less than `paper_read_short_percent` of read 1 whatever its finish reason, flags the page `second_read_incomplete`. It adds nothing to the drift, and read 1's high-risk tokens are recorded as "not confirmed", never as contradicted. It still does not pass the gate, and it is still assessed with no admin step.
+- A cut-off second read never stands in for a page read 1 could not read: that page is a retake or a retry, never a graded fragment.
+
+**Correct and regrade** (`POST /attempts/{id}/correct-and-regrade`, reason required). The admin compares the page images with the transcript and corrects it, or leaves it as read. Nothing waits for this: it exists only after the fact, and the owner's no-admin-step rule stands. It replaces the letter's text, grade, report and canon findings in place on the same submission, so one attempt keeps one result and one charge (the credit reference is reused). The grading sweep regrades within about a minute and the grader is told a person checked the transcript. The audit row `writing.paper.corrected_regraded` keeps the before and after text and the previous scores and feedback. What the old result fed into the learner's Error DNA and mistake counts is withdrawn. It is refused while a grading run is in flight and when a tutor has reviewed or the candidate has appealed the letter. Results are never regraded automatically.
 
 OCR transcribes; the Writing engine evaluates. OCR output is never improved, autocorrected or completed. Misspellings and tense errors stay as written.
 
@@ -53,7 +62,7 @@ Learner, `/v1/writing/paper` (policy `LearnerOnly`):
 | PUT | `/attempts/{id}/pages/order` `{pageIds}` | reorder |
 | POST | `/attempts/{id}/submit` | upload complete; starts checking (idempotent) |
 | GET | `/attempts/{id}/pages/{pageId}/content` | the original image (owner only) |
-| GET | `/attempts/{id}/transcript` | read-only verified transcript |
+| GET | `/attempts/{id}/transcript` | read-only text that was assessed; `verified` is true only when two reads agreed or a person checked it |
 | POST | `/attempts/{id}/report-transcription-error` | `{pageNo?, span?, note?}` |
 | POST | `/attempts/{id}/handoff` | QR token + URL (15 min, attempt-bound) |
 | POST | `/attempts/{id}/abandon` | leave before submitting |
@@ -63,7 +72,7 @@ Learner, `/v1/writing/paper` (policy `LearnerOnly`):
 | DELETE | `/handoff/pages/{pageId}?token=` | anonymous |
 | GET | `/handoff/pages/{pageId}/content?token=` | anonymous thumbnail |
 
-Admin, `/v1/admin/writing/paper` (policy `AdminAiConfig`): `GET|PUT /settings`; `GET|PUT /rules`, `DELETE /rules/{id}`; `GET /overview?window=today|7d|30d|all`; `GET /attempts?status=&search=&page=&pageSize=`; `GET /attempts/{id}`; `GET /attempts/{id}/pages/{pageId}/content`; `POST /attempts/{id}/{approve|correct|request-reupload|hold|release|requeue}`; `POST /self-check`.
+Admin, `/v1/admin/writing/paper` (policy `AdminAiConfig`): `GET|PUT /settings`; `GET|PUT /rules`, `DELETE /rules/{id}`; `GET /overview?window=today|7d|30d|all`; `GET /attempts?status=&search=&page=&pageSize=`; `GET /attempts/{id}`; `GET /attempts/{id}/pages/{pageId}/content`; `POST /attempts/{id}/{approve|correct|correct-and-regrade|request-reupload|hold|release|requeue}`; `POST /self-check`.
 
 Response shapes: `backend/src/OetLearner.Api/Contracts/WritingPaperContracts.cs` (TypeScript mirror: `lib/writing/paper-types.ts`).
 

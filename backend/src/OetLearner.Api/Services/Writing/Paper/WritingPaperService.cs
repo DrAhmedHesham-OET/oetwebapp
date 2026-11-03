@@ -629,7 +629,7 @@ public sealed class WritingPaperService(
             .OrderBy(p => p.PageNo)
             .Select(p => new { p.PageNo })
             .ToListAsync(ct);
-        // The assessed text is one verified body; it is shown page-less unless it can be split on the page separator.
+        // The assessed text is one body; it is shown page-less unless it can be split on the page separator.
         var parts = attempt.TranscriptText.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
         var split = pages.Count > 1 && parts.Length == pages.Count
             ? pages.Select((p, i) => new WritingPaperTranscriptPage(p.PageNo, parts[i])).ToList()
@@ -639,7 +639,9 @@ public sealed class WritingPaperService(
             split,
             attempt.TranscriptText,
             attempt.VerificationState,
-            Verified: true);
+            // An automatic approval was assessed, but nothing confirmed it.
+            Verified: attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Corrected
+                || ReadFlags(attempt.OcrFlagsJson).AdminConfirmed);
     }
 
     public async Task ReportTranscriptionErrorAsync(
@@ -1014,7 +1016,14 @@ public sealed class WritingPaperService(
         public List<ReportedError> Reports { get; set; } = [];
         public double DriftPercent { get; set; }
         public bool SecondReadAvailable { get; set; }
+        /// <summary>How each page's second read ended (finish reason, budget, thinking), for the gate and the admin view.</summary>
+        public List<SecondReadEvidence> SecondReads { get; set; } = [];
+        /// <summary>A person looked at this transcript against the pages (admin approve); an automatic approval leaves it false.</summary>
+        public bool AdminConfirmed { get; set; }
     }
+
+    internal sealed record SecondReadEvidence(
+        Guid PageId, int PageNo, string? FinishReason, bool Complete, int BudgetTokens, int ReasoningTokens, int Calls, DateTimeOffset At);
 
     internal static FlagsDocument ReadFlags(string? json)
     {

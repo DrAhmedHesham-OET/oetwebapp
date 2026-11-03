@@ -3,13 +3,16 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.Writing.Paper;
 
-/// <summary>One page as read by the two independent reads. <see cref="Secondary"/> is null when no second read ran.</summary>
-public sealed record PaperPageRead(int PageNo, string? Primary, string? Secondary);
+/// <summary>One page as read by the two independent reads. <see cref="Secondary"/> is null when no second read ran.
+/// <see cref="SecondaryIncomplete"/>: the provider said the second read stopped before the end of the page.</summary>
+public sealed record PaperPageRead(int PageNo, string? Primary, string? Secondary, bool SecondaryIncomplete = false);
 
 /// <summary>A span the gate could not confirm (or a struck-through span kept as evidence).</summary>
 public sealed record PaperSpan(int Page, string Kind, string Text, string Reason);
 
-public sealed record PaperGateOptions(bool SecondReadAvailable, int DriftThresholdPercent, bool PrimaryFailedEverywhere = false);
+/// <param name="ShortReadPercent">A second read shorter than this share of read 1 counts as incomplete whatever finish reason it
+/// reported; 0 turns the check off.</param>
+public sealed record PaperGateOptions(bool SecondReadAvailable, int DriftThresholdPercent, bool PrimaryFailedEverywhere = false, int ShortReadPercent = 0);
 
 public sealed record PaperGateResult(
     bool Pass,
@@ -29,17 +32,27 @@ public sealed record PaperGateResult(
 /// abbreviation, date, negation, bare number) must agree between two independent reads, an
 /// illegible marker or an ambiguous strike-through holds the attempt, and ordinary-text drift
 /// above the admin threshold holds it too. With only one read available, any high-risk token
-/// holds the attempt. The gate never rewrites the candidate's words: it only removes
+/// holds the attempt. A second read that stopped before the end of the page is INCOMPLETE, not a
+/// disagreement: the page is flagged <see cref="KindSecondReadIncomplete"/>, it adds nothing to the
+/// drift, and read 1's high-risk tokens are reported as unconfirmed rather than contradicted.
+/// The gate never rewrites the candidate's words: it only removes
 /// non-text OCR artefacts (image placeholders) and struck-through text that read 1 already left out.
 /// </para>
 /// </summary>
 public static class WritingPaperConfidenceGate
 {
-    public const string OcrVersion = "paper-ocr.2026-10-17.1";
+    public const string OcrVersion = "paper-ocr.2026-11-04.1";
 
     /// <summary>Candidate-safe wording for any hold.</summary>
     public const string CandidateHoldMessage =
         "We are checking parts of your handwritten letter to ensure an accurate assessment.";
+
+    public const string KindSecondReadIncomplete = "second_read_incomplete";
+
+    // The stored reasons say which way a high-risk token failed; WritingPaperGraderNote reads them (older rows carry the same first two).
+    public const string ReasonUnconfirmed = "Found by the handwriting read but not confirmed by the independent read.";
+    public const string ReasonIndependentOnly = "Found by the independent read but not by the handwriting read.";
+    public const string ReasonBeyondSecondRead = "Found by the handwriting read; the independent read stopped before the end of this page, so it is not confirmed.";
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
 
@@ -92,7 +105,8 @@ public static class WritingPaperConfidenceGate
         {
             var primaryRaw = Clean(page.Primary);
             var secondaryRaw = Clean(page.Secondary);
-            if (primaryRaw.Length == 0 && secondaryRaw.Length == 0)
+            // A cut-off second read cannot stand in for a page read 1 could not read: the letter would be graded on part of a page.
+            if (primaryRaw.Length == 0 && (secondaryRaw.Length == 0 || page.SecondaryIncomplete))
             {
                 blank.Add(page.PageNo);
                 continue;
@@ -127,10 +141,20 @@ public static class WritingPaperConfidenceGate
 
             if (options.SecondReadAvailable && primary.Length > 0 && secondary.Length > 0)
             {
-                CompareRisk(page.PageNo, primary, secondary, flags);
-                var (diff, den) = WordDrift(primary, secondary);
-                driftDiff += diff;
-                driftDen += den;
+                var coverage = CoveragePercent(primary, secondary);
+                if (page.SecondaryIncomplete || coverage < options.ShortReadPercent)
+                {
+                    flags.Add(new PaperSpan(page.PageNo, KindSecondReadIncomplete, $"covers about {coverage}% of this page",
+                        "The independent read stopped before the end of this page, so the rest of the page has only one read."));
+                    CompareRisk(page.PageNo, primary, DropCutTail(secondary), flags, secondIncomplete: true);
+                }
+                else
+                {
+                    CompareRisk(page.PageNo, primary, secondary, flags, secondIncomplete: false);
+                    var (diff, den) = WordDrift(primary, secondary);
+                    driftDiff += diff;
+                    driftDen += den;
+                }
             }
             else
             {
@@ -274,7 +298,30 @@ public static class WritingPaperConfidenceGate
 
     private static string NormalizeNumber(string value) => value.Replace(',', '.');
 
-    private static void CompareRisk(int pageNo, string primary, string secondary, List<PaperSpan> flags)
+    private static int CoveragePercent(string primary, string secondary)
+    {
+        var whole = NormalizeForCompare(primary).Length;
+        return whole == 0 ? 100 : NormalizeForCompare(secondary).Length * 100 / whole;
+    }
+
+    private static readonly char[] Whitespace = [' ', '\t', '\n'];
+
+    /// <summary>
+    /// Removes the last three words of a cut-off read, because the cut can fall inside a dose ("75 m") or a date ("12 Ap"),
+    /// which would otherwise read as a token read 1 never had. Three is the longest high-risk token ("12 April 2026").
+    /// </summary>
+    private static string DropCutTail(string text)
+    {
+        var end = text.TrimEnd().Length;
+        for (var dropped = 0; dropped < 3 && end > 0; dropped++)
+        {
+            var gap = text.LastIndexOfAny(Whitespace, end - 1);
+            end = gap < 0 ? 0 : text[..gap].TrimEnd().Length;
+        }
+        return text[..end];
+    }
+
+    private static void CompareRisk(int pageNo, string primary, string secondary, List<PaperSpan> flags, bool secondIncomplete)
     {
         var a = ExtractRisk(primary).GroupBy(t => (t.Kind, t.Norm)).ToDictionary(g => g.Key, g => g.ToList());
         var b = ExtractRisk(secondary).GroupBy(t => (t.Kind, t.Norm)).ToDictionary(g => g.Key, g => g.ToList());
@@ -287,8 +334,8 @@ public static class WritingPaperConfidenceGate
 
             var display = (countA > 0 ? la![0].Display : lb![0].Display);
             var reason = countA > countB
-                ? "Found by the handwriting read but not confirmed by the independent read."
-                : "Found by the independent read but not by the handwriting read.";
+                ? secondIncomplete ? ReasonBeyondSecondRead : ReasonUnconfirmed
+                : ReasonIndependentOnly;
             flags.Add(new PaperSpan(pageNo, key.Kind, display, reason));
         }
     }
@@ -369,6 +416,26 @@ public static class WritingPaperConfidenceGate
         var blank = Evaluate([new PaperPageRead(1, null, null)], new PaperGateOptions(true, 12));
         cases.Add(new SelfCheckCase("A page with no text in either read is a retake, not a score", "retake",
             blank.BlankPages.Count == 1 && !blank.Pass ? "retake" : "other", blank.BlankPages.Count == 1 && !blank.Pass));
+
+        void CheckIncomplete(string name, PaperPageRead page, PaperGateOptions options)
+        {
+            var result = Evaluate([page], options);
+            var incomplete = !result.Pass
+                && result.Flags.Any(f => f.Kind == KindSecondReadIncomplete)
+                && result.Flags.All(f => f.Kind != "drift")
+                && result.DriftPercent == 0;
+            cases.Add(new SelfCheckCase(name, "incomplete", incomplete ? "incomplete" : "other", incomplete));
+        }
+
+        var firstHalf = baseText[..(baseText.Length / 2)];
+        CheckIncomplete("A second read the provider cut off is incomplete, not drift",
+            new PaperPageRead(1, baseText, firstHalf, SecondaryIncomplete: true), new PaperGateOptions(true, 12));
+        CheckIncomplete("A second read far shorter than read 1 is incomplete even on a normal finish",
+            new PaperPageRead(1, baseText, firstHalf), new PaperGateOptions(true, 12, ShortReadPercent: 70));
+
+        var cutFallback = Evaluate([new PaperPageRead(1, null, baseText, SecondaryIncomplete: true)], new PaperGateOptions(true, 12));
+        cases.Add(new SelfCheckCase("A cut-off second read never stands in for a page read 1 could not read", "retake",
+            cutFallback.BlankPages.Count == 1 ? "retake" : "other", cutFallback.BlankPages.Count == 1));
         return cases;
     }
 }

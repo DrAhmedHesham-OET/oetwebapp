@@ -220,6 +220,10 @@ public static class WritingPaperEndpoints
         group.MapPost("/attempts/{id:guid}/correct", async (Guid id, WritingPaperAdminCorrectRequest body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.CorrectAsync(id, AdminId(http), body.TranscriptText, body.Reason, ct)));
 
+        // After the fact only: nothing waits for this (owner directive 2026-10-22). Replaces the letter's result with a new assessment of the corrected text.
+        group.MapPost("/attempts/{id:guid}/correct-and-regrade", async (Guid id, WritingPaperAdminCorrectRequest body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.CorrectAndRegradeAsync(id, AdminId(http), body.TranscriptText, body.Reason, ct)));
+
         group.MapPost("/attempts/{id:guid}/request-reupload", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.RequestReuploadAsync(id, AdminId(http), body?.Reason, ct)));
 
