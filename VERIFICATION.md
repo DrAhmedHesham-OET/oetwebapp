@@ -13,6 +13,12 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 | 2026-11-03 22:52 | CI triage | CI triage | 41734494496 | Classify the failed run (jev-1.13.0)=success | SUCCESS | d802ae04e |
 | 2026-11-03 22:52 | Deploy production | Deploy production | 41734494559 | Resolve the build to deploy=skipped Apply migration SQL (if the API changed)=skipped Roll out to the VPS=skipped | SKIPPED | d802ae04e |
 | 2026-11-03 22:46 | Build images | Build images | 41733757821 | build-web=success Deployment contract guards=success build-api=success Retag unchanged agent-gateway=success build-backup=skipped Syntax gate (seconds)=success build-agent-gateway=skipped Retag unchanged db-backup=success Typecheck + lint=success Detect what changed=success Publish verified release provenance=success | SUCCESS | d802ae04e |
+| 2026-11-03 22:38 | CI triage | CI triage | 41732586492 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | dcbb6c890 |
+| 2026-11-03 22:35 | CI triage | CI triage | 41732200070 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | dcbb6c890 |
+| 2026-11-03 22:35 | Deploy production | Deploy production | 41732200246 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | dcbb6c890 |
+| 2026-11-03 22:31 | reading-online-1-6 | reading-online-1-6 | 41731569567 | run=success | SUCCESS | dcbb6c890 |
+| 2026-11-03 22:30 | reading-reviewed-panels | reading-reviewed-panels | 41731423102 | panels=success | SUCCESS | dcbb6c890 |
+| 2026-11-03 22:30 | Build images | Build images | 41731377971 | Deployment contract guards=success Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success build-api=success Retag unchanged web=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-agent-gateway=skipped build-web=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | dcbb6c890 |
 | 2026-11-03 22:23 | CI triage | CI triage | 41730448508 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 3c1ac2d55 |
 | 2026-11-03 22:23 | reading-source-supplements | reading-source-supplements | 41730318359 | supplements=failure | FAILURE | 3c1ac2d55 |
 | 2026-11-03 22:20 | CI triage | CI triage | 41729968999 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 3c1ac2d55 |

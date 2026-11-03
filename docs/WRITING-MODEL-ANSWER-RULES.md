@@ -60,7 +60,9 @@ Read the Writing Task first and decide who the reader is to the patient (`Writin
   restate a background case-note line for a known reader). `knownBackground` is a review aid and never blocks or deducts:
   whether a fact is new, changed, action-critical or task-required is a relevance judgement (FINAL MASTER §8, R14.4), made
   by the semantic review, the independent reviewer and the owner's sign-off. The validator self-check has a "Reader" group.
-  `ValidatorVersion` is unchanged because no deterministic detector or severity changed.
+  `ValidatorVersion` is unchanged: this rule added no deterministic detector or severity, and the four validator
+  false-positive fixes shipped with the same audit (commit `dcbb6c890`) only remove findings, so no verified answer can
+  start to fail (precedent §4A.7).
 - **Care homes** (owner decision D7): a care home or nurse-in-charge writing about its own resident already holds the
   resident's long-standing, unchanged diagnoses and non-drug allergies. Leave them out, but always state a drug allergy
   when the letter is about medicines.

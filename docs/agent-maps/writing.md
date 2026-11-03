@@ -35,6 +35,7 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
   `WritingGradePriority.cs` — the OET Mastery priority lane (never shortens the hold).
 - `backend/src/OetLearner.Api/Services/Rulebook/WritingRuleEngine.cs` and its partial files — the deterministic
   validator. A validator that misses a visible defect is fixed here, never by rewording the letter.
+- `backend/src/OetLearner.Api/Services/Rulebook/WritingReaderKnowledge.cs` — who the reader is to the patient (known reader rule, rules doc §3A).
 - `backend/src/OetLearner.Api/Services/Rulebook/ClinicalAbbreviationGlossary.cs` — QD / QID / QOD / OD meanings.
 - `backend/src/OetLearner.Api/Services/Writing/Paper/WritingPaperConfidenceGate.cs` — Paper-Based handwriting gate.
 - `backend/src/OetLearner.Api/Services/Writing/WritingCaseNoteAnswerGuard.cs` — strips answer pages from case notes
