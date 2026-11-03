@@ -58,6 +58,26 @@ const payloadOf = (q, over, reason) => ({
 
 await signIn();
 let failed = false;
+
+// --legacy-credits: a governed re-mark grades the WHOLE attempt with the live keys plus its one override, so when one attempt had a
+// key-fix re-mark after its legacy-credit re-mark, the later job graded the earlier question with the live key again. Once every new
+// key is live, one legacy-credit job per such answer (live keys + that credit) leaves each attempt exactly as intended. Idempotent.
+if (process.argv.includes('--legacy-credits')) {
+  const prefix = `${reasonPrefix} (legacy credit)`;
+  for (const i of items) for (const r of i.remark.filter((x) => x.credit)) {
+    const q = questionsOf(await structure(i.paperId)).get(i.questionId);
+    if (!q || !same(q, i.new)) { failed = true; console.log(`  SKIP ${i.label}: the corrected question is not live`); continue; }
+    if (!APPLY) { console.log(`  would credit "${r.credit}" for ${i.label} attempt ${r.attemptId.slice(0, 8)}`); continue; }
+    const job = await api('POST', '/v1/admin/assessment-governance/re-mark-jobs', {
+      assessment: 'reading', attemptId: r.attemptId, questionRevisionId: i.questionId, reason: `${prefix}: ${i.label} - ${r.note}`,
+      originalKeySnapshotJson: JSON.stringify({ correctAnswerJson: q.correctAnswerJson }), newKeySnapshotJson: JSON.stringify({ correctAnswerJson: JSON.stringify(r.credit) }),
+    });
+    await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${job.id}/approve`);
+    console.log(`re-mark job ${job.id}: ${i.label} attempt ${r.attemptId.slice(0, 8)} credit ${r.credit} ->`, JSON.stringify((await api('POST', `/v1/admin/assessment-governance/re-mark-jobs/${job.id}/execute`)).affectedAttemptIds));
+  }
+  console.log(failed ? 'LEGACY CREDITS: problems' : APPLY ? 'LEGACY CREDITS OK' : 'LEGACY CREDITS PLAN OK');
+  process.exit(failed ? 1 : 0);
+}
 const papers = [...new Set([...items.map((i) => i.paperId), ...Object.keys(pdfAssets).map((k) => k.split(':')[0])])];
 for (const paperId of papers) {
   const mine = items.filter((i) => i.paperId === paperId);

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'pdf-preview | pdf-apply | questions-plan | questions-apply | verify'
+        description: 'pdf-preview | pdf-apply | questions-plan | questions-apply | legacy-credits | verify'
         required: false
         default: 'pdf-preview'
       pdf_assets:
@@ -77,6 +77,7 @@ jobs:
             pdf-apply) python3 scripts/reading/patch-online-1-6-pdfs.py --apply ;;
             questions-plan) node scripts/reading/apply-online-1-6-corrections.mjs ;;
             questions-apply) node scripts/reading/apply-online-1-6-corrections.mjs --apply ;;
+            legacy-credits) node scripts/reading/apply-online-1-6-corrections.mjs --legacy-credits --apply ;;
             verify) node scripts/reading/verify-online-1-6.mjs ;;
             *) echo "unknown mode $MODE"; exit 1 ;;
           esac
