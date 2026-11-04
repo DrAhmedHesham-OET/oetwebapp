@@ -7,7 +7,9 @@
  * whose tip is already in origin/main or on a remote branch), then fails when
  * more than MAX_EXTRA_WORKTREES worktrees or MAX_LOCAL_BRANCHES branches remain.
  * Anything unmerged AND unpushed is never deleted; it is reported so the owner
- * or agent pushes it or throws it away on purpose.
+ * or agent pushes it or throws it away on purpose. A clean worktree touched in the
+ * last IN_USE_HOURS is a session at work that has not committed yet, not a leftover:
+ * it is left alone and still counts against the cap.
  *
  * Usage: node scripts/ship/branch-hygiene.mjs [--check] [--remote]
  *   default  fix local worktrees/branches, then enforce the caps (exit 1 on breach)
@@ -15,11 +17,13 @@
  *   --remote also delete remote branches merged into origin/main with no open PR
  */
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const MAX_EXTRA_WORKTREES = 2; // besides the primary checkout
 export const MAX_LOCAL_BRANCHES = 4; // main + the active branch(es)
+export const IN_USE_HOURS = 24;
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const LEDGER_FILES = new Set(['VERIFICATION.md']); // machine-written, never real work
 
@@ -47,6 +51,18 @@ const inMain = (ref) => git(['merge-base', '--is-ancestor', ref, 'origin/main'])
 const onRemote = (ref) => lines(git(['branch', '-r', '--contains', ref])).some((b) => !b.includes('->'));
 const safeToLose = (ref) => inMain(ref) || onRemote(ref);
 
+function inUse(path) {
+  const gitDir = git(['rev-parse', '--absolute-git-dir'], path);
+  const touched = [path, ...(gitDir ? [join(gitDir, 'index'), join(gitDir, 'HEAD')] : [])].map((p) => {
+    try {
+      return statSync(p).mtimeMs;
+    } catch {
+      return 0;
+    }
+  });
+  return Date.now() - Math.max(...touched) < IN_USE_HOURS * 3600 * 1000;
+}
+
 export function sweep({ fix = true, remote = false } = {}) {
   const notes = [];
   git(['worktree', 'prune']);
@@ -58,7 +74,7 @@ export function sweep({ fix = true, remote = false } = {}) {
       (l) => !LEDGER_FILES.has(l.slice(3).trim()),
     );
     const head = git(['rev-parse', 'HEAD'], w.path);
-    if (fix && !dirty.length && head && safeToLose(head)) {
+    if (fix && !dirty.length && head && safeToLose(head) && !inUse(w.path)) {
       git(['worktree', 'remove', '--force', '--force', w.path]);
       notes.push(`removed worktree ${w.path}`);
     }
