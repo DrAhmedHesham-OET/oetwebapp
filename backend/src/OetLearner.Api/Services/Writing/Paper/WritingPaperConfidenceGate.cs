@@ -12,15 +12,27 @@ public sealed record PaperSpan(int Page, string Kind, string Text, string Reason
 
 /// <param name="ShortReadPercent">A second read shorter than this share of read 1 counts as incomplete whatever finish reason it
 /// reported; 0 turns the check off.</param>
-public sealed record PaperGateOptions(bool SecondReadAvailable, int DriftThresholdPercent, bool PrimaryFailedEverywhere = false, int ShortReadPercent = 0);
+/// <param name="MarkOnSecondRead">A page's transcript is its second read when that read finished the page; read 1 stays as the
+/// cross-check and the backup (owner order 5 Nov 2026).</param>
+/// <param name="RepeatLimit">A line a read repeats this many times or more is a read that looped: every copy is removed before
+/// the reads are compared and counted; 0 turns the check off.</param>
+public sealed record PaperGateOptions(
+    bool SecondReadAvailable,
+    int DriftThresholdPercent,
+    bool PrimaryFailedEverywhere = false,
+    int ShortReadPercent = 0,
+    bool MarkOnSecondRead = false,
+    int RepeatLimit = 0);
 
+/// <param name="SecondReadPages">The pages whose transcript came from the second read.</param>
 public sealed record PaperGateResult(
     bool Pass,
     string Transcript,
     IReadOnlyList<PaperSpan> Flags,
     IReadOnlyList<PaperSpan> CrossedOut,
     IReadOnlyList<int> BlankPages,
-    double DriftPercent);
+    double DriftPercent,
+    IReadOnlyList<int> SecondReadPages);
 
 /// <summary>
 /// The handwriting confidence gate (Paper-Based Writing, docs/WRITING-PAPER-BASED.md section 3).
@@ -36,18 +48,19 @@ public sealed record PaperGateResult(
 /// disagreement: the page is flagged <see cref="KindSecondReadIncomplete"/>, it adds nothing to the
 /// drift, and read 1's high-risk tokens are reported as unconfirmed rather than contradicted.
 /// The gate never rewrites the candidate's words: it only removes
-/// non-text OCR artefacts (image placeholders) and struck-through text that read 1 already left out.
+/// non-text OCR artefacts (image placeholders), lines a read repeated in a loop, and struck-through text that read 1 already left out.
 /// </para>
 /// </summary>
 public static class WritingPaperConfidenceGate
 {
-    public const string OcrVersion = "paper-ocr.2026-11-04.1";
+    public const string OcrVersion = "paper-ocr.2026-11-05.1";
 
     /// <summary>Candidate-safe wording for any hold.</summary>
     public const string CandidateHoldMessage =
         "We are checking parts of your handwritten letter to ensure an accurate assessment.";
 
     public const string KindSecondReadIncomplete = "second_read_incomplete";
+    public const string KindReadLoop = "read_loop";
 
     // The stored reasons say which way a high-risk token failed; WritingPaperGraderNote reads them (older rows carry the same first two).
     public const string ReasonUnconfirmed = "Found by the handwriting read but not confirmed by the independent read.";
@@ -84,7 +97,8 @@ public static class WritingPaperConfidenceGate
     private static readonly Regex BareNumber = Rx(
         @"(?<![\w/.,-])\d+(?:[.,]\d+)?(?![\w/.,%-])");
 
-    private static readonly Regex CrossedOutMarker = Rx(@"\[\s*crossed[\s\-]*out\s*:?\s*(?<t>[^\]]*)\]", RegexOptions.Singleline);
+    // The struck text can itself hold a marker ("[crossed out: [?]]").
+    private static readonly Regex CrossedOutMarker = Rx(@"\[\s*crossed[\s\-]*out\s*:?\s*(?<t>(?:[^\[\]]|\[[^\]]*\])*)\]", RegexOptions.Singleline);
     private static readonly Regex StrikeMarkdown = new(@"~~(?<t>[^~]+)~~", RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex IllegibleMarker = Rx(@"\[\s*(?:\?|illegible[^\]]*|unclear[^\]]*)\s*\]");
     private static readonly Regex ImagePlaceholder = new(@"^\s*!\[[^\]]*\]\([^)]*\)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant, RegexTimeout);
@@ -97,14 +111,20 @@ public static class WritingPaperConfidenceGate
         var flags = new List<PaperSpan>();
         var crossedOut = new List<PaperSpan>();
         var blank = new List<int>();
+        var secondReadPages = new List<int>();
         var transcript = new StringBuilder();
         double driftDiff = 0;
         double driftDen = 0;
 
         foreach (var page in pages.OrderBy(p => p.PageNo))
         {
-            var primaryRaw = Clean(page.Primary);
-            var secondaryRaw = Clean(page.Secondary);
+            var (primaryRaw, primaryLooped) = DropLoopedLines(Clean(page.Primary), options.RepeatLimit);
+            var (secondaryRaw, secondaryLooped) = DropLoopedLines(Clean(page.Secondary), options.RepeatLimit);
+            foreach (var line in primaryLooped.Concat(secondaryLooped).Distinct(StringComparer.Ordinal))
+            {
+                flags.Add(new PaperSpan(page.PageNo, KindReadLoop, line, "A read repeated this line many times, so every copy was removed."));
+            }
+
             // A cut-off second read cannot stand in for a page read 1 could not read: the letter would be graded on part of a page.
             if (primaryRaw.Length == 0 && (secondaryRaw.Length == 0 || page.SecondaryIncomplete))
             {
@@ -121,16 +141,21 @@ public static class WritingPaperConfidenceGate
 
             var (primary, primaryStruck) = StripStruck(primaryRaw);
             var (secondary, secondaryStruck) = StripStruck(secondaryRaw);
-            var basis = usedFallback ? secondary : primary;
+            var coverage = CoveragePercent(primary, secondary);
+            var secondStopped = page.SecondaryIncomplete || coverage < options.ShortReadPercent;
+            var fromSecond = usedFallback
+                || (options.MarkOnSecondRead && options.SecondReadAvailable && secondary.Length > 0 && !secondStopped);
+            var basis = fromSecond ? secondary : primary;
+            if (fromSecond) secondReadPages.Add(page.PageNo);
 
             foreach (var struck in primaryStruck.Concat(secondaryStruck).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 crossedOut.Add(new PaperSpan(page.PageNo, "crossed_out", struck, "Struck through by the candidate; kept as evidence and excluded from the assessed text."));
                 var normStruck = NormalizeForCompare(struck);
-                if (normStruck.Length >= 3 && !usedFallback && NormalizeForCompare(primary).Contains(normStruck, StringComparison.Ordinal))
+                if (normStruck.Length >= 3 && !usedFallback && NormalizeForCompare(basis).Contains(normStruck, StringComparison.Ordinal))
                 {
                     flags.Add(new PaperSpan(page.PageNo, "crossed_out", struck,
-                        "Struck-through text also appears in the handwriting read; the final intended wording must be verified."));
+                        "Struck-through text also appears in the transcript; the final intended wording must be verified."));
                 }
             }
 
@@ -141,8 +166,7 @@ public static class WritingPaperConfidenceGate
 
             if (options.SecondReadAvailable && primary.Length > 0 && secondary.Length > 0)
             {
-                var coverage = CoveragePercent(primary, secondary);
-                if (page.SecondaryIncomplete || coverage < options.ShortReadPercent)
+                if (secondStopped)
                 {
                     flags.Add(new PaperSpan(page.PageNo, KindSecondReadIncomplete, $"covers about {coverage}% of this page",
                         "The independent read stopped before the end of this page, so the rest of the page has only one read."));
@@ -190,7 +214,8 @@ public static class WritingPaperConfidenceGate
             Flags: flags,
             CrossedOut: crossedOut,
             BlankPages: blank,
-            DriftPercent: driftPercent);
+            DriftPercent: driftPercent,
+            SecondReadPages: secondReadPages);
     }
 
     /// <summary>Whole-word count of the verified transcript (the grader's word count).</summary>
@@ -207,6 +232,24 @@ public static class WritingPaperConfidenceGate
         var cleaned = text.Replace("\r\n", "\n").Replace('\r', '\n');
         cleaned = ImagePlaceholder.Replace(cleaned, string.Empty);
         return cleaned.Trim();
+    }
+
+    private static (string Text, List<string> Looped) DropLoopedLines(string text, int limit)
+    {
+        var looped = new List<string>();
+        if (limit <= 0 || text.Length == 0) return (text, looped);
+
+        var lines = text.Split('\n');
+        looped.AddRange(lines
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .GroupBy(line => line, StringComparer.Ordinal)
+            .Where(group => group.Count() >= limit)
+            .Select(group => group.Key));
+        if (looped.Count == 0) return (text, looped);
+
+        var kept = lines.Where(line => !looped.Contains(line.Trim(), StringComparer.Ordinal));
+        return (string.Join('\n', kept).Trim(), looped);
     }
 
     private static (string Text, List<string> Struck) StripStruck(string text)
@@ -436,6 +479,28 @@ public static class WritingPaperConfidenceGate
         var cutFallback = Evaluate([new PaperPageRead(1, null, baseText, SecondaryIncomplete: true)], new PaperGateOptions(true, 12));
         cases.Add(new SelfCheckCase("A cut-off second read never stands in for a page read 1 could not read", "retake",
             cutFallback.BlankPages.Count == 1 ? "retake" : "other", cutFallback.BlankPages.Count == 1));
+
+        const string firstRead = "Metoprolol 5mg was prescribed for hypertension.";
+        const string secondRead = "Metoprolol 50mg was prescribed for hypertention.";
+        var marked = Evaluate([new PaperPageRead(1, firstRead, secondRead)], new PaperGateOptions(true, 90, MarkOnSecondRead: true));
+        var markedOnSecond = marked.Transcript == secondRead && marked.SecondReadPages.Contains(1);
+        cases.Add(new SelfCheckCase("A finished second read is the transcript when the setting is on", "second read",
+            markedOnSecond ? "second read" : "other", markedOnSecond));
+
+        var stopped = Evaluate(
+            [new PaperPageRead(1, firstRead, secondRead, SecondaryIncomplete: true)],
+            new PaperGateOptions(true, 90, MarkOnSecondRead: true));
+        var keptFirst = stopped.Transcript == firstRead && stopped.SecondReadPages.Count == 0;
+        cases.Add(new SelfCheckCase("A second read that stopped early never replaces read 1", "first read",
+            keptFirst ? "first read" : "other", keptFirst));
+
+        var loop = string.Join('\n', Enumerable.Repeat("- 1/2/94", 40));
+        var unlooped = Evaluate(
+            [new PaperPageRead(1, loop + "\n" + firstRead, secondRead)],
+            new PaperGateOptions(true, 90, RepeatLimit: 5));
+        var loopRemoved = unlooped.Transcript == firstRead && unlooped.Flags.Any(f => f.Kind == KindReadLoop);
+        cases.Add(new SelfCheckCase("A line a read repeated in a loop is removed and flagged", "removed",
+            loopRemoved ? "removed" : "other", loopRemoved));
         return cases;
     }
 }

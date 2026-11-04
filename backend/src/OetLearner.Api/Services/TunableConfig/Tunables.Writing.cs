@@ -304,6 +304,14 @@ public static partial class Tunables
         "writing.paper_read_short_percent", AreaWriting, "Paper second-read minimum coverage",
         "A second read shorter than this share of the handwriting read counts as incomplete (never as disagreement), even when the provider reports a normal finish. 0 turns the check off.", 70, 0, 100, "percent");
 
+    public static readonly Tunable<bool> WritingPaperMarkOnSecondRead = Bool(
+        "writing.paper_mark_on_second_read", AreaWriting, "Mark paper letters on the second read",
+        "On (default, owner order 5 Nov 2026): a handwritten letter is marked on the second read of each page when that read finished the page, and the first read stays as the cross-check and the backup. Off: marked on the first read, with the second read as the cross-check only. Applies to the next letter assessed; nothing is regraded by changing it.", true);
+
+    public static readonly Tunable<int> WritingPaperReadRepeatLimit = Int(
+        "writing.paper_read_repeat_limit", AreaWriting, "Paper read looping-line limit",
+        "A line a read repeats this many times or more on a page is a read that looped, not the candidate's writing: every copy is removed before the reads are compared and the words counted, and the page is flagged. Default 5. 0 turns the check off.", 5, 0, 100, "lines");
+
     public static readonly Tunable<string> WritingPaperReadModelFallback = Text(
         "writing.paper_read_model", AreaWriting, "Paper second-read model (fallback)",
         "Model id used when the second-read provider row has no default model of its own.", "gemini-3.5-flash");

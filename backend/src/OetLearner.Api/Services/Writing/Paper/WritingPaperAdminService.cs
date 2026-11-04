@@ -626,7 +626,7 @@ public sealed class WritingPaperAdminService(
             .ToListAsync(ct);
         var evidence = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
 
-        // Read 1 stays: only the second read was cut off. Read 2 reads images only, as on the first run.
+        // Read 1 is not repeated: the gate decides again which read each page is marked on. Read 2 reads images only, as on the first run.
         foreach (var page in pages.Where(p => p.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
         {
             ct.ThrowIfCancellationRequested();
@@ -663,7 +663,9 @@ public sealed class WritingPaperAdminService(
                 true,
                 settings.DriftThresholdPercent,
                 PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary)),
-                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value));
+                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value,
+                MarkOnSecondRead: Tunables.WritingPaperMarkOnSecondRead.Value,
+                RepeatLimit: Tunables.WritingPaperReadRepeatLimit.Value));
         if (gate.BlankPages.Count > 0 || string.IsNullOrWhiteSpace(gate.Transcript))
         {
             throw ApiException.Conflict("writing_paper_reread_blank", "The reads left a page or the letter blank, so the result stands.");
@@ -673,6 +675,7 @@ public sealed class WritingPaperAdminService(
         evidence.CrossedOut = gate.CrossedOut.ToList();
         evidence.DriftPercent = gate.DriftPercent;
         evidence.SecondReadAvailable = true;
+        evidence.SecondReadPages = gate.SecondReadPages.ToList();
         attempt.OcrFlagsJson = JsonSerializer.Serialize(evidence);
         attempt.OcrVersion = WritingPaperConfidenceGate.OcrVersion;
         attempt.NextProcessAt = null;

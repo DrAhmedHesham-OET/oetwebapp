@@ -1018,6 +1018,8 @@ public sealed class WritingPaperService(
         public bool SecondReadAvailable { get; set; }
         /// <summary>How each page's second read ended (finish reason, budget, thinking), for the gate and the admin view.</summary>
         public List<SecondReadEvidence> SecondReads { get; set; } = [];
+        /// <summary>The pages whose transcript came from the second read; on every other page it is read 1.</summary>
+        public List<int> SecondReadPages { get; set; } = [];
         /// <summary>A person looked at this transcript against the pages (admin approve); an automatic approval leaves it false.</summary>
         public bool AdminConfirmed { get; set; }
     }

@@ -268,7 +268,9 @@ public sealed class WritingPaperProcessingService(
                 secondReadAvailable,
                 settings.DriftThresholdPercent,
                 PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary)),
-                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value));
+                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value,
+                MarkOnSecondRead: Tunables.WritingPaperMarkOnSecondRead.Value,
+                RepeatLimit: Tunables.WritingPaperReadRepeatLimit.Value));
 
         if (gate.BlankPages.Count > 0)
         {
@@ -288,6 +290,7 @@ public sealed class WritingPaperProcessingService(
         flags.CrossedOut = gate.CrossedOut.ToList();
         flags.DriftPercent = gate.DriftPercent;
         flags.SecondReadAvailable = secondReadAvailable;
+        flags.SecondReadPages = gate.SecondReadPages.ToList();
         attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         attempt.OcrVersion = WritingPaperConfidenceGate.OcrVersion;
         attempt.TranscriptText = gate.Transcript;
