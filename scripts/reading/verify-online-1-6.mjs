@@ -15,6 +15,7 @@
 // ROUNDS (default 4), PAPERS (optional subset).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const API = process.env.OET_API_BASE || 'https://api.oetwithdrhesham.co.uk';
 const here = (f) => new URL(`./${f}`, import.meta.url);
@@ -52,6 +53,9 @@ const learner = client(process.env.OET_CI_LEARNER_EMAIL, process.env.OET_CI_LEAR
 
 const results = []; let fails = 0;
 const check = (ok, area, label, detail = '') => { results.push({ ok, area, label, detail }); if (!ok) { fails++; console.log(`  FAIL  ${area} | ${label}${detail ? ` - ${detail}` : ''}`); } };
+// SHA-256 of every file a candidate is served, compared afterwards with the files delivered as published.
+const served = [];
+const hashOf = (label, media, buf) => { const sha256 = createHash('sha256').update(buf).digest('hex'); served.push({ label, media, sha256, bytes: buf.length }); console.log(`  served: ${label} | ${media} | ${sha256}`); };
 // The grader's comparison: trim, collapse spaces, case-insensitive, primary key plus authored accepted answers; one letter for options.
 const nrm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 const accepts = (q, answer) => {
@@ -99,9 +103,11 @@ for (const [t, paperId] of Object.entries(PAPER)) {
     const res = await learner('GET', `/v1/media/${media}/content`, undefined, true);
     check(res.ok, `${label} ${part}`, 'candidate can open the question paper', `HTTP ${res.status}`);
     const spec = EDITS.find((e) => e.paperId === paperId && e.part === part);
+    const body = res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    if (body) hashOf(`${label} ${part} question paper`, media, body);
     if (res.ok && spec) {
       // the approved wording is on the page and the replaced wording is not (text layer, or Tesseract on the page image)
-      const file = `verify-work/${media}.pdf`; writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      const file = `verify-work/${media}.pdf`; writeFileSync(file, body);
       const pages = Number((execFileSync('pdfinfo', [file]).toString().match(/^Pages:\s+(\d+)/m) || [])[1] || 0);
       const read = [];
       for (let p = 1; p <= pages; p++) {
@@ -168,6 +174,7 @@ for (const [t, paperId] of Object.entries(PAPER)) {
           check(nrm(it.correctAnswer) === nrm(KEYS[t][part][q.displayOrder - 1]), where, 'correct answer shown after submission', String(it.correctAnswer));
           check(it.reasoningStatus === 'ready' && !!it.reasoning?.sourceEvidence, where, 'Source Evidence & Reasoning shown');
           check(!/printed key|answer key|official key/i.test(JSON.stringify(it.reasoning ?? {})), where, 'no key-only wording in the reasoning');
+          check(!/\bNSI\b|\(\s*;\s*\)/.test(JSON.stringify(it.reasoning ?? {})), where, 'no corrected typo or stray marks in the reasoning');
           if (it.stem !== undefined) check(it.stem === q.stem, where, 'review shows the corrected stem');
         }
       }
@@ -186,11 +193,12 @@ for (const media of (process.env.OLD_MEDIA || '').split(',').filter(Boolean)) {
 for (const media of (process.env.KEY_MEDIA || '').split(',').filter(Boolean)) {
   const r = await learner('GET', `/v1/media/${media}/content`, undefined, true);
   check(r.ok, 'downloads', `new download ${media} is served to candidates`, `HTTP ${r.status}`);
+  if (r.ok) hashOf('download', media, Buffer.from(await r.arrayBuffer()));
 }
 const fc = await admin('GET', '/v1/admin/materials/files?folderId=mfd_8f42d1438068436c98e8f740763353c0&pageSize=200');
 for (const f of fc.json?.items ?? []) console.log(`  material: ${f.title} | ${f.status} | media ${f.mediaAssetId}`);
 const pass = results.filter((r) => r.ok).length;
-writeFileSync('verify-work/verification-results.json', JSON.stringify({ when: new Date().toISOString(), pass, fail: fails, results }, null, 1));
+writeFileSync('verify-work/verification-results.json', JSON.stringify({ when: new Date().toISOString(), pass, fail: fails, served, results }, null, 1));
 console.log(`\n${pass} checks passed, ${fails} failed`);
 console.log(fails === 0 ? 'ALL PASS' : `${fails} CHECK(S) FAILED`);
 process.exit(fails === 0 ? 0 : 1);

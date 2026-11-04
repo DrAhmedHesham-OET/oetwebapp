@@ -1,0 +1,45 @@
+{
+ "generated": "2026-11-05",
+ "note": "Final regression of the 3 Nov 2026 handover: Test 6 Q10's quotation still showed the corrected NSI typo, and three panels carried a stray '(; )' left by generation. Same answers and same reasoning; only those characters change.",
+ "items": [
+  {
+   "paper": "Online 6",
+   "number": 10,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "c881ef6b943b4551bd3ca1f0ac221956",
+   "part": "A",
+   "expectedKey": "\"IgM\"",
+   "sourceReference": "Text C, Steps to take when seeing a suspected case of dengue fever, Step 3 diagnostic-test table",
+   "sourceEvidence": "The table below shows which test to order at which stage of illness … PCR IgM IgG ELISA Days after From day 5 From day 8 onset of 0-5 days 0-9 days onwards onwards symptoms",
+   "meaning": "The appropriate diagnostic test depends on how long symptoms have been present. The table places IgM testing from day 5 onwards.",
+   "whyCorrect": "IgM matches the question’s timing, 5 days after symptoms appear, because its testing period begins on day 5. The exact abbreviation supplies the test name in the required short-answer form without additional words.",
+   "whyNotOthers": ""
+  },
+  {
+   "paper": "Online 6",
+   "number": 4,
+   "paperId": "f9a5adf2ba08485aaa8844e3a7a72aa4",
+   "questionId": "dcec62e1ec72496894ff4ac0b723d234",
+   "part": "A",
+   "expectedKey": "\"C\"",
+   "sourceReference": "Text C, Step 3",
+   "sourceEvidence": "Step 3: Note the date of onset of symptoms to identify the correct diagnostic test, as suitable laboratory tests depend on when the blood sample is collected during the illness. … The table below shows which test to order at which stage of illness:",
+   "meaning": "The appropriate diagnostic test depends on when the blood sample is taken in relation to the onset of symptoms. The table links the tests to stages of the illness.",
+   "whyCorrect": "Text C directly answers the question about the stages at which to conduct tests for dengue fever by explaining how timing determines test selection. It then provides a table showing which test to order at which stage of illness.",
+   "whyNotOthers": "Text D mentions baseline hematocrit testing and platelet counts, but does not explain which diagnostic tests to choose at different stages of illness."
+  },
+  {
+   "paper": "Online 5",
+   "number": 2,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "49d0caa2d08c478c880db584614ad150",
+   "part": "A",
+   "expectedKey": "\"C\"",
+   "sourceReference": "Text C",
+   "sourceEvidence": "Adults feel tired, weak, and irritable. They may lose weight and have vague muscle and joint aches.",
+   "meaning": "The passage describes how scurvy affects adults, including tiredness, weakness, weight loss, and muscle and joint aches.",
+   "whyCorrect": "Text C describes symptoms caused by scurvy, directly matching the question’s wording, “the physical effects of scurvy”. These effects establish C as the correct match.",
+   "whyNotOthers": ""
+  }
+ ]
+}
