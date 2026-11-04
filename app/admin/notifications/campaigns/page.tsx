@@ -25,7 +25,7 @@ import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Input, Select } from '@/components/ui/form-controls';
 import { Modal } from '@/components/ui/modal';
-import { Toast } from '@/components/ui/alert';
+import { InlineAlert, Toast } from '@/components/ui/alert';
 import { apiClient } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
@@ -45,7 +45,7 @@ interface Campaign {
   segmentJson: string;
   scheduledAt: string | null;
   sentAt: string | null;
-  recipientCount: number;
+  recipientCount: number | null;
   abVariant: string | null;
   createdAt: string;
   updatedAt: string;
@@ -101,6 +101,11 @@ export default function AdminCampaignsPage() {
   const [form, setForm] = useState<CampaignFormState>(defaultFormState);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Audience preview for the channel and segment typed in the form. Writes nothing.
+  const [audiencePreview, setAudiencePreview] = useState<string | null>(null);
+  const [audiencePreviewError, setAudiencePreviewError] = useState<string | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+
   // Action loading
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
@@ -144,14 +149,20 @@ export default function AdminCampaignsPage() {
     const draft = campaigns.filter((c) => c.status === 'draft').length;
     const scheduled = campaigns.filter((c) => c.status === 'scheduled').length;
     const sent = campaigns.filter((c) => c.status === 'sent').length;
-    const totalRecipients = campaigns.reduce((sum, c) => sum + c.recipientCount, 0);
+    const totalRecipients = campaigns.reduce((sum, c) => sum + (c.recipientCount ?? 0), 0);
     return { total: campaigns.length, draft, scheduled, sent, totalRecipients };
   }, [campaigns]);
 
   // --- Form handlers ---
 
+  const clearAudiencePreview = () => {
+    setAudiencePreview(null);
+    setAudiencePreviewError(null);
+  };
+
   const openCreateForm = () => {
     setForm(defaultFormState);
+    clearAudiencePreview();
     setIsFormOpen(true);
   };
 
@@ -166,6 +177,7 @@ export default function AdminCampaignsPage() {
       scheduledAt: campaign.scheduledAt ?? '',
       abVariant: campaign.abVariant ?? '',
     });
+    clearAudiencePreview();
     setIsFormOpen(true);
   };
 
@@ -204,6 +216,24 @@ export default function AdminCampaignsPage() {
     }
   };
 
+  const handlePreviewAudience = async () => {
+    setIsPreviewing(true);
+    clearAudiencePreview();
+    try {
+      const result = await apiClient.post<{ recipientCount: number }>(
+        '/v1/admin/campaigns/preview-audience',
+        { channel: form.channel, segmentJson: form.segmentJson }
+      );
+      setAudiencePreview(
+        `${result.recipientCount.toLocaleString()} ${result.recipientCount === 1 ? 'account matches' : 'accounts match'} this channel and segment.`
+      );
+    } catch (err: any) {
+      setAudiencePreviewError(err?.userMessage ?? 'Could not preview this segment.');
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
   // --- Campaign actions ---
 
   const handleAction = async (
@@ -229,7 +259,7 @@ export default function AdminCampaignsPage() {
       key: 'name',
       header: 'Campaign',
       render: (campaign) => {
-        const ChannelIcon = CHANNEL_ICON[campaign.channel];
+        const ChannelIcon = CHANNEL_ICON[campaign.channel] ?? Megaphone;
         return (
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-admin bg-[var(--admin-primary-tint)] text-[var(--admin-primary)]">
@@ -265,7 +295,7 @@ export default function AdminCampaignsPage() {
       header: 'Recipients',
       render: (campaign) => (
         <span className="font-semibold tabular-nums text-admin-fg-strong">
-          {campaign.recipientCount.toLocaleString()}
+          {campaign.recipientCount === null ? '-' : campaign.recipientCount.toLocaleString()}
         </span>
       ),
       hideOnMobile: true,
@@ -359,6 +389,11 @@ export default function AdminCampaignsPage() {
         }
         banner={
           <div className="space-y-4">
+            <InlineAlert variant="warning" title="Sending is not built yet" live="polite">
+              Approving a campaign delivers nothing to anyone: no email, push or in-app notice goes out, and it stays in
+              Sending or Scheduled. Use Preview audience in the form to see who a segment would reach.
+            </InlineAlert>
+
             <KpiStrip>
               <KpiTile label="Drafts" value={metrics.draft} hint={`${metrics.total} campaigns in all`} />
               <KpiTile label="Scheduled" value={metrics.scheduled} tone="info" />
@@ -464,9 +499,10 @@ export default function AdminCampaignsPage() {
                 <label className="text-sm font-medium text-admin-fg-strong">Channel</label>
                 <Select
                   value={form.channel}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, channel: e.target.value as CampaignChannel }))
-                  }
+                  onChange={(e) => {
+                    clearAudiencePreview();
+                    setForm((f) => ({ ...f, channel: e.target.value as CampaignChannel }));
+                  }}
                   options={[
                     { value: 'email', label: 'Email' },
                     { value: 'inApp', label: 'In-App' },
@@ -492,10 +528,29 @@ export default function AdminCampaignsPage() {
               <textarea id="campaign-field-5"
                 className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 font-mono text-sm text-admin-fg-default placeholder:text-admin-fg-muted focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]"
                 rows={3}
-                placeholder='{"role": "learner", "plan": "pro"}'
+                placeholder='{"roles": ["learner"], "professions": ["nursing"], "subscriptionStatus": "active"}'
                 value={form.segmentJson}
-                onChange={(e) => setForm((f) => ({ ...f, segmentJson: e.target.value }))}
+                onChange={(e) => {
+                  clearAudiencePreview();
+                  setForm((f) => ({ ...f, segmentJson: e.target.value }));
+                }}
               />
+              <p className="text-xs text-admin-fg-muted">
+                {'{}'} means everyone allowed on this channel. Filters: roles (learner, expert, admin, sponsor), professions
+                (for example nursing, medicine), subscriptionStatus (for example active, expired, cancelled) and plans (the
+                plan code). People must match every filter. A plan on its own means people who hold it now. A segment that
+                cannot be understood is refused.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="secondary" size="sm" onClick={handlePreviewAudience} disabled={isPreviewing}>
+                  {isPreviewing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Preview audience
+                </Button>
+                {audiencePreview && (
+                  <span className="text-sm font-medium text-admin-fg-strong">{audiencePreview}</span>
+                )}
+              </div>
+              {audiencePreviewError && <InlineAlert variant="error">{audiencePreviewError}</InlineAlert>}
             </div>
 
             <div className="space-y-2">
@@ -516,7 +571,7 @@ export default function AdminCampaignsPage() {
               <Button
                 variant="primary"
                 onClick={handleSave}
-                disabled={isSaving || !form.name.trim() || !form.subject.trim()}
+                disabled={isSaving || !form.name.trim() || !form.subject.trim() || !form.body.trim()}
               >
                 {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {form.id ? 'Update' : 'Create'}

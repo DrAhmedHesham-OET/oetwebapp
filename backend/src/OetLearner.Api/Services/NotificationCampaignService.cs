@@ -13,6 +13,7 @@ public interface INotificationCampaignService
     Task<NotificationCampaign> ApproveAsync(string adminId, Guid campaignId, CancellationToken ct);
     Task CancelAsync(string adminId, Guid campaignId, CancellationToken ct);
     Task<int> EvaluateSegmentAsync(Guid campaignId, CancellationToken ct);
+    Task<int> PreviewAudienceAsync(string? channel, string? segmentJson, CancellationToken ct);
     Task<CampaignSendResult> SendAsync(Guid campaignId, CancellationToken ct);
 }
 
@@ -29,6 +30,10 @@ public sealed class NotificationCampaignService(
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Body);
 
+        var channel = ParseChannel(request.Channel);
+        var segmentJson = request.SegmentJson ?? "{}";
+        await ResolveAudienceAsync(segmentJson, ct);
+
         var now = clock.GetUtcNow();
         var campaign = new NotificationCampaign
         {
@@ -37,9 +42,9 @@ public sealed class NotificationCampaignService(
             Subject = request.Subject,
             Body = request.Body,
             HtmlBody = request.HtmlBody,
-            Channel = request.Channel ?? NotificationChannel.Email,
+            Channel = channel ?? NotificationChannel.Email,
             Status = NotificationCampaignStatus.Draft,
-            SegmentJson = request.SegmentJson ?? "{}",
+            SegmentJson = segmentJson,
             ScheduledAt = request.ScheduledAt,
             VariantLabel = request.VariantLabel,
             ParentCampaignId = request.ParentCampaignId,
@@ -61,6 +66,12 @@ public sealed class NotificationCampaignService(
 
         if (campaign.Status is not (NotificationCampaignStatus.Draft or NotificationCampaignStatus.Scheduled))
             throw new InvalidOperationException($"Cannot edit campaign in {campaign.Status} status.");
+
+        var channel = ParseChannel(request.Channel);
+        if (request.SegmentJson is not null)
+        {
+            await ResolveAudienceAsync(request.SegmentJson, ct);
+        }
 
         var now = clock.GetUtcNow();
         await using var transaction = db.Database.IsRelational()
@@ -92,7 +103,7 @@ public sealed class NotificationCampaignService(
         if (request.HtmlBody is not null) campaign.HtmlBody = request.HtmlBody;
         if (request.SegmentJson is not null) campaign.SegmentJson = request.SegmentJson;
         if (request.ScheduledAt.HasValue) campaign.ScheduledAt = request.ScheduledAt.Value;
-        if (request.Channel.HasValue) campaign.Channel = request.Channel.Value;
+        if (channel.HasValue) campaign.Channel = channel.Value;
         campaign.UpdatedAt = now;
 
         await db.SaveChangesAsync(ct);
@@ -198,18 +209,195 @@ public sealed class NotificationCampaignService(
         var campaign = await db.NotificationCampaigns.FindAsync([campaignId], ct)
             ?? throw new InvalidOperationException("Campaign not found.");
 
-        // Segment evaluation: parse SegmentJson and count matching users.
-        // For now, a simplified implementation counting all users with consent.
-        var count = await db.NotificationConsents
-            .Where(c => c.IsGranted && c.Channel == campaign.Channel)
-            .Select(c => c.AuthAccountId)
-            .Distinct()
-            .CountAsync(ct);
+        var now = clock.GetUtcNow();
+        var audience = await ResolveAudienceAsync(campaign.SegmentJson, ct);
+        var count = await BuildAudienceQuery(campaign.Channel, audience, now).CountAsync(ct);
 
         campaign.RecipientCount = count;
-        campaign.UpdatedAt = clock.GetUtcNow();
+        campaign.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         return count;
+    }
+
+    public async Task<int> PreviewAudienceAsync(string? channel, string? segmentJson, CancellationToken ct)
+    {
+        var parsedChannel = ParseChannel(channel) ?? NotificationChannel.Email;
+        var audience = await ResolveAudienceAsync(segmentJson ?? "{}", ct);
+        return await BuildAudienceQuery(parsedChannel, audience, clock.GetUtcNow()).CountAsync(ct);
+    }
+
+    private sealed record CampaignAudience(NotificationCampaignSegment Segment, List<string> PlanKeys);
+
+    /// <summary>Parses a saved segment and checks its professions and plans exist, so a typing error is refused and not read as nobody.</summary>
+    private async Task<CampaignAudience> ResolveAudienceAsync(string? segmentJson, CancellationToken ct)
+    {
+        var segment = NotificationCampaignSegment.Parse(segmentJson);
+
+        var professions = segment.Professions;
+        if (professions.Count > 0)
+        {
+            var knownProfessions = await db.Professions
+                .AsNoTracking()
+                .Where(profession => professions.Contains(profession.Id))
+                .Select(profession => profession.Id)
+                .ToListAsync(ct);
+            var unknownProfessions = professions.Except(knownProfessions).ToList();
+            if (unknownProfessions.Count > 0)
+            {
+                throw NotificationCampaignSegment.Invalid($"Unknown profession: {string.Join(", ", unknownProfessions)}.");
+            }
+        }
+
+        var plans = segment.Plans;
+        var planKeys = new List<string>();
+        if (plans.Count > 0)
+        {
+            var knownPlans = await db.BillingPlans
+                .AsNoTracking()
+                .Where(plan => plans.Contains(plan.Code) || plans.Contains(plan.Id))
+                .Select(plan => new { plan.Id, plan.Code })
+                .ToListAsync(ct);
+            var unknownPlans = plans
+                .Where(value => !knownPlans.Any(plan => plan.Id == value || plan.Code == value))
+                .ToList();
+            if (unknownPlans.Count > 0)
+            {
+                throw NotificationCampaignSegment.Invalid($"Unknown plan: {string.Join(", ", unknownPlans)}.");
+            }
+
+            // A subscription row stores the plan code on most rows and the plan id on a few, so match either.
+            planKeys = knownPlans.SelectMany(plan => new[] { plan.Id, plan.Code }).Distinct().ToList();
+        }
+
+        return new CampaignAudience(segment, planKeys);
+    }
+
+    /// <summary>
+    /// The one definition of who a campaign reaches: the preview count and the recipient rows both come from here. The channel
+    /// rules are the ones every other notification follows (NotificationService.ResolveChannelComplianceAsync), read for a
+    /// promotional message: the person's own channel switch, any active global, marketing or non-auth suppression, a revoked
+    /// consent, and a granted consent on the channels that need one.
+    /// </summary>
+    private IQueryable<string> BuildAudienceQuery(NotificationChannel channel, CampaignAudience audience, DateTimeOffset now)
+    {
+        var roles = audience.Segment.Roles;
+        var professions = audience.Segment.Professions;
+        var planKeys = audience.PlanKeys;
+
+        // A plan on its own means the people who hold it now, not everyone who ever did.
+        var statuses = audience.Segment.SubscriptionStatuses.Count == 0 && planKeys.Count > 0
+            ? new List<SubscriptionStatus> { SubscriptionStatus.Active }
+            : audience.Segment.SubscriptionStatuses;
+
+        var accounts = db.ApplicationUserAccounts
+            .AsNoTracking()
+            .Where(account => account.DeletedAt == null
+                && !db.Users.Any(user => user.AuthAccountId == account.Id && user.AccountStatus != "active"));
+
+        if (roles.Count > 0)
+        {
+            accounts = accounts.Where(account => roles.Contains(account.Role));
+        }
+
+        if (professions.Count > 0)
+        {
+            accounts = accounts.Where(account => db.Users.Any(user =>
+                user.AuthAccountId == account.Id
+                && user.ActiveProfessionId != null
+                && professions.Contains(user.ActiveProfessionId)));
+        }
+
+        if (statuses.Count > 0)
+        {
+            var wantsExpired = statuses.Contains(SubscriptionStatus.Expired);
+
+            // Same reading as the admin billing pages (AdminService.NormalizeSubscriptionStatus): a row past its expiry counts
+            // as expired whatever its stored status, unless frozen. Draft rows and the hidden add-on container are never counted.
+            var subscriptions = db.Subscriptions
+                .AsNoTracking()
+                .Where(subscription => subscription.Status != SubscriptionStatus.Draft
+                    && subscription.PlanId != Subscription.StandaloneAddonPlanId
+                    && ((subscription.Status != SubscriptionStatus.Expired
+                            && statuses.Contains(subscription.Status)
+                            && (subscription.Status == SubscriptionStatus.Frozen
+                                || subscription.ExpiresAt == null
+                                || subscription.ExpiresAt > now))
+                        || (wantsExpired
+                            && (subscription.Status == SubscriptionStatus.Expired
+                                || (subscription.Status != SubscriptionStatus.Frozen
+                                    && subscription.ExpiresAt != null
+                                    && subscription.ExpiresAt <= now)))));
+
+            if (planKeys.Count > 0)
+            {
+                subscriptions = subscriptions.Where(subscription => planKeys.Contains(subscription.PlanId));
+            }
+
+            accounts = accounts.Where(account => db.Users.Any(user =>
+                user.AuthAccountId == account.Id
+                && subscriptions.Any(subscription => subscription.UserId == user.Id)));
+        }
+
+        accounts = channel switch
+        {
+            NotificationChannel.InApp => accounts.Where(account => !db.NotificationPreferences.Any(preference =>
+                preference.AuthAccountId == account.Id && !preference.GlobalInAppEnabled)),
+            NotificationChannel.Email => accounts.Where(account => !db.NotificationPreferences.Any(preference =>
+                preference.AuthAccountId == account.Id && !preference.GlobalEmailEnabled)),
+            NotificationChannel.Push => accounts.Where(account => !db.NotificationPreferences.Any(preference =>
+                preference.AuthAccountId == account.Id && !preference.GlobalPushEnabled)),
+            _ => accounts,
+        };
+
+        if (channel != NotificationChannel.InApp)
+        {
+            accounts = accounts.Where(account => !db.NotificationSuppressions.Any(suppression =>
+                suppression.AuthAccountId == account.Id
+                && suppression.Channel == channel
+                && suppression.IsActive
+                && (suppression.StartsAt == null || suppression.StartsAt <= now)
+                && (suppression.ExpiresAt == null || suppression.ExpiresAt > now)
+                && (suppression.EventKey == null
+                    || suppression.EventKey == EmailLanes.MarketingSuppressionEventKey
+                    || suppression.EventKey == EmailLanes.NonAuthSuppressionEventKey)));
+
+            accounts = accounts.Where(account => !db.NotificationConsents.Any(consent =>
+                consent.AuthAccountId == account.Id
+                && consent.Channel == channel
+                && consent.Category == "global"
+                && !consent.IsGranted));
+        }
+
+        if (channel is NotificationChannel.Sms or NotificationChannel.WhatsApp)
+        {
+            accounts = accounts.Where(account => db.NotificationConsents.Any(consent =>
+                consent.AuthAccountId == account.Id
+                && consent.Channel == channel
+                && consent.Category == "global"
+                && consent.IsGranted));
+        }
+
+        return accounts.Select(account => account.Id);
+    }
+
+    private static NotificationChannel? ParseChannel(string? channel)
+    {
+        if (string.IsNullOrWhiteSpace(channel))
+        {
+            return null;
+        }
+
+        var name = Enum.GetNames<NotificationChannel>().FirstOrDefault(candidate =>
+            string.Equals(candidate, channel.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (name is null)
+        {
+            throw ApiException.Validation(
+                "campaign_channel_invalid",
+                "Channel must be email, inApp, push, sms or whatsApp.",
+                [new ApiFieldError("channel", "invalid", "Channel must be email, inApp, push, sms or whatsApp.")]);
+        }
+
+        return Enum.Parse<NotificationChannel>(name);
     }
 
     public async Task<CampaignSendResult> SendAsync(Guid campaignId, CancellationToken ct)
@@ -265,13 +453,12 @@ public sealed class NotificationCampaignService(
 
         try
         {
+            // Read under the claim, so a segment that cannot be understood rolls the claim back and sends to nobody.
+            var audience = await ResolveAudienceAsync(campaign.SegmentJson, ct);
+
             while (true)
             {
-                var recipientQuery = db.NotificationConsents
-                    .AsNoTracking()
-                    .Where(c => c.IsGranted && c.Channel == campaign.Channel)
-                    .Select(c => c.AuthAccountId)
-                    .Distinct();
+                var recipientQuery = BuildAudienceQuery(campaign.Channel, audience, now);
 
                 if (cursor is not null)
                 {
@@ -293,7 +480,7 @@ public sealed class NotificationCampaignService(
                     Id = Guid.NewGuid(),
                     CampaignId = campaignId,
                     RecipientUserId = userId,
-                    RecipientEmail = "", // Resolved by the delivery pipeline.
+                    RecipientEmail = "", // No delivery step reads these rows yet: nothing is sent from them.
                     DeliveryStatus = NotificationDeliveryStatus.Pending,
                     CreatedAt = now,
                 }).ToList();
@@ -368,7 +555,7 @@ public record CreateCampaignRequest(
     string Subject,
     string Body,
     string? HtmlBody = null,
-    NotificationChannel? Channel = null,
+    string? Channel = null,
     string? SegmentJson = null,
     DateTimeOffset? ScheduledAt = null,
     string? VariantLabel = null,
@@ -381,7 +568,9 @@ public record UpdateCampaignRequest(
     string? HtmlBody = null,
     string? SegmentJson = null,
     DateTimeOffset? ScheduledAt = null,
-    NotificationChannel? Channel = null);
+    string? Channel = null);
+
+public record PreviewCampaignAudienceRequest(string? Channel = null, string? SegmentJson = null);
 
 public record CampaignListResponse(int Total, List<NotificationCampaign> Items);
 public record CampaignSendResult(int Delivered, int Failed);
