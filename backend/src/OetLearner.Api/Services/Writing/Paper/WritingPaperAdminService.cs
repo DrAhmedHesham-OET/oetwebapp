@@ -771,6 +771,9 @@ public sealed class WritingPaperAdminService(
         submission.FailureCode = null;
         submission.FailureRetryable = null;
 
+        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        flags.NotifyLearnerOnGrade = true;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         attempt.TranscriptText = transcript;
         attempt.VerificationState = verification;
         attempt.AdminHold = false;

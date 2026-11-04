@@ -2621,6 +2621,8 @@ builder.Services.AddSingleton<OetLearner.Api.Services.Writing.Events.IWritingEve
     OetLearner.Api.Services.Writing.Events.WritingEventBus>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.Events.IWritingEventHandler<OetLearner.Api.Services.Writing.Events.WritingGradeReady>,
     OetLearner.Api.Services.Writing.Events.WritingGradeReadyHubEventHandler>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Events.IWritingEventHandler<OetLearner.Api.Services.Writing.Events.WritingGradeReady>,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperRegradeNoticeHandler>();
 // Canon engine — scoped so it can consume scoped IAiGatewayService;
 // internal compiled-Regex cache lives across requests via a static cache in the implementation.
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingCanonEngine,

@@ -70,6 +70,7 @@ public static class NotificationGroups
         [NotificationEventKey.LearnerWritingFeedbackReady] = NotificationGroup.Results, [NotificationEventKey.LearnerWritingRewriteRequested] = NotificationGroup.Results,
         [NotificationEventKey.LearnerWritingRewriteOverdue] = NotificationGroup.Results, [NotificationEventKey.LearnerReadinessUpdated] = NotificationGroup.Results,
         [NotificationEventKey.LearnerPlacementResultReady] = NotificationGroup.Results,
+        [NotificationEventKey.LearnerWritingResultUpdated] = NotificationGroup.Results,
         // Classes
         [NotificationEventKey.LearnerPrivateSpeakingBooked] = NotificationGroup.Classes, [NotificationEventKey.LearnerPrivateSpeakingReminder] = NotificationGroup.Classes,
         [NotificationEventKey.LearnerPrivateSpeakingCancelled] = NotificationGroup.Classes, [NotificationEventKey.LearnerPrivateSpeakingRescheduled] = NotificationGroup.Classes,

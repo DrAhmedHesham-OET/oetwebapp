@@ -1020,6 +1020,8 @@ public sealed class WritingPaperService(
         public List<SecondReadEvidence> SecondReads { get; set; } = [];
         /// <summary>The pages whose transcript came from the second read; on every other page it is read 1.</summary>
         public List<int> SecondReadPages { get; set; } = [];
+        /// <summary>This letter's result was replaced after the fact: the candidate is told once, when the new grade lands.</summary>
+        public bool NotifyLearnerOnGrade { get; set; }
         /// <summary>A person looked at this transcript against the pages (admin approve); an automatic approval leaves it false.</summary>
         public bool AdminConfirmed { get; set; }
     }

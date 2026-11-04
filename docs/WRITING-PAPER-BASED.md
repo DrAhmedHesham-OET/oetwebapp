@@ -45,6 +45,8 @@ Paper-Based is a second **submission format** of the existing Writing assessment
 
 **Read again and regrade** (`POST /attempts/{id}/reread-and-regrade`, reason required). Nobody checks the transcript. The sweep reads the pages again with the current second read, does not repeat read 1, runs the gate again (which decides which read each page is marked on), and replaces the result in place in the same way, on the same charge. The grader is told what the two reads really did, never that a person checked. The current result stays until the new read is done, and a failed read leaves it standing. The audit rows are `writing.paper.reread_requested` and `writing.paper.reread_regraded`. It runs only on an admin click: the owner ordered it for the letters whose second read was cut off (4 Nov 2026).
 
+**Telling the candidate** (owner order 5 Nov 2026). After either action, when the new grade lands, the candidate is told once by the usual channels (notification `LearnerWritingResultUpdated`, `WritingPaperRegradeNoticeHandler`), with a link to the result. A first grade never sends it, and a failed run sends nothing.
+
 OCR transcribes; the Writing engine evaluates. OCR output is never improved, autocorrected or completed. Misspellings and tense errors stay as written.
 
 OCR is **not** an `AiPipelineStages` stage: the pipeline store only accepts text-chat providers and its single-writer / Claude Max order contract is guarded by `verify-pipeline-contract.mjs`. The AI Pipelines page shows a read-only "Paper-Based Intake & OCR" panel; provider and timeouts live in `WritingPaperSettings`.

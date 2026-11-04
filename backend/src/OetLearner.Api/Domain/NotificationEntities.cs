@@ -170,7 +170,10 @@ public enum NotificationEventKey
     // Placement test result ready (owner order 2026-10-21): the candidate may leave while Speaking and Writing are
     // assessed; when the last rating lands the finished result is stored and this tells them. Appended last so no
     // stored value shifts.
-    LearnerPlacementResultReady
+    LearnerPlacementResultReady,
+
+    // A finished handwritten letter was read again or corrected and assessed again (owner order 2026-11-05). Appended last.
+    LearnerWritingResultUpdated
 }
 
 public enum NotificationChannel
