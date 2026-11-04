@@ -11,6 +11,8 @@ No screenshot was taken on any app, because nothing was opened as a candidate: t
 | Rule code (reader classifier, generator step, semantic checklist item 11, report block) | commit `58954aec3`, Deploy production run 41715058653 |
 | Grading guard (firewall item 28, R4 guard), care-home rule, reader step in the dormant generator | commit `3c1ac2d55`, Deploy production run 41729969029 |
 | Four validator false-positive fixes | commit `dcbb6c890`, Deploy production run 41732200246 |
+| Flagged results are final and never wait for a tutor (decision D14) | commit `f88dda49c`, Deploy production run 41739806808 |
+| Read a finished paper letter again and regrade it (decision D12) | commit `1095d50f7`, Build images run 41740432609, Deploy production run 41741467750 |
 | Validator version | `writing-rules.cross-profession.2026-09-19.1`, deliberately unchanged: no fix can make a verified answer fail, and a bump would hide all 223 answers |
 | House style version | `owner-known-reader-2026-11-04.2` |
 
@@ -76,6 +78,8 @@ points the stored data now reads better than the PDF.
 | WR-0146 Wright | Note 19 now refers to the injury rather than the knee |
 | WR-0122 Royale | Task request changed from a full return to duties to a work-capacity assessment |
 | WR-0056 Ellington | Letter type LT-RR -> LT-DG (the letter was validated under the discharge rules) |
+
+Under decision D11, the WR-0211 task's recipient title was also corrected from "Lr" to "Dr". The task stays published and its Model Answer stays Ready.
 
 ## Rollback
 
