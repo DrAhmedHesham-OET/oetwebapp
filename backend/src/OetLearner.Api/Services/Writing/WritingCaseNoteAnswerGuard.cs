@@ -29,12 +29,18 @@ public sealed record WritingCaseNotePageVerdict(
 public static class WritingCaseNoteAnswerGuard
 {
     /// <summary>Bump when the rules change: cached candidate copies are keyed on it.</summary>
-    public const string DetectorVersion = "case-note-answer-guard.2026-10-18.1";
+    public const string DetectorVersion = "case-note-answer-guard.2026-11-05.1";
 
     private const RegexOptions Opts =
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled;
 
-    private static readonly Regex Salutation = new(@"^\s*Dear\s+[^\r\n,:]{1,60}[,:]\s*$", Opts);
+    // A whole line that is a greeting: anything up to a comma or colon, or, without punctuation ("Dear Ms Seaborn"), only
+    // a name-shaped line (capitalised words, a few surname particles, "or"/"and"/"/"), so a notes sentence that happens to
+    // start with "Dear" never counts. Case is enforced only on the unpunctuated form.
+    private static readonly Regex Salutation = new(
+        @"^\s*Dear\s+(?:[^\r\n,:]{1,60}[,:]"
+        + @"|(?-i:\p{Lu}[\p{L}.'’/-]*)(?:[ \t]+(?:(?-i:\p{Lu}[\p{L}.'’/-]*|or|and|de|del|der|van|von|la|le|al|el|bin|ibn)|/|&)){0,6})\s*$",
+        Opts);
 
     private static readonly Regex SignOff = new(
         @"^\s*(?:Yours\s+(?:sincerely|faithfully|truly)|Sincerely(?:\s+yours)?|(?:Kind|Best|Warm)\s+(?:regards|wishes))\b",
