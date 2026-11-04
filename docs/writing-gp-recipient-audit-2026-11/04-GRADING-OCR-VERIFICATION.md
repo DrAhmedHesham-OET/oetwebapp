@@ -6,6 +6,8 @@ No code, setting or data was changed. Nothing was built, tested or linted, and n
 Candidates appear only as submission ids. No letter text, name or email is in this file.
 The query files and raw outputs were kept outside the repository (they contain production rows). No grading band or threshold was changed. Owner decision D5 (4 Nov 2026) later added the known-reader guard to candidate grading (firewall item 28 and the R4 guard); it changes what counts as an omission, not any band. The Paper-Based defects D1-D3 and D12 are being fixed in a separate session.
 
+**Status since this audit:** this report records what was found on 4 Nov 2026. The Paper-Based defects below are now fixed, and the 12 affected letters have been regraded twice. Current results and decisions are in `06-OPEN-QUESTIONS.md` section D.
+
 **Short verdict.** The arithmetic is sound. In every graded production result the criterion scores are in range, the totals add up, the report and the grade agree, and the stored grade letter matches the reported /500. The 17/38 -> 250/500 -> Grade C on the owner's screenshot is exactly what the code produced.
 
 What is not sound:

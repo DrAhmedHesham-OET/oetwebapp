@@ -13,6 +13,8 @@ No screenshot was taken on any app, because nothing was opened as a candidate: t
 | Four validator false-positive fixes | commit `dcbb6c890`, Deploy production run 41732200246 |
 | Flagged results are final and never wait for a tutor (decision D14) | commit `f88dda49c`, Deploy production run 41739806808 |
 | Read a finished paper letter again and regrade it (decision D12) | commit `1095d50f7`, Build images run 41740432609, Deploy production run 41741467750 |
+| Mark paper letters on the second read; remove looped lines (decision D15) | commit `5a5e59058`, Deploy production run 41895442397 |
+| Tell the candidate when a paper letter is regraded (decision D16) | commit `34a19cc72`, Deploy production run 41896871836 |
 | Validator version | `writing-rules.cross-profession.2026-09-19.1`, deliberately unchanged: no fix can make a verified answer fail, and a bump would hide all 223 answers |
 | House style version | `owner-known-reader-2026-11-04.2` |
 

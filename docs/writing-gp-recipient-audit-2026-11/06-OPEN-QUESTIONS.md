@@ -21,6 +21,8 @@ follows its current source, and each row says what the live letter does today.
 | D12 | Regrade the paper letters affected by the second-read defect once the fix is live | Done 4 Nov 2026: 12 letters (results in section D) |
 | D13 | Calibrate before any band or label change | A separate study (section D) |
 | D14 | Finalize and publish every result held for tutor review; do not wait for tutors | Section D |
+| D15 | Mark a paper letter on the second read when that read finished the page, and regrade the 12 letters again on it | Done 4 Nov 2026 (results in section D). Admin switch: Settings > All backend tunables, `writing.paper_mark_on_second_read` |
+| D16 | Tell the affected candidates, with no further approval from the owner | Done by an automatic notice: 12 notices to 5 learners (section D) |
 
 ## B. With the owner: clinical sign-off (the letters follow the source; decision D10)
 
@@ -53,17 +55,59 @@ follows its current source, and each row says what the live letter does today.
 
 | # | Issue | Recommended decision |
 |---|---|---|
-| D1 | The Paper-Based second read stops about halfway on full pages, so 12 of 13 graded paper letters were auto-approved after a failed check; the grader was told the transcript was checked; such a transcript cannot be corrected or regraded. | Fixed in a separate session and regraded on the owner's order (D12); results below. |
+| D1 | The Paper-Based second read stops about halfway on full pages, so 12 of 13 graded paper letters were auto-approved after a failed check; the grader was told the transcript was checked; such a transcript cannot be corrected or regraded. | Fixed in a separate session and regraded twice on the owner's orders (D12, D15); results below. |
 | D2 | The /500 is the grader's overall estimate with no calibration evidence, yet candidates see "Confidence: medium"; equal raw totals get different grades. | Decided (D13): a calibration study comes first. No band or label changes until there is evidence. |
 | D3 | 230 graded letters were flagged and held for a tutor (214 still belonging to a live account, across 71 learners): the result page showed them, Dashboard, Progress and Readiness left them out, and no tutor review was ever completed. | Decided (D14) and applied: all 230 are final and count everywhere, and later flagged letters never wait. No score changed and **no person or agent re-marked them**. Of the 214, 17 are at 350 or above and none at 400 or above; the 21 the secondary reviewer could not resolve are all below 350. The reasons stay on the closed assignments. The one open tutor row whose grade was not flagged is left open. |
-| D4 | The 12 regraded paper letters belong to 5 learners. Their results changed on the live pages and no notification went out. | Owner's call: tell the 5 learners what changed and why. |
-| D5 | Attempt `e0aa2adb` was read at 409 words, over the 400-word ceiling, so it stays without a grade. It was never charged. Its two reads still disagree by 52.3%, so the count itself may be wrong. | A person compares the pages with the transcript, then uses Correct and regrade if the read added words. |
+| D4 | The 12 regraded paper letters belong to 5 learners and were told nothing after run 1. | Decided (D16) and done: each candidate now gets one notice per letter when a regrade lands, with neutral wording that does not say whether the score rose or fell. |
+| D5 | Attempt `e0aa2adb` was read at 409 words, over the 400-word ceiling, so it had no grade. The first read had repeated one line 40 times. | Fixed (D15): looped lines are removed before comparing and counting. It now reads 237 words and has a grade of 290. A person's comparison is no longer needed for this. |
+| D6 | Attempt `498648b4` is a letter about the WR-0216 patient submitted under WR-0220, a different task. Its low score (80) is what a letter for the wrong patient earns. | No change. The scoring is correct on what was submitted. |
 
-### Regrade results (decision D12, 4 Nov 2026)
+### Regrade results, run 2 (decision D15, 4 Nov 2026)
+
+Run after the second-read change went live (commit `5a5e59058`), with the same `Read again and regrade` action. This is the current state of the
+12 letters. The transcript changed on all 12 (`transcriptChanged: true`), as expected. Scores are out of 500.
+
+| Attempt | Before any regrade | After run 1 | After run 2 | Raw run 1 | Raw run 2 | Drift run 2 |
+|---|---|---|---|---|---|---|
+| `f53fabd6` | 200 | 210 | 230 | 15 | 16 | 18.5 |
+| `64043f15` | 230 | 310 | 350 | 23 | 29 | 26.8 |
+| `6b801efc` | 300 | 340 | 330 | 28 | 27 | 3.7 |
+| `498648b4` | 50 | 90 | 80 | 7 | 6 | 50 |
+| `6f7874cb` | 250 | 270 | 300 | 19 | 22 | 20.5 |
+| `ee99cabd` | 180 | 250 | 320 | 19 | 24 | 22.8 |
+| `7ad45497` | 170 | 220 | 290 | 15 | 23 | 18.3 |
+| `e0aa2adb` | no grade | no grade | 290 | - | 20 | 47.8 |
+| `8f158dad` | 290 | 340 | 350 | 27 | 29 | 10.4 |
+| `b9b149bc` | 160 | 220 | 230 | 15 | 16 | 21.3 |
+| `76413232` | 300 | 350 | 330 | 27 | 24 | 12.2 |
+| `2f5d02cf` | 290 | 290 | 300 | 23 | 25 | 13.6 |
+
+**Why the second read:** the first read misread clinical terms that the case notes settle. In a sample of 4 letters, 12 disputed readings were
+compared with the case notes (names, doses, medicines, numbers) and the second read was right on all 12.
+The second read keeps the candidate's own misspellings. A count of case-note terms across the letters was about equal, so this rests on the
+disputed terms. **No person compared the photographs.**
+
+**What was checked (read-only on production):**
+
+- 12 `writing.paper.reread_regraded` audit rows; none waiting and no error code; all 12 graded.
+- 22 of 23 pages are marked on the second read. The exception is `498648b4` page 1: its second read ran away (2,090 characters against 1,238)
+  and was flagged incomplete, so that page stays on the first read.
+- 11 of the letters had no new credit row. `e0aa2adb` was charged 2 Writing credits once, its normal first-grade charge, because it had never been graded.
+- Notices: 12 events to 5 learners, 12 inbox items, 12 emails sent with none failed or bounced. Push was suppressed on all 12.
+
+**What the numbers mean:**
+
+- Between run 1 and run 2, 8 of the 11 previously graded letters rose and 3 fell, with a mean change of +20. Against the original grades, all 11 are higher, with a mean of +63.
+- `64043f15` and `8f158dad` now sit on 350. `76413232` fell from 350 back to 330, and `6b801efc` from 340 to 330.
+- `64043f15` rose 80 in run 1 on an unchanged transcript, and `ee99cabd` and `7ad45497` each rose 70 in run 2. This data cannot separate the better transcript from normal
+  differences between grading runs. It is direct evidence for the calibration study (D13), and it is why no score here should be read as exact.
+- Nobody re-marked these letters. Not tested by a person - owner QA.
+
+### Regrade results, run 1 (decision D12, 4 Nov 2026; superseded by run 2)
 
 Run with the new `Read again and regrade` admin action (commit `1095d50f7`). `Correct and regrade` was not used because it tells the grader a
 person checked the transcript. The first read and the transcript stayed the same on all 12 (`transcriptChanged: false`); the second read and the
-grader's note changed. The one letter whose reads had passed (`0f11d9f8`) was not touched. Scores are out of 500, and drift is the percentage
+grader's note changed. The one letter whose reads had passed (`0f11d9f8`) was not touched by either run. Scores are out of 500, and drift is the percentage
 difference between the two reads.
 
 | Attempt | Old score | New score | Old raw | New raw | Old drift | New drift |
@@ -91,7 +135,7 @@ letters' references, so nobody was charged again. All 12 stay auto-approved, so 
 - The words did not change, so the rise comes from the corrected note, normal differences between grading runs, or both. This data cannot separate them.
 - The same direction on 10 of 11 points to the note. The size of some changes does not: `64043f15` rose 80 and `8f158dad` rose 50 although their
   reads barely moved. This is evidence for the calibration study (D13).
-- `76413232` now sits on 350, up from 300. `6b801efc` and `8f158dad` are at 340.
+- `76413232` reached 350 in this run, up from 300. `6b801efc` and `8f158dad` reached 340. Run 2 changed all three.
 - Nobody re-marked these letters. Not tested by a person - owner QA.
 
 ## E. Follow-ups outside this audit
@@ -99,3 +143,5 @@ letters' references, so nobody was charged again. All 12 stay auto-approved, so 
 - Human clinical sign-off of the released letters (report 03).
 - Canonical registry row for rule 42 and the rulebook rebuild: `docs/canonical-rules/OET_AI_Rules_Master.jsonl` is pinned by hash and the build script is not run locally, so the rule lives in `WritingRev8HouseStyle` and the rules doc for now.
 - Jev review (off by default) has no known-reader item; adding one needs a calibration run.
+- Notification campaigns: `NotificationCampaignService.SendAsync` ignores the segment the admin form offers, so any campaign goes to every consenting account. Nothing in this audit used it. It needs its own fix.
+- Ship hygiene: `scripts/ship/branch-hygiene.mjs` removed two other sessions' live clean worktrees during this audit. Fixed in commit `db2c11687`: a clean worktree touched in the last 24 hours is left alone and still counts against the cap.
