@@ -14,8 +14,8 @@ follows its current source, and each row says what the live letter does today.
 | D5 | Candidate grading: leaving out what a known reader holds is never an omission; R4 carries the same guard; no band changed | Firewall item 28, R4 guard (commit `3c1ac2d55`) |
 | D6 | Repair the 4 Medicine/Nursing defects and the smaller omissions | 8 letters live (report 05) |
 | D7 | A care home already holds its resident's unchanged history, except drug allergies when the letter is about medicines | Rule 42 and the generator step |
-| D8 | Apply the recommended source fixes | Report 05 lists the 9 applied; the source PDFs were not changed |
-| D9 | Correct the candidate-facing PDFs to match the corrected source | Its own task, not done here (C1) |
+| D8 | Apply the recommended source fixes | Report 05 lists the 9 applied; the source PDFs followed under D9 |
+| D9 | Correct the candidate-facing PDFs to match the corrected source | Done 4-5 Nov 2026; report 05 lists the tasks. The before/after list holds case-note wording, so it stays outside the repository |
 | D10 | The owner reviews the clinical points in section B; the letters stay as they are | Section B |
 | D11 | Every recommendation in section C is accepted | Letters unchanged; the WR-0211 title is corrected to Dr, the only further edit |
 | D12 | Regrade the paper letters affected by the second-read defect once the fix is live | Done 4 Nov 2026: 12 letters (results in section D) |
@@ -39,7 +39,7 @@ follows its current source, and each row says what the live letter does today.
 
 | # | Task | Issue | Recommended decision |
 |---|---|---|---|
-| C1 | All corrected tasks | The candidate-facing stimulus PDFs still carry the old wording (for example the old first name, surname spelling, weekday date wording, age and one medicine spelling). | Replace the PDFs through the stimulus-swap workflow (decision D9). |
+| C1 | All corrected tasks | The candidate-facing stimulus PDFs carried the old wording. Corrected under D9. | Done. |
 | C2 | Pharmacy WR-0056 Ellington | Re-catalogued as a discharge letter. Candidates who choose by letter type now find it under discharge. | Confirm. |
 | C3 | Nursing WR-0211, WR-0077 | The recipient's relationship is not stated, so the live reader check says "unclear". WR-0211's task has a typing error in the recipient's title. | Treat both as a doctor new to the patient (both letters already fit). The title is corrected to Dr; the task stays published and its Model Answer stays Ready. |
 | C4 | Nursing WR-0077 Julia Montoa | The first name appears in the production title, not in the stored notes, and the scanned PDF could not be read by the audit. | Confirm from the PDF. (The names for WR-0075 and WR-0044 are confirmed by their PDFs.) |

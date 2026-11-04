@@ -64,8 +64,7 @@ These are product evidence from the deployed code, not a test suite, and none of
 
 ## Source fixes applied (owner decision D8)
 
-Applied to the stored task and case notes through the admin endpoints. **The candidate-facing stimulus PDFs were not changed**, so on these
-points the stored data now reads better than the PDF.
+Applied to the stored task and case notes through the admin endpoints. The candidate-facing stimulus PDFs were corrected to match on 4-5 Nov 2026 (decision D9): WR-0216, WR-0122, WR-0211, WR-0225 and WR-0057 replaced; WR-0218, WR-0146, WR-0044 and WR-0056 needed no change; WR-0227's wording needed no change, but its page 3, a sample answer the guard missed, was removed on the owner's order. Old assets are kept. Not tested - owner QA.
 
 | Task | Change |
 |---|---|
