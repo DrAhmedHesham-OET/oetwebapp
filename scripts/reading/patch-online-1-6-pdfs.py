@@ -450,7 +450,9 @@ if REISSUE:
     kd = key_pages(2, (f"Page {first + 1}", f"Page {first + 2}"))
     for n in range(2):
         pg = doc[first + n]
-        for x in pg.get_contents(): doc.update_stream(x, b" ")  # the old page content goes, not only what a new page would cover
+        # a new empty stream: the old content goes, and the old stream stays intact because identical pages can share it
+        blank = doc.get_new_xref(); doc.update_object(blank, "<<>>"); doc.update_stream(blank, b" ", new=True)
+        doc.xref_set_key(pg.xref, "Contents", f"{blank} 0 R")
         pg.show_pdf_page(pg.rect, kd, n)
     out_coll = f"{OUT}/Reading Jahshan OET Collection.pdf"
     doc.save(out_coll, garbage=4, deflate=True)
