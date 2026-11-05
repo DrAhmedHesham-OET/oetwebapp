@@ -133,8 +133,12 @@ for (const [t, paperId] of Object.entries(PAPER)) {
     }
   }
   // 3. grading through the candidate path
-  for (let round = 1; round <= ROUNDS; round++) {
+  // A typed question can have more alternatives and known wrong answers than ROUNDS reaches: a part keeps going until each has been submitted once.
+  const poolOf = (part, q) => { const key = JSON.parse(q.correctAnswerJson); return /^[A-H]$/.test(key) ? [] : [...(q.acceptedSynonymsJson ? JSON.parse(q.acceptedSynonymsJson) : []), ...(WRONG[`${t}${part}${publicNo(part, q.displayOrder)}`] ?? []), `${key} zz`]; };
+  const lastRound = (part) => (ROUNDS <= 1 ? ROUNDS : Math.max(ROUNDS, 1 + Math.max(0, ...(byPart[part] ?? []).map((q) => poolOf(part, q).length))));
+  for (let round = 1; round <= Math.max(lastRound('A'), lastRound('B'), lastRound('C')); round++) {
     for (const part of ['A', 'B', 'C']) {
+      if (round > lastRound(part)) continue;
       const qs = byPart[part] ?? [];
       const start = await learner('POST', `/v1/reading-papers/papers/${paperId}/practice/parts/${part}`);
       if (!start.ok) { check(false, `${label} ${part} round ${round}`, 'practice attempt started', `HTTP ${start.status} ${start.json?.code ?? ''} ${(start.json?.message ?? start.text).slice(0, 120)}`); continue; }
