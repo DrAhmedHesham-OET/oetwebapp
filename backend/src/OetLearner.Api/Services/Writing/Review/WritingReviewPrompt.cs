@@ -10,11 +10,11 @@ namespace OetLearner.Api.Services.Writing.Review;
 public static class WritingReviewPrompt
 {
     /// <summary>Folded into the stage fingerprint: a prompt change never resumes an older stage.</summary>
-    public const string Version = "writing-review.v2";
+    public const string Version = "writing-review.v3";
 
     // Both stay under the AiOperation.PromptVersion column (varchar 32).
-    public const string TemplateId = "writing.review.v2";
-    public const string EnhancedTemplateId = "writing.review.enh.v2";
+    public const string TemplateId = "writing.review.v3";
+    public const string EnhancedTemplateId = "writing.review.enh.v3";
 
     private const string ReplySchema = """
         {
@@ -70,6 +70,10 @@ public static class WritingReviewPrompt
         sb.AppendLine("- Blank-line or minor layout points are advisory or minor at most.");
         sb.AppendLine("- Routine linker choices are coaching: advisory, zero score deduction.");
         sb.AppendLine("- Exact template phrases are not penalised unless the approved rulebook makes that phrase a hard requirement.");
+        sb.AppendLine("- Valid English is never a fault, in any profession. A person descriptor (lady, woman, man, gentleman) is a register choice: advisory at most, and never a Genre & Style deduction unless the letter's tone is shown to be dismissive or inappropriate for this reader. A correctly written age (a 20-year-old woman, aged 20, she is 20 years old) and a correctly spaced value and unit (70 kg, 37.8 °C, 120/80 mmHg) are never a language or number-format fault.");
+        sb.AppendLine("- Optional personal details (marital status, hobbies, occupation) that this reader does not need are a Conciseness & Clarity point at most, judged against the task and the recipient. They are never a Genre & Style or Language point, and the message must not claim a grammar fault.");
+        sb.AppendLine("- Separate an ERROR from a PREFERENCE. An error (wrong, unsupported or misleading content, a meaning-changing language fault, a missing required request) keeps its severity. A preference (a more neutral term, a shorter phrasing, an optional detail) is advisory: rule it advisory, not minor. One finding must be about one problem: when a card bundles a register or language point with a relevance point, rule the weaker half advisory and keep the real point under the criterion it belongs to.");
+        sb.AppendLine("- Apply the SAME standard to every profession. Never mark a letter harder or softer because it is for Medicine, Pharmacy, Physiotherapy or Nursing: the criteria, the weights, the severity doctrine and these principles are identical, and only the task, the case notes and the reader differ.");
         sb.AppendLine();
 
         sb.AppendLine("WHAT TO CHECK");
@@ -157,6 +161,16 @@ public static class WritingReviewPrompt
             sb.AppendLine($"   explanation: {OneLine(f.Message)}");
             sb.AppendLine($"   suggested fix: {OneLine(f.FixSuggestion)}");
             if (row.Origin == WritingReviewFindingOrigin.Rule) continue;
+            if (WritingValidWordingGuard.QuoteIsUnanchored(f.Quote, request.Letter, request.CaseNotesSnapshot, request.TaskSnapshot))
+            {
+                sb.AppendLine("   quote check (computed): the quoted wording cannot be found in the letter, the case notes or the task. Unless it describes an omission, the quote is invented or mismatched: rule it false_positive.");
+            }
+
+            if (f.Severity != "info" && WritingValidWordingGuard.Check(f.Quote, f.Message, request.Letter) is { } wording)
+            {
+                sb.AppendLine($"   wording check (computed): the wording this finding calls a fault is valid English ({wording.Kind.Replace('_', ' ')}); rule it advisory, not a defect.");
+            }
+
             if (WritingSourcePresence.IsFalseAbsenceClaim(
                     f.Quote, f.Message, request.Letter, request.CaseNotesSnapshot, request.TaskSnapshot, out var proof))
             {

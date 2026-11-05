@@ -343,6 +343,37 @@ public static class WritingReviewApplier
             notes.Dispositions.Add(id + ":added");
         }
 
+        foreach (var row in rows.Where(r => !r.Removed && r.Source.Origin != WritingReviewFindingOrigin.Rule))
+        {
+            if (WritingValidWordingGuard.QuoteIsUnanchored(row.Current.Quote, request.Letter, request.CaseNotesSnapshot, request.TaskSnapshot))
+            {
+                notes.Flags.Add(row.Source.Id + ":quote_not_found");
+            }
+        }
+
+        // (l) Valid-wording firewall (owner brief 5 Nov 2026), the same for every profession. A grader or reviewer finding
+        // that calls valid English a fault (a person descriptor, a correctly written age, a correctly spaced value and
+        // unit) is coaching whatever any model said. Decided in code, after the verdicts and the reviewer's own rewrites, so
+        // a rewritten message cannot reintroduce the claim; the criterion it lowered is relieved so the reviewer may
+        // raise it. Rule-engine findings are never touched.
+        foreach (var row in rows.Where(r => !r.Removed && r.Source.Origin != WritingReviewFindingOrigin.Rule))
+        {
+            var guarded = WritingValidWordingGuard.Apply(row.Current, out var verdict, request.Letter);
+            if (verdict is null) continue;
+            if (row.Current.Severity != "info") relieved.Add(row.Current.PrimaryCriterionCode);
+            row.Current = guarded;
+            notes.Dispositions.Add(row.Source.Id + ":valid_wording_advisory");
+            notes.Flags.Add(row.Source.Id + ":valid_wording:" + verdict.Kind);
+        }
+
+        for (var i = 0; i < added.Count; i++)
+        {
+            var guarded = WritingValidWordingGuard.Apply(added[i].Finding, out var verdict, request.Letter);
+            if (verdict is null) continue;
+            added[i] = new WritingReviewFinding(added[i].Id, added[i].Fingerprint, added[i].Origin, guarded);
+            notes.Dispositions.Add(added[i].Id + ":valid_wording_advisory");
+        }
+
         var active = rows
             .Where(x => !x.Removed && !x.Duplicate)
             .Select(x => (Id: x.Source.Id, Finding: x.Current))

@@ -2003,7 +2003,7 @@ private async Task AttachTaskModelAnswerAsync(
     /// also keys every stored Model Answer), so identical letters are graded afresh after a behaviour change and never
     /// served a grade produced under the old doctrine. Bump it whenever candidate-facing grading changes.
     /// </summary>
-    private const string CandidateGradingVersion = "2026-11-04.1";
+    private const string CandidateGradingVersion = "2026-11-06.1";
 
     /// <summary>Reuse-key tag of the secondary review: only a grade produced WITH review is reusable while it is enforced.</summary>
     private string ReviewTagFor(WritingReviewMode mode)
@@ -2405,7 +2405,7 @@ private async Task AttachTaskModelAnswerAsync(
                     template,
                     plan,
                     submission.GradeEpoch,
-                    result => ParseRubric(result) ?? throw Unreadable(submission, result),
+                    result => ParseRubric(result, submission.LetterContent) ?? throw Unreadable(submission, result),
                     _chainOptions,
                     clock,
                     logger,
@@ -2425,7 +2425,7 @@ private async Task AttachTaskModelAnswerAsync(
                     template,
                     decision,
                     submission.GradeEpoch,
-                    result => ParseRubric(result) ?? throw Unreadable(submission, result),
+                    result => ParseRubric(result, submission.LetterContent) ?? throw Unreadable(submission, result),
                     _chainOptions,
                     clock,
                     logger,
@@ -2436,7 +2436,7 @@ private async Task AttachTaskModelAnswerAsync(
             // Tests construct the pipeline without the selector: one call on the
             // feature-route default, at the caller's resource version.
             var single = await aiGateway.CompleteAsync(template with { ResourceVersion = resourceVersion }, ct);
-            return ParseRubric(single) ?? throw Unreadable(submission, single);
+            return ParseRubric(single, submission.LetterContent) ?? throw Unreadable(submission, single);
         }
         catch (OetLearner.Api.Services.AiManagement.AiQuotaDeniedException quotaEx)
         {
@@ -2631,7 +2631,7 @@ private async Task AttachTaskModelAnswerAsync(
     /// six-criterion contract — the caller then fails loud rather than
     /// fabricating a grade. Mirrors <see cref="WritingEvaluationPipeline"/>.
     /// </summary>
-    private static RubricResult? ParseRubric(AiGatewayResult result)
+    private static RubricResult? ParseRubric(AiGatewayResult result, string? letter = null)
     {
         if (!TryParseRubric(result.Completion, result.AppliedRuleIds, out var ai))
         {
@@ -2648,6 +2648,9 @@ private async Task AttachTaskModelAnswerAsync(
         var rawTotal = c1 + c2 + c3 + c4 + c5 + c6;
 
         var findings = ai.Findings ?? new List<RubricAiFinding>();
+        // Valid-wording firewall (owner brief 5 Nov 2026), applied before the criterion cards and Top Priorities are
+        // built, so a card never cites a finding the report lists as coaching.
+        foreach (var finding in findings) DemoteValidWording(finding, letter);
         var perCriterion = BuildPerCriterionFeedbackJson(c1, c2, c3, c4, c5, c6, findings);
         var topThree = BuildTopThreePrioritiesJson(findings);
         var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? Tunables.WritingGradeModelLabelFallback.Value : result.ResolvedModel;
@@ -2659,6 +2662,17 @@ private async Task AttachTaskModelAnswerAsync(
         // A complete contract is high confidence.
         return new RubricResult(c1, c2, c3, c4, c5, c6, rawTotal, ai.EstimatedScaledScore!.Value, perCriterion, topThree, "high", model,
             ToAiGradeFindings(findings));
+    }
+
+    private static void DemoteValidWording(RubricAiFinding finding, string? letter)
+    {
+        // A finding the case notes prove (a source-fact check) is never coaching.
+        if (WritingValidWordingGuard.IsSourceFactRule(finding.RuleId)) return;
+        if (WritingValidWordingGuard.Check(finding.Quote, finding.Message, letter) is not { } verdict) return;
+        finding.Severity = "advisory";
+        finding.Message = verdict.Message;
+        if (!verdict.KeepFix || string.IsNullOrWhiteSpace(finding.FixSuggestion)) finding.FixSuggestion = finding.Quote;
+        if (verdict.Criterion is not null) finding.CriterionCode = verdict.Criterion;
     }
 
     private static bool TryParseRubric(string? completion, IReadOnlyList<string> allowedRuleIds, out RubricAiResponse response)
@@ -3280,7 +3294,9 @@ private async Task AttachTaskModelAnswerAsync(
             // 'advisory' / 'info' stay info (zero score effect); the candidate severity doctrine then caps the rest.
             var severity = WritingCandidateSeverityPolicy.Calibrate(
                 checkId, NormaliseGraderSeverity(f.Severity), fromGrader: true);
-            list.Add(new WritingAssessmentRuleFinding(
+            // Valid-wording firewall (owner brief 5 Nov 2026): the same guard on every profession turns a finding that calls
+            // valid English a fault (a person descriptor, a correctly written age, a correctly spaced value and unit) into coaching.
+            list.Add(WritingValidWordingGuard.Apply(new WritingAssessmentRuleFinding(
                 // The AI's grounded rule id when it cited one; never invented. Admin/log only.
                 RuleId: GraderRuleSource(f.RuleId, f.Criterion),
                 Category: AiCategoryForCriterion(f.Criterion),
@@ -3296,7 +3312,7 @@ private async Task AttachTaskModelAnswerAsync(
                     : OetLearner.Api.Services.Rulebook.WritingProvenanceTags.OetOfficial,
                 CandidateBehavior: registered
                     ? provenance!.CandidateBehavior
-                    : OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.ScoreBearing));
+                    : OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.ScoreBearing), out _, letter));
         }
         return list;
     }

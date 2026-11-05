@@ -34,10 +34,13 @@ export function WritingValidatorSelfCheck() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Validator self-check: clinical abbreviations</CardTitle>
+        <CardTitle>Validator self-check: abbreviations and grading parity</CardTitle>
         <CardDescription>
           Runs the QD, QID, QDS, QOD, BD, TDS and PRN cases, scan and table forms, OD versus right eye, and completed versus
-          pending actions through the live Model Answer validator on the server. Nothing is stored and no AI is called.
+          pending actions through the live Model Answer validator on the server. The Parity rows then check, for every
+          profession, that valid wording (a person descriptor, a correctly written age, a correctly spaced value and unit) is
+          never scored as a fault, that the reviewer keeps a genuine defect, and that the real grading prompt carries the
+          same candidate-grading contract. Nothing is stored and no AI is called.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">

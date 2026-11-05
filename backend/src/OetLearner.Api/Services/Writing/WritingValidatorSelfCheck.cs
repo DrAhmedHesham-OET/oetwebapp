@@ -270,7 +270,7 @@ public static class WritingValidatorSelfCheck
     private const string LetterTemplate =
         "The Registrar\nAdverse Drug Reactions Data Bank\nCentreville\n\n1 March 2010\n\nDear Sir/Madam,\nRe: Mrs Mary Jones, aged 78\n\n{0}\n\nYours faithfully,\n\nPharmacist";
 
-    public static SelfCheckReport Run(WritingRuleEngine engine, DateTimeOffset now)
+    public static SelfCheckReport Run(WritingRuleEngine engine, DateTimeOffset now, Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt = null)
     {
         var results = new List<CaseResult>();
         foreach (var c in Cases)
@@ -313,6 +313,10 @@ public static class WritingValidatorSelfCheck
                 results.Add(new CaseResult(p.Group, p.Name, p.CheckId, p.Expected, false, false, "check crashed: " + ex.GetType().Name));
             }
         }
+
+        // Cross-profession grading parity (owner brief 5 Nov 2026): the same fairness cases, reviewer applier and real grading
+        // prompt for every profession. Needs the prompt builder only for the prompt-contract rows.
+        results.AddRange(WritingGradingParityCheck.Run(buildPrompt));
 
         var passed = results.Count(r => r.Ok);
         return new SelfCheckReport(now, WritingRuleEngine.ValidatorVersion, results.Count, passed, results.Count - passed, results);

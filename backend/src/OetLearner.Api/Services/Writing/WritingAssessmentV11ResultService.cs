@@ -85,6 +85,37 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
             .Where(WritingTaskModelAnswerService.CandidateVisibleVerified)
             .FirstOrDefaultAsync(ct);
 
+    private static WritingAssessmentError RepairValidWording(WritingAssessmentError error, string letter)
+    {
+        var guarded = WritingValidWordingGuard.Apply(
+            new WritingAssessmentRuleFinding(
+                error.RuleSource ?? string.Empty, error.Category, error.Severity, error.WhyItMatters ?? string.Empty,
+                error.CandidateWording, error.Correction, error.StartOffset, error.EndOffset, error.PrimaryCriterionCode),
+            out var verdict,
+            letter);
+        if (verdict is null) return error;
+
+        // A copy: the stored row is never touched.
+        return new WritingAssessmentError
+        {
+            Id = error.Id,
+            ReportId = error.ReportId,
+            Category = guarded.Category,
+            Location = error.Location,
+            CandidateWording = error.CandidateWording,
+            Correction = guarded.FixSuggestion,
+            RuleSource = error.RuleSource,
+            WhyItMatters = guarded.Message,
+            Severity = guarded.Severity,
+            Confidence = error.Confidence,
+            PrimaryCriterionCode = guarded.PrimaryCriterionCode,
+            SecondaryCriterionCodesJson = error.SecondaryCriterionCodesJson,
+            StartOffset = error.StartOffset,
+            EndOffset = error.EndOffset,
+            IsGroupedDuplicate = error.IsGroupedDuplicate,
+        };
+    }
+
     public static WritingAssessmentV11ReportResponse Map(
         WritingAssessmentReportV11 report,
         WritingTaskModelAnswer? verifiedModelAnswer)
@@ -111,6 +142,12 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
                     && !string.Equals(x.RuleSource, DetectorErrorRuleId, StringComparison.OrdinalIgnoreCase))
                 .ToArray()
             : [];
+
+        // Valid-wording repair at read time (owner brief 5 Nov 2026): a stored correction that called valid English a fault
+        // (a person descriptor, a correctly written age, a correctly spaced value and unit) shows as optional coaching, in
+        // every profession. The stored scores are never recomputed here.
+        var letterText = report.OriginalLetterSnapshot ?? string.Empty;
+        storedErrors = storedErrors.Select(x => RepairValidWording(x, letterText)).ToArray();
 
         // Severity repair at read time (also repairs reports stored, or cloned by grade reuse, before the
         // policy existed): coaching-only findings become advisory and sort last, caps and repeats apply.

@@ -57,8 +57,9 @@ public static class WritingTaskModelAnswerAdminEndpoints
 
         // On-demand evidence for the clinical-abbreviation rules (owner directive 9 Oct 2026): runs golden cases
         // through the REAL deployed validator on the server. No database, no AI call, never in CI.
-        group.MapPost("/validator-self-check", (WritingRuleEngine engine, TimeProvider clock) =>
-            Results.Ok(WritingValidatorSelfCheck.Run(engine, clock.GetUtcNow()))).WithAdminRead("AdminContentRead");
+        // It also carries the cross-profession grading parity rows (owner brief 5 Nov 2026): it builds the real grading prompt per profession.
+        group.MapPost("/validator-self-check", (WritingRuleEngine engine, IAiGatewayService gateway, TimeProvider clock) =>
+            Results.Ok(WritingValidatorSelfCheck.Run(engine, clock.GetUtcNow(), gateway.BuildGroundedPrompt))).WithAdminRead("AdminContentRead");
 
         return app;
     }

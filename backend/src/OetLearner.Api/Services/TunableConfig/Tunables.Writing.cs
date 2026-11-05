@@ -308,6 +308,10 @@ public static partial class Tunables
         "writing.paper_mark_on_second_read", AreaWriting, "Mark paper letters on the second read",
         "On (default, owner order 5 Nov 2026): a handwritten letter is marked on the second read of each page when that read finished the page, and the first read stays as the cross-check and the backup. Off: marked on the first read, with the second read as the cross-check only. Applies to the next letter assessed; nothing is regraded by changing it.", true);
 
+    public static readonly Tunable<bool> WritingValidWordingGuardEnabled = Bool(
+        "writing.valid_wording_guard_enabled", AreaWriting, "Valid-wording guard (every profession)",
+        "On (default, owner order 5 Nov 2026): a correction that calls valid English a fault becomes optional coaching with no score effect, in every profession. It covers a person descriptor such as lady or woman, a correctly written age such as a 20-year-old or aged 20, and a correctly spaced value and unit such as 70 kg. It only acts when the quoted wording is the candidate's own and the message names no real defect. Off: such corrections keep the severity the grader gave them. Applies to the next letter graded and to every result page opened afterwards; stored scores are never recalculated.", true);
+
     public static readonly Tunable<int> WritingPaperReadRepeatLimit = Int(
         "writing.paper_read_repeat_limit", AreaWriting, "Paper read looping-line limit",
         "A line a read repeats this many times or more on a page is a read that looped, not the candidate's writing: every copy is removed before the reads are compared and the words counted, and the page is flagged. Default 5. 0 turns the check off.", 5, 0, 100, "lines");
