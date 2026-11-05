@@ -1,6 +1,7 @@
 'use client';
 
 import { PackageBenefitList } from './package-benefits';
+import { PackageDescription } from './access-text';
 import { COMPARISON_PRICE_PACKAGE_CODES, StruckPrice } from './struck-price';
 import Link from 'next/link';
 import { ArrowRight, Search, Sparkles, CheckCircle2 } from 'lucide-react';
@@ -133,7 +134,7 @@ export function CatalogAddOnsSection({
                 <p className="mt-3 text-xs text-muted">
                   <span className="font-semibold text-navy">Category:</span> {websitePackage.category}
                 </p>
-                <p className="mt-2 whitespace-pre-line text-sm text-muted">{websitePackage.description}</p>
+                <PackageDescription text={websitePackage.description} className="mt-2 whitespace-pre-line text-sm text-muted" />
                 <p className="mt-2 text-sm text-muted">
                   <span className="font-semibold text-navy">Format:</span> {websitePackage.formatLine}
                 </p>

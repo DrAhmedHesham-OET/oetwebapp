@@ -27,6 +27,7 @@ import {
 } from '@/lib/catalog-website-packages';
 import { CATALOG_ACCENT_TILE } from './catalog-plan-card';
 import { UltimateDetails, UltimateFeatureList, UltimateStamp } from './ultimate-package';
+import { AccessText, PackageDescription } from './access-text';
 import { WebsiteAddOnCtas } from './website-add-on-cta';
 
 export interface CatalogPlanDetailDrawerProps {
@@ -125,7 +126,7 @@ export function CatalogPlanDetailDrawer({
           ) : null}
 
           {description ? (
-            <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description}</p>
+            <PackageDescription text={description} className="whitespace-pre-line text-sm leading-relaxed text-muted" />
           ) : null}
 
           {stats.length > 0 ? (
@@ -133,7 +134,11 @@ export function CatalogPlanDetailDrawer({
               {stats.map((stat) => (
                 <div key={stat.label} className="rounded-xl border border-border bg-background-light px-3 py-2">
                   <p className="eyebrow text-muted">{stat.label}</p>
-                  <p className="text-sm font-semibold text-navy">{stat.value}</p>
+                  {stat.label === 'Access' ? (
+                    <p className="text-sm font-normal text-navy"><AccessText text={stat.value} isChip /></p>
+                  ) : (
+                    <p className="text-sm font-semibold text-navy">{stat.value}</p>
+                  )}
                 </div>
               ))}
             </div>

@@ -2,6 +2,7 @@
 
 import { packageHighlight } from '@/lib/catalog-benefits';
 import { PackageBenefitList, PackageHighlightBanner, packageHighlightCardClass } from './package-benefits';
+import { AccessText, PackageDescription } from './access-text';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
@@ -213,7 +214,7 @@ function SubscriptionPackageCard({
                   key={`${chipIndex}-${chip}`}
                   className="inline-flex items-center rounded-full bg-background-light px-2.5 py-0.5 text-2xs font-semibold text-muted"
                 >
-                  {chip}
+                  <AccessText text={chip} isChip />
                 </span>
               ))}
             </div>
@@ -231,7 +232,7 @@ function SubscriptionPackageCard({
           </p>
         ) : null}
 
-        {pkg.description ? <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{pkg.description}</p> : null}
+        {pkg.description ? <PackageDescription text={pkg.description} className="whitespace-pre-line text-sm leading-relaxed text-muted" /> : null}
 
         {/* Classic courses: what they keep, what they do not add, and the way to more website practice. */}
         <ClassicPracticeNote code={pkg.code} />

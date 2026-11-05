@@ -2,6 +2,7 @@
 
 import { packageHighlight } from '@/lib/catalog-benefits';
 import { PackageBenefitList, PackageHighlightBanner } from '@/components/domain/catalog/package-benefits';
+import { AccessText, PackageDescription } from '@/components/domain/catalog/access-text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -308,14 +309,14 @@ export default function AiPackagesPage() {
       <div className="mt-3 flex flex-wrap gap-1.5">
         {websitePackage.metaChips.map((chip, chipIndex) => (
           <span key={`${chipIndex}-${chip}`} className="rounded-full bg-background-light px-2.5 py-0.5 text-2xs font-semibold text-muted">
-            {chip}
+            <AccessText text={chip} isChip />
           </span>
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">
         <span className="font-semibold text-navy">Category:</span> {websitePackage.category}
       </p>
-      <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted">{websitePackage.description}</p>
+      <PackageDescription text={websitePackage.description} className="mt-3 whitespace-pre-line text-sm leading-6 text-muted" />
       <p className="mt-3 text-sm text-muted">
         <span className="font-semibold text-navy">Format:</span> {websitePackage.formatLine}
       </p>

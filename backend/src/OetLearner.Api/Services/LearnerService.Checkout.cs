@@ -431,13 +431,11 @@ public partial class LearnerService
             case "listening":
                 features.Add(listeningTests is null ? "Unlimited OET Listening practice during the access period" : $"{listeningTests} OET Listening practice exam{(listeningTests == 1 ? string.Empty : "s")}");
                 features.Add("Automatic answer-key marking");
-                features.Add("Marking included - no assessment credits required");
                 features.Add(access);
                 break;
             case "reading":
                 features.Add(readingTests is null ? "Unlimited OET Reading practice during the access period" : $"{readingTests} OET Reading practice exam{(readingTests == 1 ? string.Empty : "s")}");
                 features.Add("Automatic answer-key marking");
-                features.Add("Marking included - no assessment credits required");
                 features.Add(access);
                 break;
             case "mock":

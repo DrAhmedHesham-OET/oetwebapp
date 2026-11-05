@@ -1,6 +1,7 @@
 import { CheckCircle2, Sparkles } from 'lucide-react';
-import { benefitLevel, cleanBenefit, type PackageHighlight } from '@/lib/catalog-benefits';
+import { benefitLevel, cleanBenefit, splitLead, type PackageHighlight } from '@/lib/catalog-benefits';
 import { cn } from '@/lib/utils';
+import { AccessText } from './access-text';
 
 const LEVEL_CLASS = {
   primary: 'font-bold text-navy',
@@ -16,11 +17,18 @@ export function PackageBenefitList({ features, className }: { features: readonly
         const [title, ...rest] = cleanBenefit(feature).split('\n');
         const sub = rest.join(' ').trim();
         const level = benefitLevel(title);
+        const split = splitLead(title);
         return (
           <li key={`${index}-${feature}`} className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
             <span className={cn('min-w-0 break-words', LEVEL_CLASS[level], level === 'support' && 'text-xs leading-5')}>
-              {title}
+              {split ? (
+                <>
+                  <strong className="font-bold text-navy">{split.lead}</strong> - <AccessText text={split.rest} />
+                </>
+              ) : (
+                <AccessText text={title} />
+              )}
               {sub ? <span className="mt-0.5 block text-xs font-normal leading-relaxed text-muted">{sub}</span> : null}
             </span>
           </li>

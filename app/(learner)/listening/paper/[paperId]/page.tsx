@@ -73,7 +73,7 @@ import {
   normalizeExamPartCode,
   type ListeningExamSubSection,
 } from '@/lib/listening-exam-sections';
-import { workspaceBoundaryIndex } from '@/lib/listening-sections';
+import { workspaceBoundaryIndex, workspaceFloorIndex } from '@/lib/listening-sections';
 import { resolveBlockedSeekTarget, shouldResumeAfterBlockedPause } from '@/lib/listening/audio-integrity';
 import { correctedNowMs, readServerClockOffsetMs } from '@/lib/server-clock';
 
@@ -1085,6 +1085,9 @@ function ActiveSubSectionPanel({
     [subSection.questions],
   );
   const boundaryIndex = workspaceBoundaryIndex(questionList, subSectionQuestionIds);
+  // Cards before this index belong to an extract that is already locked (Q31–Q36
+  // while Extract 2 is active) and can no longer be reached.
+  const floorIndex = workspaceFloorIndex(questionList, subSectionQuestionIds);
   // A sub-section normally opens on its first card (Q37 for C2). A jump that
   // crossed the extract boundary overrides that so the candidate lands on the
   // card they tapped rather than at the start of the extract.
@@ -1099,7 +1102,7 @@ function ActiveSubSectionPanel({
 
   // Active question index within the candidate-visible question workspace.
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(
-    Math.max(0, Math.min(questionList.length - 1, resumeAudioQuestionIndex ?? entryQuestionIndex)),
+    Math.max(floorIndex, Math.min(questionList.length - 1, resumeAudioQuestionIndex ?? entryQuestionIndex)),
   );
   // Captured once per mount so consuming the pending target (below) cannot pull
   // the candidate back to the default card.
@@ -1132,9 +1135,9 @@ function ActiveSubSectionPanel({
   useEffect(() => {
     setAudioFailure(false);
     setActiveQuestionIndex(
-      Math.max(0, Math.min(questionList.length - 1, entryQuestionIndexRef.current)),
+      Math.max(floorIndex, Math.min(questionList.length - 1, entryQuestionIndexRef.current)),
     );
-  }, [questionList, subSection.index, subSection.partCode]);
+  }, [floorIndex, questionList, subSection.index, subSection.partCode]);
 
   // The landing target is a one-shot instruction. Consume it only once the
   // sub-section that owns the card is mounted — while still on C1 it must stay
@@ -1163,8 +1166,11 @@ function ActiveSubSectionPanel({
 
   // Scoped to THIS sub-section: the modal warns about the extract being locked,
   // so questions in the other Part C extract must not be counted.
-  const unansweredInSection = subSection.questions
-    .filter((q) => (answers[q.id] ?? '').trim().length === 0).length;
+  const unansweredNumbersInSection = subSection.questions
+    .filter((q) => (answers[q.id] ?? '').trim().length === 0)
+    .map((q) => q.number)
+    .sort((a, b) => a - b);
+  const unansweredInSection = unansweredNumbersInSection.length;
 
   const requestAdvance = () => {
     if (advancing || audioFailure) return;
@@ -1235,7 +1241,9 @@ function ActiveSubSectionPanel({
           <div className="space-y-6">
             {isCrossExtractPartC ? (
               <p className="rounded-2xl border border-border bg-background-light px-4 py-3 text-sm leading-6 text-muted">
-                All Part C questions are available while the two extracts play in order. Moving between question cards does not restart the audio.
+                {subSection.partCode === 'C1'
+                  ? 'Part C — Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
+                  : 'Part C — Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'}
               </p>
             ) : null}
             {/* Jump-to navigation pills */}
@@ -1250,13 +1258,16 @@ function ActiveSubSectionPanel({
                   const isActive = idx === activeQuestionIndex;
                   const isAnswered = Boolean((answers[q.id] ?? '').trim());
                   const isFlagged = Boolean(questionAnnotations[q.id]?.flagged);
+                  const isLocked = idx < floorIndex;
                   return (
                     <button
                       key={q.id}
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      aria-label={`Question ${q.number}${isAnswered ? ' (answered)' : ''}${isFlagged ? ' (flagged)' : ''}`}
+                      aria-disabled={isLocked || undefined}
+                      disabled={isLocked}
+                      aria-label={`Question ${q.number}${isLocked ? ' (locked)' : ''}${isAnswered ? ' (answered)' : ''}${isFlagged ? ' (flagged)' : ''}`}
                       onClick={() => {
                         if (currentQuestion) {
                           const currentVal = answers[currentQuestion.id] ?? '';
@@ -1274,14 +1285,17 @@ function ActiveSubSectionPanel({
                       }}
                       className={cn(
                         "relative flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold transition-all",
-                        isActive
+                        isLocked
+                          ? "cursor-not-allowed border border-border bg-background-light text-muted/60"
+                          : isActive
                           ? "border-2 border-primary bg-primary text-white shadow-sm"
                           : isAnswered
                           ? "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                           : "border border-border bg-surface text-navy hover:border-border-hover",
-                        isFlagged && !isActive && "ring-2 ring-warning",
+                        isFlagged && !isActive && !isLocked && "ring-2 ring-warning",
                       )}
                     >
+                      {isLocked ? <Lock className="absolute -top-1 -right-1 h-3 w-3" aria-hidden="true" /> : null}
                       {q.number}
                       {isFlagged && (
                         <span className="absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full bg-warning">
@@ -1327,7 +1341,7 @@ function ActiveSubSectionPanel({
         {/* Stepper Controls */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
           <div>
-            {!showNotes && questionList.length > 1 && activeQuestionIndex > 0 ? (
+            {!showNotes && questionList.length > 1 && activeQuestionIndex > floorIndex ? (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -1335,7 +1349,7 @@ function ActiveSubSectionPanel({
                     const currentVal = answers[currentQuestion.id] ?? '';
                     if (currentVal) void onPersistAnswer(currentQuestion.id, currentVal);
                   }
-                  setActiveQuestionIndex((idx) => Math.max(0, idx - 1));
+                  setActiveQuestionIndex((idx) => Math.max(floorIndex, idx - 1));
                 }}
                 disabled={audioFailure}
                 aria-label="Previous question"
@@ -1401,7 +1415,7 @@ function ActiveSubSectionPanel({
           </p>
           {unansweredInSection > 0 ? (
             <InlineAlert variant="warning">
-              {unansweredInSection} unanswered question{unansweredInSection === 1 ? '' : 's'} in this sub-section will score zero.
+              {unansweredInSection} unanswered question{unansweredInSection === 1 ? '' : 's'} in this sub-section will score zero: {unansweredNumbersInSection.map((number) => `Q${number}`).join(', ')}.
             </InlineAlert>
           ) : null}
         </div>

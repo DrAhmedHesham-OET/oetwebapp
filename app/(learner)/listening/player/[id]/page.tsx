@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { motion, useReducedMotionConfig } from 'motion/react';
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Volume2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Lock, Volume2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppShell } from '@/components/layout/app-shell';
 import { useFocusExitGuard } from '@/components/layout/focus-exit';
@@ -30,8 +30,10 @@ import {
   LISTENING_SECTION_SEQUENCE,
   groupQuestionsBySection,
   workspaceBoundaryIndex,
+  workspaceFloorIndex,
   type ListeningSectionCode,
 } from '@/lib/listening-sections';
+import { clearPartCLock, readPartCLock, writePartCLock } from '@/lib/listening/part-c-lock';
 import {
   listeningPositionForState,
   listeningStateForPosition,
@@ -200,8 +202,8 @@ const CUE_WINDOW_FIT_TOLERANCE_MS = 1500;
 
 /**
  * Surfaced whenever a sub-section boundary the candidate asked for cannot be
- * taken yet. The boundary confirmation and the Part C jump pills both show it,
- * so the wording lives in one place.
+ * taken yet. The boundary confirmation shows it, so the wording lives in one
+ * place.
  */
 const SECTION_AUDIO_INCOMPLETE_MESSAGE =
   'The audio for this section has not finished yet. The next section opens as soon as it ends.';
@@ -1058,6 +1060,7 @@ function PlayerContent() {
       }
       const result = await listeningV2Api.submit(activeAttempt.attemptId, answers);
       pendingAnswersRef.current = {};
+      clearPartCLock(activeAttempt.attemptId);
       analytics.track('task_submitted', { subtest: 'listening', taskId: session.paper.id, attemptId: activeAttempt.attemptId });
       if (mockAttemptId && mockSectionId) {
         try {
@@ -1115,6 +1118,14 @@ function PlayerContent() {
     return sections;
   }, [sectionGroups, focusParam, strictServerState?.state, session?.modePolicy?.onePlayOnly]);
   const currentSection: ListeningSectionCode | null = sectionsInPaper[currentSectionIndex] ?? null;
+  // Reopening a separate Part C attempt after the Extract 1 lock resumes in
+  // Extract 2. Strict attempts restore their section from the server state.
+  const partCLockedBefore = !strictReadinessRequired && readPartCLock(activeAttemptId);
+  useEffect(() => {
+    if (!partCLockedBefore) return;
+    const extract2Index = sectionsInPaper.indexOf('C2');
+    if (extract2Index >= 0) setCurrentSectionIndex((index) => Math.max(index, extract2Index));
+  }, [partCLockedBefore, sectionsInPaper]);
   // Part C uses two sequential audio extracts but one candidate-visible
   // question workspace. Keep both groups sorted by the authoritative printed
   // number so Q31–Q42 can be jumped to without changing the audio cursor.
@@ -1140,6 +1151,10 @@ function PlayerContent() {
     [currentSection, sectionGroups],
   );
   const workspaceBoundary = workspaceBoundaryIndex(currentQuestionWorkspace, currentSectionQuestionIds);
+  // The mirror edge: once Extract 2 is active the Extract 1 cards sit below this
+  // index and stay locked (no Previous, no number button, no jump back).
+  const workspaceFloor = workspaceFloorIndex(currentQuestionWorkspace, currentSectionQuestionIds);
+  const isPartCSection = partCQuestionWorkspace !== null;
   // Armed when a jump crosses that boundary. The section-entry reset below
   // consumes it so the candidate lands on the card they tapped rather than at
   // the start of the next extract.
@@ -1534,6 +1549,9 @@ function PlayerContent() {
         reason: 'local-transition-applied',
       });
     }
+    // Entering Extract 2 is the irreversible Part C lock, by confirmation or by
+    // the audio ending: remember it so a refresh cannot reopen Extract 1.
+    if (currentSection === 'C1' && nextSection === 'C2') writePartCLock(activeAttemptId);
     setPhase('audio');
     setReviewSecondsRemaining(0);
     setCurrentSectionIndex(currentSectionIndex + 1);
@@ -1895,8 +1913,11 @@ function PlayerContent() {
   const unansweredQuestions = session.questions.filter((question) => (answers[question.id] ?? '').trim().length === 0);
   const unansweredQuestionNumbers = unansweredQuestions.map((question) => question.number).sort((a, b) => a - b);
   const unansweredQuestionList = formatQuestionNumberList(unansweredQuestionNumbers);
+  // Scoped to the extract being locked: in Part C the workspace also holds the
+  // other extract's cards (Q37–Q42 while locking Q31–Q36), which stay answerable.
   const currentSectionUnansweredNumbers = currentSection
     ? currentQuestionWorkspace
+      .filter((question) => currentSectionQuestionIds.has(question.id))
       .filter((question) => (answers[question.id] ?? '').trim().length === 0)
       .map((question) => question.number)
       .sort((a, b) => a - b)
@@ -2334,8 +2355,10 @@ function PlayerContent() {
                 <>
                   {/* Question jumper — intra-section in the computer-based flow.
                       In-flow (NOT sticky) so it never floats over the questions as a
-                      translucent overlay on scroll (owner directive 2026-07-05). */}
-                  {navigationQuestions.length > 1 ? (
+                      translucent overlay on scroll (owner directive 2026-07-05).
+                      Part C has the "Questions" selector below as its only
+                      question-number navigation (owner brief 5 Nov 2026). */}
+                  {navigationQuestions.length > 1 && !isPartCSection ? (
                     <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3">
                       <span className="mr-1 tile-label text-muted">
                         Jump to
@@ -2349,23 +2372,6 @@ function PlayerContent() {
                             onClick={() => {
                               const index = navigationQuestions.findIndex((item) => item.id === question.id);
                               if (index >= 0 && currentSection) {
-                                // A card past the boundary belongs to the next extract, so
-                                // it cannot be shown without switching the audio first. If
-                                // the extract has not finished there is no transition to
-                                // take yet, so say so straight away rather than opening a
-                                // confirm that could only refuse.
-                                if (index > workspaceBoundary) {
-                                  if (!canOpenReviewWindow) {
-                                    pendingJumpQuestionIdRef.current = null;
-                                    setAudioError(SECTION_AUDIO_INCOMPLETE_MESSAGE);
-                                    return;
-                                  }
-                                  // Arm the transition; the section-entry reset lands on
-                                  // this card once the new section is live.
-                                  pendingJumpQuestionIdRef.current = question.id;
-                                  setShowNextConfirm(true);
-                                  return;
-                                }
                                 setActiveQuestionIndexBySection((previous) => ({
                                   ...previous,
                                   [currentSection]: index,
@@ -2439,7 +2445,7 @@ function PlayerContent() {
                                 ));
                               }
 
-                              const activeIdx = Math.max(0, Math.min(questions.length - 1, activeQuestionIndexBySection[section] ?? 0));
+                              const activeIdx = Math.max(workspaceFloor, Math.min(questions.length - 1, activeQuestionIndexBySection[section] ?? 0));
                               const currentQuestion = questions[activeIdx] ?? questions[0];
                               if (!currentQuestion) return null;
 
@@ -2460,26 +2466,41 @@ function PlayerContent() {
                                         const isActive = idx === activeIdx;
                                         const isAnswered = Boolean((answers[q.id] ?? '').trim());
                                         const isFlagged = Boolean(annotations.state.byQuestion[q.id]?.flagged);
+                                        // Cards of an already-locked extract (Q31–Q36 once Extract 2 is active).
+                                        const isLocked = idx < workspaceFloor;
                                         return (
                                           <button
                                             key={q.id}
                                             type="button"
                                             role="tab"
                                             aria-selected={isActive}
-                                            aria-label={`Question ${q.number}${isAnswered ? ' (answered)' : ''}${isFlagged ? ' (flagged)' : ''}`}
+                                            aria-disabled={isLocked || undefined}
+                                            disabled={isLocked}
+                                            aria-label={`Question ${q.number}${isLocked ? ' (locked)' : ''}${isAnswered ? ' (answered)' : ''}${isFlagged ? ' (flagged)' : ''}`}
                                             onClick={() => {
+                                              // A card past the boundary belongs to the next extract:
+                                              // it opens only through the same one-way lock dialog as
+                                              // Next Section, and the section-entry reset lands on it.
+                                              if (idx > workspaceBoundary) {
+                                                pendingJumpQuestionIdRef.current = q.id;
+                                                setShowNextConfirm(true);
+                                                return;
+                                              }
                                               setActiveQuestionIndexBySection((prev) => ({ ...prev, [section]: idx }));
                                             }}
                                             className={cn(
                                               "relative flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold transition-all",
-                                              isActive
+                                              isLocked
+                                                ? "cursor-not-allowed border border-border bg-background-light text-muted/60"
+                                                : isActive
                                                 ? "border-2 border-primary bg-primary text-white shadow-sm"
                                                 : isAnswered
                                                 ? "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                                                 : "border border-border bg-surface text-navy hover:border-border-hover",
-                                              isFlagged && !isActive && "ring-2 ring-warning",
+                                              isFlagged && !isActive && !isLocked && "ring-2 ring-warning",
                                             )}
                                           >
+                                            {isLocked ? <Lock className="absolute -top-1 -right-1 h-3 w-3" aria-hidden="true" /> : null}
                                             {q.number}
                                             {isFlagged && (
                                               <span className="absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full bg-warning">
@@ -2518,13 +2539,13 @@ function PlayerContent() {
                                     {/* Stepper Controls */}
                                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
                                       <div>
-                                        {questions.length > 1 && activeIdx > 0 ? (
+                                        {questions.length > 1 && activeIdx > workspaceFloor ? (
                                           <Button
                                             variant="outline"
                                             onClick={() => {
                                               setActiveQuestionIndexBySection((prev) => ({
                                                 ...prev,
-                                                [section]: Math.max(0, activeIdx - 1),
+                                                [section]: Math.max(workspaceFloor, activeIdx - 1),
                                               }));
                                             }}
                                             aria-label="Previous question"
@@ -2585,8 +2606,10 @@ function PlayerContent() {
                 ? 'Part B shows one question at a time. Each short extract plays once; after it ends, Next is irreversible.'
                 : currentSection === 'B'
                   ? 'Part B — 6 short workplace extracts. Audio shares one file; all questions are visible and remain editable until you submit or advance.'
-                  : currentSection === 'C1' || currentSection === 'C2'
-                    ? 'Part C — 12 questions across Extracts 1 and 2. The extracts play in order; all Part C question cards remain available without restarting audio.'
+                  : currentSection === 'C1'
+                    ? 'Part C — Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
+                    : currentSection === 'C2'
+                      ? 'Part C — Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'
                   : 'Audio plays once per section and cannot be paused, scrubbed, or replayed. When it ends, confirm the irreversible boundary before the next section opens.'}
               </p>
               {shouldSlicePartB && phase === 'audio' && partBQuestionAudioEnded && !audioValidityHeld ? (
@@ -2629,7 +2652,7 @@ function PlayerContent() {
                 </p>
                 {currentSectionUnansweredNumbers.length > 0 ? (
                   <InlineAlert variant="warning">
-                    This section still has {currentSectionUnansweredNumbers.length} unanswered question{currentSectionUnansweredNumbers.length === 1 ? '' : 's'}: {currentSectionUnansweredList}. Locked unanswered items will score zero.
+                    {currentSection ? LISTENING_SECTION_LABEL[currentSection] : 'This section'} still has {currentSectionUnansweredNumbers.length} unanswered question{currentSectionUnansweredNumbers.length === 1 ? '' : 's'}: {currentSectionUnansweredList}. Locked unanswered items will score zero.
                   </InlineAlert>
                 ) : null}
                 <div className="flex justify-end gap-3">

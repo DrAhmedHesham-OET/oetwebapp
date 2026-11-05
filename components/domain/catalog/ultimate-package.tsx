@@ -11,6 +11,7 @@ import { cardClassName } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/catalog-presentation';
 import type { WebsitePackage } from '@/lib/catalog-website-packages';
+import { AccessText } from './access-text';
 
 /**
  * Badge text. The former always-visible "Computer-Based Exams Only" chip is gone (28 Oct 2026): the Ultimate course
@@ -221,7 +222,7 @@ export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, 
                   index === otherChips.length - 1 ? 'bg-gold/15 text-gold-fg' : 'bg-background-light text-navy',
                 )}
               >
-                {chip}
+                <AccessText text={chip} isChip />
               </span>
             ))}
           </div>

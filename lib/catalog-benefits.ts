@@ -15,6 +15,42 @@ export function benefitLevel(line: string): BenefitLevel {
   return SECONDARY.test(line) ? 'secondary' : 'support';
 }
 
+export type TextRun = { text: string; bold: boolean };
+
+const ACCESS_PERIOD = /(\d+\s*(?:days?|months?|years?)|permanent (?:tutorbook )?access)/gi;
+const ACCESS_LINE = /\b(access|validity|valid|from purchase)\b/i;
+
+/**
+ * Splits text into runs so only the access period is bold ("90 Days Access" -> bold "90 Days"), never the whole line and never
+ * a changed word (owner brief 5 Nov 2026: the stored duration is shown, nothing is inferred). Chips are metadata, so they emphasise
+ * any period; a benefit line only when it is about access, so "within 3 days" style promises stay plain.
+ */
+export function emphasiseAccess(text: string, isChip = false): TextRun[] {
+  if (!isChip && !ACCESS_LINE.test(text)) return [{ text, bold: false }];
+  const runs: TextRun[] = [];
+  let last = 0;
+  for (const match of text.matchAll(ACCESS_PERIOD)) {
+    const start = match.index ?? 0;
+    if (start > last) runs.push({ text: text.slice(last, start), bold: false });
+    runs.push({ text: match[0], bold: true });
+    last = start + match[0].length;
+  }
+  if (last < text.length) runs.push({ text: text.slice(last), bold: false });
+  return runs.length > 0 ? runs : [{ text, bold: false }];
+}
+
+/** "Lead benefit - explanation": the lead is the part before the first " - " (bold on cards), or null when there is none. */
+export function splitLead(line: string): { lead: string; rest: string } | null {
+  const at = line.indexOf(' - ');
+  return at > 0 ? { lead: line.slice(0, at), rest: line.slice(at + 3) } : null;
+}
+
+/** A description whose first line is a headline ("Headline\nSummary"), or null for a plain one-paragraph description. */
+export function splitHeadline(description: string): { headline: string; summary: string } | null {
+  const at = description.indexOf('\n');
+  return at > 0 ? { headline: description.slice(0, at).trim(), summary: description.slice(at + 1).trim() } : null;
+}
+
 /** Benefit lines without any stray markdown markers; the title of a two-line feature decides its level. */
 export function cleanBenefit(line: string): string {
   return line.replace(/\*\*/g, '');
@@ -23,7 +59,11 @@ export function cleanBenefit(line: string): string {
 /** The lines a compact card shows: the value lines first, then access, in their authored order. */
 export function cardBenefits(features: readonly string[], limit = 6): string[] {
   const rank = (line: string) => (benefitLevel(line) === 'support' ? 1 : 0);
-  return [...features].sort((a, b) => rank(a) - rank(b)).slice(0, limit);
+  const picked = [...features].sort((a, b) => rank(a) - rank(b)).slice(0, limit);
+  // The access period must never fall off a compact card (owner brief 5 Nov 2026): it replaces the last line when it was cut.
+  const access = features.find((line) => emphasiseAccess(line).some((run) => run.bold));
+  if (access && !picked.includes(access) && picked.length > 0) picked[picked.length - 1] = access;
+  return picked;
 }
 
 export type PackageHighlight = { label: string; tone: 'strong' | 'subtle' | 'unlimited' } | null;

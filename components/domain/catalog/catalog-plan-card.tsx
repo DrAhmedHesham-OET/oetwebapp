@@ -3,6 +3,7 @@
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { cardBenefits, packageHighlight } from '@/lib/catalog-benefits';
 import { PackageBenefitList, PackageHighlightBanner, packageHighlightCardClass } from './package-benefits';
+import { AccessText, PackageDescription } from './access-text';
 import { Card } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import type { PublicCatalogPlanRow } from '@/lib/types/admin';
@@ -115,12 +116,12 @@ export function CatalogPlanCard({
           <h3 className="text-lg font-bold leading-snug text-navy">{websitePackage?.name ?? plan.name}</h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 eyebrow text-muted">
             {metaChips ? (
-              metaChips.map((chip, chipIndex) => <span key={`${chipIndex}-${chip}`}>{chip}</span>)
+              metaChips.map((chip, chipIndex) => <span key={`${chipIndex}-${chip}`}><AccessText text={chip} isChip /></span>)
             ) : (
               <>
                 <span>{professionLabel(config, plan.profession)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatAccessDuration(plan.accessDurationDays, plan.code)}</span>
+                <span><AccessText text={formatAccessDuration(plan.accessDurationDays, plan.code)} isChip /></span>
               </>
             )}
           </div>
@@ -130,9 +131,10 @@ export function CatalogPlanCard({
             </p>
           ) : null}
           {tagline ? (
-            <p className={cn('mt-3 whitespace-pre-line text-sm leading-relaxed text-muted', !ultimate && 'line-clamp-3')}>
-              {tagline}
-            </p>
+            <PackageDescription
+              text={tagline}
+              className={cn('mt-3 whitespace-pre-line text-sm leading-relaxed text-muted', !ultimate && 'line-clamp-4')}
+            />
           ) : null}
         </div>
         {ultimate && bullets.length > 0 ? (

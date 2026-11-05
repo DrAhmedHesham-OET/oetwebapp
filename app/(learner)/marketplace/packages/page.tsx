@@ -23,6 +23,7 @@ import type {
   PaginatedResponse,
 } from '@/lib/types/content-hierarchy';
 import type { CatalogPresentation } from '@/lib/catalog-presentation';
+import { AccessText, PackageDescription } from '@/components/domain/catalog/access-text';
 import {
   resolveWebsitePackageByCode,
   resolveWebsitePackageWithOverlay,
@@ -214,7 +215,7 @@ export default function PackagesPage() {
                                   key={`${chipIndex}-${chip}`}
                                   className="rounded-full bg-background-light px-2.5 py-0.5 text-2xs font-semibold text-muted"
                                 >
-                                  {chip}
+                                  <AccessText text={chip} isChip />
                                 </span>
                               ))}
                             </div>
@@ -236,9 +237,10 @@ export default function PackagesPage() {
                           {websitePackage?.name ?? pkg.title}
                         </h3>
                         {websitePackage?.description ?? pkg.description ? (
-                          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-muted">
-                            {websitePackage?.description ?? pkg.description}
-                          </p>
+                          <PackageDescription
+                            text={(websitePackage?.description ?? pkg.description) as string}
+                            className="mt-2 whitespace-pre-line text-sm leading-6 text-muted"
+                          />
                         ) : null}
                         {websitePackage ? (
                           <p className="mt-3 text-sm text-muted">

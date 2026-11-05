@@ -1430,7 +1430,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - 3 OET Listening practice exams
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 30-day access
 
 **Best for:** Candidates who want a short Listening practice set before choosing a larger package.
@@ -1449,7 +1448,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - 6 OET Listening practice exams
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 90-day access
 
 **Best for:** Candidates who want more focused Listening practice with a longer access window.
@@ -1468,7 +1466,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - Unlimited OET Listening practice during the access period
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 6-month access
 
 **Best for:** Candidates who want ongoing Listening practice throughout their preparation period.
@@ -1487,7 +1484,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - 3 OET Reading practice exams
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 30-day access
 
 **Best for:** Candidates who want a short Reading practice set before choosing a larger package.
@@ -1506,7 +1502,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - 6 OET Reading practice exams
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 90-day access
 
 **Best for:** Candidates who want more focused Reading practice with a longer access window.
@@ -1525,7 +1520,6 @@ The descriptions below consolidate the supplied catalogue copy. Updated AI-credi
 
 - Unlimited OET Reading practice during the access period
 - Automatic answer-key marking
-- Marking included - no assessment credits required
 - 6-month access
 
 **Best for:** Candidates who want ongoing Reading practice throughout their preparation period.

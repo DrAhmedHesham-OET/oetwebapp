@@ -173,6 +173,20 @@ export function workspaceBoundaryIndex(
   return workspace.length - 1;
 }
 
+/**
+ * Mirror of {@link workspaceBoundaryIndex} for the lower edge: the index of the
+ * FIRST question owned by the active sub-section. Cards before it belong to an
+ * extract that has already been locked (Part C: Q31–Q36 once Extract 2 is
+ * active) and must stay unreachable. Returns 0 when nothing is locked.
+ */
+export function workspaceFloorIndex(
+  workspace: readonly { id: string }[],
+  ownedIds: ReadonlySet<string>,
+): number {
+  const index = workspace.findIndex((question) => ownedIds.has(question.id));
+  return index < 0 ? 0 : index;
+}
+
 export function formatReviewSeconds(remaining: number): string {
   const safe = Math.max(0, Math.floor(remaining));
   const m = Math.floor(safe / 60);

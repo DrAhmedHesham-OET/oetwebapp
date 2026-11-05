@@ -1440,7 +1440,7 @@
     {
         "code":  "tutor-book",
         "name":  "TutorBook - First Edition 2026",
-        "description":  "TutorBook is a 2026 recall-based OET preparation book built around 10 full recall-based exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.",
+        "description":  "10 Complete 2026 Recall-Based OET Exams Across All Four Sub-tests\nPrepare with the complete TutorBook 2026: 10 full recall-based exams covering Listening, Reading, Writing and Speaking. Learn from model answers, detailed answer rationales and Listening scripts, build confidence with the 2026 Reading vocabulary dictionary and practise with the additional recent recall-based exams already included. Includes a personalised PDF and private update-channel access.",
         "price":  45,
         "originalPrice":  60,
         "accessDays":  180,
@@ -1469,21 +1469,22 @@
         "deliveryMethod":  "manual_material",
         "deliveryInstructions":  "Contact support on WhatsApp after purchase. The personalised Tutor Book will be delivered manually; this purchase grants no platform course or subtest access.",
         "comparisonFeatures":  [
-                                   "10 full 2026 recall-based OET exams covering Listening, Reading, Writing and Speaking",
-                                   "The main exam ideas and recall themes from 2026 across all four sub-tests",
-                                   "New Reading dictionary including the vocabulary from the 2026 Reading recalls",
-                                   "Model answers for Writing and relevant practice tasks",
-                                   "Answer rationales and justifications to help candidates understand why each answer is correct",
-                                   "Listening scripts for recall-based Listening practice",
-                                   "Listening recall vocabulary and repeated words from recent exams",
-                                   "Already-included add-on exams with more recent recall-based practice",
-                                   "Private update channel access for new book updates and recall additions"
+                                   "10 Full 2026 Recall-Based OET Exams - Listening, Reading, Writing and Speaking",
+                                   "Complete Model Answers - including relevant Writing practice tasks",
+                                   "Detailed Answer Rationales - understand why the answers are correct",
+                                   "Listening Scripts - for recall-based Listening practice",
+                                   "2026 Reading Vocabulary Dictionary - vocabulary from recalled Reading materials",
+                                   "Listening Recall Vocabulary - frequently repeated recalled words",
+                                   "Additional Recent Recall-Based Exams - already included in the TutorBook package",
+                                   "Personalised Watermarked PDF - the delivered book format",
+                                   "Private Update Channel - access to book updates and recall additions",
+                                   "Permanent Access with Updates"
                                ]
     },
     {
         "code":  "listening-recalls",
         "name":  "Listening Recalls",
-        "description":  "Master your OET Listening with more than 2,500 essential words, including the latest additions and commonly tested spellings. Listen, repeat, and memorise each word to improve your accuracy and confidence.",
+        "description":  "Master 2,500+ Essential OET Listening Words\nImprove your OET Listening accuracy and spelling with 2,500+ recall-based words, British-accent audio and interactive practice. Check each word's historical recall frequency, take mini-tests, save favourites and automatically revisit the words you miss in spelling practice. New words are added regularly.",
         "price":  17,
         "originalPrice":  null,
         "accessDays":  180,
@@ -1508,14 +1509,15 @@
                                  "Recalls"
                              ],
         "comparisonFeatures":  [
-                                   "More Than 2,500 Words",
-                                   "Latest Words Added Regularly",
-                                   "British Accent Audio",
-                                   "Tap Any Word to Listen",
-                                   "Repeat Words Multiple Times",
-                                   "Master Correct Spelling",
-                                   "Add Words to Favourites",
-                                   "Master Your OET Listening"
+                                   "2,500+ Essential Listening Words - recall-based vocabulary and spelling",
+                                   "Historical Frequency Indicator - show recall frequency beside each word",
+                                   "British-Accent Audio - tap any word to listen and repeat",
+                                   "Interactive Mini-Tests - check retention and practise actively",
+                                   "Spelling Practice - repeat difficult words and improve accuracy",
+                                   "Automatic Mistake List - save incorrectly spelt words for targeted revision",
+                                   "Personal Favourites - save and revisit selected vocabulary",
+                                   "Regular Vocabulary Updates - new recalled words added regularly",
+                                   "180 Days Access"
                                ]
     }
   ],
@@ -1613,7 +1615,7 @@
     {
         "code":  "tutor-book-addon",
         "name":  "TutorBook - Add-on for Enrolled Students",
-        "description":  "A TutorBook add-on available to candidates with an eligible active enrolment. TutorBook is a 2026 recall-based OET preparation book built around 10 full recall-based exams covering Listening, Reading, Writing and Speaking. It brings together the main 2026 exam ideas and recall themes, with complete model answers, rationales, Listening scripts, Reading vocabulary support and additional recent recall-based exams already included as add-ons.",
+        "description":  "10 Complete 2026 Recall-Based OET Exams Across All Four Sub-tests\nThe full TutorBook 2026 at a special price for eligible enrolled students. Candidates with an eligible active enrolment receive the same complete book content and private updates as standalone purchasers, with no reduced-edition restrictions.",
         "price":  32,
         "originalPrice":  60,
         "addonKind":  "tutor_book",
@@ -1757,7 +1759,6 @@
         "aiFeatures":  [
                            "3 OET Listening practice exams",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "30-day access"
                        ]
     },
@@ -1784,7 +1785,6 @@
         "aiFeatures":  [
                            "6 OET Listening practice exams",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "90-day access"
                        ]
     },
@@ -1811,7 +1811,6 @@
         "aiFeatures":  [
                            "Unlimited OET Listening practice during the access period",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "6-month access"
                        ],
         "unlimitedListening":  true
@@ -1839,7 +1838,6 @@
         "aiFeatures":  [
                            "3 OET Reading practice exams",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "30-day access"
                        ]
     },
@@ -1866,7 +1864,6 @@
         "aiFeatures":  [
                            "6 OET Reading practice exams",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "90-day access"
                        ]
     },
@@ -1893,7 +1890,6 @@
         "aiFeatures":  [
                            "Unlimited OET Reading practice during the access period",
                            "Automatic answer-key marking",
-                           "Marking included - no assessment credits required",
                            "6-month access"
                        ],
         "unlimitedReading":  true
