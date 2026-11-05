@@ -136,6 +136,7 @@ Final read-back of the end state after the Test 6 Q22 fix (run `41731569567`, 22
 
 The legacy disputes the handover lists were reproduced: FLACC (now wrong on the new stem), physiological / clinical (both right),
 complications vs complication, food intake vs poor intake, clinical toxicologist vs clinical toxicology, Brown / brown snake.
+**Correction (5 Nov 2026):** that four-round run never submitted FLACC or "adjusted"; only the 5 Nov run (section 10) did.
 
 ## 8. Limits, and what was not done
 
@@ -151,3 +152,11 @@ Tooling (manual dispatch only; no model is called): `scripts/reading/apply-onlin
 `41724883544` (re-marks); legacy credits `41725684569`; page text `41725976108`, `41727416110`, `41731225294`; panels `41726524233`, `41727692326`,
 `41731423102`; verification `41727876988`; final read-back `41731569567`. This is a content release: no application code or image changed, so there is no new deploy tag (tooling commits end at `8ec99cd4f`). Delivery folder (not committed): `Reading Online 1-6 delivery 2026-11-04/` — this report, before/after of every
 edited page, the 12 corrected question papers and the 6 answer keys exactly as published, and the verification results file.
+
+## 10. Final regression, 5 Nov 2026 (run `41945336088`: 3,669 passed, 0 failed)
+
+The same package was sent again (0 differences in the 252 answers; live wording matches its 30 patches). Live release during the run: `0f08d5e18`.
+Fixed: Test 6 Q10 quoted the old NSI typo; Test 6 Q4 and Q10 and Test 5 Q2 and Q10 carried a stray "(; )" (manifests `reviewed-panels-online-1-6-d/e-2026-11-05.json`, no override, answers unchanged).
+The tool now submits every accepted alternative and known wrong answer (1,668 graded: 444 right, 1,224 wrong) and records the SHA-256 of each served file (25 of 25 equal the stored hash).
+Unchanged: the 11 corrected scores; E2 (0 edits since 1 Nov); no real candidate has sat these papers since the correction.
+Open: the owner's ruling on Test 6 Q17 "pcr and NSI" (attempt `565df70a`; no attempt gave exactly "NSI ELISA"), and the mobile and desktop visual inspection, which needs a learner sign-in.
