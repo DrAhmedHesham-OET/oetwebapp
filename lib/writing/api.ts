@@ -303,6 +303,8 @@ export const regenerateWritingTodayPlan = () =>
 // Submissions / grade / dispute
 // ─────────────────────────────────────────────────────────────────────────────
 
+export type WritingSubmitTrigger = 'manual_confirmed' | 'timer_expired';
+
 export interface WritingSubmissionCreatePayload {
   scenarioId: string;
   mode: WritingEditorMode;
@@ -316,6 +318,8 @@ export interface WritingSubmissionCreatePayload {
    * currently-saved highlights for the scenario.
    */
   caseNoteHighlightsJson?: string;
+  /** What finalised the letter: the confirmed Submit click, or the authorised timer reaching zero. */
+  submitTrigger?: WritingSubmitTrigger;
   /**
    * Client-generated key identifying this logical submit attempt. The backend
    * already derives a fallback key from (user, scenario, letter hash, mode),
@@ -581,7 +585,7 @@ export const beginWritingMockWriting = (sessionId: string) =>
     {},
   );
 
-export const submitWritingMock = (sessionId: string, payload: { letterContent: string; wordCount: number; timeSpentSeconds: number }) =>
+export const submitWritingMock = (sessionId: string, payload: { letterContent: string; wordCount: number; timeSpentSeconds: number; submitTrigger: WritingSubmitTrigger }) =>
   apiClient.post<WritingSubmissionDto>(
     path('/v1/writing/mocks/sessions/{id}/submit', { id: sessionId }),
     payload,

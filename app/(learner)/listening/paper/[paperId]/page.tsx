@@ -1,5 +1,6 @@
 'use client';
 
+import { OET_LR_RAW_MAX } from '@/lib/scoring';
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -983,6 +984,22 @@ function SectionProgress({
   );
 }
 
+/**
+ * The blue counter in every Listening part: the global question number out of the full exam (Q1-Q42), never the
+ * size of the current part. Part A shows its extract's whole notes page, so it names the range on screen.
+ */
+function listeningQuestionCounter(
+  showNotes: boolean,
+  currentNumber: number | undefined,
+  sectionQuestions: ListeningSessionQuestionDto[],
+): string {
+  if (!showNotes && currentNumber != null) return `Question ${currentNumber} of ${OET_LR_RAW_MAX}`;
+  const numbers = sectionQuestions.map((question) => question.number);
+  const first = Math.min(...numbers);
+  const last = Math.max(...numbers);
+  return first === last ? `Question ${first} of ${OET_LR_RAW_MAX}` : `Questions ${first}–${last} of ${OET_LR_RAW_MAX}`;
+}
+
 function ActiveSubSectionPanel({
   attemptId,
   paperId,
@@ -1186,16 +1203,16 @@ function ActiveSubSectionPanel({
       />
 
       <section className="rounded-[20px] border border-border bg-surface p-5 shadow-sm" aria-label={`Questions for ${subSection.label}`}>
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
             <h2 className="text-sm font-black uppercase tracking-[0.18em] text-muted">Questions</h2>
             <span className="text-sm font-bold text-navy">{subSection.label}</span>
           </div>
-          <Badge variant="info">
-            {!showNotes && questionList.length > 1 && currentQuestion
-              ? `Question ${currentQuestion.number} of ${questionList.length}`
-              : `${subSection.questions.length} item${subSection.questions.length === 1 ? '' : 's'}`}
-          </Badge>
+          {questionList.length > 0 ? (
+            <Badge variant="info" className="shrink-0 whitespace-nowrap" data-testid="listening-question-counter">
+              {listeningQuestionCounter(showNotes, currentQuestion?.number, subSection.questions)}
+            </Badge>
+          ) : null}
         </div>
 
         {questionList.length === 0 ? (

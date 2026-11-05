@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Highlighter, Minus, Pin, Strikethrough, StickyNote } from 'lucide-react';
+import { Highlighter, Pin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { sanitizeBodyHtml } from '@/lib/wizard/sanitize-html';
@@ -81,7 +81,6 @@ function ProgressDots({ total, current, answered, marked, questionIds, onJump }:
 
 // ─── Passage panel ────────────────────────────────────────────────────────────
 
-type AnnotationTool = 'highlight' | 'underline' | 'strike' | 'note';
 
 interface PlayerAnnotationRange {
   start: number;
@@ -97,16 +96,14 @@ function PassagePanel({
   variant?: 'auto' | 'scroll';
 }) {
   const scopeRef = useRef<HTMLDivElement>(null);
-  const [activeTool, setActiveTool] = useState<AnnotationTool | null>(null);
-  const [notePopover, setNotePopover] = useState<{ range: PlayerAnnotationRange; text: string } | null>(null);
+  const [highlighterOn, setHighlighterOn] = useState(false);
 
-  // Escape clears the pending selection / cancels an open note popover without
+  // Escape clears the pending selection without
   // touching committed annotations.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       window.getSelection?.()?.removeAllRanges();
-      setNotePopover(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -114,30 +111,21 @@ function PassagePanel({
 
   const handleMouseUp = useCallback(() => {
     const scope = scopeRef.current;
-    if (!scope || !activeTool) return;
+    if (!scope || !highlighterOn) return;
     const range = readPlayerScopeSelection(scope);
     if (!range) return;
-    if (activeTool === 'note') {
-      // Capture the selection offsets before the popover steals focus.
-      setNotePopover({ range, text: '' });
-      window.getSelection?.()?.removeAllRanges();
-      return;
-    }
-    paintPlayerAnnotation(scope, range, activeTool);
+    paintPlayerAnnotation(scope, range);
     window.getSelection?.()?.removeAllRanges();
-  }, [activeTool]);
+  }, [highlighterOn]);
 
-  const handleSaveNote = useCallback(() => {
-    const scope = scopeRef.current;
-    if (!scope || !notePopover) return;
-    paintPlayerAnnotation(scope, notePopover.range, 'note', notePopover.text.trim() || 'Note');
-    setNotePopover(null);
-  }, [notePopover]);
-
-  const toggleTool = useCallback((tool: AnnotationTool) => {
-    setActiveTool((current) => (current === tool ? null : tool));
-    setNotePopover(null);
-  }, []);
+  // A click on a painted highlight removes it (the text stays exactly as it was).
+  const handlePassageClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (!highlighterOn) return;
+    const mark = (event.target as HTMLElement).closest?.('mark[data-reading-annotation]');
+    if (!mark || window.getSelection?.()?.isCollapsed === false) return;
+    mark.replaceWith(...Array.from(mark.childNodes));
+    scopeRef.current?.normalize();
+  }, [highlighterOn]);
 
   if (!passage) {
     return (
@@ -147,74 +135,33 @@ function PassagePanel({
     );
   }
 
-  const tools: Array<{ tool: AnnotationTool; label: string; icon: typeof Highlighter; active: string }> = [
-    { tool: 'highlight', label: 'Highlight', icon: Highlighter, active: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
-    { tool: 'underline', label: 'Underline', icon: Minus, active: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
-    { tool: 'strike', label: 'Strikethrough', icon: Strikethrough, active: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' },
-    { tool: 'note', label: 'Note', icon: StickyNote, active: 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' },
-  ];
-
   return (
     <div className="relative flex flex-col">
-      {/* Floating annotation toolbar */}
-      <div className="mb-3 flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-2 shadow-sm">
-        <span className="mr-2 eyebrow text-muted">Annotate</span>
-        {tools.map(({ tool, label, icon: Icon, active }) => {
-          const isActive = activeTool === tool;
-          return (
-            <button
-              key={tool}
-              type="button"
-              title={label}
-              aria-label={label}
-              aria-pressed={isActive}
-              // Prevent the click from collapsing the selection before mouseup applies it.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => toggleTool(tool)}
-              className={cn(
-                'rounded p-1.5 text-muted transition-colors hover:bg-background-light',
-                isActive && active,
-              )}
-            >
-              <Icon className="h-4 w-4" aria-hidden />
-            </button>
-          );
-        })}
-        {activeTool ? (
-          <span className="ml-2 tile-label text-primary" aria-live="polite">
-            {activeTool} on
-          </span>
-        ) : null}
-      </div>
-
-      {notePopover ? (
-        <div
-          className="absolute left-3 right-3 top-16 z-20 rounded-lg border border-border bg-surface p-3 shadow-lg"
-          role="dialog"
-          aria-label="Add note"
+      {/* The one annotation tool: select text with it on to highlight; click a highlight to remove it. */}
+      <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 shadow-sm">
+        <button
+          type="button"
+          title="Highlighter"
+          aria-label="Highlighter"
+          aria-pressed={highlighterOn}
+          // Prevent the click from collapsing the selection before mouseup applies it.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setHighlighterOn((on) => !on)}
+          className={cn(
+            'flex items-center gap-1.5 rounded p-1.5 text-xs font-semibold text-muted transition-colors hover:bg-background-light',
+            highlighterOn && 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200',
+          )}
         >
-          <label className="text-xs font-semibold text-muted" htmlFor="reading-player-note-input">
-            Note for selected text
-          </label>
-          <textarea
-            id="reading-player-note-input"
-            autoFocus
-            value={notePopover.text}
-            onChange={(event) => setNotePopover((prev) => (prev ? { ...prev, text: event.target.value } : prev))}
-            className="mt-1 h-16 w-full resize-none rounded-md border border-border bg-background-light px-2 py-1.5 text-sm text-navy outline-none focus:border-primary"
-            placeholder="Type a note…"
-          />
-          <div className="mt-2 flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setNotePopover(null)}>Cancel</Button>
-            <Button variant="primary" size="sm" onClick={handleSaveNote}>Save note</Button>
-          </div>
-        </div>
-      ) : null}
+          <Highlighter className="h-4 w-4" aria-hidden />
+          Highlighter
+        </button>
+      </div>
 
       <div className="mb-2 text-sm font-semibold text-navy">{passage.title}</div>
       <div
         ref={scopeRef}
         onMouseUp={handleMouseUp}
+        onClick={handlePassageClick}
         data-reading-annotate-scope="passage"
         className={cn(
           'prose prose-sm max-w-[70ch] rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed text-navy selection:bg-warning/30',
@@ -635,16 +582,10 @@ export default function ReadingPlayer({
 
 // ─── Passage annotation helpers ───────────────────────────────────────────────
 // Session-only DOM annotations scoped strictly to the passage container. Marks
-// are applied with the active toolbar tool: highlight (yellow), underline,
-// strikethrough, and note (dotted underline + tooltip). They never touch
+// are applied with the one yellow Highlighter. They never touch
 // answers or scoring and live only as long as the passage HTML stays mounted.
 
-const PLAYER_ANNOTATION_CLASS: Record<AnnotationTool, string> = {
-  highlight: 'rounded-[2px] bg-amber-200/80 text-navy dark:bg-amber-300/40 dark:text-amber-50',
-  underline: 'bg-transparent underline decoration-2 decoration-sky-600 underline-offset-2 dark:decoration-sky-400',
-  strike: 'bg-transparent line-through decoration-2 decoration-rose-500 dark:decoration-rose-400',
-  note: 'bg-amber-50 underline decoration-dotted decoration-amber-500 cursor-help dark:bg-amber-900/20',
-};
+const PLAYER_ANNOTATION_CLASS = 'rounded-[2px] bg-yellow-200 text-navy dark:bg-yellow-300/40 dark:text-yellow-50';
 
 function playerOffsetWithin(scope: HTMLElement, node: Node, nodeOffset: number): number {
   const measure = document.createRange();
@@ -674,8 +615,6 @@ function readPlayerScopeSelection(scope: HTMLElement): PlayerAnnotationRange | n
 function paintPlayerAnnotation(
   scope: HTMLElement,
   { start, end }: PlayerAnnotationRange,
-  tool: AnnotationTool,
-  title?: string,
 ): void {
   const segments: Array<{ node: Text; from: number; to: number }> = [];
   const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
@@ -694,9 +633,8 @@ function paintPlayerAnnotation(
     range.setStart(segment.node, segment.from);
     range.setEnd(segment.node, segment.to);
     const mark = document.createElement('mark');
-    mark.setAttribute('data-reading-annotation', tool);
-    mark.className = PLAYER_ANNOTATION_CLASS[tool];
-    if (title) mark.title = title;
+    mark.setAttribute('data-reading-annotation', 'highlight');
+    mark.className = PLAYER_ANNOTATION_CLASS;
     try {
       range.surroundContents(mark);
     } catch {

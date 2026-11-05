@@ -1,5 +1,7 @@
 'use client';
 
+import { PackageBenefitList } from './package-benefits';
+import { COMPARISON_PRICE_PACKAGE_CODES, StruckPrice } from './struck-price';
 import Link from 'next/link';
 import { ArrowRight, Search, Sparkles, CheckCircle2 } from 'lucide-react';
 import { Card } from '@/components/ui';
@@ -118,7 +120,11 @@ export function CatalogAddOnsSection({
               <div className="text-right">
                 <div className="text-lg font-bold text-navy">{formatPrice(addon.price, addon.currency)}</div>
                 {addon.originalPrice != null && addon.originalPrice > addon.price ? (
-                  <div className="text-xs text-muted line-through">was {formatPrice(addon.originalPrice, addon.currency)}</div>
+                  COMPARISON_PRICE_PACKAGE_CODES.has(addon.code) ? (
+                    <StruckPrice className="text-xs">{formatPrice(addon.originalPrice, addon.currency)}</StruckPrice>
+                  ) : (
+                    <div className="text-xs text-muted line-through">was {formatPrice(addon.originalPrice, addon.currency)}</div>
+                  )
                 ) : null}
               </div>
             </div>
@@ -131,14 +137,7 @@ export function CatalogAddOnsSection({
                 <p className="mt-2 text-sm text-muted">
                   <span className="font-semibold text-navy">Format:</span> {websitePackage.formatLine}
                 </p>
-                <ul className="mt-3 space-y-1.5 text-sm text-navy">
-                  {websitePackage.features.map((feature, featureIndex) => (
-                    <li key={`${featureIndex}-${feature}`} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
+                <PackageBenefitList features={websitePackage.features} className="mt-3" />
                 <p className="mt-3 whitespace-pre-line text-sm text-navy">
                   <span className="font-bold">Best for:</span> {websitePackage.bestFor}
                 </p>

@@ -1,6 +1,8 @@
 'use client';
 
-import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { cardBenefits, packageHighlight } from '@/lib/catalog-benefits';
+import { PackageBenefitList, PackageHighlightBanner, packageHighlightCardClass } from './package-benefits';
 import { Card } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import type { PublicCatalogPlanRow } from '@/lib/types/admin';
@@ -65,12 +67,16 @@ export function CatalogPlanCard({
   // Ultimate OET Course shows every line (the three unlimited lines are the headline), never the 3-bullet teaser.
   const ultimate = isUltimatePackageCode(plan.code);
   const allBullets = packageFeatures ?? planFeatureBullets(plan, presentation);
-  const bullets = ultimate ? allBullets : allBullets.slice(0, 3);
+  const bullets = ultimate ? allBullets : cardBenefits(allBullets);
   const flags = addOnEnabledFlags(plan);
   const tagline = packageDescription ?? presentation.tagline ?? plan.description ?? '';
   const hasDiscount = plan.originalPrice != null && plan.originalPrice > plan.price;
-  const featured = presentation.featured === true;
-  const featuredLabel = presentation.badgeLabel || 'Most popular';
+  // The package copy decides; a custom product falls back to its admin Featured switch and label.
+  const highlight = !ultimate && websitePackage
+    ? packageHighlight(websitePackage)
+    : !ultimate && presentation.featured === true
+      ? ({ label: presentation.badgeLabel || 'Most popular', tone: 'strong' } as const)
+      : null;
 
   return (
     <Card
@@ -79,15 +85,11 @@ export function CatalogPlanCard({
       padding="none"
       className={cn(
         'flex h-full scroll-mt-24 flex-col overflow-hidden',
-        featured && 'ring-2 ring-primary/40 shadow-clinical',
+        packageHighlightCardClass(highlight),
         ultimate && ULTIMATE_FRAME_CLASS,
       )}
     >
-      {featured ? (
-        <div className="flex items-center justify-center gap-1.5 bg-primary px-3 py-1.5 eyebrow text-white">
-          <Sparkles className="h-3.5 w-3.5" /> {featuredLabel}
-        </div>
-      ) : null}
+      <PackageHighlightBanner highlight={highlight} />
       <div className="flex h-full min-w-0 flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-3">
           {ultimate ? (
@@ -136,14 +138,7 @@ export function CatalogPlanCard({
         {ultimate && bullets.length > 0 ? (
           <UltimateFeatureList features={bullets} />
         ) : bullets.length > 0 ? (
-          <ul className="space-y-1.5 text-sm text-navy">
-            {bullets.map((bullet, bulletIndex) => (
-              <li key={`${bulletIndex}-${bullet}`} className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
-                <span>{bullet}</span>
-              </li>
-            ))}
-          </ul>
+          <PackageBenefitList features={bullets} />
         ) : null}
         {/* Classic courses: what they keep, what they do not add, and the way to more website practice. */}
         <ClassicPracticeNote code={plan.code} />

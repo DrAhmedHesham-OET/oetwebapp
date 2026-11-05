@@ -65,6 +65,12 @@ export const WRITING_CRITERIA: readonly WritingCriterionDescriptor[] = [
   },
 ] as const;
 
+/** Where a submitted letter opens: its read-only result when graded, otherwise its submission page. Never the exam. */
+export function reviewPathForSubmission(submissionId: string, status: string | null | undefined): string {
+  const id = encodeURIComponent(submissionId);
+  return status === 'graded' ? `/writing/submissions/${id}/results` : `/writing/submissions/${id}`;
+}
+
 export function normalizeWritingPracticeMode(value: string | null | undefined): WritingPracticeMode {
   return value?.toLowerCase() === 'learning' ? 'learning' : 'exam';
 }

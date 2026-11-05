@@ -1,5 +1,7 @@
 'use client';
 
+import { packageHighlight } from '@/lib/catalog-benefits';
+import { PackageBenefitList, PackageHighlightBanner } from '@/components/domain/catalog/package-benefits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -269,12 +271,18 @@ export default function AiPackagesPage() {
     if (!websitePackage) return null;
     const packageNo = websitePackageNumber(websitePackage);
     const preselected = pkg.code === preselectedCode;
+    const highlight = packageHighlight(websitePackage);
     return (
     <article
       key={pkg.code}
       id={`pkg-${pkg.code}`}
       className={`flex min-h-[320px] scroll-mt-24 flex-col rounded-lg border bg-surface p-5 shadow-sm ${preselected ? 'border-primary ring-2 ring-primary/40' : 'border-border'}`}
     >
+      {highlight ? (
+        <div className={`-mx-5 -mt-5 mb-4 overflow-hidden rounded-t-lg ${highlight.tone === 'unlimited' ? 'border-t-[3px] border-t-[#D4AF37]' : ''}`}>
+          <PackageHighlightBanner highlight={highlight} />
+        </div>
+      ) : null}
       <div className="flex items-start justify-between gap-3">
         <div>
           {preselected ? (
@@ -317,14 +325,7 @@ export default function AiPackagesPage() {
           <StruckPrice className="text-lg font-medium">{formatMoney(pkg.originalPrice, { currency: pkg.currency })}</StruckPrice>
         ) : null}
       </p>
-      <ul className="mt-4 flex-1 space-y-2 text-sm text-navy">
-        {websitePackage.features.map((feature, featureIndex) => (
-          <li key={`${featureIndex}-${feature}`} className="flex gap-2">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
-            <span>{feature}</span>
-          </li>
-        ))}
-      </ul>
+      <PackageBenefitList features={websitePackage.features} className="mt-4 flex-1" />
       <p className="mt-4 whitespace-pre-line rounded-lg border border-border bg-background-light px-3 py-2 text-sm text-navy">
         <span className="font-bold">Best for:</span> {websitePackage.bestFor}
       </p>

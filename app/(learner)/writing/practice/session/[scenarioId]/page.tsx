@@ -15,6 +15,7 @@ import { WritingCoachActions } from '@/components/domain/writing/WritingCoachAct
 import { WritingTimerV2 } from '@/components/domain/writing/WritingTimerV2';
 import { WordCounter } from '@/components/domain/writing/WordCounter';
 import { SubmitBar } from '@/components/domain/writing/SubmitBar';
+import { SubmitForGradingDialog } from '@/components/domain/writing/SubmitForGradingDialog';
 import { DraftConflictNotice, DraftSaveStatus } from '@/components/domain/writing/DraftSaveStatus';
 import { WritingStimulus } from '@/components/domain/writing/WritingStimulus';
 import { WritingPaneSwitch, type WritingPane } from '@/components/domain/writing/WritingPaneSwitch';
@@ -31,6 +32,7 @@ import {
   type DraftSyncBaseline,
 } from '@/hooks/use-writing-draft-sync';
 import { loadStoredSession } from '@/lib/auth-storage';
+import { fetchWritingEntitlement } from '@/lib/api/writing-practice';
 import {
   checkWritingScenarioEligibility,
   createWritingSubmission,
@@ -52,7 +54,7 @@ import { createSubmitIdempotencyKey, toCandidateSafeWritingErrorMessage } from '
 import { showCreditFeedback } from '@/lib/credit-feedback';
 import { parseHighlights, serializeHighlights } from '@/lib/writing/highlights';
 import { useDeadlineCountdown } from '@/lib/writing/useCountdown';
-import { WRITING_READING_WINDOW_SECONDS, WRITING_WINDOW_SECONDS } from '@/lib/writing/workflow';
+import { reviewPathForSubmission, WRITING_READING_WINDOW_SECONDS, WRITING_WINDOW_SECONDS } from '@/lib/writing/workflow';
 import type {
   WritingEditorMode,
   WritingScenarioDto,
@@ -141,6 +143,13 @@ export default function WritingPracticeSessionPage() {
   // permanent "Loading scenario…" with an empty task. Bumping `loadAttempt` re-runs it.
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // Nothing is opened, timed or charged until the candidate presses Start New Attempt.
+  const [startGate, setStartGate] = useState<{ balance: string | null } | null>(null);
+  const startConfirmedRef = useRef(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  // One letter, one key: a double click, a retry or the timer firing mid-submit all resolve to the same submission.
+  const submitKeyRef = useRef<string | null>(null);
+  const submitInFlightRef = useRef(false);
   // Latest content for auto-submit (read through refs so typing never restarts timers).
   const contentRef = useRef('');
   contentRef.current = content;
@@ -226,7 +235,7 @@ export default function WritingPracticeSessionPage() {
   // The focus header's Back/Dashboard confirm until the attempt is over; once
   // it is submitted or the window closes, leaving costs nothing.
   useFocusExitGuard({
-    live: !submitted && phase !== 'completed',
+    live: baseline !== null && !submitted && phase !== 'completed',
     description: 'Your draft is saved and your practice timer keeps running. You can come back and continue where you left off.',
   });
 
@@ -235,10 +244,13 @@ export default function WritingPracticeSessionPage() {
   //    connection is the Retry state, never "blank editor + overwrite".
   // 2. Submitted and still grading, or failed with Retry available → the
   //    grading page (a final failure with no Retry starts a new attempt).
-  // 3. An active draft RESUMES without the eligibility call (the attempt was
-  //    paid at task open). No draft, or a graded one ("Practice this again"),
-  //    starts a new attempt: eligibility first — a learner without credits
-  //    never sees the case notes — then the first save anchors the clock.
+  // 3. A submitted letter opens in read-only review. It never starts an exam by
+  //    itself: reopening one from history used to show a fresh 45-minute timer
+  //    and charge a new attempt (owner brief 3 Nov 2026).
+  // 4. An active draft RESUMES without the eligibility call (the attempt was
+  //    paid at task open). Otherwise the Start New Attempt confirmation comes
+  //    first; only after it, eligibility (a learner without credits never sees
+  //    the case notes), then the first save anchors the clock.
   useEffect(() => {
     if (!scenarioId) return;
     let cancelled = false;
@@ -261,8 +273,22 @@ export default function WritingPracticeSessionPage() {
             return;
           }
         }
+        // Only the Start New Attempt link of a submitted letter asks for another attempt on that task.
+        const wantsNewAttempt = new URLSearchParams(window.location.search).get('attempt') === 'new';
+        if (draft.submissionId && !wantsNewAttempt) {
+          routerRef.current.replace(reviewPathForSubmission(draft.submissionId, draft.submissionStatus));
+          return;
+        }
       }
       const active = draft && draft.status !== 'submitted' ? draft : null;
+      if (!active && readDraftShadow(shadowKey)?.text === undefined && !startConfirmedRef.current) {
+        const entitlement = await fetchWritingEntitlement().catch(() => null);
+        if (cancelled) return;
+        const remaining = entitlement?.remaining ?? 0;
+        const finite = remaining > 0 && remaining < 1_000_000 && entitlement?.tier !== 'free';
+        setStartGate({ balance: finite ? `This uses 1 Writing letter from your balance (${remaining} remaining).` : null });
+        return;
+      }
       if (!active) {
         const eligibility = await checkWritingScenarioEligibility(scenarioId);
         if (cancelled) return;
@@ -322,6 +348,12 @@ export default function WritingPracticeSessionPage() {
       cancelled = true;
     };
   }, [scenarioId, mode, loadAttempt, userId]);
+
+  const startNewAttempt = () => {
+    startConfirmedRef.current = true;
+    setStartGate(null);
+    setLoadAttempt((n) => n + 1);
+  };
 
   // Retry re-runs eligibility too: it is idempotent on the attempt's
   // reference id, so a retry never charges a second credit.
@@ -415,6 +447,7 @@ export default function WritingPracticeSessionPage() {
         timeSpentSeconds: getClock().timeSpentSeconds,
         inputSource: 'editor',
         caseNoteHighlightsJson: serializeHighlights(highlightsRef.current),
+        submitTrigger: phaseRef.current === 'completed' ? 'timer_expired' : 'manual_confirmed',
         idempotencyKey,
       });
     },
@@ -449,10 +482,12 @@ export default function WritingPracticeSessionPage() {
   );
 
   const submitManually = useCallback(async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setSubmitting(true);
     setError(null);
-    const idempotencyKey = createSubmitIdempotencyKey();
+    submitKeyRef.current ??= createSubmitIdempotencyKey();
+    const idempotencyKey = submitKeyRef.current;
     try {
       openGrading((await sendLetter(idempotencyKey)).id);
     } catch (err) {
@@ -476,19 +511,24 @@ export default function WritingPracticeSessionPage() {
           openGrading((await sendLetter(idempotencyKey)).id);
           return;
         } catch (retryErr) {
+          if (!isRetryableSubmitError(retryErr)) submitKeyRef.current = null;
+          submitInFlightRef.current = false;
           showSubmitFailure(retryErr);
           setSubmitting(false);
           return;
         }
       }
+      if (!isRetryableSubmitError(err)) submitKeyRef.current = null;
+      submitInFlightRef.current = false;
       showSubmitFailure(err);
       setSubmitting(false);
     }
   }, [canSubmit, sendLetter, openGrading, showSubmitFailure]);
 
-  const onSubmit = useCallback(() => {
+  const confirmSubmit = () => {
+    setConfirmSubmitOpen(false);
     void submitManually();
-  }, [submitManually]);
+  };
 
   // The time-up loop below runs once per expiry; it reads the latest submit
   // helpers through this ref instead of restarting whenever they change.
@@ -513,11 +553,26 @@ export default function WritingPracticeSessionPage() {
   // Deadline-anchored countdowns; each gated to its active phase.
   const readingSeconds = useDeadlineCountdown(
     phase === 'reading' ? readingDeadlineMs : null,
-    { onZero: handleReadingEnd },
+    {
+      onZero: handleReadingEnd,
+      onClockJump: (jumpMs) => {
+        const next = (readingDeadlineRef.current ?? Date.now()) + jumpMs;
+        readingDeadlineRef.current = next;
+        setReadingDeadlineMs(next);
+      },
+    },
   );
   const writingSeconds = useDeadlineCountdown(
     phase === 'writing' ? writingDeadlineMs : null,
-    { onZero: () => setPhase('completed') },
+    {
+      onZero: () => setPhase('completed'),
+      // A sleeping laptop or a changed system clock pauses the attempt like closing the page does; it never ends it.
+      onClockJump: (jumpMs) => {
+        const next = (writingDeadlineRef.current ?? Date.now()) + jumpMs;
+        writingDeadlineRef.current = next;
+        setWritingDeadlineMs(next);
+      },
+    },
   );
 
   // Hard auto-submit when the 40-minute writing window expires: ONE logical
@@ -530,7 +585,8 @@ export default function WritingPracticeSessionPage() {
     let sending = false;
     let attempt = 0;
     let retryTimer: number | undefined;
-    const idempotencyKey = createSubmitIdempotencyKey();
+    submitKeyRef.current ??= createSubmitIdempotencyKey();
+    const idempotencyKey = submitKeyRef.current;
     const send = async () => {
       if (finished || sending) return;
       window.clearTimeout(retryTimer);
@@ -543,6 +599,17 @@ export default function WritingPracticeSessionPage() {
         submitPathRef.current.openGrading(submission.id);
       } catch (err) {
         if (finished) return;
+        if ((err as { code?: string } | null)?.code === 'writing_timer_not_expired') {
+          // The server still holds time on this attempt, so this device's clock was wrong: back to writing.
+          finished = true;
+          const saved = await getWritingDraftV2(scenarioId, mode).catch(() => null);
+          const next = Date.now() + Math.max(60, saved?.writingSecondsRemaining ?? 60) * 1000;
+          writingDeadlineRef.current = next;
+          setWritingDeadlineMs(next);
+          setTimeUp('idle');
+          setPhase('writing');
+          return;
+        }
         if (isRetryableSubmitError(err)) {
           setTimeUp('waiting');
           const delay = AUTO_SUBMIT_RETRY_MS[Math.min(attempt, AUTO_SUBMIT_RETRY_MS.length - 1)];
@@ -566,7 +633,7 @@ export default function WritingPracticeSessionPage() {
       window.clearTimeout(retryTimer);
       window.removeEventListener('online', onOnline);
     };
-  }, [phase]);
+  }, [phase, scenarioId, mode]);
 
   const readingActive = phase === 'reading';
 
@@ -579,6 +646,24 @@ export default function WritingPracticeSessionPage() {
           onClose={() => router.push('/writing')}
         />
       </>
+    );
+  }
+
+  if (startGate) {
+    return (
+      <div className="mx-auto max-w-xl py-8">
+        <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm" data-testid="writing-start-gate">
+          <h1 className="text-lg font-bold text-navy">Start New Attempt</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Starting opens the case notes and begins the timed Writing attempt: 5 minutes of reading, then 40 minutes of writing.
+          </p>
+          {startGate.balance ? <p className="mt-2 text-sm font-semibold text-navy">{startGate.balance}</p> : null}
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => router.push('/writing/practice/library')}>Cancel</Button>
+            <Button onClick={startNewAttempt}>Start New Attempt</Button>
+          </div>
+        </section>
+      </div>
     );
   }
 
@@ -712,7 +797,7 @@ export default function WritingPracticeSessionPage() {
             id="writing-pane-notes"
             role="tabpanel"
             aria-label={t('writing.practice.session.caseNotesLabel')}
-            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface${pane === 'notes' ? '' : ' max-lg:hidden'}`}
+            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem]${pane === 'notes' ? '' : ' max-lg:hidden'}`}
             dir="ltr"
           >
             {scenario ? (
@@ -732,7 +817,7 @@ export default function WritingPracticeSessionPage() {
             id="writing-pane-letter"
             role="tabpanel"
             aria-label={t('writing.practice.session.editorLabel')}
-            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4${pane === 'letter' ? '' : ' max-lg:hidden'}`}
+            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem] lg:overflow-hidden${pane === 'letter' ? '' : ' max-lg:hidden'}`}
           >
             {/* P06 client wiring — the three coach actions (hints / guided
                 steps / compare-my-revisions) call the coach APIs on the
@@ -770,11 +855,18 @@ export default function WritingPracticeSessionPage() {
         <SubmitBar
           canSubmit={canSubmit}
           submitLabel={t('writing.practice.session.submit')}
-          onSubmit={onSubmit}
+          onSubmit={() => setConfirmSubmitOpen(true)}
           loading={submitting || timeUp === 'sending'}
           helperText={helperText}
+          pointerOnly
         />
       </div>
+
+      <SubmitForGradingDialog
+        open={confirmSubmitOpen && phase === 'writing'}
+        onCancel={() => setConfirmSubmitOpen(false)}
+        onConfirm={confirmSubmit}
+      />
 
       <Modal
         open={noCreditsOpen}

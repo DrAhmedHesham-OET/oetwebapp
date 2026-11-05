@@ -13,6 +13,7 @@ import { WritingEditorV2 } from '@/components/domain/writing/WritingEditorV2';
 import { WritingTimerV2 } from '@/components/domain/writing/WritingTimerV2';
 import { WordCounter } from '@/components/domain/writing/WordCounter';
 import { SubmitBar } from '@/components/domain/writing/SubmitBar';
+import { SubmitForGradingDialog } from '@/components/domain/writing/SubmitForGradingDialog';
 import { WritingStimulus } from '@/components/domain/writing/WritingStimulus';
 import { WritingPaneSwitch, type WritingPane } from '@/components/domain/writing/WritingPaneSwitch';
 import type { Highlight } from '@/components/domain/writing/WritingStimulusViewer';
@@ -102,6 +103,11 @@ function WritingMockSessionInner() {
   // most once: the reading countdown's onZero AND the overlay's onAutoClose both
   // fire on the same tick at reading 0:00.
   const beganWritingRef = useRef(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  // Only a timer that really reached zero on this page may auto-submit, and each try runs once.
+  const timerExpiredRef = useRef(false);
+  const [autoTry, setAutoTry] = useState(0);
+  const autoTriedRef = useRef(-1);
 
   // ----- Attempt-event emission (computer mode; fire-and-forget) -----
   const contentRef = useRef(content);
@@ -136,11 +142,8 @@ function WritingMockSessionInner() {
           // A session resumed in the writing phase has already begun on the
           // server — don't let the transition fire begin-writing again.
           beganWritingRef.current = true;
-          setWritingDeadlineMs(
-            s.readingPhaseEndedAt
-              ? new Date(s.readingPhaseEndedAt).getTime() + WRITING_WINDOW_SECONDS * 1000
-              : Date.now() + s.writingSecondsRemaining * 1000,
-          );
+          // The server's remaining seconds, so a wrong clock on this device cannot end the attempt early.
+          setWritingDeadlineMs(Date.now() + s.writingSecondsRemaining * 1000);
           startedAtRef.current = s.readingPhaseEndedAt ? new Date(s.readingPhaseEndedAt).getTime() : Date.now();
         }
         else setPhase('completed');
@@ -331,7 +334,12 @@ function WritingMockSessionInner() {
       try {
         const elapsed = Math.round((Date.now() - startedAtRef.current) / 1000);
         const letter = contentRef.current;
-        await submitWritingMock(sessionId, { letterContent: letter, wordCount, timeSpentSeconds: elapsed });
+        await submitWritingMock(sessionId, {
+          letterContent: letter,
+          wordCount,
+          timeSpentSeconds: elapsed,
+          submitTrigger: auto ? 'timer_expired' : 'manual_confirmed',
+        });
         discardDraft();
         // Do NOT navigate: freeze the letter and lock the UI (spec §10/§15).
         setFrozenLetter(letter);
@@ -339,7 +347,20 @@ function WritingMockSessionInner() {
         setPhase('completed');
         emitEvent('attempt_locked');
       } catch (err) {
+        const { code, status } = (err ?? {}) as { code?: string; status?: number };
+        if (auto && code === 'writing_timer_not_expired') {
+          // The server still holds time on this attempt: back to writing with its clock.
+          const fresh = await getWritingMockSession(sessionId).catch(() => null);
+          timerExpiredRef.current = false;
+          setWritingDeadlineMs(Date.now() + Math.max(60, fresh?.writingSecondsRemaining ?? 60) * 1000);
+          setPhase('writing');
+          return;
+        }
         setError(err instanceof Error ? err.message : t('writing.mocks.session.error.submit'));
+        // A lost connection must not lose the letter: try again, spaced out, never in a tight loop.
+        if (auto && (status === undefined || status === 0 || status === 408 || status === 429 || status >= 500)) {
+          window.setTimeout(() => setAutoTry((n) => n + 1), 15_000);
+        }
       } finally {
         setSubmitting(false);
       }
@@ -347,19 +368,22 @@ function WritingMockSessionInner() {
     [submitting, locked, sessionId, wordCount, emitEvent, t, discardDraft],
   );
 
-  const submit = useCallback(() => {
+  const confirmSubmit = () => {
+    setConfirmSubmitOpen(false);
     if (!canSubmit) return;
     void finalizeSubmit(false);
-  }, [canSubmit, finalizeSubmit]);
+  };
 
   // Auto-submit + lock when the writing timer expires (phase → completed).
   // Preserves the strict auto-submit-on-timer guarantee while showing the
   // locked read-only state instead of an immediate redirect.
   useEffect(() => {
-    if (phase === 'completed' && !locked && !submitting) {
-      void finalizeSubmit(true);
-    }
-  }, [phase, locked, submitting, finalizeSubmit]);
+    // Waits for the restored letter: a clock already at zero on reopening must not send an empty one.
+    if (phase !== 'completed' || locked || submitting || !baseline || !timerExpiredRef.current) return;
+    if (autoTriedRef.current === autoTry) return;
+    autoTriedRef.current = autoTry;
+    void finalizeSubmit(true);
+  }, [phase, locked, submitting, baseline, autoTry, finalizeSubmit]);
 
   const handlePhaseChange = useCallback(async (next: 'reading' | 'writing' | 'completed') => {
     if (next === 'writing') {
@@ -377,17 +401,14 @@ function WritingMockSessionInner() {
         setSession(updated);
         // Anchor the writing countdown to the server's reading-phase end so it
         // stays accurate across refresh/backgrounding.
-        setWritingDeadlineMs(
-          updated.readingPhaseEndedAt
-            ? new Date(updated.readingPhaseEndedAt).getTime() + WRITING_WINDOW_SECONDS * 1000
-            : Date.now() + updated.writingSecondsRemaining * 1000,
-        );
+        setWritingDeadlineMs(Date.now() + updated.writingSecondsRemaining * 1000);
         startedAtRef.current = updated.readingPhaseEndedAt ? new Date(updated.readingPhaseEndedAt).getTime() : Date.now();
       } catch (err) {
         setError(err instanceof Error ? err.message : t('writing.mocks.session.error.startWriting'));
       }
     } else if (next === 'completed') {
       // Writing timer expired — the completed-phase effect auto-submits + locks.
+      timerExpiredRef.current = true;
       setPhase('completed');
     }
   }, [sessionId, t]);
@@ -487,7 +508,7 @@ function WritingMockSessionInner() {
             id="writing-pane-notes"
             role="tabpanel"
             aria-label={t('writing.mocks.session.caseNotesLabel')}
-            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface${pane === 'notes' && !locked ? '' : ' max-lg:hidden'}`}
+            className={`min-h-[60dvh] overflow-hidden rounded-2xl border border-border bg-surface lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem]${pane === 'notes' && !locked ? '' : ' max-lg:hidden'}`}
             // Case notes are OET-authored English content (spec §32) — force LTR.
             dir="ltr"
           >
@@ -504,10 +525,10 @@ function WritingMockSessionInner() {
             id="writing-pane-letter"
             role="tabpanel"
             aria-label={t('writing.mocks.session.editorLabel')}
-            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4${pane === 'letter' || locked ? '' : ' max-lg:hidden'}`}
+            className={`flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem] lg:overflow-hidden${pane === 'letter' || locked ? '' : ' max-lg:hidden'}`}
           >
             {locked ? (
-              <div className="flex min-h-[60vh] flex-col">
+              <div className="flex min-h-[60vh] flex-col lg:min-h-0 lg:flex-1">
                 <div
                   role="status"
                   aria-live="polite"
@@ -579,11 +600,18 @@ function WritingMockSessionInner() {
           <SubmitBar
             canSubmit={canSubmit}
             submitLabel={t('writing.mocks.session.submit')}
-            onSubmit={submit}
+            onSubmit={() => setConfirmSubmitOpen(true)}
             loading={submitting}
             helperText={helperText}
+            pointerOnly
           />
         ) : null}
+
+        <SubmitForGradingDialog
+          open={confirmSubmitOpen && phase === 'writing'}
+          onCancel={() => setConfirmSubmitOpen(false)}
+          onConfirm={confirmSubmit}
+        />
 
         {/* Forced full-screen reading window. Renders only during the reading
             phase; auto-closes into the writing view at 0:00. Never skippable —

@@ -15,9 +15,15 @@ import { useEffect, useRef, useState } from 'react';
  * of how many subsequent ticks pass. The latest `onZero` identity is captured
  * in a ref so callers can pass an inline arrow without triggering re-mount.
  */
+const CLOCK_JUMP_MS = 150_000;
+
 export function useDeadlineCountdown(
   deadlineMs: number | null,
-  opts?: { onZero?: () => void },
+  opts?: {
+    onZero?: () => void;
+    /** Fired instead of `onZero` when the clock jumped: the device slept, the tab froze or the system time changed. */
+    onClockJump?: (jumpMs: number) => void;
+  },
 ): number {
   const compute = () =>
     deadlineMs == null
@@ -35,7 +41,11 @@ export function useDeadlineCountdown(
   // Stable ref for the latest onZero callback — avoids resetting the guard
   // or thrashing effects when the caller passes a new function identity.
   const onZeroRef = useRef(opts?.onZero);
-  useEffect(() => { onZeroRef.current = opts?.onZero; });
+  const onClockJumpRef = useRef(opts?.onClockJump);
+  useEffect(() => {
+    onZeroRef.current = opts?.onZero;
+    onClockJumpRef.current = opts?.onClockJump;
+  });
 
   // Guard: fire onZero exactly once per deadline.
   const firedRef = useRef(false);
@@ -44,8 +54,17 @@ export function useDeadlineCountdown(
     // Reset the "fired" guard whenever the deadline changes so a new deadline
     // gets its own fresh onZero notification.
     firedRef.current = false;
+    let lastTickAt = Date.now();
 
     const tick = () => {
+      const tickAt = Date.now();
+      const jump = tickAt - lastTickAt;
+      lastTickAt = tickAt;
+      // Throttled background timers still tick once a minute; a longer gap means the page was not running.
+      if (deadlineMs != null && jump > CLOCK_JUMP_MS && onClockJumpRef.current) {
+        onClockJumpRef.current(jump);
+        return;
+      }
       const next = compute();
       setRemaining(next);
       // Only fire onZero for a real elapsed deadline — never when there simply

@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, CheckCircle2, CloudOff, HardDrive, Loader2 } from 'lucide-react';
+import { AlertTriangle, CloudOff, HardDrive } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -71,15 +71,12 @@ export function DraftConflictNotice({
 /** Where the learner's letter is right now: on the server, on its way, or only on this device. */
 export function DraftSaveStatus({ state, className }: { state: DraftSyncState; className?: string }) {
   const t = useTranslations();
-  let label: string;
-  let Icon = CheckCircle2;
-  let tone = 'text-success-strong';
+  // Ordinary saves are invisible (owner brief 3 Nov 2026): only a save that cannot complete shows a notice.
+  if (state === 'saved' || state === 'saving') return null;
+  let label = '';
+  let Icon = HardDrive;
+  let tone = 'text-warning-strong';
   switch (state) {
-    case 'saving':
-      label = t('writing.practice.session.draft.saving');
-      Icon = Loader2;
-      tone = 'text-muted';
-      break;
     case 'pending-local':
       label = t('writing.practice.session.draft.pendingLocal');
       Icon = HardDrive;
@@ -95,8 +92,6 @@ export function DraftSaveStatus({ state, className }: { state: DraftSyncState; c
       Icon = AlertTriangle;
       tone = 'text-danger-strong';
       break;
-    default:
-      label = t('writing.practice.session.draft.saved');
   }
   return (
     <span
@@ -106,7 +101,7 @@ export function DraftSaveStatus({ state, className }: { state: DraftSyncState; c
       aria-live="polite"
       className={cn('inline-flex items-center gap-1.5 text-xs font-semibold', tone, className)}
     >
-      <Icon className={cn('h-3.5 w-3.5 shrink-0', state === 'saving' && 'animate-spin')} aria-hidden="true" />
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {label}
     </span>
   );

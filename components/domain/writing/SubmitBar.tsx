@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { isPointerActivation } from './SubmitForGradingDialog';
 
 export interface SubmitBarSecondaryAction {
   label: string;
@@ -17,6 +18,11 @@ export interface SubmitBarProps {
   helperText?: string;
   loading?: boolean;
   className?: string;
+  /**
+   * Mouse or touch only: the button leaves the Tab order and ignores Enter/Space. Tab from the letter editor used to
+   * land here, so the next Space or Enter submitted the letter (owner brief 3 Nov 2026).
+   */
+  pointerOnly?: boolean;
 }
 
 /**
@@ -33,6 +39,7 @@ export function SubmitBar({
   helperText,
   loading = false,
   className,
+  pointerOnly = false,
 }: SubmitBarProps) {
   return (
     <div
@@ -74,7 +81,10 @@ export function SubmitBar({
             data-testid="writing-submit"
             disabled={!canSubmit || loading}
             loading={loading}
-            onClick={onSubmit}
+            tabIndex={pointerOnly ? -1 : undefined}
+            onClick={(event) => {
+              if (!pointerOnly || isPointerActivation(event)) onSubmit();
+            }}
             aria-describedby={helperText ? 'submit-bar-helper' : undefined}
           >
             {submitLabel}

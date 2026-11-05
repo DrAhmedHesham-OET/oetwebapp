@@ -52,6 +52,15 @@ public interface IWritingSubmissionService
     Task<WritingCaseNotesResponse?> GetCaseNotesAsync(Guid submissionId, string? ownerUserId, CancellationToken ct);
 }
 
+/// <summary>What finalised a typed letter. Nothing else may: no keystroke, no background save.</summary>
+public static class WritingSubmitTriggers
+{
+    public const string ManualConfirmed = "manual_confirmed";
+    public const string TimerExpired = "timer_expired";
+    /// <summary>Slack for network delay and the 10-second clock heartbeat when judging a timer claim.</summary>
+    public const int ClockToleranceSeconds = 60;
+}
+
 /// <summary>
 /// Learner-facing submission orchestration. Persists a <see cref="WritingSubmission"/>
 /// via the V2 evaluation pipeline, then returns immediately while grading runs
@@ -106,6 +115,7 @@ public sealed class WritingSubmissionService(
 
         var mode = NormalizeMode(request.Mode);
         var startedAt = DateTimeOffset.UtcNow.AddSeconds(-Math.Max(0, request.TimeSpentSeconds));
+        if (checkTerminalLock) await RequireValidSubmitStateAsync(userId, request, mode, ct);
 
         // SubmitGrading seam: one logical submit action resolves to exactly
         // one submission. Repeats (same key, or same content in the race
@@ -180,10 +190,35 @@ public sealed class WritingSubmissionService(
         var simulationMode = NormalizeSimulationMode(request.SimulationMode);
         var payload = $"{{\"simulationMode\":\"{simulationMode}\",\"wordCount\":{entity.WordCount}}}";
         await SafeEmitAsync(userId, "writing_started", simulationMode, entity.ScenarioId, entity.Id, payload, ct);
-        await SafeEmitAsync(userId, "submit_clicked", simulationMode, entity.ScenarioId, entity.Id, payload, ct);
+        var submitEvent = string.Equals(request.SubmitTrigger, WritingSubmitTriggers.TimerExpired, StringComparison.Ordinal) ? "timer_expired" : "submit_clicked";
+        await SafeEmitAsync(userId, submitEvent, simulationMode, entity.ScenarioId, entity.Id, payload, ct);
         await SafeEmitAsync(userId, "attempt_locked", simulationMode, entity.ScenarioId, entity.Id, payload, ct);
 
         return WritingV2ResponseMapper.ToSubmissionResponse(entity, learnerUnrestricted: unrestricted);
+    }
+
+    /// <summary>
+    /// The server's half of the owner's submission rule (brief of 3 Nov 2026): the saved attempt clock decides, so a
+    /// timer claim from a device whose clock jumped, or a submit during the reading window, is refused and the draft
+    /// stays open. A letter already consumed (a retried submit) has no active draft and passes through to the dedupe.
+    /// </summary>
+    private async Task RequireValidSubmitStateAsync(string userId, WritingSubmissionCreateRequest request, string mode, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.SubmitTrigger)) return;
+        var draft = await db.WritingDraftsV2.AsNoTracking().FirstOrDefaultAsync(
+            d => d.UserId == userId && d.ScenarioId == request.ScenarioId && d.Mode == mode && d.Status == WritingDraftStatuses.Active, ct);
+        if (draft is null) return;
+        var sinceSave = Math.Max(0, (DateTimeOffset.UtcNow - draft.LastSavedAt).TotalSeconds);
+        if (draft.Phase == "reading" && (draft.ReadingSecondsRemaining ?? 0) - sinceSave > WritingSubmitTriggers.ClockToleranceSeconds)
+        {
+            throw ApiException.Conflict("writing_reading_window_active", "The reading window is still open. Your letter has not been submitted.");
+        }
+        if (request.SubmitTrigger == WritingSubmitTriggers.TimerExpired
+            && draft.Phase == "writing"
+            && (draft.WritingSecondsRemaining ?? 0) - sinceSave > WritingSubmitTriggers.ClockToleranceSeconds)
+        {
+            throw ApiException.Conflict("writing_timer_not_expired", "Time remains on this attempt. Your letter has not been submitted.");
+        }
     }
 
     public async Task<WritingSubmissionResponse?> GetSubmissionAsync(string userId, Guid submissionId, CancellationToken ct)

@@ -30,26 +30,7 @@ import { readErrorMessage } from '@/lib/read-error-message';
 
 type ReviewItem = ReadingAttemptReviewDto['items'][number];
 
-/** F-070 — display labels for the stored confidence levels. */
-const CONFIDENCE_LABELS: Record<string, string> = {
-  Guessed: 'Guessed',
-  Unsure: 'Unsure',
-  FairlySure: 'Fairly sure',
-  Certain: 'Certain',
-};
-
-type StatusFilter = 'all' | 'incorrect' | 'unanswered' | 'correct';
-
-interface PendingMockCompletion {
-  mockAttemptId: string;
-  mockSectionId: string;
-  rawScore: number;
-  rawScoreMax: number;
-  scaledScore: number | null;
-  grade: string;
-}
-
-export default function ReadingPaperResultsPage({ params }: { params: Promise<{ paperId: string }> }) {
+function ReadingPaperResultsPage({ params }: { params: Promise<{ paperId: string }> }) {
   return (
     <Suspense fallback={<><Skeleton className="h-64" /></>}>
       <ReadingPaperResultsContent params={params} />
@@ -363,38 +344,6 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
                 This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
               </p>
 
-              {/* F-070 — confidence vs accuracy. Rated answers only: an unrated answer is excluded rather than assumed
-                  "unsure", and confident-but-wrong is the row to act on. */}
-              {review.confidenceSummary && review.confidenceSummary.ratedCount > 0 ? (
-                <Card data-testid="reading-confidence-summary">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge className="gap-1">Confidence vs accuracy</Badge>
-                    <span className="text-xs text-muted">
-                      {review.confidenceSummary.ratedCount} of {review.confidenceSummary.ratedCount + review.confidenceSummary.unratedCount} questions rated
-                    </span>
-                  </div>
-                  <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                    <div>
-                      <dt className="text-xs text-muted">Confident &amp; right</dt>
-                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.confidentCorrect}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted">Confident &amp; wrong</dt>
-                      <dd className="font-semibold tabular-nums text-danger-strong">{review.confidenceSummary.confidentWrong}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted">Unsure &amp; right</dt>
-                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.unsureCorrect}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted">Unsure &amp; wrong</dt>
-                      <dd className="font-semibold tabular-nums text-navy">{review.confidenceSummary.unsureWrong}</dd>
-                    </div>
-                  </dl>
-                  <p className="mt-3 text-xs text-muted">{review.confidenceSummary.note}</p>
-                </Card>
-              ) : null}
-
               {/* The only skill insight: groups of answered-but-wrong questions. Counts are not repeated here. */}
               {review.clusters.length > 0 ? (
                 <details className="rounded-2xl border border-border bg-surface p-4" data-testid="reading-skill-insights">
@@ -514,11 +463,6 @@ function ReviewItemDetails({
     : typeof item.elapsedMs === 'number' && item.elapsedMs > 0
       ? item.elapsedMs
       : null;
-  // F-070 — the learner's own rating for this question, and the one case worth flagging in place.
-  const confidenceLabel = item.confidence ? CONFIDENCE_LABELS[item.confidence] ?? null : null;
-  const confidentWrong = confidenceLabel !== null
-    && item.status === 'incorrect'
-    && (item.confidence === 'FairlySure' || item.confidence === 'Certain');
 
   return (
     <AnswerComparisonCard
@@ -537,12 +481,6 @@ function ReviewItemDetails({
       missReasonTestId={item.missReason && item.status === 'incorrect' ? `reading-miss-${item.missReason}` : undefined}
       distractor={distractor}
     >
-      {confidenceLabel ? (
-        <p className="text-xs text-muted" data-testid="reading-confidence">
-          You rated this <span className="font-semibold text-navy">{confidenceLabel}</span>
-          {confidentWrong ? ' — worth a second look: you were confident but this one was wrong.' : ''}
-        </p>
-      ) : null}
       <SourceEvidenceReasoning reasoning={item.reasoning ?? null} questionType={item.questionType} />
       <ReportAnswerControl
         assessment="reading"

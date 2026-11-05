@@ -52,7 +52,7 @@ export interface WritingDraftSync {
   state: DraftSyncState;
   online: boolean;
   conflict: { serverText: string } | null;
-  /** Every editor change: device copy now, server save after 1.2 s quiet (5 s at most). */
+  /** Every editor change: device copy now, server save after 2.5 s quiet (9 s at most). */
   update(text: string, wordCount: number): void;
   /** Save now (blur, phase change). `keepalive` lets it outlive the page. */
   flush(keepalive?: boolean): void;
@@ -65,8 +65,9 @@ export interface WritingDraftSync {
   discard(): void;
 }
 
-const DEBOUNCE_MS = 1_200;
-const MAX_WAIT_MS = 5_000;
+// Owner brief 3 Nov 2026: about 2-3 s after the last edit, and every 8-10 s during uninterrupted typing.
+const DEBOUNCE_MS = 2_500;
+const MAX_WAIT_MS = 9_000;
 
 interface EngineDeps {
   key: string;

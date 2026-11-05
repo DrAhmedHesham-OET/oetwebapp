@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
-import { Eraser, Hand, Highlighter, Minus, MousePointer2, PenLine, Plus, Redo2, RotateCcw, Square, Trash2, Undo2 } from 'lucide-react';
+import { Eraser, Hand, Highlighter, Minus, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -10,7 +10,10 @@ import type { ReadingPaperAnnotationDto, ReadingPaperAnnotationKind } from '@/li
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import { usePanScroll, PAN_SURFACE_CLASS } from '@/lib/use-pan-scroll';
 
-type Tool = 'Hand' | 'select' | 'Text' | 'Rectangle' | 'Freehand';
+// Hand moves the page; the single Highlighter drags a yellow mark. Rectangle and Freehand marks saved before
+// 3 Nov 2026 still display and can still be removed, but nothing creates them any more.
+type Tool = 'Hand' | 'Text';
+const HIGHLIGHT_YELLOW = 'rgba(250, 204, 21, 0.42)';
 
 export interface ReadingPdfAsset {
   id: string;
@@ -64,6 +67,13 @@ type AssetKind = 'pdf' | 'image';
 
 type RectGeometry = { x: number; y: number; width: number; height: number };
 type FreehandGeometry = { points: Array<{ x: number; y: number }> };
+type HighlightEdit = {
+  op: 'added' | 'removed';
+  contentPaperAssetId: string;
+  pageNumber: number;
+  kind: ReadingPaperAnnotationKind;
+  geometry: unknown;
+};
 
 export function ReadingPdfViewer({
   partCode,
@@ -91,7 +101,6 @@ export function ReadingPdfViewer({
   // page the instant it opens; the annotation tools are one tap away.
   const [tool, setTool] = useState<Tool>('Hand');
   const pan = usePanScroll(tool === 'Hand');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pages, setPages] = useState<PdfPage[]>([]);
   const [pdfSrc, setPdfSrc] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -99,12 +108,11 @@ export function ReadingPdfViewer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [undoStack, setUndoStack] = useState<ReadingPaperAnnotationDto[]>([]);
-  const [redoStack, setRedoStack] = useState<ReadingPaperAnnotationDto[]>([]);
-  const [draft, setDraft] = useState<{ pageNumber: number; kind: Tool; geometry: RectGeometry | FreehandGeometry } | null>(null);
+  const [undoStack, setUndoStack] = useState<HighlightEdit[]>([]);
+  const [redoStack, setRedoStack] = useState<HighlightEdit[]>([]);
+  const [draft, setDraft] = useState<{ pageNumber: number; geometry: RectGeometry } | null>(null);
   const canvases = useRef<Map<number, HTMLCanvasElement>>(new Map());
   const dragStart = useRef<{ pageNumber: number; x: number; y: number } | null>(null);
-  const freehand = useRef<Array<{ x: number; y: number }>>([]);
 
   const assetAnnotations = useMemo(
     () => asset ? annotations.filter((annotation) => annotation.contentPaperAssetId === asset.id) : [],
@@ -251,58 +259,64 @@ export function ReadingPdfViewer({
     setPending(true);
     try {
       await onCreateAnnotation({ contentPaperAssetId: asset.id, pageNumber, kind, geometryJson });
+      setUndoStack((prev) => [...prev, { op: 'added', contentPaperAssetId: asset.id, pageNumber, kind, geometry: geometryJson }]);
       setRedoStack([]);
     } finally {
       setPending(false);
     }
   }, [asset, onCreateAnnotation, readOnly]);
 
-  const deleteSelected = useCallback(async () => {
-    if (readOnly || !selectedId || !onDeleteAnnotation) return;
-    const annotation = annotations.find((candidate) => candidate.id === selectedId);
-    if (!annotation) return;
+  const removeHighlight = useCallback(async (annotation: ReadingPaperAnnotationDto) => {
+    if (readOnly || !onDeleteAnnotation) return;
     setPending(true);
     try {
-      await onDeleteAnnotation(selectedId);
-      setUndoStack((prev) => [...prev, annotation]);
-      setRedoStack([]);
-      setSelectedId(null);
-    } finally {
-      setPending(false);
-    }
-  }, [annotations, onDeleteAnnotation, readOnly, selectedId]);
-
-  const undoDelete = useCallback(async () => {
-    if (readOnly || !onCreateAnnotation || undoStack.length === 0) return;
-    const annotation = undoStack[undoStack.length - 1];
-    setPending(true);
-    try {
-      await onCreateAnnotation({
+      await onDeleteAnnotation(annotation.id);
+      setUndoStack((prev) => [...prev, {
+        op: 'removed',
         contentPaperAssetId: annotation.contentPaperAssetId,
         pageNumber: annotation.pageNumber,
         kind: annotation.kind,
-        geometryJson: annotation.geometry,
-      });
-      setUndoStack((prev) => prev.slice(0, -1));
-      setRedoStack((prev) => [...prev, annotation]);
+        geometry: annotation.geometry,
+      }]);
+      setRedoStack([]);
     } finally {
       setPending(false);
     }
-  }, [onCreateAnnotation, readOnly, undoStack]);
+  }, [onDeleteAnnotation, readOnly]);
 
-  const redoDelete = useCallback(async () => {
-    if (readOnly || !onDeleteAnnotation || redoStack.length === 0) return;
-    const original = redoStack[redoStack.length - 1];
-    const latest = annotations.find((candidate) =>
-      candidate.contentPaperAssetId === original.contentPaperAssetId
-      && candidate.pageNumber === original.pageNumber
-      && candidate.kind === original.kind
-      && JSON.stringify(candidate.geometry) === JSON.stringify(original.geometry));
-    if (!latest) return;
-    await onDeleteAnnotation(latest.id);
-    setRedoStack((prev) => prev.slice(0, -1));
-    setUndoStack((prev) => [...prev, latest]);
-  }, [annotations, onDeleteAnnotation, readOnly, redoStack]);
+  // Undo reverses the last add or removal; redo repeats it.
+  const stepHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    const stack = direction === 'undo' ? undoStack : redoStack;
+    const edit = stack[stack.length - 1];
+    if (readOnly || !edit || !onCreateAnnotation || !onDeleteAnnotation) return;
+    const shouldExist = (edit.op === 'added') === (direction === 'redo');
+    setPending(true);
+    try {
+      if (shouldExist) {
+        await onCreateAnnotation({
+          contentPaperAssetId: edit.contentPaperAssetId,
+          pageNumber: edit.pageNumber,
+          kind: edit.kind,
+          geometryJson: edit.geometry,
+        });
+      } else {
+        const saved = annotations.find((candidate) =>
+          candidate.contentPaperAssetId === edit.contentPaperAssetId
+          && candidate.pageNumber === edit.pageNumber
+          && JSON.stringify(candidate.geometry) === JSON.stringify(edit.geometry));
+        if (saved) await onDeleteAnnotation(saved.id);
+      }
+      if (direction === 'undo') {
+        setUndoStack((prev) => prev.slice(0, -1));
+        setRedoStack((prev) => [...prev, edit]);
+      } else {
+        setRedoStack((prev) => prev.slice(0, -1));
+        setUndoStack((prev) => [...prev, edit]);
+      }
+    } finally {
+      setPending(false);
+    }
+  }, [annotations, onCreateAnnotation, onDeleteAnnotation, readOnly, redoStack, undoStack]);
 
   const normalizedPoint = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -331,13 +345,9 @@ export function ReadingPdfViewer({
           <ToolbarButton active={tool === 'Hand'} label="Hand (move page)" onClick={() => setTool('Hand')} icon={Hand} />
           {!readOnly ? (
             <>
-              <ToolbarButton active={tool === 'select'} label="Select" onClick={() => setTool('select')} icon={MousePointer2} />
-              <ToolbarButton active={tool === 'Text'} label="Text highlight" onClick={() => setTool('Text')} icon={Highlighter} />
-              <ToolbarButton active={tool === 'Rectangle'} label="Rectangle" onClick={() => setTool('Rectangle')} icon={Square} />
-              <ToolbarButton active={tool === 'Freehand'} label="Marker" onClick={() => setTool('Freehand')} icon={PenLine} />
-              <ToolbarButton disabled={!selectedId || pending} label="Delete" onClick={() => void deleteSelected()} icon={Trash2} />
-              <ToolbarButton disabled={undoStack.length === 0 || pending} label="Undo" onClick={() => void undoDelete()} icon={Undo2} />
-              <ToolbarButton disabled={redoStack.length === 0 || pending} label="Redo" onClick={() => void redoDelete()} icon={Redo2} />
+              <ToolbarButton active={tool === 'Text'} label="Highlighter" onClick={() => setTool((current) => (current === 'Text' ? 'Hand' : 'Text'))} icon={Highlighter} />
+              <ToolbarButton disabled={undoStack.length === 0 || pending} label="Undo" onClick={() => void stepHistory('undo')} icon={Undo2} />
+              <ToolbarButton disabled={redoStack.length === 0 || pending} label="Redo" onClick={() => void stepHistory('redo')} icon={Redo2} />
               <ToolbarButton disabled={pending} label="Clear PDF" onClick={() => { if (confirm('Clear highlights on this PDF?')) void onClearAsset?.(asset.id); }} icon={Eraser} />
               <ToolbarButton disabled={pending} label="Clear paper" onClick={() => { if (confirm('Clear all highlights on this paper?')) void onClearPaper?.(); }} icon={RotateCcw} />
             </>
@@ -360,39 +370,32 @@ export function ReadingPdfViewer({
           return (
             <div
               key={page.pageNumber}
-              className={cn('relative mx-auto bg-white shadow', tool === 'Hand' && PAN_SURFACE_CLASS)}
+              className={cn('relative mx-auto bg-white shadow', tool === 'Hand' && PAN_SURFACE_CLASS, tool === 'Text' && !readOnly && 'cursor-crosshair touch-none select-none')}
               style={{ width, height }}
               onPointerDown={(event) => {
                 if (tool === 'Hand') { pan.onPointerDown(event); return; }
-                if (readOnly || tool === 'select') return;
+                if (readOnly) return;
                 const point = normalizedPoint(event);
+                // Clicking a highlight with the Highlighter removes it (Undo brings it back).
+                const hit = pageAnnotations.find((annotation) => annotationContains(annotation, point));
+                if (hit) { void removeHighlight(hit); return; }
                 dragStart.current = { pageNumber: page.pageNumber, ...point };
-                freehand.current = [point];
                 (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
               }}
               onPointerMove={(event) => {
                 if (tool === 'Hand') { pan.onPointerMove(event); return; }
                 if (!dragStart.current || dragStart.current.pageNumber !== page.pageNumber) return;
-                const point = normalizedPoint(event);
-                if (tool === 'Freehand') {
-                  freehand.current = [...freehand.current, point];
-                  setDraft({ pageNumber: page.pageNumber, kind: 'Freehand', geometry: { points: freehand.current } });
-                } else if (tool === 'Text' || tool === 'Rectangle') {
-                  const start = dragStart.current;
-                  setDraft({ pageNumber: page.pageNumber, kind: tool, geometry: toRect(start, point) });
-                }
+                setDraft({ pageNumber: page.pageNumber, geometry: toRect(dragStart.current, normalizedPoint(event)) });
               }}
               onPointerUp={(event) => {
                 if (tool === 'Hand') { pan.onPointerUp(event); return; }
                 if (!dragStart.current || dragStart.current.pageNumber !== page.pageNumber) return;
                 const currentDraft = draft;
                 dragStart.current = null;
-                freehand.current = [];
                 setDraft(null);
                 (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-                if (!currentDraft || currentDraft.kind === 'select') return;
-                if ('width' in currentDraft.geometry && (currentDraft.geometry.width < 0.002 || currentDraft.geometry.height < 0.002)) return;
-                void pushCreate(page.pageNumber, currentDraft.kind as ReadingPaperAnnotationKind, currentDraft.geometry);
+                if (!currentDraft || currentDraft.geometry.width < 0.002 || currentDraft.geometry.height < 0.002) return;
+                void pushCreate(page.pageNumber, 'Text', currentDraft.geometry);
               }}
               onPointerCancel={(event) => { if (tool === 'Hand') pan.onPointerCancel(event); }}
             >
@@ -406,17 +409,15 @@ export function ReadingPdfViewer({
                   draggable={false}
                 />
               )}
-              <div className="absolute inset-0" aria-hidden>
+              <div className="pointer-events-none absolute inset-0" aria-hidden>
                 {pageAnnotations.map((annotation) => (
                   <AnnotationOverlay
                     key={annotation.id}
                     annotation={annotation}
-                    selected={annotation.id === selectedId}
-                    onSelect={() => !readOnly && setSelectedId(annotation.id)}
                   />
                 ))}
                 {draft && draft.pageNumber === page.pageNumber ? (
-                  <DraftOverlay kind={draft.kind} geometry={draft.geometry} />
+                  <DraftOverlay geometry={draft.geometry} />
                 ) : null}
               </div>
               <span className="absolute bottom-1 right-2 rounded bg-black/60 px-1.5 py-0.5 text-3xs font-bold text-white">
@@ -460,63 +461,50 @@ function ToolbarButton({ label, icon: Icon, onClick, active, disabled }: {
   );
 }
 
-function AnnotationOverlay({ annotation, selected, onSelect }: {
-  annotation: ReadingPaperAnnotationDto;
-  selected: boolean;
-  onSelect: () => void;
-}) {
+function AnnotationOverlay({ annotation }: { annotation: ReadingPaperAnnotationDto }) {
   const geometry = annotation.geometry as Partial<RectGeometry & FreehandGeometry> | null;
   if (!geometry) return null;
   if (annotation.kind === 'Freehand' && Array.isArray(geometry.points)) {
     const points = geometry.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
     return (
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={points} fill="none" stroke="rgba(250,204,21,0.72)" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" onClick={onSelect} />
+        <polyline points={points} fill="none" stroke={HIGHLIGHT_YELLOW} strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
   }
   if (typeof geometry.x !== 'number' || typeof geometry.y !== 'number'
     || typeof geometry.width !== 'number' || typeof geometry.height !== 'number') return null;
+  return <DraftOverlay geometry={geometry as RectGeometry} />;
+}
+
+/** Multiply blend: the text underneath stays fully readable. */
+function DraftOverlay({ geometry }: { geometry: RectGeometry }) {
   return (
-    <button
-      type="button"
-      className={cn(
-        'absolute border border-warning/40 bg-warning/30',
-        annotation.kind === 'Text' && 'bg-warning/30 mix-blend-multiply',
-        selected && 'ring-2 ring-primary',
-      )}
+    <div
+      className="absolute mix-blend-multiply"
       style={{
+        backgroundColor: HIGHLIGHT_YELLOW,
         left: `${geometry.x * 100}%`,
         top: `${geometry.y * 100}%`,
         width: `${geometry.width * 100}%`,
         height: `${geometry.height * 100}%`,
       }}
-      onClick={onSelect}
-      aria-label={`Select ${annotation.kind} annotation`}
     />
   );
 }
 
-function DraftOverlay({ kind, geometry }: { kind: Tool; geometry: RectGeometry | FreehandGeometry }) {
-  if ('points' in geometry) {
-    const points = geometry.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
-    return (
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={points} fill="none" stroke="rgba(250,204,21,0.72)" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
+function annotationContains(annotation: ReadingPaperAnnotationDto, point: { x: number; y: number }): boolean {
+  const geometry = annotation.geometry as Partial<RectGeometry & FreehandGeometry> | null;
+  if (!geometry) return false;
+  if (Array.isArray(geometry.points) && geometry.points.length > 0) {
+    const xs = geometry.points.map((p) => p.x);
+    const ys = geometry.points.map((p) => p.y);
+    return point.x >= Math.min(...xs) && point.x <= Math.max(...xs) && point.y >= Math.min(...ys) && point.y <= Math.max(...ys);
   }
-  return (
-    <div
-      className={cn('absolute border border-dashed border-warning bg-warning/30', kind === 'Text' && 'bg-warning/30')}
-      style={{
-        left: `${geometry.x * 100}%`,
-        top: `${geometry.y * 100}%`,
-        width: `${geometry.width * 100}%`,
-        height: `${geometry.height * 100}%`,
-      }}
-    />
-  );
+  if (typeof geometry.x !== 'number' || typeof geometry.y !== 'number'
+    || typeof geometry.width !== 'number' || typeof geometry.height !== 'number') return false;
+  return point.x >= geometry.x && point.x <= geometry.x + geometry.width
+    && point.y >= geometry.y && point.y <= geometry.y + geometry.height;
 }
 
 function toRect(a: { x: number; y: number }, b: { x: number; y: number }): RectGeometry {

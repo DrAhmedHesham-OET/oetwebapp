@@ -127,9 +127,6 @@ export function PartBody({
   onToggleFlag,
   onToggleEliminated,
   onAnswerChange,
-  showConfidence,
-  confidenceByQuestion,
-  onConfidenceChange,
 }: {
   paperId: string;
   part: ReadingLearnerStructureDto['parts'][number];
@@ -149,10 +146,6 @@ export function PartBody({
   onToggleFlag: (questionId: string) => void;
   onToggleEliminated: (questionId: string, optionValue: string) => void;
   onAnswerChange: (question: ReadingQuestionLearnerDto, value: unknown) => void;
-  /** F-070 — practice modes only; the timed exam player is unchanged. */
-  showConfidence?: boolean;
-  confidenceByQuestion?: Record<string, number>;
-  onConfidenceChange?: (questionId: string, level: number) => void;
 }) {
   if (part.questions.length === 0) {
     return (
@@ -215,13 +208,8 @@ export function PartBody({
             flagged={flagged.has(activeQuestion.id)}
             eliminatedChoices={eliminatedChoices}
             locked={locked}
-            showConfidence={showConfidence}
-            confidence={confidenceByQuestion?.[activeQuestion.id] ?? null}
             onToggleFlag={() => onToggleFlag(activeQuestion.id)}
             onToggleEliminated={(optionValue) => onToggleEliminated(activeQuestion.id, optionValue)}
-            onConfidenceChange={onConfidenceChange
-              ? (level) => onConfidenceChange(activeQuestion.id, level)
-              : undefined}
             onChange={(value) => onAnswerChange(activeQuestion, value)}
           />
         ) : null}

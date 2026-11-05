@@ -210,12 +210,12 @@ public sealed class CompanionSupportKnowledgeIndexer(
         var writingReview = new StringBuilder();
         writingReview.AppendLine(
             "Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook and our " +
-            "mentor-designed assessment standards. Human mentor review is available when required or requested.");
+            "mentor-designed assessment standards.");
         writingReview.AppendLine(
             "While a letter is being assessed the screen reads \"Your letter is being assessed\" with the countdown " +
-            "\"Time until your assessment is ready\" (15:00). The detailed assessment and score are expected after the " +
-            "15-minute review window; the 15 minutes is a review window, not a guaranteed maximum, so a letter can take " +
-            "longer (the screen then reads \"Assessment in progress\"). The result is called the \"Writing Assessment " +
+            "\"Time until your assessment is ready\" (15:00). The detailed assessment and score are ready within " +
+            "15 minutes of a completed letter; on the rare occasion it runs longer the screen reads " +
+            "\"Assessment in progress\". The result is called the \"Writing Assessment " +
             "Score\" and the free practice \"Try one free Writing Assessment\". Only say a mentor assessed a letter when a " +
             "tutor review was requested and delivered.");
 

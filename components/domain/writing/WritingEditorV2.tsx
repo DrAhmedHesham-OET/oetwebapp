@@ -69,7 +69,6 @@ export interface WritingEditorV2Props {
   onChange?: (content: string, wordCount: number) => void;
   /** Fired when the writing surface loses focus (a natural moment to save). */
   onBlur?: () => void;
-  onSubmit?: (content: string) => void;
   spellCheck?: boolean;
   annotations?: WritingEditorAnnotation[];
   disabled?: boolean;
@@ -101,6 +100,8 @@ export interface WritingEditorV2Props {
 }
 
 const countWords = countLetterWords;
+// Stable: a fresh [] on every parent render (the timer ticks each second) would reconfigure the live editor.
+const NO_ANNOTATIONS: WritingEditorAnnotation[] = [];
 
 interface TiptapModule {
   useEditor: (config: unknown) => unknown;
@@ -141,9 +142,8 @@ export function WritingEditorV2({
   mode,
   onChange,
   onBlur,
-  onSubmit,
   spellCheck,
-  annotations = [],
+  annotations = NO_ANNOTATIONS,
   disabled = false,
   placeholder = 'Begin writing your response…',
   inputId,
@@ -224,24 +224,12 @@ export function WritingEditorV2({
     };
   }, []);
 
-  // Submit via Ctrl/Cmd+Enter
-  useEffect(() => {
-    if (disabled || !onSubmit) return;
-    function handleKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        onSubmit?.(currentValueRef.current);
-      }
-    }
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [disabled, onSubmit, tiptap, fallbackValue]);
-
   const annotationOverlay = useAnnotationOverlay(annotations);
 
   return (
     <div
       className={cn(
-        'relative flex flex-col h-full min-h-[24rem] rounded-2xl border border-border bg-surface shadow-sm overflow-hidden',
+        'relative flex flex-1 flex-col h-full min-h-[24rem] lg:min-h-0 rounded-2xl border border-border bg-surface shadow-sm overflow-hidden',
         'focus-within:ring-2 focus-within:ring-oet-teal/30 focus-within:ring-offset-1',
         className,
       )}
@@ -257,7 +245,7 @@ export function WritingEditorV2({
       </div>
 
       <div
-        className="flex-1 relative"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
         data-testid="writing-editor"
         // Capture-phase guards so paste/drop is blocked before ProseMirror
         // (or the textarea) processes it. No-ops unless `blockPaste` is set.
@@ -318,6 +306,9 @@ export function WritingEditorV2({
               onChange?.(next, countWords(next));
             }}
             onBlur={onBlur}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab' && !e.shiftKey) e.preventDefault();
+            }}
             onPaste={pasteBlocked ? handleBlockedPaste : undefined}
             onDrop={pasteBlocked ? handleBlockedDrop : undefined}
             onDragOver={pasteBlocked ? handleDragOver : undefined}
@@ -396,6 +387,12 @@ function TiptapEditor({
     enableInputRules: false,
     enablePasteRules: false,
     editorProps: {
+      // Tab stays in the letter (Shift+Tab leaves it): pressing Tab mid-letter must not drop the next keystrokes elsewhere.
+      handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
+        if (event.key !== 'Tab' || event.shiftKey) return false;
+        event.preventDefault();
+        return true;
+      },
       attributes: {
         id: inputId ?? 'writing-editor-v2',
         'aria-label': 'Writing editor',

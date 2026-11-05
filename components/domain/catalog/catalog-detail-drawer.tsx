@@ -1,5 +1,6 @@
 'use client';
 
+import { PackageBenefitList } from './package-benefits';
 import { CheckCircle2, Clock, Layers, ShoppingCart, Tag } from 'lucide-react';
 import { Drawer } from '@/components/ui';
 import { BuyTutorBookButton } from '@/components/billing/buy-tutor-book-button';
@@ -144,14 +145,7 @@ export function CatalogPlanDetailDrawer({
               {isUltimatePackageCode(plan.code) ? (
                 <UltimateFeatureList features={bullets} />
               ) : (
-                <ul className="space-y-2 text-sm text-navy">
-                  {bullets.map((bullet, bulletIndex) => (
-                    <li key={`${bulletIndex}-${bullet}`} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" />
-                      <span>{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
+                <PackageBenefitList features={bullets} />
               )}
             </div>
           ) : null}

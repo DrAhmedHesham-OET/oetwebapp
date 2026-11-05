@@ -392,9 +392,16 @@ public sealed class WritingMockService(
         }
         var writingStartedAt = session.ReadingPhaseEndedAt ?? session.StartedAt.AddSeconds(ReadingPhaseSeconds);
         var now = clock.GetUtcNow();
-        if (now > writingStartedAt.AddSeconds(WritingPhaseSeconds))
+        var writingEndsAt = writingStartedAt.AddSeconds(WritingPhaseSeconds);
+        var timerExpiredClaim = string.Equals(request.SubmitTrigger, WritingSubmitTriggers.TimerExpired, StringComparison.Ordinal);
+        // The timer's own submission always lands AFTER the deadline, so refusing it lost the letter.
+        if (now > writingEndsAt && !timerExpiredClaim)
         {
             throw ApiException.Validation("writing_mock_writing_window_expired", "Mock writing window has expired.");
+        }
+        if (timerExpiredClaim && (writingEndsAt - now).TotalSeconds > WritingSubmitTriggers.ClockToleranceSeconds)
+        {
+            throw ApiException.Conflict("writing_timer_not_expired", "Time remains on this attempt. Your letter has not been submitted.");
         }
         if (!await TryTransitionToGradingAsync(userId, sessionId, session, ct))
         {

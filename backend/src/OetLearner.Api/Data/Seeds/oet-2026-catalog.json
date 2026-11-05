@@ -1644,7 +1644,7 @@
     {
         "code":  "pkg_quick_check",
         "name":  "Quick Check",
-        "description":  "Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is assessed using Dr Ahmed Hesham's lectures and Rulebook; detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.",
+        "description":  "Get a focused picture of your OET preparation with 5 flexible assessment attempts for Writing letters, Speaking cards or any combination of both, plus 3 Listening and 3 Reading practice exams. Every submitted Writing letter is assessed using Dr Ahmed Hesham's lectures and Rulebook; detailed Writing assessment within 15 minutes of a completed letter. Practise Speaking through live, two-way role-plays with a virtual patient speaking natural, native-like English and receive detailed feedback.",
         "price":  15,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1674,7 +1674,7 @@
     {
         "code":  "pkg_exam_prep_pro",
         "name":  "Exam Prep Pro",
-        "description":  "Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback aligned with the latest published OET Writing criteria. Detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Includes 6 Listening and 6 Reading practice exams.",
+        "description":  "Build a complete OET practice routine with 15 flexible Writing or Speaking assessment attempts, usable across letters and immersive live virtual-patient role-play cards with natural, native-like dialogue. Every Writing letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, with detailed feedback aligned with the latest published OET Writing criteria. detailed Writing assessment within 15 minutes of a completed letter. Includes 6 Listening and 6 Reading practice exams.",
         "price":  32,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1704,7 +1704,7 @@
     {
         "code":  "pkg_oet_mastery",
         "name":  "OET Mastery",
-        "description":  "Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. Detailed Writing assessment is typically released after a minimum 15-minute review window. Human mentor review is available when required or requested. Receive detailed, criteria-aligned feedback with priority assessment access.",
+        "description":  "Access comprehensive OET preparation throughout your 6-month membership: unlimited Writing letters assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, unlimited immersive Speaking role-plays with a responsive live virtual patient speaking natural, native-like English, and unlimited Listening and Reading practice. detailed Writing assessment within 15 minutes of a completed letter. Receive detailed, criteria-aligned feedback with priority assessment access.",
         "price":  75,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1901,7 +1901,7 @@
     {
         "code":  "pkg_writing_starter",
         "name":  "Writing Starter",
-        "description":  "Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.",
+        "description":  "Get started with focused practice through 3 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Detailed assessment is within 15 minutes of a completed letter, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  9,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1921,7 +1921,7 @@
         "aiFeatures":  [
                            "3 OET Writing letter assessments",
                            "Every letter assessed against OET Writing criteria",
-                           "Detailed assessment typically released after a minimum 15-minute review window",
+                           "Detailed Writing Assessment Within 15 Minutes",
                            "Based on Dr Hesham's lectures and exclusive Rulebook",
                            "Criterion-by-criterion feedback aligned with OET Writing criteria",
                            "30-day access"
@@ -1932,7 +1932,7 @@
     {
         "code":  "pkg_writing_standard",
         "name":  "Writing Standard",
-        "description":  "Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.",
+        "description":  "Build stronger Writing consistency through 8 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Detailed assessment is within 15 minutes of a completed letter, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  19,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1952,7 +1952,7 @@
         "aiFeatures":  [
                            "8 OET Writing letter assessments",
                            "Every letter assessed against OET Writing criteria",
-                           "Detailed assessment typically released after a minimum 15-minute review window",
+                           "Detailed Writing Assessment Within 15 Minutes",
                            "Based on Dr Hesham's lectures and exclusive Rulebook",
                            "Criterion-by-criterion feedback aligned with OET Writing criteria",
                            "90-day access"
@@ -1963,7 +1963,7 @@
     {
         "code":  "pkg_writing_pro",
         "name":  "Writing Pro",
-        "description":  "Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Human mentor review is available when required or requested. Detailed assessment is typically released after a minimum 15-minute review window, with clear explanations of your mistakes and practical steps to improve your next letter.",
+        "description":  "Take your Writing preparation further through 15 complete OET Writing letter assessments. Every letter is assessed using Dr Ahmed Hesham's lectures and exclusive Rulebook, in line with the latest published OET Writing criteria. Detailed assessment is within 15 minutes of a completed letter, with clear explanations of your mistakes and practical steps to improve your next letter.",
         "price":  32,
         "originalPrice":  null,
         "addonKind":  "ai_package",
@@ -1983,7 +1983,7 @@
         "aiFeatures":  [
                            "15 OET Writing letter assessments",
                            "Every letter assessed against OET Writing criteria",
-                           "Detailed assessment typically released after a minimum 15-minute review window",
+                           "Detailed Writing Assessment Within 15 Minutes",
                            "Based on Dr Hesham's lectures and exclusive Rulebook",
                            "Criterion-by-criterion feedback aligned with OET Writing criteria",
                            "6-month access"

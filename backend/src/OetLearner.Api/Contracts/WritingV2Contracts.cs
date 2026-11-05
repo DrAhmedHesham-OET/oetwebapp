@@ -141,7 +141,9 @@ public sealed record WritingSubmissionCreateRequest(
     // JSON snapshot of the learner's Case Notes highlights (`Record<page, Highlight[]>`).
     // Optional — when absent the server falls back to the user's saved highlights.
     string? CaseNoteHighlightsJson = null,
-    [property: StringLength(128)] string? IdempotencyKey = null);
+    [property: StringLength(128)] string? IdempotencyKey = null,
+    // manual_confirmed | timer_expired. Null only from a page loaded before this field shipped.
+    [property: StringLength(32)] string? SubmitTrigger = null);
 
 public sealed record WritingDisputeViolationRequest(
     [property: Required] Guid ViolationId,
@@ -626,9 +628,11 @@ public sealed record WritingMockSessionResponse(
     bool IsPractice);
 
 public sealed record WritingMockSubmitRequest(
-    [property: Required] string LetterContent,
+    // An empty letter is a valid timer-expiry submission, exactly as on the practice surface.
+    [property: Required(AllowEmptyStrings = true)] string LetterContent,
     [property: Range(0, 5000)] int WordCount,
-    [property: Range(0, 7200)] int TimeSpentSeconds);
+    [property: Range(0, 7200)] int TimeSpentSeconds,
+    [property: StringLength(32)] string? SubmitTrigger = null);
 
 public sealed record WritingMockResultsResponse(
     WritingMockSessionResponse Session,

@@ -1,5 +1,7 @@
 'use client';
 
+import { packageHighlight } from '@/lib/catalog-benefits';
+import { PackageBenefitList, PackageHighlightBanner, packageHighlightCardClass } from './package-benefits';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
@@ -175,21 +177,18 @@ function SubscriptionPackageCard({
     );
   }
 
+  const highlight = packageHighlight(pkg);
   return (
     <article
       id={`pkg-${pkg.code}`}
       className={cn(
         cardClassName({ padding: 'none' }),
         'flex h-full scroll-mt-24 flex-col overflow-hidden transition-shadow',
-        pkg.featured && 'ring-2 ring-primary/40',
+        packageHighlightCardClass(highlight),
         highlighted && 'ring-2 ring-primary shadow-clinical',
       )}
     >
-      {pkg.featured ? (
-        <div className="flex items-center justify-center gap-1.5 bg-primary px-3 py-1.5 eyebrow text-white dark:bg-primary-700">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {pkg.badges.includes('Recommended') ? 'Recommended' : pkg.badges.includes('Best value') ? 'Best value' : 'Most popular'}
-        </div>
-      ) : null}
+      <PackageHighlightBanner highlight={highlight} />
 
       <div className="flex h-full flex-col gap-4 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
@@ -256,14 +255,7 @@ function SubscriptionPackageCard({
         ) : null}
 
         {pkg.features.length > 0 ? (
-          <ul className="space-y-1.5 text-sm text-navy">
-            {pkg.features.map((feature, featureIndex) => (
-              <li key={`${featureIndex}-${feature}`} className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
+          <PackageBenefitList features={pkg.features} />
         ) : null}
 
         {pkg.bestFor ? (

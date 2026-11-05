@@ -623,7 +623,7 @@ export default function WritingSubmissionResultsPage() {
               unchanged, above. */}
           {submission ? (
             <Button asChild variant="primary">
-              <Link href={`/writing/practice/session/${encodeURIComponent(submission.scenarioId)}`}>
+              <Link href={`/writing/practice/session/${encodeURIComponent(submission.scenarioId)}?attempt=new`}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" /> {t('writing.submissions.results.actions.practiceAgain')}
               </Link>
             </Button>

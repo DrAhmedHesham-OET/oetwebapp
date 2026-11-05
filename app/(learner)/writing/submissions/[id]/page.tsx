@@ -145,7 +145,7 @@ export default function WritingSubmissionDetailPage() {
               ) : null}
               {submission.status === 'graded' ? (
                 <Button asChild variant="outline">
-                  <Link href={`/writing/practice/session/${encodeURIComponent(submission.scenarioId)}`}>
+                  <Link href={`/writing/practice/session/${encodeURIComponent(submission.scenarioId)}?attempt=new`}>
                     {t('writing.submissions.results.actions.practiceAgain')}
                   </Link>
                 </Button>
