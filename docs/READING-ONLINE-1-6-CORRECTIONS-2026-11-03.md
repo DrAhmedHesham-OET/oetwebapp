@@ -161,4 +161,5 @@ The tool now submits every accepted alternative and known wrong answer (1,668 gr
 Unchanged: the 11 corrected scores; E2 (0 edits since 1 Nov); no real candidate has sat these papers since the correction.
 
 **6 Nov 2026:** the owner ruled Test 6 Q17 "pcr and NSI" (attempt `565df70a`) stays incorrect, no re-mark. The Test 2 key was re-issued with space between Q19 and Q20, standalone and on collection pages 365-366 (`patch-online-1-6-pdfs.py --reissue-test-2-key`, run `42099252394`; key `285b13cf...` -> `e252a312fa8f4d4b9d07541dc9b0eae9`, collection `8de5c3e9...` -> `94a0e67d52fb491088d82ce2108b6caf`). Read-back run `42099836211`: 2,081 passed, 0 failed.
-Open: the manual visual check of Test 6 Part C Q8 and its results screen on mobile, desktop and native apps, which the owner is doing. Full sign-off waits on it.
+The owner did the manual visual check of Test 6 Part C Q8, its results screen and the Test 2 key download by hand and reported it clean the same day (no screenshots or device list recorded).
+**Status: all six tests signed off across Computer-Based exams and downloadable materials, 6 Nov 2026.**
