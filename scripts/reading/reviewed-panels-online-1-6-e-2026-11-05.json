@@ -1,0 +1,19 @@
+{
+ "generated": "2026-11-05",
+ "note": "Test 5 Q10: the source reference carried a stray '( ; )' found by the final regression. Same answer and same reasoning; only those characters change.",
+ "items": [
+  {
+   "paper": "Online 5",
+   "number": 10,
+   "paperId": "0190f7b6a7264a4aacb97081970c76c3",
+   "questionId": "a12c2830425b48acb7cd319bde5bb26c",
+   "part": "A",
+   "expectedKey": "\"delayed\"",
+   "sourceReference": "Text A, sentence on diagnosis and dietary history",
+   "sourceEvidence": "Diagnosis is often delayed due to incomplete review of dietary history.",
+   "meaning": "Diagnosis often happens late because the patient's dietary history has not been fully reviewed.",
+   "whyCorrect": "The question restates the same relationship: incomplete review of dietary history results in diagnosis being delayed. The single word “delayed” fits grammatically after “being” and meets the instruction to use a word or short phrase.",
+   "whyNotOthers": ""
+  }
+ ]
+}
