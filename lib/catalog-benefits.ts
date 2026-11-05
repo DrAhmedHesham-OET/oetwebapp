@@ -6,7 +6,7 @@
 export type BenefitLevel = 'primary' | 'secondary' | 'support';
 
 const SUPPORT = /(\b(day|days|month|months)\b.*\baccess\b|^\d+-(day|month) access|\bno assessment credits\b|\bmarking included\b|\baccess and updates\b)/i;
-const PRIMARY = /^(\d|unlimited|everything in|full recorded|full access to sami|(2026 )?tutor ?book|complete 2026|instant answer|automatic answer|detailed writing assessment|live virtual patient|two-way|detailed oet speaking|oet criteria-based|rulebook-based|priority assessment|full basic english|recorded basic english)|voice-note|personally assessed|expert tutor/i;
+const PRIMARY = /^(\d|unlimited|everything in|full recorded|full access to sami|(2026 )?tutor ?book|complete 2026|instant answer|automatic answer|detailed writing assessment|live virtual patient|two-way|detailed oet speaking|oet criteria-based|rulebook-based|priority assessment|full basic english|recorded basic english)|voice-note|detailed correction|personally assessed|expert tutor/i;
 const SECONDARY = /(rulebook|lectures|criteri)/i;
 
 export function benefitLevel(line: string): BenefitLevel {
