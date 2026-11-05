@@ -14,6 +14,8 @@ wording and nothing of the old one. Never touches the E2 tests.
   python3 scripts/reading/patch-online-1-6-pdfs.py            preview: build and check everything into out/, change nothing
   python3 scripts/reading/patch-online-1-6-pdfs.py --apply    also upload the files; swap the collection into its Materials row and
                                                               add the six keys to the same folder; write out/uploaded.json
+  python3 scripts/reading/patch-online-1-6-pdfs.py --reissue-test-2-key [--apply]   only the Test 2 key layout (owner 6 Nov 2026): the
+                                                              standalone key and its two collection pages, from the live collection
 Env: OET_ADMIN_EMAIL, OET_ADMIN_PASSWORD, OET_API_BASE (default production). Runs on GitHub Actions only (AGENTS.md compute policy).
 """
 import difflib, hashlib, io, json, os, re, statistics, sys, time, urllib.error, urllib.request
@@ -24,6 +26,7 @@ from PIL import Image
 
 API = os.environ.get("OET_API_BASE", "https://api.oetwithdrhesham.co.uk")
 APPLY = "--apply" in sys.argv
+REISSUE = "--reissue-test-2-key" in sys.argv
 HERE = os.path.dirname(os.path.abspath(__file__))
 EDITS = json.load(open(os.path.join(HERE, "online-1-6-pdf-edits-2026-11-03.json"), encoding="utf-8"))
 KEYS = json.load(open(os.path.join(HERE, "online-1-6-corrections-2026-11-03.json"), encoding="utf-8"))
@@ -322,7 +325,7 @@ def preview(doc, pages, name):
 
 # ── 1. part question papers ──────────────────────────────────────────────────────────────────────────────────────────────────
 built, problems = [], []
-for part in EDITS["parts"]:
+for part in ([] if REISSUE else EDITS["parts"]):
     name = f"atlas-{part['atlas']}-Part{part['part']}"
     src = f"{OUT}/{name}-live.pdf"
     sha = download(part["media"], src)
@@ -354,7 +357,21 @@ for b in built:
         pg.show_pdf_page(fitz.Rect(0, 40, W, H + 40), old, pi); pg.show_pdf_page(fitz.Rect(W + 30, 40, 2 * W + 30, H + 40), new, pi)
         pg.insert_text((10, 24), f"Atlas {b['atlas']} (OET Online Test {b['test']}) Part {b['part']}, page {pi + 1}:  BEFORE (live 3 Nov 2026)  |  AFTER (corrected)", fontsize=13)
         pg.draw_line((W + 15, 40), (W + 15, H + 40), color=(0.6, 0.6, 0.6), width=1)
-cmp.save(f"{OUT}/before-after-online-1-6.pdf", garbage=4, deflate=True)
+if built: cmp.save(f"{OUT}/before-after-online-1-6.pdf", garbage=4, deflate=True)
+
+def upload(path, name, role):
+    size = os.path.getsize(path); sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    up = call("POST", "/v1/admin/uploads", {"originalFilename": name, "declaredMimeType": "application/pdf", "declaredSizeBytes": size, "intendedRole": role})
+    with open(path, "rb") as f:
+        for n in range(1, -(-size // up["chunkSizeBytes"]) + 1):
+            call("PUT", f"/v1/admin/uploads/{up['uploadId']}/parts/{n}", f.read(up["chunkSizeBytes"]), "application/octet-stream"); time.sleep(1.2)
+    for attempt in range(4):
+        try: done = call("POST", f"/v1/admin/uploads/{up['uploadId']}/complete", {}); break
+        except RuntimeError as e:
+            if not re.search(r"HTTP 50[234]", str(e)) or attempt == 3: raise
+            print(f"complete: {e}; retrying in 90 s"); time.sleep(90)
+    assert done["sha256"] == sha, f"{name}: uploaded file does not match"
+    return done["mediaAssetId"]
 
 # ── 2. clean answer-key pages (the 3 Nov 2026 keys of the handover, no internal notes) ───────────────────────────────────────
 answers = {}
@@ -374,12 +391,16 @@ def key_pages(test, footer):
     def rows(p, y, title, items, cols):
         tw = fitz.TextWriter(p.rect); tw.append((m, y), title, font=bold, fontsize=11.5); y += 22
         per = -(-len(items) // cols); colw = (W - 2 * m) / cols
+        # a row is as tall as its longest wrapped answer, so a two-line answer never crowds the question below it
+        wrapped = [wrap(a, reg, 10.5, colw - 34) for _, a in items]
+        heights = [21 + 13.5 * (max(len(wrapped[n]) for n in range(len(items)) if n % per == r) - 1) for r in range(per)]
+        tops = [y + sum(heights[:r]) for r in range(per)]
         for n, (q, a) in enumerate(items):
-            c, r = divmod(n, per); x = m + c * colw; yy = y + r * 21
+            c, r = divmod(n, per); x = m + c * colw; yy = tops[r]
             tw.append((x, yy), f"{q}.", font=bold, fontsize=10.5)
-            for li, line in enumerate(wrap(a, reg, 10.5, colw - 34)[:2]): tw.append((x + 26, yy + li * 11.5), line, font=reg, fontsize=10.5)
+            for li, line in enumerate(wrapped[n]): tw.append((x + 26, yy + li * 13.5), line, font=reg, fontsize=10.5)
         tw.write_text(p, color=(0.1, 0.1, 0.1))
-        return y + per * 21 + 10
+        return y + sum(heights) + 10
     def notes(p, y, items):
         if not items: return y
         tw = fitz.TextWriter(p.rect); tw.append((m, y), "Notes on marking", font=bold, fontsize=10.5); y += 17
@@ -405,11 +426,56 @@ for it in KEYS["items"]:
     assert k.lower() == json.loads(it["new"]["correctAnswerJson"]).lower(), f"{it['label']}: key page {k} != manifest"
 
 standalone = []
-for t in range(1, 7):
+for t in ([2] if REISSUE else range(1, 7)):
     d = key_pages(t, ("Page 1 of 2", "Page 2 of 2"))
     path = f"{OUT}/OET Online Reading Test {t} - Answer Key (corrected 3 Nov 2026).pdf"
     d.save(path, garbage=4, deflate=True); standalone.append((t, path))
     preview(fitz.open(path), range(2), f"key-test-{t}")
+
+if REISSUE:
+    # Same answers, new row spacing. Starts from the files live now, so the other 552 collection pages keep every 3 Nov edit.
+    coll = EDITS["collection"]
+    title = "OET Online Reading Test 2 - Answer Key (corrected 3 Nov 2026)"
+    files = call("GET", f"/v1/admin/materials/files?folderId={coll['folderId']}&pageSize=200").get("items", [])
+    coll_row = next(f for f in files if f["id"] == coll["fileId"]); key_row = next(f for f in files if f["title"] == title)
+    src, old_key = f"{OUT}/collection-live.pdf", f"{OUT}/test-2-key-live.pdf"
+    print("live collection", coll_row["mediaAssetId"], download(coll_row["mediaAssetId"], src))
+    print("live key", key_row["mediaAssetId"], download(key_row["mediaAssetId"], old_key))
+    path = standalone[0][1]
+    words = lambda pages: sorted(w for p in pages for w in p.get_text().split() if not w.isdigit() and w != "Page")
+    new_key, was_key = fitz.open(path), fitz.open(old_key)
+    assert words(new_key) == words(was_key), "the Test 2 key wording changed"
+    doc, was = fitz.open(src), fitz.open(src)
+    first = coll["keyPages"]["17"] - 1
+    kd = key_pages(2, (f"Page {first + 1}", f"Page {first + 2}"))
+    for n in range(2):
+        pg = doc[first + n]
+        for x in pg.get_contents(): doc.update_stream(x, b" ")  # the old page content goes, not only what a new page would cover
+        pg.show_pdf_page(pg.rect, kd, n)
+    out_coll = f"{OUT}/Reading Jahshan OET Collection.pdf"
+    doc.save(out_coll, garbage=4, deflate=True)
+    fixed = fitz.open(out_coll)
+    assert len(fixed) == len(was) and len(fixed.get_toc()) == len(was.get_toc()), "collection page count or bookmarks changed"
+    keypages = {first, first + 1}
+    for i in range(len(was)):
+        if i not in keypages: assert fixed[i].get_text() == was[i].get_text(), f"collection page {i + 1} changed"
+    assert words(fixed[i] for i in keypages) == words(was[i] for i in keypages), "the collection's Test 2 key wording changed"
+    for label, page in (("standalone", new_key[0]), ("collection", fixed[first])):
+        ws = page.get_text("words")
+        low = next(w for w in ws if w[4] == "depression"); q20 = next(w for w in ws if w[4] == "20.")
+        assert low[3] + 3 <= q20[1], f"{label}: Q19 and Q20 are still too close ({low[3]:.1f} / {q20[1]:.1f})"
+        print(f"{label}: gap between Q19 and Q20 is {q20[1] - low[3]:.1f} pt")
+    preview(fixed, [first, first + 1], "collection-key-test-2")
+    print("collection sha256", hashlib.sha256(open(out_coll, "rb").read()).hexdigest(), "key sha256", hashlib.sha256(open(path, "rb").read()).hexdigest())
+    if not APPLY: print("PREVIEW OK (nothing uploaded)"); sys.exit(0)
+    key_media = upload(path, os.path.basename(path), "AnswerKey")
+    f = call("PUT", f"/v1/admin/materials/files/{key_row['id']}", {"mediaAssetId": key_media, "status": "Published"})
+    assert f["mediaAssetId"] == key_media, f
+    coll_media = upload(out_coll, "Reading Jahshan OET Collection.pdf", "Supplementary")
+    f = call("PUT", f"/v1/admin/materials/files/{coll['fileId']}", {"mediaAssetId": coll_media})
+    assert f["mediaAssetId"] == coll_media, f
+    print(f"KEY {key_row['mediaAssetId']} -> {key_media}; COLLECTION {coll_row['mediaAssetId']} -> {coll_media} (previous files kept, no longer linked)")
+    print("APPLY OK"); sys.exit(0)
 
 # ── 3. the collection: same page edits, key pages replaced in place ─────────────────────────────────────────────────────────
 if problems: sys.exit(1)
@@ -461,20 +527,6 @@ json.dump(summary, open(f"{OUT}/built.json", "w"), indent=1)
 if not APPLY: print("PREVIEW OK (nothing uploaded)"); sys.exit(0)
 
 # ── 4. upload, swap the collection, add the six keys ─────────────────────────────────────────────────────────────────────────
-def upload(path, name, role):
-    size = os.path.getsize(path); sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    up = call("POST", "/v1/admin/uploads", {"originalFilename": name, "declaredMimeType": "application/pdf", "declaredSizeBytes": size, "intendedRole": role})
-    with open(path, "rb") as f:
-        for n in range(1, -(-size // up["chunkSizeBytes"]) + 1):
-            call("PUT", f"/v1/admin/uploads/{up['uploadId']}/parts/{n}", f.read(up["chunkSizeBytes"]), "application/octet-stream"); time.sleep(1.2)
-    for attempt in range(4):
-        try: done = call("POST", f"/v1/admin/uploads/{up['uploadId']}/complete", {}); break
-        except RuntimeError as e:
-            if not re.search(r"HTTP 50[234]", str(e)) or attempt == 3: raise
-            print(f"complete: {e}; retrying in 90 s"); time.sleep(90)
-    assert done["sha256"] == sha, f"{name}: uploaded file does not match"
-    return done["mediaAssetId"]
-
 uploaded = {"parts": {}, "keys": {}}
 for b in built:
     uploaded["parts"][f"{b['paperId']}:{b['part']}"] = upload(b["file"], os.path.basename(b["file"]), "QuestionPaper")

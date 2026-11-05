@@ -6,6 +6,8 @@ name: reading-online-1-6
 #   questions-plan   read-only check of the question-bank changes (and of PDF_ASSETS)
 #   questions-apply  apply stems, options, keys, accepted answers and the corrected question papers, then the governed re-marks
 #   verify           the 252-question production verification (admin read-back + QA learner part-practice attempts)
+#   key2-preview     owner 6 Nov 2026: the Test 2 answer key and its collection pages with more space under Q19; artifact only
+#   key2-apply       also uploads them and swaps both Materials rows
 # Manual dispatch only; no model is called. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
 
 on:
@@ -79,6 +81,8 @@ jobs:
             questions-apply) node scripts/reading/apply-online-1-6-corrections.mjs --apply ;;
             legacy-credits) node scripts/reading/apply-online-1-6-corrections.mjs --legacy-credits --apply ;;
             verify) node scripts/reading/verify-online-1-6.mjs ;;
+            key2-preview) python3 scripts/reading/patch-online-1-6-pdfs.py --reissue-test-2-key ;;
+            key2-apply) python3 scripts/reading/patch-online-1-6-pdfs.py --reissue-test-2-key --apply ;;
             *) echo "unknown mode $MODE"; exit 1 ;;
           esac
 
