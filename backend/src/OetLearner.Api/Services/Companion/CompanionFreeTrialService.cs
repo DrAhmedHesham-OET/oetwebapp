@@ -35,8 +35,8 @@ public interface ICompanionFreeTrialService
 {
     /// <summary>
     /// True when this learner has never purchased a paid package, so the trial applies to them. A package that is
-    /// paid but still awaiting verification (<c>Pending</c>), a trial-status subscription and the hidden add-on
-    /// container do not count as a purchase.
+    /// paid but still awaiting verification (<c>Pending</c>), a trial-status subscription, an unpaid checkout
+    /// scaffold (<c>Draft</c>) and the hidden add-on container do not count as a purchase.
     /// </summary>
     Task<bool> IsEligibleAsync(string userId, CancellationToken ct);
 
@@ -72,7 +72,9 @@ public sealed class CompanionFreeTrialService(LearnerDbContext db, ILogger<Compa
             .AnyAsync(s => s.UserId == userId
                 && s.PlanId != Subscription.StandaloneAddonPlanId
                 && s.Status != SubscriptionStatus.Pending
-                && s.Status != SubscriptionStatus.Trial, ct);
+                && s.Status != SubscriptionStatus.Trial
+                // Draft is the pre-payment checkout scaffold: it never confers entitlements and is not a purchase.
+                && s.Status != SubscriptionStatus.Draft, ct);
         return !purchased;
     }
 

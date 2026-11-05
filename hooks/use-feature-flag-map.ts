@@ -28,6 +28,11 @@ const inflightFlagMaps = new Map<string, Promise<FeatureFlagMap>>();
 // for the analogous fix on the module-gating side).
 const FLAG_RETRY_DELAYS_MS = [400, 1200];
 
+// A map that could not be read at all (cold-load API blip, token not yet usable) is not cached, but it used to
+// stay on screen as "every flag off" until a full reload, hiding Sami and other flagged features. Try again a
+// few more times, later, so the shell heals by itself.
+const FLAG_RECOVERY_DELAYS_MS = [5_000, 15_000, 45_000];
+
 // Every hook that mounts inside this window shares ONE request. The shell reads
 // flags from several places (top nav, sidebar/search nav, streak badges, the
 // companion mount), each with its own key set; they used to cost one request per
@@ -141,8 +146,12 @@ export function useFeatureFlagMap(keys: readonly string[], active: boolean): Fea
   const signature = Array.from(new Set(keys)).sort().join('|');
   const stableKeys = useMemo(() => (signature ? signature.split('|') : []), [signature]);
 
+  // Verifying the email turns every learner endpoint from 403 to 200 WITHOUT changing who is signed in (the
+  // session is re-issued in place), so it is part of the key: flags read while unverified are read again after.
+  // Without it a new learner's failed first read stuck until a manual reload and Sami never appeared.
+  const verified = user?.isEmailVerified === true;
   const requestKey = active && identity && stableKeys.length > 0
-    ? `${identity}:${signature}`
+    ? `${identity}:${verified ? 'verified' : 'unverified'}:${signature}`
     : null;
   const cachedFlags = requestKey && activeIdentity === identity
     ? cachedFlagMaps.get(requestKey)
@@ -154,6 +163,13 @@ export function useFeatureFlagMap(keys: readonly string[], active: boolean): Fea
     requestKey,
     flags: cachedFlags ?? EMPTY_FLAGS,
   }));
+
+  // How many delayed re-reads this key has already had (reset by a new key).
+  const [recovery, setRecovery] = useState<{ requestKey: string | null; attempt: number }>({
+    requestKey: null,
+    attempt: 0,
+  });
+  const recoveryAttempt = recovery.requestKey === requestKey ? recovery.attempt : 0;
 
   useEffect(() => {
     synchronizeIdentity(identity);
@@ -170,16 +186,28 @@ export function useFeatureFlagMap(keys: readonly string[], active: boolean): Fea
     }
 
     let cancelled = false;
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
     void loadFeatureFlagMap(identity, requestKey, stableKeys).then((flags) => {
-      if (!cancelled) {
-        setResolved({ requestKey, flags });
+      if (cancelled) {
+        return;
+      }
+
+      setResolved({ requestKey, flags });
+
+      // Only a successful read is cached, so an uncached result is a failed one: schedule another look.
+      if (!cachedFlagMaps.has(requestKey) && recoveryAttempt < FLAG_RECOVERY_DELAYS_MS.length) {
+        recoveryTimer = setTimeout(
+          () => setRecovery({ requestKey, attempt: recoveryAttempt + 1 }),
+          FLAG_RECOVERY_DELAYS_MS[recoveryAttempt],
+        );
       }
     });
 
     return () => {
       cancelled = true;
+      clearTimeout(recoveryTimer);
     };
-  }, [identity, requestKey, stableKeys]);
+  }, [identity, requestKey, stableKeys, recoveryAttempt]);
 
   if (activeIdentity === identity && resolved.requestKey === requestKey) {
     return resolved.flags;
