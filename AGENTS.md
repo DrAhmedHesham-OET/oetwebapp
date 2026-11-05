@@ -2,6 +2,14 @@
 
 This file is always loaded by coding agents. Keep it compact. Do not restore large vendored Copilot skill or agent catalogs into startup context unless the user explicitly asks.
 
+## Installed project skills: ponytail + mattpocock/skills - ALWAYS USED (owner directive 2026-10-26)
+
+Two skill packs are vendored in `.claude/skills/` (tracked; licences beside them): **ponytail** (`dietrichgebert/ponytail`: `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`) and **mattpocock/skills** (`mattpocock/skills`: the `engineering/` and `productivity/` skills, except `tdd`, deliberately removed 2026-10-26 (its write-tests loop breaks the no-QA rule), e.g. `diagnosing-bugs`, `code-review`, `grill-with-docs`, `to-spec`, `implement`, `triage`, `handoff`). Hooks and the ponytail ledger/webhook were NOT installed (workstation-only, writes outside the repo).
+
+- **Always use them, no exceptions to the habit:** every coding task starts in `ponytail` mode (smallest change that fully solves it, no unrequested abstractions). Before any other work, check whether a mattpocock skill matches the task (bug -> `diagnosing-bugs`; design/spec -> `grill-with-docs`/`to-spec`; review -> `code-review`; PR -> `pr`; handoff -> `handoff`; architecture -> `improve-codebase-architecture`) and invoke it via the Skill tool. Subagents inherit this.
+- **Repo directives still win on conflict.** These skills are method, not authority: the NO AUTOMATED QA rule (so no skill writes or runs tests here; `implement`, `implement-spec` and `ask-matt` mention `tdd`, skip that step), local-compute ban, Ship-It workflow, redesign freeze, admin-configurable rule and every OET domain invariant above override any skill instruction. Skip only the conflicting step, never the skill.
+- Do not edit the vendored skill files for repo-specific behaviour; put repo rules in this file. Update them by re-copying from the upstream repos.
+
 ## ⛔ FROZEN: learner UI/UX redesign ("New Frontend Designing V2") — NO AGENT MAY WORK ON IT (owner directive 2026-10-11, CRITICAL)
 
 The owner has paused the learner/auth UI/UX redesign and forbids **every** AI coding agent (Claude, Codex, Copilot, Gemini, Cursor, subagents, workflows, scheduled jobs) from touching it until the **owner personally says so in chat**. Many agents work on this repo daily; mixing redesign work into other tasks is the exact failure this rule prevents.

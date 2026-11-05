@@ -19,7 +19,8 @@ output/playwright/
 .workbuddy-ai/
 .tools-state/
 .agents.disabled/
-.claude/
+.claude/*
+!.claude/skills/
 .github/context-mode/
 .github/context-archive-*/
 .github/agent-state.local.md
