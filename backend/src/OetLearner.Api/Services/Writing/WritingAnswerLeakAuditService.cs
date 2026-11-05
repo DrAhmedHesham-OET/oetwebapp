@@ -31,7 +31,11 @@ public sealed record WritingAnswerLeakAuditRow(
     IReadOnlyList<WritingAnswerLeakPage> Pages,
     int LeakedNoteLines,
     string Verdict,
-    string? Error);
+    string? Error,
+    IReadOnlyList<int> UnreadPages,
+    IReadOnlyList<int> OcrPages,
+    string? OcrStatus,
+    string? OcrError);
 
 public sealed record WritingAnswerLeakAuditReport(
     DateTimeOffset GeneratedAt,
@@ -55,19 +59,25 @@ public interface IWritingAnswerLeakAuditService
     /// <summary>Deletes a leaked letter block from a task's stored case-note rows. Null when the task does not exist;
     /// otherwise the number of rows removed (0 when nothing leaked).</summary>
     Task<int?> RemoveLeakedNotesAsync(Guid scenarioId, string actorId, CancellationToken ct);
+
+    /// <summary>Reads one task's case-note PDF with OCR now (paid per page, an explicit admin click, audited). Null when the
+    /// task or its PDF does not exist.</summary>
+    Task<WritingCaseNoteReadResult?> ReadScanAsync(Guid scenarioId, string actorId, CancellationToken ct);
 }
 
 /// <summary>
 /// Owner-requested release evidence for the P0 answer-key guard (Final Fix Pack, 17 Oct 2026): an on-demand, admin-only
 /// inventory of every task's case-note PDF (asset id, size, version fingerprint, per-page verdict) and of any letter that
-/// leaked into the stored notes. Reads and scans only: it calls no AI provider, never runs on a schedule and never in CI.
-/// The one write, <see cref="RemoveLeakedNotesAsync"/>, is an explicit per-task admin click.
+/// leaked into the stored notes. The scan calls no AI provider (image-only pages use their stored OCR reading), never runs on a
+/// schedule and never in CI. Two explicit per-task admin clicks do more: <see cref="RemoveLeakedNotesAsync"/> writes, and
+/// <see cref="ReadScanAsync"/> pays for an OCR reading.
 /// </summary>
 public sealed class WritingAnswerLeakAuditService(
     LearnerDbContext db,
     IFileStorage storage,
     IWritingCaseNotePdfService pdfs,
-    IWritingContentAuditService audit) : IWritingAnswerLeakAuditService
+    IWritingContentAuditService audit,
+    IWritingCaseNoteReadingService readings) : IWritingAnswerLeakAuditService
 {
     private static int Parallelism => Tunables.WritingLeftAnswerAuditParallelism.Value;
 
@@ -88,6 +98,10 @@ public sealed class WritingAnswerLeakAuditService(
             .Where(a => assetIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, ct);
 
+        var stored = await db.WritingCaseNoteReadings.AsNoTracking()
+            .Where(r => assetIds.Contains(r.MediaAssetId))
+            .ToDictionaryAsync(r => r.MediaAssetId, ct);
+
         var notes = (await db.WritingScenarioStructuredSentences.AsNoTracking()
                 .Where(x => ids.Contains(x.ScenarioId))
                 .OrderBy(x => x.Ordinal)
@@ -104,7 +118,8 @@ public sealed class WritingAnswerLeakAuditService(
                 notes.TryGetValue(scenario.Id, out var texts);
                 var leaked = texts is null ? 0 : WritingCaseNoteAnswerGuard.LeakedLineIndices(texts).Count;
                 assets.TryGetValue(scenario.StimulusPdfMediaAssetId ?? string.Empty, out var asset);
-                rows[scenario.Id] = await BuildRowAsync(scenario, asset, leaked, token);
+                stored.TryGetValue(scenario.StimulusPdfMediaAssetId ?? string.Empty, out var reading);
+                rows[scenario.Id] = await BuildRowAsync(scenario, asset, reading, leaked, token);
             });
 
         var ordered = scenarios.Select(s => rows[s.Id]).ToList();
@@ -116,14 +131,14 @@ public sealed class WritingAnswerLeakAuditService(
             ordered.Count(r => r.Verdict is "clean" or "no_pdf"),
             ordered.Count(r => r.Verdict == "answer_pages_withheld"),
             ordered.Count(r => r.Verdict == "needs_review"),
-            ordered.Count(r => r.Verdict == "no_text_layer"),
+            ordered.Count(r => r.Verdict is "no_text_layer" or "unread_pages"),
             ordered.Count(r => r.Verdict is "cannot_clean" or "file_missing" or "scan_failed"),
             ordered.Count(r => r.LeakedNoteLines > 0),
             ordered);
     }
 
     private async Task<WritingAnswerLeakAuditRow> BuildRowAsync(
-        WritingScenario scenario, MediaAsset? asset, int leakedNoteLines, CancellationToken ct)
+        WritingScenario scenario, MediaAsset? asset, WritingCaseNoteReading? reading, int leakedNoteLines, CancellationToken ct)
     {
         WritingAnswerLeakAuditRow Row(string verdict, string? error = null, WritingCaseNotePdfScan? scan = null)
             => new(
@@ -142,7 +157,11 @@ public sealed class WritingAnswerLeakAuditService(
                 scan is null ? new List<WritingAnswerLeakPage>() : scan.Pages.Select(ToPage).ToList(),
                 leakedNoteLines,
                 verdict,
-                error);
+                error,
+                scan?.UnreadPages ?? Array.Empty<int>(),
+                scan?.OcrPages ?? Array.Empty<int>(),
+                string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId) ? null : reading?.Status ?? "pending",
+                reading?.LastError);
 
         if (string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId)) return Row("no_pdf");
         if (asset is null || string.IsNullOrWhiteSpace(asset.StoragePath)) return Row("file_missing", "asset_row_missing");
@@ -169,7 +188,8 @@ public sealed class WritingAnswerLeakAuditService(
             : scan.WithholdsOriginal && scan.CandidatePdf is null ? "cannot_clean"
             : scan.WithholdsOriginal ? "answer_pages_withheld"
             : scan.ReviewPages.Count > 0 ? "needs_review"
-            : !scan.HasTextLayer ? "no_text_layer"
+            : !scan.HasTextLayer && scan.OcrPages.Count == 0 ? "no_text_layer"
+            : scan.UnreadPages.Count > 0 ? "unread_pages"
             : "clean";
         return Row(verdict, scan.Error, scan);
     }
@@ -178,6 +198,27 @@ public sealed class WritingAnswerLeakAuditService(
     {
         var kind = v.Flagged ? "withheld" : v.NeedsReview ? "review" : v.WordCount == 0 ? "no_text" : "ok";
         return new WritingAnswerLeakPage(v.PageNumber, kind, v.Reasons, kind is "withheld" or "review" ? v.Preview : string.Empty);
+    }
+
+    public async Task<WritingCaseNoteReadResult?> ReadScanAsync(Guid scenarioId, string actorId, CancellationToken ct)
+    {
+        var assetId = await db.WritingScenarios.AsNoTracking()
+            .Where(s => s.Id == scenarioId)
+            .Select(s => s.StimulusPdfMediaAssetId)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(assetId)) return null;
+
+        var result = await readings.ReadAsync(assetId, again: true, actorId, ct);
+        if (result is null) return null;
+
+        await audit.LogAsync(
+            actorId,
+            "WritingScenario",
+            scenarioId.ToString("D"),
+            "writing.case_notes.scan_read",
+            $"asset={assetId} status={result.Status} pages={result.PageCount} pagesRead={result.PagesRead}",
+            ct);
+        return result;
     }
 
     public async Task<int?> RemoveLeakedNotesAsync(Guid scenarioId, string actorId, CancellationToken ct)

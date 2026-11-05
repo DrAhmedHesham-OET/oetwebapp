@@ -1008,10 +1008,15 @@ export interface WritingAnswerLeakAuditRowDto {
     | 'needs_review'
     | 'cannot_clean'
     | 'no_text_layer'
+    | 'unread_pages'
     | 'no_pdf'
     | 'file_missing'
     | 'scan_failed';
   error: string | null;
+  unreadPages: number[];
+  ocrPages: number[];
+  ocrStatus: 'pending' | 'not_needed' | 'read' | 'failed' | null;
+  ocrError: string | null;
 }
 
 export interface WritingAnswerLeakAuditDto {

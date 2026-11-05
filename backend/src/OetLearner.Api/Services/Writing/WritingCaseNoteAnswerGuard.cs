@@ -29,7 +29,7 @@ public sealed record WritingCaseNotePageVerdict(
 public static class WritingCaseNoteAnswerGuard
 {
     /// <summary>Bump when the rules change: cached candidate copies are keyed on it.</summary>
-    public const string DetectorVersion = "case-note-answer-guard.2026-11-05.1";
+    public const string DetectorVersion = "case-note-answer-guard.2026-11-05.2";
 
     private const RegexOptions Opts =
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled;
@@ -130,6 +130,26 @@ public static class WritingCaseNoteAnswerGuard
         }
 
         return verdicts;
+    }
+
+    private static readonly Regex OcrImage = new(@"!\[[^\]]*\]\([^)]*\)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex OcrLinePrefix = new(
+        @"^[ \t]*(?:(?:#{1,6}|>|[-+])[ \t]+)+", RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// OCR answers in Markdown ("**Dear Dr Still,**", "# Heading", table pipes, image links). The rules above are anchored on line
+    /// starts and ends, so the markup goes before a page is classified. Lines are kept. Pure: no I/O, never throws.
+    /// </summary>
+    public static string PlainTextFromOcr(string? markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown)) return string.Empty;
+        var text = OcrImage.Replace(markdown, " ");
+        text = text.Replace("*", string.Empty, StringComparison.Ordinal)
+            .Replace("__", string.Empty, StringComparison.Ordinal)
+            .Replace("|", " ", StringComparison.Ordinal)
+            .Replace("\\", string.Empty, StringComparison.Ordinal);
+        return OcrLinePrefix.Replace(text, string.Empty).Trim();
     }
 
     private static List<string> AnswerReasons(string text)

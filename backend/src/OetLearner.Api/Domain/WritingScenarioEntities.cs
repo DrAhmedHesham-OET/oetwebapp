@@ -156,6 +156,50 @@ public class WritingScenario
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>Values of <see cref="WritingCaseNoteReading.Status"/>.</summary>
+public static class WritingCaseNoteReadingStatus
+{
+    /// <summary>Every page has a usable text layer: no OCR was needed.</summary>
+    public const string NotNeeded = "not_needed";
+    public const string Read = "read";
+    public const string Failed = "failed";
+}
+
+/// <summary>
+/// The stored OCR reading of a Writing case-note PDF that has image-only pages (owner decision, 5 Nov 2026). The answer guard uses
+/// it so a scan can be classified without any OCR call on the candidate path. See <c>WritingCaseNoteReadingService</c>.
+/// </summary>
+[Microsoft.EntityFrameworkCore.Index(nameof(Sha256))]
+public class WritingCaseNoteReading
+{
+    [Key]
+    [MaxLength(64)]
+    public string MediaAssetId { get; set; } = default!;
+
+    /// <summary>SHA-256 of the file that was read (hex, lowercase): the guard finds a reading by the bytes it is holding.</summary>
+    [MaxLength(64)]
+    public string Sha256 { get; set; } = default!;
+
+    public int PageCount { get; set; }
+
+    [MaxLength(16)]
+    public string Status { get; set; } = WritingCaseNoteReadingStatus.Failed;
+
+    /// <summary>JSON array, index 0 = page 1: the OCR text of each page that had no text layer, empty for the others.</summary>
+    public string? PagesJson { get; set; }
+
+    [MaxLength(64)]
+    public string? Model { get; set; }
+
+    /// <summary>Failed attempts in a row; a success resets it.</summary>
+    public int Attempts { get; set; }
+
+    [MaxLength(300)]
+    public string? LastError { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public class WritingScenarioStructuredSentence
 {
     public Guid Id { get; set; }

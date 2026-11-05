@@ -195,6 +195,26 @@ public static partial class Tunables
         "Longest tutor voice note attached to a Writing marking.",
         600, 30, 7200, "seconds");
 
+    public static readonly Tunable<bool> WritingCaseNoteOcrEnabled = Bool(
+        "writing.case_note_ocr.enabled", AreaWritingLeft, "Read scanned case-note PDFs with OCR",
+        "On (default): a task PDF with image-only pages is read once by Mistral OCR in the background, so the answer guard can check those pages. Paid per page. Off: no new reading is started and unread pages show in the answer-exposure scan; readings already stored stay in use. Candidates never start a reading.",
+        true);
+
+    public static readonly Tunable<int> WritingCaseNoteOcrIntervalMinutes = Int(
+        "writing.case_note_ocr.interval_minutes", AreaWritingLeft, "Scanned case-note PDFs: how often to look",
+        "How often the background job looks for task PDFs with no stored reading.",
+        10, 1, 1440, "minutes");
+
+    public static readonly Tunable<int> WritingCaseNoteOcrBatchSize = Int(
+        "writing.case_note_ocr.batch_size", AreaWritingLeft, "Scanned case-note PDFs: PDFs per run",
+        "How many task PDFs one run may read. Identical files reuse a stored reading for free.",
+        20, 1, 200, "PDFs");
+
+    public static readonly Tunable<int> WritingCaseNoteOcrMaxAttempts = Int(
+        "writing.case_note_ocr.max_attempts", AreaWritingLeft, "Scanned case-note PDFs: tries before stopping",
+        "A PDF that keeps failing stops being retried after this many runs in a row and shows its error in the answer-exposure scan, where an admin can read it again.",
+        12, 1, 100, "tries");
+
     public static readonly Tunable<int> WritingLeftAnswerAuditParallelism = Int(
         "writing.answer_audit_parallelism", AreaWritingLeft, "Answer-exposure scan parallelism",
         "How many case-note PDFs the admin answer-exposure scan reads at the same time.",

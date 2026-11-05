@@ -91,6 +91,13 @@ export const removeWritingLeakedNotes = (taskId: string) =>
     {},
   );
 
+/** Reads one task's scanned case-note PDF with OCR now (paid per page; audited). */
+export const readWritingTaskScan = (taskId: string) =>
+  apiClient.post<{ status: string; pageCount: number; pagesRead: number; error: string | null }>(
+    p('/v1/admin/writing/tasks/{id}/answer-leak-audit/read-scan', { id: taskId }),
+    {},
+  );
+
 export const validateWritingTask = (taskId: string) =>
   apiClient.get<WritingTaskValidationDto>(p('/v1/admin/writing/tasks/{id}/validate', { id: taskId }));
 

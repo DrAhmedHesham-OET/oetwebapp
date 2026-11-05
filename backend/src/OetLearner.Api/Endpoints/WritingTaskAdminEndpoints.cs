@@ -48,9 +48,11 @@ public static class WritingTaskAdminEndpoints
 
         // P0 answer-key exposure audit (owner Final Fix Pack, 17 Oct 2026): per task, the case-note PDF (asset id, size, version
         // fingerprint, per-page verdict) and any model-answer letter that leaked into the stored notes. On-demand, admin-only,
-        // no AI call. The POST removes a leaked letter block from one task's stored notes (explicit admin click, audited).
+        // no AI call. One POST removes a leaked letter block from one task's stored notes (explicit admin click, audited); the
+        // other pays for an OCR reading of one task's scanned PDF (owner decision 5 Nov 2026, explicit admin click, audited).
         group.MapGet("/answer-leak-audit", AnswerLeakAudit).WithAdminRead("AdminContentRead");
         group.MapPost("/{id:guid}/answer-leak-audit/remove-leaked-notes", RemoveLeakedNotes).WithAdminWrite("AdminContentWrite");
+        group.MapPost("/{id:guid}/answer-leak-audit/read-scan", ReadScan).WithAdminWrite("AdminContentWrite");
 
         // Full-catalogue release gate (§22/§15): enumerates EVERY published
         // candidate-facing scenario from the live application model and runs
@@ -246,6 +248,17 @@ public static class WritingTaskAdminEndpoints
         var actor = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
         var removed = await service.RemoveLeakedNotesAsync(id, actor, ct);
         return removed is null ? TaskNotFound() : Results.Ok(new { scenarioId = id, removed });
+    }
+
+    private static async Task<IResult> ReadScan(
+        IWritingAnswerLeakAuditService service,
+        HttpContext http,
+        Guid id,
+        CancellationToken ct = default)
+    {
+        var actor = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
+        var result = await service.ReadScanAsync(id, actor, ct);
+        return result is null ? TaskNotFound() : Results.Ok(result);
     }
 
     private static async Task<IResult> CatalogueCompatibility(

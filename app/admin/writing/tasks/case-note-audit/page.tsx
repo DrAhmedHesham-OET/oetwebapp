@@ -21,7 +21,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
 import { Select } from '@/components/ui/form-controls';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
-import { getWritingAnswerLeakAudit, getWritingCaseNoteAudit, removeWritingLeakedNotes } from '@/lib/writing/exam-api';
+import { getWritingAnswerLeakAudit, getWritingCaseNoteAudit, readWritingTaskScan, removeWritingLeakedNotes } from '@/lib/writing/exam-api';
 import type { WritingAnswerLeakAuditDto, WritingAnswerLeakAuditRowDto, WritingCaseNoteAuditDto } from '@/lib/writing/types';
 
 type Scope = 'published' | 'draft' | 'archived' | 'all';
@@ -38,7 +38,8 @@ const LEAK_VERDICT: Record<WritingAnswerLeakAuditRowDto['verdict'], { label: str
   no_pdf: { label: 'Notes only', tone: 'default' },
   answer_pages_withheld: { label: 'Answer page withheld from candidates', tone: 'warning' },
   needs_review: { label: 'Needs review', tone: 'warning' },
-  no_text_layer: { label: 'Scanned PDF: check by eye', tone: 'warning' },
+  no_text_layer: { label: 'Scanned PDF: not read yet', tone: 'warning' },
+  unread_pages: { label: 'Some pages not read yet', tone: 'warning' },
   cannot_clean: { label: 'Cannot clean: task blocked', tone: 'danger' },
   file_missing: { label: 'File missing', tone: 'danger' },
   scan_failed: { label: 'Scan failed', tone: 'danger' },
@@ -96,6 +97,20 @@ export default function WritingCaseNoteAuditPage() {
       setLeak(await getWritingAnswerLeakAudit(scope));
     } catch (err) {
       setLeakError(err instanceof Error ? err.message : 'Failed to remove the leaked notes');
+    } finally {
+      setRepairing(null);
+    }
+  }, [scope]);
+
+  const readScan = useCallback(async (row: WritingAnswerLeakAuditRowDto) => {
+    setRepairing(row.scenarioId);
+    setLeakError(null);
+    try {
+      const result = await readWritingTaskScan(row.scenarioId);
+      if (result.error) setLeakError(`${row.internalCode ?? row.title}: ${result.error}`);
+      setLeak(await getWritingAnswerLeakAudit(scope));
+    } catch (err) {
+      setLeakError(err instanceof Error ? err.message : 'Failed to read the scanned PDF');
     } finally {
       setRepairing(null);
     }
@@ -205,7 +220,7 @@ export default function WritingCaseNoteAuditPage() {
 
       <SettingsSection
         title="Answer-key exposure scan"
-        description="Checks every task's case-note PDF for a model answer, sample letter or marking page, and the stored case notes for a pasted letter. A flagged answer page is already withheld from every candidate download; this report is the inventory (asset, size, file fingerprint, pages). Runs on a click only and calls no AI provider."
+        description="Checks every task's case-note PDF for a model answer, sample letter or marking page, and the stored case notes for a pasted letter. A flagged answer page is already withheld from every candidate download; this report is the inventory (asset, size, file fingerprint, pages). The scan runs on a click only and calls no AI provider. Scanned pages are read once in the background by OCR (paid per page) and the scan uses that stored text; Read scan again asks for a new reading of one PDF."
       >
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" onClick={() => void runLeakScan()} disabled={leakLoading}>
@@ -222,7 +237,7 @@ export default function WritingCaseNoteAuditPage() {
         {leak ? (
           <>
             <p className="mb-3 text-sm text-admin-fg-muted" data-testid="answer-leak-summary">
-              {`${leak.scanned} ${leak.scope} task${leak.scanned === 1 ? '' : 's'} scanned (${leak.detectorVersion}): ${leak.clean} clean, ${leak.withheld} with an answer page withheld, ${leak.needsReview} to review, ${leak.unscannable} scanned PDF${leak.unscannable === 1 ? '' : 's'} to check by eye, ${leak.failed} failed, ${leak.leakedNoteTasks} with a letter pasted into the stored notes.`}
+              {`${leak.scanned} ${leak.scope} task${leak.scanned === 1 ? '' : 's'} scanned (${leak.detectorVersion}): ${leak.clean} clean, ${leak.withheld} with an answer page withheld, ${leak.needsReview} to review, ${leak.unscannable} with pages not read yet, ${leak.failed} failed, ${leak.leakedNoteTasks} with a letter pasted into the stored notes.`}
             </p>
             {leakRows.length === 0 ? (
               <p className="text-sm text-admin-fg-muted">Nothing to act on in this scope.</p>
@@ -278,6 +293,13 @@ export default function WritingCaseNoteAuditPage() {
                               </p>
                             ) : null}
                             {row.error ? <p className="mt-1 font-mono text-xs text-admin-fg-muted">{row.error}</p> : null}
+                            {row.ocrPages.length > 0 ? (
+                              <p className="mt-1 text-xs text-admin-fg-muted">{`Read by OCR: page ${row.ocrPages.join(', ')}`}</p>
+                            ) : null}
+                            {row.unreadPages.length > 0 ? (
+                              <p className="mt-1 text-xs text-admin-fg-muted">{`Not read yet: page ${row.unreadPages.join(', ')}`}</p>
+                            ) : null}
+                            {row.ocrError ? <p className="mt-1 font-mono text-xs text-[var(--admin-danger)]">{row.ocrError}</p> : null}
                           </td>
                           <td className="py-2 text-right">
                             <div className="flex flex-col items-end gap-1">
@@ -289,6 +311,16 @@ export default function WritingCaseNoteAuditPage() {
                                   onClick={() => void removeLeaked(row)}
                                 >
                                   Remove leaked lines
+                                </Button>
+                              ) : null}
+                              {row.unreadPages.length > 0 || row.ocrPages.length > 0 || row.ocrStatus === 'failed' ? (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={repairing === row.scenarioId}
+                                  onClick={() => void readScan(row)}
+                                >
+                                  Read scan again
                                 </Button>
                               ) : null}
                               <Button

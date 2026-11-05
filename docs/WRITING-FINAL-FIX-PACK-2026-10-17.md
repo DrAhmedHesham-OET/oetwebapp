@@ -28,12 +28,21 @@ The same PDF text was also extracted into the stored case-note rows (read by the
 **Evidence tool:** Admin > Writing > Tasks > **Case-note audit** has a new section "Answer-key exposure scan" (button "Run the scan").
 Per task: id, profession, status, PDF asset id, size, file fingerprint (first 16 hex of SHA-256 = the PDF "version"), page count,
 per-page verdict and reason, and any letter pasted into the stored notes (with a "Remove leaked lines" button). Verdicts:
-`clean`, `answer_pages_withheld`, `needs_review`, `cannot_clean`, `no_text_layer` (a scanned PDF: look at the pages by eye),
-`no_pdf`, `file_missing`, `scan_failed`. Run it for scope **All tasks**, save the page as the case-note inventory for the
+`clean`, `answer_pages_withheld`, `needs_review`, `cannot_clean`, `no_text_layer` (a scan with no reading yet), `unread_pages`
+(some pages have no text and no reading yet), `no_pdf`, `file_missing`, `scan_failed`. Run it for scope **All tasks**, save the page as the case-note inventory for the
 developer response, then act on anything that is not `clean`. It calls no AI provider and runs only on a click.
 
+**Scanned PDFs (owner decision, 5 Nov 2026):** Mistral OCR reads a task PDF that has image-only pages once, on the admin side
+(`WritingCaseNoteReadingService`, ai-worker `WritingCaseNoteReadingWorker`, table `WritingCaseNoteReadings`, feature code
+`ocr.content.pdf_fallback`), and the guard classifies those pages from the stored text. It is paid per page, which the owner
+accepted as an exception to the Writing $0 rule for this purpose only. No candidate request ever starts or waits for a reading: the
+candidate path only looks up the stored row, and a database problem there means "no reading", never a refusal. Settings: Admin >
+Settings > All backend tunables, Writing, "Read scanned case-note PDFs with OCR" and the three settings after it. "Read scan
+again" on the audit row asks for a new reading of one PDF (audited, `writing.case_notes.scan_read`). OCR text can be wrong, so this
+narrows the risk without removing it, and withholding still follows the same conservative rules.
+
 **Limits (be honest about them):**
-- Detection reads the PDF text layer. A scanned (image-only) PDF cannot be classified: it shows `no_text_layer` and needs a visual check.
+- Detection reads the PDF text layer, plus a stored OCR reading for image-only pages (next section). Until a reading exists those pages are unchecked and the audit says so.
 - A heuristic can miss an unusual answer page. The audit's per-page previews exist so a person can review every flagged page.
 - Rebuilt PDFs keep the page content as stored; whether text stays sharp at 50 / 100 / 200 % on mobile and desktop is for the owner to confirm.
 - `/v1/media/{answerSheetId}/content` (the post-submission answer sheet) is unchanged and still readable by profession-matched learners who know its id; ids are never sent before submission. Tightening that to "owner of a released submission" is a possible follow-up.

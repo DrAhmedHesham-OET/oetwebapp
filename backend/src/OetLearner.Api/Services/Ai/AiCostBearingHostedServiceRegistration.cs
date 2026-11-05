@@ -4,6 +4,7 @@ using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Reading;
 using OetLearner.Api.Services.Speaking;
+using OetLearner.Api.Services.Writing;
 using OetLearner.Api.Services.Writing.Crons;
 using OetLearner.Api.Services.Writing.Paper;
 
@@ -48,6 +49,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ListeningScriptAudioAuditWorker),
         typeof(ReadingReasoningWorker),
         typeof(ReadingAuthoredVariantRemarkWorker),
+        typeof(WritingCaseNoteReadingWorker),
     ];
 
     public static void Add(
@@ -93,6 +95,8 @@ public static class AiCostBearingHostedServiceRegistration
             services.AddHostedService<ReadingReasoningWorker>();
             // One-time audited re-mark of Reading attempts that lost a mark for an authored accepted answer (owner decision 23 Oct 2026).
             services.AddHostedService<ReadingAuthoredVariantRemarkWorker>();
+            // Reads scanned Writing case-note PDFs once with OCR so the answer guard can check them (owner decision 5 Nov 2026). Paid, so ai-worker only.
+            services.AddHostedService<WritingCaseNoteReadingWorker>();
         }
 
         if (isWorker)

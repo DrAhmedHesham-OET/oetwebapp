@@ -6,6 +6,7 @@ namespace OetLearner.Api.Data;
 public partial class LearnerDbContext
 {
     public DbSet<WritingScenario> WritingScenarios => Set<WritingScenario>();
+    public DbSet<WritingCaseNoteReading> WritingCaseNoteReadings => Set<WritingCaseNoteReading>();
     public DbSet<WritingScenarioStructuredSentence> WritingScenarioStructuredSentences => Set<WritingScenarioStructuredSentence>();
     public DbSet<WritingScenarioEmbedding> WritingScenarioEmbeddings => Set<WritingScenarioEmbedding>();
     public DbSet<WritingTaskModelAnswer> WritingTaskModelAnswers => Set<WritingTaskModelAnswer>();

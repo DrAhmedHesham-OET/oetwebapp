@@ -32577,6 +32577,49 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("WritingCaseNoteHighlights");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.WritingCaseNoteReading", b =>
+                {
+                    b.Property<string>("MediaAssetId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("PageCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PagesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("MediaAssetId");
+
+                    b.HasIndex("Sha256");
+
+                    b.ToTable("WritingCaseNoteReadings");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.WritingCoachSession", b =>
                 {
                     b.Property<string>("Id")
