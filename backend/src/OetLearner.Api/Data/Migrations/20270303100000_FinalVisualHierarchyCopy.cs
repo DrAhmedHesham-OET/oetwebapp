@@ -13,7 +13,7 @@ namespace OetLearner.Api.Data.Migrations;
 /// validity or code changes. Idempotent; an admin can edit every field afterwards. Must stay equal to lib/catalog-website-packages.ts.
 /// </summary>
 [DbContext(typeof(LearnerDbContext))]
-[Migration("20270303090000_FinalVisualHierarchyCopy")]
+[Migration("20270303100000_FinalVisualHierarchyCopy")]
 public partial class FinalVisualHierarchyCopy : Migration
 {
     private const string OverlayPatch = """

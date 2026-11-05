@@ -23,7 +23,7 @@ Two further paths could end an attempt or lose a letter:
 - **Confidence widget removed** from Reading question controls and results. Listening never had it. Stored ratings and the API field are untouched.
 - **One yellow highlighter** in the shared question-paper viewer and the practice passage. Older rectangle and freehand marks still display and can be removed.
 - **Listening counter** always shows the global number out of 42; a Part A notes page shows its range (`Questions 1-12 of 42`). Part-size tiles are unchanged. Atlas Sample Test 9, whose source ends at Q36, also reads "of 42", as the brief's "always of 42" requires.
-- **Package cards.** `lib/catalog-benefits.ts` derives the emphasis level, and `PackageBenefitList` renders it on every storefront surface. Copy is in the static defaults, the admin overlay and the add-on rows (migration `20270303090000`). Prices, codes and entitlements are unchanged.
+- **Package cards.** `lib/catalog-benefits.ts` derives the emphasis level, and `PackageBenefitList` renders it on every storefront surface. Copy is in the static defaults, the admin overlay and the add-on rows (migration `20270303100000`). Prices, codes and entitlements are unchanged.
 - **Attempt and credit audit** on Admin > Writing (`/v1/admin/writing/attempt-audit`).
 
 ## Evidence for "Within 15 Minutes"

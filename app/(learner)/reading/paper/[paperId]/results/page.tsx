@@ -30,7 +30,18 @@ import { readErrorMessage } from '@/lib/read-error-message';
 
 type ReviewItem = ReadingAttemptReviewDto['items'][number];
 
-function ReadingPaperResultsPage({ params }: { params: Promise<{ paperId: string }> }) {
+type StatusFilter = 'all' | 'incorrect' | 'unanswered' | 'correct';
+
+interface PendingMockCompletion {
+  mockAttemptId: string;
+  mockSectionId: string;
+  rawScore: number;
+  rawScoreMax: number;
+  scaledScore: number | null;
+  grade: string;
+}
+
+export default function ReadingPaperResultsPage({ params }: { params: Promise<{ paperId: string }> }) {
   return (
     <Suspense fallback={<><Skeleton className="h-64" /></>}>
       <ReadingPaperResultsContent params={params} />
