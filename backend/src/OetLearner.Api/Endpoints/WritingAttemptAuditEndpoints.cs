@@ -83,7 +83,8 @@ public static class WritingAttemptAuditEndpoints
                 debit.Credits,
                 // The defect pattern: the task already had a graded letter, so this charge came from reopening it.
                 reopenedGradedTask = letters.Any(l => l.UserId == debit.UserId && l.ScenarioId == scenarioId && l.CreatedAt < debit.CreatedAt && l.Status == WritingSubmissionStatuses.Graded),
-                restored = refunds.Contains(RefundPrefix + debit.ReferenceId),
+                // A refund whose draft clean-up did not finish stays open so the Restore click can complete it.
+                restored = refunds.Contains(RefundPrefix + debit.ReferenceId) && draft?.Status != WritingDraftStatuses.Active,
             });
         }
 
@@ -134,14 +135,18 @@ public static class WritingAttemptAuditEndpoints
 
         var restored = await credits.RefundAsync(
             request.UserId, request.ReferenceId, RefundPrefix + request.ReferenceId, "Writing attempt charge restored after audit (no letter was written).", ct);
-        if (!restored) return Results.Ok(new { restored = false });
 
+        // Also runs when the refund already happened, so an interrupted restore finishes on the next click. The refund itself is idempotent.
         if (draft is { Status: WritingDraftStatuses.Active }) db.WritingDraftsV2.Remove(draft);
-        WritingServiceHelpers.AddAuditEvent(
-            db, clock, http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin",
-            "WritingAttemptCharge", request.ReferenceId, "writing.attempt_charge_restored", null);
+        // ResourceId is varchar(64): the charge row's id fits, its 90-character reference goes in Details.
+        if (!await db.AuditEvents.AsNoTracking().AnyAsync(a => a.Action == "writing.attempt_charge_restored" && a.ResourceId == debit.Id, ct))
+        {
+            WritingServiceHelpers.AddAuditEvent(
+                db, clock, http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin",
+                "WritingAttemptCharge", debit.Id, "writing.attempt_charge_restored", request.ReferenceId);
+        }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new { restored = true });
+        return Results.Ok(new { restored });
     }
 
     private const string RefundPrefix = "writing-attempt-restore:";
