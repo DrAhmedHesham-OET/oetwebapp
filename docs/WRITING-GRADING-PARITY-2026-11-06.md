@@ -162,7 +162,7 @@ Admin > Writing > "Re-review finished letters" (`GET|POST /v1/admin/writing/re-r
 
 ### Result: 20 letters, 14 learners, 0 failed, 0 retries, 0 kept, 0 refused
 
-All on `writing-codex-sub-3`; average 272 s, longest 478 s (would have been cut off before the fix). Every letter kept its visibility and its place in the learner's history, has one report, six criteria, one Model Answer, and raw equal to the sum of its criteria. All 20 result notices were sent.
+All on `writing-codex-sub-3`; average 272 s, longest 478 s (would have been cut off before the fix). Every letter kept its visibility and its place in the learner's history, has one report, six criteria, one Model Answer, and raw equal to the sum of its criteria. All 20 notices reached the in-app inbox; 19 e-mails were delivered and 1 was suppressed because that learner has unsubscribed.
 
 | Letter | Profession | Why | Score /500 | Raw /38 | Grade change |
 | --- | --- | --- | --- | --- | --- |
