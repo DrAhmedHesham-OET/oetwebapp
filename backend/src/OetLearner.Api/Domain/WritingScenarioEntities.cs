@@ -305,6 +305,103 @@ public class WritingTaskModelAnswer
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>Values of <see cref="WritingModelAnswerSignOff.Decision"/>.</summary>
+public static class WritingModelAnswerSignOffDecision
+{
+    public const string Approved = "approved";
+    public const string NeedsSourceReview = "needs_source_review";
+    public const string NeedsClinicalReview = "needs_clinical_review";
+    public const string Rejected = "rejected";
+}
+
+/// <summary>
+/// One source-grounded editorial decision on the exact text of a Model Answer (owner P0 handover, 6 Nov 2026): a stored Ready flag
+/// or a validator pass says nothing about the opening, the clinical relevance or the reasoning, so this is recorded separately.
+/// Append-only: the newest row for a task is its decision, and it counts only while the hashes still match the live text and source.
+/// </summary>
+public class WritingModelAnswerSignOff
+{
+    public Guid Id { get; set; }
+
+    public Guid ScenarioId { get; set; }
+
+    /// <summary>SHA-256 of the exact stored answer text this decision covers.</summary>
+    [MaxLength(64)]
+    public string AnswerSha256 { get; set; } = default!;
+
+    /// <summary>The exact text this decision covers, kept for rollback and for the diff against the next decision.</summary>
+    public string AnswerText { get; set; } = string.Empty;
+
+    /// <summary>The task + case notes hash at the time of the decision.</summary>
+    [MaxLength(64)]
+    public string SourceContentHash { get; set; } = default!;
+
+    /// <summary>SHA-256 of the source PDF at the time of the decision.</summary>
+    [MaxLength(64)]
+    public string? SourcePdfSha256 { get; set; }
+
+    [MaxLength(64)]
+    public string? ValidatorVersion { get; set; }
+
+    [MaxLength(64)]
+    public string? HouseStyleVersion { get; set; }
+
+    [MaxLength(32)]
+    public string Decision { get; set; } = WritingModelAnswerSignOffDecision.NeedsSourceReview;
+
+    [MaxLength(32)]
+    public string RecipientRelationship { get; set; } = string.Empty;
+
+    public string RecipientEvidence { get; set; } = string.Empty;
+
+    /// <summary>Who settled an unclear reader and how. Required when the classifier says unclear.</summary>
+    public string? RecipientHumanDecision { get; set; }
+
+    [MaxLength(32)]
+    public string FunctionalType { get; set; } = string.Empty;
+
+    public string FunctionEvidence { get; set; } = string.Empty;
+
+    /// <summary>How the original page was read: pdf_text, ocr_reading or page_image.</summary>
+    [MaxLength(32)]
+    public string SourceEvidence { get; set; } = string.Empty;
+
+    public string SourceComparison { get; set; } = string.Empty;
+
+    public string DefectsJson { get; set; } = "[]";
+
+    public string? FixSummary { get; set; }
+
+    /// <summary>The editorial flags on this exact text, each with its written disposition.</summary>
+    public string FlagsJson { get; set; } = "[]";
+
+    [MaxLength(128)]
+    public string ReviewerA { get; set; } = string.Empty;
+
+    [MaxLength(128)]
+    public string ReviewerB { get; set; } = string.Empty;
+
+    public string? SemanticReview { get; set; }
+
+    [MaxLength(64)]
+    public string? ExceptionRef { get; set; }
+
+    public string? Note { get; set; }
+
+    [MaxLength(64)]
+    public string RecordedByUserId { get; set; } = string.Empty;
+
+    public DateTimeOffset RecordedAt { get; set; }
+
+    /// <summary>The owner's or qualified clinician's own sign-off. Null until a person gives it: reviewers never fill this.</summary>
+    [MaxLength(64)]
+    public string? OwnerSignedByUserId { get; set; }
+
+    public DateTimeOffset? OwnerSignedAt { get; set; }
+
+    public string? OwnerNote { get; set; }
+}
+
 public class WritingScenarioEmbedding
 {
     public Guid Id { get; set; }

@@ -202,7 +202,11 @@ public static class WritingReaderKnowledge
         ("occupation", new Regex(@"\b(?:retired|pensioner|accountant|teacher|librarian|lawyer|engineer|builder|farmer|labourer|works?\s+as|worked\s+as|employed\s+as)\b", Opt)),
     ];
     // An unlabelled history line ("He has a history of gout.", "gout, diagnosed 2 years ago").
-    private static readonly Regex HistoryLine = new(@"\bhistory\s+of\b|\bdiagnosed\b.*\bago\b", Opt);
+    private static readonly Regex HistoryLine = new(@"\bhistory\s+of\b|\bdiagnosed\b.*\bago\b|\bdiagnosed\s+(?:with|in)\b.*\b(?:19|20)\d{2}\b|\bsince\s+(?:19|20)\d{2}\b|\bin\s+remission\b", Opt);
+    // The patient's identity line: the letter names the patient whatever else it says, so this line proves nothing about background.
+    private static readonly Regex IdentityLine = new(@"^\s*(?:patient|name|client|resident)\b", Opt);
+    // A medicine line of the notes: a dose, or a labelled medicines section.
+    private static readonly Regex MedicineLine = new(@"\b\d+(?:\.\d+)?\s*(?:mg|mcg|micrograms?|g|ml|units?|tabs?|tablets?)\b|^\s*(?:current\s+|regular\s+)?(?:medications?|medicines?)\s*[:\-]", Opt);
     // The request paragraph and advice sentences are action content, never background.
     private static readonly Regex RequestParagraph = new(@"^\s*(?:[\w']+,\s*)?I\s+would\s+(?:be\s+grateful|appreciate)", Opt);
     private static readonly Regex AdviceSentence = new(@"\b(?:would\s+benefit|recommend\w*|advis\w*|suggest\w*|should)\b", Opt);
@@ -276,7 +280,29 @@ public static class WritingReaderKnowledge
         return Words(label.Success ? line[label.Length..] : line);
     }
 
-    private static List<string> BodyParagraphs(string letterText)
+    /// <summary>The letter's background lines: true when the notes hold none, or when the letter draws on at least one.</summary>
+    internal static bool CoversBackground(IReadOnlyList<string> caseNoteLines, string? letterText)
+    {
+        var lines = caseNoteLines
+            .Where(l => !IdentityLine.IsMatch(l) && (BackgroundLabel.IsMatch(l) || HistoryLine.IsMatch(l) || BackgroundTerms.Any(t => t.Term.IsMatch(l))))
+            .ToList();
+        return lines.Count == 0 || Draws(lines, letterText);
+    }
+
+    /// <summary>The notes' medicine lines: true when the notes hold none, or when the letter draws on at least one.</summary>
+    internal static bool CoversMedicines(IReadOnlyList<string> caseNoteLines, string? letterText)
+    {
+        var lines = caseNoteLines.Where(l => MedicineLine.IsMatch(l)).ToList();
+        return lines.Count == 0 || Draws(lines, letterText);
+    }
+
+    private static bool Draws(List<string> lines, string? letterText)
+    {
+        var words = Words(string.Join(" ", BodyParagraphs(letterText ?? string.Empty)));
+        return lines.Any(line => LineWords(line).Any(words.Contains));
+    }
+
+    internal static List<string> BodyParagraphs(string letterText)
     {
         var lines = letterText.Replace("\r\n", "\n").Split('\n');
         var start = 0;
@@ -322,6 +348,7 @@ public static class WritingReaderKnowledge
             4. Explicit task requirements always win{{(mandates.Count == 0 ? "" : ": " + string.Join("; ", mandates))}}. Never delete what the task asks for.
             5. Write a purpose-led letter: current issue, important findings or progression, changes or risks, then the request. Do not reproduce the order of the case notes. Keep 180-200 words by stating findings, the reasons for the request and safety advice, never by retelling what the reader already knows.
             6. Verify identity, dates, medicine names, doses and frequencies, findings, recipient, the reasons and every request against the case notes. Never invent or silently "correct" a fact.
+            7. Apply rules 43, 44 and 45: the opening follows what the source proves (admission, discharge and its tense), each request is stated once and only when documented, and every sentence passes the relevance test.
             """;
     }
 

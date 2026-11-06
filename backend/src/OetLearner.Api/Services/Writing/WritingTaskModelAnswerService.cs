@@ -70,7 +70,10 @@ public sealed record WritingModelAnswerValidationReport(
     // Recipient-aware content selection (owner P0 brief, 3 Nov 2026): who the reader is to the patient and, for a reader
     // who already knows the patient, the sentences that restate known background. A review aid only: it never holds a
     // letter (relevance is judged by the semantic review and the owner's sign-off, R14.4).
-    WritingReaderReview? Reader = null);
+    WritingReaderReview? Reader = null,
+    // Owner P0 handover (6 Nov 2026): editorial flags on this exact text. They never hold a letter by keyword; each one needs a
+    // written disposition before a sign-off can approve the text.
+    IReadOnlyList<WritingEditorialFlag>? Editorial = null);
 
 public sealed record WritingModelAnswerRevalidationRequest(
     bool Apply,
@@ -413,6 +416,7 @@ public sealed class WritingTaskModelAnswerService(
                 return Hold(row, report.HoldReason ?? "model_answer_rule_violations");
             }
 
+            AddTextChangeAudit(row, letter, adminUserId, "generate", now);
             StoreVerified(row, letter, report, now, resolvedModel, rulebookVersion, PromptVersion, repairs);
             row.GroundedFactReferencesJson = JsonSerializer.Serialize(factRefs);
             await db.SaveChangesAsync(ct);
@@ -557,6 +561,7 @@ public sealed class WritingTaskModelAnswerService(
             return Hold(row, report.HoldReason ?? "model_answer_rule_violations");
         }
 
+        AddTextChangeAudit(row, letter, adminUserId, "import", now);
         StoreVerified(row, letter, report, now, "offline-import:claude-code", report.RulebookVersion, ImportPromptVersion, repairCount: 0);
         row.GroundedFactReferencesJson = "[]";
         await db.SaveChangesAsync(ct);
@@ -1013,10 +1018,33 @@ public sealed class WritingTaskModelAnswerService(
                 + string.Join(" | ", conflicts.Take(3).Select(c => c.Message)));
         }
 
+        // Owner P0 handover (6 Nov 2026): a validator pass is not editorial evidence. Publishing needs an independently reviewed,
+        // source-grounded sign-off of this exact text and source; a change to either makes the sign-off stale.
+        if (Tunables.WritingModelAnswerSignOffRequired.Value)
+        {
+            var signOff = await WritingModelAnswerSignOffs.StateAsync(db, row, ct);
+            if (!WritingModelAnswerSignOffs.AllowsPublishing(signOff))
+            {
+                throw ApiException.Validation("model_answer_editorial_signoff_required",
+                    "This model answer has no current editorial sign-off (state: " + signOff + "). Record a source-grounded, independently reviewed sign-off of this exact text first.");
+            }
+        }
+
         row.IsCandidateVisible = true;
         row.ApprovedByUserId = adminUserId;
         row.ApprovedAt = clock.GetUtcNow();
         row.UpdatedAt = clock.GetUtcNow();
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"aud-{Guid.NewGuid():N}",
+            OccurredAt = clock.GetUtcNow(),
+            ActorId = adminUserId,
+            ActorName = adminUserId,
+            Action = "writing.model_answer.approved",
+            ResourceType = "WritingTaskModelAnswer",
+            ResourceId = scenarioId.ToString("D"),
+            Details = JsonSerializer.Serialize(new { answerSha256 = WritingModelAnswerSignOffs.Sha256(row.ModelAnswerText), row.ValidatorVersion }),
+        });
         await db.SaveChangesAsync(ct);
 
         var scenario = await db.WritingScenarios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scenarioId, ct);
@@ -1430,7 +1458,35 @@ public sealed class WritingTaskModelAnswerService(
             rulebookVersion,
             WritingRev8HouseStyle.Version,
             now,
-            WritingReaderKnowledge.Review(scenario.TaskPromptMarkdown, facts, letterText, scenario.LetterType));
+            WritingReaderKnowledge.Review(scenario.TaskPromptMarkdown, facts, letterText, scenario.LetterType),
+            WritingModelAnswerEditorialCheck.Review(scenario.TaskPromptMarkdown, facts, letterText, scenario.LetterType));
+    }
+
+    /// <summary>
+    /// The auditable diff the owner's handover asks for: both texts of every change to a stored answer, so one letter can be rolled
+    /// back on its own. Nothing is written when the text is unchanged.
+    /// </summary>
+    private void AddTextChangeAudit(WritingTaskModelAnswer row, string newText, string adminUserId, string source, DateTimeOffset now)
+    {
+        if (string.Equals(row.ModelAnswerText, newText, StringComparison.Ordinal)) return;
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"aud-{Guid.NewGuid():N}",
+            OccurredAt = now,
+            ActorId = adminUserId,
+            ActorName = adminUserId,
+            Action = "writing.model_answer.text_changed",
+            ResourceType = "WritingTaskModelAnswer",
+            ResourceId = row.ScenarioId.ToString("D"),
+            Details = JsonSerializer.Serialize(new
+            {
+                source,
+                beforeSha256 = WritingModelAnswerSignOffs.Sha256(row.ModelAnswerText),
+                afterSha256 = WritingModelAnswerSignOffs.Sha256(newText),
+                before = row.ModelAnswerText,
+                after = newText,
+            }),
+        });
     }
 
     /// <summary>

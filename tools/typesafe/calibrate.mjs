@@ -549,6 +549,18 @@ const MODEL_REVIEW_ITEMS = [
     'Where a vital sign is material to the presenting problem in `state.case_notes`, does `state.letter` leave out its exact value or unit, or re-label it with a diagnosis the notes never made (for example writing "hypotension" instead of "the blood pressure was 88/70 mmHg")?' + MODEL_REVIEW_DATA_NOTE,
     'A material vital sign is missing its exact value or unit, or is re-labelled with a diagnosis the notes never made.',
     'Every material vital sign is reported with its exact value and unit and without an unsupported diagnosis label.'],
+  ['known_reader',
+    '`state.reader_relationship` says who the reader is to the patient. If it is anything other than `known_treating_doctor`, answer no. If it is `known_treating_doctor`, the reader already knows the patient: does `state.letter` retell established medical history, family or social history, habits, occupation, unchanged long-term medicines or previous prescriptions that are not new or changed, not needed for the requested action or for safety, and not asked for in `state.task`?' + MODEL_REVIEW_DATA_NOTE,
+    'The letter retells background this reader already holds with no new, changed, safety or task reason.',
+    'The letter tells this reader only what is new, changed, needed or asked for, or the reader does not already know the patient.'],
+  ['discharge_opening',
+    'Look at the first paragraph of `state.letter`. If it does not mention a discharge, answer no. Otherwise compare it with the timeline in `state.case_notes` and `state.task`. Does it state the discharge in a tense the source contradicts (written as completed when the source only plans it, or as still to come when the source records it as done), or use a compressed construction such as a patient name followed directly by "discharged today" instead of a full clause?' + MODEL_REVIEW_DATA_NOTE,
+    'The opening states the discharge in a tense the source contradicts, or in a compressed construction.',
+    'The opening states the discharge in the tense the source supports, in a full clause, or it mentions no discharge.'],
+  ['closure_unsupported_request',
+    'Find the sentence near the end of `state.letter` that asks the reader to do something, if there is one. If there is none, answer no. Does that request ask for an action that neither `state.task` nor `state.case_notes` documents, such as a monitoring, assessment, encouragement or reminder step added because it sounds reasonable?' + MODEL_REVIEW_DATA_NOTE,
+    'The closing request asks for an action that neither the task nor the case notes document.',
+    'The closing request asks only for an action the task or the case notes document, or the letter has no closing request.'],
 ];
 
 // ── Listening Part A gap verdicts (mirror JevListeningGaps.cs) ──────────────
@@ -1213,6 +1225,7 @@ async function evaluateModelReview(caseName, context, letter, expect) {
   const response = await ask({
     profession: context.profession,
     letter_type: context.letter_type,
+    reader_relationship: context.reader_relationship ?? 'other',
     task: context.task,
     case_notes: context.case_notes,
     letter,

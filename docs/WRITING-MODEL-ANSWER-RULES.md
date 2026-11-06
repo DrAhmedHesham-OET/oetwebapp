@@ -71,6 +71,33 @@ Read the Writing Task first and decide who the reader is to the patient (`Writin
   `WritingRev8HouseStyle.CandidateGradingRules`); Addendum Five R4 (medicine reconciliation) carries the same guard.
   Including such a fact concisely is not an error either. No grade band changed.
 
+## 3B. PUBLICATION GATE, DISCHARGE OPENING AND ONE JUSTIFIED REQUEST (owner P0 handover, 6 Nov 2026)
+
+This section supersedes older wording where they differ (rules 43, 44 and 45 of `WritingRev8HouseStyle.ModelAnswerCanonicalRules`).
+
+- **A Ready flag or a validator pass is not evidence of editorial correctness.** Every published answer needs a separately recorded,
+  source-grounded sign-off (`WritingModelAnswerSignOffs`): how the original page was read, the source comparison, recipient and function with
+  their evidence, defects and fix, two independent reviewers, and the exact hashes of the answer text, the task and notes, and the source PDF.
+  `ApproveAsync` refuses without a current one (`model_answer_editorial_signoff_required`; admin switch `writing.model_answer_signoff_required`).
+  A change to the text, the notes or the PDF makes it stale. Reviewers are named as they are: an AI reviewer is never recorded as a person, and
+  the owner's own sign-off is a separate field only a person sets (Admin > Writing > Model Answer register).
+- **Editorial flags are review aids, never a keyword hard-fail** (`WritingModelAnswerEditorialCheck`, Model Answers only): each needs a written
+  disposition before an approval. They live outside the deterministic validator, so `ValidatorVersion` is unchanged and no stored answer is
+  hidden by them. The one validator change only removes a finding: `closure_request_paragraph` no longer demands a closure request when the
+  letter asks for nothing else (rule 44).
+- **Discharge opening (rule 43):** planned = "is being discharged" / "will be discharged"; completed = "was discharged" / "has been discharged";
+  no proven admission or discharge = the simple update or referral form, whatever the catalogue says. "Into your care" only when the task
+  supports it. Never a compressed "Mrs X, discharged today, and request ...".
+- **One justified request (rule 44):** a closure request is a different DOCUMENTED next step. If the only source-supported action is already in
+  the introduction, there is no closure request. Nothing is added because it sounds reasonable. The table row below that once offered
+  "encourage Mrs Meadows to attend her endocrinologist's appointment" as a correct closure is superseded: the source documents no such request.
+- **Relevance test (rule 45):** Source, Knowledge, Need, Space, Conflict, for every sentence. Never by keyword.
+- **Semantic layer.** Production has `TypeSafe:WritingModelReviewEnabled` on, but a gate call with `includeSemantic: false` never reaches it, and
+  every import under the $0 rule uses that. So the audit runs the Jev review on each corrected letter through `validate` with
+  `includeSemantic: true` (the owner's 3 Oct 2026 exception), and its findings go to the reviewers rather than holding the letter by themselves.
+- **Candidates are never affected.** None of this is a candidate rule: any accurate, reader-appropriate wording stands under the official
+  criteria, and a grader never reads a Model Answer.
+
 ## 4. LANGUAGE RULES (each enforced — wrong → right, all real corrections)
 
 | Rule | Wrong (from real cases) | Right |

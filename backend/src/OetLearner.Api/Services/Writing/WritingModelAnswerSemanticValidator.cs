@@ -44,7 +44,7 @@ public sealed class WritingModelAnswerSemanticValidator(
     ILogger<WritingModelAnswerSemanticValidator> logger) : IWritingModelAnswerSemanticValidator
 {
     // Must fit AiOperation.PromptVersion varchar(32).
-    public const string PromptVersion = "writing.model-answer-validate.v1";
+    public const string PromptVersion = "writing.model-answer-validate.v2";
     // Admin tunables (area Writing, keys writing.model_answer_validator_*), defaults unchanged.
     private static string PinnedProvider => Tunables.WritingModelAnswerValidatorProvider.Value;
     private static string PinnedModel => Tunables.WritingModelAnswerValidatorModel.Value;
@@ -143,6 +143,9 @@ public sealed class WritingModelAnswerSemanticValidator(
         9. READER RELEVANCE (OA2-13, OA2-18) — select what changes THIS recipient's understanding, safety, continuity or requested action; never include a fact only because it is medically interesting, and never drop a functional or safety fact to reach the word count. Allied-health recipients (occupational therapist, physiotherapist, pharmacist, radiographer) are healthcare professionals: common diagnoses such as diabetes mellitus, hypothyroidism and arthritis/arthrosis need NO lay translation — judge whether each detail matters to their functional/safety/therapy role instead.
         10. MATERIAL VITAL SIGNS (OA2-14) — when a vital sign is material to the presenting problem, the exact value and unit are stated and NOT re-labelled with a diagnosis the notes never made (report "the blood pressure was 88/70 mmHg", never "hypotension").
         11. {{WritingReaderKnowledge.ValidatorChecklistItem(WritingReaderKnowledge.Classify(request.TaskPrompt, request.CaseNotes, request.LetterType))}}
+        12. DISCHARGE OPENING (owner handover 6 Nov 2026, rule 43) — the opening follows what the source proves: a planned discharge reads "is being discharged" or "will be discharged", a completed one "was discharged" or "has been discharged", and a letter with no proven admission or discharge uses the simple update or referral form. Report a wrong tense, an invented admission, discharge or "into your care", or a compressed opening such as "Mrs X, discharged today, and request ...".
+        13. ONE JUSTIFIED REQUEST (rule 44) — report a closure request that repeats the introduction's request in different words, and any request the task and notes do not document (a monitoring, assessment, encouragement or reminder request added because it sounds reasonable). A letter whose only documented action is in the introduction correctly has no closure request: never report that absence.
+        14. RELEVANCE TEST (rule 45) — for each sentence: is it in the source at the correct time, does this reader already hold it, is it new, changed, safety-critical or requested, does it improve the reader's decision, does it contradict another source line? Report a sentence that fails, and a stand-alone paragraph holding one remote fact. Decide by these questions, never by keyword.
         Use ruleId values from the active rulebook or OWN-W-001..OWN-W-038. Quote the exact offending words.
         Do not report stylistic preferences that the rules do not require. Do not report deterministic
         layout/format rules (spacing, brackets, date format, DOB colon, medication punctuation, number words,

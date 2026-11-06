@@ -315,6 +315,8 @@ public sealed class WritingSubmissionService(
         // Held until the result is released: the answer sheet is part of the result.
         if (!await WritingResultRelease.IsReleasedAsync(db, userId, submissionId, DateTimeOffset.UtcNow, ct)) return null;
 
+        if (!OetLearner.Api.Services.TunableConfig.Tunables.WritingResultsShowAnswerSheet.Value) return null;
+
         // Owner-gated, post-submission only: resolve via the submission so the answer sheet is
         // never reachable from the live exam-surface scenario response.
         var scenarioId = await db.WritingSubmissions.AsNoTracking()

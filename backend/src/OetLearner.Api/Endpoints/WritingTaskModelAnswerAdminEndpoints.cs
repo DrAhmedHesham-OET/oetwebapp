@@ -61,6 +61,23 @@ public static class WritingTaskModelAnswerAdminEndpoints
         group.MapPost("/validator-self-check", (WritingRuleEngine engine, IAiGatewayService gateway, TimeProvider clock) =>
             Results.Ok(WritingValidatorSelfCheck.Run(engine, clock.GetUtcNow(), gateway.BuildGroundedPrompt))).WithAdminRead("AdminContentRead");
 
+        // Owner P0 handover 6 Nov 2026: the separately recorded, source-grounded editorial sign-off and the per-task register.
+        group.MapGet("/model-answers/register", async (IWritingModelAnswerSignOffService service, CancellationToken ct) =>
+            Results.Ok(await service.RegisterAsync(ct))).WithAdminRead("AdminContentRead");
+        group.MapGet("/tasks/{id:guid}/model-answer/editorial", async (Guid id, IWritingModelAnswerSignOffService service, CancellationToken ct) =>
+        {
+            var view = await service.GetEditorialAsync(id, ct);
+            return view is null
+                ? new ApiErrorResult(404, "writing_model_answer_not_found", "No model answer has been generated for this task yet.")
+                : Results.Ok(view);
+        }).WithAdminRead("AdminContentRead");
+        group.MapPost("/tasks/{id:guid}/model-answer/editorial-check", async (Guid id, ValidateModelAnswerRequest body, IWritingModelAnswerSignOffService service, CancellationToken ct) =>
+            Results.Ok(new { flags = await service.ReviewDraftAsync(id, body.LetterText ?? string.Empty, ct) })).WithAdminWrite("AdminContentWrite");
+        group.MapPost("/tasks/{id:guid}/model-answer/sign-off", async (Guid id, WritingModelAnswerSignOffRequest body, ClaimsPrincipal user, IWritingModelAnswerSignOffService service, CancellationToken ct) =>
+            Results.Ok(await service.RecordAsync(id, body, GetUserId(user) ?? "system", ct))).WithAdminWrite("AdminContentPublish");
+        group.MapPost("/model-answers/owner-sign-off", async (WritingModelAnswerOwnerSignOffRequest body, ClaimsPrincipal user, IWritingModelAnswerSignOffService service, CancellationToken ct) =>
+            Results.Ok(new { signed = await service.OwnerSignAsync(body, GetUserId(user) ?? "system", ct) })).WithAdminWrite("AdminContentPublish");
+
         // Owner brief 5 Nov 2026: the letters released without a review and the letters whose stored result scores valid
         // wording. POST queues the re-review of them, on an admin click only; a reviewer outage leaves each result as it is.
         group.MapGet("/re-review", async (IWritingReReviewService service, CancellationToken ct) =>

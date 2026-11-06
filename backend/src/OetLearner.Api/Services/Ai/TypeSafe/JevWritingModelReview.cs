@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Ai.TypeSafe;
 
@@ -52,8 +53,9 @@ public static class JevWritingModelReview
     private sealed record Item(string Id, string Instructions, string Yes, string No, string Message);
 
     // Order mirrors the 10-item checklist in WritingModelAnswerSemanticValidator.BuildUserInput
-    // (closure split into two items). Checklist item 11 (known reader, owner brief 3 Nov 2026) is not mirrored yet:
-    // a new Noul needs a calibration run first (tools/typesafe/calibrate.mjs). The review is off by default.
+    // (closure split into two items). known_reader, discharge_opening and closure_unsupported_request mirror items 11, 12 and 13
+    // (owner handover 6 Nov 2026), calibrated with tools/typesafe/fixtures/writing-modelreview-reader.json. The review runs only
+    // when semantic validation is requested: a gate call with includeSemantic false never reaches it.
     private static readonly Item[] Items =
     [
         new("purpose_immediate",
@@ -121,6 +123,24 @@ public static class JevWritingModelReview
             "A material vital sign is missing its exact value or unit, or is re-labelled with a diagnosis the notes never made.",
             "Every material vital sign is reported with its exact value and unit and without an unsupported diagnosis label.",
             "Material vital signs: state the exact value and unit of a vital sign that is material to the presenting problem, and never re-label it with a diagnosis the notes never made (write \"the blood pressure was 88/70 mmHg\", not \"hypotension\")."),
+
+        new("known_reader",
+            "`state.reader_relationship` says who the reader is to the patient. If it is anything other than `known_treating_doctor`, answer no. If it is `known_treating_doctor`, the reader already knows the patient: does `state.letter` retell established medical history, family or social history, habits, occupation, unchanged long-term medicines or previous prescriptions that are not new or changed, not needed for the requested action or for safety, and not asked for in `state.task`?" + DataNote,
+            "The letter retells background this reader already holds with no new, changed, safety or task reason.",
+            "The letter tells this reader only what is new, changed, needed or asked for, or the reader does not already know the patient.",
+            "Known reader: a doctor who already knows the patient is told only what is new, changed, needed for the requested action or for safety, or asked for by the task; never a retelling of established history, habits, occupation or unchanged medicines."),
+
+        new("discharge_opening",
+            "Look at the first paragraph of `state.letter`. If it does not mention a discharge, answer no. Otherwise compare it with the timeline in `state.case_notes` and `state.task`. Does it state the discharge in a tense the source contradicts (written as completed when the source only plans it, or as still to come when the source records it as done), or use a compressed construction such as a patient name followed directly by \"discharged today\" instead of a full clause?" + DataNote,
+            "The opening states the discharge in a tense the source contradicts, or in a compressed construction.",
+            "The opening states the discharge in the tense the source supports, in a full clause, or it mentions no discharge.",
+            "Discharge opening: a planned discharge reads \"is being discharged\" or \"will be discharged\", a completed one \"was discharged\" or \"has been discharged\", in a full clause, never a compressed \"Mrs X, discharged today, and request ...\"."),
+
+        new("closure_unsupported_request",
+            "Find the sentence near the end of `state.letter` that asks the reader to do something, if there is one. If there is none, answer no. Does that request ask for an action that neither `state.task` nor `state.case_notes` documents, such as a monitoring, assessment, encouragement or reminder step added because it sounds reasonable?" + DataNote,
+            "The closing request asks for an action that neither the task nor the case notes document.",
+            "The closing request asks only for an action the task or the case notes document, or the letter has no closing request.",
+            "One justified request: the closure asks only for a next step the task or the notes document; when the only documented action is in the introduction there is no closure request."),
     ];
 
     /// <summary>The checklist item ids Jev is asked about, in order.</summary>
@@ -167,6 +187,7 @@ public static class JevWritingModelReview
             {
                 profession,
                 letter_type = letterType,
+                reader_relationship = WritingReaderKnowledge.Classify(taskPrompt, caseNotes, letterType).Code,
                 task = taskPrompt ?? string.Empty,
                 case_notes = caseNotes ?? string.Empty,
                 letter = letterText,

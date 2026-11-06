@@ -2700,6 +2700,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingModelAnswerSe
     OetLearner.Api.Services.Writing.WritingModelAnswerSemanticValidator>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingTaskModelAnswerService,
     OetLearner.Api.Services.Writing.WritingTaskModelAnswerService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingModelAnswerSignOffService,
+    OetLearner.Api.Services.Writing.WritingModelAnswerSignOffService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingTaskProjectionService,
     OetLearner.Api.Services.Writing.WritingTaskProjectionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingCataloguePreflightService,

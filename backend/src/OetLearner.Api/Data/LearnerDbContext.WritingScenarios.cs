@@ -10,6 +10,7 @@ public partial class LearnerDbContext
     public DbSet<WritingScenarioStructuredSentence> WritingScenarioStructuredSentences => Set<WritingScenarioStructuredSentence>();
     public DbSet<WritingScenarioEmbedding> WritingScenarioEmbeddings => Set<WritingScenarioEmbedding>();
     public DbSet<WritingTaskModelAnswer> WritingTaskModelAnswers => Set<WritingTaskModelAnswer>();
+    public DbSet<WritingModelAnswerSignOff> WritingModelAnswerSignOffs => Set<WritingModelAnswerSignOff>();
 
     partial void OnModelCreatingWritingScenarios(ModelBuilder modelBuilder)
     {
@@ -55,6 +56,14 @@ public partial class LearnerDbContext
             e.Property(x => x.GroundedFactReferencesJson).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(x => x.ValidationReportJson).HasColumnType("jsonb").HasDefaultValue("{}");
             e.Property(x => x.RepairCount).HasDefaultValue(0);
+        });
+
+        modelBuilder.Entity<WritingModelAnswerSignOff>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ScenarioId, x.RecordedAt });
+            e.Property(x => x.DefectsJson).HasColumnType("jsonb").HasDefaultValue("[]");
+            e.Property(x => x.FlagsJson).HasColumnType("jsonb").HasDefaultValue("[]");
         });
     }
 }

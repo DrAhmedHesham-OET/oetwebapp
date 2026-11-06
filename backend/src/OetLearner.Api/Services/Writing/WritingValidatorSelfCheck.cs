@@ -318,6 +318,9 @@ public static class WritingValidatorSelfCheck
         // prompt for every profession. Needs the prompt builder only for the prompt-contract rows.
         results.AddRange(WritingGradingParityCheck.Run(buildPrompt));
 
+        // The owner's P0 Model Answer handover (6 Nov 2026): regression matrix T01-T15.
+        results.AddRange(WritingModelAnswerEditorialSelfCheck.Run(engine));
+
         var passed = results.Count(r => r.Ok);
         return new SelfCheckReport(now, WritingRuleEngine.ValidatorVersion, results.Count, passed, results.Count - passed, results);
     }

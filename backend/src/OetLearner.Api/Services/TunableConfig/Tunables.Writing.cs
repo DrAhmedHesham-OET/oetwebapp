@@ -327,6 +327,14 @@ public static partial class Tunables
         "writing.re_review_may_lower", AreaWriting, "Admin re-review may lower a released result",
         "Off (default, owner order 6 Nov 2026): when an admin re-review of a finished letter would lower its score, the result the candidate already has stays and the proposed scores are kept in the audit row. On: the re-review result replaces it either way. Only the Writing hub's Re-review panel uses this; a new letter's normal review is never limited by it.", false);
 
+    public static readonly Tunable<bool> WritingModelAnswerSignOffRequired = Bool(
+        "writing.model_answer_signoff_required", AreaWriting, "Publishing a Model Answer needs an editorial sign-off",
+        "On (default, owner handover 6 Nov 2026): a Model Answer can be approved for candidates only when a source-grounded, independently reviewed sign-off is recorded for its exact text. A validator pass or a Ready flag alone is not enough. Off: approval goes back to the validator gate alone. Answers already live stay live either way; candidate grading never reads a Model Answer.", true);
+
+    public static readonly Tunable<bool> WritingResultsShowAnswerSheet = Bool(
+        "writing.results_show_answer_sheet", AreaWriting, "Show the answer-sheet PDF on Writing results",
+        "On (default, today's behaviour): a task with an answer-sheet PDF shows it on the candidate's result page next to the Model Answer. These PDFs are source sample responses, not the reviewed Model Answer, so they may differ from it. Off: the result page shows only the reviewed Model Answer. The PDFs stay attached to their tasks either way.", true);
+
     public static readonly Tunable<bool> WritingValidWordingGuardEnabled = Bool(
         "writing.valid_wording_guard_enabled", AreaWriting, "Valid-wording guard (every profession)",
         "On (default, owner order 5 Nov 2026): a correction that calls valid English a fault becomes optional coaching with no score effect, in every profession. It covers a person descriptor such as lady or woman, a correctly written age such as a 20-year-old or aged 20, and a correctly spaced value and unit such as 70 kg. It only acts when the quoted wording is the candidate's own and the message names no real defect. Off: such corrections keep the severity the grader gave them. Applies to the next letter graded and to every result page opened afterwards; stored scores are never recalculated.", true);

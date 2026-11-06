@@ -238,6 +238,11 @@ public sealed partial class WritingRuleEngine
         var existingRequestIndex = s.BodyParagraphs.FindLastIndex(p => ClosureRequestRe.IsMatch(p));
         if (existingRequestIndex >= 0 && !(existingRequestIndex == count - 2 && ClosureRequestRe.IsMatch(opener))) yield break;
         if (SaG4CanonicalRequestOpenRe.IsMatch(opener)) yield break;
+        // Owner P0 handover (6 Nov 2026, rule 44): when the introduction carries the letter's purpose and no paragraph asks
+        // for anything else, no closure request may be invented to satisfy a template. A request in the wrong form still
+        // fires here. Whether a documented next step was really left out is a relevance judgement: the editorial check
+        // flags the shape (closure_no_request) and the sign-off must dispose of it.
+        if (!SaG4RequestMeaningRe.IsMatch(beforeContact) && s.BodyParagraphs[0].StartsWith("I am writing to", StringComparison.Ordinal)) yield break;
 
         var offset = SaG4ParagraphOffset(s, beforeContact);
         yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Critical),

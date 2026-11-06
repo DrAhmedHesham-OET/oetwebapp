@@ -40,7 +40,9 @@ export function WritingValidatorSelfCheck() {
           pending actions through the live Model Answer validator on the server. The Parity rows then check, for every
           profession, that valid wording (a person descriptor, a correctly written age, a correctly spaced value and unit) is
           never scored as a fault, that the reviewer keeps a genuine defect, and that the real grading prompt carries the
-          same candidate-grading contract. Nothing is stored and no AI is called.
+          same candidate-grading contract. The Accuracy audit rows are the regression matrix T01-T15 of the Model Answer
+          handover: known and new readers, discharge tense, repeated or invented requests, the sign-off rules and the live
+          answer path. Nothing is stored and no AI is called.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
