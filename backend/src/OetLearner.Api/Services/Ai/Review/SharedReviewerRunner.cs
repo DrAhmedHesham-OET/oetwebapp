@@ -62,7 +62,12 @@ public static class SharedReviewerRunner
         // How many Codex accounts the codexAttempt callback walks in turn. One attempt window covers all of them, so it is
         // CodexAttemptSeconds per account: with one shared window a slow first account left the next one a few seconds and it was
         // cancelled at the cap (paid API fallback on a review the second account could have answered).
-        int codexHopCount = 1)
+        int codexHopCount = 1,
+        // A Codex phase budget of the caller's own (null = the shared ai.reviewer_codex_budget_seconds). Speaking keeps the shared value.
+        int? codexBudgetSeconds = null,
+        // A run no candidate is waiting for (the admin re-review of a finished letter): its outcome neither parks Codex for
+        // live letters nor takes the probe slot of a parked Codex.
+        bool isolated = false)
     {
         // Owner directive 2026-10-09 (AI Pipeline Control Center): each reviewer step has its own switch and the
         // order can be swapped. Defaults reproduce the previous behaviour exactly (Codex, then the API fallback).
@@ -90,7 +95,7 @@ public static class SharedReviewerRunner
             fallbackReason = "api_failed";
         }
 
-        if (codexEnabled && CodexReviewerHealth.ShouldSkip(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(options.CodexBudgetSeconds + 60)))
+        if (codexEnabled && !isolated && CodexReviewerHealth.ShouldSkip(DateTimeOffset.UtcNow, TimeSpan.FromSeconds((codexBudgetSeconds ?? options.CodexBudgetSeconds) + 60)))
         {
             // Codex failed its last passes in a row: it is not asked again (and the review does not wait out another
             // 8-minute Codex budget) until one probe pass after the park has shown it works.
@@ -111,7 +116,8 @@ public static class SharedReviewerRunner
                 {
                     var (completed, value, last, attempts) = await RunCodexPhaseAsync();
                     codexAttempts = attempts;
-                    if (completed) CodexReviewerHealth.Succeeded();
+                    if (isolated) { }
+                    else if (completed) CodexReviewerHealth.Succeeded();
                     else CodexReviewerHealth.PhaseFailed(DateTimeOffset.UtcNow, last is not null && IsPermanent(last));
                     if (completed)
                     {
@@ -215,7 +221,7 @@ public static class SharedReviewerRunner
 
         async Task<(bool Completed, T? Value, Exception? Last, int Attempts)> RunCodexPhaseAsync()
         {
-            var phaseDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(Math.Max(1, options.CodexBudgetSeconds));
+            var phaseDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(Math.Max(1, codexBudgetSeconds ?? options.CodexBudgetSeconds));
             Exception? phaseLast = null;
             var attempts = 0;
             for (var i = 0; i < Math.Max(1, options.CodexAttempts); i++)
@@ -230,7 +236,7 @@ public static class SharedReviewerRunner
                 using var phaseToken = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 phaseToken.CancelAfter(remaining);
                 using var attemptTimeout = new CancellationTokenSource(
-                    TimeSpan.FromSeconds(Math.Max(1, options.CodexAttemptSeconds) * (long)Math.Max(1, codexHopCount)));
+                    TimeSpan.FromSeconds(Math.Max(Math.Max(1, options.CodexAttemptSeconds) * (long)Math.Max(1, codexHopCount), codexBudgetSeconds ?? 0)));
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, phaseToken.Token, attemptTimeout.Token);
                 try
                 {

@@ -359,7 +359,10 @@ public sealed class RegistryBackedProvider(
         var client = httpClientFactory.CreateClient("AiRegistryClient");
         client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        client.Timeout = openCode ? OpenCodeProviderTimeout : ubagFacade ? UbagFacadeTimeout : StandardProviderTimeout;
+        client.Timeout = openCode ? OpenCodeProviderTimeout
+            : ubagFacade ? UbagFacadeTimeout
+            : WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey) ? TimeSpan.FromSeconds(Tunables.AiSubscriptionSidecarTimeoutSeconds.Value)
+            : StandardProviderTimeout;
         if (openCode) OpenCodeGatewayHeaders.Apply(client.DefaultRequestHeaders, request.SessionKey);
         // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): ask the keyless subscription sidecar
         // (marker key only) to start this job ahead of standard jobs. A public vendor never receives the header.

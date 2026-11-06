@@ -410,8 +410,8 @@ speaking.grade
   Speaking and Writing grades queue behind each other: capacity is roughly
   `3600 / seconds-per-grade` grades per hour for ALL subscription traffic, and a two-card
   mock is two serial grades. Measure real Speaking latency before relying on it at volume.
-- **Timeouts:** the CLI is killed after **300 s** per attempt (`WRITING_CLI_TIMEOUT_MS`,
-  default 300000, not exposed through `docker-compose.writing-ai.yml`); that clock starts only
+- **Timeouts:** the CLI is killed after **300 s** per attempt on the Claude Max sidecars (`WRITING_CLI_TIMEOUT_MS`,
+  default 300000) and after **900 s** on the Codex sidecars (`WRITING_CODEX_CLI_TIMEOUT_MS`; each caller still sets its own shorter budget); that clock starts only
   when the request reaches the front of the sidecar's queue. Queue wait is bounded by
   `WRITING_QUEUE_WAIT_MS` (420000; then `503 lane_busy`), and the .NET client for this row (Anthropic dialect) keeps the 30-minute
   `AiRegistryClient` default (only OpenAI-compatible rows, such as the Codex sidecar, get 300 s).

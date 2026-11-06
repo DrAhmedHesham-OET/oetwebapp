@@ -1378,7 +1378,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             preflight,
             WritingReviewMode.Enforce,
             rubric,
-            MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings)) with { ClaimedAt = clock.GetUtcNow() };
+            MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings)) with { ClaimedAt = clock.GetUtcNow(), Unhurried = true };
 
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();

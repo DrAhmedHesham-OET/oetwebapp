@@ -138,6 +138,11 @@ public static partial class Tunables
         "writing.grade,speaking.grade,writing.sample_score");
 
     // ── AI-11 provider HTTP timeouts (read per call) ─────────────────────────────────────────────────────────────────
+    public static readonly Tunable<int> AiSubscriptionSidecarTimeoutSeconds = Int(
+        "ai.subscription_sidecar_timeout_seconds", AreaAiCore, "Subscription sidecar call timeout",
+        "Outer timeout of one call to a keyless subscription sidecar over the OpenAI-compatible route (the Codex accounts). Each caller still sets its own, usually shorter, budget. Keep it at or above the Codex sidecar's limit (900 s).",
+        900, 10, 3600, "seconds");
+
     public static readonly Tunable<int> AiStandardProviderTimeoutSeconds = Int(
         "ai.standard_provider_timeout_seconds", AreaAiCore, "Standard provider call timeout",
         "Timeout of one OpenAI-compatible provider call (non-OpenCode). Stay under the reverse-proxy read timeout.",

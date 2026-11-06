@@ -308,6 +308,21 @@ public static partial class Tunables
         "writing.paper_mark_on_second_read", AreaWriting, "Mark paper letters on the second read",
         "On (default, owner order 5 Nov 2026): a handwritten letter is marked on the second read of each page when that read finished the page, and the first read stays as the cross-check and the backup. Off: marked on the first read, with the second read as the cross-check only. Applies to the next letter assessed; nothing is regraded by changing it.", true);
 
+    public static readonly Tunable<int> WritingReviewPhaseSeconds = Int(
+        "writing.review_phase_seconds", AreaWriting, "Writing reviewer Codex phase budget",
+        "Total time one Writing review may spend across the Codex accounts before the API step. Default 600: a letter with many corrections needs longer than the shared 480, and primary grade plus this stays inside the 15-minute release window. Speaking keeps ai.reviewer_codex_budget_seconds.",
+        600, 60, 780, "seconds");
+
+    public static readonly Tunable<int> WritingReReviewAttemptSeconds = Int(
+        "writing.re_review_attempt_seconds", AreaWriting, "Admin re-review attempt time",
+        "Time one account may take on an admin re-review of a finished letter. No candidate is waiting, so it is far longer than a live letter's budget. Default 840. Keep it under the Codex sidecar's limit (WRITING_CODEX_CLI_TIMEOUT_MS, 900 s).",
+        840, 60, 880, "seconds");
+
+    public static readonly Tunable<int> WritingReReviewPollSeconds = Int(
+        "writing.re_review_poll_seconds", AreaWriting, "Admin re-review poll",
+        "How often the worker looks for the next queued re-review. It runs one at a time, so a batch never crowds out live letters.",
+        30, 5, 600, "seconds");
+
     public static readonly Tunable<bool> WritingReReviewMayLower = Bool(
         "writing.re_review_may_lower", AreaWriting, "Admin re-review may lower a released result",
         "Off (default, owner order 6 Nov 2026): when an admin re-review of a finished letter would lower its score, the result the candidate already has stays and the proposed scores are kept in the audit row. On: the re-review result replaces it either way. Only the Writing hub's Re-review panel uses this; a new letter's normal review is never limited by it.", false);

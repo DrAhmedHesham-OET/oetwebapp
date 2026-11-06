@@ -50,6 +50,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ReadingReasoningWorker),
         typeof(ReadingAuthoredVariantRemarkWorker),
         typeof(WritingCaseNoteReadingWorker),
+        typeof(WritingReReviewWorker),
     ];
 
     public static void Add(
@@ -97,6 +98,7 @@ public static class AiCostBearingHostedServiceRegistration
             services.AddHostedService<ReadingAuthoredVariantRemarkWorker>();
             // Reads scanned Writing case-note PDFs once with OCR so the answer guard can check them (owner decision 5 Nov 2026). Paid, so ai-worker only.
             services.AddHostedService<WritingCaseNoteReadingWorker>();
+            services.AddHostedService<WritingReReviewWorker>();
         }
 
         if (isWorker)

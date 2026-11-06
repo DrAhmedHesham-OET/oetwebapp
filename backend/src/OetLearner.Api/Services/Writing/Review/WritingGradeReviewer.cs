@@ -384,6 +384,10 @@ public sealed class WritingGradeReviewer(
             : Tunables.WritingReviewCodexModelFallback.Value;
         var apiProvider = apiHop?.Provider ?? WritingSubscriptionProviders.ClaudeApi;
         var apiModel = string.IsNullOrWhiteSpace(apiHop?.Model) ? Tunables.WritingReviewApiModelFallback.Value : apiHop!.Model;
+        // The admin re-review: no candidate is waiting, so one long attempt instead of the release-window budgets, starting on
+        // the account a live letter reaches last (each account is one serial lane).
+        int? unhurriedSeconds = request.Unhurried ? Tunables.WritingReReviewAttemptSeconds.Value : null;
+        IEnumerable<OetLearner.Api.Services.AiPipeline.AiPipelineResolvedHop> codexWalk = request.Unhurried ? codexHops.Reverse() : codexHops;
         var (runResult, _) = await SharedReviewerRunner.RunAsync(
             shared,
             CodexReviewerGate.Default,
@@ -393,7 +397,7 @@ public sealed class WritingGradeReviewer(
             {
                 if (codexHops.Count == 0) throw new InvalidOperationException("The reviewer stage has no Codex account step.");
                 Exception? lastHop = null;
-                foreach (var hop in codexHops)
+                foreach (var hop in codexWalk)
                 {
                     try
                     {
@@ -410,7 +414,8 @@ public sealed class WritingGradeReviewer(
                             token,
                             hop.Provider,
                             hop.Attempts,
-                            hop.BudgetSeconds);
+                            unhurriedSeconds ?? hop.BudgetSeconds,
+                            unhurriedSeconds);
                     }
                     catch (Exception ex) when (WritingGradeChain.IsFailoverable(ex, token))
                     {
@@ -468,7 +473,9 @@ public sealed class WritingGradeReviewer(
             apiEnabled: apiOn,
             apiFirst: apiFirst,
             priority: request.PriorityLane,
-            codexHopCount: codexHops.Count);
+            codexHopCount: codexHops.Count,
+            codexBudgetSeconds: unhurriedSeconds is { } seconds ? seconds * Math.Max(1, codexHops.Count) : Tunables.WritingReviewPhaseSeconds.Value,
+            isolated: request.Unhurried);
 
         return runResult;
     }

@@ -874,9 +874,6 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             case JobType.WritingModelAnswerGeneration:
                 await CompleteWritingModelAnswerGenerationAsync(services, job, cancellationToken);
                 break;
-            case JobType.WritingReReview:
-                await CompleteWritingReReviewAsync(services, notifications, job, cancellationToken);
-                break;
             case JobType.SpeakingTranscription:
                 await services.GetRequiredService<ISpeakingEvaluationPipeline>()
                     .CompleteTranscriptionAsync(job, cancellationToken);

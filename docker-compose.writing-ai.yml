@@ -144,6 +144,8 @@ services:
     hostname: oet-writing-codex
     environment:
       <<: *lane-env
+      # A review of a letter with many corrections outlasts the 5 minutes that bound a hung Claude Max grade. The backend sets the budget of each call.
+      WRITING_CLI_TIMEOUT_MS: ${WRITING_CODEX_CLI_TIMEOUT_MS:-900000}
       NODE_ENV: production
       TZ: UTC
       PORT: "8080"
@@ -172,6 +174,8 @@ services:
     hostname: oet-writing-codex-2
     environment:
       <<: *lane-env
+      # A review of a letter with many corrections outlasts the 5 minutes that bound a hung Claude Max grade. The backend sets the budget of each call.
+      WRITING_CLI_TIMEOUT_MS: ${WRITING_CODEX_CLI_TIMEOUT_MS:-900000}
       NODE_ENV: production
       TZ: UTC
       PORT: "8080"
@@ -199,6 +203,8 @@ services:
     hostname: oet-writing-codex-3
     environment:
       <<: *lane-env
+      # A review of a letter with many corrections outlasts the 5 minutes that bound a hung Claude Max grade. The backend sets the budget of each call.
+      WRITING_CLI_TIMEOUT_MS: ${WRITING_CODEX_CLI_TIMEOUT_MS:-900000}
       NODE_ENV: production
       TZ: UTC
       PORT: "8080"

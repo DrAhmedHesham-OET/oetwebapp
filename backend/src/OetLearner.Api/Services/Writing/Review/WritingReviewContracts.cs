@@ -135,7 +135,9 @@ public sealed record WritingReviewRequest(
     // rule, prompt, limit or decision.
     bool PriorityLane = false,
     // A handwritten letter: what really happened to its transcript and which readings were not confirmed (WritingPaperGraderNote). Null for a typed letter.
-    string? HandwritingNote = null);
+    string? HandwritingNote = null,
+    // The admin re-review of a finished letter: no candidate is waiting, so the release-window budgets do not apply.
+    bool Unhurried = false);
 
 /// <summary>
 /// What the reviewer decided, after the deterministic applier. <see cref="Scores"/> and <see cref="Findings"/> replace the

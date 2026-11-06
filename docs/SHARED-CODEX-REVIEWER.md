@@ -47,6 +47,11 @@ Code:
 | Both routes fail | Writing: the reviewer throws, the letter is HELD (`writing_review_unavailable`) and re-queued — bounded by `Writing:GradeChain:ReviewMaxHolds` / `ReviewGiveUpMinutes`, after which the letter completes on its primary result flagged for a tutor (`rv_unresolved`). Speaking: Claude's grade stands untouched and the trace records `status=failed`. |
 | Local feature/quota/budget/grounding refusal | Never failed over (a second provider cannot fix a control-plane refusal). |
 
+Writing passes its own phase budget, `writing.review_phase_seconds` (default 600), because a letter with many corrections needs
+longer than the shared 480 (owner brief 5 Nov 2026: attempts cut at 240 s were why weak letters lost their review). The admin
+re-review of a finished letter runs isolated (`writing.re_review_attempt_seconds`, default 840, one at a time, last account first):
+no candidate is waiting, and its outcome never parks Codex for live letters. Speaking is unchanged.
+
 Bounded worst case per review: `MaxQueueWaitSeconds + CodexBudgetSeconds + ApiAttemptSeconds`
 (default 45 + 480 + 240 = 765 s), which stays inside the Speaking inline assessment ceiling
 (20 min) and the Writing letter claim lease (25 min − margin).

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai.TypeSafe;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -125,7 +126,7 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
         var jobIds = ids.Select(JobId).ToList();
         var jobs = await db.BackgroundJobs.AsNoTracking()
             .Where(j => jobIds.Contains(j.Id))
-            .Select(j => new { j.Id, j.State, j.StatusMessage })
+            .Select(j => new { j.Id, j.State, j.StatusReasonCode, j.StatusMessage })
             .ToDictionaryAsync(j => j.Id, ct);
 
         var candidates = rows
@@ -139,7 +140,12 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
                     : null;
                 return new WritingReReviewCandidate(
                     r.Id, r.Profession, wanted[r.Id].Reason, wanted[r.Id].Detail, r.EstimatedPracticeScore, r.RawTotal,
-                    r.SubmittedAt, r.InputSource, blocked, (job?.State ?? AsyncState.Idle).ToString().ToLowerInvariant(), job?.StatusMessage);
+                    r.SubmittedAt, r.InputSource, blocked,
+                    job is null ? "idle"
+                        : job.StatusReasonCode == WritingReReviewWorker.QueuedReason ? "queued"
+                        : job.StatusReasonCode == WritingReReviewWorker.RunningReason ? "processing"
+                        : job.State.ToString().ToLowerInvariant(),
+                    job?.StatusMessage);
             })
             .ToList();
 
@@ -177,11 +183,13 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
                 db.BackgroundJobs.Add(job);
             }
 
+            // Idle, not Queued: the shared job loop runs its jobs one after another, and a review of many minutes there would
+            // hold up every job behind it. WritingReReviewWorker is the only reader of these rows.
             job.Type = JobType.WritingReReview;
-            job.State = AsyncState.Queued;
+            job.State = AsyncState.Idle;
             job.ResourceId = candidate.SubmissionId.ToString("N");
             job.PayloadJson = JsonSerializer.Serialize(new { requestedBy = adminId, requestedAt = now, reason = reason.Trim() });
-            job.StatusReasonCode = "queued";
+            job.StatusReasonCode = WritingReReviewWorker.QueuedReason;
             job.StatusMessage = "Re-review queued.";
             job.AvailableAt = now;
             job.LastTransitionAt = now;
@@ -238,5 +246,134 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
         }
 
         return new WritingReReviewRecent(submissionId, action, at, rawBefore, rawAfter, scaledBefore, scaledAfter, refusal);
+    }
+}
+
+/// <summary>
+/// Runs the queued re-reviews one at a time in the ai-worker, on its own loop: a review of many minutes in the shared job
+/// loop would hold up every job claimed behind it, and a batch running side by side would crowd live letters off the Codex
+/// lanes. A reviewer failure retries with growing delays and leaves the stored result as it is.
+/// </summary>
+public sealed class WritingReReviewWorker(
+    IServiceScopeFactory scopeFactory,
+    TimeProvider clock,
+    ILogger<WritingReReviewWorker> logger) : BackgroundService
+{
+    public const string QueuedReason = "rereview_queued";
+    public const string RunningReason = "rereview_running";
+
+    // Longer than a whole run (the lease of a review is 25 minutes), so only a run a restart cut short goes back on the queue.
+    private static readonly TimeSpan OrphanAfter = TimeSpan.FromMinutes(40);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RunNextAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Writing re-review sweep failed.");
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(Tunables.WritingReReviewPollSeconds.Value), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task RunNextAsync(CancellationToken ct)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var now = clock.GetUtcNow();
+        var orphanCutoff = now - OrphanAfter;
+        await db.BackgroundJobs
+            .Where(j => j.Type == JobType.WritingReReview && j.State == AsyncState.Idle
+                && j.StatusReasonCode == RunningReason && j.LastTransitionAt < orphanCutoff)
+            .ExecuteUpdateAsync(set => set.SetProperty(j => j.StatusReasonCode, QueuedReason).SetProperty(j => j.AvailableAt, now), ct);
+
+        var job = await db.BackgroundJobs
+            .Where(j => j.Type == JobType.WritingReReview && j.State == AsyncState.Idle
+                && j.StatusReasonCode == QueuedReason && j.AvailableAt <= now)
+            .OrderBy(j => j.AvailableAt)
+            .ThenBy(j => j.Id)
+            .FirstOrDefaultAsync(ct);
+        if (job is null || !Guid.TryParse(job.ResourceId, out var submissionId)) return;
+
+        job.StatusReasonCode = RunningReason;
+        job.StatusMessage = "Re-review running.";
+        job.LastTransitionAt = now;
+        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            using var payload = JsonDocument.Parse(job.PayloadJson ?? "{}");
+            var requestedBy = payload.RootElement.TryGetProperty("requestedBy", out var by) ? by.GetString() : null;
+            var reason = payload.RootElement.TryGetProperty("reason", out var why) ? why.GetString() : null;
+
+            // Its own scope: the pipeline saves on its own context, and a failed save must not leave half a result tracked
+            // on the context that saves this row.
+            await using var runScope = scopeFactory.CreateAsyncScope();
+            var outcome = await runScope.ServiceProvider
+                .GetRequiredService<IWritingSubmissionEvaluationPipeline>()
+                .ReReviewAsync(submissionId, requestedBy ?? "system:background-worker", reason ?? string.Empty, ct);
+
+            if (outcome.ScoreChanged)
+            {
+                await runScope.ServiceProvider.GetRequiredService<NotificationService>().CreateForLearnerAsync(
+                    NotificationEventKey.LearnerWritingResultUpdated,
+                    outcome.UserId,
+                    "writing_submission",
+                    submissionId.ToString("N"),
+                    $"re-review-{outcome.GradeEpoch}",
+                    new Dictionary<string, object?> { ["submissionId"] = submissionId.ToString() },
+                    ct);
+            }
+
+            job.State = AsyncState.Completed;
+            job.StatusReasonCode = "completed";
+            job.StatusMessage = outcome.Action;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Shutdown: back on the queue for the next start. The stored result is untouched.
+            job.StatusReasonCode = QueuedReason;
+            job.StatusMessage = "Re-review interrupted by a restart.";
+            job.LastTransitionAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            job.RetryCount += 1;
+            logger.LogWarning(ex, "Writing re-review of {SubmissionId} failed (attempt {Attempt}); its result stands.", submissionId, job.RetryCount);
+            if (job.RetryCount < Tunables.WorkerJobMaxRetries.Value)
+            {
+                job.StatusReasonCode = QueuedReason;
+                job.AvailableAt = clock.GetUtcNow().AddSeconds(Math.Pow(2, job.RetryCount) * Tunables.WorkerJobRetryBackoffSeconds.Value);
+                job.StatusMessage = $"Retry {job.RetryCount} after a failure. The result stands.";
+            }
+            else
+            {
+                job.State = AsyncState.Failed;
+                job.StatusReasonCode = "failed";
+                job.StatusMessage = $"Failed after {job.RetryCount} attempts: {ex.GetType().Name}. The result stands.";
+            }
+        }
+
+        job.LastTransitionAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 }

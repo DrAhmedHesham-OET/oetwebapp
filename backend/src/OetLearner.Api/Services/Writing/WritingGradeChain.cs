@@ -243,7 +243,9 @@ public static class WritingGradeChain
         CancellationToken ct,
         string? providerCode = null,
         int? attempts = null,
-        int? budgetSeconds = null)
+        int? budgetSeconds = null,
+        // A pass ceiling of the caller's own (the admin re-review); null = writing.review_deadline_seconds.
+        int? deadlineSeconds = null)
     {
         var provider = string.IsNullOrWhiteSpace(providerCode) ? WritingSubscriptionProviders.Codex : providerCode;
         var plan = new List<Step>
@@ -255,7 +257,7 @@ public static class WritingGradeChain
                 attempts is > 0 ? attempts.Value : Math.Max(1, options.ReviewAttempts),
                 budgetSeconds is > 0 ? budgetSeconds.Value : options.ReviewAttemptSeconds),
         };
-        var ceiling = TimeSpan.FromSeconds(options.ReviewDeadlineSeconds);
+        var ceiling = TimeSpan.FromSeconds(deadlineSeconds ?? options.ReviewDeadlineSeconds);
         return RunPlanAsync(
             gateway,
             template,
