@@ -442,7 +442,7 @@ export function CandidateDatabase() {
                 <KpiTile label="Registrations completed" value={overview.acquisition.registrations} />
                 <KpiTile label="Mobile captured" value={overview.acquisition.mobileCaptured} />
                 <KpiTile label="Valid E.164 mobile" value={overview.acquisition.mobileValid} />
-                <KpiTile label="Signup starts" value="See Marketing analytics" />
+                <KpiTile label="Signup starts (see Marketing analytics)" value="N/A" />
               </div>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                 <Breakdown title="Registration method" rows={overview.acquisition.byMethod} />

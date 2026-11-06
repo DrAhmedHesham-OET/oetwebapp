@@ -136,9 +136,9 @@ public sealed class CandidateRow
     public IEnumerable<string> Flags()
     {
         if (string.IsNullOrWhiteSpace(MobileRaw)) yield return "Missing phone";
-        else if (MobileE164 is null) yield return "Unverified phone format";
+        else if (MobileE164 is null) yield return "Phone number not valid";
         if (BookingStatus == "booked" && ExamDate is null) yield return "Missing exam date";
-        if (BookingStatus is null or "not_booked") yield return "Exam not booked";
+        if (BookingStatus == "not_booked") yield return "Exam not booked";
         if (PossibleDuplicate) yield return "Possible duplicate";
     }
 }
@@ -361,6 +361,10 @@ public sealed class CandidateDirectoryService(
             var account = u.AuthAccountId is { } ak && accounts.TryGetValue(ak, out var a) ? a : null;
             profiles.TryGetValue(u.Id, out var profile);
             goals.TryGetValue(u.Id, out var goal);
+            // An older row never had the E.164 columns: read its number here, without changing what is stored.
+            var mobile = profile?.MobileE164 is { } storedMobile
+                ? new PhoneNumberPolicy.ParsedPhone(storedMobile, profile.MobileCountryIso)
+                : PhoneNumberPolicy.TryParse(profile?.MobileNumber, null);
             var row = new CandidateRow
             {
                 Id = u.Id,
@@ -370,9 +374,9 @@ public sealed class CandidateDirectoryService(
                 FullName = u.DisplayName,
                 Email = u.Email,
                 EmailVerified = account?.EmailVerifiedAt is not null,
-                MobileE164 = profile?.MobileE164,
+                MobileE164 = mobile?.E164,
                 MobileRaw = Blank(profile?.MobileNumber),
-                PhoneCountry = profile?.MobileCountryIso,
+                PhoneCountry = mobile?.CountryIso,
                 TargetCountry = Blank(goal?.TargetCountry) ?? Blank(profile?.CountryTarget),
                 ProfessionId = Blank(u.ActiveProfessionId) ?? Blank(profile?.ProfessionId),
                 BookingStatus = profile?.ExamBookingStatus,
