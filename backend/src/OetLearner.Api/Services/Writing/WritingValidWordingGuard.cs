@@ -32,7 +32,7 @@ public static class WritingValidWordingGuard
 
     // ---- shared: a message that names a genuine defect is never suppressed ----
     private static readonly Regex RealDefect = new(
-        @"\b(?:grammar|grammatical|ungrammatical|spelling|spelt|misspel\w*|article|capitali[sz]\w*|tense|plural|singular|punctuation|comma|missing|wrong|incorrect(?:ly)?|invent\w*|unsupported|fabricat\w*|contradict\w*|mismatch\w*|does not (?:match|appear|say|record|state|mention)|not (?:in|recorded|stated|supported|found)|case[- ]?notes?|source|notes|date of birth|dob|born|inconsistent|ambiguous|unclear|offensive|derogatory|demeaning|patroni[sz]\w*|dismissive|disrespectful|judg\w*ment\w*|stereotyp\w*|abbreviat\w*)\b",
+        @"\b(?:grammar|grammatical|ungrammatical|spelling|spelt|misspel\w*|articles?|capitali[sz]\w*|tenses?|plural|singular|punctuation|commas?|full stops?|incomplete|unfinished|noun phrase|missing|wrong|incorrect(?:ly)?|invent\w*|unsupported|fabricat\w*|contradict\w*|mismatch\w*|does not (?:match|appear|say|record|state|mention)|not (?:in|recorded|stated|supported|found)|case[- ]?notes?|source|notes|date of birth|dob|born|inconsistent|ambiguous|unclear|offensive|derogatory|demeaning|patroni[sz]\w*|dismissive|disrespectful|judg\w*ment\w*|stereotyp\w*|abbreviat\w*)\b",
         Opts, Timeout);
 
     // ---- person descriptor register ----
@@ -58,7 +58,7 @@ public static class WritingValidWordingGuard
         Opts, Timeout);
 
     private static readonly Regex FormatComplaint = new(
-        @"\b(?:in words|spelled out|spelt out|written out|spell(?:ed)? the number|numerals?|digits?|number format|numbers? (?:should|must)|hyphen\w*|space|spacing)\b",
+        @"\b(?:in words|spelled out|spelt out|written out|spell(?:ed)? the number|numerals?|digits?|number format|numbers? (?:should|must)|hyphen\w*|space\s+(?:between|before|after)|spacing)\b",
         Opts, Timeout);
 
     // ---- measurement notation ----
@@ -79,7 +79,7 @@ public static class WritingValidWordingGuard
         Opts, Timeout);
 
     private static readonly Regex MeasurementFormatComplaint = new(
-        @"\b(?:in words|spelled out|spelt out|written out|numerals?|digits?|number format|space|spacing)\b",
+        @"\b(?:in words|spelled out|spelt out|written out|numerals?|digits?|number format|space\s+(?:between|before|after)|spacing)\b",
         Opts, Timeout);
 
     /// <summary>

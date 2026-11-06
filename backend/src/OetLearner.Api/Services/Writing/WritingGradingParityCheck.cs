@@ -36,6 +36,8 @@ public static class WritingGradingParityCheck
         new("T02e", "A missing hyphen in 'a 20 years old woman' is a real fault and keeps its finding", "a 20 years old woman", "Use hyphens when the age comes before the noun: a 20-year-old woman.", null),
         new("T02f", "An age that contradicts the date of birth keeps its finding", "aged 20", "The age should be 21; the date of birth is 3 May 2005.", null),
         new("T02g", "A complaint about another number in the same quote keeps its finding", "Mrs Aoki, aged 20, took 2 tablets", "Numbers should be written in words; write two tablets.", null),
+        new("T02h", "Missing spaces after commas around a correct age are a real fault and keep their finding", "Mr Mathis,a 61-year-old retired cabinet maker,who", "There is no space after commas or full stops, both here and throughout the letter.", null),
+        new("T02i", "'space' in its everyday sense is not a spacing complaint: an unfinished phrase keeps its finding", "a 38-year-old,", "The age is already in the reference line. Use the space for information the surgeon needs, such as his occupation.", null),
         new("T03a", "'70 kg' needs no number-format change", "weighs 70 kg", "Numbers should be written in words; write seventy kilograms.", "measurement_notation"),
         new("T03b", "'37.8 °C' needs no number-format change", "a temperature of 37.8 °C", "Write the number in words and check the digits.", "measurement_notation"),
         new("T03c", "'70kg' without a space is a real fault and keeps its finding", "weighs 70kg", "Leave a space between the number and its unit.", null),
