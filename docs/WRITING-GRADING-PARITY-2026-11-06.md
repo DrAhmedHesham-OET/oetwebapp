@@ -1,6 +1,6 @@
 # Writing grading parity across professions (owner brief 5 Nov 2026)
 
-Status: code shipped 6 Nov 2026. Evidence sections C and E are filled from the live platform (see the end of this file).
+Status: shipped and verified live on 6 Nov 2026 (release `f620f0d8a`, which contains the fix `2e63017f7` and its follow-up `a5acb5af2`).
 Not tested by automated QA: the repo has none (AGENTS.md, "NO AUTOMATED QA ANYWHERE"). Every number below is either a read-only
 production query or the output of the on-demand admin Validator self-check on the deployed build.
 
@@ -70,6 +70,31 @@ Run on the deployed build (admin Writing hub, Validator self-check). Cases T01-T
 | T11 per profession | Real grading prompt contract identical; rulebook version and rule counts listed. |
 | T04, T05, T06 | T04 (known GP vs new specialist) is the existing `Reader` probe group (13 rows) plus firewall item 28; T05 is firewall item 32 plus the T01a relevance routing; T06 is firewall items 1-27, unchanged. |
 
+
+### Live result (admin Writing hub, Validator self-check, run 6 Nov 2026 05:42 local on release `f620f0d8a`)
+
+**111 of 111 rows passed, 0 failed** (48 of them are the Parity group; the rest are the earlier abbreviation, source-grounding and known-reader rows, which still pass). The check never calls an AI provider.
+
+Per-profession contract row (real grounded grading prompt, six letter types each). Every profession returned the **same contract hash `D3074ABBA3E3`**, and the "All professions" row confirms one hash.
+
+| Profession | Rulebook | Applied rules (routine / urgent / discharge / transfer / non-medical / other) |
+| --- | --- | --- |
+| Medicine | 2.5.0-cross-model-audit | 345 / 349 / 345 / 345 / 345 / 345 |
+| Pharmacy | 2.5.0-cross-model-audit | 355 / 359 / 355 / 355 / 355 / 355 |
+| Physiotherapy | 2.5.0-cross-model-audit | 355 / 359 / 355 / 355 / 355 / 355 |
+| Nursing | 2.5.0-cross-model-audit | 352 / 356 / 352 / 352 / 352 / 352 |
+| Dentistry | 2.5.0-cross-model-audit | 352 / 356 / 352 / 352 / 352 / 352 |
+| Radiography | 2.5.0-cross-model-audit | 352 / 356 / 352 / 352 / 352 / 352 |
+| Other allied health | 2.5.0-cross-model-audit | 405 / 412 / 408 / 402 / 411 / 402 |
+| Veterinary | 1.2.0-ultimate-final (E1) | 167 / 183 / 181 / 165 / 174 / 165 |
+| Optometry, Occupational Therapy | 1.2.0-ultimate-final (E1) | 174 / 190 / 188 / 172 / 181 / 172 |
+| Speech Pathology, Podiatry | 1.2.0-ultimate-final (E1) | 174 / 190 / 188 / 172 / 181 / 172 |
+| Dietetics | 1.2.0-ultimate-final (E1) | 175 / 191 / 189 / 173 / 182 / 173 |
+
+Medicine applies the fewest rules of the six canonical professions (its profession-specific set is 5 rules; Pharmacy and Physiotherapy add 15). No profession is held to a stricter canonical rule set than Medicine; the legacy-pack professions are the only ones with different wording (E1).
+
+Reviewer applier row, every one of the 13 professions: the valid-wording finding became coaching, the genuine spelling defect stayed Minor, Genre & Style 3 → 4 was accepted, raw total 23/38, grade C+. Reviewer prompt row: one doctrine hash for all 13 professions.
+
 ## D. Historical impact
 
 Read-only queries on production (6 Nov 2026), all `AI` findings in the 378 stored reports that carry findings (8,384 findings):
@@ -88,7 +113,15 @@ Decisions:
 
 ## E. Deployment proof
 
-Filled from the live platform below.
+| Item | Value |
+| --- | --- |
+| Fix commits | `2e63017f7` (fix), `a5acb5af2` (follow-up after an independent code review) |
+| First release carrying the fix | `ec100ca12`: Build images green, Deploy production run 42134393965 success, `X-Oet-Release` on web and API, serving image check OK, `/health/ready` and `/health/live` 200 |
+| Release carrying the follow-up (live now) | `f620f0d8a`: Build images run 42137320046 success, Deploy production run 42138379019 success |
+| Failed intermediate build | Run 42135273459 for `a5acb5af2` failed in `CandidateEndpoints.cs` (another session's registration code, missing `ExecuteUpdateAsync`); no Writing file was in the error list. The deploy was skipped and production stayed on `ec100ca12`; the other session fixed it in `f620f0d8a`. |
+| Migration | None |
+| Rollback | Admin switch (section "Rollback"), or `gh workflow run production-deploy.yml -f sha=bcb655929` (the release before the fix) |
+| Screenshots | Not taken: the browser screenshot call timed out. The evidence is the live self-check text above. Real-account result pages were not opened (no learner session). |
 
 ## F. Exceptions register
 
