@@ -332,6 +332,14 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var ok = string.Join(",", states) == string.Join(",", expected);
                 return (ok, string.Join(", ", states));
             });
+        yield return new("T14", "An approved text with an open clinical question may go live but cannot be owner-signed", "live_answer", true,
+            () =>
+            {
+                var signOff = SignOff("text");
+                signOff.ExceptionRef = "open-question";
+                var state = WritingModelAnswerSignOffs.Describe(signOff, "text", "source", "pdf");
+                return (state == WritingModelAnswerSignOffs.StateOpenException && WritingModelAnswerSignOffs.AllowsPublishing(state), state);
+            });
         yield return new("T14", "Only a current approval allows publishing", "live_answer", false,
             () =>
             {

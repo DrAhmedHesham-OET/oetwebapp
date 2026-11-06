@@ -107,6 +107,10 @@ public static class WritingModelAnswerSignOffs
     public const string StateRejected = "rejected";
     public const string StateStale = "stale";
     public const string StateIndependentlyReviewed = "independently_reviewed";
+    // The reviewers approve this text as better than what was live, but a clinical or source question stays open with the owner. It may
+    // be published, because it fixes real defects and leaves the questioned value exactly as the source prints it, but it is never "fully
+    // approved": the owner's sign-off refuses it until a new sign-off records the question as closed.
+    public const string StateOpenException = "reviewed_exception_open";
     public const string StateOwnerSigned = "owner_signed";
 
     public static readonly IReadOnlySet<string> Recipients = new HashSet<string>(StringComparer.Ordinal)
@@ -133,7 +137,7 @@ public static class WritingModelAnswerSignOffs
     public static string Sha256(string? text)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text ?? string.Empty))).ToLowerInvariant();
 
-    public static bool AllowsPublishing(string state) => state is StateIndependentlyReviewed or StateOwnerSigned;
+    public static bool AllowsPublishing(string state) => state is StateIndependentlyReviewed or StateOpenException or StateOwnerSigned;
 
     /// <summary>The state of the newest sign-off against the live text and source. Pure: the self-check calls it directly.</summary>
     public static string Describe(WritingModelAnswerSignOff? signOff, string? answerText, string currentSourceHash, string? currentPdfSha256)
@@ -147,6 +151,7 @@ public static class WritingModelAnswerSignOffs
         }
         return signOff.Decision switch
         {
+            WritingModelAnswerSignOffDecision.Approved when !string.IsNullOrWhiteSpace(signOff.ExceptionRef) => StateOpenException,
             WritingModelAnswerSignOffDecision.Approved => signOff.OwnerSignedAt is null ? StateIndependentlyReviewed : StateOwnerSigned,
             WritingModelAnswerSignOffDecision.NeedsSourceReview => StateNeedsSourceReview,
             WritingModelAnswerSignOffDecision.NeedsClinicalReview => StateNeedsClinicalReview,

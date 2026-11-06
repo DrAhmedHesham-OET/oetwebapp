@@ -13,7 +13,7 @@
  * Not a substitute for tsc / dotnet / next build.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -433,6 +433,8 @@ async function inspectTypescript(relPath, source, tsMod) {
   });
 }
 
+const MAX_INSPECTED_BYTES = 50 * 1024 * 1024;
+
 export async function runGate({ ci = false, files = null, readFile = null } = {}) {
   const findings = [];
   const impeccable = stagedImpeccable();
@@ -444,6 +446,8 @@ export async function runGate({ ci = false, files = null, readFile = null } = {}
   const reader = readFile ?? ((rel) => {
     const abs = resolve(root, rel);
     if (!existsSync(abs)) return null;
+    // An untracked archive or recording is not source: node cannot read one past 512 MB into a string, and this gate has no check for it.
+    if (statSync(abs).size > MAX_INSPECTED_BYTES) return null;
     return readFileSync(abs, 'utf8');
   });
 

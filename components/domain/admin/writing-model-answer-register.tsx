@@ -17,6 +17,7 @@ import {
 const STATE_LABEL: Record<string, string> = {
   owner_signed: 'Signed by the owner',
   independently_reviewed: 'Reviewed, owner sign-off pending',
+  reviewed_exception_open: 'Reviewed, question open with the owner',
   needs_source_review: 'Needs source review',
   needs_clinical_review: 'Needs clinical review',
   awaiting_review: 'No sign-off yet',
