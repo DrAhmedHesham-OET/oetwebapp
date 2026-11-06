@@ -1,22 +1,17 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import { motionTokens, prefersReducedMotion } from '@/lib/motion';
-import {
-  Facebook,
-  Linkedin,
-  LogIn,
-} from 'lucide-react';
 import { readErrorMessage } from '@/lib/read-error-message';
 import AuthModeSwitch from '@/components/auth/auth-mode-switch';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import { PasswordField } from '@/components/auth/password-field';
+import { SocialSignInButtons } from '@/components/auth/social-sign-in-buttons';
 import { ExpiredSubscriptionModal } from '@/components/auth/expired-subscription-modal';
 import { useAuth } from '@/contexts/auth-context';
-import { buildExternalAuthStartHref } from '@/lib/auth-client';
 import { useSignupCatalog } from '@/lib/hooks/use-signup-catalog';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
 import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
@@ -44,8 +39,16 @@ function readErrorCode(error: unknown): string | null {
 }
 
 
+function readLinkTokenFromFragment(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+  return new URLSearchParams(hash).get('link');
+}
+
 function resolveExternalErrorMessage(errorCode?: string | null): string | null {
   switch (errorCode) {
+    case 'external_auth_link_required':
+      return null; // Shown as the link notice above the form, not as an error.
     case 'external_auth_cancelled':
       return 'The social sign-in flow was cancelled before completion.';
     case 'external_auth_not_configured':
@@ -121,27 +124,17 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
     };
   }, []);
 
-  const socials = useMemo(
-    () =>
-      externalAuthProviders.map((provider) => ({
-        href: buildExternalAuthStartHref(provider, nextHref),
-        label:
-          provider === 'facebook'
-            ? 'Sign in with Facebook'
-            : provider === 'google'
-              ? 'Sign in with Google'
-              : 'Sign in with LinkedIn',
-        icon:
-          provider === 'facebook' ? (
-            <Facebook size={18} />
-          ) : provider === 'google' ? (
-            <LogIn size={18} />
-          ) : (
-            <Linkedin size={18} />
-          ),
-      })),
-    [externalAuthProviders, nextHref],
-  );
+  // Google or Apple found an account with this email: the password below proves control, and the link is saved at this sign-in.
+  const [externalLinkToken, setExternalLinkToken] = useState<string | null>(null);
+  React.useEffect(() => {
+    const token = readLinkTokenFromFragment();
+    if (!token) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the fragment only exists in the browser
+    setExternalLinkToken(token);
+    const url = new URL(window.location.href);
+    url.hash = '';
+    window.history.replaceState(null, '', url.toString());
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -149,7 +142,7 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
     setError(null);
 
     try {
-      const result = await signIn(email.trim(), password, rememberMe);
+      const result = await signIn(email.trim(), password, rememberMe, externalLinkToken);
 
       if (result.status === 'mfa_required') {
         router.replace(`/mfa/challenge${authNextQuery(nextHref)}`);
@@ -200,13 +193,14 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Welcome Back"
-      title="Login to your Account"
+      eyebrow=""
+      title="Welcome back"
+      subtitle="Sign in to continue your OET preparation"
       footer={
         <>
-          New here?{' '}
+          New to OET with Dr Hesham?{' '}
           <Link className={styles.link} href={signUpHref}>
-            Create an account
+            Sign Up
           </Link>
         </>
       }
@@ -215,7 +209,6 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
           Terms of use &amp; Conditions
         </Link>
       }
-      socials={socials}
     >
       {/* method="post" is a defensive fallback only — handleSubmit always
           preventDefault()s and posts via fetch. Without it, a submit that
@@ -225,14 +218,26 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
       <form onSubmit={handleSubmit} method="post" className={styles.signInForm}>
         <AuthModeSwitch mode="signIn" />
 
+        <SocialSignInButtons
+          providers={externalAuthProviders}
+          nextHref={nextHref}
+          dividerLabel="or continue with email"
+        />
+
+        {externalLinkToken ? (
+          <p className={`${styles.notice} ${styles.noticeSuccess}`.trim()} role="status">
+            We found an account with this email. Sign in with your password once to link it, or use Forgot Password to set one.
+          </p>
+        ) : null}
+
         <div className={styles.field}>
-          <label htmlFor="email">Email address</label>
+          <label htmlFor="email">Email Address</label>
           <input
             id="email"
             name="email"
             type="email"
             className={styles.input}
-            placeholder="name@example.com"
+            placeholder="you@example.com"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="email"
@@ -274,7 +279,7 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
           </label>
 
           <Link className={styles.link} href={forgotPasswordHref}>
-            Forgot password?
+            Forgot Password?
           </Link>
         </div>
 

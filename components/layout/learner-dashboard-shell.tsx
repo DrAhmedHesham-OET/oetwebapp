@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { LearnerBreadcrumbs } from '@/components/domain/learner-breadcrumbs';
+import { PresenceHeartbeat } from '@/components/shell/presence-heartbeat';
 import { MotionStill } from '@/components/ui/motion-primitives';
 import { AppShell, type AppShellProps } from './app-shell';
 import { resolveLearnerChrome } from './learner-dashboard-route-policy';
@@ -96,5 +97,10 @@ export function LearnerShellLayout({ children }: { children: ReactNode }) {
 
   // Exam and live routes never animate (DESIGN.md §5): the whole shell, header
   // flourishes included, holds still. Always rendered, so the shell never remounts.
-  return <MotionStill still={chrome.examOrLive}>{shell}</MotionStill>;
+  return (
+    <>
+      <PresenceHeartbeat />
+      <MotionStill still={chrome.examOrLive}>{shell}</MotionStill>
+    </>
+  );
 }

@@ -17,16 +17,25 @@ function isAnalyticsEventPath(path: string[]) {
     && (path.length === 3 || (path.length === 4 && path[3] === 'batch'));
 }
 
-async function proxyRequest(request: Request, context: { params: Promise<{ path: string[] }> }) {
-  // CSRF origin validation for state-changing methods
-  if (!validateRequestOrigin(request)) {
-    return new Response('Forbidden: invalid request origin', { status: 403 });
-  }
-  if (!validateProxyCsrf(request)) {
-    return new Response('Forbidden: missing or invalid CSRF token', { status: 403 });
-  }
+// Sign in with Apple posts its code from appleid.apple.com (response_mode=form_post), so it can carry neither our origin nor our CSRF
+// token. The route reads no cookie and only acts on a state ticket this API signed, so the checks below protect nothing here.
+function isAppleFormPost(request: Request, path: string[]) {
+  return request.method === 'POST'
+    && path.join('/') === 'v1/auth/external/apple/callback';
+}
 
+async function proxyRequest(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
+
+  // CSRF origin validation for state-changing methods
+  if (!isAppleFormPost(request, path)) {
+    if (!validateRequestOrigin(request)) {
+      return new Response('Forbidden: invalid request origin', { status: 403 });
+    }
+    if (!validateProxyCsrf(request)) {
+      return new Response('Forbidden: missing or invalid CSRF token', { status: 403 });
+    }
+  }
 
   let targetUrl: string;
   try {

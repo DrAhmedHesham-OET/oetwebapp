@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using OetLearner.Api.Configuration;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Security;
 using OetLearner.Api.Services;
@@ -18,8 +19,8 @@ public static class AuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting("AuthBruteforce");
 
-        auth.MapGet("/catalog/signup", async (AuthService service, CancellationToken ct)
-                => Results.Ok(await service.GetSignupCatalogAsync(ct)))
+        auth.MapGet("/catalog/signup", async (AuthService service, ExternalAuthService external, CancellationToken ct)
+                => Results.Ok(await service.GetSignupCatalogAsync(ct) with { ExternalAuthProviders = await external.GetEnabledProvidersAsync(ct) }))
             .AllowAnonymous();
 
         auth.MapPost("/sign-in", async (PasswordSignInRequest request, HttpContext httpContext, AuthService service, CancellationToken ct) =>
@@ -39,9 +40,28 @@ public static class AuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting("AuthBruteforce");
 
-        auth.MapGet("/external/{provider}/start", (string provider, string? next, string? platform, ExternalAuthService service)
-                => Results.Redirect(service.BuildAuthorizationRedirect(provider, next, platform).ToString()))
+        auth.MapGet("/external/{provider}/start", async (string provider, string? next, string? platform, ExternalAuthService service, CancellationToken ct)
+                => Results.Redirect((await service.BuildAuthorizationRedirectAsync(provider, next, platform, ct)).ToString()))
             .AllowAnonymous();
+
+        // Apple only: it posts the code back as a form (response_mode=form_post). Nothing here reads a cookie, and the signed state
+        // ticket ties the post to the sign-in we started, so the usual same-site protections are not what guards this route.
+        auth.MapPost("/external/apple/callback", async (HttpContext http, ExternalAuthService service, CancellationToken ct) =>
+            {
+                var form = await http.Request.ReadFormAsync(ct);
+                var redirect = await service.CompleteCallbackAsync(
+                    ExternalAuthProviders.Apple,
+                    form["code"].ToString(),
+                    form["state"].ToString(),
+                    form["error"].ToString(),
+                    ct,
+                    form["user"].ToString());
+                // Browsers follow this 302 with a GET, so Apple's form is not posted again.
+                return Results.Redirect(redirect.ToString(), permanent: false, preserveMethod: false);
+            })
+            .AllowAnonymous()
+            .DisableAntiforgery()
+            .RequireRateLimiting("AuthBruteforce");
 
         auth.MapGet("/external/{provider}/callback", async (
                 string provider,

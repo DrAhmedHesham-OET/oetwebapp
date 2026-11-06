@@ -213,7 +213,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
 
   // ── People & Billing ──
   ov('people', '/admin/people', 'People overview'),
-  tab('people', '/admin/users', 'Users', 'Users', 'learners tutors admins accounts permissions roles invite'),
+  tab('people', '/admin/users', 'Users', 'Users', 'learners tutors admins accounts permissions roles invite candidates candidate database export online now live activity saved views sign-in providers google apple'),
   tab('people', '/admin/readiness', 'Readiness', 'Learner readiness', 'risk learners'),
   tab('people', '/admin/billing', 'Billing', 'Billing operations', 'subscriptions refunds invoices entitlements diagnostics'),
   tab('people', '/admin/billing/pricing', 'Pricing', 'Pricing', 'plans add-ons ai packages subscriptions packages storefront wallet tiers coupons promo copy'),

@@ -312,6 +312,10 @@ public static class AdminPermissions
 
     /// <summary>Download the aggregated Marketing Analytics exports (the agency level). Internal order-level exports also need billing:read.</summary>
     public const string MarketingAnalyticsExport = "marketing:analytics_export";
+    /// <summary>Operational candidate export: any scope and column on Admin > Users > Candidate database.</summary>
+    public const string UsersExport = "users:export";
+    /// <summary>Marketing candidate export: only contacts with current consent for the chosen channel, contact columns only.</summary>
+    public const string UsersExportMarketing = "users:export_marketing";
 
     /// <summary>Full permission set granted to system administrators.</summary>
     public static readonly string[] All =
@@ -329,7 +333,8 @@ public static class AdminPermissions
         FeatureFlags, Notifications, AuditLogs, SystemAdmin,
         ManagePermissions, SecurityRead, SecurityWrite,
         CustomerSupportRead, CustomerSupportWrite,
-        MarketingAnalyticsRead, MarketingAnalyticsExport
+        MarketingAnalyticsRead, MarketingAnalyticsExport,
+        UsersExport, UsersExportMarketing
     ];
 }
 

@@ -1318,3 +1318,36 @@
     padding-inline: 0.85rem;
   }
 }
+
+.continueButtons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem;
+}
+
+.continueButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 0.875rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-navy, #0f172a);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.continueButton:hover {
+  border-color: var(--color-primary, #7c3aed);
+  background: var(--color-background-light, #faf9ff);
+}
+
+.continueButton:focus-visible {
+  outline: 2px solid var(--color-primary, #7c3aed);
+  outline-offset: 2px;
+}

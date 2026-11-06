@@ -514,7 +514,7 @@ export function formatDeviceCountdown(secondsRemaining: number | null | undefine
   return `${sec}s`;
 }
 
-export async function signIn(input: { email: string; password: string; rememberMe: boolean }): Promise<SignInResult> {
+export async function signIn(input: { email: string; password: string; rememberMe: boolean; externalLinkToken?: string | null }): Promise<SignInResult> {
   try {
     const session = await postJson<AuthSession>('/v1/auth/sign-in', input);
     saveStoredSession(session, input.rememberMe ? 'local' : 'session');
@@ -583,7 +583,7 @@ export async function registerLearner(
 ): Promise<AuthSession> {
   const session = await postJson<AuthSession>('/v1/auth/register', {
     email: input.email,
-    password: input.password,
+    password: input.password ?? null,
     role: 'learner',
     displayName: input.displayName ?? `${input.firstName} ${input.lastName}`.trim(),
     firstName: input.firstName,
@@ -605,6 +605,9 @@ export async function registerLearner(
     referrerUrl: input.referrerUrl ?? null,
     landingPath: input.landingPath ?? null,
     registrationPurpose: input.registrationPurpose ?? null,
+    marketingEmailOptIn: input.marketingEmailOptIn ?? false,
+    marketingWhatsAppOptIn: input.marketingWhatsAppOptIn ?? false,
+    mobileCountryIso: input.mobileCountryIso ?? null,
   });
   if (options?.persistSession !== false) {
     saveStoredSession(session, 'local');

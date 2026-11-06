@@ -321,6 +321,11 @@ builder.Services.AddHttpClient(PasswordPolicyService.HibpHttpClientName, client 
 });
 builder.Services.AddScoped<PasswordPolicyService>();
 builder.Services.AddScoped<ExternalAuthService>();
+builder.Services.AddHttpClient<OetLearner.Api.Services.Candidates.AppleIdentityClient>();
+builder.Services.AddScoped<OetLearner.Api.Services.Candidates.AppleSignInStore>();
+builder.Services.AddSingleton<OetLearner.Api.Services.Candidates.CandidatePresenceTracker>();
+builder.Services.AddScoped<OetLearner.Api.Services.Candidates.CandidateDirectoryService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Candidates.CandidateProfileService>();
 builder.Services.AddSingleton<CookieBackedAuthCsrfGuard>();
 
 if (corsOrigins.Length > 0)
@@ -1123,6 +1128,13 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminUsersRead", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "users:read", "system_admin")));
+    // Candidate export (owner brief 6 Nov 2026): operational and marketing are separate, and support staff hold neither.
+    options.AddPolicy("AdminCandidateExport", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "users:export", "users:export_marketing", "system_admin")));
+    options.AddPolicy("AdminCandidateExportOperational", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "users:export", "system_admin")));
     options.AddPolicy("AdminUsersWrite", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "users:write", "system_admin")));
@@ -3477,6 +3489,7 @@ app.MapVideoLibraryWebhookEndpoints();
 // granular billing permission (read/refund_write/catalog_write).
 app.MapAdminBillingEndpoints();
 app.MapAdminMarketingAnalyticsEndpoints();
+app.MapCandidateEndpoints();
 app.MapMarketingTrackingEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();

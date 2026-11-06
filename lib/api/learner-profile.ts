@@ -48,7 +48,7 @@ export async function fetchMockSpeakingAccess(): Promise<{ requiresAiOnly: boole
   };
 }
 
-export async function fetchOnboardingState(): Promise<{ completed: boolean; currentStep: number; stepCount: number; canSkip: boolean; checkpoint: string; resumeRoute: string; examDateRequired: boolean; }> {
+export async function fetchOnboardingState(): Promise<{ completed: boolean; currentStep: number; stepCount: number; canSkip: boolean; checkpoint: string; resumeRoute: string; examDateRequired: boolean; welcomeRequired: boolean; }> {
   const data = await apiRequest<ApiRecord>('/v1/learner/onboarding/state');
   return {
     completed: Boolean(data.completed),
@@ -58,6 +58,7 @@ export async function fetchOnboardingState(): Promise<{ completed: boolean; curr
     checkpoint: data.checkpoint ?? 'welcome',
     resumeRoute: data.resumeRoute ?? '/onboarding',
     examDateRequired: Boolean(data.examDateRequired),
+    welcomeRequired: Boolean(data.welcomeRequired),
   };
 }
 

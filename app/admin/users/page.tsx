@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { AdminRouteWorkspace } from '@/components/domain/admin-route-surface';
 import { AddUserModal } from '@/components/admin/user-access/add-user-modal';
+import { CandidateDatabase } from '@/components/admin/candidates/candidate-database';
 import { QuickGrantModal } from '@/components/admin/user-access/quick-grant-modal';
 import type { CreateAdminUserResult } from '@/lib/user-access';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
@@ -60,11 +61,12 @@ import type {
 
 type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
-type HubTab = 'all' | 'learners' | 'tutors' | 'admins';
+type HubTab = 'all' | 'candidates' | 'learners' | 'tutors' | 'admins';
 // API still uses the legacy "expert" role string. We translate at the UI edge:
 // hub label "Tutors" ↔ API role "expert".
 const ROLE_FOR_TAB: Record<HubTab, string | undefined> = {
   all: undefined,
+  candidates: 'learner',
   learners: 'learner',
   tutors: 'expert',
   admins: 'admin',
@@ -97,6 +99,8 @@ const PERM_GROUPS: Record<string, string> = {
   'billing:write': 'Billing',
   'users:read': 'Users',
   'users:write': 'Users',
+  'users:export': 'Users',
+  'users:export_marketing': 'Users',
   'review_ops': 'Operations',
   'quality_analytics': 'Operations',
   'ai_config': 'System',
@@ -154,7 +158,7 @@ export default function UsersPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const param = new URLSearchParams(window.location.search).get('tab');
-    if (param && ['all', 'learners', 'tutors', 'admins'].includes(param)) {
+    if (param && ['all', 'candidates', 'learners', 'tutors', 'admins'].includes(param)) {
       setTab(param as HubTab);
     } else {
       const legacyRole = new URLSearchParams(window.location.search).get('role');
@@ -442,6 +446,7 @@ export default function UsersPage() {
 
   const tabs: { id: HubTab; label: string; icon: typeof Users }[] = [
     { id: 'all', label: 'All Users', icon: Users },
+    { id: 'candidates', label: 'Candidate Database', icon: FileKey },
     { id: 'learners', label: 'Learners', icon: Users },
     { id: 'tutors', label: 'Tutors', icon: GraduationCap },
     { id: 'admins', label: 'Admins & Permissions', icon: KeyRound },
@@ -488,7 +493,7 @@ export default function UsersPage() {
                 </button>
               ))}
             </div>
-            {tab !== 'admins' ? (
+            {tab !== 'admins' && tab !== 'candidates' ? (
               <KpiStrip className="lg:grid-cols-5">
                 {summaryCards.map(({ label, value, icon, tone }) => (
                   <KpiTile key={label} label={label} value={value ?? 0} icon={icon} tone={tone} />
@@ -498,7 +503,9 @@ export default function UsersPage() {
           </div>
         }
       >
-        {tab === 'admins' ? (
+        {tab === 'candidates' ? (
+          <CandidateDatabase />
+        ) : tab === 'admins' ? (
           <div className="p-4 sm:p-5">
             <AdminsAndPermissionsTab onToast={setToast} />
           </div>

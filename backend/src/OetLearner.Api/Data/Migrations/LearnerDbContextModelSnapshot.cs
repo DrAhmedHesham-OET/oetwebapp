@@ -5844,6 +5844,44 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("CancellationIntents");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.CandidateSavedView", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ColumnsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("FiltersJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("CandidateSavedViews");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.Certificate", b =>
                 {
                     b.Property<string>("Id")
@@ -13554,6 +13592,10 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ExamBookingStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("ExamTypeId")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -13577,8 +13619,29 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("MarketingConsentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MarketingConsentSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("MarketingEmailOptIn")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("MarketingOptIn")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("MarketingWhatsAppOptIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MobileCountryIso")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("MobileE164")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("MobileNumber")
                         .IsRequired()
@@ -13592,6 +13655,10 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("ReferrerUrl")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
+
+                    b.Property<string>("RegistrationMethod")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("RegistrationPurpose")
                         .HasMaxLength(32)
@@ -13627,6 +13694,15 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("UtmTerm")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("WelcomeCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("WelcomeDismissedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("WelcomeEligible")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

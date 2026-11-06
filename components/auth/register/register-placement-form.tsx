@@ -50,7 +50,7 @@ export function RegisterPlacementForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedCountryCode, setSelectedCountryCode] = useState('pk');
+  const [selectedCountryCode, setSelectedCountryCode] = useState('gb');
   const [mobileLocalNumber, setMobileLocalNumber] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const nextPath = normalizeAuthNextPath(searchParams?.get('next')) ?? PLACEMENT_DEFAULT_NEXT;

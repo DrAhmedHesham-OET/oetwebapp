@@ -75,7 +75,7 @@ export function AuthScreenShell({
 
           <div className={`${styles.card} ${cardClassName ?? ''}`.trim()}>
             <div className={`${styles.header} ${headerClassName ?? ''}`.trim()}>
-              <span className={styles.eyebrow}>{eyebrow}</span>
+              {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
               <h1 className={styles.title}>{title}</h1>
               {subtitle ? <p className={styles.subtitle}>{subtitle}</p> : null}
             </div>

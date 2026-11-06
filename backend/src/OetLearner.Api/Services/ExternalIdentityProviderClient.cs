@@ -12,6 +12,7 @@ public interface IExternalIdentityProviderClient
 {
     Uri BuildAuthorizationUri(string provider, string state, string redirectUri);
     Task<ExternalIdentityProfile> ExchangeCodeAsync(string provider, string code, string redirectUri, CancellationToken cancellationToken = default);
+    Task<bool> IsConfiguredAsync(string provider, CancellationToken cancellationToken = default);
 }
 
 public sealed class ExternalIdentityProviderClient(
@@ -85,6 +86,20 @@ public sealed class ExternalIdentityProviderClient(
             ExternalAuthProviders.LinkedIn => await LoadLinkedInProfileAsync(accessToken, cancellationToken),
             _ => throw ApiException.Validation("unsupported_external_provider", $"Unsupported external auth provider '{provider}'.")
         };
+    }
+
+    public async Task<bool> IsConfiguredAsync(string provider, CancellationToken cancellationToken = default)
+    {
+        var snapshot = _runtimeSettings is null ? null : await _runtimeSettings.GetSnapshotAsync(cancellationToken);
+        try
+        {
+            ResolveProviderConfiguration(provider, snapshot);
+            return true;
+        }
+        catch (ApiException)
+        {
+            return false;
+        }
     }
 
     private async Task<JsonElement> ExchangeAuthorizationCodeAsync(

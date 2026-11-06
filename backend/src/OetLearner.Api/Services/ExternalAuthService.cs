@@ -3,6 +3,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Candidates;
 using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services;
@@ -13,14 +14,44 @@ public sealed class ExternalAuthService(
     ExternalAuthTicketService ticketService,
     AuthService authService,
     IRuntimeSettingsProvider settingsProvider,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    AppleSignInStore appleStore,
+    AppleIdentityClient appleClient)
 {
     private readonly IRuntimeSettingsProvider _settingsProvider = settingsProvider;
 
-    public Uri BuildAuthorizationRedirect(string provider, string? nextPath, string? platform)
+    /// <summary>What the sign-in and sign-up screens may offer: only a provider that can really complete a sign-in.</summary>
+    public async Task<IReadOnlyList<string>> GetEnabledProvidersAsync(CancellationToken cancellationToken = default)
+    {
+        var enabled = new List<string>();
+        foreach (var provider in ExternalAuthProviders.All)
+        {
+            var configured = provider == ExternalAuthProviders.Apple
+                ? (await appleStore.GetAsync(cancellationToken)).Configured
+                : await providerClient.IsConfiguredAsync(provider, cancellationToken);
+            if (configured) enabled.Add(provider);
+        }
+
+        return enabled;
+    }
+
+    public string BuildCallbackUrl(string provider) => BuildBackendCallbackUrl(NormalizeProvider(provider));
+
+    public async Task<Uri> BuildAuthorizationRedirectAsync(string provider, string? nextPath, string? platform, CancellationToken cancellationToken = default)
     {
         var normalizedProvider = NormalizeProvider(provider);
         var state = ticketService.CreateStateToken(normalizedProvider, nextPath, platform);
+        if (normalizedProvider == ExternalAuthProviders.Apple)
+        {
+            var apple = await appleStore.GetAsync(cancellationToken);
+            if (!apple.Configured)
+            {
+                throw ApiException.Validation("external_auth_not_configured", "The apple sign-in provider is not configured.");
+            }
+
+            return AppleIdentityClient.BuildAuthorizationUri(apple, state, BuildBackendCallbackUrl(normalizedProvider));
+        }
+
         return providerClient.BuildAuthorizationUri(
             normalizedProvider,
             state,
@@ -32,7 +63,8 @@ public sealed class ExternalAuthService(
         string? code,
         string? state,
         string? providerError,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? appleUserJson = null)
     {
         var normalizedProvider = NormalizeProvider(provider);
         string? detectedPlatform = null;
@@ -46,13 +78,27 @@ public sealed class ExternalAuthService(
 
             var stateTicket = ticketService.ReadStateToken(normalizedProvider, state ?? string.Empty);
             detectedPlatform = stateTicket.Platform;
-            var profile = await providerClient.ExchangeCodeAsync(
-                normalizedProvider,
-                code ?? string.Empty,
-                BuildBackendCallbackUrl(normalizedProvider),
-                cancellationToken);
+            var profile = normalizedProvider == ExternalAuthProviders.Apple
+                ? await appleClient.ExchangeCodeAsync(
+                    await appleStore.GetAsync(cancellationToken),
+                    code ?? string.Empty,
+                    BuildBackendCallbackUrl(normalizedProvider),
+                    appleUserJson,
+                    cancellationToken)
+                : await providerClient.ExchangeCodeAsync(
+                    normalizedProvider,
+                    code ?? string.Empty,
+                    BuildBackendCallbackUrl(normalizedProvider),
+                    cancellationToken);
 
-            var linkedAccount = await ResolveLinkedLearnerAccountAsync(profile, cancellationToken);
+            var (linkedAccount, linkRequired) = await ResolveLinkedLearnerAccountAsync(profile, cancellationToken);
+            if (linkRequired)
+            {
+                var linkToken = ticketService.CreateRegistrationToken(
+                    normalizedProvider, profile.Subject, profile.Email, profile.FirstName, profile.LastName, stateTicket.NextPath);
+                return BuildFrontendLinkRedirect(linkToken, stateTicket.NextPath, detectedPlatform);
+            }
+
             if (linkedAccount is not null)
             {
                 var exchangeToken = ticketService.CreateAuthenticatedExchangeToken(
@@ -132,7 +178,7 @@ public sealed class ExternalAuthService(
                 exchangeTicket.NextPath));
     }
 
-    private async Task<ApplicationUserAccount?> ResolveLinkedLearnerAccountAsync(
+    private async Task<(ApplicationUserAccount? Linked, bool LinkRequired)> ResolveLinkedLearnerAccountAsync(
         ExternalIdentityProfile profile,
         CancellationToken cancellationToken)
     {
@@ -147,7 +193,7 @@ public sealed class ExternalAuthService(
             existingLink.LastSignedInAt = timeProvider.GetUtcNow();
             existingLink.UpdatedAt = timeProvider.GetUtcNow();
             await db.SaveChangesAsync(cancellationToken);
-            return existingLink.ApplicationUserAccount;
+            return (existingLink.ApplicationUserAccount, false);
         }
 
         var normalizedEmail = profile.Email.Trim().ToUpperInvariant();
@@ -155,19 +201,7 @@ public sealed class ExternalAuthService(
             .SingleOrDefaultAsync(account => account.NormalizedEmail == normalizedEmail, cancellationToken);
         if (existingAccount is null)
         {
-            return null;
-        }
-
-        // H4 (security): never auto-link an external identity to a
-        // pre-existing local account when the provider has not verified the
-        // email address. Otherwise a Facebook (or similar) user could hijack a
-        // local account simply by claiming the victim's email address. The
-        // user must complete the separate email-OTP linking flow instead.
-        if (!profile.EmailVerified)
-        {
-            throw ApiException.Forbidden(
-                "external_auth_email_unverified",
-                "This account already exists. Sign in with your password to link this provider.");
+            return (null, false);
         }
 
         if (!string.Equals(existingAccount.Role, ApplicationUserRoles.Learner, StringComparison.Ordinal))
@@ -184,25 +218,9 @@ public sealed class ExternalAuthService(
             throw ApiException.Forbidden("account_suspended", "This account is not available for external sign-in.");
         }
 
-        db.ExternalIdentityLinks.Add(new ExternalIdentityLink
-        {
-            Id = Guid.NewGuid(),
-            ApplicationUserAccountId = existingAccount.Id,
-            Provider = profile.Provider,
-            ProviderSubject = profile.Subject,
-            Email = profile.Email,
-            FirstName = profile.FirstName,
-            LastName = profile.LastName,
-            CreatedAt = timeProvider.GetUtcNow(),
-            UpdatedAt = timeProvider.GetUtcNow(),
-            LastSignedInAt = timeProvider.GetUtcNow()
-        });
-
-        existingAccount.EmailVerifiedAt ??= timeProvider.GetUtcNow();
-        existingAccount.UpdatedAt = timeProvider.GetUtcNow();
-        await db.SaveChangesAsync(cancellationToken);
-
-        return existingAccount;
+        // Owner brief 6 Nov 2026: an existing account is never merged on the email alone, even a provider-verified one.
+        // The candidate proves control with the account's password, and the link is written at that sign-in.
+        return (null, true);
     }
 
     private string BuildBackendCallbackUrl(string provider)
@@ -226,6 +244,19 @@ public sealed class ExternalAuthService(
         callbackUrl += $"#token={Uri.EscapeDataString(exchangeToken)}";
 
         return new Uri(callbackUrl);
+    }
+
+    private Uri BuildFrontendLinkRedirect(string linkToken, string? nextPath, string? platform)
+    {
+        var baseUrl = string.Equals(platform, "desktop", StringComparison.Ordinal) ? "oet-prep://" : ResolvePublicWebBaseUrl();
+        var url = $"{baseUrl}/sign-in?externalError=external_auth_link_required";
+        if (!string.IsNullOrWhiteSpace(nextPath))
+        {
+            url += $"&next={Uri.EscapeDataString(nextPath)}";
+        }
+
+        // In the fragment for the same reason as the exchange token: never sent to a server, never in a Referer.
+        return new Uri($"{url}#link={Uri.EscapeDataString(linkToken)}");
     }
 
     private Uri BuildFrontendErrorRedirect(string errorCode, string? platform = null)

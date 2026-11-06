@@ -26,6 +26,7 @@ import {
   Video,
   Zap,
 } from 'lucide-react';
+import { CandidateProfileCard } from '@/components/admin/candidates/candidate-profile-card';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { AdminQuickAction } from '@/components/domain/admin-quick-action';
@@ -1037,6 +1038,7 @@ function UserDetailPageInner() {
       <AsyncStateWrapper status={pageStatus} onRetry={() => setRetryNonce((current) => current + 1)}>
         {user ? (
           <>
+            <CandidateProfileCard userId={user.id} />
             <div className="flex flex-col gap-3 border-b border-admin-border pb-4 md:flex-row md:items-end md:justify-between">
               <div className="space-y-1">
                 <p className="font-mono text-xs text-admin-fg-muted">{user.id}</p>

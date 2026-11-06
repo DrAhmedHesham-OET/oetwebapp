@@ -1,5 +1,5 @@
 export type UserRole = 'learner' | 'expert' | 'admin' | 'sponsor';
-export type ExternalAuthProvider = 'google' | 'facebook' | 'linkedin';
+export type ExternalAuthProvider = 'google' | 'apple' | 'facebook' | 'linkedin';
 
 export interface CurrentUser {
   userId: string;
@@ -104,12 +104,17 @@ export interface SignupCatalog {
   examTypes: SignupExamType[];
   professions: SignupProfession[];
   externalAuthProviders: ExternalAuthProvider[];
+  /** Admin tunable: one-page signup on, or the previous three-step form. */
+  candidateSignupEnabled?: boolean;
+  /** Admin tunable: country for the mobile field when none can be worked out. */
+  defaultPhoneCountry?: string;
   targetCountryOptions: string[];
 }
 
 export interface RegisterLearnerInput {
   email: string;
-  password: string;
+  /** Omitted only for a new Google or Apple candidate, who has no site password. */
+  password?: string | null;
   displayName?: string | null;
   firstName: string;
   lastName: string;
@@ -127,7 +132,10 @@ export interface RegisterLearnerInput {
   marketingOptIn: boolean;
   externalRegistrationToken?: string | null;
   /** "placement" = minimal signup for the free General-English placement test. */
-  registrationPurpose?: 'placement' | null;
+  registrationPurpose?: 'placement' | 'candidate' | null;
+  marketingEmailOptIn?: boolean;
+  marketingWhatsAppOptIn?: boolean;
+  mobileCountryIso?: string | null;
   utmSource?: string | null;
   utmMedium?: string | null;
   utmCampaign?: string | null;

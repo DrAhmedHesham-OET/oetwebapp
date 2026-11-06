@@ -4,13 +4,18 @@ import { useEffect, useState } from 'react';
 import { fetchOnboardingState } from '@/lib/api';
 import { registerResettable } from '@/lib/stores/registry';
 
-let cachedPromise: Promise<boolean> | null = null;
+interface OnboardingGates {
+  examDateRequired: boolean;
+  welcomeRequired: boolean;
+}
 
-function loadExamDateRequired(): Promise<boolean> {
+let cachedPromise: Promise<OnboardingGates> | null = null;
+
+function loadOnboardingGates(): Promise<OnboardingGates> {
   if (!cachedPromise) {
     cachedPromise = fetchOnboardingState()
-      .then((state) => state.examDateRequired)
-      .catch(() => false);
+      .then((state) => ({ examDateRequired: state.examDateRequired, welcomeRequired: state.welcomeRequired }))
+      .catch(() => ({ examDateRequired: false, welcomeRequired: false }));
   }
   return cachedPromise;
 }
@@ -30,6 +35,15 @@ registerResettable(resetExamDateGateCache);
  * date. Fetched once per session (module-level cache) rather than once per
  * guarded page, since AuthGuard wraps ~250 pages. */
 export function useExamDateGate(enabled: boolean): boolean | null {
+  return useOnboardingGate(enabled, 'examDateRequired');
+}
+
+/** True for an account from the one-page signup that has neither answered nor dismissed the first-time Welcome. */
+export function useWelcomeGate(enabled: boolean): boolean | null {
+  return useOnboardingGate(enabled, 'welcomeRequired');
+}
+
+function useOnboardingGate(enabled: boolean, gate: keyof OnboardingGates): boolean | null {
   const [required, setRequired] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -39,13 +53,13 @@ export function useExamDateGate(enabled: boolean): boolean | null {
     }
 
     let cancelled = false;
-    loadExamDateRequired().then((value) => {
-      if (!cancelled) setRequired(value);
+    loadOnboardingGates().then((gates) => {
+      if (!cancelled) setRequired(gates[gate]);
     });
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, gate]);
 
   return required;
 }

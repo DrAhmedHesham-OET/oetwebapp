@@ -19,6 +19,8 @@ function sanitizePublicSignupCatalog(catalog: SignupCatalog): {
   professions: SignupProfession[];
   externalAuthProviders: ExternalAuthProvider[];
   targetCountryOptions: string[];
+  candidateSignupEnabled: boolean;
+  defaultPhoneCountry: string;
 } {
   const serverExamTypes = Array.isArray(catalog.examTypes) ? catalog.examTypes : [];
   const serverProfessions = Array.isArray(catalog.professions) ? catalog.professions : [];
@@ -28,6 +30,8 @@ function sanitizePublicSignupCatalog(catalog: SignupCatalog): {
     examTypes: serverExamTypes.length > 0 ? serverExamTypes : fallbackExamTypes,
     professions: serverProfessions.length > 0 ? serverProfessions : fallbackProfessions,
     externalAuthProviders: Array.isArray(catalog.externalAuthProviders) ? catalog.externalAuthProviders : [],
+    candidateSignupEnabled: catalog.candidateSignupEnabled !== false,
+    defaultPhoneCountry: catalog.defaultPhoneCountry || 'gb',
     targetCountryOptions: serverTargetCountryOptions.length > 0 ? serverTargetCountryOptions : [...TARGET_COUNTRY_OPTIONS],
   };
 }
@@ -37,6 +41,8 @@ export function useSignupCatalog() {
   const [professions, setProfessions] = useState<SignupProfession[]>(fallbackProfessions);
   const [externalAuthProviders, setExternalAuthProviders] = useState<ExternalAuthProvider[]>([]);
   const [targetCountryOptions, setTargetCountryOptions] = useState<readonly string[]>(TARGET_COUNTRY_OPTIONS);
+  const [candidateSignupEnabled, setCandidateSignupEnabled] = useState(true);
+  const [defaultPhoneCountry, setDefaultPhoneCountry] = useState('gb');
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +60,8 @@ export function useSignupCatalog() {
         setProfessions(publicCatalog.professions);
         setExternalAuthProviders(publicCatalog.externalAuthProviders);
         setTargetCountryOptions(publicCatalog.targetCountryOptions);
+        setCandidateSignupEnabled(publicCatalog.candidateSignupEnabled);
+        setDefaultPhoneCountry(publicCatalog.defaultPhoneCountry);
       } catch {
         if (cancelled) {
           return;
@@ -74,7 +82,7 @@ export function useSignupCatalog() {
   }, []);
 
   return {
-    examTypes,
+    examTypes, candidateSignupEnabled, defaultPhoneCountry,
     externalAuthProviders,
     professions,
     targetCountryOptions,

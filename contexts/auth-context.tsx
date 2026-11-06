@@ -48,7 +48,7 @@ interface AuthState {
 export interface AuthContextValue extends AuthState {
   role: UserRole | null;
   isAuthenticated: boolean;
-  signIn: (email: string, password: string, rememberMe?: boolean) => Promise<SignInResult>;
+  signIn: (email: string, password: string, rememberMe?: boolean, externalLinkToken?: string | null) => Promise<SignInResult>;
   signUp: (input: RegisterLearnerInput) => Promise<AuthSession>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<AuthSession | null>;
@@ -159,11 +159,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ...state,
     role: state.user?.role ?? null,
     isAuthenticated: !!state.user,
-    async signIn(email, password, rememberMe = true) {
+    async signIn(email, password, rememberMe = true, externalLinkToken = null) {
       setState((current) => ({ ...current, loading: true, error: null }));
 
       try {
-        const result = await signInWithBackend({ email, password, rememberMe });
+        const result = await signInWithBackend({ email, password, rememberMe, externalLinkToken });
 
         if (result.status === 'authenticated') {
           setState({

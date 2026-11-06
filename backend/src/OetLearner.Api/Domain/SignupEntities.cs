@@ -58,6 +58,46 @@ public class LearnerRegistrationProfile
     public bool AgreeToPrivacy { get; set; }
     public bool MarketingOptIn { get; set; }
 
+    // ── Candidate registration (owner brief 6 Nov 2026) ─────────────────
+    // All nullable or false: a row written before this brief stays exactly as it was,
+    // so a legacy member can never be shown the Welcome or be counted as consented.
+
+    /// <summary>The validated number in E.164 form; null when <see cref="MobileNumber"/> could not be parsed.</summary>
+    [MaxLength(20)]
+    public string? MobileE164 { get; set; }
+
+    /// <summary>ISO 3166-1 alpha-2 region of <see cref="MobileE164"/>.</summary>
+    [MaxLength(2)]
+    public string? MobileCountryIso { get; set; }
+
+    /// <summary>"Receive OET tips by email". Optional, unticked by default, never implied by holding an email address.</summary>
+    public bool MarketingEmailOptIn { get; set; }
+
+    /// <summary>"Receive OET offers on WhatsApp". Optional, unticked by default, never implied by holding a mobile number.</summary>
+    public bool MarketingWhatsAppOptIn { get; set; }
+
+    /// <summary>When either marketing choice last changed.</summary>
+    public DateTimeOffset? MarketingConsentAt { get; set; }
+
+    /// <summary>Where that choice was made: signup:email, signup:google, signup:apple or settings.</summary>
+    [MaxLength(32)]
+    public string? MarketingConsentSource { get; set; }
+
+    /// <summary>email | google | apple | facebook | linkedin. Null for accounts created before this brief.</summary>
+    [MaxLength(16)]
+    public string? RegistrationMethod { get; set; }
+
+    /// <summary>True only for an account created through the new signup, which is the only kind that ever sees the Welcome.</summary>
+    public bool WelcomeEligible { get; set; }
+
+    public DateTimeOffset? WelcomeCompletedAt { get; set; }
+
+    public DateTimeOffset? WelcomeDismissedAt { get; set; }
+
+    /// <summary>booked | not_booked | not_sure. The exam date and format themselves live on <see cref="LearnerGoal"/>.</summary>
+    [MaxLength(16)]
+    public string? ExamBookingStatus { get; set; }
+
     // ── UTM / Acquisition Attribution ──
     [MaxLength(128)]
     public string? UtmSource { get; set; }
@@ -155,4 +195,30 @@ public class SignupSessionCatalog
     public int SeatsRemaining { get; set; }
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+}
+
+/// <summary>
+/// A saved filter and column set on Admin > Users > Candidate database (owner brief 6 Nov 2026).
+/// The recommended views ship in code; these rows are the ones an admin saved. Shared by every admin who can open the page.
+/// </summary>
+[Index(nameof(Name), IsUnique = true)]
+public class CandidateSavedView
+{
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    [MaxLength(120)]
+    public string Name { get; set; } = default!;
+
+    public string FiltersJson { get; set; } = "{}";
+
+    public string ColumnsJson { get; set; } = "[]";
+
+    [MaxLength(128)]
+    public string CreatedBy { get; set; } = default!;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }

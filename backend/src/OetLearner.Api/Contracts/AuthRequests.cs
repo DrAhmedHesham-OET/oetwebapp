@@ -4,7 +4,7 @@ namespace OetLearner.Api.Contracts;
 
 public record RegisterRequest(
     string Email,
-    string Password,
+    string? Password,
     string Role,
     string? DisplayName,
     string? FirstName = null,
@@ -29,13 +29,19 @@ public record RegisterRequest(
     /// OET enrollment signup (all enrollment fields required);
     /// <c>"placement"</c> = the free General-English placement test — minimal
     /// identity fields only, healthcare-enrollment fields deferred until the
-    /// learner actually enrolls.</summary>
-    string? RegistrationPurpose = null);
+    /// learner actually enrolls; <c>"candidate"</c> = the one-page signup
+    /// (owner brief 6 Nov 2026): the first-time Welcome collects those instead.</summary>
+    string? RegistrationPurpose = null,
+    bool? MarketingEmailOptIn = null,
+    bool? MarketingWhatsAppOptIn = null,
+    string? MobileCountryIso = null);
 
 public record PasswordSignInRequest(
     string Email,
     string Password,
-    bool RememberMe);
+    bool RememberMe,
+    /// <summary>Links a Google or Apple identity to this account once the password has proved ownership.</summary>
+    string? ExternalLinkToken = null);
 
 public record RefreshTokenRequest(string? RefreshToken);
 

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useAuth } from '@/contexts/auth-context';
 import { exchangeExternalAuth } from '@/lib/auth-client';
+import { saveExternalRegistration } from '@/lib/auth/external-registration';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
@@ -14,7 +16,7 @@ function readProvider(value: string | string[] | undefined): ExternalAuthProvide
     return readProvider(value[0]);
   }
 
-  if (value === 'google' || value === 'facebook' || value === 'linkedin') {
+  if (value === 'google' || value === 'apple' || value === 'facebook' || value === 'linkedin') {
     return value;
   }
 
@@ -25,6 +27,7 @@ export function ExternalAuthCallbackPageContent() {
   const params = useParams<{ provider: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { refreshSession } = useAuth();
   const provider = readProvider(params?.provider);
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
@@ -97,27 +100,17 @@ export function ExternalAuthCallbackPageContent() {
         }
 
         if (result.status === 'authenticated' && result.session) {
+          // The session is in storage; the provider's state has to learn about it before the guard sees the next page.
+          await refreshSession();
+          if (cancelled) return;
           router.replace(resolveAuthenticatedDestination(result.session.currentUser, nextHref));
           return;
         }
 
         if (result.status === 'registration_required' && result.registration) {
-          const query = new URLSearchParams({
-            registrationToken: result.registration.registrationToken,
-            email: result.registration.email,
-          });
-
-          if (result.registration.firstName) {
-            query.set('firstName', result.registration.firstName);
-          }
-          if (result.registration.lastName) {
-            query.set('lastName', result.registration.lastName);
-          }
-          if (result.registration.nextPath || nextHref) {
-            query.set('next', result.registration.nextPath ?? nextHref ?? '');
-          }
-
-          router.replace(`/register?${query.toString()}`);
+          // One Last Step reads these from this tab's storage, so the token and email never sit in a URL.
+          saveExternalRegistration({ ...result.registration, provider, nextPath: result.registration.nextPath ?? nextHref });
+          router.replace('/register/complete');
           return;
         }
 
@@ -138,7 +131,7 @@ export function ExternalAuthCallbackPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [nextHref, provider, router, token, tokenReady]);
+  }, [nextHref, provider, refreshSession, router, token, tokenReady]);
 
   return (
     <AuthScreenShell

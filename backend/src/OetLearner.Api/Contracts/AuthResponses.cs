@@ -45,7 +45,9 @@ public sealed record SignupCatalogResponse(
     IReadOnlyList<SignupExamTypeResponse> ExamTypes,
     IReadOnlyList<SignupProfessionResponse> Professions,
     IReadOnlyList<string> ExternalAuthProviders,
-    IReadOnlyList<string> TargetCountryOptions);
+    IReadOnlyList<string> TargetCountryOptions,
+    bool CandidateSignupEnabled = true,
+    string DefaultPhoneCountry = "gb");
 
 public sealed record SignupExamTypeResponse(
     string Id,

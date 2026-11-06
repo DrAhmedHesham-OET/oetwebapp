@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import type { UserRole } from '@/lib/types/auth';
 import { useAuth } from '@/contexts/auth-context';
 import { defaultRouteForRole, roleSatisfiesRequired } from '@/lib/auth-routes';
-import { useExamDateGate } from '@/hooks/use-exam-date-gate';
+import { useExamDateGate, useWelcomeGate } from '@/hooks/use-exam-date-gate';
 import { LearnerDashboardLoadingCard } from '@/components/domain/learner-dashboard-loading';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { learnerMobileNavItems } from '@/components/layout/sidebar';
@@ -123,6 +123,8 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
     nextPath === '/sign-in' ||
     nextPath === '/register' ||
     nextPath === '/register/success' ||
+    nextPath === '/register/complete' ||
+    nextPath === '/welcome' ||
     nextPath === '/terms' ||
     nextPath === '/privacy' ||
     nextPath === '/account-deletion' ||
@@ -144,6 +146,7 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
     role === 'learner' &&
     !EXAM_DATE_EXEMPT_PATHS.some((path) => nextPath === path || nextPath.startsWith(`${path}/`));
   const examDateRequired = useExamDateGate(examDateGateEnabled);
+  const welcomeRequired = useWelcomeGate(examDateGateEnabled);
 
   useEffect(() => {
     if (isAuthRoute) {
@@ -183,17 +186,23 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       return;
     }
 
+    // Shown once, only to an account from the one-page signup. The server says so; a legacy member can never reach this.
+    if (examDateGateEnabled && welcomeRequired) {
+      router.replace(`/welcome?next=${encodeURIComponent(nextPath)}`);
+      return;
+    }
+
     if (examDateGateEnabled && examDateRequired) {
       // Keep the page the learner was heading to; /goals returns there after saving.
       router.replace(`/goals?required=examDate&next=${encodeURIComponent(nextPath)}`);
     }
-  }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired]);
+  }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired, welcomeRequired]);
 
   if (isAuthRoute) {
     return <>{children}</>;
   }
 
-  const blockedOnExamDate = examDateGateEnabled && examDateRequired === true;
+  const blockedOnExamDate = examDateGateEnabled && (examDateRequired === true || welcomeRequired === true);
 
   if (loading || pendingMfaChallenge || pendingDeviceChallenge || !isAuthenticated || (requiredRole && !roleSatisfiesRequired(role, requiredRole)) || blockedOnExamDate) {
     if (requiredRole === 'learner' && !pendingMfaChallenge && !pendingDeviceChallenge && !blockedOnExamDate) {

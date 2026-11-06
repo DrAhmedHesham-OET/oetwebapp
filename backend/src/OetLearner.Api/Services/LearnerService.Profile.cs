@@ -241,11 +241,20 @@ public partial class LearnerService
         // lock can hold duplicate Goal rows (parallel first visits), which made this 500.
         var examDateSetByUser = await db.Goals.AsNoTracking()
             .AnyAsync(g => g.UserId == userId && g.TargetExamDateSetByUser, cancellationToken);
-        return BuildOnboardingStateDto(user, examDateRequired: !examDateSetByUser);
+        var welcome = await db.LearnerRegistrationProfiles.AsNoTracking()
+            .Where(p => p.LearnerUserId == userId)
+            .Select(p => new { p.WelcomeEligible, p.WelcomeCompletedAt, p.WelcomeDismissedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        // An account from the one-page signup is never forced to invent an exam date (owner brief 6 Nov 2026):
+        // Not booked and Not sure are real answers. Accounts from before it keep the existing gate.
+        var fromCandidateSignup = welcome?.WelcomeEligible == true;
+        var welcomeRequired = fromCandidateSignup && welcome!.WelcomeCompletedAt is null && welcome.WelcomeDismissedAt is null;
+        return BuildOnboardingStateDto(user, examDateRequired: !examDateSetByUser && !fromCandidateSignup, welcomeRequired);
     }
 
-    private static object BuildOnboardingStateDto(LearnerUser user, bool examDateRequired) => new
+    private static object BuildOnboardingStateDto(LearnerUser user, bool examDateRequired, bool welcomeRequired = false) => new
     {
+        welcomeRequired,
         completed = user.OnboardingCompleted,
         currentStep = user.OnboardingCurrentStep,
         stepCount = user.OnboardingStepCount,

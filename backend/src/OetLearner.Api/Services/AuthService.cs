@@ -95,15 +95,21 @@ public sealed partial class AuthService(
             throw ApiException.Validation("invalid_registration_role", "Only learner self-registration is supported.");
         }
 
+        var externalRegistration = ResolveExternalRegistrationTicket(request.ExternalRegistrationToken);
+        var isCandidateSignup = string.Equals(request.RegistrationPurpose, "candidate", StringComparison.OrdinalIgnoreCase);
+        // A new Google or Apple candidate never creates a site password (owner brief 6 Nov 2026). The account gets a random
+        // one nobody knows; Forgot Password still lets them set their own later.
+        var passwordless = isCandidateSignup && externalRegistration is not null;
+
         // Password complexity + HIBP breach check is centralised in PasswordPolicyService.
         // Do not re-check here; we still need request.Password to be non-null for the below
         // reference, but validation (including the null/whitespace case) lives in the policy.
-        if (request.Password is null)
+        if (request.Password is null && !passwordless)
         {
             throw ApiException.Validation("password_required", "Password is required.");
         }
+        var password = passwordless ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : request.Password!;
 
-        var externalRegistration = ResolveExternalRegistrationTicket(request.ExternalRegistrationToken);
         var email = externalRegistration is not null
             ? AuthEmailAddress.TrimAndValidateOrThrow(externalRegistration.Email)
             : AuthEmailAddress.TrimAndValidateOrThrow(request.Email);
@@ -124,11 +130,11 @@ public sealed partial class AuthService(
         // placement test ("placement") defers it — the learner supplies it
         // later via goals/onboarding the first time they enroll for OET.
         var isPlacementSignup = string.Equals(request.RegistrationPurpose, "placement", StringComparison.OrdinalIgnoreCase);
-        if (request.RegistrationPurpose is not null && !isPlacementSignup)
+        if (request.RegistrationPurpose is not null && !isPlacementSignup && !isCandidateSignup)
         {
             throw ApiException.Validation(
                 "invalid_registration_purpose",
-                "Registration purpose must be omitted or 'placement'.");
+                "Registration purpose must be omitted, 'placement' or 'candidate'.");
         }
 
         var firstName = !string.IsNullOrWhiteSpace(request.FirstName)
@@ -138,6 +144,14 @@ public sealed partial class AuthService(
             ? request.LastName.Trim()
             : externalRegistration?.LastName?.Trim();
         var mobileNumber = RequireTrimmed(request.MobileNumber, "mobile_number_required", "Mobile number is required.");
+        var parsedMobile = Candidates.PhoneNumberPolicy.TryParse(mobileNumber, request.MobileCountryIso);
+        if (isCandidateSignup && parsedMobile is null)
+        {
+            throw ApiException.Validation(
+                "mobile_number_invalid",
+                "Enter a valid mobile number for the selected country.",
+                [new ApiFieldError("mobileNumber", "invalid", "Enter a valid mobile number for the selected country.")]);
+        }
 
         // Enrollment block: required for the standard signup, deferred (null)
         // for placement signups.
@@ -145,7 +159,7 @@ public sealed partial class AuthService(
         string? professionId;
         string? countryTarget;
         DateOnly? targetExamDate;
-        if (isPlacementSignup)
+        if (isPlacementSignup || isCandidateSignup)
         {
             examTypeId = null;
             professionId = null;
@@ -175,7 +189,8 @@ public sealed partial class AuthService(
             throw ApiException.Validation("first_name_required", "First name is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(lastName))
+        // Last Name is supported, not required, on the one-page signup.
+        if (string.IsNullOrWhiteSpace(lastName) && !isCandidateSignup)
         {
             throw ApiException.Validation("last_name_required", "Last name is required.");
         }
@@ -192,7 +207,7 @@ public sealed partial class AuthService(
 
         // Catalog validation only applies to the standard (enrollment)
         // signup — placement signups defer the enrollment block entirely.
-        (SignupExamTypeCatalog ExamType, SignupProfessionCatalog Profession)? signupSelection = isPlacementSignup
+        (SignupExamTypeCatalog ExamType, SignupProfessionCatalog Profession)? signupSelection = isPlacementSignup || isCandidateSignup
             ? null
             : await ValidateSignupSelectionAsync(
                 examTypeId!,
@@ -202,7 +217,10 @@ public sealed partial class AuthService(
         // Enforce password policy now that we have the resolved email. Placed here (not
         // at the top of the method) so the policy can reject passwords that equal or
         // contain the local-part of the user's email address.
-        await passwordPolicy.EnsurePasswordAcceptableAsync(request.Password, email, cancellationToken);
+        if (!passwordless)
+        {
+            await passwordPolicy.EnsurePasswordAcceptableAsync(password, email, cancellationToken);
+        }
 
         var normalizedEmail = email.ToUpperInvariant();
         var existingAccount = await db.ApplicationUserAccounts
@@ -213,6 +231,8 @@ public sealed partial class AuthService(
         }
 
         var now = timeProvider.GetUtcNow();
+        var registrationMethod = externalRegistration?.Provider ?? "email";
+        var marketingChosen = request.MarketingEmailOptIn is true || request.MarketingWhatsAppOptIn is true;
         var account = new ApplicationUserAccount
         {
             Id = $"auth_{Guid.NewGuid():N}",
@@ -223,7 +243,7 @@ public sealed partial class AuthService(
             CreatedAt = now,
             UpdatedAt = now
         };
-        account.PasswordHash = passwordHasher.HashPassword(account, request.Password);
+        account.PasswordHash = passwordHasher.HashPassword(account, password);
 
         var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
             ? $"{firstName} {lastName}".Trim()
@@ -247,14 +267,22 @@ public sealed partial class AuthService(
             ApplicationUserAccountId = account.Id,
             LearnerUserId = learner.Id,
             FirstName = firstName,
-            LastName = lastName,
+            LastName = lastName ?? string.Empty,
             ExamTypeId = signupSelection?.ExamType.Id,
             ProfessionId = signupSelection?.Profession.Id,
             SessionId = string.Empty,
             CountryTarget = countryTarget,
             TargetExamDate = targetExamDate,
-            RegistrationPurpose = isPlacementSignup ? "placement" : null,
-            MobileNumber = mobileNumber,
+            RegistrationPurpose = isPlacementSignup ? "placement" : isCandidateSignup ? "candidate" : null,
+            MobileNumber = parsedMobile?.E164 ?? mobileNumber,
+            MobileE164 = parsedMobile?.E164,
+            MobileCountryIso = parsedMobile?.CountryIso,
+            RegistrationMethod = registrationMethod,
+            WelcomeEligible = isCandidateSignup && OetLearner.Api.Services.TunableConfig.Tunables.RegistrationWelcome.Value,
+            MarketingEmailOptIn = request.MarketingEmailOptIn ?? false,
+            MarketingWhatsAppOptIn = request.MarketingWhatsAppOptIn ?? false,
+            MarketingConsentAt = marketingChosen ? now : null,
+            MarketingConsentSource = marketingChosen ? "signup:" + registrationMethod : null,
             AgreeToTerms = request.AgreeToTerms ?? false,
             AgreeToPrivacy = request.AgreeToPrivacy ?? false,
             MarketingOptIn = request.MarketingOptIn ?? false,
@@ -327,7 +355,9 @@ public sealed partial class AuthService(
             ExternalAuthProviders.All
                 .Where(provider => externalAuthOptions.Value.GetProvider(provider).Enabled)
                 .ToArray(),
-            TargetCountryOptions.All);
+            TargetCountryOptions.All,
+            OetLearner.Api.Services.TunableConfig.Tunables.RegistrationCandidateSignup.Value,
+            OetLearner.Api.Services.TunableConfig.Tunables.RegistrationDefaultPhoneCountry.Value.Trim().ToLowerInvariant());
     }
 
     public async Task<AuthSessionResponse> SignInAsync(PasswordSignInRequest request, CancellationToken cancellationToken = default)
@@ -399,6 +429,7 @@ public sealed partial class AuthService(
         }
 
         var authenticatedLearner = await EnsureAccountCanAuthenticateAsync(account, cancellationToken);
+        await LinkExternalIdentityAfterPasswordAsync(account, request.ExternalLinkToken, cancellationToken);
         var securityExempt = await ApplySecurityExemptionAsync(account, cancellationToken, authenticatedLearner?.Email);
 
         if (!securityExempt
@@ -839,6 +870,48 @@ public sealed partial class AuthService(
         var authenticatedLearner = await EnsureAccountCanAuthenticateAsync(account, cancellationToken);
 
         return (account, authenticatedLearner);
+    }
+
+    /// <summary>
+    /// Google or Apple for an email that already has an account: the correct password is the proof of control, so the link is
+    /// written here and the same account (same id, subscriptions and credits) signs in. Never merged on the email alone.
+    /// </summary>
+    private async Task LinkExternalIdentityAfterPasswordAsync(ApplicationUserAccount account, string? token, CancellationToken cancellationToken)
+    {
+        var ticket = ResolveExternalRegistrationTicket(token);
+        if (ticket is null) return;
+
+        if (!string.Equals(NormalizeEmail(ticket.Email), account.NormalizedEmail, StringComparison.Ordinal))
+        {
+            throw ApiException.Validation(
+                "external_link_email_mismatch",
+                "Sign in with the account that uses the same email as your Google or Apple sign-in.");
+        }
+        if (!string.Equals(account.Role, ApplicationUserRoles.Learner, StringComparison.Ordinal))
+        {
+            throw ApiException.Forbidden("external_auth_role_not_supported", "External sign-in is available for learner self-service accounts only.");
+        }
+
+        var alreadyLinked = await db.ExternalIdentityLinks
+            .AnyAsync(link => link.Provider == ticket.Provider && link.ProviderSubject == ticket.ProviderSubject, cancellationToken);
+        if (alreadyLinked) return;
+
+        var now = timeProvider.GetUtcNow();
+        db.ExternalIdentityLinks.Add(new ExternalIdentityLink
+        {
+            Id = Guid.NewGuid(),
+            ApplicationUserAccountId = account.Id,
+            Provider = ticket.Provider,
+            ProviderSubject = ticket.ProviderSubject,
+            Email = ticket.Email,
+            FirstName = ticket.FirstName,
+            LastName = ticket.LastName,
+            CreatedAt = now,
+            UpdatedAt = now,
+            LastSignedInAt = now,
+        });
+        // Persist now: an MFA-gated sign-in continues by throwing out of this request.
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private ExternalRegistrationTicket? ResolveExternalRegistrationTicket(string? externalRegistrationToken)

@@ -49,7 +49,7 @@ export function RegisterForm() {
   const flowLinks = getAuthFlowLinks('signUp');
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedCountryCode, setSelectedCountryCode] = useState('pk');
+  const [selectedCountryCode, setSelectedCountryCode] = useState('gb');
   const [mobileLocalNumber, setMobileLocalNumber] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { examTypes, externalAuthProviders, professions, targetCountryOptions } = useSignupCatalog();

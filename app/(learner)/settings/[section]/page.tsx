@@ -41,6 +41,7 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react';
+import { ContactDetailsCard } from '@/components/domain/settings/contact-details-card';
 import { InlineAlert } from '@/components/ui/alert';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button, buttonClassName } from '@/components/ui/button';
@@ -1245,6 +1246,7 @@ export default function LearnerSettingsSectionPage() {
           <MotionSection className="space-y-4">
             {sectionHeader}
             {section === 'profile' ? <AvatarUploadCard /> : null}
+            {section === 'profile' ? <ContactDetailsCard /> : null}
             <SettingsSectionForm
               accent={config.accent}
               data={data}
