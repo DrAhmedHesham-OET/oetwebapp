@@ -27,6 +27,10 @@ Google and Apple show only when they can really complete a sign-in. Set them up 
 - Google: client ID and secret in Admin > Settings.
 - Apple: Services ID, Team ID, Key ID and the `.p8` key. The key is encrypted (`AppleSignInStore`) and never returned.
 
+State on 6 Nov 2026: both are saved and live, and each start URL reaches the provider's sign-in screen. The Google client is in project `oet-prep-learner`. Apple uses its own App ID `uk.co.oetwithdrhesham.web` and Services ID `uk.co.oetwithdrhesham.web.signin`, so the iOS app `com.oetprep.learner` is untouched.
+
+Apple's private email relay needs every sending source registered at Apple Developer > Sign in with Apple for Email Communication. Registered: `oetwithdrhesham.co.uk`, `auth@`, `no-reply@`, `updates@` and `support@`. A new sending domain must be added there too.
+
 Inside an embedded browser (Facebook, Instagram, a native app WebView) the buttons give way to a note, because the providers refuse to run there, and email stays available. Existing app builds keep working: the old register and sign-in requests are unchanged.
 
 ## Admin > Users > Candidate Database
@@ -61,5 +65,5 @@ The old "Send me preparation reminders" opt-in was not converted into either new
 ## Owner decisions still open
 
 - Legal review of mandatory mobile for free candidates and the privacy wording, which the brief itself requires. The privacy notice text was not changed.
-- Google and Apple credentials: until they are entered the buttons stay hidden and email signup is the only path.
+- A complete Google sign-in, a complete Apple sign-in and one email delivered to a Hide My Email address: not yet proven, because they need the owner's own accounts.
 - The brief's staging, two-device and release-recording checks: there is no staging, and the owner tests on production.
