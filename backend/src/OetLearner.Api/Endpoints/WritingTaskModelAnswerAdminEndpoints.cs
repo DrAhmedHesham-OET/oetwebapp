@@ -99,7 +99,7 @@ public static class WritingTaskModelAnswerAdminEndpoints
         CancellationToken ct)
     {
         var adminId = GetUserId(user) ?? "system";
-        var report = await service.ValidateAsync(id, body.LetterText ?? string.Empty, body.IncludeSemantic, adminId, ct);
+        var report = await service.ValidateAsync(id, body.LetterText ?? string.Empty, body.IncludeSemantic, adminId, ct, body.CaseNotes);
         return Results.Ok(report);
     }
 
@@ -121,7 +121,7 @@ public static class WritingTaskModelAnswerAdminEndpoints
         return Results.Ok(result);
     }
 
-    public sealed record ValidateModelAnswerRequest(string? LetterText, bool IncludeSemantic = false);
+    public sealed record ValidateModelAnswerRequest(string? LetterText, bool IncludeSemantic = false, IReadOnlyList<WritingScenarioStructuredSentenceDto>? CaseNotes = null);
 
     private static async Task<IResult> ListModelAnswers(
         IWritingTaskModelAnswerService service,

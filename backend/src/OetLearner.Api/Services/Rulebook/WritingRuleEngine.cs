@@ -1131,6 +1131,9 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     {
         if (!input.IsModelAnswer || s.BodyParagraphs.Count < 2) yield break;
         var intro = s.BodyParagraphs[0];
+        // Owner P0 handover (6 Nov 2026, rule 44): a letter may correctly have no closure request. The paragraph before the
+        // contact offer is then clinical content, and a clinical phrase it shares with the introduction is not a repeated request.
+        if (s.BodyParagraphs.Count >= 3 && ContactOfferMeaningRe.IsMatch(s.BodyParagraphs[^1]) && !SaG4RequestMeaningRe.IsMatch(s.BodyParagraphs[^2])) yield break;
         var closure = string.Join(" ", s.BodyParagraphs.TakeLast(2));
         const int n = 4;
         var introWords = Regex.Matches(intro.ToLowerInvariant(), @"[a-z']+").Select(m => m.Value).ToArray();
@@ -1989,7 +1992,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
 
         var sigBlock = string.Join(" | ", sigLines);
         var titleName = SignoffTitleNamePattern.Match(sigBlock);
-        if (titleName.Success)
+        if (titleName.Success && !(input.TaskText?.Contains(titleName.Value, StringComparison.Ordinal) ?? false))
         {
             yield return new LintFinding(rule.Id, rule.Severity,
                 "Sign-off must not include an invented writer name or title (e.g. 'Dr Reynolds'). Use the professional designation only (e.g. 'Doctor'), unless the case notes explicitly give the writer's real name.",

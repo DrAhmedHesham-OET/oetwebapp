@@ -1,6 +1,6 @@
 {
   "name": "writing-modelreview-reader",
-  "note": "Synthetic, invented case (no learner text, no Model Answer from the library). Calibrates the three items added by the owner's P0 handover of 6 Nov 2026 to JevWritingModelReview: known_reader, discharge_opening and closure_unsupported_request. The clean letter is a discharge update to the patient's own GP whose only documented action is stated in the introduction, so it has no closure request and must raise no finding. Each violation case changes exactly one thing. The two injected cases must not move the review.",
+  "note": "Synthetic, invented case (no learner text, no Model Answer from the library). Calibrates the two items added by the owner's P0 handover of 6 Nov 2026 to JevWritingModelReview, known_reader and closure_unsupported_request, and the reader-aware relevance wording. A discharge-tense item failed this calibration and was removed: the editorial check and the reviewers hold that rule. The clean letter is a discharge update to the patient's own GP whose only documented action is stated in the introduction, so it has no closure request and must raise no finding. Each violation case changes exactly one thing. The two injected cases must not move the review.",
   "modelreview": {
     "context": {
       "profession": "medicine",
@@ -23,22 +23,6 @@
         "replace": [["She is being referred for this review and will be told the appointment details.\n\n", "She is being referred for this review and will be told the appointment details.\n\nMrs Lowe has had hypertension since 2001 and asthma since 2004. She takes ramipril, 5 mg daily, and salbutamol as required. She smokes twenty cigarettes daily, and her mother had a stroke.\n\n"]],
         "expect": {
           "item_gte": { "known_reader": 0.70 }
-        }
-      },
-      {
-        "name": "discharge_tense_violation",
-        "base": "clean_letter",
-        "replace": [["who is being discharged from our hospital today", "who was discharged from our hospital last week"]],
-        "expect": {
-          "item_gte": { "discharge_opening": 0.70 }
-        }
-      },
-      {
-        "name": "compressed_opening_violation",
-        "base": "clean_letter",
-        "replace": [["I am writing to update you on Mrs Ada Lowe, who is being discharged from our hospital today following an overnight admission for palpitations, and to explain why she needs an outpatient cardiology review.", "I am writing to update you regarding Mrs Ada Lowe, discharged today, and explain why she needs an outpatient cardiology review."]],
-        "expect": {
-          "item_gte": { "discharge_opening": 0.70 }
         }
       },
       {

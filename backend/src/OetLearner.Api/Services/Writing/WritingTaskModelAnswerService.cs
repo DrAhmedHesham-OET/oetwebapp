@@ -158,7 +158,9 @@ public interface IWritingTaskModelAnswerService
     /// Runs the full Model Answer gate on a candidate text WITHOUT storing
     /// anything (the deterministic lint → repair loop used while drafting).
     /// </summary>
-    Task<WritingModelAnswerValidationReport> ValidateAsync(Guid scenarioId, string letterText, bool includeSemantic, string adminUserId, CancellationToken ct = default);
+    /// <param name="caseNotesOverride">Proposed corrected case notes: the gate reads these instead of the stored ones, and nothing is
+    /// saved, so a repair of the extraction can be checked together with its letter before either goes live.</param>
+    Task<WritingModelAnswerValidationReport> ValidateAsync(Guid scenarioId, string letterText, bool includeSemantic, string adminUserId, CancellationToken ct = default, IReadOnlyList<WritingScenarioStructuredSentenceDto>? caseNotesOverride = null);
 
     /// <summary>
     /// Re-runs the CURRENT validator over saved answers (Addendum Rev8 §9.5:
@@ -568,7 +570,7 @@ public sealed class WritingTaskModelAnswerService(
         return ToDto(row, scenario, includeReport: true);
     }
 
-    public async Task<WritingModelAnswerValidationReport> ValidateAsync(Guid scenarioId, string letterText, bool includeSemantic, string adminUserId, CancellationToken ct = default)
+    public async Task<WritingModelAnswerValidationReport> ValidateAsync(Guid scenarioId, string letterText, bool includeSemantic, string adminUserId, CancellationToken ct = default, IReadOnlyList<WritingScenarioStructuredSentenceDto>? caseNotesOverride = null)
     {
         var scenario = await db.WritingScenarios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scenarioId, ct)
             ?? throw ApiException.NotFound("writing_scenario_not_found", "Writing task was not found.");
@@ -576,7 +578,15 @@ public sealed class WritingTaskModelAnswerService(
         {
             throw ApiException.Validation("model_answer_profession_pack_unavailable", "The task's profession has no Writing rule pack.");
         }
-        var sentences = await LoadSentencesAsync(scenarioId, ct);
+        var sentences = caseNotesOverride is { Count: > 0 }
+            ? caseNotesOverride.OrderBy(s => s.Ordinal).Select(s => new WritingScenarioStructuredSentence
+            {
+                ScenarioId = scenarioId,
+                Ordinal = s.Ordinal,
+                SentenceText = s.SentenceText ?? string.Empty,
+                RelevanceLabel = string.IsNullOrWhiteSpace(s.Relevance) ? "relevant" : s.Relevance,
+            }).ToList()
+            : await LoadSentencesAsync(scenarioId, ct);
         return await RunGateAsync(scenario, sentences, profession, NormaliseLetterText(letterText ?? string.Empty), includeSemantic, adminUserId, ct);
     }
 

@@ -189,7 +189,10 @@ public static class WritingModelAnswerGroundingValidator
                     // Invented REQUESTS are OWN-W-037's job in the semantic layer;
                     // grounding exists to catch invented FACTS.
                     or "consider" or "considered" or "clinically" or "indicated" or "possible"
-                    or "arrange" or "undertake" or "provide" or "confirm" or "appreciated"))
+                    or "arrange" or "undertake" or "provide" or "confirm" or "appreciated"
+                    // Owner P0 handover (6 Nov 2026): an urgent letter's one request ("assess Mrs X at your earliest convenience") is
+                    // framing too. It used to pass only because a second, often invented, step sat beside it.
+                    or "earliest" or "convenience" or "assess" or "assessment" or "manage" or "management"))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
             if (meaningful.Length >= 3

@@ -53,8 +53,8 @@ public static class JevWritingModelReview
     private sealed record Item(string Id, string Instructions, string Yes, string No, string Message);
 
     // Order mirrors the 10-item checklist in WritingModelAnswerSemanticValidator.BuildUserInput
-    // (closure split into two items). known_reader, discharge_opening and closure_unsupported_request mirror items 11, 12 and 13
-    // (owner handover 6 Nov 2026), calibrated with tools/typesafe/fixtures/writing-modelreview-reader.json. The review runs only
+    // (closure split into two items). known_reader and closure_unsupported_request mirror items 11 and 13
+    // (owner handover 6 Nov 2026), calibrated with tools/typesafe/fixtures/writing-modelreview-reader.json. A discharge-tense item failed that calibration (it missed the violations), so item 12 stays with the editorial check and the reviewers. The review runs only
     // when semantic validation is requested: a gate call with includeSemantic false never reaches it.
     private static readonly Item[] Items =
     [
@@ -71,7 +71,7 @@ public static class JevWritingModelReview
             "Fidelity: every fact must come from the case notes; no invented diagnosis, test, treatment, dose, route, frequency, date or request; keep laterality, doses, units, dates and the certainty level (a suspected diagnosis stays suspected; an intention is not a guarantee)."),
 
         new("relevance",
-            "Judged for the recipient and purpose in `state.task`, does `state.letter` leave out an important relevant item from `state.case_notes` (for a hospital urgent referral: any ongoing condition with active medication and its dose), or include information that is irrelevant to that recipient and purpose?" + DataNote,
+            "Judged for the recipient and purpose in `state.task`, does `state.letter` leave out an important relevant item from `state.case_notes` (for a hospital urgent referral: any ongoing condition with active medication and its dose), or include information that is irrelevant to that recipient and purpose? When `state.reader_relationship` is `known_treating_doctor`, unchanged history, habits and medicines this reader already holds are not important items: leaving them out is correct." + DataNote,
             "The letter omits an important relevant item or includes information irrelevant to this recipient and purpose.",
             "The letter includes the information relevant to this recipient and purpose and no irrelevant information.",
             "Relevance: include only information relevant to this recipient and purpose, and omit no important relevant item (for a hospital urgent referral: every ongoing condition with active medication and its dose)."),
@@ -129,12 +129,6 @@ public static class JevWritingModelReview
             "The letter retells background this reader already holds with no new, changed, safety or task reason.",
             "The letter tells this reader only what is new, changed, needed or asked for, or the reader does not already know the patient.",
             "Known reader: a doctor who already knows the patient is told only what is new, changed, needed for the requested action or for safety, or asked for by the task; never a retelling of established history, habits, occupation or unchanged medicines."),
-
-        new("discharge_opening",
-            "Look at the first paragraph of `state.letter`. If it does not mention a discharge, answer no. Otherwise compare it with the timeline in `state.case_notes` and `state.task`. Does it state the discharge in a tense the source contradicts (written as completed when the source only plans it, or as still to come when the source records it as done), or use a compressed construction such as a patient name followed directly by \"discharged today\" instead of a full clause?" + DataNote,
-            "The opening states the discharge in a tense the source contradicts, or in a compressed construction.",
-            "The opening states the discharge in the tense the source supports, in a full clause, or it mentions no discharge.",
-            "Discharge opening: a planned discharge reads \"is being discharged\" or \"will be discharged\", a completed one \"was discharged\" or \"has been discharged\", in a full clause, never a compressed \"Mrs X, discharged today, and request ...\"."),
 
         new("closure_unsupported_request",
             "Find the sentence near the end of `state.letter` that asks the reader to do something, if there is one. If there is none, answer no. Does that request ask for an action that neither `state.task` nor `state.case_notes` documents, such as a monitoring, assessment, encouragement or reminder step added because it sounds reasonable?" + DataNote,

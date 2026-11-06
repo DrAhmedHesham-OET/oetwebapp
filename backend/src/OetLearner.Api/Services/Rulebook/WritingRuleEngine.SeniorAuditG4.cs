@@ -265,7 +265,7 @@ public sealed partial class WritingRuleEngine
     // "admission"/"admitted" deliberately do NOT count as a reader action.
     // Any other reader action phrase is accepted (precision over recall).
     private static readonly Regex SaG4OngoingCareActionRe = new(
-        @"\b(?:request(?:s|ing)?|ask(?:ing)?\s+you\s+to|seek(?:ing)?\s+your|advis(?:e|ing)\s+you\s+(?:of|on)|follow-up|monitor(?:ing)?|review|hand(?:ing)?\s+over|continu(?:e|ation\s+of))\b|\b(?:ongoing|continued|continuing|further)\s+(?:care|management|monitoring|treatment)\b",
+        @"\b(?:request(?:s|ing)?|ask(?:ing)?\s+you\s+to|seek(?:ing)?\s+your|advis(?:e|ing)\s+you\s+(?:of|on)|follow-up|monitor(?:ing)?|review|hand(?:ing)?\s+over|continu(?:e|ation\s+of))\b|\b(?:ongoing|continued|continuing|further)\s+(?:care|management|monitoring|treatment)\b|\bto\s+(?:inform\s+you|explain|outline|summari[sz]e|confirm)\b",
         RegexOptions.IgnoreCase);
 
     private static IEnumerable<LintFinding> DetectSaG4DischargeIntroWithoutCareRequest(OetRule rule, WritingLintInput input, LetterStructure s)

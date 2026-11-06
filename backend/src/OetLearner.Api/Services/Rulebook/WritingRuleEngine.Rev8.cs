@@ -1166,7 +1166,7 @@ public sealed partial class WritingRuleEngine
         RegexOptions.IgnoreCase);
 
     private static readonly Regex IntroActionMarkerRe = new(
-        @"\b(?:request|requests|requesting|refer|referral|referring|assessment|assess|review|arrange|arranging|assist|assistance|support|transfer|transferring|opinion|follow-up|followup|management of|admission|outline|notify|advise me)\b",
+        @"\b(?:request|requests|requesting|refer|referral|referring|assessment|assess|review|arrange|arranging|assist|assistance|support|transfer|transferring|hand(?:ing)?\s+over|opinion|follow-up|followup|management of|admission|outline|notify|advise me)\b",
         RegexOptions.IgnoreCase);
 
     private static IEnumerable<LintFinding> DetectIntroPurposeVague(OetRule rule, WritingLintInput input, LetterStructure s)
