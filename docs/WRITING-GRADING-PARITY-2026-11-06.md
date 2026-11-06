@@ -1,6 +1,7 @@
 # Writing grading parity across professions (owner brief 5 Nov 2026)
 
 Status: shipped and verified live on 6 Nov 2026 (release `f620f0d8a`, which contains the fix `2e63017f7` and its follow-up `a5acb5af2`).
+The open items E1, X1 and X2 were closed the same day on the owner's order (section G, release `28953de91`); sections A to D describe the state before that.
 Not tested by automated QA: the repo has none (AGENTS.md, "NO AUTOMATED QA ANYWHERE"). Every number below is either a read-only
 production query or the output of the on-demand admin Validator self-check on the deployed build.
 
@@ -9,13 +10,13 @@ production query or the output of the on-demand admin Validator self-check on th
 1. The reported Pharmacy card was **not Pharmacy-specific**. The same finding exists on Medicine ("Pregnant lady", rule OW-017, Minor,
    Genre & Style). Medicine is not graded more kindly: it simply has 212 of the 408 stored reports.
 2. Grader, reviewer, severity doctrine, false-positive firewall, scoring and release path are **one set of code for all 13 professions**.
-   Only the rulebook reference rules differ (section B). One real divergence exists: six professions still run the legacy rulebook (E1).
+   Only the rulebook reference rules differ (section B). The one real divergence, six professions on the legacy rulebook (E1), is closed (section G).
 3. The structural cause of "preference shown as a deduction": the grader's reply format allowed `critical | major | minor` only, so an
    optional suggestion could only be filed as a scored Minor. The firewall had no rule for person descriptors, age notation, value and
    unit notation, or optional personal details, and one card could bundle a register point with a relevance point.
 4. Fixed in code for every profession: a new firewall (items 29-34), `advisory` allowed in the grader reply, a deterministic
    `WritingValidWordingGuard` (primary grade, reviewer reply, read time), reviewer prompt v3 with computed checks.
-5. Historical impact is small and measured (section D): 3 findings in 3 reports in the whole history; no scores recalculated.
+5. Historical impact is small and measured (section D): 3 findings in 3 reports in the whole history. Those letters and every letter released without a review were re-reviewed on the owner's order (section G).
 
 ## A. Root-cause report
 
@@ -127,13 +128,86 @@ Decisions:
 
 | Id | Item | Status |
 | --- | --- | --- |
-| E1 | Six professions (Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry, Dietetics) run the legacy 1.2.0 rulebook (172 R-series rules, no OW/DH/G/OA families). They are graded by the same grader contract and the firewall prevails over their reference rules (guardrail 11), but their reference rules are older and stricter in wording (a Dietetics report cited R03.8 as a Major word-count excess). The canonical registry has rows for six professions only. | Owner decision: build their packs from the canonical core. Not done here because it needs a registry change and a rule-by-rule choice. |
-| X1 | Three stored corrections (1 Medicine, 2 Pharmacy) were scored Minor before the fix. | Owner decision: regrade or leave. Recommended: leave, labels already repaired. |
-| X2 | 15 letters were released without a review (reviewer outage). The reviewer raises scores on average. | Owner decision: a re-review pass. There is no admin regrade for typed letters; it needs a new tool. |
+| E1 | Six professions (Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry, Dietetics) ran the legacy 1.2.0 rulebook (172 R-series rules, no OW/DH/G/OA families), older and stricter in wording. | **Closed** (section G): every pack now carries Medicine's shared rows word for word. |
+| X1 | Three stored corrections (1 Medicine, 2 Pharmacy) were scored Minor before the fix. | **Closed** (section G): the three letters were re-reviewed; each rose. |
+| X2 | 15 letters were released without a review. The reviewer raises scores on average. | **Closed** (section G): the 15 and 2 older flagged letters were re-reviewed. The cause was not an outage. |
 | X3 | The guard is deliberately narrow (three classes). Other "preference as error" patterns are handled by the firewall text and the reviewer, not by code. | By design. Extend only from evidence. |
 | X4 | A Paper-Based transcript can differ from the handwriting; the guard and reviewer see the transcript only. | Existing Paper-Based rules (`docs/WRITING-PAPER-BASED.md`). |
+| X5 | The paid Anthropic API, the reviewer's fallback, has answered `provider_quota_exhausted` since 31 Oct 2026 11:57 UTC (111 failures in the 7 days to 6 Nov). Grading still works through Claude Max; the reviewer has no working fallback until the account is topped up. | **Owner action.** |
+| X6 | 37 real letters (9 Sep to 7 Oct 2026, before the reviewer began) never had a review, plus 112 blank or very short reports. No real letter since 8 Oct is missing one. | **Owner decision.** Not on the order, and it would change results up to two months old. |
+| X7 | The /500 figure is a holistic estimate inside a corridor around the raw total, not a function of it (raw 22 stands at 280, 300 and 320). A 5-word letter, raw 0/38, moved 0 to 20/500, still Grade E. | Existing behaviour, not changed. |
+
+## G. Closing E1, X1 and X2 (owner order 6 Nov 2026: "fix all these issues, make sure nothing is left behind")
+
+### E1: one rulebook core
+
+* `scripts/rulebooks/build-canonical-writing-rulebooks.mjs` (`SHARED_CORE_PROFESSIONS`) now builds Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry and Dietetics from Medicine's 346 shared rows word for word, plus each profession's own `PRD-*` rows. All are `2.5.0-cross-model-audit`.
+* Other Allied Health keeps its other R-series rows (16 Oct owner decision); three that contradicted firewall items 29 and 30 (R06.9, R07.9, R12.21) were retired.
+* Applied rules, live (routine / urgent / other letter types): Veterinary 341 / 345 / 341; Optometry, Occupational Therapy, Speech Pathology, Podiatry 348 / 352 / 348; Dietetics 349 / 353 / 349. The six canonical packs are byte-identical to before.
+* Model Answers are not hidden by the move (the candidate gate reads status, visibility and validator version). A read-only dry run under the new packs passed 30 of 30 (Dietetics 10, the other four with tasks 5 each; Veterinary has none). The stored rule-pack label and hash on those answers stay as they were: they are not a gate.
+
+### Why letters lost their review: not an outage
+
+The reviewer was being cut off. A Codex attempt had 240 s in the saved order and the sidecar killed the CLI at 300 s, while a letter with many findings needs longer. So the **weakest letters, which gain most from a review, were the ones that lost it.**
+
+| Findings on the letter | 20 or fewer | 21-30 | 31-40 | 41-50 | 51-60 | 61-70 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Review attempts cut off | 0% (9 runs) | 3% (66) | 14% (43) | 26% (23) | 78% (9) | 100% (1) |
+
+Fix, all admin-configurable: Codex attempts 420 s (saved stage `writing.grade.review` version 3, audited, order and on/off unchanged), Writing phase budget `writing.review_phase_seconds` 600, Codex sidecars `WRITING_CODEX_CLI_TIMEOUT_MS` 900000 (Claude Max stays at 300 s), subscription sidecar client `ai.subscription_sidecar_timeout_seconds` 900.
+
+### X1 and X2: the re-review tool
+
+Admin > Writing > "Re-review finished letters" (`GET|POST /v1/admin/writing/re-review`, `ReReviewAsync`, `WritingReReviewWorker` in the ai-worker). It runs the reviewer on the stored first-stage grade: no new first-stage grade, no credit, the current result stays until the review succeeds, one letter at a time, and it never parks Codex for live letters. A result is never lowered unless `writing.re_review_may_lower` is on (default off). The candidate is told only when a score changes. The previous grade and findings are kept in the `writing.rereview.applied` audit row.
+
+### Result: 20 letters, 14 learners, 0 failed, 0 retries, 0 kept, 0 refused
+
+All on `writing-codex-sub-3`; average 272 s, longest 478 s (would have been cut off before the fix). Every letter kept its visibility and its place in the learner's history, has one report, six criteria, one Model Answer, and raw equal to the sum of its criteria. All 20 result notices were sent.
+
+| Letter | Profession | Why | Score /500 | Raw /38 | Grade change |
+| --- | --- | --- | --- | --- | --- |
+| `f76aa533` | Nursing | Unreviewed (older) | 330 → 360 | 26 → 30 | C+ → **B** |
+| `c93f32e1` | Medicine | Unreviewed | 270 → 320 | 20 → 22 | C → C+ |
+| `6c902439` | Medicine | Unreviewed | 260 → 300 | 19 → 22 | C → C+ |
+| `cc8d3394` | Medicine | Unreviewed | 270 → 300 | 20 → 24 | C → C+ |
+| `9f138677` | Medicine | Unreviewed | 280 → 300 | 20 → 23 | C → C+ |
+| `e1338def` | Medicine | Unreviewed | 300 → 330 | 23 → 26 | |
+| `f0063e05` | Medicine | Valid wording | 310 → 330 | 24 → 26 | |
+| `72572915` | Medicine | Unreviewed | 290 → 290 | 24 → 25 | |
+| `15a07274` | Medicine | Unreviewed | 260 → 290 | 20 → 23 | |
+| `2fdece35` | Pharmacy | Unreviewed | 250 → 280 | 18 → 22 | |
+| `17cb419c` | Pharmacy | Unreviewed | 240 → 280 | 15 → 19 | |
+| `db8bc4b0` | Medicine | Unreviewed | 240 → 270 | 16 → 19 | |
+| `50686653` | Pharmacy | Unreviewed | 230 → 270 | 16 → 20 | |
+| `ba56b52d` | Medicine | Unreviewed (pilot) | 250 → 260 | 18 → 19 | |
+| `2a47130a` | Medicine | Unreviewed | 220 → 250 | 17 → 20 | |
+| `49bde060` | Pharmacy | Valid wording | 230 → 250 | 16 → 18 | |
+| `e64d92d6` | Pharmacy | Valid wording (the reported card) | 230 → 250 | 16 → 17 | |
+| `9b36186a` | Medicine | Unreviewed | 180 → 190 | 15 → 17 | |
+| `f70b7432` | Pharmacy | Unreviewed | 140 → 160 | 11 → 13 | |
+| `9bc5ead3` | Pharmacy | Unreviewed (older, 5 words) | 0 → 20 | 0 → 0 | |
+
+Average rise 26 points; none fell. For comparison, the reviewer's average on Medicine letters generally is +16.6: these were weak letters with many findings. The rises are the reviewer's judgement within the applier's bounds; nobody read the 20 letters against them.
+
+Medicine `0b0066d5` ("housekeeper lady") was not re-reviewed: that finding is a real invented fact, not valid wording.
+
+A related guard defect found while building the list, fixed in `f109df7b1`: "no space after commas" and "use the space for..." were being read as age-format complaints and shown as "the age is written correctly" at read time on two letters. No stored row had changed.
+
+### Live proof (6 Nov 2026)
+
+| Item | Value |
+| --- | --- |
+| Releases | `6d50143c0` (rulebooks, tool), `f109df7b1` (guard), `28953de91` (reviewer limits, own worker; live now) |
+| Runs for `28953de91` | Build images 42211502341, Writing AI sidecars 42211502306, Deploy production 42212152030: success. `X-Oet-Release` carries this SHA; `/api/health`, `/health/ready`, `/health/live` 200 |
+| Validator self-check on `28953de91` | **114 of 114 passed**. One contract hash `D3074ABBA3E3` and one rulebook version with one shared rule text across all 13 professions |
+| Admin panel after the batch | "No letter needs a re-review." |
+| Query: unreviewed letters still flagged `rv_unresolved` | 0 |
+| Live reviews since the fix | 22 of 22 succeeded with no cut-off. 2 new candidate letters, both reviewed, none flagged |
+| Migration | None |
+| Not checked | Real learner result pages were not opened. Not tested - owner QA |
 
 ## Rollback
 
 * Switch: Admin > Settings > All backend tunables > Writing > "Valid-wording guard (every profession)" off.
 * Code: `gh workflow run production-deploy.yml -f sha=<previous-sha>`. No migration was added.
+* A re-reviewed result: the previous grade and findings are in that letter's `writing.rereview.applied` audit row.
