@@ -421,6 +421,8 @@ public sealed class CandidateDirectoryService(
             if (subscriptions.TryGetValue(u.Id, out var subs))
             {
                 foreach (var name in subs.Where(s => !IsFreePlan(s.PlanId)).Select(s => PlanName(planNames, s.PlanId)).Distinct()) row.Packages.Add(name);
+                // Most packages were granted or imported with no payment row, so a package alone also means purchased.
+                if (row.Packages.Count > 0) row.EverPaid = true;
 
                 var current = subs
                     .Where(s => !IsFreePlan(s.PlanId)
@@ -895,7 +897,8 @@ public sealed class CandidateDirectoryService(
         var headers = selectedColumns.Select(c => c.Label).ToList();
         var now = clock.GetUtcNow();
         var label = string.IsNullOrWhiteSpace(request.ViewName) ? (scope == "filtered" ? "filtered" : scope) : request.ViewName;
-        var fileBase = $"OET_candidates_{MarketingExportWriter.Slug(label)}_{scope}_{CairoTime.DayOf(now):yyyy-MM-dd}";
+        var purposePart = purpose == "operational" ? string.Empty : $"{purpose}_";
+        var fileBase = $"OET_candidates_{purposePart}{MarketingExportWriter.Slug(label)}_{scope}_{CairoTime.DayOf(now):yyyy-MM-dd}";
 
         byte[] bytes;
         string contentType;

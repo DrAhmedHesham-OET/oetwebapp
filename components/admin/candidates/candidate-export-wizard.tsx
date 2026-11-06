@@ -105,7 +105,7 @@ export function CandidateExportWizard({
         viewName,
         purpose,
       });
-      onDone(`Downloaded ${result.rows.toLocaleString()} candidates as ${result.fileName}.`);
+      onDone(`Downloaded ${result.rows.toLocaleString()} ${result.rows === 1 ? 'candidate' : 'candidates'} as ${result.fileName}.`);
       onClose();
     } catch (downloadError) {
       setError(readErrorMessage(downloadError, 'The export could not be created. Please try again.'));
