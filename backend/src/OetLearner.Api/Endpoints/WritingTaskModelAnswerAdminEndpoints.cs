@@ -61,8 +61,18 @@ public static class WritingTaskModelAnswerAdminEndpoints
         group.MapPost("/validator-self-check", (WritingRuleEngine engine, IAiGatewayService gateway, TimeProvider clock) =>
             Results.Ok(WritingValidatorSelfCheck.Run(engine, clock.GetUtcNow(), gateway.BuildGroundedPrompt))).WithAdminRead("AdminContentRead");
 
+        // Owner brief 5 Nov 2026: the letters released without a review and the letters whose stored result scores valid
+        // wording. POST queues the re-review of them, on an admin click only; a reviewer outage leaves each result as it is.
+        group.MapGet("/re-review", async (IWritingReReviewService service, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(ct))).WithAdminRead("AdminContentRead");
+        group.MapPost("/re-review", async (WritingReReviewRequest body, ClaimsPrincipal user, IWritingReReviewService service, CancellationToken ct) =>
+            Results.Ok(new { queued = await service.EnqueueAsync(body.SubmissionIds ?? [], body.Reason ?? string.Empty, GetUserId(user) ?? "system", ct) }))
+            .WithAdminWrite("AdminContentWrite");
+
         return app;
     }
+
+    public sealed record WritingReReviewRequest(Guid[]? SubmissionIds, string? Reason);
 
     private static async Task<IResult> ValidateModelAnswer(
         IWritingTaskModelAnswerService service,

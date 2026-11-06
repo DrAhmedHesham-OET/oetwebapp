@@ -58,6 +58,41 @@ public partial class BackgroundJobProcessor
         }
     }
 
+    /// <summary>
+    /// Admin re-review of one finished letter. A reviewer outage throws, so the standard bounded retries apply and the stored
+    /// result stays. Its own scope: the pipeline saves on its own context, and a failed save must not leave half a result
+    /// tracked on the context this processor saves the job row with.
+    /// </summary>
+    private static async Task CompleteWritingReReviewAsync(
+        IServiceProvider services, NotificationService notifications, BackgroundJobItem job, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(job.ResourceId, out var submissionId))
+        {
+            throw new InvalidOperationException($"Re-review job {job.Id} carries an invalid submission id.");
+        }
+
+        using var document = JsonDocument.Parse(job.PayloadJson ?? "{}");
+        var requestedBy = document.RootElement.TryGetProperty("requestedBy", out var by) ? by.GetString() : null;
+        var reason = document.RootElement.TryGetProperty("reason", out var why) ? why.GetString() : null;
+
+        await using var scope = services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var outcome = await scope.ServiceProvider
+            .GetRequiredService<OetLearner.Api.Services.Writing.IWritingSubmissionEvaluationPipeline>()
+            .ReReviewAsync(submissionId, requestedBy ?? "system:background-worker", reason ?? string.Empty, cancellationToken);
+
+        if (outcome.ScoreChanged)
+        {
+            await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerWritingResultUpdated,
+                outcome.UserId,
+                "writing_submission",
+                submissionId.ToString("N"),
+                $"re-review-{outcome.GradeEpoch}",
+                new Dictionary<string, object?> { ["submissionId"] = submissionId.ToString() },
+                cancellationToken);
+        }
+    }
+
     private static async Task CompleteWritingEvaluationSideEffectsAsync(IServiceProvider services, LearnerDbContext db, NotificationService notifications, BackgroundJobItem job, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(job.AttemptId)) return;

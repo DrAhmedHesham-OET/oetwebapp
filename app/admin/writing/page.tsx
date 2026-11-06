@@ -24,6 +24,7 @@ import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layo
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AdminHubSection, type AdminHubLink } from '@/components/admin/ui/hub-card';
 import { WritingValidatorSelfCheck } from '@/components/domain/admin/writing-validator-self-check';
+import { WritingReReview } from '@/components/domain/admin/writing-re-review';
 import { WritingAttemptAudit } from '@/components/domain/admin/writing-attempt-audit';
 import { canAccessAdminRoute } from '@/lib/admin-permissions';
 import { useCurrentUser } from '@/lib/hooks/use-current-user';
@@ -132,6 +133,7 @@ export default function AdminWritingHubPage() {
         />
       )}
       <WritingValidatorSelfCheck />
+      <WritingReReview />
       <WritingAttemptAudit />
     </AdminCatalogLayout>
   );

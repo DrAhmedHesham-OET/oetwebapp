@@ -308,6 +308,10 @@ public static partial class Tunables
         "writing.paper_mark_on_second_read", AreaWriting, "Mark paper letters on the second read",
         "On (default, owner order 5 Nov 2026): a handwritten letter is marked on the second read of each page when that read finished the page, and the first read stays as the cross-check and the backup. Off: marked on the first read, with the second read as the cross-check only. Applies to the next letter assessed; nothing is regraded by changing it.", true);
 
+    public static readonly Tunable<bool> WritingReReviewMayLower = Bool(
+        "writing.re_review_may_lower", AreaWriting, "Admin re-review may lower a released result",
+        "Off (default, owner order 6 Nov 2026): when an admin re-review of a finished letter would lower its score, the result the candidate already has stays and the proposed scores are kept in the audit row. On: the re-review result replaces it either way. Only the Writing hub's Re-review panel uses this; a new letter's normal review is never limited by it.", false);
+
     public static readonly Tunable<bool> WritingValidWordingGuardEnabled = Bool(
         "writing.valid_wording_guard_enabled", AreaWriting, "Valid-wording guard (every profession)",
         "On (default, owner order 5 Nov 2026): a correction that calls valid English a fault becomes optional coaching with no score effect, in every profession. It covers a person descriptor such as lady or woman, a correctly written age such as a 20-year-old or aged 20, and a correctly spaced value and unit such as 70 kg. It only acts when the quoted wording is the candidate's own and the message names no real defect. Off: such corrections keep the severity the grader gave them. Applies to the next letter graded and to every result page opened afterwards; stored scores are never recalculated.", true);

@@ -2744,6 +2744,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.WritingCalibrationRel
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.WritingModelAnswerService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingSubmissionEvaluationPipeline,
     OetLearner.Api.Services.Writing.WritingSubmissionEvaluationPipeline>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingReReviewService,
+    OetLearner.Api.Services.Writing.WritingReReviewService>();
 // WAI-03: Max-first grade chain budgets + auto re-queue, and the deploy-restart
 // requeue (API slots and the ai-worker both grade, so both register it).
 // Budgets are admin tunables (area Writing), read live inside WritingGradeChainOptions; no configuration section is bound.

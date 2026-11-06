@@ -29,6 +29,18 @@ correct English and is not flagged. `classification`/`authority` were promoted t
 `node scripts/rulebooks/build-canonical-writing-rulebooks.mjs` immediately after editing — the 6
 `rulebooks/writing/<profession>/rulebook.v1.json` files reflect this edit.
 
+## Shared-core packs (6 Nov 2026, owner brief 5 Nov 2026: one grading standard for every profession)
+
+Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry and Dietetics no longer run the legacy `1.2.0` pack.
+`build-canonical-writing-rulebooks.mjs` now builds them too (`SHARED_CORE_PROFESSIONS`): the 346 profession-neutral rows of the
+Medicine pack, byte for byte (OW, DH-W, G-W, OWN-W, OA..OA6), plus their own `PRD-*` rows where Medicine has its `MED-W` block, at
+version `2.5.0-cross-model-audit`. Rule counts: Veterinary 347, Optometry, Occupational Therapy, Speech Pathology and Podiatry 354,
+Dietetics 355. The `R01-R16` block is retired from them (68 of its rows only re-wired detectors the engine runs anyway, several at
+a stricter severity and some flagging a letter twice). `PRD-*` rows keep their `PROFESSION_RESOURCE_DERIVED` authority and are all
+`major`, like every canonical profession row, except the Veterinary scope note; the registry itself is unchanged, so `REGISTRY_SHA256`
+stands. Modified Allied Health stays hand-maintained under its 16 Oct 2026 owner decision, minus R06.9, R07.9 and R12.21, which
+contradicted firewall items 29 and 30. The sections below that call these six "legacy" describe the earlier state.
+
 ## Revision 8 (11 Sep 2026)
 
 Source: owner *Writing Rule Enforcement & Model Answer Validation Addendum, Revision 8*

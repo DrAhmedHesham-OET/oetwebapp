@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Rebuilds rulebooks/writing/<profession>/rulebook.v1.json for the six
-// professions with live Writing content, from the canonical
-// docs/canonical-rules/OET_AI_Rules_Master.jsonl registry. See
+// Rebuilds rulebooks/writing/<profession>/rulebook.v1.json from the canonical
+// docs/canonical-rules/OET_AI_Rules_Master.jsonl registry: six professions from
+// their registry rows, six more from Medicine's shared rows plus their own block. See
 // docs/canonical-rules/README.md for the severity-mapping rationale and the
 // optional owner Rev8 row fields (severity, applies_to, check_ids).
 //
@@ -36,6 +36,19 @@ const SUPPORTED_PROFESSIONS = {
   Pharmacy: "pharmacy",
   Physiotherapy: "physiotherapy",
   Radiography: "radiography",
+};
+
+// Professions with live Writing tasks but no rows in the registry (owner brief 5 Nov 2026, one grading standard for
+// every profession). Their pack is the 346 profession-neutral rows of the Medicine pack, byte for byte, with their own
+// derived PRD-* rows where Medicine has its MED-W block. The legacy R01-R16 block they used to carry is retired: every
+// detector it wired runs anyway through the rule engine's always-on battery.
+const SHARED_CORE_PROFESSIONS = {
+  veterinary: "Veterinary",
+  optometry: "Optometry",
+  "occupational-therapy": "Occupational Therapy",
+  "speech-pathology": "Speech Pathology",
+  podiatry: "Podiatry",
+  dietetics: "Dietetics",
 };
 
 // The owner clarification addenda (OA-01..OA-15, 14 Sep 2026; OA2-01..OA2-20,
@@ -167,12 +180,70 @@ function buildRulebook(profession, folder, rules, existing) {
   };
 }
 
+function buildSharedCoreRulebook(folder, label, medicine, existing) {
+  const sectionTitle = `${label}-specific`;
+  // A profession row is "major" in every canonical pack (README "Severity mapping"); the renderer only shows critical and
+  // major rows, so the two minor PRD rows were invisible to the grader. The info row is a scope note, not a rule.
+  const own = existing.rules
+    .filter((r) => r.id.startsWith("PRD-"))
+    .map((r) => ({ ...r, section: sectionTitle, severity: r.severity === "info" ? "info" : "major" }));
+  if (own.length === 0) throw new Error(`${folder}: no PRD-* rows found, refusing to drop the profession block.`);
+
+  const rules = [];
+  let placed = false;
+  for (const r of medicine.rules) {
+    if (!r.id.startsWith("MED-W-")) {
+      rules.push(r);
+    } else if (!placed) {
+      rules.push(...own);
+      placed = true;
+    }
+  }
+
+  return {
+    version: medicine.version,
+    kind: "writing",
+    profession: folder,
+    publishedAt: medicine.publishedAt,
+    authoritySource:
+      `${medicine.authoritySource} | ${label}: the 346 profession-neutral rules are ported by id from the Medicine book ` +
+      "(owner brief 5 Nov 2026, one grading standard for every profession) and the legacy R01-R16 block is retired. The " +
+      "profession block PRD-* stays PROFESSION_RESOURCE_DERIVED from the ULTIMATE FINAL handoff: it is not official OET or " +
+      "Dr Hesham direct teaching, and a later approved source pack supersedes it.",
+    sections: medicine.sections.map((s) =>
+      s.title === "Medicine-specific" ? { ...s, id: slugSection(sectionTitle), title: sectionTitle } : s,
+    ),
+    rules,
+    tables: medicine.tables,
+    professionSpecific: existing.professionSpecific,
+  };
+}
+
 function main() {
   const registry = loadRegistry();
   const activeWriting = registry.filter((r) => r.skill === "Writing" && r.active_for_ai === true);
   if (activeWriting.length === 0) throw new Error("No active Writing rules found in registry — refusing to write empty rulebooks.");
 
   let failures = 0;
+  const emit = (folder, book, count) => {
+    const targetPath = path.join(ROOT, "rulebooks/writing", folder, "rulebook.v1.json");
+    const serialized = JSON.stringify(book, null, 2) + "\n";
+    if (CHECK_ONLY) {
+      const current = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, "utf8") : null;
+      if (current !== serialized) {
+        console.error(`STALE: ${folder} — working-tree file does not match canonical build output. Re-run without --check.`);
+        failures++;
+      } else {
+        console.log(`OK: ${folder} (${count} active rules, up to date)`);
+      }
+      return;
+    }
+
+    fs.writeFileSync(targetPath, serialized);
+    console.log(`wrote ${targetPath} (${count} active rules)`);
+  };
+
+  let medicine = null;
   for (const [regProfession, folder] of Object.entries(SUPPORTED_PROFESSIONS)) {
     const rules = activeWriting.filter((r) => r.profession === regProfession || isGlobalOwnerRule(r));
     if (rules.length === 0) {
@@ -184,21 +255,14 @@ function main() {
     const targetPath = path.join(ROOT, "rulebooks/writing", folder, "rulebook.v1.json");
     const existing = fs.existsSync(targetPath) ? JSON.parse(fs.readFileSync(targetPath, "utf8")) : null;
     const book = buildRulebook(regProfession, folder, rules, existing);
-    const serialized = JSON.stringify(book, null, 2) + "\n";
+    if (folder === "medicine") medicine = book;
+    emit(folder, book, rules.length);
+  }
 
-    if (CHECK_ONLY) {
-      const current = existing ? fs.readFileSync(targetPath, "utf8") : null;
-      if (current !== serialized) {
-        console.error(`STALE: ${folder} — working-tree file does not match canonical build output. Re-run without --check.`);
-        failures++;
-      } else {
-        console.log(`OK: ${folder} (${rules.length} active rules, up to date)`);
-      }
-      continue;
-    }
-
-    fs.writeFileSync(targetPath, serialized);
-    console.log(`wrote ${targetPath} (${rules.length} active rules)`);
+  for (const [folder, label] of Object.entries(SHARED_CORE_PROFESSIONS)) {
+    const targetPath = path.join(ROOT, "rulebooks/writing", folder, "rulebook.v1.json");
+    const book = buildSharedCoreRulebook(folder, label, medicine, JSON.parse(fs.readFileSync(targetPath, "utf8")));
+    emit(folder, book, book.rules.length);
   }
 
   if (failures > 0) {

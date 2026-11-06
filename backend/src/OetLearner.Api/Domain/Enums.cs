@@ -192,6 +192,9 @@ public enum JobType
 
     // ── Writing exemplar backfill (Option C: background generation) ──
     WritingModelAnswerGeneration,  // Generate one task's pre-generated Model Answer (idempotent; skips fresh-ready)
+
+    // ── Writing result remediation (owner brief 5 Nov 2026) ──
+    WritingReReview,               // Re-run the secondary reviewer on one finished letter's stored primary grade (admin click only)
 }
 
 public enum ConfidenceBand

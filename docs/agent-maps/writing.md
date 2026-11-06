@@ -33,7 +33,7 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
   `backend/src/OetLearner.Api/Services/Writing/Review/WritingGradeReviewer.cs` — the second-pass reviewer.
 - `backend/src/OetLearner.Api/Services/Writing/WritingValidWordingGuard.cs` — the valid-wording firewall in code (a person
   descriptor, a correctly written age, a correctly spaced value and unit are never a fault), applied on the primary grade,
-  the reviewer's reply and at read time; `WritingGradingParityCheck.cs` — the per-profession parity rows of the admin
+  the reviewer's reply and at read time; `WritingReReviewService.cs` + `WritingSubmissionEvaluationPipeline.ReReviewAsync` — the Writing hub's Re-review panel (reviewer on the stored first-stage grade, admin click only); `WritingGradingParityCheck.cs` — the per-profession parity rows of the admin
   validator self-check. Record: `docs/WRITING-GRADING-PARITY-2026-11-06.md`.
 - `backend/src/OetLearner.Api/Services/Writing/WritingResultRelease.cs` — the 15-minute release hold;
   `WritingGradePriority.cs` — the OET Mastery priority lane (never shortens the hold).

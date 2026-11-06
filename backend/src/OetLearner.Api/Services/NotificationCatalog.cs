@@ -276,7 +276,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGranted => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerPlacementResultReady => "Your responses have been assessed. Open your placement test to see your Indicative CEFR Placement Estimate.",
-            NotificationEventKey.LearnerWritingResultUpdated => "We read your handwritten letter again and assessed it again. Open your result to see your latest score and feedback.",
+            NotificationEventKey.LearnerWritingResultUpdated => "We assessed your letter again. Open your result to see your latest score and feedback.",
             NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
                 or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
                 => "Check your device and connection, then join from your mock booking when the session opens.",
@@ -528,7 +528,7 @@ public static class NotificationCatalog
             // preference, quiet hours, a frequency cap or a digest setting can never hold back "your access is ready".
             new(NotificationEventKey.LearnerAccessGranted, ApplicationUserRoles.Learner, "billing", "Access Activated", "Tell a learner, in the bell and feed, that a course, package, Recalls product or assessment entitlement is now usable.", NotificationSeverity.Success, new(true, false, true, NotificationEmailMode.Off)),
             new(NotificationEventKey.LearnerPlacementResultReady, ApplicationUserRoles.Learner, "results", "Placement Result Ready", "Tell a candidate, in the bell, by email and by push, that their placement test result is ready after it was assessed while they were away.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerWritingResultUpdated, ApplicationUserRoles.Learner, "results", "Writing Result Updated", "Tell a candidate that a finished handwritten letter was read again or corrected and assessed again, so its result changed.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
+            new(NotificationEventKey.LearnerWritingResultUpdated, ApplicationUserRoles.Learner, "results", "Writing Result Updated", "Tell a candidate that a finished letter was read again, corrected or re-reviewed and assessed again, so its result changed.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerAccessGrantedEmail,ApplicationUserRoles.Learner, "billing", "Access Activated Email", "The one transactional email that lists everything activated together. Immediate, never a digest, never marketing.", NotificationSeverity.Success, new(false, true, false, NotificationEmailMode.Immediate))
         ];
     }

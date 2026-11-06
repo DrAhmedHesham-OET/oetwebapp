@@ -61,14 +61,14 @@ public static class WritingGradingParityCheck
     private static readonly string[] LetterTypes =
         ["routine_referral", "urgent_referral", "discharge", "transfer_letter", "non_medical_referral", "other_letters"];
 
-    // Professions whose Writing rulebook is not yet the canonical pack. Documented in
-    // docs/WRITING-GRADING-PARITY-2026-11-06.md (exception E1). The grading CONTRACT is still the shared code below;
-    // only the profession reference rules differ, and the firewall prevails over them (guardrail 11).
-    private static readonly HashSet<ExamProfession> LegacyRulebookProfessions =
-    [
-        ExamProfession.Veterinary, ExamProfession.Optometry, ExamProfession.OccupationalTherapy,
-        ExamProfession.SpeechPathology, ExamProfession.Podiatry, ExamProfession.Dietetics,
-    ];
+    // A line of the prompt's rulebook that comes from a shared family. Profession rows (MED-W, NUR-W, PRD-...) differ on purpose.
+    private static readonly System.Text.RegularExpressions.Regex SharedRuleLine = new(
+        @"^- \*\*(?:OW|DH-W|G-W|OWN-W|OA\d?)-[^*]+\*\*.*$",
+        System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex LegacyRuleLine = new(
+        @"^- \*\*R\d\d\.\d+\*\*",
+        System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<WritingValidatorSelfCheck.CaseResult> Run(Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt)
     {
@@ -105,6 +105,7 @@ public static class WritingGradingParityCheck
             var identical = contractHashes.Count == 1;
             results.Add(new(Group, "All professions: the candidate-grading contract is byte-identical", "grading_contract", true, identical, identical,
                 identical ? "one contract hash " + contractHashes.First() : "different contracts: " + string.Join(", ", contractHashes)));
+            results.Add(SharedCoreRow(buildPrompt));
         }
 
         results.Add(ReviewerContractRow());
@@ -205,15 +206,55 @@ public static class WritingGradingParityCheck
             }
 
             allProfessions.UnionWith(hashes);
-            var legacy = LegacyRulebookProfessions.Contains(profession);
             var ok = hashes.Count == 1 && missing.Count == 0;
-            var detail = $"contract {string.Join(",", hashes)}; rulebook {rulebook}{(legacy ? " (documented exception E1: legacy profession pack)" : string.Empty)}; applied rules: {string.Join(", ", counts)}"
+            var detail = $"contract {string.Join(",", hashes)}; rulebook {rulebook}; applied rules: {string.Join(", ", counts)}"
                 + (missing.Count > 0 ? "; MISSING " + string.Join(" | ", missing.Take(4)) : string.Empty);
             return new(Group, name, "grading_contract", true, ok, ok, detail);
         }
         catch (Exception ex)
         {
             return new(Group, name, "grading_contract", true, false, false, "check crashed: " + ex.GetType().Name);
+        }
+    }
+
+    // The rule text itself, not only the contract: every profession reads Medicine's shared rules word for word. The R01-R16
+    // legacy block is gone from every profession except Modified Allied Health, which keeps its owner-approved guidance rows.
+    private static WritingValidatorSelfCheck.CaseResult SharedCoreRow(Func<AiGroundingContext, AiGroundedPrompt> buildPrompt)
+    {
+        const string name = "Every profession: the same rulebook version and Medicine's shared rule text word for word";
+        try
+        {
+            var seen = Enum.GetValues<ExamProfession>().Select(profession =>
+            {
+                var prompt = buildPrompt(new AiGroundingContext
+                {
+                    Kind = RuleKind.Writing,
+                    Profession = profession,
+                    LetterType = "routine_referral",
+                    Task = AiTaskMode.Score,
+                });
+                var system = prompt.SystemPrompt;
+                var shared = SharedRuleLine.Matches(system).Select(m => m.Value).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                return new
+                {
+                    Profession = profession,
+                    Version = prompt.Metadata.RulebookVersion,
+                    Count = shared.Count,
+                    Hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", shared))))[..12],
+                    Legacy = LegacyRuleLine.Matches(system).Count,
+                };
+            }).ToList();
+            var versions = seen.Select(s => s.Version).Distinct().ToList();
+            var hashes = seen.Select(s => s.Hash).Distinct().ToList();
+            var stray = seen.Where(s => s.Legacy > 0 && s.Profession != ExamProfession.OtherAlliedHealth).Select(s => s.Profession.ToString()).ToList();
+            var ok = versions.Count == 1 && hashes.Count == 1 && seen.All(s => s.Count > 0) && stray.Count == 0;
+            return new(Group, name, "shared_rule_core", true, ok, ok,
+                $"rulebook {string.Join(",", versions)}; shared text {string.Join(",", hashes)} ({seen[0].Count} rule lines) across {seen.Count} professions"
+                + (stray.Count > 0 ? "; LEGACY RULES IN " + string.Join(", ", stray) : string.Empty));
+        }
+        catch (Exception ex)
+        {
+            return new(Group, name, "shared_rule_core", true, false, false, "check crashed: " + ex.GetType().Name);
         }
     }
 

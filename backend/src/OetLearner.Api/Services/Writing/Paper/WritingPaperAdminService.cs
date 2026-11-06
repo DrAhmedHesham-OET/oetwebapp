@@ -786,24 +786,27 @@ public sealed class WritingPaperAdminService(
     }
 
     /// <summary>Takes back what the replaced result fed into the learner's error record and mistake counts, so a misread never keeps counting as the learner's own mistake. Stages only.</summary>
+    /// <summary>Stages the removal of what one report fed into the learner's Error DNA, so a replaced result is not counted twice.</summary>
+    internal static async Task WithdrawErrorDnaAsync(LearnerDbContext db, string userId, Guid reportId, CancellationToken ct)
+    {
+        var sourceId = reportId.ToString();
+        var occurrences = await db.ErrorDnaOccurrences
+            .Where(o => o.UserId == userId && o.SourceKind == "writing_grade" && o.SourceId == sourceId)
+            .ToListAsync(ct);
+        var keys = occurrences.Select(o => o.PatternKey).Distinct().ToList();
+        var entries = await db.ErrorDnaEntries.Where(e => e.UserId == userId && keys.Contains(e.PatternKey)).ToListAsync(ct);
+        foreach (var entry in entries)
+        {
+            entry.EvidenceCount -= occurrences.Count(o => o.PatternKey == entry.PatternKey);
+            if (entry.EvidenceCount <= 0) db.ErrorDnaEntries.Remove(entry);
+        }
+        db.ErrorDnaOccurrences.RemoveRange(occurrences);
+    }
+
     private async Task WithdrawLetterEvidenceAsync(
         string userId, Guid? reportId, IReadOnlyList<WritingCanonViolation> violations, CancellationToken ct)
     {
-        if (reportId is { } id)
-        {
-            var sourceId = id.ToString();
-            var occurrences = await db.ErrorDnaOccurrences
-                .Where(o => o.UserId == userId && o.SourceKind == "writing_grade" && o.SourceId == sourceId)
-                .ToListAsync(ct);
-            var keys = occurrences.Select(o => o.PatternKey).Distinct().ToList();
-            var entries = await db.ErrorDnaEntries.Where(e => e.UserId == userId && keys.Contains(e.PatternKey)).ToListAsync(ct);
-            foreach (var entry in entries)
-            {
-                entry.EvidenceCount -= occurrences.Count(o => o.PatternKey == entry.PatternKey);
-                if (entry.EvidenceCount <= 0) db.ErrorDnaEntries.Remove(entry);
-            }
-            db.ErrorDnaOccurrences.RemoveRange(occurrences);
-        }
+        if (reportId is { } id) await WithdrawErrorDnaAsync(db, userId, id, ct);
 
         var byRule = violations.GroupBy(v => v.RuleId).ToDictionary(g => g.Key, g => g.Count());
         if (byRule.Count == 0) return;

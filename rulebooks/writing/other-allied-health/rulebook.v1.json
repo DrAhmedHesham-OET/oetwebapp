@@ -3,7 +3,7 @@
   "kind": "writing",
   "profession": "other-allied-health",
   "publishedAt": "2026-10-16T00:00:00Z",
-  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block was reconciled on 2026-10-16 (82 redundant or conflicting rules removed, R11.5 kept, the 89 unique prose rules classified A/B/C/D: the 7 D rules retired, A/B/C critical or major prose set to info-level guidance, R15.7 scoped to referral letters); the allied-specific block is pending approved Allied source material.",
+  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Modified Allied Health: the 346 profession-neutral shared families (OW, DH-W, G-W, OWN-W, OA..OA6) ported by id from the Medicine book on 2026-10-16 (identical in the Medicine, Nursing and Physiotherapy books); the legacy R01-R16 block was reconciled on 2026-10-16 (82 redundant or conflicting rules removed, R11.5 kept, the 89 unique prose rules classified A/B/C/D: the 7 D rules retired, A/B/C critical or major prose set to info-level guidance, R15.7 scoped to referral letters); the allied-specific block is pending approved Allied source material.; R06.9, R07.9 and R12.21 retired on 2026-11-06 because they contradicted the valid-wording firewall (owner brief 5 Nov 2026)",
   "sections": [
     {
       "id": "official-assessment",
@@ -7994,14 +7994,6 @@
       "enforcement": "ai-grounded"
     },
     {
-      "id": "R06.9",
-      "section": "06",
-      "severity": "minor",
-      "title": "Age forms in running text",
-      "body": "Age in running text (three acceptable forms): 'Age: 25' / '25 years old' / '25 years of age'.",
-      "appliesTo": "all"
-    },
-    {
       "id": "R07.2",
       "section": "07",
       "severity": "info",
@@ -8043,14 +8035,6 @@
       "exemplarPhrases": [
         "I am writing to update you regarding {title} {lastName}, who underwent {procedure} at {hospital} and is now ready for discharge, for whom I am requesting your ongoing care."
       ]
-    },
-    {
-      "id": "R07.9",
-      "section": "07",
-      "severity": "minor",
-      "title": "Avoid gentleman/lady appositives",
-      "body": "Gentleman/lady is unnecessary and may be dated; use patient/person or an appropriate identifier.",
-      "appliesTo": "all"
     },
     {
       "id": "R08.4",
@@ -8274,14 +8258,6 @@
       "severity": "minor",
       "title": "Coordinating adjectives",
       "body": "Coordinating adjectives (same noun): comma between them.",
-      "appliesTo": "all"
-    },
-    {
-      "id": "R12.21",
-      "section": "12",
-      "severity": "minor",
-      "title": "Appositive commas",
-      "body": "Gentleman/lady is not required; use neutral professional identifiers.",
       "appliesTo": "all"
     },
     {

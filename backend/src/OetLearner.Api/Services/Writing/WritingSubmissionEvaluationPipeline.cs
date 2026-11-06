@@ -66,10 +66,28 @@ public sealed record WritingSubmitAttempt(
 /// </summary>
 public sealed record WritingSubmitOutcome(Guid SubmissionId, bool IsNew);
 
+/// <summary>What an admin re-review did to one finished letter (<see cref="IWritingSubmissionEvaluationPipeline.ReReviewAsync"/>).</summary>
+public sealed record WritingReReviewOutcome(Guid SubmissionId, string UserId, string Action, bool ScoreChanged, int GradeEpoch);
+
+/// <summary>The audit actions of a re-review; the admin panel reads its recent list from them.</summary>
+public static class WritingReReviewActions
+{
+    public const string Applied = "writing.rereview.applied";
+    public const string KeptExisting = "writing.rereview.kept_existing";
+    public const string Refused = "writing.rereview.refused";
+}
+
 public interface IWritingSubmissionEvaluationPipeline
 {
     Task<Guid> CreateSubmissionAsync(WritingSubmissionGradeContext context, CancellationToken ct);
     Task<WritingSubmissionGradeOutcome> EvaluateAsync(Guid submissionId, CancellationToken ct);
+
+    /// <summary>
+    /// Re-runs the secondary reviewer on a finished letter's stored primary grade and replaces the result only if the review
+    /// succeeded. No new primary grade, no credit movement, no window in which the candidate has no result. A reviewer outage
+    /// throws (the job retries) and leaves the stored result untouched.
+    /// </summary>
+    Task<WritingReReviewOutcome> ReReviewAsync(Guid submissionId, string actorId, string reason, CancellationToken ct);
 
     /// <summary>
     /// SubmitGrading seam: resolve-or-create exactly one submission for a
@@ -1266,48 +1284,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
         IReadOnlyList<WritingAssessmentRuleFinding> candidateFindings,
         CancellationToken ct)
     {
-        var findings = candidateFindings
-            .Select((f, index) => WritingReviewFinding.From(
-                $"f{index + 1}",
-                WritingCandidateSeverityPolicy.IsGraderRuleId(f.RuleId)
-                    ? WritingReviewFindingOrigin.Ai
-                    : WritingReviewFindingOrigin.Rule,
-                f))
-            .ToList();
-        // Omission evidence is computed in code; the reviewer only rules each missing fact material or not.
-        var factMap = WritingFactMapService.Build(
-            preflight.CaseNotesSnapshot,
-            submission.LetterContent,
-            preflight.TaskUnderstanding?.RecipientCategory ?? "unknown",
-            preflight.LetterType);
-        var missing = factMap.RequiredFacts
-            .Where(x => x.CandidateStatus == "missing")
-            .Select(x => new WritingReviewMissingFact(x.SourceReference, x.FactText))
-            .ToList();
-        var priorities = WritingReportDigest.ComposePriorities(candidateFindings.Select(f => DigestOf(f)));
-
-        TryReadPersistedReview(submission, out var persisted);
-        var request = new WritingReviewRequest(
-            submission.Id,
-            submission.UserId,
-            submission.GradeEpoch,
-            submission.ClaimedAt,
-            submission.Mode,
-            preflight.Profession,
-            preflight.LetterType,
-            preflight.TaskSnapshot,
-            preflight.CaseNotesSnapshot,
-            submission.LetterContent,
-            new WritingReviewScores(rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6, rubric.EstimatedScaledScore),
-            rubric.ModelUsed,
-            findings,
-            missing,
-            priorities,
-            persisted,
-            (stage, token) => PersistReviewStageAsync(submission, stage, token),
-            mode,
-            _lanePriority,
-            _paperNote);
+        var request = BuildReviewRequest(submission, preflight, mode, rubric, candidateFindings);
 
         // A re-queued letter that reaches the review with under 5 minutes left in its release window cannot finish a
         // review (a pass can take 8 minutes) before the window ends: complete it on the primary grade instead of
@@ -1358,6 +1335,212 @@ public sealed class WritingSubmissionEvaluationPipeline(
             if (ReviewHoldExhausted(submission)) return CompleteWithoutReview(submission, request);
             throw WritingReviewHold.Unavailable();
         }
+    }
+
+    /// <summary>
+    /// The admin re-review (owner brief 5 Nov 2026): the letters released without a review after a reviewer outage, and the
+    /// letters whose stored result still scores valid wording. It runs the reviewer on the STORED primary grade, the same way a
+    /// held letter resumes, so a new primary grade (which can move a letter by far more than a review does) is never produced.
+    /// Everything is one SaveChanges after the review succeeded: until then the candidate keeps the current result.
+    /// </summary>
+    public async Task<WritingReReviewOutcome> ReReviewAsync(Guid submissionId, string actorId, string reason, CancellationToken ct)
+    {
+        var submission = await db.WritingSubmissions.FirstOrDefaultAsync(s => s.Id == submissionId, ct)
+            ?? throw ApiException.NotFound("writing_submission_not_found", "Submission was not found.");
+
+        async Task<WritingReReviewOutcome> RefuseAsync(string why)
+        {
+            StageReReviewAudit(submission, actorId, WritingReReviewActions.Refused, new { reason, why });
+            await db.SaveChangesAsync(ct);
+            return new WritingReReviewOutcome(submission.Id, submission.UserId, WritingReReviewActions.Refused, false, submission.GradeEpoch);
+        }
+
+        if (submission.Status != WritingSubmissionStatuses.Graded) return await RefuseAsync("not_graded");
+        if (gradeReviewer is null || assessmentRuleEngine is null || assessmentPreflight is null) return await RefuseAsync("reviewer_not_configured");
+        if (await gradeReviewer.GetModeAsync(ct) != WritingReviewMode.Enforce) return await RefuseAsync("reviewer_off");
+        if (!TryReadPersistedRubric(submission, out var rubric)) return await RefuseAsync("no_stored_primary_grade");
+        if (await db.WritingTutorReviews.AsNoTracking().AnyAsync(r => r.SubmissionId == submission.Id && r.SubmittedAt != null, ct))
+        {
+            return await RefuseAsync("human_review_exists");
+        }
+
+        var grade = await db.WritingGrades.FirstOrDefaultAsync(g => g.SubmissionId == submission.Id, ct);
+        var oldReport = await db.WritingAssessmentReportsV11.FirstOrDefaultAsync(r => r.SubmissionId == submission.Id, ct);
+        if (grade is null || oldReport is null) return await RefuseAsync("no_stored_result");
+
+        var preflight = await assessmentPreflight.ValidateAsync(submission, ct);
+        if (!preflight.CanScore) return await RefuseAsync("task_not_gradable");
+
+        await BumpGradeEpochAsync(submission, ct);
+        _paperNote = await ResolvePaperNoteAsync(submission, ct);
+        var request = BuildReviewRequest(
+            submission,
+            preflight,
+            WritingReviewMode.Enforce,
+            rubric,
+            MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings)) with { ClaimedAt = clock.GetUtcNow() };
+
+        var startedAt = DateTimeOffset.UtcNow;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        WritingReviewOutcome review;
+        try
+        {
+            review = await gradeReviewer.ReviewAsync(request, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await RecordWritingReviewerFailureAsync(request, startedAt, (int)stopwatch.ElapsedMilliseconds, ex.GetType().Name, ct);
+            throw;
+        }
+
+        await RecordWritingReviewerRunAsync(request, review, startedAt, (int)stopwatch.ElapsedMilliseconds, ct);
+        if (review.Status != WritingReviewStatus.Reviewed) return await RefuseAsync("reviewer_skipped");
+
+        var scaledBefore = oldReport.EstimatedPracticeScore ?? rubric.EstimatedScaledScore;
+        var summary = new
+        {
+            rawBefore = (int)grade.RawTotal,
+            rawAfter = review.Scores.RawTotal,
+            scaledBefore,
+            scaledAfter = review.Scores.ScaledScore,
+        };
+        var previous = new
+        {
+            grade.C1Purpose, grade.C2Content, grade.C3Conciseness, grade.C4Genre, grade.C5Organisation, grade.C6Language,
+            grade.BandLabel, grade.PerCriterionFeedbackJson, grade.TopThreePrioritiesJson,
+            findings = await db.WritingAssessmentErrors.AsNoTracking()
+                .Where(e => e.ReportId == oldReport.Id)
+                .Select(e => new { e.RuleSource, e.Severity, e.PrimaryCriterionCode, e.CandidateWording, e.WhyItMatters })
+                .ToListAsync(ct),
+        };
+
+        // The outage flag has done its job: the letter now has its review, whichever result stands.
+        var assignment = await db.WritingTutorReviewAssignments.FirstOrDefaultAsync(a => a.SubmissionId == submission.Id, ct);
+        if (assignment is not null)
+        {
+            var others = (assignment.ReviewReason ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(r => r != WritingJevReviewReasons.ReviewerUnresolved)
+                .ToList();
+            assignment.ReviewReason = others.Count == 0 ? null : string.Join(',', others);
+        }
+
+        if (review.TutorReasons.Count > 0) await EnqueueJevTutorReviewAsync(submission.Id, review.TutorReasons, ct);
+
+        // A correction of OUR process must not cost a candidate marks they were already told they have. Admin setting.
+        var lowers = review.Scores.RawTotal < grade.RawTotal
+            || OetScoring.OetReportedScaledScore(review.Scores.ScaledScore) < OetScoring.OetReportedScaledScore(scaledBefore);
+        if (lowers && !Tunables.WritingReReviewMayLower.Value)
+        {
+            StageReReviewAudit(submission, actorId, WritingReReviewActions.KeptExisting, new { reason, summary, proposed = review.Notes });
+            await db.SaveChangesAsync(ct);
+            return new WritingReReviewOutcome(submission.Id, submission.UserId, WritingReReviewActions.KeptExisting, false, submission.GradeEpoch);
+        }
+
+        var scoreChanged = grade.C1Purpose != review.Scores.C1 || grade.C2Content != review.Scores.C2
+            || grade.C3Conciseness != review.Scores.C3 || grade.C4Genre != review.Scores.C4
+            || grade.C5Organisation != review.Scores.C5 || grade.C6Language != review.Scores.C6
+            || OetScoring.OetReportedScaledScore(review.Scores.ScaledScore) != OetScoring.OetReportedScaledScore(scaledBefore);
+
+        ApplyReviewToGrade(grade, review.Scores);
+        grade.PerCriterionFeedbackJson = RebuildPerCriterionFeedbackJson(review.Scores, ReviewedGraderFindings(review.Findings));
+
+        var reviewedFindings = review.Findings.Select(f => f.Finding).ToList();
+        var built = BuildAssessmentReport(submission, preflight, grade, reviewedFindings, review.Scores.ScaledScore);
+        AttachReviewToReport(built.Report, review, reviewedFindings);
+        grade.TopThreePrioritiesJson = built.TopPrioritiesJson;
+        await AttachTaskModelAnswerAsync(built.ModelAnswer, submission, clock.GetUtcNow(), ct);
+
+        // The same visibility and the same place in the learner's history as the result it replaces.
+        built.Report.Status = oldReport.Status;
+        built.Report.CandidateNumericScoreEnabled = oldReport.CandidateNumericScoreEnabled;
+        built.Report.CandidateReportVisible = oldReport.CandidateReportVisible;
+        built.Report.ConfidenceLabel = oldReport.ConfidenceLabel;
+        built.Report.ConfidenceRange = oldReport.ConfidenceRange;
+        built.Report.CalibrationSetVersion = oldReport.CalibrationSetVersion;
+        built.Report.CreatedAt = oldReport.CreatedAt;
+
+        await OetLearner.Api.Services.Writing.Paper.WritingPaperAdminService.WithdrawErrorDnaAsync(db, submission.UserId, oldReport.Id, ct);
+        db.WritingAssessmentReportsV11.Remove(oldReport);
+        db.WritingAssessmentReportsV11.Add(built.Report);
+        db.WritingAssessmentModelAnswers.Add(built.ModelAnswer);
+
+        var scenario = await db.WritingScenarios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submission.ScenarioId, ct);
+        submission.ReuseKeyHash = BuildReuseKeyHash(
+            submission, scenario, await ResolveReuseIdentityAsync(submission, scenario, ct), ReviewTagFor(WritingReviewMode.Enforce));
+
+        StageReviewAudit(submission, review);
+        StageReReviewAudit(submission, actorId, WritingReReviewActions.Applied, new { reason, summary, scoreChanged, previous });
+        await db.SaveChangesAsync(ct);
+
+        await OetLearner.Api.Services.Performance.LearnerEvidenceFreshness.ExpireAsync(db, submission.UserId, ct);
+        if (built.Report.CandidateNumericScoreEnabled) await FeedErrorDnaAsync(built.Report.Id, submission, ct);
+
+        return new WritingReReviewOutcome(submission.Id, submission.UserId, WritingReReviewActions.Applied, scoreChanged, submission.GradeEpoch);
+    }
+
+    private void StageReReviewAudit(WritingSubmission submission, string actorId, string action, object details)
+        => db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = clock.GetUtcNow(),
+            ActorId = actorId,
+            ActorName = "Writing re-review",
+            Action = action,
+            ResourceType = "WritingSubmission",
+            ResourceId = submission.Id.ToString(),
+            Details = JsonSerializer.Serialize(details, ReviewNotesJson),
+        });
+
+    private WritingReviewRequest BuildReviewRequest(
+        WritingSubmission submission,
+        WritingAssessmentPreflightResult preflight,
+        WritingReviewMode mode,
+        RubricResult rubric,
+        IReadOnlyList<WritingAssessmentRuleFinding> candidateFindings)
+    {
+        var findings = candidateFindings
+            .Select((f, index) => WritingReviewFinding.From(
+                $"f{index + 1}",
+                WritingCandidateSeverityPolicy.IsGraderRuleId(f.RuleId)
+                    ? WritingReviewFindingOrigin.Ai
+                    : WritingReviewFindingOrigin.Rule,
+                f))
+            .ToList();
+        // Omission evidence is computed in code; the reviewer only rules each missing fact material or not.
+        var factMap = WritingFactMapService.Build(
+            preflight.CaseNotesSnapshot,
+            submission.LetterContent,
+            preflight.TaskUnderstanding?.RecipientCategory ?? "unknown",
+            preflight.LetterType);
+        var missing = factMap.RequiredFacts
+            .Where(x => x.CandidateStatus == "missing")
+            .Select(x => new WritingReviewMissingFact(x.SourceReference, x.FactText))
+            .ToList();
+        var priorities = WritingReportDigest.ComposePriorities(candidateFindings.Select(f => DigestOf(f)));
+
+        TryReadPersistedReview(submission, out var persisted);
+        return new WritingReviewRequest(
+            submission.Id,
+            submission.UserId,
+            submission.GradeEpoch,
+            submission.ClaimedAt,
+            submission.Mode,
+            preflight.Profession,
+            preflight.LetterType,
+            preflight.TaskSnapshot,
+            preflight.CaseNotesSnapshot,
+            submission.LetterContent,
+            new WritingReviewScores(rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6, rubric.EstimatedScaledScore),
+            rubric.ModelUsed,
+            findings,
+            missing,
+            priorities,
+            persisted,
+            (stage, token) => PersistReviewStageAsync(submission, stage, token),
+            mode,
+            _lanePriority,
+            _paperNote);
     }
 
     /// <summary>
