@@ -35,6 +35,7 @@ public static class WritingGradingParityCheck
         new("T02d", "'she is 20 years old' needs no change", "she is 20 years old", AgeWordsMessage, "age_notation"),
         new("T02e", "A missing hyphen in 'a 20 years old woman' is a real fault and keeps its finding", "a 20 years old woman", "Use hyphens when the age comes before the noun: a 20-year-old woman.", null),
         new("T02f", "An age that contradicts the date of birth keeps its finding", "aged 20", "The age should be 21; the date of birth is 3 May 2005.", null),
+        new("T02g", "A complaint about another number in the same quote keeps its finding", "Mrs Aoki, aged 20, took 2 tablets", "Numbers should be written in words; write two tablets.", null),
         new("T03a", "'70 kg' needs no number-format change", "weighs 70 kg", "Numbers should be written in words; write seventy kilograms.", "measurement_notation"),
         new("T03b", "'37.8 °C' needs no number-format change", "a temperature of 37.8 °C", "Write the number in words and check the digits.", "measurement_notation"),
         new("T03c", "'70kg' without a space is a real fault and keeps its finding", "weighs 70kg", "Leave a space between the number and its unit.", null),
@@ -92,10 +93,18 @@ public static class WritingGradingParityCheck
         results.Add(Row("T08d: An omitted-element marker is never called fabricated", false,
             WritingValidWordingGuard.QuoteIsUnanchored("[Omitted] closing phrase and designation", Letter, Notes, string.Empty), "omission marker"));
 
+        var contractHashes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var profession in Enum.GetValues<ExamProfession>())
         {
             results.Add(ApplierRow(profession));
-            results.Add(ContractRow(profession, buildPrompt));
+            results.Add(ContractRow(profession, buildPrompt, contractHashes));
+        }
+
+        if (buildPrompt is not null)
+        {
+            var identical = contractHashes.Count == 1;
+            results.Add(new(Group, "All professions: the candidate-grading contract is byte-identical", "grading_contract", true, identical, identical,
+                identical ? "one contract hash " + contractHashes.First() : "different contracts: " + string.Join(", ", contractHashes)));
         }
 
         results.Add(ReviewerContractRow());
@@ -162,7 +171,8 @@ public static class WritingGradingParityCheck
     }
 
     // T11: the real grounded grading prompt for this profession, across every letter type.
-    private static WritingValidatorSelfCheck.CaseResult ContractRow(ExamProfession profession, Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt)
+    private static WritingValidatorSelfCheck.CaseResult ContractRow(
+        ExamProfession profession, Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt, HashSet<string> allProfessions)
     {
         var name = $"{profession}: one candidate-grading contract (firewall 28-34, source-grounding, advisory severity) in the real grading prompt";
         if (buildPrompt is null) return new(Group, name, "grading_contract", true, false, false, "prompt builder not available");
@@ -194,6 +204,7 @@ public static class WritingGradingParityCheck
                 counts.Add($"{letterType} {prompt.Metadata.AppliedRulesCount}");
             }
 
+            allProfessions.UnionWith(hashes);
             var legacy = LegacyRulebookProfessions.Contains(profession);
             var ok = hashes.Count == 1 && missing.Count == 0;
             var detail = $"contract {string.Join(",", hashes)}; rulebook {rulebook}{(legacy ? " (documented exception E1: legacy profession pack)" : string.Empty)}; applied rules: {string.Join(", ", counts)}"

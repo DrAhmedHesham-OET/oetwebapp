@@ -361,6 +361,7 @@ public static class WritingReviewApplier
             var guarded = WritingValidWordingGuard.Apply(row.Current, out var verdict, request.Letter);
             if (verdict is null) continue;
             if (row.Current.Severity != "info") relieved.Add(row.Current.PrimaryCriterionCode);
+            overrodeCritical |= row.Current.Severity == "critical";
             row.Current = guarded;
             notes.Dispositions.Add(row.Source.Id + ":valid_wording_advisory");
             notes.Flags.Add(row.Source.Id + ":valid_wording:" + verdict.Kind);

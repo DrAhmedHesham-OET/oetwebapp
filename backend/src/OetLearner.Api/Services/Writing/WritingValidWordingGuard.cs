@@ -66,7 +66,7 @@ public static class WritingValidWordingGuard
 
     // One ordinary space, or the degree sign form ("37.8 °C").
     private static readonly Regex MeasurementCorrect = new(
-        @"\b\d+(?:[.,]\d+)?\s" + Unit + @"\b|\b\d+(?:[.,]\d+)?\s°\s?C\b",
+        @"\b(?:\d+(?:[.,]\d+)?/)?\d+(?:[.,]\d+)?\s" + Unit + @"\b|\b\d+(?:[.,]\d+)?\s°\s?C\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled, Timeout);
 
     // A value jammed against its unit really is a spacing fault ("70kg"), so it is never covered.
@@ -101,6 +101,11 @@ public static class WritingValidWordingGuard
         }
     }
 
+    // The complaint must be about the valid token itself: once it is taken out of the quote, no other number may remain
+    // ("aged 20, was given 2 tablets" could be a complaint about the 2).
+    private static bool OnlyValidToken(string quote, Regex valid)
+        => !Regex.IsMatch(valid.Replace(quote, " "), @"\d", RegexOptions.CultureInvariant, Timeout);
+
     private static string Squash(string text)
         => Regex.Replace(
             text.Replace('‘', '\'').Replace('’', '\'').Replace('“', '"').Replace('”', '"'),
@@ -122,7 +127,8 @@ public static class WritingValidWordingGuard
         }
 
         // 2. A correctly written age called a number-format fault.
-        if (AgeCorrect.IsMatch(quote) && !AgeWrong.IsMatch(quote) && !MeasurementUnspaced.IsMatch(quote) && FormatComplaint.IsMatch(message))
+        if (AgeCorrect.IsMatch(quote) && !AgeWrong.IsMatch(quote) && !MeasurementUnspaced.IsMatch(quote)
+            && OnlyValidToken(quote, AgeCorrect) && FormatComplaint.IsMatch(message))
         {
             return new WritingValidWordingVerdict(
                 "age_notation",
@@ -135,6 +141,7 @@ public static class WritingValidWordingGuard
         if (MeasurementCorrect.IsMatch(quote)
             && !MeasurementUnspaced.IsMatch(quote)
             && !DescriptiveCountNoun.IsMatch(quote)
+            && OnlyValidToken(quote, MeasurementCorrect)
             && MeasurementFormatComplaint.IsMatch(message))
         {
             return new WritingValidWordingVerdict(
