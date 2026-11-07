@@ -442,6 +442,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             ["items"] = new JsonArray(item),
             ["engagement_time_msec"] = 1,
         };
+        // Without the session id GA4 files the sale under "Unassigned", so no revenue can be traced to organic search or any other channel.
+        if (!string.IsNullOrWhiteSpace(ctx.GaSessionId)) evtParams["session_id"] = ctx.GaSessionId;
         var evt = new JsonObject { ["name"] = kind == "r" ? "refund" : "purchase", ["params"] = evtParams };
         var body = new JsonObject
         {

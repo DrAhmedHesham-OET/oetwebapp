@@ -118,7 +118,9 @@ export const metadata: Metadata = {
     description: 'OET preparation for healthcare professionals with courses, practice and smart study tools.',
     type: 'website',
   },
-  robots: { index: true, follow: true },
+  // The marketing site (oetwithdrhesham.co.uk) is what ranks. Only /sign-in, /register and /get-app opt back in, each with its
+  // own canonical: without this, every ?next= variant of an auth page was a duplicate URL in Google's index (220 of them, Nov 2026).
+  robots: { index: false, follow: true },
 };
 
 export const viewport: Viewport = {
