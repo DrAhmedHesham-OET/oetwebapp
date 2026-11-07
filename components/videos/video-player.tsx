@@ -26,7 +26,7 @@ import {
   requestPlaybackSession,
   type PlaybackGateErrorCode,
 } from '@/lib/video/attestation';
-import { postVideoEvent, postVideoProgress, renewPlaybackSession } from '@/lib/api/videos';
+import { postVideoEvent, postVideoProgress, releasePlaybackSession, renewPlaybackSession } from '@/lib/api/videos';
 import { reportProtectionEvent } from '@/lib/api/video-protection';
 import { setVideoScreenProtection } from '@/lib/video/screen-protection';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
@@ -140,7 +140,7 @@ function gateMessage(code: PlaybackGateErrorCode): string {
     case 'SUBSCRIPTION_EXPIRED':
       return 'Your subscription has expired. Renew it to continue watching.';
     case 'SESSION_LIMIT':
-      return 'You have too many active video sessions. Close playback on another device and try again.';
+      return 'A video is still marked as playing on another device on this account. Close it there, or wait a few minutes, then try again.';
     case 'NOT_CONFIGURED':
       return 'Video streaming is not available right now. Please try again later.';
     case 'SECURITY_VIOLATION':
@@ -491,6 +491,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     return () => {
       cancelled = true;
       teardownEngine();
+      // Leaving the video (switching lessons, back to the library) frees its slot at once.
+      const endedSessionId = sessionRef.current?.sessionId;
+      sessionRef.current = null;
+      if (endedSessionId) void releasePlaybackSession(endedSessionId);
       if (heartbeatTimerRef.current !== null) window.clearInterval(heartbeatTimerRef.current);
       void setVideoScreenProtection(false);
       if (maxWatchedRef.current > lastReportedRef.current) {

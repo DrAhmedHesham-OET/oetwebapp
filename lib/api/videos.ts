@@ -67,6 +67,15 @@ export async function renewPlaybackSession(sessionId: string): Promise<PlaybackS
   );
 }
 
+/** Best-effort: frees this playback session's slot when the learner leaves the video. Never throws. */
+export async function releasePlaybackSession(sessionId: string): Promise<void> {
+  try {
+    await apiClient.post(`${BASE}/playback-sessions/${encodeURIComponent(sessionId)}/release`, {});
+  } catch {
+    // The server's live window frees the slot anyway.
+  }
+}
+
 export async function postVideoProgress(videoId: string, positionSeconds: number): Promise<VideoProgressResponse> {
   return apiClient.post<VideoProgressResponse>(
     `${BASE}/videos/${encodeURIComponent(videoId)}/progress`,

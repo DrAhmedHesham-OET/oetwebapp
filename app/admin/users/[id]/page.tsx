@@ -76,12 +76,14 @@ import {
   blockAdminUserPlayback,
   clearAdminUserDeviceCooldown,
   fetchAdminUserDevices,
+  fetchAdminUserPlaybackSessions,
   fetchAdminUserSessions,
   resetAdminUserDevice,
   revokeAdminUserDevice,
   revokeAdminUserSession,
   setCandidateDeviceLimit,
   toggleAdminUserDeviceExemption,
+  type AdminPlaybackSession,
   type AdminSecurityDevice,
   type AdminSecuritySession,
 } from '@/lib/api/admin-security';
@@ -250,6 +252,7 @@ function UserDetailPageInner() {
   const [aiCreditsError, setAiCreditsError] = useState<string | null>(null);
   const [securitySessions, setSecuritySessions] = useState<AdminSecuritySession[]>([]);
   const [securityDevices, setSecurityDevices] = useState<AdminSecurityDevice[]>([]);
+  const [playbackSessions, setPlaybackSessions] = useState<AdminPlaybackSession[]>([]);
   const [isLoadingSecurityDetail, setIsLoadingSecurityDetail] = useState(false);
 
   useEffect(() => {
@@ -318,19 +321,22 @@ function UserDetailPageInner() {
         if (detail.security) {
           setIsLoadingSecurityDetail(true);
           try {
-            const [sessions, devices] = await Promise.all([
+            const [sessions, devices, playback] = await Promise.all([
               fetchAdminUserSessions(detail.id),
               fetchAdminUserDevices(detail.id),
+              fetchAdminUserPlaybackSessions(detail.id),
             ]);
             if (!cancelled) {
               setSecuritySessions(sessions);
               setSecurityDevices(devices);
+              setPlaybackSessions(playback);
             }
           } catch (securityError) {
             console.error(securityError);
             if (!cancelled) {
               setSecuritySessions([]);
               setSecurityDevices([]);
+              setPlaybackSessions([]);
             }
           } finally {
             if (!cancelled) setIsLoadingSecurityDetail(false);
@@ -338,6 +344,7 @@ function UserDetailPageInner() {
         } else {
           setSecuritySessions([]);
           setSecurityDevices([]);
+          setPlaybackSessions([]);
         }
       } catch (error) {
         console.error(error);
@@ -645,12 +652,13 @@ function UserDetailPageInner() {
       setToast({
         variant: 'success',
         message: result.revoked > 0
-          ? `Blocked ${result.revoked} active playback session(s).`
-          : 'No active playback sessions to block.',
+          ? `Cleared ${result.revoked} video playback session(s). The candidate can press Play again.`
+          : 'No active video playback sessions to clear.',
       });
+      setPlaybackSessions(await fetchAdminUserPlaybackSessions(user.id));
     } catch (error) {
       console.error(error);
-      setToast({ variant: 'error', message: readErrorMessage(error, 'Unable to block playback.') });
+      setToast({ variant: 'error', message: readErrorMessage(error, 'Unable to reset video playback sessions.') });
     } finally {
       setIsMutating(false);
     }
@@ -1481,10 +1489,6 @@ function UserDetailPageInner() {
                       <div>
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Active sessions</p>
-                          <Button variant="outline" onClick={handleBlockPlayback} loading={isMutating} className="gap-2">
-                            <Video className="h-3.5 w-3.5" />
-                            Block Playback
-                          </Button>
                         </div>
                         {isLoadingSecurityDetail ? (
                           <p className="text-sm text-admin-fg-muted">Loading sessions…</p>
@@ -1515,6 +1519,45 @@ function UserDetailPageInner() {
                                   <LogOut className="h-3.5 w-3.5" />
                                   Revoke
                                 </Button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Video playback sessions</p>
+                          <Button variant="outline" onClick={handleBlockPlayback} loading={isMutating} className="gap-2">
+                            <Video className="h-3.5 w-3.5" />
+                            Reset video sessions
+                          </Button>
+                        </div>
+                        <p className="mb-2 text-xs text-muted">
+                          Resetting clears only these playback sessions. Course access, subscription and progress are unchanged, and the candidate can press Play again straight away.
+                        </p>
+                        {isLoadingSecurityDetail ? (
+                          <p className="text-sm text-admin-fg-muted">Loading playback sessions…</p>
+                        ) : playbackSessions.length === 0 ? (
+                          <p className="text-sm text-admin-fg-muted">No active video playback sessions.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {playbackSessions.map((session) => (
+                              <div
+                                key={session.id}
+                                className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-3 text-sm"
+                              >
+                                <p className="truncate font-medium text-admin-fg-strong">{session.videoTitle ?? session.videoId}</p>
+                                <p className="truncate text-xs text-muted">
+                                  {session.platform}
+                                  {' - started '}
+                                  {formatDate(session.issuedAt)}
+                                  {' - last seen '}
+                                  {formatDate(session.lastSeenAt ?? session.issuedAt)}
+                                </p>
+                                <p className="text-xs font-medium text-admin-fg-strong">
+                                  {session.countsTowardLimit ? 'Counts toward the limit (player active)' : 'Quiet - no longer counts toward the limit'}
+                                </p>
                               </div>
                             ))}
                           </div>

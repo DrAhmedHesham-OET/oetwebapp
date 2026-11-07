@@ -159,6 +159,30 @@ public sealed class AdminSecurityService(
             "Cleared active device change cooldown and reset trusted device for sign-in.", ct);
     }
 
+    /// <summary>Playback sessions that are neither revoked nor expired, newest first, each flagged with whether it
+    /// currently counts toward the learner's different-videos limit. Read-only.</summary>
+    public async Task<IReadOnlyList<AdminPlaybackSessionResponse>> GetPlaybackSessionsAsync(string userId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var liveSince = now - VideoPlaybackSessionService.LiveWindow;
+        var rows = await (
+                from s in db.VideoPlaybackSessions.AsNoTracking()
+                join v in db.LibraryVideos.AsNoTracking() on s.VideoId equals v.Id into videos
+                from v in videos.DefaultIfEmpty()
+                where s.UserId == userId && s.RevokedAt == null && s.ExpiresAt > now
+                orderby s.IssuedAt descending
+                select new { s.Id, s.VideoId, Title = v == null ? null : v.Title, s.Platform, s.DeviceId, s.IpAddress, s.IssuedAt, s.LastSeenAt, s.ExpiresAt })
+            .Take(50)
+            .ToListAsync(ct);
+        return rows
+            .Select(r => new AdminPlaybackSessionResponse(
+                r.Id, r.VideoId, r.Title, r.Platform, r.DeviceId, r.IpAddress, r.IssuedAt, r.LastSeenAt, r.ExpiresAt,
+                (r.LastSeenAt ?? r.IssuedAt) >= liveSince))
+            .ToList();
+    }
+
+    /// <summary>Clears every video playback session of one learner. Touches only <c>VideoPlaybackSessions</c>: the
+    /// learner's subscription, entitlements, progress and sign-in are unchanged, and the next Play starts a fresh session.</summary>
     public async Task<int> BlockPlaybackAsync(string adminId, string adminName, string userId, CancellationToken ct)
     {
         var authAccountId = await adminService.ResolveAuthAccountIdAsync(userId, ct);
@@ -168,8 +192,8 @@ public sealed class AdminSecurityService(
             await securityEventLogger.TryLogAsync(
                 authAccountId, SecurityEventKinds.AdminPlaybackBlocked, details: new { revoked }, cancellationToken: ct);
         }
-        await LogAuditAsync(adminId, adminName, "Blocked Video Playback", "User", userId,
-            $"Revoked {revoked} active playback session(s).", ct);
+        await LogAuditAsync(adminId, adminName, "Reset Video Playback Sessions", "User", userId,
+            $"Cleared {revoked} active playback session(s).", ct);
         return revoked;
     }
 
@@ -276,6 +300,18 @@ public sealed record AdminSecuritySessionResponse(
     DateTimeOffset ExpiresAt,
     string? DeviceId,
     string? Platform);
+
+public sealed record AdminPlaybackSessionResponse(
+    string Id,
+    string VideoId,
+    string? VideoTitle,
+    string Platform,
+    string? DeviceId,
+    string? IpAddress,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset? LastSeenAt,
+    DateTimeOffset ExpiresAt,
+    bool CountsTowardLimit);
 
 public sealed record AdminDeviceLimitUpdateResponse(
     int? MaxDevices,

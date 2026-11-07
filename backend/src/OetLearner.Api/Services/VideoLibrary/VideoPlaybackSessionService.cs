@@ -86,6 +86,9 @@ public sealed class VideoPlaybackSessionService(
     private static int MaxConcurrentDistinctVideos => OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoMaxConcurrentVideos.Value;
     private static TimeSpan MaxSessionLifetime => TimeSpan.FromHours(OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoSessionMaxHours.Value);
 
+    /// <summary>A session counts toward the cap only if its player checked in (issue or renew) this recently.</summary>
+    internal static TimeSpan LiveWindow => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SecurityVideoSessionLiveMinutes.Value);
+
     public async Task<PlaybackSessionResult> IssueAsync(
         string userId,
         LibraryVideo video,
@@ -111,20 +114,42 @@ public sealed class VideoPlaybackSessionService(
             .FirstOrDefaultAsync(ct);
         if (existing is not null)
         {
+            // A fresh issue on this device is proof the player is alive.
+            await db.VideoPlaybackSessions
+                .Where(s => s.Id == existing.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.LastSeenAt, now), ct);
             return await BuildResultAsync(existing.Id, video, existing.ExpiresAt, userId, existing.Platform, ct);
         }
 
-        // (e2) Concurrency cap: at most 3 active distinct-video sessions.
+        // (e2a) One device plays one video at a time: starting a video here replaces this device's other
+        // sessions (switching Listening -> Reading, the app killed mid-video and reopened), so they can never
+        // lock the learner out of the next video. Only the device that asks is touched.
+        if (deviceId is not null)
+        {
+            await db.VideoPlaybackSessions
+                .Where(s => s.UserId == userId
+                    && s.DeviceId == deviceId
+                    && s.VideoId != video.Id
+                    && s.RevokedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.RevokedAt, now), ct);
+        }
+
+        // (e2b) Concurrency cap: at most N distinct videos playing at the same time. Only sessions whose
+        // player checked in recently count (verified playback); abandoned ones no longer hold a slot.
+        var liveSince = now - LiveWindow;
         var activeVideoIds = await db.VideoPlaybackSessions
             .AsNoTracking()
-            .Where(s => s.UserId == userId && s.RevokedAt == null && s.ExpiresAt > now)
+            .Where(s => s.UserId == userId
+                && s.RevokedAt == null
+                && s.ExpiresAt > now
+                && (s.LastSeenAt ?? s.IssuedAt) >= liveSince)
             .Select(s => s.VideoId)
             .Distinct()
             .CountAsync(ct);
         if (activeVideoIds >= MaxConcurrentDistinctVideos)
         {
             throw ApiException.Conflict("concurrent_session_limit",
-                $"You already have {MaxConcurrentDistinctVideos} active playback sessions. Close one before starting another video.");
+                $"Video is already playing on another device on this account ({activeVideoIds} active). Close it there, or wait a few minutes, then try again.");
         }
 
         // The database session is deliberately longer than the URL token. A
@@ -147,6 +172,7 @@ public sealed class VideoPlaybackSessionService(
             UserAgent = Truncate(userAgent, 256),
             DeviceId = Truncate(deviceId, 128),
             IssuedAt = now,
+            LastSeenAt = now,
             ExpiresAt = expiresAt,
         };
 
@@ -238,6 +264,10 @@ public sealed class VideoPlaybackSessionService(
             // revoked either way, so never fall through to a fresh signed URL.
             throw ApiException.Forbidden("session_expired", "This playback session is no longer valid.");
         }
+
+        // A renew is the player's heartbeat: it keeps this session counted as live.
+        session.LastSeenAt = now;
+        await db.SaveChangesAsync(ct);
 
         // New signed URL; expiry stays capped at the session's ExpiresAt.
         return await BuildResultAsync(session.Id, video, session.ExpiresAt, userId, session.Platform, ct);

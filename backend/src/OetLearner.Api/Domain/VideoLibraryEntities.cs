@@ -324,6 +324,12 @@ public class VideoPlaybackSession
     public DateTimeOffset IssuedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>Last proof the player was alive: set on issue and on every renew. The concurrency cap counts
+    /// only sessions seen within the "live" window; an abandoned session (app killed, page closed) therefore
+    /// stops holding a slot after that window instead of for up to twice the video length. Null on rows
+    /// issued before this column existed (they fall back to <see cref="IssuedAt"/>).</summary>
+    public DateTimeOffset? LastSeenAt { get; set; }
 }
 
 /// <summary>

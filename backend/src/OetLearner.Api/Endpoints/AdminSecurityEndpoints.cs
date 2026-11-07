@@ -179,6 +179,10 @@ public static class AdminSecurityEndpoints
         })
             .WithAdminWrite("AdminSecurityWrite");
 
+        userSecurity.MapGet("/playback-sessions", async (string userId, AdminSecurityService service, CancellationToken ct)
+                => Results.Ok(await service.GetPlaybackSessionsAsync(userId, ct)))
+            .WithAdminRead("AdminSecurityRead");
+
         userSecurity.MapPost("/block-playback", async (
                 string userId, HttpContext http, AdminSecurityService service, CancellationToken ct)
                 => Results.Ok(new { revoked = await service.BlockPlaybackAsync(http.AdminId(), http.AdminName(), userId, ct) }))

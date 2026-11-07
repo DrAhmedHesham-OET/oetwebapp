@@ -283,6 +283,11 @@ public static partial class Tunables
         "How many different videos one learner may have active playback sessions for at the same time.",
         3, 1, 20, "videos");
 
+    public static readonly Tunable<int> SecurityVideoSessionLiveMinutes = Int(
+        "security.video_session_live_minutes", AreaSecurity, "Video: how long a quiet session still counts as playing",
+        "A playback session counts toward the different-videos limit only if its player checked in within this many minutes (players check in at least every 13 minutes while open). A closed or killed app stops holding a slot after this time; closing the video releases it at once. Keep it above 15.",
+        20, 15, 240, "minutes");
+
     public static readonly Tunable<int> SecurityVideoSessionMaxHours = Int(
         "security.video_session_max_hours", AreaSecurity, "Video: longest playback session",
         "Ceiling for one protected video playback session (shorter videos get about twice their length).",

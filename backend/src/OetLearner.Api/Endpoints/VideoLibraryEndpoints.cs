@@ -222,6 +222,20 @@ public static class VideoLibraryEndpoints
         })
         .WithName("RenewVideoPlaybackSession");
 
+        // The player calls this when the learner leaves the video, so its slot is freed at once instead of
+        // waiting for the live window. Own sessions only; idempotent (an unknown or already-ended id is a no-op).
+        group.MapPost("/playback-sessions/{sessionId}/release", async (
+            HttpContext http,
+            string sessionId,
+            IVideoPlaybackSessionService sessions,
+            CancellationToken ct) =>
+        {
+            await sessions.RevokeSessionAsync(http.LearnerId(), sessionId, ct);
+            return Results.NoContent();
+        })
+        .RequireRateLimiting("PerUserWrite")
+        .WithName("ReleaseVideoPlaybackSession");
+
         return app;
     }
 

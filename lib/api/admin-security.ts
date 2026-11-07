@@ -76,6 +76,24 @@ export interface AdminSecurityDevice {
   revokedAt: string | null;
 }
 
+export interface AdminPlaybackSession {
+  id: string;
+  videoId: string;
+  videoTitle: string | null;
+  platform: string;
+  deviceId: string | null;
+  ipAddress: string | null;
+  issuedAt: string;
+  lastSeenAt: string | null;
+  expiresAt: string;
+  /** True while the player has checked in recently enough to occupy one slot of the different-videos limit. */
+  countsTowardLimit: boolean;
+}
+
+export async function fetchAdminUserPlaybackSessions(userId: string): Promise<AdminPlaybackSession[]> {
+  return apiClient.get<AdminPlaybackSession[]>(`/v1/admin/users/${encodeURIComponent(userId)}/security/playback-sessions`);
+}
+
 export async function fetchAdminUserSessions(userId: string): Promise<AdminSecuritySession[]> {
   return apiClient.get<AdminSecuritySession[]>(`/v1/admin/users/${encodeURIComponent(userId)}/security/sessions`);
 }
