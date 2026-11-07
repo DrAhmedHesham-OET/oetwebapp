@@ -6,6 +6,40 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-07 02:49 | CI triage | CI triage | 42331143112 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 8520d04bd |
+| 2026-11-07 02:47 | CI triage | CI triage | 42330951596 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 8520d04bd |
+| 2026-11-07 02:47 | Deploy production | Deploy production | 42330951675 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 8520d04bd |
+| 2026-11-07 02:42 | Build images | Build images | 42330530275 | Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success Detect what changed=success Retag unchanged db-backup=success Retag unchanged web=success build-api=success Retag unchanged agent-gateway=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 8520d04bd |
+| 2026-11-07 01:46 | CI triage | CI triage | 42325832007 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 66587a563 |
+| 2026-11-07 01:44 | Deploy production | Deploy production | 42325642846 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 66587a563 |
+| 2026-11-07 01:44 | CI triage | CI triage | 42325642798 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 66587a563 |
+| 2026-11-07 01:39 | Build images | Build images | 42325197750 | Detect what changed=success Deployment contract guards=success Syntax gate (seconds)=success Typecheck + lint=success Retag unchanged agent-gateway=success build-api=success Retag unchanged db-backup=success Retag unchanged web=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 66587a563 |
+| 2026-11-07 01:30 | CI triage | CI triage | 42324391251 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | a453f38a8 |
+| 2026-11-07 01:27 | CI triage | CI triage | 42324174939 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | a453f38a8 |
+| 2026-11-07 01:27 | Deploy production | Deploy production | 42324175040 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | a453f38a8 |
+| 2026-11-07 01:22 | Build images | Build images | 42323768248 | Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success Retag unchanged agent-gateway=success Retag unchanged web=success Retag unchanged db-backup=success build-api=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | a453f38a8 |
+| 2026-11-07 01:19 | CI triage | CI triage | 42323427976 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 46755e99a |
+| 2026-11-07 01:17 | CI triage | CI triage | 42323214561 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 46755e99a |
+| 2026-11-07 01:17 | Deploy production | Deploy production | 42323214541 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 46755e99a |
+| 2026-11-07 01:12 | Build images | Build images | 42322754490 | Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success Deployment contract guards=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success Retag unchanged web=success build-backup=skipped build-agent-gateway=skipped build-web=skipped Publish verified release provenance=success | SUCCESS | 46755e99a |
+| 2026-11-07 01:00 | CI triage | CI triage | 42321645508 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | a734edf3f |
+| 2026-11-07 00:58 | CI triage | CI triage | 42321408376 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | a734edf3f |
+| 2026-11-07 00:58 | Deploy production | Deploy production | 42321408312 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | a734edf3f |
+| 2026-11-07 00:54 | Build images | Build images | 42321032141 | Syntax gate (seconds)=success Typecheck + lint=success Detect what changed=success Deployment contract guards=success Retag unchanged db-backup=success build-api=success Retag unchanged agent-gateway=success Retag unchanged web=success build-web=skipped build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | a734edf3f |
+| 2026-11-07 00:36 | CI triage | CI triage | 42319276457 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 36849da5b |
+| 2026-11-07 00:34 | CI triage | CI triage | 42319043343 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 36849da5b |
+| 2026-11-07 00:34 | Deploy production | Deploy production | 42319043118 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 36849da5b |
+| 2026-11-07 00:28 | Build images | Build images | 42318479826 | Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success Detect what changed=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success Retag unchanged web=success build-web=skipped build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 36849da5b |
+| 2026-11-07 00:00 | CI triage | CI triage | 42315554036 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02d649131 |
+| 2026-11-06 23:58 | CI triage | CI triage | 42315276119 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02d649131 |
+| 2026-11-06 23:58 | Deploy production | Deploy production | 42315276094 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 02d649131 |
+| 2026-11-06 23:48 | Build images | Build images | 42314296623 | Deployment contract guards=success Detect what changed=success Syntax gate (seconds)=success Typecheck + lint=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-web=success build-backup=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 02d649131 |
+| 2026-11-06 23:35 | CI triage | CI triage | 42312960420 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6bb0678a9 |
+| 2026-11-06 23:33 | CI triage | CI triage | 42312674243 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6bb0678a9 |
+| 2026-11-06 23:33 | Deploy production | Deploy production | 42312674253 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 6bb0678a9 |
+| 2026-11-06 23:28 | Jev calibrate | Jev calibrate | 42312084895 | Jev live calibration (jev-1.13.0)=failure | FAILURE | 6bb0678a9 |
+| 2026-11-06 23:19 | Speaking Module CI | Speaking Module CI | 42311104732 | secrets-scan=success migrations-check=success | SUCCESS | 6bb0678a9 |
+| 2026-11-06 23:19 | Build images | Build images | 42311104702 | Detect what changed=success Syntax gate (seconds)=success Deployment contract guards=success Typecheck + lint=success build-web=success build-api=success Retag unchanged db-backup=success Retag unchanged agent-gateway=success build-agent-gateway=skipped build-backup=skipped Publish verified release provenance=success | SUCCESS | 6bb0678a9 |
 | 2026-11-06 11:44 | CI triage | CI triage | 42212438626 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 28953de91 |
 | 2026-11-06 11:41 | CI triage | CI triage | 42212152046 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 28953de91 |
 | 2026-11-06 11:41 | Deploy production | Deploy production | 42212152030 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 28953de91 |
