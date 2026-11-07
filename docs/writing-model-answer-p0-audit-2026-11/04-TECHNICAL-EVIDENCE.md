@@ -25,6 +25,8 @@
 | `66587a563` | Five more false findings from the final gate run | 42325197750 | 42325642846 |
 | `8520d04bd` | Self-check fixture | 42330530275 | 42330951675 |
 
+The second publishing round (7 Nov 2026, on the owner's order) changed stored content only, through the admin API on production `8520d04bd`, so it needed no new build.
+
 These builds prove compilation and rollout only. No test, lint or typecheck run is claimed: not tested - owner QA.
 
 ## T01-T15 on production
@@ -47,14 +49,18 @@ They do not stand in for the per-letter review.
 
 Run 42316260213: the reader fixture passes in full; 1 of 232 older rows fell short (`organisation` 0.700 at its threshold, on an older clean letter). A discharge-tense item failed calibration and was removed; the editorial check holds that rule instead.
 
-On the final letters Jev raised 220 findings on 144 letters, 80 of them `closure_request_duplicate`. It reads a closure request as a repeat more often than the reviewers do. Each finding was answered in writing against the source. 12 flags and findings were judged real: 10 edits on 9 live letters and 2 on held letters. Jev stays reviewer input, not a hard fail.
+On the final letters Jev raised 220 findings on 144 letters, 80 of them `closure_request_duplicate`. It reads a closure request as a repeat more often than the reviewers do. Each finding was answered in writing against the source, in two rounds. 13 flags and findings were judged real and corrected. Jev stays reviewer input, not a hard fail.
 
 ## Publishing and verification
 
-- **Order:** each changed task went through repaired notes, then import under the deterministic gate, then sign-off of the stored hash, then approval. A pilot on WR-0130 ran first.
-- **Result:** 157 published, 49 signed with no change and 17 recorded as held. 223 of 223 calls succeeded in the end. One sign-off failed first because an exception reference exceeded its 64-character column: the run stopped itself, the reference was shortened and the run resumed. WR-0050 was hidden from candidates for about two minutes during this. Each changed letter is also hidden for a few seconds between import and approval.
-- **Verification:** `GET /v1/admin/writing/model-answers/register`, after the final deploy: total 223, served 223, 0 differences between the served SHA-256 and the signed SHA-256. The register's "served" uses `IsVerifiedForCandidates`, the same rule as the candidate result path (`LoadVerifiedTaskModelAnswerAsync`).
+- **Order:** each changed task went through repaired notes, then import under the deterministic gate, then sign-off of the stored hash, then approval. A pilot ran first in each round (WR-0130, then WR-0131).
+- **Round 1:** 157 published, 49 signed with no change and 17 recorded as held. One sign-off failed first because an exception reference exceeded its 64-character column: the run stopped itself, the reference was shortened and the run resumed. WR-0050 was hidden from candidates for about two minutes during this.
+- **Round 2 (owner's order: settle everything and miss nothing):** 79 published and 6 re-signed, with no failures. Each changed letter is hidden for a few seconds between import and approval.
+- **Blind review, round 2:** the 73 letters changed went to six reviewers (55 approve, 10 approve with minor points, 8 revise). All fixes were applied, and those letters went through a further blind round (16 approve, 1 approve with a minor point, 0 revise). Two later additions were checked once more. One fix from that check was applied word for word on WR-0024.
+- **Gate failures, round 2:** 18 of 86 letters failed the live gate first time, nearly all on wording from that round. Every one was fixed in the letter; no rule was loosened.
+- **Verification:** `GET /v1/admin/writing/model-answers/register` after round 2: total 223, served 223, candidate visible 223, state `independently_reviewed` 223, 0 differences between the served SHA-256 and the signed SHA-256, no open flags, body 180 to 200 words. The register's "served" uses `IsVerifiedForCandidates`, the same rule as the candidate result path (`LoadVerifiedTaskModelAnswerAsync`). Self-check re-run afterwards: 181 of 181.
 - **Not verified:** a candidate's own result page on web, Android, iOS or desktop. These share one API and one web bundle by design, but they were not opened: not tested - owner QA.
+- **Not done:** `writing.results_show_answer_sheet` is still on. The change was refused by the permission system and needs the owner's go-ahead.
 - **Audit trail:** `writing.model_answer.text_changed` (both texts), `writing.model_answer.signoff_recorded` and `writing.model_answer.approved`, plus the append-only `WritingModelAnswerSignOffs` table holding the exact text, hashes, reviewers and every written decision.
 
 ## Rollback

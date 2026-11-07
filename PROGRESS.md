@@ -11,11 +11,11 @@ Last updated: 2026-11-04
 - Do not paste historical ledgers here. Verbatim history lives in
   `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
 
-## Active checkpoint - Writing Model Answers P0 accuracy audit: 223 reviewed, status PARTIAL (2026-11-07)
+## Active checkpoint - Writing Model Answers P0 accuracy audit: 223 reviewed and live, status PARTIAL (2026-11-07)
 
-- Owner handover 6 Nov 2026. Return package: `docs/writing-model-answer-p0-audit-2026-11/` (start at `00-FINAL-STATUS.md`). Working folder with letter text, baseline and before/after page: `Writing Model Answers P0 audit 2026-11-07/` (excluded from git).
-- Live: 157 published, 49 signed unchanged, 17 held. States: 185 independently reviewed, 21 exception open, 17 needing review. Served hash = signed hash on 223 of 223. Self-check 181/181, T01-T15 67/67. Production `8520d04bd` (Build 42330530275, Deploy 42330951675).
-- Not done: 15 held letters still show a P0 defect until the owner answers; owner sign-off; candidate result pages not opened (not tested - owner QA); answer-sheet PDFs on 15 tasks still shown, owner to decide.
+- Owner handover 6 Nov 2026, then owner's order 7 Nov 2026: settle everything without waiting, publish, miss nothing. Return package: `docs/writing-model-answer-p0-audit-2026-11/` (start at `00-FINAL-STATUS.md`). Working folder with letter text, baseline and before/after page: `Writing Model Answers P0 audit 2026-11-07/` (excluded from git).
+- Live: all 223 `independently_reviewed`, served hash = signed hash on 223, 177 letters changed, 221 note lines repaired on 90 tasks, no held letters or open exceptions. 38 clinical or source questions were decided by AI on the owner's order and are listed for him to overrule. Self-check 181/181, T01-T15 67/67. Production `8520d04bd` (Build 42330530275, Deploy 42330951675).
+- Not done: 15 answer-sheet PDFs all failed review, but `writing.results_show_answer_sheet` is still on (permission system refused the change, needs owner go-ahead); owner sign-off; candidate result pages not opened (not tested - owner QA).
 
 ## Active checkpoint - Paper-Based Writing OCR: second read, honest grader note, correct and regrade (2026-11-04)
 

@@ -14,6 +14,7 @@ The images hold full letter text, so they are in the working folder and not in t
 | `WR-0127-physiotherapy.jpg` | Physiotherapy, Ryan Cooper | Physiotherapy |
 | `WR-0014-nursing.jpg` | Nursing, Beryl Casey | Nursing, discharge to a known centre |
 | `dietetics-mark-lewis-allied.jpg` | Dietetics, Mark Lewis | Allied health |
+| `WR-0131-settled-damaged-source.jpg` | Nursing, Vamuya Obeki | A letter settled from a page with cut-off lines: it states only what the page shows |
 
 ## WR-0130, as adjudicated (T09)
 
