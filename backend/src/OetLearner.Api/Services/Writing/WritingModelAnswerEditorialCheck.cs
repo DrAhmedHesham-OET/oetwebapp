@@ -135,6 +135,8 @@ public static class WritingModelAnswerEditorialCheck
                 if (shared >= 2 && shared * 2 >= closureStems.Count)
                     flags.Add(("closure_may_repeat_intro", "The closing request may ask for the same thing as the introduction in different words. The same functional request appears once.", requestSentence));
             }
+            if (!IntroRequest.IsMatch(intro))
+                flags.Add(("intro_no_reader_action", "The closure asks the reader to do something the opening does not mention. Confirm the opening still says what the reader needs to do, or that this letter's purpose is informational.", intro.Length > 120 ? intro[..120] : intro));
             var verb = ClosureVerb.Match(requestSentence);
             if (verb.Success)
             {

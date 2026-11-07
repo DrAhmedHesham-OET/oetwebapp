@@ -1788,7 +1788,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         // the diagnosis and management plan"). Plural consent, and consent recorded as obtained,
         // now count.
         if (!Regex.IsMatch(input.LetterText,
-            @"\b(fully informed|ha(?:s|ve) consented|consent was obtained|ha(?:s|ve) been informed|aware of (his|her|their) (diagnosis|management))\b",
+            @"\b(fully informed|ha(?:s|ve) consented|consent was obtained|ha(?:s|ve) been informed|aware of (his|her|their) (diagnosis|management)|signed\b[^.]{0,40}\bconsent)\b",
             RegexOptions.IgnoreCase))
             yield return new LintFinding(rule.Id, rule.Severity,
                 "Consent was documented in case notes — include the consent statement in closure.");
@@ -2136,7 +2136,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         // The bare alternatives used to be unanchored, so the letter "g" inside
         // the KEYWORD itself satisfied the check: glucose, haemoglobin, weight
         // and height could never fire. Word boundaries make every keyword live.
-        var unitRe = new Regex(@"(mmol\/l|mg\/dl|g\/dl|g\/l|kg\/m|\bmg\b|\bkg\b|\bg\b|\bcm\b|\bmm\b|\bmL\b|mmHg|bpm|breaths\/min|\/min|\u00b0c|celsius|mmol|%|\d+\s*\/\s*\d+)", RegexOptions.IgnoreCase);
+        var unitRe = new Regex(@"(mmol\/l|mg\/dl|g\/dl|g\/l|kg\/m|\bmg\b|\bkg\b|\bg\b|\bcm\b|\bmm\b|\bmL\b|mmHg|bpm|breaths\/min|\/min|\u00b0c|celsius|\u00b0f|fahrenheit|mmol|%|\d+\s*\/\s*\d+)", RegexOptions.IgnoreCase);
         var findings = 0;
         foreach (var keyword in keywords)
         {

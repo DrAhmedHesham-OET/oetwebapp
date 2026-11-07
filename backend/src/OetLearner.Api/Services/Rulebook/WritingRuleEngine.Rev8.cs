@@ -1166,7 +1166,7 @@ public sealed partial class WritingRuleEngine
         RegexOptions.IgnoreCase);
 
     private static readonly Regex IntroActionMarkerRe = new(
-        @"\b(?:request|requests|requesting|refer|referral|referring|assessment|assess|review|arrange|arranging|assist|assistance|support|transfer|transferring|hand(?:ing)?\s+over|opinion|follow-up|followup|management of|admission|outline|notify|advise me)\b",
+        @"\b(?:request|requests|requesting|refer|referral|referring|assessment|assess|review|arrange|arranging|assist|assistance|support|transfer|transferring|hand(?:ing)?\s+over|to\s+explain|to\s+inform\s+you|to\s+advise\s+you|opinion|follow-up|followup|management of|admission|outline|notify|advise me)\b",
         RegexOptions.IgnoreCase);
 
     private static IEnumerable<LintFinding> DetectIntroPurposeVague(OetRule rule, WritingLintInput input, LetterStructure s)
@@ -1757,7 +1757,7 @@ public sealed partial class WritingRuleEngine
     private static readonly Regex BackgroundMarkerRe = new(
         @"\b(?:family|social|past medical|medical|surgical|obstetric)\s+history\b"
         + @"|\bhistory includes\b|\bbackground of\b|\bpast history\b"
-        + @"|\bsmok(?:es|ed|ing|er)\b|\bcigarettes?\b|\btobacco\b"
+        + @"|(?<!\b(?:because\s+of|due\s+to|owing\s+to)\s)\bsmok(?:es|ed|ing|er)\b|\bcigarettes?\b|\btobacco\b"
         + @"|\bstandard drinks\b|\balcohol\b"
         + @"|\blives (?:alone|with|at)\b|\bworks as\b|\bis (?:married|divorced|widowed)\b"
         + @"|\b(?:penicillin|drug|food)\s+allerg\w*\b|\ballergic to\b",

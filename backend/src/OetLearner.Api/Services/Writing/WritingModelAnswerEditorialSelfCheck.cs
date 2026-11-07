@@ -398,6 +398,20 @@ public static class WritingModelAnswerEditorialSelfCheck
             });
         yield return new("T15", "A documented follow-up left out of a Model Answer asks for a written decision, not a hard failure", "follow_up_not_mentioned", true,
             () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter(CompletedOpening, Contact)));
+        yield return new("T15", "A temperature in Fahrenheit carries its unit", "numerical_values_have_units", false,
+            () =>
+            {
+                var checks = LintChecks(engine, Letter(CompletedOpening, Finding, "The hospital should be contacted if her temperature rises above 101 \u00b0F.", Reason, Contact), "LT-DG", CompletedNotes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("numerical_values_have_units"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A signed consent form is a consent statement", "closure_mentions_consent_if_flagged", false,
+            () =>
+            {
+                var checks = LintChecks(engine, Letter(CompletedOpening, Finding, "She signed the consent form.", Reason, Contact), "LT-DG", [.. CompletedNotes, "Patient signed the consent form"], GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("closure_mentions_consent_if_flagged"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A closure request the opening never mentions asks for a written decision", "intro_no_reader_action", true,
+            () => Has("intro_no_reader_action", GpTask, CompletedNotes, Letter("I am writing to explain why Mrs Lowe needs an outpatient cardiology review.", Finding, Reason, "I would be grateful if you could arrange an echocardiogram.", Contact)));
         yield return new("T15", "A closure stating the Writing Task's own request is grounded in the task", "grounding", false,
             () =>
             {
