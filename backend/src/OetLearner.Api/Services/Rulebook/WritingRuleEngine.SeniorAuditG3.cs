@@ -123,8 +123,9 @@ public sealed partial class WritingRuleEngine
     private const string SaG3AgeNumber = @"(?<n>\d{1,3}|[A-Za-z]+(?:-[A-Za-z]+)?)";
 
     // "Re: Mr Jane Browne, aged 18" / "Re: Ms Rosalind Hinds, aged 6 days".
+    // ", 22 months old" is the same statement (WR-0079).
     private static readonly Regex SaG3ReLineAgeRe = new(
-        @"\baged\s+" + SaG3AgeNumber + @"(?:\s+(?<unit>day|week|month|year)s?)?\b");
+        @"(?:\baged\s+" + SaG3AgeNumber + @"(?:\s+(?<unit>day|week|month|year)s?)?|,\s*" + SaG3AgeNumber + @"[\s-](?<unit>day|week|month|year)s?[\s-]old)\b");
 
     private static readonly Dictionary<string, int> SaG3AgeWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -234,6 +235,10 @@ public sealed partial class WritingRuleEngine
         if (SaG3PatientAgeAtLetterDate(input, s) is int age) return input with { PatientIsMinor = age < 18 };
         if (!input.PatientIsMinor && input.PatientAge is null
             && SaG3PatientAgeMentions(input, s).Any(mention => mention.Years < 18))
+            return input with { PatientIsMinor = true };
+        // "Patient is Greg Whitby, a teenager." (WR-0148): the notes give no DOB or age, yet they say the patient is a minor.
+        if (!input.PatientIsMinor && input.PatientAge is null
+            && Regex.IsMatch(input.CaseNotesText ?? string.Empty, @"\b(?:patient|client)\b[^.\n]{0,60}\ban?\s+(?:teenager|adolescent)\b", RegexOptions.IgnoreCase))
             return input with { PatientIsMinor = true };
         return input;
     }

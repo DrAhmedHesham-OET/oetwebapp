@@ -204,7 +204,7 @@ public sealed partial class WritingRuleEngine
 
     private static readonly HashSet<string> SaG1ThirdPersonVerbs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "presents", "reports", "denies", "takes", "smokes", "drinks", "lives", "works", "remains", "requires",
+        "presents", "reports", "depends", "denies", "takes", "smokes", "drinks", "lives", "works", "remains", "requires",
         "includes", "comprises", "contains", "consists", "shows", "reveals", "demonstrates", "confirms",
         "suggests", "indicates", "continues", "attends", "complains", "describes", "experiences", "feels",
         "finds", "uses", "wears", "enjoys", "needs", "wants", "walks", "sleeps", "eats", "weighs", "measures",

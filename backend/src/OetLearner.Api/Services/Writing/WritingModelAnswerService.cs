@@ -149,10 +149,15 @@ public static class WritingModelAnswerGroundingValidator
         return value;
     }
 
+    private static readonly Regex WrittenDate = new(
+        @"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\s+\d{4})?\b",
+        RegexOptions.IgnoreCase);
+
     public static WritingModelAnswerGroundingResult Validate(string modelAnswer, IReadOnlyList<string> caseNoteFacts)
     {
         caseNoteFacts = (caseNoteFacts ?? Array.Empty<string>())
-            .Select(WidenForGrounding)
+            // "discharge date: 11 July 2018" grounds "she is being discharged". Added to the notes only, so a letter sentence gains no extra word to trace.
+            .Select(fact => WidenForGrounding(fact) + (Regex.IsMatch(fact ?? string.Empty, @"\bdischarge\b", RegexOptions.IgnoreCase) ? " discharged" : string.Empty))
             .ToList();
         var source = string.Join(" ", caseNoteFacts);
         var body = WritingModelAnswerWordCounter.ExtractBody(modelAnswer);
@@ -175,7 +180,9 @@ public static class WritingModelAnswerGroundingValidator
                 continue;
             }
 
-            var meaningful = Regex.Matches(normalised.ToLowerInvariant(), @"[a-z]{4,}")
+            bool Traced(string text)
+            {
+                var meaningful = Regex.Matches(text.ToLowerInvariant(), @"[a-z]{4,}")
                 .Select(match => match.Value)
                 .Where(word => word is not ("please" or "patient" or "review" or "write" or "your" or "this"
                     or "would" or "grateful" or "could" or "should" or "thank" or "further" or "assistance"
@@ -198,8 +205,13 @@ public static class WritingModelAnswerGroundingValidator
                     or "january" or "february" or "march" or "april" or "june" or "july" or "august" or "september" or "october" or "november" or "december"))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
-            if (meaningful.Length >= 3
-                && !caseNoteFacts.Any(fact => meaningful.Count(word => fact.Contains(word, StringComparison.OrdinalIgnoreCase)) >= Math.Min(2, meaningful.Length)))
+                return meaningful.Length < 3
+                    || caseNoteFacts.Any(fact => meaningful.Count(word => fact.Contains(word, StringComparison.OrdinalIgnoreCase)) >= Math.Min(2, meaningful.Length));
+            }
+
+            // A written date's day number widens to a word ("5" -> "five") that no note holds, so a true sentence looked invented. The date
+            // rules check dates; a sentence also passes when it is traced without its date. This can only remove a finding.
+            if (!Traced(normalised) && !Traced(WidenForGrounding(WrittenDate.Replace(value, " "))))
             {
                 unmapped.Add(value);
             }

@@ -398,6 +398,41 @@ public static class WritingModelAnswerEditorialSelfCheck
             });
         yield return new("T15", "A documented follow-up left out of a Model Answer asks for a written decision, not a hard failure", "follow_up_not_mentioned", true,
             () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter(CompletedOpening, Contact)));
+        yield return new("T15", "'The dose depends on ...' is a complete sentence", "sentence_fragment", false,
+            () =>
+            {
+                var checks = LintChecks(engine, Letter(CompletedOpening, Finding, "The dose depends on age and weight, up to seven squares.", Reason, Contact), "LT-DG", CompletedNotes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("sentence_fragment"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A child of 22 months takes no title on the Re: line", "re_line_full_name", false,
+            () =>
+            {
+                string[] notes = ["Patient: Ann Ballard, 22 months old.", "Lives with her mother and brother", "6 May 2026: admitted with burns", "7 May 2026: patient discharged"];
+                var letter = Letter(CompletedOpening, Finding, Reason, Contact).Replace("Re: Mrs Ada Lowe, aged 61", "Re: Ann Ballard, 22 months old", StringComparison.Ordinal);
+                var checks = LintChecks(engine, letter, "LT-DG", notes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("re_line_full_name"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A patient the notes call a teenager takes no title on the Re: line", "re_line_full_name", false,
+            () =>
+            {
+                string[] notes = ["Patient is Greg Whitby, a teenager.", "Father: Rob Whitby.", "6 May 2026: seen with severe acne"];
+                var letter = Letter(CompletedOpening, Finding, Reason, Contact).Replace("Re: Mrs Ada Lowe, aged 61", "Re: Greg Whitby", StringComparison.Ordinal);
+                var checks = LintChecks(engine, letter, "LT-RR", notes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("re_line_full_name"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "'On discharge' in the notes proves a discharge", "discharge_language_unsupported", false,
+            () =>
+            {
+                string[] notes = [.. NoAdmissionNotes, "On discharge she was advised to continue a low-fat diet"];
+                var checks = LintChecks(engine, Letter(PresentOpening, Finding, Reason, Contact), "LT-RR", notes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("discharge_language_unsupported"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A discharge date grounds 'is being discharged today'", "grounding", false,
+            () =>
+            {
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter("After her admission on 10 July 2018, she is being discharged today."), ["Admission date: 10 July 2018; discharge date: 11 July 2018."]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
         yield return new("T15", "A true sentence with a written date is grounded when the notes write the date in figures", "grounding", false,
             () =>
             {

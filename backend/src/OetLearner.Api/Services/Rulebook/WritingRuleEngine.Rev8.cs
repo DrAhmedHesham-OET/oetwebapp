@@ -1119,6 +1119,8 @@ public sealed partial class WritingRuleEngine
         if (markers.AdmissionDocumented || markers.DischargeDocumented) yield break;
         if (string.Equals(input.LetterType, "discharge", StringComparison.OrdinalIgnoreCase)) yield break;
         if (s.Body.Length == 0) yield break;
+        // "On discharge he was advised ..." in the notes proves the discharge (WR-0157). Model Answer only: the candidate lane is untouched.
+        if (input.IsModelAnswer && Regex.IsMatch(input.CaseNotesText ?? string.Empty, @"\bon discharge\b", RegexOptions.IgnoreCase)) yield break;
         var body = DischargeFalseFriendRe.Replace(s.Body, string.Empty);
         var m = DischargeLanguageRe.Match(body);
         if (!m.Success) yield break;
