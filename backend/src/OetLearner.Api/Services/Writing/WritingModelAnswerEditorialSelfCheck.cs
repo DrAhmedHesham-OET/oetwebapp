@@ -397,7 +397,7 @@ public static class WritingModelAnswerEditorialSelfCheck
                 return (marker is not null, marker ?? "no follow-up marker");
             });
         yield return new("T15", "A documented follow-up left out of a Model Answer asks for a written decision, not a hard failure", "follow_up_not_mentioned", true,
-            () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter(CompletedOpening, Contact)));
+            () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter("I am writing to update you on Mrs Ada Lowe, who was discharged from our hospital today following an overnight admission.", Contact)));
         yield return new("T15", "'The dose depends on ...' is a complete sentence", "sentence_fragment", false,
             () =>
             {
