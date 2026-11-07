@@ -24,10 +24,9 @@ interface AppDownloadPromoProps {
 // One click must start the installer download — never a technical
 // choose-your-format / choose-your-architecture page (12 Sep 2026 brief).
 // Windows and Mac point straight at the platform download resolver; Android
-// keeps the install-instructions page because a bare .apk link downloads a
-// file without ever triggering Android's install step. iOS resolves to the
-// App Store / public TestFlight link (IOS_DOWNLOAD_URL, see IOS_DOWNLOAD_COPY
-// for the exact beta wording). Built per render so the
+// resolves to the Google Play listing. iOS resolves to the
+// public App Store listing (IOS_DOWNLOAD_URL, see IOS_DOWNLOAD_COPY for the
+// wording). Built per render so the
 // mac kill-switch (17 Sep 2026 handover) is honored on every render.
 function appDownloadLinks(): AppDownloadLinks {
   return {

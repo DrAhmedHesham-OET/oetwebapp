@@ -35,7 +35,7 @@ export async function GET(
     );
   }
 
-  // iOS: the one central link (TestFlight beta now, App Store once live), never the raw-IPA sideload feed.
+  // iOS: the one central link (the public App Store listing), never the raw-IPA sideload feed.
   if (platform === 'ios' && IOS_DOWNLOAD_URL) {
     return NextResponse.redirect(IOS_DOWNLOAD_URL, 302);
   }

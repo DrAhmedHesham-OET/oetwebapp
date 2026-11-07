@@ -21,7 +21,7 @@ on:
         required: true
         type: string
       publish_vps_ipa:
-        description: 'Also publish the IPA to the VPS feed (INTERNAL/ADMIN ONLY — never candidate-facing; candidates install via TestFlight/App Store)'
+        description: 'Also publish the IPA to the VPS feed (INTERNAL/ADMIN ONLY — never candidate-facing; candidates install from the App Store)'
         required: false
         type: boolean
         default: false

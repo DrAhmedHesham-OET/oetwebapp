@@ -133,7 +133,14 @@ release; to stage Play-only, roll the feed back afterwards with
    incomplete release, not a "someone else can update it later" — fix it in
    the same pass.
 
-## 3. Pathway B — iOS (VPS sideload feed; TestFlight is manual)
+## 3. Pathway B — iOS (App Store production is the only candidate channel)
+
+**Owner brief 7 Nov 2026:** the iOS app is public on the App Store
+(`https://apps.apple.com/app/oet-with-dr-ahmed-hesham/id6827749987`). There is no
+TestFlight or beta link, wording or button anywhere; every future iOS update is
+submitted in App Store Connect as a new App Store version and released through
+App Review (the CI leg only uploads the build to App Store Connect). Android is
+the same: Google Play production only.
 
 Same workflow, `platform=ios`: stamps via `agvtool` (marketing version + build
 number = version_code), `app-store`-export IPA, publishes the IPA to the **VPS

@@ -46,7 +46,7 @@ export const GET_APP_PATH = '/get-app';
 
 /**
  * Official Google Play listing. Google Play is now the primary Android
- * distribution channel (Closed Testing today, production after), so this is
+ * distribution channel (live on production), so this is
  * the default in-app update destination: an app installed from Play must be
  * sent to Play, never offered a manual APK download (12 Sep 2026 brief).
  */
@@ -57,17 +57,14 @@ export const ANDROID_PLAY_STORE_URL =
 export const ANDROID_STORE_URL = ANDROID_PLAY_STORE_URL;
 
 /**
- * Official App Store listing, once the release is live. Setting
- * NEXT_PUBLIC_IOS_APP_STORE_URL (a verified, publicly reachable listing) is the
- * ONE switch that moves every iOS card/badge from the beta to the App Store.
+ * Official public App Store listing (Apple approved the app; owner brief 7 Nov
+ * 2026). The App Store is the ONLY candidate download source for iOS: there is
+ * no TestFlight or beta link anywhere. NEXT_PUBLIC_IOS_APP_STORE_URL may
+ * override it, but a blank value falls back to the official listing.
  */
-export const IOS_STORE_URL = process.env.NEXT_PUBLIC_IOS_APP_STORE_URL || null;
-
-/** Public TestFlight external-testing link (owner brief, 3 Nov 2026) — the
- * approved one-tap candidate path, no individual invitation code, until the
- * App Store release is live. */
-export const IOS_TESTFLIGHT_URL =
-  process.env.NEXT_PUBLIC_IOS_TESTFLIGHT_URL || 'https://testflight.apple.com/join/trrrMBj8';
+export const IOS_STORE_URL =
+  process.env.NEXT_PUBLIC_IOS_APP_STORE_URL ||
+  'https://apps.apple.com/app/oet-with-dr-ahmed-hesham/id6827749987';
 
 /**
  * Direct IPA resolver. Retained for internal/administrative use only — it is
@@ -80,48 +77,30 @@ export const IOS_TESTFLIGHT_URL =
 export const IOS_DIRECT_DOWNLOAD_URL = '/api/download/ios';
 
 /**
- * The candidate-facing iOS destination: the App Store listing when configured,
- * otherwise the public TestFlight link. Typed `string | null` so the disabled
- * badge path in the UI stays valid, but it is always set today.
+ * The candidate-facing iOS destination: always the App Store listing. Typed
+ * `string | null` so the disabled-badge path in the UI stays valid.
  */
-export const IOS_DOWNLOAD_URL: string | null = IOS_STORE_URL || IOS_TESTFLIGHT_URL;
+export const IOS_DOWNLOAD_URL: string | null = IOS_STORE_URL;
 
-/** Which approved channel `IOS_DOWNLOAD_URL` resolves to, for labelling. */
-export const IOS_DOWNLOAD_CHANNEL: 'app-store' | 'testflight' | null =
-  IOS_STORE_URL ? 'app-store' : IOS_TESTFLIGHT_URL ? 'testflight' : null;
+/** Which approved channel `IOS_DOWNLOAD_URL` resolves to, for analytics. */
+export const IOS_DOWNLOAD_CHANNEL = 'app-store' as const;
+
+export const IOS_DOWNLOAD_COPY = {
+  title: 'iOS App',
+  status: 'Available on the App Store',
+  badgeNote: '',
+  availability: 'For iPhone and iPad',
+  button: 'Download on the App Store',
+  helper: '',
+};
 
 /**
- * The exact iOS card wording (owner brief, 3 Nov 2026), switched centrally with
- * the channel above so the Web App never shows beta wording once the App Store
- * listing is configured.
+ * Candidate-facing Android destination: Google Play is the only official
+ * Android download source (owner brief 7 Nov 2026). The sideload instructions
+ * page (`${GET_APP_PATH}/android-install`) still exists for in-app update
+ * fallback but no download button links to it.
  */
-export const IOS_RELEASE_STATE: 'beta' | 'live' = IOS_STORE_URL ? 'live' : 'beta';
-
-export const IOS_DOWNLOAD_COPY =
-  IOS_RELEASE_STATE === 'live'
-    ? {
-        title: 'iOS App',
-        status: 'Available on the App Store',
-        badgeNote: '',
-        availability: 'For iPhone and iPad',
-        button: 'Download on the App Store',
-        helper: '',
-      }
-    : {
-        title: 'iOS App',
-        status: 'iOS Beta',
-        badgeNote: 'Beta',
-        availability: 'Available via Apple TestFlight',
-        button: 'Download via TestFlight',
-        helper: 'For iPhone and iPad. App Store release coming soon.',
-      };
-
-/**
- * Android ships as a direct APK (no Play Store listing yet), so app-download
- * CTAs send users to the install-instructions page rather than the bare binary —
- * a raw APK link only downloads a file, it never triggers Android's install step.
- */
-export const ANDROID_INSTALL_URL = `${GET_APP_PATH}/android-install`;
+export const ANDROID_INSTALL_URL = ANDROID_PLAY_STORE_URL;
 
 export type DesktopOsKind = 'windows' | 'mac' | 'linux' | 'android' | 'ios' | 'unknown';
 

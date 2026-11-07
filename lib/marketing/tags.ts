@@ -160,7 +160,7 @@ export function trackMarketing(name: MarketingEventName, params: TrackParams = {
  * An iOS download button was clicked (owner brief 3 Nov 2026). Google Analytics only, consent-gated, no personal data.
  * A click is intent, never a confirmed install, and is never sent to Meta.
  */
-export function trackIosDownloadClick(placement: string, destination: 'testflight' | 'app-store'): void {
+export function trackIosDownloadClick(placement: string, destination: 'app-store'): void {
   if (typeof window === 'undefined') return;
   try {
     if (readConsent()?.analytics && state.ga4Loaded) {

@@ -144,7 +144,7 @@ export default function GetAppPage() {
             <PlatformGlyph platform="android" className="h-8 w-8 text-primary shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="my-3 flex flex-1 flex-col items-center justify-start w-full min-h-[64px] sm:min-h-[76px]">
               <h2 className="text-sm sm:text-base font-bold text-navy">Android</h2>
-              <p className="mt-1 text-xs text-muted leading-relaxed">Signed APK (.apk) — latest release</p>
+              <p className="mt-1 text-xs text-muted leading-relaxed">Available on Google Play</p>
             </div>
             <PlatformDownloadBadge platform="android" href={ANDROID_INSTALL_URL} className="w-full max-w-[220px] mt-auto justify-center" />
           </div>

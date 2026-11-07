@@ -36,8 +36,7 @@ function getStoreUrl(platform: 'android' | 'ios'): string | null {
   }
 
   return process.env.NEXT_PUBLIC_IOS_APP_STORE_URL
-    || process.env.NEXT_PUBLIC_IOS_TESTFLIGHT_URL
-    || null;
+    || 'https://apps.apple.com/app/oet-with-dr-ahmed-hesham/id6827749987';
 }
 
 /** Sideload fallback — only for installs that did not come from Google Play. */

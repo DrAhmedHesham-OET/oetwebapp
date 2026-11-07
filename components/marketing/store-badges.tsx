@@ -10,9 +10,8 @@ export const PLATFORM_LABELS: Record<PlatformKey, string> = {
   windows: 'Windows',
   mac: 'Mac',
   android: 'Google Play',
-  // Short label everywhere. The iOS badge resolves to the App Store listing or
-  // the public TestFlight link (see IOS_DOWNLOAD_URL), with the exact beta
-  // wording from IOS_DOWNLOAD_COPY.
+  // Short label everywhere. The iOS badge always resolves to the public App
+  // Store listing (see IOS_DOWNLOAD_URL), wording from IOS_DOWNLOAD_COPY.
   ios: 'iOS',
 };
 
@@ -72,8 +71,7 @@ export function PlatformGlyph({ platform, className }: PlatformGlyphProps) {
 export interface PlatformDownloadBadgeProps {
   platform: PlatformKey;
   /** Destination URL. `null` renders a non-interactive disabled badge —
-   * used for iOS until an Apple-approved link (App Store / TestFlight) exists,
-   * and for macOS while the handover kill-switch keeps its download disabled,
+   * used for macOS while the handover kill-switch keeps its download disabled,
    * so candidates are never offered a download that cannot install. */
   href: string | null;
   /** Short note shown next to the label on the disabled badge
@@ -129,7 +127,7 @@ export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', l
     <a
       href={href}
       aria-label={ariaLabel}
-      onClick={isIos ? () => trackIosDownloadClick(placement, IOS_DOWNLOAD_CHANNEL ?? 'testflight') : undefined}
+      onClick={isIos ? () => trackIosDownloadClick(placement, IOS_DOWNLOAD_CHANNEL) : undefined}
       className={cn(badgeBaseClassName, sizeClassName, className)}
     >
       <PlatformGlyph
