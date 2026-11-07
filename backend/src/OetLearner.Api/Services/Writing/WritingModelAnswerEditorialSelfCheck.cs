@@ -379,6 +379,7 @@ public static class WritingModelAnswerEditorialSelfCheck
             () =>
             {
                 var ok = WritingRuleEngine.SalutationIsUnnamedRecipient("Dear ED Doctor,")
+                    && WritingRuleEngine.SalutationIsUnnamedRecipient("Dear Community Midwifery Team,")
                     && WritingRuleEngine.SalutationIsUnnamedRecipient("Dear Maternal and Child Health Nurse,")
                     && !WritingRuleEngine.SalutationIsUnnamedRecipient("Dear Dr Ward,");
                 return (ok, ok ? "roles recognised, a named doctor is still a person" : "salutation rule changed");
@@ -395,6 +396,8 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var marker = WritingCaseNotesMarkerExtractor.Derive("Review in 2 weeks").FollowUpDate;
                 return (marker is not null, marker ?? "no follow-up marker");
             });
+        yield return new("T15", "A documented follow-up left out of a Model Answer asks for a written decision, not a hard failure", "follow_up_not_mentioned", true,
+            () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter(CompletedOpening, Contact)));
         yield return new("T15", "A closure stating the Writing Task's own request is grounded in the task", "grounding", false,
             () =>
             {

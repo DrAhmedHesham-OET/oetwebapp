@@ -39,6 +39,7 @@ public static class WritingModelAnswerEditorialCheck
     private static readonly Regex IntroRequest = new(@"\b(?:request(?:ing)?|ask(?:ing)?|seek(?:ing)?|refer(?:ring)?)\b(?<rest>.*)$", Opt | RegexOptions.Singleline);
     private static readonly Regex ClosureVerb = new(@"\b(?:if\s+you\s+could|if\s+you\s+would|could\s+you|would\s+you)\s+(?:please\s+|kindly\s+)?(?:also\s+)?(?<verb>[a-z]+)", Opt);
     private static readonly Regex PersonName = new(@"\b(?:Mr|Mrs|Ms|Miss|Dr)\s+[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)?(?:['’]s)?", RegexOptions.CultureInvariant);
+    private static readonly Regex FollowUpWord = new(@"\b(?:review|reviewed|follow[- ]up|appointment)\b", Opt);
     private static readonly Regex Word = new(@"[a-z][a-z'’-]{2,}", RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> RequestFraming = new(StringComparer.Ordinal)
@@ -112,6 +113,10 @@ public static class WritingModelAnswerEditorialCheck
         var care = IntoYourCare.Match(strippedLetter);
         if (care.Success && !SourceSupportsCare.IsMatch(strippedSource))
             flags.Add(("into_care_unsupported", "\"Your care\" needs a transfer or ongoing responsibility the task supports.", care.Value));
+
+        // A documented follow-up the letter leaves out: often right for this reader, but a person or reviewer must decide.
+        if (!string.IsNullOrWhiteSpace(markers.FollowUpDate) && !FollowUpWord.IsMatch(body))
+            flags.Add(("follow_up_not_mentioned", "The notes document a follow-up and the letter does not mention it. Keep it out only if it does not matter to this reader.", markers.FollowUpDate));
 
         // Requests: stated once, and only when documented.
         var hasContact = paragraphs.Count >= 2 && ContactOffer.IsMatch(paragraphs[^1]);

@@ -1398,6 +1398,9 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
 
     private static IEnumerable<LintFinding> DetectReviewMention(OetRule rule, WritingLintInput input, LetterStructure s)
     {
+        // Owner handover 6 Nov 2026: rule 11 says a follow-up is included "if ... relevant", and a regex cannot judge relevance
+        // for a reader. A Model Answer gets an editorial flag instead (follow_up_not_mentioned), which needs a written decision.
+        if (input.IsModelAnswer) yield break;
         var fu = input.CaseNotesMarkers?.FollowUpDate;
         if (string.IsNullOrWhiteSpace(fu)) yield break;
         if (!Regex.IsMatch(input.LetterText, @"\b(review|reviewed|follow[- ]up|see you (in|again)|appointment)\b", RegexOptions.IgnoreCase))
