@@ -1400,7 +1400,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     {
         var fu = input.CaseNotesMarkers?.FollowUpDate;
         if (string.IsNullOrWhiteSpace(fu)) yield break;
-        if (!Regex.IsMatch(input.LetterText, @"\b(review|follow[- ]up|see you (in|again)|appointment)\b", RegexOptions.IgnoreCase))
+        if (!Regex.IsMatch(input.LetterText, @"\b(review|reviewed|follow[- ]up|see you (in|again)|appointment)\b", RegexOptions.IgnoreCase))
             yield return new LintFinding(rule.Id, rule.Severity,
                 $"Case notes mention a follow-up ({fu}) — closure must reference the review.");
     }
@@ -2006,7 +2006,8 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
             var looksLikeBareName = words.Length is 2 or 3
                 && words.All(w => Regex.IsMatch(w, @"^[A-Z][a-zA-Z'-]*$"))
                 && !words.Any(w => SignoffRoleWords.Contains(w));
-            if (looksLikeBareName)
+            // Rule 3: the writer's exact name is allowed when the task supplies it ("You are the GP, Dr Ivan Henjak").
+            if (looksLikeBareName && !(input.TaskText?.Contains(line, StringComparison.Ordinal) ?? false))
             {
                 yield return new LintFinding(rule.Id, rule.Severity,
                     "Sign-off looks like an invented personal name. Use the professional designation only (e.g. 'Doctor', 'Charge Nurse'), not a name.",
@@ -2164,6 +2165,16 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
                 if (!Regex.IsMatch(snippet, @"(?<![A-Za-z])\d") || unitRe.IsMatch(snippet))
                 {
                     continue;
+                }
+                // Owner handover 6 Nov 2026 (rule 22a: never invent a unit the source does not supply). "on day 8" is a date, and a
+                // Model Answer value the source itself prints without a unit keeps it that way.
+                if (input.IsModelAnswer)
+                {
+                    var values = Regex.Matches(Regex.Replace(snippet, @"\bday\s+\d+\b", " ", RegexOptions.IgnoreCase), @"(?<![A-Za-z\d.])\d+(?:\.\d+)?").Select(v => v.Value).ToList();
+                    if (values.Count == 0 || (input.CaseNotesText is { Length: > 0 } source && values.All(v => Regex.IsMatch(source, @"(?<![\d.])" + Regex.Escape(v) + @"(?![\d.]*\d)(?!\s*(?:mmol|mg|g/|kg|cm|mm|mL|mEq|%|\u00b0))", RegexOptions.IgnoreCase))))
+                    {
+                        continue;
+                    }
                 }
 
                 yield return new LintFinding(rule.Id, rule.Severity,

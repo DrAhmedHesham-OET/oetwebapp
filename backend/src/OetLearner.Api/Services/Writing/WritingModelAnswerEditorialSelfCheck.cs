@@ -352,6 +352,58 @@ public static class WritingModelAnswerEditorialSelfCheck
                 return (open.Count > 0, open.Count == 0 ? "all five states refuse" : string.Join(", ", open));
             });
 
+        // Validator weaknesses the audit exposed (every one only removes a false finding): the correct letter stays clean, and a real defect still fires.
+        var dayEight = Letter(CompletedOpening, Finding, "Her haemoglobin will be checked on day 8.", Reason, Contact);
+        yield return new("T15", "'Haemoglobin on day 8' is a date, not a value without a unit", "numerical_values_have_units", false,
+            () =>
+            {
+                var checks = LintChecks(engine, dayEight, "LT-DG", CompletedNotes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("numerical_values_have_units"), string.Join(", ", checks.Distinct()));
+            });
+        var unitless = new[] { "Patient: Mrs Ada Lowe, aged 61", "6 May 2026: admitted for overnight observation", "K+ = 4.0 on discharge", "7 May 2026: patient discharged" };
+        var unitsNoted = new[] { "Patient: Mrs Ada Lowe, aged 61", "6 May 2026: admitted for overnight observation", "K+ = 4.0 mmol/L on discharge", "7 May 2026: patient discharged" };
+        var potassium = Letter(CompletedOpening, "Her potassium level was 4.0 on discharge.", Reason, Contact);
+        yield return new("T15", "A value the source prints without a unit is not given an invented one", "numerical_values_have_units", false,
+            () =>
+            {
+                var checks = LintChecks(engine, potassium, "LT-DG", unitless, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("numerical_values_have_units"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A value the source gives with a unit must keep it", "numerical_values_have_units", true,
+            () =>
+            {
+                var checks = LintChecks(engine, potassium, "LT-DG", unitsNoted, GpTask, ExamProfession.Medicine, isModelAnswer: true);
+                return (checks.Contains("numerical_values_have_units"), string.Join(", ", checks.Distinct()));
+            });
+        yield return new("T15", "A long or qualified role closes 'Yours faithfully'", "yours_sincerely_vs_faithfully", true,
+            () =>
+            {
+                var ok = WritingRuleEngine.SalutationIsUnnamedRecipient("Dear ED Doctor,")
+                    && WritingRuleEngine.SalutationIsUnnamedRecipient("Dear Maternal and Child Health Nurse,")
+                    && !WritingRuleEngine.SalutationIsUnnamedRecipient("Dear Dr Ward,");
+                return (ok, ok ? "roles recognised, a named doctor is still a person" : "salutation rule changed");
+            });
+        yield return new("T15", "A past 'at review on' visit is not a follow-up still to come", "closure_mentions_review_if_required", false,
+            () =>
+            {
+                var marker = WritingCaseNotesMarkerExtractor.Derive("At review on 12 February 2026, neck pain had improved").FollowUpDate;
+                return (marker is not null, marker ?? "no follow-up marker");
+            });
+        yield return new("T15", "'Review in 2 weeks' is still a follow-up", "closure_mentions_review_if_required", true,
+            () =>
+            {
+                var marker = WritingCaseNotesMarkerExtractor.Derive("Review in 2 weeks").FollowUpDate;
+                return (marker is not null, marker ?? "no follow-up marker");
+            });
+        yield return new("T15", "A closure stating the Writing Task's own request is grounded in the task", "grounding", false,
+            () =>
+            {
+                var closure = "I would be grateful if you could visit and assess her swallowing function and nutritional status.";
+                var task = "Write to the community dietitian asking her to visit and assess swallowing function and nutritional status.";
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter(closure, Contact), [.. NoAdmissionNotes, task]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
+
         // T15 Adverse injection: each confirmed defect class is put back, its check fires, and the clean control stays clean.
         foreach (var (code, injected) in new (string Code, string Letter)[]
                  {

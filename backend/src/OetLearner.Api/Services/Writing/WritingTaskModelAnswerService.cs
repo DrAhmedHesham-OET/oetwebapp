@@ -1387,7 +1387,8 @@ public sealed class WritingTaskModelAnswerService(
         var words = WritingModelAnswerWordCounter.CountBodyWords(letterText);
         var wordCountOk = words is >= 180 and <= 200;
         var facts = sentences.Select(s => s.SentenceText).ToArray();
-        var grounding = WritingModelAnswerGroundingValidator.Validate(letterText, facts);
+        // The Writing Task is source too: a closure can state the very request the task makes, and no case-note line ever will.
+        var grounding = WritingModelAnswerGroundingValidator.Validate(letterText, [.. facts, scenario.TaskPromptMarkdown ?? string.Empty]);
         var caseNotesAll = string.Join("\n", facts);
 
         var patientAge = WritingScenarioSourceExceptions.PatientAge(scenario.Id, caseNotesAll);

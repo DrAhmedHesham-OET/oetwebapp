@@ -87,7 +87,8 @@ public static class WritingCaseNotesMarkerExtractor
             // appointment and closure_mentions_review_if_required held a
             // correct letter (Mrs Mary Clarke, Senior Assessor audit 16 Sep 2026).
             @"\bfollow[- ]?up\b\s*(?::|(?:in|on|at|after|with|scheduled|booked|arranged)\b)\s*([^\n.]+)",
-            @"\breview\b\s*(?::|(?:in|on|at|after|scheduled|booked|arranged)\b)\s*([^\n.]+)",
+            // "At review on 12 February, neck pain had improved" is a past visit, not a follow-up still to come.
+            @"(?<!\b[Aa]t\s)\breview\b\s*(?::|(?:in|on|at|after|scheduled|booked|arranged)\b)\s*([^\n.]+)",
             // A bare "appointment on <date>" is usually the PAST consultation
             // the letter is about, not a future follow-up instruction. The
             // Weston notes record "Outpatient clinic appointment on 10.06.2018"
