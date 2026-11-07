@@ -192,7 +192,10 @@ public static class WritingModelAnswerGroundingValidator
                     or "arrange" or "undertake" or "provide" or "confirm" or "appreciated"
                     // Owner P0 handover (6 Nov 2026): an urgent letter's one request ("assess Mrs X at your earliest convenience") is
                     // framing too. It used to pass only because a second, often invented, step sat beside it.
-                    or "earliest" or "convenience" or "assess" or "assessment" or "manage" or "management"))
+                    or "earliest" or "convenience" or "assess" or "assessment" or "manage" or "management"
+                    // A written date ("On 5 August 2026, ...") is checked by the date rules. The notes usually write it as 05/08/26,
+                    // so the month word can never match them and made a true sentence look invented.
+                    or "january" or "february" or "march" or "april" or "june" or "july" or "august" or "september" or "october" or "november" or "december"))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
             if (meaningful.Length >= 3

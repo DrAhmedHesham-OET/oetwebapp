@@ -398,6 +398,12 @@ public static class WritingModelAnswerEditorialSelfCheck
             });
         yield return new("T15", "A documented follow-up left out of a Model Answer asks for a written decision, not a hard failure", "follow_up_not_mentioned", true,
             () => Has("follow_up_not_mentioned", GpTask, [.. CompletedNotes, "Review in 2 weeks"], Letter(CompletedOpening, Contact)));
+        yield return new("T15", "A true sentence with a written date is grounded when the notes write the date in figures", "grounding", false,
+            () =>
+            {
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter("On 5 August 2026, Mrs Lowe's weight was 84 kg."), ["05/08/26 Dietetic assessment", "Weight 84 kg; BMI 28"]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
         yield return new("T15", "A temperature in Fahrenheit carries its unit", "numerical_values_have_units", false,
             () =>
             {
