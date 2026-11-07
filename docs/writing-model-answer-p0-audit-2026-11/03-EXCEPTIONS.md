@@ -170,7 +170,7 @@ These changed what a reader is told about a value on the page, or left something
 | Occupational Therapy transfer, Thomas Nguyen | Owner, 4 Nov 2026 (register 06, item C5): the letter stays dated 29 August 2026. Blind review would have used 28 August. |
 | WR-0024, WR-0208 | Owner-delegated decision, 9 Oct 2026: no date line. Blind review would have added one, so WR-0208 stays REVISE in the register with this note. |
 
-## Answer-sheet PDFs: all 15 fail, switch still on
+## Answer-sheet PDFs: all 15 failed, now off
 
 You asked for these to be reviewed without relying on you. All 15 were compared with their source pages and **every one fails**, so none should be shown to candidates. They are not letter text the reviewers approved, and they sit beside the reviewed Model Answer on the result page.
 
@@ -192,7 +192,7 @@ You asked for these to be reviewed without relying on you. All 15 were compared 
 | WR-0225 | Reports a planned review as a booked appointment, invents indications and omits the doses of five medicines. |
 | WR-0226 | Drops 'fasting' from both insulin dose-change rules and omits the driving obligations for a delivery driver. |
 
-**Action needed: the sheets are still showing.** I tried to turn off `writing.results_show_answer_sheet` and the permission system refused the production change, so it needs your go-ahead. It hides the sheets on the result pages only, changes no file, and can be switched back in one click. Until it is off, candidates on these 15 tasks can still open a sheet that disagrees with the source.
+**Turned off on 7 Nov 2026, on your go-ahead:** `writing.results_show_answer_sheet` is now false on production (Admin > Settings > All backend tunables, with an audit row). The result pages no longer show these sheets. No file was deleted, and one click brings them back. WR-RR-22/04/1998 is the platform's own sheet, so it could be corrected rather than left off if you want it back.
 
 ## What was left as it is
 

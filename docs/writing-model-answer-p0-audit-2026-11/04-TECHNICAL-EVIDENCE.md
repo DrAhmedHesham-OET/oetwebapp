@@ -60,7 +60,7 @@ On the final letters Jev raised 220 findings on 144 letters, 80 of them `closure
 - **Gate failures, round 2:** 18 of 86 letters failed the live gate first time, nearly all on wording from that round. Every one was fixed in the letter; no rule was loosened.
 - **Verification:** `GET /v1/admin/writing/model-answers/register` after round 2: total 223, served 223, candidate visible 223, state `independently_reviewed` 223, 0 differences between the served SHA-256 and the signed SHA-256, no open flags, body 180 to 200 words. The register's "served" uses `IsVerifiedForCandidates`, the same rule as the candidate result path (`LoadVerifiedTaskModelAnswerAsync`). Self-check re-run afterwards: 181 of 181.
 - **Not verified:** a candidate's own result page on web, Android, iOS or desktop. These share one API and one web bundle by design, but they were not opened: not tested - owner QA.
-- **Not done:** `writing.results_show_answer_sheet` is still on. The change was refused by the permission system and needs the owner's go-ahead.
+- **Answer sheets:** `writing.results_show_answer_sheet` set to false on 7 Nov 2026 on the owner's go-ahead (`PUT /v1/admin/tunables/...` 200, effective value false). The first attempt was refused by the permission system. The candidate pages render the panel only when the API returns a path, and it now returns none; the candidate screen itself was not opened.
 - **Audit trail:** `writing.model_answer.text_changed` (both texts), `writing.model_answer.signoff_recorded` and `writing.model_answer.approved`, plus the append-only `WritingModelAnswerSignOffs` table holding the exact text, hashes, reviewers and every written decision.
 
 ## Rollback

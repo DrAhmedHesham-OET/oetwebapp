@@ -2,7 +2,7 @@
 
 Owner handover "Writing Model Answers: Full Accuracy and GP-Recipient Audit" (6 Nov 2026), plus your order of 7 Nov 2026: do not wait, fix every issue, publish, miss nothing. State on 7 Nov 2026.
 
-**All 223 letters are corrected, reviewed and live.** Three things keep this at PARTIAL, and only you can close them: your go-ahead to hide the 15 answer sheets that failed review, your own sign-off, and a look at a candidate's result page.
+**All 223 letters are corrected, reviewed and live, and the 15 answer sheets that failed review are off.** Two things keep this at PARTIAL, and only you can close them: your own sign-off, and a look at a candidate's result page.
 
 ## Totals
 
@@ -38,7 +38,7 @@ Owner handover "Writing Model Answers: Full Accuracy and GP-Recipient Audit" (6 
 |---|---|---|
 | Inventory reconciled | **PASS** | 223 of 223 in the register, none omitted or hidden |
 | Clinical and editorial | **PARTIAL** | Every source checked and every known P0 corrected. The reviewers are AI, and 38 clinical or source questions were decided by AI on your order. Your brief requires qualified human sign-off for clinical meaning, so that step is still yours |
-| Deployment | **PARTIAL** | Approved text and hash match the API on all 223, read through the same check candidates are served by. A candidate result page was not opened on web, phone or desktop, because that needs a candidate login: **not tested - owner QA**. The 15 answer sheets are still showing |
+| Deployment | **PARTIAL** | Approved text and hash match the API on all 223, read through the same check candidates are served by. A candidate result page was not opened on web, phone or desktop, because that needs a candidate login: **not tested - owner QA** |
 | Rollback | **PASS** | Frozen baseline of all 223 (text, notes, hashes) in the working folder; every text change has an audit row holding both texts |
 | Regression | **PASS** | T01-T15 pass on production, with a new T15 row for each defect the audit found |
 | Separate grading lane | **PASS** | A Model Answer is display-only. No stored score, result or credit was changed |
@@ -51,10 +51,9 @@ Each letter was reviewed by separate Claude Opus 5.5 agents. The blind reviewer 
 
 ## Outstanding, individually
 
-1. **Approve hiding the answer sheets.** All 15 failed review and the permission system refused my change (report 03). This is the one item affecting candidates today.
-2. **Read the decisions in report 03**, starting with "Decisions worth your eye first", and overrule any you disagree with.
-3. **Open a graded result on web and on a phone** for WR-0130, and check an older graded result after a refresh.
-4. **Sign the 223 letters** on Admin > Writing > Model Answer register once you are satisfied.
+1. **Read the decisions in report 03**, starting with "Decisions worth your eye first", and overrule any you disagree with.
+2. **Open a graded result on web and on a phone** for WR-0130, and check an older graded result after a refresh. The answer-sheet panel should no longer appear.
+3. **Sign the 223 letters** on Admin > Writing > Model Answer register once you are satisfied.
 
 ## Return package
 
