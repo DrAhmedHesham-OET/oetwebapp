@@ -5,6 +5,16 @@ All notable changes to this repo are documented here. Format inspired by
 changelogs live alongside their modules (e.g. `docs/speaking/changelog.md`).
 
 
+## [R-2026-11-07-IOS-APP-STORE] - 2026-11-07
+
+Apple approved the iOS app and the listing is public. Owner brief 7 Nov 2026.
+
+- Every iOS download button, banner, badge, `/get-app` card, `/api/download/ios` redirect and forced-update fallback now goes to `https://apps.apple.com/app/oet-with-dr-ahmed-hesham/id6827749987`; "Beta" and TestFlight wording and links are gone (`lib/app-downloads.ts`, `lib/mobile/forced-update.ts`, `lib/marketing/tags.ts`, `components/marketing/*`, `app/get-app/page.tsx`).
+- Android buttons go to Google Play only (the APK instructions page is no longer linked from a download button).
+- Marketing website (`pricing`, `llms-full.txt`, analytics script) cleaned the same way.
+- Release rule: iOS updates go out as App Store production versions, Android as Google Play production. The CI iOS leg still uploads the build to App Store Connect; App Review submission stays manual.
+- Not tested by hand (owner QA).
+
 ## [R-2026-10-03-APP-RELEASES] - 2026-10-03
 
 Native shell release cut from `main` `c8d7a570e` (workflow_dispatch, no tags) per `docs/app-release-playbook.md`. The shells load the production web bundle remotely, so learner-visible web behavior arrives with the web deploy; this cut ships the native deltas and converges every channel on one identifier. Full evidence: `docs/releases/2026-10-03-app-releases.md`.

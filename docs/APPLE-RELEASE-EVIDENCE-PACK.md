@@ -11,7 +11,7 @@ complete (handover §7 acceptance rule).
 | Windows 0.7.9 | **LIVE — untouched** | Updater feed `windows-x86_64` unchanged: EXE `https://app.oetwithdrhesham.co.uk/releases/desktop/0.7.9/…x64-setup.exe`, sha256 `514d320c…89b3624d6`. No commit in the 0.7.9 release artifacts. |
 | macOS public download | **DISABLED 17 Sep 2026** per handover rule (protected playback never passed on a real Mac; public DMG unsigned) | `NEXT_PUBLIC_MAC_DOWNLOAD_DISABLED=1` (deploy.yml build arg + compose runtime env); `/api/download/mac` → 503; `/get-app` + marketing pricing page show "Use Web App"; updater feed strips `downloads.mac` |
 | macOS 0.7.10 | **ON HOLD** — built and gated in CI, unsigned | Dry-run run `35160582821` (allow_unsigned=true, publish skipped): conformance ✅, Windows ✅, macOS Universal ✅ (arch gate arm64+x86_64), updater artifacts produced. SHA-256 (dry-run build): DMG `1a907073…e98d0dd2`, `.app.tar.gz` `5155b2a4…7747c53` |
-| iOS | **NOT PUBLIC** — TestFlight path ready, blocked on owner ASC inputs | No store listing; `/get-app` shows non-clickable "coming soon"; raw-IPA VPS publish demoted to internal-only input (default skip) |
+| iOS | **PUBLIC on the App Store since 7 Nov 2026** (Apple approved 1.0; this row replaces the earlier "NOT PUBLIC" state) | `https://apps.apple.com/app/oet-with-dr-ahmed-hesham/id6827749987` is the only candidate iOS source; no TestFlight or Beta link or wording on the Web App or the website; `/get-app` and `/api/download/ios` go to the listing; raw-IPA VPS publish stays internal-only (default skip). The rest of this pack is the historical pre-launch record. |
 
 ## 1. Completed and verified (CI or prod artifact)
 

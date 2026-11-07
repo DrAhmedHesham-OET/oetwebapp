@@ -1,4 +1,6 @@
-# iOS TestFlight → App Store — Device QA Checklist (owner-executed)
+# iOS App Store — Device QA Checklist (owner-executed)
+
+> 7 Nov 2026: the app is public on the App Store and TestFlight is no longer a candidate channel. Where this checklist says TestFlight, read it as "the App Store build under review / the App Store release". Install from the App Store or the build Apple lets you test, never a raw .ipa and never a Beta link on a candidate surface.
 
 Prereq: the IPA reached TestFlight (requires working ASC API keys + Team ID —
 currently owner-blocked). Install via the TestFlight app, never a raw .ipa.

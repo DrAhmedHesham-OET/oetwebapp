@@ -143,18 +143,23 @@ App Review (the CI leg only uploads the build to App Store Connect). Android is
 the same: Google Play production only.
 
 Same workflow, `platform=ios`: stamps via `agvtool` (marketing version + build
-number = version_code), `app-store`-export IPA, publishes the IPA to the **VPS
-iOS feed only**. There is **no TestFlight / App Store Connect automation** —
-uploading to TestFlight or submitting for review is a manual owner step in App
-Store Connect; never claim the agent did it. (Reference: 2026-09-04 the iOS VPS
-feed was still empty `{}` while Android served releases.)
+number = version_code), `app-store`-export IPA, and uploads it to **App Store
+Connect** (the former "TestFlight upload" step; it is the only way a build gets
+there). The internal VPS IPA mirror stays off by default. The agent never
+submits for review: creating the new App Store version, attaching the build and
+pressing "Submit for Review" is a manual owner step in App Store Connect; never
+claim the agent did it. A candidate only ever sees the App Store listing.
+(Reference: 2026-11-07 Apple approved 1.0 and the listing went public; build 18
+/ 1.4.22 was uploaded earlier and is still the next version to submit.)
 
 1. Same visibility dance + dispatch with iOS-appropriate `<X>`/`<N>` (must
-   exceed the live **iOS** feed code — Android and iOS codes are independent).
-2. Watch to success, repo private, then verify:
-   `GET .../api/releases/native?platform=ios` → `{version: <X>, versionCode: <N>}`.
-3. Report the TestFlight manual step explicitly if the owner expects store
-   distribution: hand over the `ios-release-ipa-<X>` artifact name + version.
+   exceed the highest build number already in App Store Connect; Android and
+   iOS codes are independent).
+2. Watch to success, repo private, then confirm the build shows in App Store
+   Connect (processing finished).
+3. Report the manual App Review step explicitly: hand over the version and
+   build number so the owner can submit it. Never add a TestFlight or Beta
+   link, group or wording to any candidate surface.
 
 ## 4. Pathway C — Windows desktop (+ macOS best-effort)
 
@@ -186,7 +191,7 @@ installer is unsigned but still updater-valid).
   track that was already live**, not just internal — a stale `alpha` (or any
   other previously-live track) after "done" is not done.
 - Report: versions shipped per channel, anything intentionally unchanged
-  (e.g. production track, TestFlight manual step, macOS dmg absent), and any
+  (e.g. production track, App Review manual step, macOS dmg absent), and any
   remaining warnings (e.g. review delays, propagation lag).
 - Record the release in `docs/releases/RELEASE-LEDGER.md` and check
   `docs/releases/RELEASE-PARITY-CHECKLIST.md`.
