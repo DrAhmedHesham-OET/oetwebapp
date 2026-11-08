@@ -25,15 +25,6 @@ public sealed class EmailCampaignDnsCheck(IRuntimeSettingsProvider runtimeSettin
             return new EmailCampaignDnsReport(domain, clock.GetUtcNow(), records);
         }
 
-        var spf = (await QueryAsync(domain, "TXT", ct)).FirstOrDefault(value => value.StartsWith("v=spf1", StringComparison.OrdinalIgnoreCase));
-        records.Add(new EmailCampaignDnsRecord(
-            "SPF", $"TXT on {domain}", spf is not null, spf,
-            spf is null
-                ? "No SPF record. Receiving mail servers may reject or spam-folder your email. Add one that includes your mail provider."
-                : spf.Contains("brevo", StringComparison.OrdinalIgnoreCase) || spf.Contains("sendinblue", StringComparison.OrdinalIgnoreCase)
-                    ? null
-                    : "The SPF record does not mention Brevo (usually include:spf.brevo.com). If Brevo sends your mail, add it."));
-
         string? dkim = null;
         foreach (var selector in new[] { "brevo1", "brevo2" })
         {
@@ -50,6 +41,21 @@ public sealed class EmailCampaignDnsCheck(IRuntimeSettingsProvider runtimeSettin
             var legacy = (await QueryAsync($"mail._domainkey.{domain}", "TXT", ct)).Any(value => value.Contains("p=", StringComparison.OrdinalIgnoreCase));
             if (legacy) dkim = "mail._domainkey TXT key present";
         }
+
+        var spf = (await QueryAsync(domain, "TXT", ct)).FirstOrDefault(value => value.StartsWith("v=spf1", StringComparison.OrdinalIgnoreCase));
+        // Mail sent through Brevo passes SPF on Brevo's own bounce domain and passes DMARC through the aligned DKIM key, so a domain SPF
+        // record that does not list Brevo is only advice when DKIM is missing too.
+        var spfNamesBrevo = spf is not null
+            && (spf.Contains("brevo", StringComparison.OrdinalIgnoreCase) || spf.Contains("sendinblue", StringComparison.OrdinalIgnoreCase));
+        records.Add(new EmailCampaignDnsRecord(
+            "SPF", $"TXT on {domain}", spf is not null, spf,
+            spf is null
+                ? "No SPF record. Receiving mail servers may reject or spam-folder your email. Add one that includes your mail provider."
+                : spfNamesBrevo
+                    ? null
+                    : dkim is not null
+                        ? "Optional: this record does not list Brevo (include:spf.brevo.com). Not needed while the DKIM key below is present, because DMARC passes through DKIM; add it only if you want a tidier setup."
+                        : "This record does not list Brevo (include:spf.brevo.com) and no Brevo DKIM key was found, so DMARC may fail. Authenticate the domain in Brevo or add the include."));
 
         records.Add(new EmailCampaignDnsRecord(
             "DKIM", $"brevo1/brevo2 CNAME or mail TXT on _domainkey.{domain}", dkim is not null, dkim,
