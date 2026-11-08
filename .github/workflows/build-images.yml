@@ -307,7 +307,13 @@ jobs:
         if: ${{ runner.environment == 'github-hosted' }}
         run: |
           sudo swapoff -a || true
-          sudo fallocate -l 12G /mnt/oet-swap
+          # 12 GB was enough on 3 Nov 2026 and not on 8 Nov (three exit-137 kills of the same commit): take what the temp disk has,
+          # leaving 4 GB spare, up to 32 GB, and never less than 12 GB.
+          avail_gb=$(df --output=avail -BG /mnt | tail -1 | tr -dc '0-9')
+          swap_gb=$(( avail_gb - 4 ))
+          if [ "$swap_gb" -gt 32 ]; then swap_gb=32; fi
+          if [ "$swap_gb" -lt 12 ]; then swap_gb=12; fi
+          sudo fallocate -l "${swap_gb}G" /mnt/oet-swap
           sudo chmod 600 /mnt/oet-swap
           sudo mkswap /mnt/oet-swap
           sudo swapon /mnt/oet-swap
