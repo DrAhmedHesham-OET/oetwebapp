@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Calendar,
   CheckCircle2,
@@ -389,9 +390,11 @@ export default function AdminCampaignsPage() {
         }
         banner={
           <div className="space-y-4">
-            <InlineAlert variant="warning" title="Sending is not built yet" live="polite">
-              Approving a campaign delivers nothing to anyone: no email, push or in-app notice goes out, and it stays in
-              Sending or Scheduled. Use Preview audience in the form to see who a segment would reach.
+            <InlineAlert variant="warning" title="This screen does not send. Use Email campaigns." live="polite">
+              Approving a campaign here delivers nothing to anyone: no email, push or in-app notice goes out, and it stays in
+              Sending or Scheduled. To email candidates (promotions, announcements, invitations) use{' '}
+              <Link href="/admin/marketing/email-campaigns" className="font-semibold underline">Admin &gt; Marketing &gt; Email campaigns</Link>,
+              which sends in tracked rounds with an exact audience, a test email and an allowance check.
             </InlineAlert>
 
             <KpiStrip>

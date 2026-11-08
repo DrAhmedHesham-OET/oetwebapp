@@ -1722,6 +1722,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingSecretStor
 // Singleton as well as hosted so the admin "send now" button runs the same pass as the timer.
 builder.Services.AddSingleton<OetLearner.Api.Services.Marketing.MarketingEventSender>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Marketing.MarketingEventSender>());
+// Admin > Email Campaigns (owner handover V4.0, 8 Nov 2026). The sender is a separate worker from the OTP / notification mail path.
+builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignLinks>();
+builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignAudience>();
+builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignService>();
+builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignDnsCheck>();
+builder.Services.AddHostedService<OetLearner.Api.Services.EmailCampaigns.EmailCampaignSendWorker>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
@@ -3495,6 +3501,7 @@ app.MapAdminBillingEndpoints();
 app.MapAdminMarketingAnalyticsEndpoints();
 app.MapCandidateEndpoints();
 app.MapMarketingTrackingEndpoints();
+app.MapEmailCampaignEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();
 app.MapAiAnalyticsEndpoints();

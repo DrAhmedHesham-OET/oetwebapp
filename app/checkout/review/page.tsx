@@ -26,6 +26,7 @@ import {
 } from '@/lib/billing/checkout-routes';
 import { isWhopPlanId } from '@/lib/billing/whop-ids';
 import { detectBillingRegion } from '@/lib/api/billing-region';
+import { fetchCampaignCoupon } from '@/lib/api/campaign-coupon';
 import { useAuth } from '@/contexts/auth-context';
 import {
   ApiError,
@@ -170,6 +171,7 @@ function CheckoutReviewContent() {
     [methodsByRegion, payRoute],
   );
   const quoteKeyRef = useRef<string | null>(null);
+  const campaignCouponTriedRef = useRef(false);
   const quoteRefreshingRef = useRef(false);
 
   const selectedMethod = useMemo(
@@ -296,8 +298,22 @@ function CheckoutReviewContent() {
     const key = JSON.stringify({ productType, priceId, quantity, addOnCodes, parentSubscriptionId });
     if (quoteKeyRef.current === key) return;
     quoteKeyRef.current = key;
-    void loadQuote();
-  }, [addOnCodes, authLoading, isAuthenticated, loadQuote, nextHref, parentSubscriptionId, priceId, productType, quantity, router]);
+    // A code carried from a campaign email (the server remembered the click) is offered when the link itself carries none.
+    // It is only a suggestion: the quote below prices it on the server and explains in words if it cannot apply.
+    void (async () => {
+      let carriedCode: string | undefined;
+      if (!initialCoupon.trim() && !campaignCouponTriedRef.current) {
+        campaignCouponTriedRef.current = true;
+        const carried = await fetchCampaignCoupon();
+        if (carried) {
+          carriedCode = carried.code;
+          setCouponCode(carried.code);
+        }
+      }
+
+      await loadQuote(carriedCode);
+    })();
+  }, [addOnCodes, authLoading, initialCoupon, isAuthenticated, loadQuote, nextHref, parentSubscriptionId, priceId, productType, quantity, router]);
 
   // Load the payment methods the backend can actually process in this environment so
   // the learner never picks an option that would fail. One list per payment region, each

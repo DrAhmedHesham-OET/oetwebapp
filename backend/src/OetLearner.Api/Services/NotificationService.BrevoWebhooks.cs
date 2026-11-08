@@ -51,8 +51,13 @@ public sealed partial class NotificationService
                 continue;
             }
 
-            await RecordOtpDeliveryOutcomeAsync(account.Id, webhookEvent, now, ct);
-            await RecordNotificationDeliveryOutcomeAsync(account.Id, webhookEvent, now, ct);
+            // A campaign email carries its own ledger line id, so its delivery event updates that line and nothing else: it must
+            // never be credited to a sign-in code or to an unrelated notification sent around the same time.
+            if (!await RecordCampaignDeliveryOutcomeAsync(webhookEvent, now, ct))
+            {
+                await RecordOtpDeliveryOutcomeAsync(account.Id, webhookEvent, now, ct);
+                await RecordNotificationDeliveryOutcomeAsync(account.Id, webhookEvent, now, ct);
+            }
 
             var eventName = webhookEvent.Event.ToLowerInvariant();
             var isUnsubscribe = string.Equals(eventName, "unsubscribed", StringComparison.OrdinalIgnoreCase);
@@ -121,6 +126,93 @@ public sealed partial class NotificationService
         }
 
         return suppressedCount;
+    }
+
+    /// <summary>
+    /// Records a provider event on the Email Campaigns ledger. The line is found by the id we sent as "X-Mailin-custom", then by the
+    /// provider's message id. Returns false (touching nothing) when the event is not for a campaign email. "Delivered" is only ever set
+    /// here, from the provider's own event: an accepted message stays "sent" until then.
+    /// </summary>
+    private async Task<bool> RecordCampaignDeliveryOutcomeAsync(BrevoWebhookEvent webhookEvent, DateTimeOffset now, CancellationToken ct)
+    {
+        var correlationId = ReadJsonString(webhookEvent.CustomHeader)?.Trim();
+        var providerMessageId = EmailSendReceipt.NormalizeMessageId(
+            ReadJsonString(webhookEvent.MessageIdHyphenated) ?? ReadJsonString(webhookEvent.MessageIdCamel));
+
+        // "ect-" marks a campaign TEST email: it has no ledger line, but its event must still never be credited to a sign-in code
+        // or to an unrelated notification.
+        var isCampaignMail = !string.IsNullOrWhiteSpace(correlationId)
+            && (correlationId.StartsWith("ecr-", StringComparison.Ordinal) || correlationId.StartsWith("ect-", StringComparison.Ordinal));
+
+        EmailCampaignRecipient? line = null;
+        if (!string.IsNullOrWhiteSpace(correlationId) && correlationId.StartsWith("ecr-", StringComparison.Ordinal))
+        {
+            line = await db.EmailCampaignRecipients.FirstOrDefaultAsync(item => item.Id == correlationId, ct);
+        }
+
+        if (line is null && providerMessageId is not null)
+        {
+            line = await db.EmailCampaignRecipients
+                .Where(item => item.ProviderMessageId == providerMessageId)
+                .OrderByDescending(item => item.SentAt)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        if (line is null)
+        {
+            return isCampaignMail;
+        }
+
+        var reason = string.IsNullOrWhiteSpace(webhookEvent.Reason) ? null : webhookEvent.Reason.Trim();
+        var finalNegative = line.Status is EmailCampaignRecipientStatuses.Bounced or EmailCampaignRecipientStatuses.Failed;
+        switch (webhookEvent.Event!.ToLowerInvariant())
+        {
+            case "delivered":
+                // The provider's word wins over our own bookkeeping: a line the sender could not confirm (marked failed after a restart)
+                // that the provider says was delivered is a delivered line.
+                if (line.Status == EmailCampaignRecipientStatuses.Sent
+                    || (line.Status == EmailCampaignRecipientStatuses.Failed && line.ErrorCode == "interrupted_unconfirmed"))
+                {
+                    line.Status = EmailCampaignRecipientStatuses.Delivered;
+                    line.DeliveredAt = now;
+                    line.ErrorCode = null;
+                    line.ErrorMessage = null;
+                }
+
+                break;
+            case "hard_bounce":
+            case "invalid_email":
+            case "blocked":
+            case "spam":
+                line.Status = EmailCampaignRecipientStatuses.Bounced;
+                line.BouncedAt = now;
+                line.ErrorCode = $"brevo_{webhookEvent.Event.ToLowerInvariant()}";
+                line.ErrorMessage = reason is null ? webhookEvent.Event : reason.Length <= 300 ? reason : reason[..300];
+                break;
+            case "soft_bounce":
+                // Temporary: the provider keeps trying. Keep the state, remember why.
+                line.ErrorCode = "brevo_soft_bounce";
+                line.ErrorMessage = reason is null ? "soft_bounce" : reason.Length <= 300 ? reason : reason[..300];
+                break;
+            case "error":
+                if (!finalNegative && line.Status != EmailCampaignRecipientStatuses.Delivered)
+                {
+                    line.Status = EmailCampaignRecipientStatuses.Failed;
+                    line.ErrorCode = "brevo_error";
+                    line.ErrorMessage = reason is null ? "error" : reason.Length <= 300 ? reason : reason[..300];
+                }
+
+                break;
+            case "click":
+                line.ClickedAt ??= now;
+                break;
+            case "unsubscribed":
+                line.UnsubscribedAt ??= now;
+                break;
+        }
+
+        line.UpdatedAt = now;
+        return true;
     }
 
     private async Task RecordOtpDeliveryOutcomeAsync(

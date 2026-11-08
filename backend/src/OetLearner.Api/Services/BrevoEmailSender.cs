@@ -81,6 +81,19 @@ public sealed class BrevoEmailSender(
             request.Headers!["X-Mailin-custom"] = message.CorrelationId.Trim();
         }
 
+        if (message.Headers is { Count: > 0 })
+        {
+            foreach (var (name, value) in message.Headers)
+            {
+                request.Headers![name] = value;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(message.ReplyTo))
+        {
+            request.ReplyTo = new BrevoSender(message.ReplyTo.Trim(), fromName);
+        }
+
         if (message.TemplateKey is not null)
         {
             request.TemplateId = ResolveTemplateId(message.TemplateKey, emailSettings);
@@ -163,6 +176,7 @@ public sealed class BrevoEmailSender(
         public IReadOnlyCollection<BrevoAttachment>? Attachment { get; set; }
         public IReadOnlyCollection<string>? Tags { get; set; }
         public Dictionary<string, string>? Headers { get; set; }
+        public BrevoSender? ReplyTo { get; set; }
     }
 
     private sealed record BrevoSendResponse(

@@ -28,7 +28,11 @@ public sealed record EmailMessage(
     string? EventKey = null,
     // Sent to the provider as "X-Mailin-custom": the provider's delivery webhook echoes it back, so a delivered / bounced /
     // blocked event is tied to the exact delivery attempt that sent the message.
-    string? CorrelationId = null);
+    string? CorrelationId = null,
+    // Extra message headers (the campaign tool's List-Unsubscribe pair). Names are fixed by our own code, never by user input.
+    IReadOnlyDictionary<string, string>? Headers = null,
+    // Where a reply goes, when it should not go to the sending address.
+    string? ReplyTo = null);
 
 public interface IEmailSender
 {
@@ -94,6 +98,19 @@ public sealed class SmtpEmailSender(
         if (!string.IsNullOrWhiteSpace(message.CorrelationId))
         {
             mimeMessage.Headers.Add("X-Mailin-custom", message.CorrelationId.Trim());
+        }
+
+        if (message.Headers is { Count: > 0 })
+        {
+            foreach (var (name, value) in message.Headers)
+            {
+                mimeMessage.Headers.Add(name, value);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(message.ReplyTo) && MailboxAddress.TryParse(message.ReplyTo.Trim(), out var replyTo))
+        {
+            mimeMessage.ReplyTo.Add(replyTo);
         }
 
         var bodyBuilder = new BodyBuilder { TextBody = message.TextBody };

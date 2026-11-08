@@ -226,10 +226,10 @@ public sealed class NotificationCampaignService(
         return await BuildAudienceQuery(parsedChannel, audience, clock.GetUtcNow()).CountAsync(ct);
     }
 
-    private sealed record CampaignAudience(NotificationCampaignSegment Segment, List<string> PlanKeys);
+    internal sealed record CampaignAudience(NotificationCampaignSegment Segment, List<string> PlanKeys);
 
     /// <summary>Parses a saved segment and checks its professions and plans exist, so a typing error is refused and not read as nobody.</summary>
-    private async Task<CampaignAudience> ResolveAudienceAsync(string? segmentJson, CancellationToken ct)
+    internal async Task<CampaignAudience> ResolveAudienceAsync(string? segmentJson, CancellationToken ct)
     {
         var segment = NotificationCampaignSegment.Parse(segmentJson);
 
@@ -278,7 +278,7 @@ public sealed class NotificationCampaignService(
     /// promotional message: the person's own channel switch, any active global, marketing or non-auth suppression, a revoked
     /// consent, and a granted consent on the channels that need one.
     /// </summary>
-    private IQueryable<string> BuildAudienceQuery(NotificationChannel channel, CampaignAudience audience, DateTimeOffset now)
+    internal IQueryable<string> BuildAudienceQuery(NotificationChannel channel, CampaignAudience audience, DateTimeOffset now)
     {
         var roles = audience.Segment.Roles;
         var professions = audience.Segment.Professions;
