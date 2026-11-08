@@ -1,5 +1,8 @@
 # F - Final status: PARTIAL
 
+> **Superseded on 8 Nov 2026 by [06-ROUND-3-COMPLETION-2026-11-08.md](06-ROUND-3-COMPLETION-2026-11-08.md):** 212 served after the
+> owner's 79-row handoff and a full re-verification, 11 held for owner source decisions. The figures below describe 7 Nov.
+
 Owner handover "Writing Model Answers: Full Accuracy and GP-Recipient Audit" (6 Nov 2026), plus your order of 7 Nov 2026: do not wait, fix every issue, publish, miss nothing. State on 7 Nov 2026.
 
 **All 223 letters are corrected, reviewed and live, and the 15 answer sheets that failed review are off.** Two things keep this at PARTIAL, and only you can close them: your own sign-off, and a look at a candidate's result page.
