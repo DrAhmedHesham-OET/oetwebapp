@@ -29,6 +29,8 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
     private const int MaxMergesInResponse = 400;
     private static readonly string[] MasteryOrder = ["new", "learning", "reviewing", "mastered"];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    // Word lists keep apostrophes and accents readable instead of numeric escapes.
+    private static readonly JsonSerializerOptions ListJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly System.Text.RegularExpressions.Regex NamesAmericanUsage = new(
         @"\b(American|North American|U\.?S\.?A?)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -343,9 +345,9 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             changedText |= FoldText(t, "Definition", t.Definition, v => t.Definition = v, Log);
             changedText |= FoldText(t, "ExampleSentence", t.ExampleSentence, v => t.ExampleSentence = v, Log);
             changedText |= FoldText(t, "ContextNotes", t.ContextNotes, v => t.ContextNotes = v, Log);
-            changedText |= FoldList(t, "SynonymsJson", t.SynonymsJson, v => t.SynonymsJson = v, Log);
-            changedText |= FoldList(t, "CollocationsJson", t.CollocationsJson, v => t.CollocationsJson = v, Log);
-            changedText |= FoldList(t, "RelatedTermsJson", t.RelatedTermsJson, v => t.RelatedTermsJson = v, Log);
+            changedText |= FoldList(t, "SynonymsJson", t.SynonymsJson, v => t.SynonymsJson = v, Log, dropAmericanSelf: true);
+            changedText |= FoldList(t, "CollocationsJson", t.CollocationsJson, v => t.CollocationsJson = v, Log, dropAmericanSelf: false);
+            changedText |= FoldList(t, "RelatedTermsJson", t.RelatedTermsJson, v => t.RelatedTermsJson = v, Log, dropAmericanSelf: false);
             if (changedText) { t.UpdatedAt = now; textFixes++; }
         }
 
@@ -456,12 +458,19 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
 
     // ── Helpers ────────────────────────────────────────────────────────────
 
+    // Most-recalled form wins (case differences never outvote a hyphen/space difference); the letter case
+    // comes from the surviving entry, else from the most-recalled member of the winning form.
     private static string DisplayFor(List<Member> list, Member survivor)
-        => list.GroupBy(m => RecallCanonicalSpelling.Canonical(m.T.Term), StringComparer.Ordinal)
+    {
+        var best = list.GroupBy(m => RecallCanonicalSpelling.Canonical(m.T.Term).ToLowerInvariant(), StringComparer.Ordinal)
             .OrderByDescending(x => x.Sum(m => m.Total))
             .ThenByDescending(x => x.Any(m => ReferenceEquals(m, survivor)))
             .ThenBy(x => x.Key, StringComparer.Ordinal)
-            .First().Key;
+            .First();
+        var pick = best.FirstOrDefault(m => ReferenceEquals(m, survivor))
+                   ?? best.OrderByDescending(m => m.Total).ThenBy(m => m.T.Id, StringComparer.Ordinal).First();
+        return RecallCanonicalSpelling.Canonical(pick.T.Term);
+    }
 
     private static bool FoldText(VocabularyTerm t, string field, string? value, Action<string> set, Action<string, string, string?, string?, string> log)
     {
@@ -473,17 +482,25 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         return true;
     }
 
-    private static bool FoldList(VocabularyTerm t, string field, string json, Action<string> set, Action<string, string, string?, string?, string> log)
+    private static bool FoldList(VocabularyTerm t, string field, string json, Action<string> set, Action<string, string, string?, string?, string> log, bool dropAmericanSelf)
     {
         var items = ParseList(json);
         if (items.Count == 0) return false;
-        // An entry that is only the American spelling of the word itself is not a synonym, so it leaves the list.
         var ownKey = RecallCanonicalSpelling.DuplicateKey(t.Term);
-        var folded = items.Select(i => RecallCanonicalSpelling.ToBritish(i, skipMidSentenceCapitals: false))
-            .Where(i => RecallCanonicalSpelling.DuplicateKey(i) != ownKey)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var next = JsonSerializer.Serialize(folded);
-        if (string.Equals(next, JsonSerializer.Serialize(items), StringComparison.Ordinal)) return false;
+        var folded = new List<string>();
+        foreach (var item in items)
+        {
+            var british = RecallCanonicalSpelling.ToBritish(item, skipMidSentenceCapitals: false);
+            // A synonym that is only the American spelling of the word itself is not a synonym, so it leaves the list.
+            // (An entry that already equals the word, e.g. a collocation, is left alone.)
+            if (dropAmericanSelf && !string.Equals(british, item, StringComparison.Ordinal)
+                && RecallCanonicalSpelling.DuplicateKey(british) == ownKey) continue;
+            folded.Add(british);
+        }
+
+        folded = folded.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var next = JsonSerializer.Serialize(folded, ListJson);
+        if (string.Equals(next, JsonSerializer.Serialize(items, ListJson), StringComparison.Ordinal)) return false;
         log(t.Id, field, json, next, "american_to_british_list");
         set(next);
         return true;
@@ -559,7 +576,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
     private static string UnionJson(IEnumerable<string?> jsons)
         => JsonSerializer.Serialize(jsons.SelectMany(ParseList)
             .Select(s => RecallCanonicalSpelling.ToBritish(s, skipMidSentenceCapitals: false))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ListJson);
 
     private static string MergeProvenance(Member survivor, List<Member> losers)
     {

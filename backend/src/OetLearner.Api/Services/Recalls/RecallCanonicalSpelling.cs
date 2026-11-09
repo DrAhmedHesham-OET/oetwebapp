@@ -32,6 +32,12 @@ public static class RecallCanonicalSpelling
         // Singular and plural are one Recall: the owner standardised it to the hyphenated plural.
         ["betablocker"] = "beta-blockers",
         ["betablockers"] = "beta-blockers",
+        // Standard dictionary forms where the imported lists disagreed (hyphen / space / joined); owner can change any of these.
+        ["omega3"] = "omega-3",
+        ["selfconfidence"] = "self-confidence",
+        ["chickenpox"] = "chickenpox",
+        ["dressmaking"] = "dressmaking",
+        ["16mg"] = "16 mg",
     };
 
     /// <summary>Every approved site form, for the audit report.</summary>

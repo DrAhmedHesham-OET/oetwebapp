@@ -13,6 +13,7 @@ no conflicting duplicates, accurate summed frequency.
 | Canonical form | `Canonical(term)`: the one UK spelling. American spellings (colour, anaemia, oedema, haemorrhage, paediatric, -ise, -our, -re, -oea, -aem...) are folded word by word. |
 | Same word | `DuplicateKey(term)`: letters and digits of the canonical form, lower case, accents removed. A hyphen, space, apostrophe, capital letter or American-vs-British spelling never makes a second word. |
 | Owner-approved form | `beta blocker`, `beta blockers`, `Beta-blockers`, `betablockers` are one Recall, written `beta-blockers` (normal hyphen). |
+| Standard dictionary forms | Where the imported lists disagreed, one standard form is approved in code: `omega-3`, `self-confidence`, `chickenpox`, `dressmaking`, `16 mg` (`ApprovedForms`; the owner can change any). |
 | Grading | `Matches(canonical, typed)`: same string after technical clean-up (any Unicode hyphen or dash glyph = "-", any apostrophe glyph = "'", stray/NBSP spaces collapsed, zero-width characters dropped), case ignored. It never accepts a second English spelling: `color` is wrong for `colour`, `beta blockers` is wrong for `beta-blockers`. |
 | Not touched | UK international drug names (sulfasalazine, estradiol, furosemide) and US drug NAMES (acetaminophen, epinephrine, albuterol): a different word, not a spelling. Free text that talks about American usage ("American", "US", "North American") is skipped. |
 
