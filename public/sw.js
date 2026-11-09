@@ -29,9 +29,10 @@
  * /api/backend proxy a Writing case-note PDF (answer page included, P0 17 Oct 2026) was kept in Cache Storage.
  * v11 purges cached /v1/billing/payment-gateways lists (and payment-method details): they are now never cached, so a
  * gateway order/ON-OFF change or a stale list can never decide which payment routes a learner sees (checkout incident 25 Oct 2026).
+ * v12 purges the cached /icon-192.png and /manifest.json (the browser-tab favicon became the emblem only, 9 Nov 2026).
  */
 
-const CACHE_VERSION = 'oet-v11';
+const CACHE_VERSION = 'oet-v12';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];

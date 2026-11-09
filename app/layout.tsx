@@ -100,14 +100,16 @@ const apiWebSocketOrigins = apiOrigins.map((origin) =>
 export const metadata: Metadata = {
   title: 'OET with Dr Ahmed Hesham',
   description: 'OET preparation for healthcare professionals with courses, practice and smart study tools.',
-  manifest: '/manifest.json',
+  manifest: '/manifest.json?v=2',
+  // ?v=2 forces browsers to drop the old tab icon (9 Nov 2026: emblem only, no OET text); bump it when the artwork changes again.
   icons: {
     icon: [
-      { url: '/icon.png', sizes: '32x32', type: 'image/png' },
-      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { url: '/favicon.ico?v=2', sizes: 'any' },
+      { url: '/icon.png?v=2', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192.png?v=2', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png?v=2', sizes: '512x512', type: 'image/png' },
     ],
-    apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: '/apple-icon.png?v=2', sizes: '180x180', type: 'image/png' }],
   },
   appleWebApp: {
     capable: true,
