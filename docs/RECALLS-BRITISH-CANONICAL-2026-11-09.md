@@ -78,3 +78,29 @@ hits in the profession packs are US drug names kept on purpose (albuterol note, 
 3. As a candidate: Recalls > Practice Spelling on beta-blockers on two accounts and from two lists: typing `beta-blockers`
    (also with a phone's en dash) is correct every time, `beta blockers` and an American spelling are wrong; ×N shows the
    combined frequency.
+
+## Applied in production (10 Nov 2026, release `ccaf5947a`)
+
+Preview, then Apply from the admin page, then a second run. Before/after screenshots:
+`docs/recalls-favicon-2026-11-09/recalls-beta-blockers-BEFORE.jpg` (three active entries: `beta-blockers` x2,
+`Beta blocker` x8, `Beta blockers` x5) and `recalls-beta-blockers-AFTER.jpg` (one active `beta-blockers` x15; the other
+two archived).
+
+| | Before | After |
+| --- | --- | --- |
+| Live Recall words | 1,923 | 1,912 |
+| Duplicate groups | 10 | 0 |
+| Spelling fixes pending | 18 | 0 |
+| Frequency total (summed per set) | 4,196 | 4,196 |
+| Second audit run | | 0 changes, all verification checks pass |
+
+Merged: beta-blockers (x15 = old 3, 2023-2025 5, 2026 7), suprapubic, omega-3, high-impact exercise, self-confidence,
+16 mg, self-catheterisation, chickenpox, tonic-clonic, dressmaking. 15 learner cards and 36 Review Mistakes moved to the
+kept entries. American spellings fixed in 18 words (for example Anaesthesia, Anaesthetist, Hypoaesthesia, Ischaemia,
+Ischaemic heart disease, Thalassaemia, Rhinorrhoea, dysmenorrhoea, Sceptical, Embolisation, Generalised,
+Oily moisturiser, Events organiser, Jeopardise) and 83 definition/example/collocation texts. The full change log is in
+the audit event "Recalls canonical cleanup".
+
+Not covered by this record: a candidate-account check of the typed answer (beta-blockers with a hyphen, an en dash,
+a space, and an American spelling). That is owner QA.
+
