@@ -118,25 +118,30 @@ public static class RecallSetTagSeeder
             ? $"{ProvenancePrefix}:{code}"
             : Truncate(pack.SourceProvenance.Trim(), 512);
 
-        // De-duplicate inputs by lowered key while preserving the first-seen
-        // display form (e.g. "Meniere's disease", not "meniere's disease").
+        // De-duplicate inputs by the Recalls duplicate key (hyphen, space, case and American-vs-British
+        // spelling never make a second word) and write the one canonical UK form.
         var wantedDisplay = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var raw in pack.Terms)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            var display = raw.Trim();
-            var key = display.ToLowerInvariant();
-            if (!wantedDisplay.ContainsKey(key)) wantedDisplay[key] = display;
+            var display = RecallCanonicalSpelling.Canonical(raw.Trim());
+            var key = RecallCanonicalSpelling.DuplicateKey(display);
+            if (key.Length > 0 && !wantedDisplay.ContainsKey(key)) wantedDisplay[key] = display;
         }
         if (wantedDisplay.Count == 0) return (0, 0);
 
-        var query = db.VocabularyTerms.Where(v => v.ExamTypeCode.ToLower() == examType);
-        if (profession is null) query = query.Where(v => v.ProfessionId == null);
+        // Live terms only: a term the audit merged away (archived) must never be re-tagged or re-created.
+        var query = db.VocabularyTerms.Where(v => v.ExamTypeCode.ToLower() == examType && v.Status != "archived");
+        // General (no profession) rows plus words that are already Recall words under any profession:
+        // the Recall pages ignore profession, so one word is one row.
+        if (profession is null)
+            query = query.Where(v => v.ProfessionId == null
+                || (v.RecallSetCodesJson != null && v.RecallSetCodesJson != "" && v.RecallSetCodesJson != "[]"));
         else query = query.Where(v => v.ProfessionId == profession);
 
         var candidates = await query.ToListAsync(ct);
         var byKey = candidates
-            .GroupBy(v => v.Term.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            .GroupBy(v => RecallCanonicalSpelling.DuplicateKey(v.Term), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
         var created = 0;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Plus, Upload, Sparkles, Trash2, Edit3, Volume2, AudioLines, CheckCircle2, Archive, FileText, RefreshCw, Star, StarOff } from 'lucide-react';
+import { BookOpen, Plus, Upload, Sparkles, SpellCheck, Trash2, Edit3, Volume2, AudioLines, CheckCircle2, Archive, FileText, RefreshCw, Star, StarOff } from 'lucide-react';
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
@@ -608,6 +608,9 @@ export default function AdminVocabularyPage() {
             </Button>
             <Button variant="secondary" size="sm" asChild>
               <Link href="/admin/content/ai-draft?view=vocabulary"><Sparkles className="mr-1.5 h-4 w-4" />AI draft</Link>
+            </Button>
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/admin/content/vocabulary/recall-audit"><SpellCheck className="mr-1.5 h-4 w-4" />Recall spelling audit</Link>
             </Button>
             <Button variant="primary" size="sm" asChild>
               <Link href="/admin/content/vocabulary/new"><Plus className="mr-1.5 h-4 w-4" />New term</Link>

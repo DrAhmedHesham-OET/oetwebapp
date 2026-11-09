@@ -19,6 +19,7 @@ import { analytics } from '@/lib/analytics';
 import { useRecallsAudioUpgrade } from '@/components/domain/recalls/audio-upgrade-modal';
 import { playTransientAudio } from '@/lib/recalls-audio';
 import { cn } from '@/lib/utils';
+import { typedMatchesCanonical } from '@/lib/recalls-spelling';
 import type { VocabularyQuizQuestion, VocabularyQuizResult } from '@/lib/types/vocabulary';
 
 const QUIZ_FORMATS = [
@@ -102,11 +103,9 @@ function VocabQuizContent() {
   function handleTextSubmit() {
     if (!q || revealed || !textAnswer.trim()) return;
     setRevealed(true);
-    // Case-insensitive match (Fill-the-Blank / Audio Recognition)
-    const user = textAnswer.trim().toLowerCase();
-    const target = q.correctAnswer.toLowerCase();
-    // Tolerant match: exact or Levenshtein distance ≤ 1 for short words.
-    const correct = user === target || levenshtein(user, target) <= (target.length <= 8 ? 1 : 2);
+    // Fill-the-Blank / Audio Recognition type the word itself, so it is the exact UK spelling (any hyphen glyph, any case):
+    // no fuzzy match, which would accept the American spelling of colour, anaemia, oedema...
+    const correct = typedMatchesCanonical(q.correctAnswer, textAnswer);
     setAnswers(prev => ({
       ...prev,
       [q.termId]: { userAnswer: textAnswer.trim(), correct },
@@ -390,26 +389,4 @@ export default function VocabQuizPage() {
       <VocabQuizContent />
     </Suspense>
   );
-}
-
-// ── Small helper — Levenshtein distance ≤ 2 for fuzzy fill-blank matching ──
-function levenshtein(a: string, b: string): number {
-  if (a === b) return 0;
-  const al = a.length, bl = b.length;
-  if (al === 0) return bl;
-  if (bl === 0) return al;
-  const dp: number[] = new Array(bl + 1);
-  for (let j = 0; j <= bl; j++) dp[j] = j;
-  for (let i = 1; i <= al; i++) {
-    let prev = dp[0];
-    dp[0] = i;
-    for (let j = 1; j <= bl; j++) {
-      const tmp = dp[j];
-      dp[j] = a[i - 1] === b[j - 1]
-        ? prev
-        : 1 + Math.min(dp[j - 1], dp[j], prev);
-      prev = tmp;
-    }
-  }
-  return dp[bl];
 }

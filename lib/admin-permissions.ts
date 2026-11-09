@@ -255,6 +255,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/content/speaking/shared-resources': [AdminPermission.ContentRead, AdminPermission.ContentWrite, AdminPermission.ContentPublish],
   '/admin/content/imports/real-content-folder': [AdminPermission.ContentWrite, AdminPermission.ContentPublish],
   '/admin/content/vocabulary/recall-set-tags': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
+  '/admin/content/vocabulary/recall-audit': [AdminPermission.ContentWrite],
   // Phase 3 — per-user Reading policy overrides
   '/admin/policies/reading/users': [AdminPermission.UsersWrite],
   // Study Planner admin surfaces

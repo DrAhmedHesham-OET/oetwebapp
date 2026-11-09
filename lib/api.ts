@@ -371,6 +371,12 @@ export {
   adminUpdateRecallSetTag, adminArchiveRecallSetTag, adminUnarchiveRecallSetTag,
   adminDeleteRecallSetTag, type RecallSetTagDto,
 } from './api/recall-tags';
+// Recalls spelling + duplicate audit
+export {
+  adminRunRecallCanonicalAudit,
+  type RecallAuditReport, type RecallAuditSummary, type RecallAuditVerification,
+  type RecallAuditMerge, type RecallAuditMergeMember, type RecallAuditChange, type RecallAuditReviewItem,
+} from './api/recall-audit';
 // Result templates
 export {
   adminListResultTemplates, adminUploadResultTemplate, adminUpdateResultTemplate,

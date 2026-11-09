@@ -83,6 +83,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/content/scoring-system', title: 'Scoring System' },
   { prefix: '/admin/content/result-templates', title: 'Result Templates' },
   { prefix: '/admin/content/vocabulary/recall-set-tags', title: 'Recall Set Tags' },
+  { prefix: '/admin/content/vocabulary/recall-audit', title: 'Recall Spelling Audit' },
   { prefix: '/admin/content/vocabulary', title: 'Vocabulary CMS' },
   { prefix: '/admin/content/conversation', title: 'Conversation CMS' },
   { prefix: '/admin/content/library', title: 'Content Library' },

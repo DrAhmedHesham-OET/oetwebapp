@@ -137,7 +137,7 @@ public sealed class RecallsService(
             Kind: "vocab",
             Id: x.lv.Id.ToString(),
             TermId: x.t.Id,
-            Title: x.t.Term,
+            Title: RecallCanonicalSpelling.Canonical(x.t.Term),
             Subtitle: x.t.Definition,
             DueDate: x.lv.NextReviewDate,
             Starred: x.lv.Starred,
@@ -366,7 +366,7 @@ public sealed class RecallsService(
         var items = rows.Select(x => new RecallsLibraryItem(
                 CardId: x.lv.Id.ToString(),
                 TermId: x.t.Id,
-                Term: x.t.Term,
+                Term: RecallCanonicalSpelling.Canonical(x.t.Term),
                 Definition: x.t.Definition ?? string.Empty,
                 Category: x.t.Category,
                 Mastery: x.lv.Mastery,

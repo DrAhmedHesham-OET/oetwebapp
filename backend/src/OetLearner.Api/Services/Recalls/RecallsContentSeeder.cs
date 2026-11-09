@@ -114,13 +114,12 @@ public static class RecallsContentSeeder
 
         // Pre-load existing terms for this (profession, examType) so we hash-compare
         // without re-querying per row.
-        var existing = await db.VocabularyTerms
-            .Where(t => t.ProfessionId == profession && t.ExamTypeCode.ToLower() == examType)
-            .ToDictionaryAsync(
-                t => Normalise(t.Term),
-                t => t,
-                StringComparer.Ordinal,
-                ct);
+        // Keyed by the Recalls duplicate key so a hyphenation or American-vs-British variant is the same word.
+        var existing = (await db.VocabularyTerms
+                .Where(t => t.ProfessionId == profession && t.ExamTypeCode.ToLower() == examType)
+                .ToListAsync(ct))
+            .GroupBy(t => RecallCanonicalSpelling.DuplicateKey(t.Term), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         var added = 0;
         var updated = 0;
@@ -139,7 +138,7 @@ public static class RecallsContentSeeder
                 continue;
             }
 
-            var key = Normalise(raw.Term!);
+            var key = RecallCanonicalSpelling.DuplicateKey(raw.Term);
             if (!seenInFile.Add(key))
             {
                 rejected++;
@@ -181,7 +180,7 @@ public static class RecallsContentSeeder
                 var entity = new VocabularyTerm
                 {
                     Id = $"vt-{Guid.NewGuid():N}",
-                    Term = raw.Term!.Trim(),
+                    Term = RecallCanonicalSpelling.Canonical(raw.Term!),
                     ExamTypeCode = examType,
                     ProfessionId = profession,
                     CreatedAt = DateTimeOffset.UtcNow,
@@ -307,8 +306,6 @@ public static class RecallsContentSeeder
 
         return result.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
     }
-
-    private static string Normalise(string s) => s.Trim().ToLowerInvariant();
 
     private static string Slug(string s)
     {

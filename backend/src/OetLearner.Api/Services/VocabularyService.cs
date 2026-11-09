@@ -4,6 +4,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Common;
+using OetLearner.Api.Services.Recalls;
 
 namespace OetLearner.Api.Services;
 
@@ -654,7 +655,7 @@ public class VocabularyService(
                 ShuffleInPlace(options, rng);
                 return new VocabularyQuizQuestionDto(
                     TermId: term.Id,
-                    Term: term.Term,
+                    Term: RecallCanonicalSpelling.Canonical(term.Term),
                     Format: format,
                     Prompt: term.Term,
                     Options: options,
@@ -676,12 +677,12 @@ public class VocabularyService(
                 if (prompt == term.ExampleSentence) return null;
                 return new VocabularyQuizQuestionDto(
                     TermId: term.Id,
-                    Term: term.Term,
+                    Term: RecallCanonicalSpelling.Canonical(term.Term),
                     Format: format,
                     Prompt: prompt,
                     Options: Array.Empty<string>(),
                     CorrectIndex: -1,
-                    CorrectAnswer: term.Term,
+                    CorrectAnswer: RecallCanonicalSpelling.Canonical(term.Term),
                     ExampleSentence: term.ExampleSentence,
                     AudioUrl: null);
             }
@@ -712,7 +713,7 @@ public class VocabularyService(
                 ShuffleInPlace(options, rng);
                 return new VocabularyQuizQuestionDto(
                     TermId: term.Id,
-                    Term: term.Term,
+                    Term: RecallCanonicalSpelling.Canonical(term.Term),
                     Format: format,
                     Prompt: term.Term,
                     Options: options,
@@ -739,7 +740,7 @@ public class VocabularyService(
                 ShuffleInPlace(options, rng);
                 return new VocabularyQuizQuestionDto(
                     TermId: term.Id,
-                    Term: term.Term,
+                    Term: RecallCanonicalSpelling.Canonical(term.Term),
                     Format: format,
                     Prompt: $"Which sentence uses '{term.Term}' correctly?",
                     Options: options,
@@ -753,12 +754,12 @@ public class VocabularyService(
             {
                 return new VocabularyQuizQuestionDto(
                     TermId: term.Id,
-                    Term: term.Term,
+                    Term: RecallCanonicalSpelling.Canonical(term.Term),
                     Format: format,
                     Prompt: "Listen and type the word you hear.",
                     Options: Array.Empty<string>(),
                     CorrectIndex: -1,
-                    CorrectAnswer: term.Term,
+                    CorrectAnswer: RecallCanonicalSpelling.Canonical(term.Term),
                     ExampleSentence: term.ExampleSentence,
                         AudioUrl: null);
             }
@@ -995,7 +996,7 @@ public class VocabularyService(
             // audio, IPA, synonyms or provenance ever leaves the server.
             return new VocabularyTermResponse(
                 Id: t.Id,
-                Term: t.Term,
+                Term: RecallCanonicalSpelling.Canonical(t.Term),
                 Definition: null,
                 ExampleSentence: string.Empty,
                 ContextNotes: null,
@@ -1023,7 +1024,7 @@ public class VocabularyService(
 
         return new(
             Id: t.Id,
-            Term: t.Term,
+            Term: RecallCanonicalSpelling.Canonical(t.Term),
             Definition: t.Definition,
             ExampleSentence: t.ExampleSentence,
             ContextNotes: t.ContextNotes,
@@ -1070,7 +1071,7 @@ public class VocabularyService(
 
     private static VocabularyTermSummary MapSummary(VocabularyTerm t) => new(
         Id: t.Id,
-        Term: t.Term,
+        Term: RecallCanonicalSpelling.Canonical(t.Term),
         Definition: t.Definition,
         Category: t.Category,
         IpaPronunciation: t.IpaPronunciation,
@@ -1081,7 +1082,7 @@ public class VocabularyService(
     private static MyVocabularyItem ToMyItem(LearnerVocabulary lv, VocabularyTerm term) => new(
         Id: lv.Id,
         TermId: lv.TermId,
-        Term: term.Term,
+        Term: RecallCanonicalSpelling.Canonical(term.Term),
         Definition: term.Definition,
         Mastery: lv.Mastery,
         EaseFactor: lv.EaseFactor,
@@ -1097,7 +1098,7 @@ public class VocabularyService(
     private static MyVocabularyItem ToMyItem(MyVocabularyRow row) => new(
         Id: row.Id,
         TermId: row.TermId,
-        Term: row.Term,
+        Term: RecallCanonicalSpelling.Canonical(row.Term),
         Definition: row.Definition!,
         Mastery: row.Mastery,
         EaseFactor: row.EaseFactor,
@@ -1113,7 +1114,7 @@ public class VocabularyService(
     private static VocabularyFlashcardDto ToFlashcard(LearnerVocabulary lv, VocabularyTerm term) => new(
         Id: lv.Id,
         TermId: term.Id,
-        Term: term.Term,
+        Term: RecallCanonicalSpelling.Canonical(term.Term),
         Definition: term.Definition,
         ExampleSentence: term.ExampleSentence,
         ContextNotes: term.ContextNotes,

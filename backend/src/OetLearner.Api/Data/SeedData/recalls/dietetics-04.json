@@ -337,7 +337,7 @@
       "synonyms": ["ADIME note"],
       "collocations": ["document the consultation", "complete an ADIME entry"],
       "relatedTerms": ["nutrition diagnosis", "monitoring plan"],
-      "contextNotes": "Include PES statement: problem, etiology, signs/symptoms.",
+      "contextNotes": "Include PES statement: problem, aetiology, signs/symptoms.",
       "commonMistakes": ["missing PES statement", "vague monitoring plan"],
       "similarSounding": ["clinical note", "SOAP note"]
     },

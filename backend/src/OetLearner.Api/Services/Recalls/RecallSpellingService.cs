@@ -46,9 +46,9 @@ public sealed class RecallSpellingService(LearnerDbContext db)
     /// <summary>
     /// Grade one typed answer.
     ///
-    /// Comparison rule (§3B): ignore letter case and leading/trailing spaces, but
-    /// internal spaces and hyphens must match exactly — "advance care plan" and
-    /// "advancecareplan" are different, and so are "well-being" and "wellbeing".
+    /// Comparison rule (§3B): ignore letter case, stray spaces and which hyphen glyph the keyboard
+    /// produced, but a hyphen or space must still be where the canonical word has it — "advance care
+    /// plan" and "advancecareplan" are different, and so are "well-being" and "wellbeing".
     /// </summary>
     public async Task<RecallSpellingCheckResponse> CheckAsync(
         string userId,
@@ -62,7 +62,9 @@ public sealed class RecallSpellingService(LearnerDbContext db)
             throw ApiException.Validation("TYPED_REQUIRED", "A typed answer is required.");
 
         var term = await ResolveTermAsync(request.TermId.Trim(), isPremium, ct);
-        var correct = IsCorrectSpelling(term.Term, request.Typed);
+        // One central answer: the word shown after Check and the word graded against are the same string.
+        var canonical = RecallCanonicalSpelling.Canonical(term.Term);
+        var correct = IsCorrectSpelling(canonical, request.Typed);
 
         var existing = await db.RecallSpellingMistakes
             .FirstOrDefaultAsync(m => m.UserId == userId && m.VocabularyTermId == term.Id, ct);
@@ -105,7 +107,7 @@ public sealed class RecallSpellingService(LearnerDbContext db)
 
         return new RecallSpellingCheckResponse(
             Correct: correct,
-            Canonical: term.Term,
+            Canonical: canonical,
             WrongAttemptCount: correct ? 0 : (existing?.WrongAttemptCount ?? 1),
             AddedToMistakes: added,
             RemovedFromMistakes: removed);
@@ -134,6 +136,9 @@ public sealed class RecallSpellingService(LearnerDbContext db)
                 x.m.WrongAttemptCount,
                 x.m.LastWrongAt))
             .ToListAsync(ct);
+
+        // Shown spelling = the same central canonical form the check grades against.
+        items = items.Select(i => i with { Term = RecallCanonicalSpelling.Canonical(i.Term) }).ToList();
 
         return new RecallSpellingMistakesResponse(items, items.Count);
     }
@@ -202,15 +207,13 @@ public sealed class RecallSpellingService(LearnerDbContext db)
     }
 
     /// <summary>
-    /// Case-insensitive comparison of the trimmed strings. Internal whitespace and
-    /// hyphens are significant, so the comparison is ordinal — no collapsing, no
-    /// punctuation stripping, no fuzzy matching.
+    /// Case-insensitive comparison after technical input clean-up only (see
+    /// <see cref="RecallCanonicalSpelling.NormaliseInput"/>): any keyboard hyphen glyph counts as "-" and
+    /// stray spaces are collapsed, so "beta-blockers" typed with a phone's en dash is right. A space is
+    /// still not a hyphen, and no American or fuzzy spelling is accepted.
     /// </summary>
     public static bool IsCorrectSpelling(string canonical, string? typed)
-        => string.Equals(
-            (typed ?? string.Empty).Trim(),
-            (canonical ?? string.Empty).Trim(),
-            StringComparison.OrdinalIgnoreCase);
+        => RecallCanonicalSpelling.Matches(canonical, typed);
 
     /// <summary>
     /// The single definition of "a recall word we may spell-test": active, part of

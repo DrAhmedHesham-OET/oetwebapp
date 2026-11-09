@@ -4,6 +4,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Security;
 using OetLearner.Api.Services.Common;
+using OetLearner.Api.Services.Recalls;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -264,7 +265,7 @@ public partial class AdminService
         var entity = new VocabularyTerm
         {
             Id = id,
-            Term = request.Term.Trim(),
+            Term = RecallCanonicalSpelling.Canonical(request.Term),
             Definition = request.Definition.Trim(),
             ExampleSentence = request.ExampleSentence.Trim(),
             ContextNotes = string.IsNullOrWhiteSpace(request.ContextNotes) ? null : request.ContextNotes.Trim(),
@@ -304,7 +305,7 @@ public partial class AdminService
         var entity = await db.VocabularyTerms.FirstOrDefaultAsync(x => x.Id == itemId, ct)
             ?? throw ApiException.NotFound("VOCABULARY_NOT_FOUND", $"Vocabulary item '{itemId}' not found.");
 
-        if (request.Term is not null) entity.Term = request.Term.Trim();
+        if (request.Term is not null) entity.Term = RecallCanonicalSpelling.Canonical(request.Term);
         if (request.Definition is not null) entity.Definition = request.Definition.Trim();
         if (request.ExampleSentence is not null) entity.ExampleSentence = request.ExampleSentence.Trim();
         if (request.ContextNotes is not null) entity.ContextNotes = request.ContextNotes.Trim();
@@ -1738,10 +1739,12 @@ public partial class AdminService
         CsvVocabRow row, string id, string importBatchId, string recallSetCode)
     {
         var examType = ExamCodes.Normalize(row.ExamTypeCode);
+        var typedTerm = row.Term!.Trim();
         return new VocabularyTerm
         {
             Id = id,
-            Term = row.Term!.Trim(),
+            // One approved UK form; an American spelling is kept only as the admin-side AmericanSpelling note.
+            Term = RecallCanonicalSpelling.Canonical(typedTerm),
             // Definition / ExampleSentence are optional on import; the publish
             // gate still enforces a non-empty Definition before a row can
             // leave draft.
@@ -1755,7 +1758,7 @@ public partial class AdminService
             // forcing the uploader to pick a category up-front.
             Category = CleanOptional(row.Category) ?? "recall-term",
             IpaPronunciation = CleanOptional(row.IpaPronunciation),
-            AmericanSpelling = CleanOptional(row.AmericanSpelling),
+            AmericanSpelling = CleanOptional(row.AmericanSpelling) ?? (RecallCanonicalSpelling.NeedsBritishFix(typedTerm) ? typedTerm : null),
             AudioUrl = CleanOptional(row.AudioUrl),
             AudioSlowUrl = CleanOptional(row.AudioSlowUrl),
             AudioSentenceUrl = CleanOptional(row.AudioSentenceUrl),
@@ -1780,7 +1783,7 @@ public partial class AdminService
     private static void UpdateVocabularyTermFromCsvRow(
         VocabularyTerm existing, CsvVocabRow row, string importBatchId, string recallSetCode, int occurrences)
     {
-        existing.Term = row.Term!.Trim();
+        existing.Term = RecallCanonicalSpelling.Canonical(row.Term);
         if (!string.IsNullOrWhiteSpace(row.Definition))
             existing.Definition = CleanOptional(row.Definition);
         if (!string.IsNullOrWhiteSpace(row.ExampleSentence))
@@ -2082,19 +2085,32 @@ public partial class AdminService
         return $"{key.Term}|{key.ExamTypeCode}|{key.ProfessionId}";
     }
 
+    // One lookup index per request (an import calls this once per CSV row): every live term by (exam, duplicate key).
+    private Dictionary<(string Exam, string Key), List<VocabularyTerm>>? vocabularyImportIndex;
+
     private async Task<VocabularyTerm?> FindExistingVocabularyTermForImportAsync(ImportKey key, CancellationToken ct)
-        => await db.VocabularyTerms.FirstOrDefaultAsync(t =>
-            t.Status != "archived" &&
-            t.Term.Trim().ToLower() == key.Term &&
-            t.ExamTypeCode.Trim().ToLower() == key.ExamTypeCode &&
-            (t.ProfessionId == null ? string.Empty : t.ProfessionId.Trim().ToLower()) == key.ProfessionId,
-            ct);
+    {
+        if (vocabularyImportIndex is null)
+        {
+            var live = await db.VocabularyTerms.Where(t => t.Status != "archived").ToListAsync(ct);
+            vocabularyImportIndex = live
+                .GroupBy(t => (NormalizeImportKeyPart(t.ExamTypeCode), RecallCanonicalSpelling.DuplicateKey(t.Term)))
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
+        if (!vocabularyImportIndex.TryGetValue((key.ExamTypeCode, key.Term), out var candidates)) return null;
+        // Same profession first; otherwise a Recall word already on file under another profession is the same word
+        // (the Recalls pages ignore profession), so its frequency is merged instead of a duplicate being created.
+        return candidates.FirstOrDefault(t => NormalizeImportKeyPart(t.ProfessionId) == key.ProfessionId)
+            ?? candidates.FirstOrDefault(IsRecallVocabularyTerm);
+    }
 
     private static ImportKey BuildImportKey(CsvVocabRow row)
     {
         var examType = string.IsNullOrWhiteSpace(row.ExamTypeCode) ? "oet" : row.ExamTypeCode!.Trim();
         var professionId = CleanOptional(row.ProfessionId) ?? string.Empty;
-        return new ImportKey(NormalizeImportKeyPart(row.Term), NormalizeImportKeyPart(examType), NormalizeImportKeyPart(professionId));
+        // The term part is the Recalls duplicate key: hyphen, space, case and American-vs-British spelling never make a second word.
+        return new ImportKey(RecallCanonicalSpelling.DuplicateKey(row.Term), NormalizeImportKeyPart(examType), NormalizeImportKeyPart(professionId));
     }
 
     private static string NormalizeImportKeyPart(string? value)

@@ -152,6 +152,28 @@ public static class RecallsEndpoints
             }, statusCode: StatusCodes.Status409Conflict))
             .WithAdminWrite("AdminContentWrite");
 
+        // Owner brief 9 Nov 2026: British-English + duplicate audit of every Recall word. Preview runs the real
+        // cleanup inside a transaction and rolls it back; apply commits it. Admin click only, never CI, no AI call.
+        adminRecalls.MapPost("/canonical-audit/preview", async (
+            HttpContext http,
+            RecallCanonicalAuditService audit,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
+            var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
+            return Results.Ok(await audit.RunAsync(apply: false, adminId, adminName, ct));
+        }).WithAdminWrite("AdminContentWrite");
+
+        adminRecalls.MapPost("/canonical-audit/apply", async (
+            HttpContext http,
+            RecallCanonicalAuditService audit,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
+            var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
+            return Results.Ok(await audit.RunAsync(apply: true, adminId, adminName, ct));
+        }).WithAdminWrite("AdminContentWrite");
+
         adminRecalls.MapPost("/audio/backfill", async (
             [FromBody] AdminAudioRegenerateRequest? request,
             HttpContext http,
