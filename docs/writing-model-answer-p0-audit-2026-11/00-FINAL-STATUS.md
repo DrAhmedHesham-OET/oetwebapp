@@ -1,7 +1,9 @@
 # F - Final status: PARTIAL
 
-> **Superseded on 8 Nov 2026 by [06-ROUND-3-COMPLETION-2026-11-08.md](06-ROUND-3-COMPLETION-2026-11-08.md):** 212 served after the
-> owner's 79-row handoff and a full re-verification, 11 held for owner source decisions. The figures below describe 7 Nov.
+> **Superseded on 9 Nov 2026 by [07-ROUND-4-FINAL-RELEASE-2026-11-09.md](07-ROUND-4-FINAL-RELEASE-2026-11-09.md):** all 223 served
+> (the 11 holds released under the owner's final release brief, Appendix A closed); owner sign-off and the candidate result-page
+> check remain with the owner. Round 3 (8 Nov): [06-ROUND-3-COMPLETION-2026-11-08.md](06-ROUND-3-COMPLETION-2026-11-08.md).
+> The figures below describe 7 Nov.
 
 Owner handover "Writing Model Answers: Full Accuracy and GP-Recipient Audit" (6 Nov 2026), plus your order of 7 Nov 2026: do not wait, fix every issue, publish, miss nothing. State on 7 Nov 2026.
 

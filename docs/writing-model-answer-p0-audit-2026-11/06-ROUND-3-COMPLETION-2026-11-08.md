@@ -1,5 +1,8 @@
 # Writing Model Answers: final completion report, 8 November 2026
 
+> **Superseded on 9 Nov 2026 by [07-ROUND-4-FINAL-RELEASE-2026-11-09.md](07-ROUND-4-FINAL-RELEASE-2026-11-09.md):** the 11 holds
+> below were released under the owner's final release brief; all 223 are served.
+
 For Dr Ahmed Hesham. Covers your order of 8 November 2026 and the controlled handoff of 7 November.
 **Status: everything verifiable is corrected and live. 11 Model Answers are held for a source decision only you can make. No owner sign-off has been recorded.**
 
