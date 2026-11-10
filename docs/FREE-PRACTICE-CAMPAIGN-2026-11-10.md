@@ -105,3 +105,10 @@ on its original source). Nothing is written while the campaign is OFF.
   line while the campaign covers the learner; Writing uses the `freePractice` flag on its availability response.
 - No automated QA exists (owner directive 2026-10-06). The switch must stay OFF until the Writing, Speaking and Listening/Reading
   flows are validated end to end. The first ON is one-way: it opens Wave 1 for every existing account, so it must not be used as a test.
+
+## Production activation (10 Nov 2026)
+
+- The owner ordered the campaign ON in production. Admin self-check run first: 20 of 20 PASS (21:27:59 UTC).
+- Switched ON at **10 Nov 2026, 21:28:32 UTC**: Wave 1 `fpwave-614ceb9b7ded4b2db8c2271a48dfe075`, audience All accounts (first activation), 841 accounts enrolled, by the admin account. Self-check again with a live wave: 20 of 20 PASS (21:28:47 UTC), D01 to D06 live audits clean.
+- Not run by an agent: the learner-side cases B-01 to B-11 (they need signed-in controlled test learners; an agent may not create accounts or enter credentials on production). They remain owner QA on the live campaign.
+- Rollback: Admin > Marketing > Free practice campaign > Switch OFF. A later ON covers only accounts registered after it.
