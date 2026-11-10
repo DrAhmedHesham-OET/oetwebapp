@@ -485,6 +485,8 @@ public sealed class WritingPaperProcessingService(
         {
             var question = asked.FirstOrDefault(a => string.Equals(a.Id, result.Id, StringComparison.OrdinalIgnoreCase));
             if (question is null) continue;
+            // "No Q-wave" seen as "No Qwave" is the same reading: spacing, hyphens and case are not a misreading (11 Nov 2026).
+            if (result.Status == "different" && SameReading(result.Seen, question.Text)) continue;
             items.Add(new WritingPaperService.ConfirmationItem(
                 question.Page, question.Text,
                 result.Status == "different" && !string.IsNullOrWhiteSpace(result.Seen)
@@ -501,6 +503,26 @@ public sealed class WritingPaperProcessingService(
                 "We could not confirm the transcript against your photos. Read it through and correct any word we misread."));
         }
         return new MachineCheckOutcome(text, verified, items, removed);
+    }
+
+    /// <summary>
+    /// The same reading apart from case, spaces, hyphens, dashes and apostrophes. Decimal points, slashes and digits still count,
+    /// so "1.5 mg" and "15 mg" stay different.
+    /// </summary>
+    internal static bool SameReading(string? a, string? b)
+    {
+        static string Loose(string? s)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var ch in (s ?? string.Empty).Trim().TrimEnd('.', ',', ';', ':'))
+            {
+                if (char.IsWhiteSpace(ch) || ch is '-' or '‐' or '‑' or '–' or '—' or '\'' or '’') continue;
+                sb.Append(char.ToLowerInvariant(ch));
+            }
+            return sb.ToString();
+        }
+        var x = Loose(a);
+        return x.Length > 0 && x == Loose(b);
     }
 
     private static bool NearAny(string norm, IReadOnlyList<string> candidates)
@@ -573,7 +595,11 @@ public sealed class WritingPaperProcessingService(
             return new PaperChangeCheck(true, false, diff.ChangedWords, diff.ChangedPercent, [], null);
         }
 
-        var unconfirmed = check.Items.Where(i => i.Status != "confirmed").ToList();
+        var unconfirmed = check.Items
+            .Where(i => i.Status != "confirmed"
+                && !(i.Status == "different"
+                     && SameReading(i.Seen, asked.FirstOrDefault(a => string.Equals(a.Id, i.Id, StringComparison.OrdinalIgnoreCase))?.Text)))
+            .ToList();
         flags.SourceChecks.Add(new WritingPaperService.SourceCheckRecord(
             mode, check.Verdict, unconfirmed.Count == 0 ? "confirmed" : "not_confirmed", asked,
             check.NotHandwritten.ToList(), check.Missing.ToList(), check.Items.ToList(), [], check.Notes, check.Model, clock.GetUtcNow()));

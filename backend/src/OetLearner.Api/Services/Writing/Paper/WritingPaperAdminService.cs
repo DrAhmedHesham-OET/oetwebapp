@@ -527,7 +527,10 @@ public sealed class WritingPaperAdminService(
             if (norm.Length == 0) continue;
             var probe = norm.Length > 40 ? norm[..40] : norm;
             var hit = lines.FirstOrDefault(x => x.Norm.Contains(probe, StringComparison.Ordinal) || (x.Norm.Length >= 12 && norm.Contains(x.Norm, StringComparison.Ordinal)));
-            var cites = WritingPaperFeedbackGate.CitesNonCandidateText(wording, excluded, attempt.TranscriptText);
+            // A letter graded before 10 Nov 2026 may still carry booklet text in its transcript: booklet wording the second read
+            // did not see as handwriting is never the candidate's, even when it is in the transcript.
+            var cites = WritingPaperFeedbackGate.CitesNonCandidateText(wording, excluded, attempt.TranscriptText)
+                || (WritingPaperBookletFilter.ContainsBookletText(wording) && hit.Line?.Origin != "handwritten");
             string origin;
             if (cites) origin = "excluded";
             else if (hit.Line is not null) origin = hit.Line.Origin;

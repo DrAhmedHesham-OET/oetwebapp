@@ -112,4 +112,21 @@ Each control is a tunable that can be switched off from Admin > Settings without
 
 ## 9. Release and regrade evidence
 
-Filled after the deploy (run ids, regrade before/after). See `PROGRESS.md`.
+- Release `097834f62`: Build images run 42888094282 (green), Deploy production run 42891638775 (green), live on slot green
+  10 Nov 2026 20:07 UTC (web, api ready and live health 200, serving image proof OK).
+- Paper-Based self-check on production after the deploy: 50 passed, 0 failed (all incident cases included).
+- Booklet-text check on production: 3 letters found. The 2 known letters, plus `abaff363` (Grade C, raw 22), whose transcript's first
+  line is the printed booklet title "Answer Booklet". No feedback quotes it. It is not regraded yet: that is the owner's decision.
+- Read again and regrade on the two letters ran the new pipeline (booklet text removed from both new transcripts) and the photo
+  check held both instead of publishing: `2ccba9a1` on a hyphen ("No Q-wave" vs "No Qwave", now accepted as the same reading,
+  commit after 097834f62), `0d4c783e` on a real reading-order fault in the new read ("Convenience." moved to the start of a line).
+  Both were then fixed with Correct and regrade, removing only the two printed lines (checked against the page photos) from the
+  graded transcript. The handwriting text is unchanged. Before and after are in audit rows `writing.paper.corrected_regraded`.
+
+| Letter | Before | After |
+| --- | --- | --- |
+| `b0db06c9` (attempt `2ccba9a1`) | raw 24, Genre & Style 5/7, 320 C+, Major correction on the booklet text | raw 29 (3/4/5/7/6/4), Genre & Style 7/7, 360 B, no booklet correction |
+| `3514649e` (attempt `0d4c783e`) | raw 28, Org & Layout 6/7, 350 B, Minor correction on the booklet text | raw 30 (3/5/5/6/7/4), Org & Layout 7/7, 350 B, no booklet correction |
+
+No second credit was charged (same submission, same credit reference). Both candidates got the one-time "Your Writing Assessment
+Score has been updated" notice (2 inbox rows, 10 Nov 2026 20:2x UTC).

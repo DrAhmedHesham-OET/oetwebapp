@@ -118,6 +118,10 @@ public static class WritingPaperIncidentSelfCheck
             [new WritingPaperService.PageProvenance(Guid.Empty, 1, "answer", true, [], null, [new PaperReadLine(ownWords, "handwritten", null, false)])]);
         Add("T16 photo check vs second read disagree: the candidate decides, nothing deleted", "candidate",
             !conflicting.Verified && conflicting.Transcript.Contains(ownWords, StringComparison.Ordinal) ? "candidate" : "deleted");
+        Add("Photo check: a hyphen or a space is not a misreading", "same",
+            WritingPaperProcessingService.SameReading("No Qwave", "No Q-wave") ? "same" : "different");
+        Add("Photo check: a decimal point still counts (1.5 mg vs 15 mg)", "different",
+            WritingPaperProcessingService.SameReading("15 mg", "1.5 mg") ? "same" : "different");
         Add("T15 an unreadable photo-check reply is never a pass", "no verdict",
             WritingPaperSourceCheck.ParseCheck("I could not compare these pages.", "test", 1, []) is null ? "no verdict" : "verdict");
         var skipped = WritingPaperSourceCheck.ParseCheck("{\"verdict\":\"pass\",\"items\":[]}", "test", 1, [new PaperCheckItem("i1", 1, "dose", "50 mg", "")]);
