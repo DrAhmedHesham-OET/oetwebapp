@@ -8,6 +8,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.FreeSamples;
 
 namespace OetLearner.Api.Services.Speaking;
@@ -38,7 +39,8 @@ public sealed class SpeakingSessionService(
     LiveVoiceProviderProbeState? liveVoiceProbe = null,
     IOptions<LiveVoiceOptions>? liveVoiceOptions = null,
     SpeakingLiveAdmissionService? admission = null,
-    ILiveVoiceProviderSessionCloser? providerSessionCloser = null)
+    ILiveVoiceProviderSessionCloser? providerSessionCloser = null,
+    IFreePracticeService? freePractice = null)
 {
     private const string DefaultConsentVersion = "recording.v1";
 
@@ -287,6 +289,7 @@ public sealed class SpeakingSessionService(
         // pay-per-session (no credit) and AI-exam cards are charged by
         // SpeakingExamService, so only AiSelfPractice debits here.
         string? feedbackMessage = null;
+        string? promoKey = null;
         try
         {
             // A bound free-sample use holds no credits (free = 0 AI credits).
@@ -294,26 +297,55 @@ public sealed class SpeakingSessionService(
                 && !await new FreeSampleService(db).IsFreeAttemptAsync(userId, FreeSampleService.Speaking, session.Id, ct))
             {
                 var refId = $"practice:{session.Id}";
-                if (creditReservations is not null)
-                {
-                    var operationId = Guid.NewGuid().ToString("N");
-                    var ticket = await creditReservations.ReserveSpeakingAsync(userId, operationId, refId, ct);
-                    // Rule E: the hold's "N credits used, M remaining" line (null on a retry or unlimited).
-                    feedbackMessage = ticket.FeedbackMessage;
-                }
-                else if (aiPackageCreditService is not null)
-                {
-                    var debit = await aiPackageCreditService.DeductGradingCreditAsync(
-                        userId, "speaking", refId, ct);
-                    if (!debit.Debited
-                        && !string.Equals(debit.ErrorCode, "already_debited", StringComparison.Ordinal))
-                    {
-                        throw ApiException.PaymentRequired(
-                            debit.ErrorCode ?? "no_ai_package_credits",
-                            debit.ErrorMessage ?? "You do not have enough credits to start this activity. Please purchase another package or upgrade your plan.");
-                    }
 
-                    feedbackMessage = debit.FeedbackMessage;
+                // Free Practice Campaign, priority 1: one promotional unit is taken before any paid balance, which stays
+                // untouched. Idempotent on the session reference, so a retried finish-warmup never spends a second unit.
+                var promo = freePractice is null
+                    ? FreePracticeGrant.NotEligible
+                    : await freePractice.TryReserveAsync(userId, FreePracticeSkills.Speaking, "practice", refId, ct);
+                if (promo.Covered)
+                {
+                    promoKey = refId;
+                    if (creditReservations is not null)
+                    {
+                        // A zero-unit hold under the session reference: the credit-funded check and the settlement find it,
+                        // so the card is graded without a paid balance and without the AI-plan feature gate.
+                        await creditReservations.ReserveFreePracticeAsync(
+                            userId, Guid.NewGuid().ToString("N"), refId, "speaking", ct);
+                    }
+                }
+                else
+                {
+                    try
+                    {
+                        if (creditReservations is not null)
+                        {
+                            var operationId = Guid.NewGuid().ToString("N");
+                            var ticket = await creditReservations.ReserveSpeakingAsync(userId, operationId, refId, ct);
+                            // Rule E: the hold's "N credits used, M remaining" line (null on a retry or unlimited).
+                            feedbackMessage = ticket.FeedbackMessage;
+                        }
+                        else if (aiPackageCreditService is not null)
+                        {
+                            var debit = await aiPackageCreditService.DeductGradingCreditAsync(
+                                userId, "speaking", refId, ct);
+                            if (!debit.Debited
+                                && !string.Equals(debit.ErrorCode, "already_debited", StringComparison.Ordinal))
+                            {
+                                throw ApiException.PaymentRequired(
+                                    debit.ErrorCode ?? "no_ai_package_credits",
+                                    debit.ErrorMessage ?? "You do not have enough credits to start this activity. Please purchase another package or upgrade your plan.");
+                            }
+
+                            feedbackMessage = debit.FeedbackMessage;
+                        }
+                    }
+                    catch (ApiException refused) when (promo.CoolingDown
+                        && refused.StatusCode == StatusCodes.Status402PaymentRequired)
+                    {
+                        // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+                        throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                    }
                 }
             }
 
@@ -323,11 +355,16 @@ public sealed class SpeakingSessionService(
             session.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }
-        catch when (gate is { TookNewPlace: true })
+        catch when (gate is { TookNewPlace: true } || promoKey is not null)
         {
-            // The start failed AFTER this call took a place (a refused or failed credit hold): give the place back at
-            // once instead of leaving it idle for the claim window. Never touches a running session; never throws.
-            if (admission is not null)
+            // The start failed AFTER this call took a free attempt and/or a place (a failed hold or save): give the free
+            // attempt back and release the place at once instead of leaving it idle for the claim window. Never touches a
+            // running session; never throws.
+            if (promoKey is not null && freePractice is not null)
+            {
+                await freePractice.ReleaseAsync(promoKey, "session_start_failed", CancellationToken.None);
+            }
+            if (gate is { TookNewPlace: true } && admission is not null)
             {
                 await admission.ReleaseAsync(SpeakingLiveAdmissionKinds.Practice, session.Id, CancellationToken.None);
             }
@@ -344,6 +381,33 @@ public sealed class SpeakingSessionService(
     /// fail at the hold. A reference that already holds its credit (a retry) is funded.
     /// </summary>
     private async Task EnsurePracticeFundableAsync(string userId, string sessionId, CancellationToken ct)
+    {
+        if (freePractice is null)
+        {
+            await EnsurePaidPracticeFundableAsync(userId, sessionId, ct);
+            return;
+        }
+
+        // Free Practice Campaign: a free attempt open to the account (or one this card already holds) funds the card; the unit
+        // itself is taken at the hold. Only when there is none and no paid access does a covered account see the free-limit answer.
+        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        if (promo.UnitAvailable || await freePractice.IsFundedAsync($"practice:{sessionId}", ct))
+        {
+            return;
+        }
+
+        try
+        {
+            await EnsurePaidPracticeFundableAsync(userId, sessionId, ct);
+        }
+        catch (ApiException refused) when (promo.CoolingDown
+            && refused.StatusCode == StatusCodes.Status402PaymentRequired)
+        {
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+        }
+    }
+
+    private async Task EnsurePaidPracticeFundableAsync(string userId, string sessionId, CancellationToken ct)
     {
         if (aiPackageCreditService is null)
         {

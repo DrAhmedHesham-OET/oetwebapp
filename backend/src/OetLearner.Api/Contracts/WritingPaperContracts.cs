@@ -18,7 +18,10 @@ public sealed record WritingPaperAvailabilityResponse(
     int UploadSeconds,
     int MaxPages,
     long MaxTotalBytes,
-    int RetentionDays);
+    int RetentionDays,
+    /// <summary>Free Practice Campaign covers this learner right now, so a start must not be blocked for lack of paid credits.
+    /// A flag only: never a count, and the server still decides at start.</summary>
+    bool FreePractice = false);
 
 public sealed record WritingPaperStartRequest(Guid ScenarioId);
 

@@ -5,6 +5,7 @@ using OetLearner.Api.Services;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.FreePractice;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -22,7 +23,9 @@ public sealed class WritingEntitlementService(
     LearnerDbContext db,
     IEffectiveEntitlementResolver entitlementResolver,
     IWritingOptionsProvider optionsProvider,
-    IAiPackageCreditService? aiPackageCreditService = null) : IWritingEntitlementService
+    IAiPackageCreditService? aiPackageCreditService = null,
+    OetLearner.Api.Services.Ai.IAiCreditReservationService? creditReservations = null,
+    IFreePracticeService? freePractice = null) : IWritingEntitlementService
 {
     public async Task<WritingEntitlement> CheckAsync(string? userId, CancellationToken ct)
     {
@@ -186,9 +189,43 @@ public sealed class WritingEntitlementService(
             return new WritingStartAuthorization(true, "ai_package", false, null, null, null);
         }
 
+        // Free Practice Campaign, priority 1 (after resume): one promotional unit is taken before any paid balance, which stays
+        // untouched. Idempotent on the start reference, so a refresh, retry or second device never spends a second unit.
+        var promo = FreePracticeGrant.NotEligible;
+        if (!string.IsNullOrWhiteSpace(userId) && freePractice is not null)
+        {
+            promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "computer", referenceId, ct);
+            if (promo.Covered)
+            {
+                try
+                {
+                    // A zero-unit hold under the start reference: the grade adopts it and never charges a paid balance for this letter.
+                    if (creditReservations is not null)
+                    {
+                        await creditReservations.ReserveFreePracticeAsync(
+                            userId, Guid.NewGuid().ToString("N"), referenceId, "writing", ct);
+                    }
+                    await RecordStartAsync(userId, referenceId, taskId, "free_practice", charged: 0, ct);
+                }
+                catch
+                {
+                    // The attempt never became usable: give the free attempt back.
+                    await freePractice.ReleaseAsync(referenceId, "attempt_create_failed", CancellationToken.None);
+                    throw;
+                }
+                return new WritingStartAuthorization(true, "free_practice", false, null, null, null);
+            }
+        }
+
         var entitlement = await CheckAsync(userId, ct);
         if (!entitlement.Allowed)
         {
+            // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+            if (promo.CoolingDown)
+            {
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            }
+
             var message = entitlement.Reason switch
             {
                 "premium_required" => "Writing practice requires an active subscription.",
@@ -230,6 +267,11 @@ public sealed class WritingEntitlementService(
             userId!, "writing", referenceId, AiGradingCreditCost.WritingExam, ct);
         if (!debit.Debited)
         {
+            if (promo.CoolingDown)
+            {
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            }
+
             return new WritingStartAuthorization(
                 false,
                 "none",

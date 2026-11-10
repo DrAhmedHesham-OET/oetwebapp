@@ -38,6 +38,11 @@ export interface WritingPaperAvailability {
   maxPages: number;
   maxTotalBytes: number;
   retentionDays: number;
+  /**
+   * The Free Practice Campaign covers this learner right now, so a start is not blocked for lack of paid credits and no paid
+   * balance or credit rule is described. A flag only: never a count; the server still decides at start.
+   */
+  freePractice?: boolean;
 }
 
 export interface WritingPaperPage {

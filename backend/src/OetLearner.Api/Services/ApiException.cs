@@ -42,8 +42,8 @@ public sealed class ApiException : Exception
     public static ApiException Unauthorized(string errorCode, string message)
         => new(StatusCodes.Status401Unauthorized, errorCode, message);
 
-    public static ApiException PaymentRequired(string errorCode, string message)
-        => new(StatusCodes.Status402PaymentRequired, errorCode, message);
+    public static ApiException PaymentRequired(string errorCode, string message, IEnumerable<ApiFieldError>? fieldErrors = null)
+        => new(StatusCodes.Status402PaymentRequired, errorCode, message, fieldErrors);
 
     public static ApiException TooManyRequests(string errorCode, string message)
         => new(StatusCodes.Status429TooManyRequests, errorCode, message);

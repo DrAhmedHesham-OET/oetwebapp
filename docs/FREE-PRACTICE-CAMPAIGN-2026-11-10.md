@@ -1,0 +1,71 @@
+# Free Practice Campaign (Black Friday 2026)
+
+Owner brief: `OET_Black_Friday_Free_Practice_Faisal_Implementation_Spec_10Nov2026.pdf` (10 Nov 2026). Target launch 15 Nov 2026.
+Status: built, **OFF by default**. Not tested - owner QA. Nothing is enabled until the owner switches it ON.
+
+## What it is
+
+One shared promotional allowance of **8 attempts** across Listening, Reading, Writing and Speaking, taken **before** any paid
+entitlement and never touching one (no paid credit, expiry, discount, freeze, mentor counter or free-sample rule changes).
+It sits beside the billing system, not in it. The candidate never sees a number: no counter, toast, badge, email or "credits" text.
+
+## Rules (server, UTC, one gatekeeper: `FreePracticeService`)
+
+- **Window.** The first free attempt opens a window. A partly used window refreshes 24 h after that first attempt. When the 8th
+  attempt is used, a cooldown starts at that exact moment and ends 24 h later (it overrides the refresh time). Never midnight; no
+  top-up on login, refresh, restart or purchase. (`FreePracticeService.Evaluate`.)
+- **Audience (derived, so an old account can never be re-granted).** Wave 1 (the first-ever ON) covers every learner account plus
+  anyone who registers while it is ON. Every later ON is a new wave that covers only accounts created at or after that ON.
+  Accounts registered while OFF, or in an earlier wave, never qualify again.
+- **Routing.** 0 resume (a key already funded keeps its funding, whatever the switch says) -> 1 promotional (atomic, per-account
+  advisory lock, idempotent per attempt key) -> 2 paid fallback (existing logic, untouched) -> 3 no access: a covered account that
+  is cooling down gets the free-limit message (HTTP 402 `free_practice_limit`), everyone else the normal paywall.
+- **Compensation.** If the attempt cannot be created, the unit is given back (`ReleaseAsync`). Finished or abandoned attempts are
+  never refunded.
+- **Allowance and window length** are backend tunables (`free_practice.allowance` = 8, `free_practice.window_hours` = 24; Admin >
+  Settings > All backend tunables). Fixed at 8 / 24 for the launch.
+
+## Where each skill is charged
+
+| Skill | Point and attempt key | File |
+| --- | --- | --- |
+| Listening (exam, part practice, legacy JSON paper) | at the new attempt (resume returns the open attempt first); key = attempt id | `ListeningLearnerService` |
+| Reading (exam, learning, part, drill, mini-test, error bank) | at attempt creation; key = user + paper + mode + scope + 30 s bucket (a double click shares one unit) | `ReadingAttemptService.StartInModeAsync` |
+| Writing, Computer-Based | at the start gate; key = the start reference (`writing-v2:...`), a zero-unit `free_practice` hold is placed under it so the grade adopts it | `WritingEntitlementService.AuthorizeStartAsync` |
+| Writing, Paper-Based | at upload acceptance (`SubmitAsync`), not at start; same start reference, so a re-submit never spends twice | `WritingPaperService` |
+| Speaking practice card (Live Virtual Patient) | at card reveal (`FinishWarmupAsync`); key = `practice:{sessionId}`; zero-unit hold under it | `SpeakingSessionService` |
+| Speaking AI exam (two cards) | one unit for the whole exam at Card A's reveal; key = `exam:{id}:promo`; both cards point at it | `SpeakingExamService` |
+
+Paper access (`ContentEntitlementService.AllowAccessAsync`) lets a covered account open papers while a unit is available; while
+cooling down the start call answers with the free-limit message, and the Listening / Reading lists do not show a paywall lock for it
+(`ContentEntitlementService.MayAttempt`). Mock attempts, permanent free samples and mock sections are untouched.
+
+## Data (migration `20270310090000_FreePracticeCampaign`, additive, tables empty and campaign OFF until used)
+
+`FreePracticeCampaigns` (switch), `FreePracticeActivationWaves` (immutable history; only the OFF stamp is added),
+`FreePracticeEnrolments` (unique per account; the first ON enrols every existing learner in one transaction and audits it),
+`FreePracticeWindows` (per account), `FreePracticeUsages` (promotional ledger + attempt funding record, unique per attempt key,
+no assessment content). Paid and permanent-free attempts keep their own existing records (paid references, free-sample claims);
+only promotional funding is recorded here.
+
+## Admin
+
+Admin > People & Billing > More > **Marketing: Free practice campaign** (`/admin/marketing/free-practice`). Read needs billing read;
+the switch needs system admin and a confirmation that states the wave-specific effect. Read-only diagnostics: current wave id, ON
+time, attempts by skill, unique users, attempts given back, cooldown windows (UTC) and the full switch history. API:
+`GET /v1/admin/free-practice`, `POST /v1/admin/free-practice/switch` (`{ enabled, confirm }`, idempotent).
+
+## Candidate copy (only when a new attempt is refused)
+
+Title "You've reached today's free practice limit." Body "Your free practice will be available again in {time_remaining}. Want to
+continue now? Explore our Subscription & Packages." Buttons: View Subscription & Packages (`/subscriptions`), Back to Practice.
+The countdown is the server's `returnAt - serverNow`, ticked by the browser's monotonic clock; the local return time uses the device
+time zone. Shared modal: `components/domain/InsufficientCreditsModal.tsx`.
+
+## Not covered (deliberate, reported to the owner)
+
+- Legacy endpoints that no current page calls (`POST /v1/writing/attempts`, the generic `Attempt` create for Listening/Reading) stay on
+  their paid gates. Speaking drills and mock exams are separate products and unchanged.
+- The Speaking role-play card still shows its static price line ("1 card = 2 credits"); it is not a usage count.
+- No automated QA exists (owner directive 2026-10-06). The brief's 20 launch scenarios are the owner's manual checks; the
+  switch must stay OFF until the Writing, Speaking and Listening/Reading flows are validated end to end.

@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.FreePractice;
 
 namespace OetLearner.Api.Services.Content;
 
@@ -82,10 +83,20 @@ public sealed record ContentEntitlementBundle(
 public sealed class ContentEntitlementService(
     LearnerDbContext db,
     IEffectiveEntitlementResolver entitlementResolver,
-    IAiPackageCreditService? aiPackageCreditService = null) : IContentEntitlementService
+    IAiPackageCreditService? aiPackageCreditService = null,
+    IFreePracticeService? freePractice = null) : IContentEntitlementService
 {
     private const string AccessFreeTag = "access:free";
     private const string AccessPremiumTag = "access:premium";
+
+    /// <summary>Reason of a denial for an account the Free Practice Campaign covers that has no free attempt left: the start call
+    /// answers it with the free-limit message, so a list must still let the learner try (never show the generic paywall).</summary>
+    public const string FreePracticeLimitReason = "free_practice_limit";
+
+    /// <summary>True when the learner may try to start this paper: paid access, a free practice attempt, or the campaign's own
+    /// free-limit answer. List endpoints use this for the lock badge; the start call stays authoritative.</summary>
+    public static bool MayAttempt(ContentEntitlementResult result)
+        => result.Allowed || string.Equals(result.Reason, FreePracticeLimitReason, StringComparison.Ordinal);
 
     /// <summary>Paper tag that marks THE free-sample paper of a subtest (owner
     /// "Free Mocks" 2026-09-22). Deliberately NOT <c>access:</c>-prefixed: admin
@@ -108,6 +119,31 @@ public sealed class ContentEntitlementService(
     }
 
     public async Task<ContentEntitlementResult> AllowAccessAsync(
+        string? userId, ContentPaper paper, CancellationToken ct)
+    {
+        var paid = await AllowPaidAccessAsync(userId, paper, ct);
+        if (paid.Allowed || freePractice is null || string.IsNullOrWhiteSpace(userId))
+        {
+            return paid;
+        }
+
+        // Free Practice Campaign: only where paid access said no, so a paid learner's own path is untouched. The paid check
+        // never reveals a count, and neither does this: it answers "may open" or "free practice returns later".
+        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        if (promo.UnitAvailable)
+        {
+            return new ContentEntitlementResult(
+                Allowed: true, Reason: "free_practice", CurrentTier: "free", RequiredScope: null);
+        }
+
+        return promo.CoolingDown
+            ? new ContentEntitlementResult(
+                Allowed: false, Reason: FreePracticeLimitReason, CurrentTier: "free",
+                RequiredScope: $"subtest:{paper.SubtestCode}")
+            : paid;
+    }
+
+    private async Task<ContentEntitlementResult> AllowPaidAccessAsync(
         string? userId, ContentPaper paper, CancellationToken ct)
     {
         if (paper is null) throw new ArgumentNullException(nameof(paper));
@@ -247,6 +283,15 @@ public sealed class ContentEntitlementService(
     {
         var result = await AllowAccessAsync(userId, paper, ct);
         if (result.Allowed) return;
+
+        // A covered account with no free attempt left and no paid access gets the free-limit answer, not the paywall.
+        if (string.Equals(result.Reason, FreePracticeLimitReason, StringComparison.Ordinal)
+            && freePractice is not null
+            && !string.IsNullOrWhiteSpace(userId)
+            && (await freePractice.GetAvailabilityAsync(userId, ct)).CooldownUntil is { } returnAt)
+        {
+            throw FreePracticeLimit.Create(returnAt, DateTimeOffset.UtcNow);
+        }
 
         var msg = result.Reason switch
         {

@@ -34,6 +34,7 @@ import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmi
 import { SpeakingConsentBanner } from '@/components/domain/speaking/SpeakingConsentBanner';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
 import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
+import { useFreePracticeLimit } from '@/components/domain/InsufficientCreditsModal';
 import { RECORDING_UPLOAD_FAILED } from '@/hooks/useSpeakingSessionRecorder';
 import { SPEAKING_INTRO_QUESTIONS } from '@/lib/speaking/intro-questions';
 import {
@@ -96,6 +97,8 @@ export default function SpeakingExamPage() {
   const params = useParams<{ id: string }>();
   const examId = params?.id ?? '';
   const router = useRouter();
+  // The Free Practice Campaign's refusal: its own message with the packages and back-to-practice buttons.
+  const { handle: handleFreeLimit, modal: freeLimitModal } = useFreePracticeLimit();
 
   const [exam, setExam] = useState<SpeakingExamDetail | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);
@@ -353,6 +356,7 @@ export default function SpeakingExamPage() {
       setExam(detail);
       setFetchedAt(Date.now());
     } catch (err) {
+      if (handleFreeLimit(err)) return;
       // A refusal at the gate (no credits, another live session, a full line) stays on screen until the learner
       // tries again: a later poll must not wipe it.
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
@@ -364,7 +368,7 @@ export default function SpeakingExamPage() {
     } finally {
       setBusy(false);
     }
-  }, [busy, examId]);
+  }, [busy, examId, handleFreeLimit]);
 
   // One admission retry from the wait panel (the same call, which doubles as the heartbeat that keeps the place).
   // The call that finds a free place returns the exam in prep_a and the panel unmounts.
@@ -385,6 +389,11 @@ export default function SpeakingExamPage() {
       }
       // A blip (network, a proxy 5xx, a busy line) keeps the learner waiting: the next retry is already scheduled.
       if (isTransientAdmissionFailure(status)) return;
+      // The Free Practice Campaign's refusal cannot be cured by waiting either: show it and stop waiting.
+      if (handleFreeLimit(err)) {
+        setWaitHalted(true);
+        return;
+      }
       // Anything else (no credits, another live session) cannot be cured by waiting: say why, and stop waiting.
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
       if (err instanceof ApiError && blocking) {
@@ -394,7 +403,7 @@ export default function SpeakingExamPage() {
       }
       setWaitHalted(true);
     }
-  }, [examId, refresh]);
+  }, [examId, refresh, handleFreeLimit]);
 
   // "Leave the queue": give the place back at once (best effort; the heartbeat window frees it anyway), then go.
   const leaveQueue = useCallback(() => {
@@ -524,6 +533,7 @@ export default function SpeakingExamPage() {
               ))}
             </ul>
           </div>
+          {freeLimitModal}
           {admissionError ? (
             <div className="mt-5 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
               <p>{admissionError}</p>

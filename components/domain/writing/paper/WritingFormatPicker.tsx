@@ -96,8 +96,9 @@ export function WritingFormatPicker({ value, onChange, continueHref, onAvailabil
     onChange?.(format);
   };
 
-  const credits = availability?.creditsPerAssessment;
-  const remaining = availability
+  // The Free Practice Campaign covers the learner: no credit price and no paid balance are described while it does.
+  const credits = availability?.freePractice ? null : availability?.creditsPerAssessment;
+  const remaining = availability && !availability.freePractice
     ? availability.unlimited
       ? t('writing.paperMode.picker.unlimited')
       : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })

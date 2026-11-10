@@ -144,6 +144,8 @@ export interface WritingEntitlement {
   windowDays: number;
   resetAt: string | null;
   reason: string;
+  /** The Free Practice Campaign will cover the next start: a flag only, never a count. */
+  freePracticeAvailable?: boolean;
 }
 
 export async function fetchWritingEntitlement(): Promise<WritingEntitlement> {

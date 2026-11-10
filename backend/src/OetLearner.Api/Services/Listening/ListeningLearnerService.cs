@@ -7,6 +7,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.Recalls;
 using OetLearner.Api.Services.Assessment;
 
@@ -22,7 +23,8 @@ public sealed class ListeningLearnerService(
     IAssessmentMarkingPolicyService? markingPolicyService = null,
     IListeningPolicyService? listeningPolicyService = null,
     IListeningBackfillService? backfillService = null,
-    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null)
+    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null,
+    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null)
 {
     private const string Subtest = "listening";
     private const int CanonicalRawMax = OetScoring.ListeningReadingRawMax;
@@ -313,7 +315,8 @@ public sealed class ListeningLearnerService(
             try
             {
                 var access = await entitlements.AllowAccessAsync(userId, paper, ct);
-                requiresSubscriptionByPaperId[paper.Id] = !access.Allowed;
+                // The Free Practice Campaign's free-limit answer is not a paywall: the start call shows it.
+                requiresSubscriptionByPaperId[paper.Id] = !ContentEntitlementService.MayAttempt(access);
             }
             catch (Exception)
             {
@@ -726,19 +729,37 @@ public sealed class ListeningLearnerService(
         // marking-policy and score-conversion gates, so an unavailable
         // governance record can never consume a learner credit.
         string? feedbackMessage = null;
+        string? promoKey = null;
         if (billObjectivePractice && await IsFreeSamplePaperAsync(source.Id, ct))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
         }
-        else if (billObjectivePractice && aiPackageCreditService is not null)
+        else
         {
-            var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
-                userId, "listening",
-                CreditGateExtensions.ObjectivePaperReference("listening", userId, source.Id),
-                ct);
-            creditResult.EnsureDebited();
-            feedbackMessage = creditResult.FeedbackMessage;
+            // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
+            var promo = billObjectivePractice && freePractice is not null
+                ? await freePractice.TryReserveAsync(
+                    userId, FreePracticeSkills.Listening, normalizedMode, genericAttemptId, ct)
+                : FreePracticeGrant.NotEligible;
+            if (promo.Covered)
+            {
+                promoKey = genericAttemptId;
+            }
+            else if (billObjectivePractice && aiPackageCreditService is not null)
+            {
+                var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
+                    userId, "listening",
+                    CreditGateExtensions.ObjectivePaperReference("listening", userId, source.Id),
+                    ct);
+                // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+                if (!creditResult.Debited && promo.CoolingDown)
+                {
+                    throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                }
+                creditResult.EnsureDebited();
+                feedbackMessage = creditResult.FeedbackMessage;
+            }
         }
 
         var attempt = new Attempt
@@ -790,7 +811,16 @@ public sealed class ListeningLearnerService(
             })
         };
         db.Attempts.Add(attempt);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (promoKey is not null && freePractice is not null)
+        {
+            // The attempt never became usable: give the free attempt back (never touches a finished or abandoned one).
+            await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+            throw;
+        }
         // Lock the policy only after the candidate attempt is durable.
         await markingPolicyResolver.MarkUsedAsync(markingPolicy.PolicyId!, ct);
         if (scoreConversionAtStart.TableId is not null && scoreConversionAtStart.IsAvailable)
@@ -1973,29 +2003,49 @@ public sealed class ListeningLearnerService(
         // Listening test-credit allowance. Governance must be resolved before
         // this debit: failed owner-controlled marking or conversion gates do
         // not create an attempt and therefore must not consume a credit.
-        string? feedbackMessage = null;
-        if (billObjectivePractice && await IsFreeSamplePaperAsync(source.Id, ct))
-        {
-            // Owner "Free Mocks": the tagged free-sample paper never debits —
-            // covers the exam start and Part practice, which both land here.
-            feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
-        }
-        else if (billObjectivePractice && aiPackageCreditService is not null)
-        {
-            var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
-                userId, "listening",
-                CreditGateExtensions.ObjectivePaperReference("listening", userId, source.Id),
-                ct);
-            creditResult.EnsureDebited();
-            feedbackMessage = creditResult.FeedbackMessage;
-        }
-
+        // The question version map is read BEFORE the allowance is taken, so nothing that can fail sits between the debit and the
+        // attempt being saved (a Free Practice unit is given back if that save fails).
         var scopedQuestionIds = isPartPractice
             ? partPracticeQuestionIds!.ToHashSet(StringComparer.Ordinal)
             : null;
         var questionVersionMap = await db.ListeningQuestions.AsNoTracking()
             .Where(q => q.PaperId == source.Id && (scopedQuestionIds == null || scopedQuestionIds.Contains(q.Id)))
             .ToDictionaryAsync(q => q.Id, q => q.Version, StringComparer.Ordinal, ct);
+
+        string? feedbackMessage = null;
+        string? promoKey = null;
+        if (billObjectivePractice && await IsFreeSamplePaperAsync(source.Id, ct))
+        {
+            // Owner "Free Mocks": the tagged free-sample paper never debits —
+            // covers the exam start and Part practice, which both land here.
+            feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
+        }
+        else
+        {
+            // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
+            var promo = billObjectivePractice && freePractice is not null
+                ? await freePractice.TryReserveAsync(
+                    userId, FreePracticeSkills.Listening, isPartPractice ? "part_practice" : normalizedMode, relationalAttemptId, ct)
+                : FreePracticeGrant.NotEligible;
+            if (promo.Covered)
+            {
+                promoKey = relationalAttemptId;
+            }
+            else if (billObjectivePractice && aiPackageCreditService is not null)
+            {
+                var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
+                    userId, "listening",
+                    CreditGateExtensions.ObjectivePaperReference("listening", userId, source.Id),
+                    ct);
+                // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+                if (!creditResult.Debited && promo.CoolingDown)
+                {
+                    throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                }
+                creditResult.EnsureDebited();
+                feedbackMessage = creditResult.FeedbackMessage;
+            }
+        }
         var scopedMaxRaw = source.Questions.Sum(q => q.Points);
         var deadlineAt = isPartPractice
             ? now.AddMinutes(Math.Max(1, partPracticeMinutes ?? PartPracticeMinutes(partPracticePartCode!)))
@@ -2077,7 +2127,16 @@ public sealed class ListeningLearnerService(
             ResourceId = attempt.Id,
             Details = $"paper={source.Id}; mode={normalizedMode}; pathwayStage={normalizedPathwayStage ?? "none"}; structure=relational",
         });
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (promoKey is not null && freePractice is not null)
+        {
+            // The attempt never became usable: give the free attempt back (never touches a finished or abandoned one).
+            await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+            throw;
+        }
         // Lock the policy only after the candidate attempt is durable.
         await markingPolicyResolver.MarkUsedAsync(markingPolicy.PolicyId!, ct);
         if (scoreConversionAtStart.TableId is not null && scoreConversionAtStart.IsAvailable)

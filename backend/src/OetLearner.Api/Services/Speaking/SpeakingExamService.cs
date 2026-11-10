@@ -7,6 +7,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Billing;
+using OetLearner.Api.Services.FreePractice;
 
 namespace OetLearner.Api.Services.Speaking;
 
@@ -48,7 +49,8 @@ public sealed class SpeakingExamService(
     LiveVoiceProviderProbeState? liveVoiceProbe = null,
     IOptions<LiveVoiceOptions>? liveVoiceOptions = null,
     SpeakingLiveAdmissionService? admission = null,
-    ILiveVoiceProviderSessionCloser? providerSessionCloser = null)
+    ILiveVoiceProviderSessionCloser? providerSessionCloser = null,
+    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null)
 {
     private static int DefaultPrepSeconds => OetLearner.Api.Services.TunableConfig.Tunables.SpeakingExamDefaultPrepSeconds.Value;
 
@@ -427,11 +429,16 @@ public sealed class SpeakingExamService(
 
             return await ProjectAsync(exam, now, ct);
         }
-        catch when (gate is { TookNewPlace: true })
+        catch when (gate is { TookNewPlace: true } || IsPromoFunded(exam))
         {
-            // The start failed AFTER this call took a place (a refused or failed credit hold): give the place back at
-            // once instead of leaving it idle for the claim window. Never touches a running exam; never throws.
-            if (admission is not null)
+            // The start failed AFTER this call took a free attempt and/or a place (a refused or failed hold, or a failed
+            // child session): give the free attempt back and release the place at once instead of leaving it idle for the
+            // claim window. Never touches a running exam; never throws.
+            if (freePractice is not null && IsPromoFunded(exam))
+            {
+                await freePractice.ReleaseAsync(PromoReference(exam), "exam_start_failed", CancellationToken.None);
+            }
+            if (gate is { TookNewPlace: true } && admission is not null)
             {
                 await admission.ReleaseAsync(SpeakingLiveAdmissionKinds.Exam, exam.Id, CancellationToken.None);
             }
@@ -452,6 +459,12 @@ public sealed class SpeakingExamService(
 
         var cardAReference = CardReference(exam, "a");
         if (await db.AiCreditReservations.AsNoTracking().AnyAsync(r => r.BusinessReference == cardAReference, ct))
+        {
+            return;
+        }
+
+        // A retry of an exam the Free Practice Campaign already paid for continues on it, whatever the allowance says now.
+        if (freePractice is not null && await freePractice.IsFundedAsync(PromoReference(exam), ct))
         {
             return;
         }
@@ -1399,6 +1412,31 @@ public sealed class SpeakingExamService(
     private async Task EnsureCardsFundableAsync(
         string userId, bool coveredByMockAttempt, CancellationToken ct, bool refuseWalletlessAccount = false)
     {
+        if (freePractice is null || coveredByMockAttempt)
+        {
+            await EnsurePaidCardsFundableAsync(userId, coveredByMockAttempt, ct, refuseWalletlessAccount);
+            return;
+        }
+
+        // Free Practice Campaign: a free attempt open to the account funds the whole exam (the unit is taken at Card A's reveal).
+        // Only when there is none and no paid access does a covered account see the free-limit answer, never the paywall.
+        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        if (promo.UnitAvailable) return;
+
+        try
+        {
+            await EnsurePaidCardsFundableAsync(userId, coveredByMockAttempt, ct, refuseWalletlessAccount);
+        }
+        catch (ApiException refused) when (promo.CoolingDown
+            && refused.StatusCode == StatusCodes.Status402PaymentRequired)
+        {
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+        }
+    }
+
+    private async Task EnsurePaidCardsFundableAsync(
+        string userId, bool coveredByMockAttempt, CancellationToken ct, bool refuseWalletlessAccount)
+    {
         if (creditService is null || coveredByMockAttempt) return;
 
         var snapshot = await creditService.GetSnapshotAsync(userId, 0, ct);
@@ -1436,6 +1474,61 @@ public sealed class SpeakingExamService(
     /// unchanged. Card B is a no-op once Card A was mock-funded (already
     /// covered); otherwise it debits its own per-card credit as before.</summary>
     private async Task DebitCardAsync(SpeakingExamSession exam, string slot, CancellationToken ct)
+    {
+        if (exam.Mode != SpeakingExamMode.Ai || creditService is null || freePractice is null
+            || !string.IsNullOrWhiteSpace(exam.MockAttemptId))
+        {
+            await DebitCardPaidAsync(exam, slot, ct);
+            return;
+        }
+
+        // Free Practice Campaign, priority 1: ONE promotional unit covers the whole exam (both cards), taken at Card A's reveal.
+        // Idempotent on the exam reference, so a retried reveal never spends a second unit. An exam inside a mock attempt is
+        // already prepaid by that mock and never uses one.
+        var promoReference = PromoReference(exam);
+        if (slot == "b" && string.Equals(exam.CreditARefId, promoReference, StringComparison.Ordinal))
+        {
+            exam.CreditBRefId = promoReference;
+            return;
+        }
+
+        var promo = FreePracticeGrant.NotEligible;
+        if (slot == "a" && string.IsNullOrWhiteSpace(exam.CreditARefId))
+        {
+            promo = await freePractice.TryReserveAsync(exam.UserId, FreePracticeSkills.Speaking, "exam", promoReference, ct);
+            if (promo.Covered)
+            {
+                if (creditReservations is not null)
+                {
+                    // A zero-unit hold under the exam reference: the credit-funded check and the settlement find it, so
+                    // both cards are graded without a paid balance and without the AI-plan feature gate.
+                    await creditReservations.ReserveFreePracticeAsync(
+                        exam.UserId, Guid.NewGuid().ToString("N"), promoReference, "speaking", ct);
+                }
+                exam.CreditARefId = promoReference;
+                return;
+            }
+        }
+
+        try
+        {
+            await DebitCardPaidAsync(exam, slot, ct);
+        }
+        catch (ApiException refused) when (promo.CoolingDown
+            && refused.StatusCode == StatusCodes.Status402PaymentRequired)
+        {
+            // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+        }
+    }
+
+    /// <summary>The promotional ledger reference and zero-unit hold reference of an exam funded by the Free Practice Campaign.</summary>
+    private static string PromoReference(SpeakingExamSession exam) => $"exam:{exam.Id}:promo";
+
+    private static bool IsPromoFunded(SpeakingExamSession exam)
+        => string.Equals(exam.CreditARefId, PromoReference(exam), StringComparison.Ordinal);
+
+    private async Task DebitCardPaidAsync(SpeakingExamSession exam, string slot, CancellationToken ct)
     {
         if (exam.Mode != SpeakingExamMode.Ai || creditService is null) return;
 

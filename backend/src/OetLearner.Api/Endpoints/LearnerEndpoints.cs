@@ -138,12 +138,17 @@ public static class LearnerEndpoints
         writing.MapGet("/entitlement", async (
             HttpContext http,
             IWritingEntitlementService entitlement,
+            OetLearner.Api.Services.FreePractice.IFreePracticeService freePractice,
             CancellationToken ct) =>
         {
-            var result = await entitlement.CheckAsync(http.UserId(), ct);
+            var userId = http.UserId();
+            var result = await entitlement.CheckAsync(userId, ct);
+            // Free Practice Campaign: a flag only (never a count) so the page does not describe a free start as a paid one.
+            var promo = await freePractice.GetAvailabilityAsync(userId, ct);
             return Results.Ok(new
             {
-                allowed = result.Allowed,
+                allowed = result.Allowed || promo.UnitAvailable,
+                freePracticeAvailable = promo.UnitAvailable,
                 tier = result.Tier,
                 remaining = result.Remaining == int.MaxValue ? (int?)null : result.Remaining,
                 limitPerWindow = result.LimitPerWindow == int.MaxValue ? (int?)null : result.LimitPerWindow,
@@ -949,7 +954,8 @@ public static class LearnerEndpoints
                 hasPriorAttempt,
                 entitlement = new
                 {
-                    allowed = access.Allowed,
+                    // The Free Practice Campaign's free-limit answer is not a paywall: the start call shows it.
+                    allowed = ContentEntitlementService.MayAttempt(access),
                     reason = access.Reason,
                     currentTier = access.CurrentTier,
                     requiredScope = access.RequiredScope,

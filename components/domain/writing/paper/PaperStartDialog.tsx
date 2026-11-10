@@ -83,7 +83,8 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
   };
 
   const disabledByServer = availability != null && !availability.enabled;
-  const noneLeft = !freeSample && availability != null && !availability.unlimited && availability.remainingAssessments <= 0;
+  // The Free Practice Campaign covers the learner: the server decides at start, so no "none left" warning and no credit rule here.
+  const noneLeft = !freeSample && availability != null && !availability.freePractice && !availability.unlimited && availability.remainingAssessments <= 0;
 
   return (
     <>
@@ -119,21 +120,23 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
                 <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span>{t('writing.paperMode.start.uploadWindow', { minutes: Math.round(availability.uploadSeconds / 60) })}</span>
               </li>
-              <li className="flex items-start gap-2">
-                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                {freeSample ? (
-                  <span className="font-semibold" data-testid="paper-free-sample-note">{t('freeSample.writing.paperNote')}</span>
-                ) : (
-                  <span>
-                    <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: availability.creditsPerAssessment })}</span>
-                    <span className="block text-xs text-muted">
-                      {availability.unlimited
-                        ? t('writing.paperMode.picker.unlimited')
-                        : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })}
+              {freeSample || !availability.freePractice ? (
+                <li className="flex items-start gap-2">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  {freeSample ? (
+                    <span className="font-semibold" data-testid="paper-free-sample-note">{t('freeSample.writing.paperNote')}</span>
+                  ) : (
+                    <span>
+                      <span className="font-semibold">{t('writing.paperMode.start.creditRule', { count: availability.creditsPerAssessment })}</span>
+                      <span className="block text-xs text-muted">
+                        {availability.unlimited
+                          ? t('writing.paperMode.picker.unlimited')
+                          : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })}
+                      </span>
                     </span>
-                  </span>
-                )}
-              </li>
+                  )}
+                </li>
+              ) : null}
             </ul>
           ) : loading ? (
             <Skeleton lines={3} />

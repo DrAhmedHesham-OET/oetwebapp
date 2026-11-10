@@ -285,7 +285,8 @@ export default function WritingPracticeSessionPage() {
         const entitlement = await fetchWritingEntitlement().catch(() => null);
         if (cancelled) return;
         const remaining = entitlement?.remaining ?? 0;
-        const finite = remaining > 0 && remaining < 1_000_000 && entitlement?.tier !== 'free';
+        // A start the Free Practice Campaign covers takes nothing from the paid balance, so it is not described as doing so.
+        const finite = remaining > 0 && remaining < 1_000_000 && entitlement?.tier !== 'free' && !entitlement?.freePracticeAvailable;
         setStartGate({ balance: finite ? `This uses 1 Writing letter from your balance (${remaining} remaining).` : null });
         return;
       }

@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
@@ -194,7 +195,8 @@ public sealed class ReadingAttemptService(
     IAiPackageCreditService? aiPackageCreditService = null,
     IAssessmentMarkingPolicyService? markingPolicyService = null,
     GamificationService? gamification = null,
-    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null) : IReadingAttemptService
+    OetLearner.Api.Services.Companion.IErrorDnaService? errorDna = null,
+    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null) : IReadingAttemptService
 {
     public const int PartABreakMaxSeconds = 600;
     private const int MaxIdempotencyRecordKeyLength = 128;
@@ -363,6 +365,10 @@ public sealed class ReadingAttemptService(
 
         var attemptId = Guid.NewGuid().ToString("N");
 
+        // Read before the allowance is taken, so nothing that can fail sits between the debit and the attempt being
+        // saved (a Free Practice unit is given back if that save fails).
+        var rulebookVersion = await ResolveReadingRulebookVersionAsync(ct);
+
         // Gate 6: reading test-credit allowance. Runs last, after every other
         // gate has passed, so a credit is only ever consumed for an attempt
         // that is actually about to be created. Accounts that have never
@@ -374,19 +380,40 @@ public sealed class ReadingAttemptService(
         // Skipped for mock sections (billObjectivePractice == false), which are
         // billed once via the mock credit instead.
         string? feedbackMessage = null;
+        string? promoKey = null;
         if (billObjectivePractice && ContentEntitlementService.IsFreeSample(paper.TagsCsv))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
         }
-        else if (billObjectivePractice && aiPackageCreditService is not null)
+        else
         {
-            var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
-                userId, "reading",
-                CreditGateExtensions.ObjectivePaperReference("reading", userId, paperId),
-                ct);
-            creditResult.EnsureDebited();
-            feedbackMessage = creditResult.FeedbackMessage;
+            // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched. Reading makes a
+            // fresh attempt on every start, so the key is shared by a double click on the same paper, mode and scope.
+            var promoAttemptKey = FreePracticeKeys.Reading(
+                userId, paperId, mode.ToString().ToLowerInvariant(), scopeJson, DateTimeOffset.UtcNow);
+            var promo = billObjectivePractice && freePractice is not null
+                ? await freePractice.TryReserveAsync(
+                    userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, ct)
+                : FreePracticeGrant.NotEligible;
+            if (promo.Covered)
+            {
+                promoKey = promoAttemptKey;
+            }
+            else if (billObjectivePractice && aiPackageCreditService is not null)
+            {
+                var creditResult = await aiPackageCreditService.DeductObjectivePracticeAsync(
+                    userId, "reading",
+                    CreditGateExtensions.ObjectivePaperReference("reading", userId, paperId),
+                    ct);
+                // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+                if (!creditResult.Debited && promo.CoolingDown)
+                {
+                    throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                }
+                creditResult.EnsureDebited();
+                feedbackMessage = creditResult.FeedbackMessage;
+            }
         }
 
         var maxRaw = ReadingStructureService.CanonicalMaxRawScore;
@@ -428,7 +455,6 @@ public sealed class ReadingAttemptService(
         var initialDeadline = mode == ReadingAttemptMode.Exam
             ? partBCDeadline.AddSeconds(PartABreakMaxSeconds + graceSeconds)
             : partBCDeadline.AddSeconds(graceSeconds);
-        var rulebookVersion = await ResolveReadingRulebookVersionAsync(ct);
         var attempt = new ReadingAttempt
         {
             Id = attemptId,
@@ -465,7 +491,16 @@ public sealed class ReadingAttemptService(
             ResourceId = attempt.Id,
             Details = $"paper={paperId}; mode={mode}",
         });
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (promoKey is not null && freePractice is not null)
+        {
+            // The attempt never became usable: give the free attempt back (never touches a finished or abandoned one).
+            await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+            throw;
+        }
         // Lock the owner-approved policy only after the attempt is durable.
         // Failed gates or persistence must not consume a governance version.
         await markingPolicyResolver.MarkUsedAsync(markingPolicy.PolicyId!, ct);

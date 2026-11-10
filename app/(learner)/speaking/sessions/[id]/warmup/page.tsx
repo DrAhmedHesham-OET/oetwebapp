@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
 import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
+import { useFreePracticeLimit } from '@/components/domain/InsufficientCreditsModal';
 import { ApiError } from '@/lib/api';
 import {
   blockingSpeakingSession,
@@ -58,6 +59,8 @@ export default function SpeakingWarmupPage() {
   // panel repeats finish-warmup until a place is free.
   const [waitingAdmission, setWaitingAdmission] = useState<SpeakingLiveAdmission | null>(null);
   const trackedWarmupStartRef = useRef(false);
+  // The Free Practice Campaign's refusal: its own message with the packages and back-to-practice buttons.
+  const freeLimit = useFreePracticeLimit();
 
   // Bootstrap: fetch session, transition to WarmUp if needed.
   useEffect(() => {
@@ -135,6 +138,10 @@ export default function SpeakingWarmupPage() {
       }
       openPrep(sessionId, finished);
     } catch (err) {
+      if (freeLimit.handle(err)) {
+        setBusy(false);
+        return;
+      }
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
       if (err instanceof ApiError && blocking) {
         setConflict({ message: err.userMessage, blocking });
@@ -162,6 +169,11 @@ export default function SpeakingWarmupPage() {
         // Already past warm-up (another tab was admitted): prep is open.
         setWaitingAdmission(null);
         openPrep(sessionId, null);
+        return;
+      }
+      if (freeLimit.handle(err)) {
+        // Waiting cannot cure it: the buttons are shown again behind the message.
+        setWaitingAdmission(null);
         return;
       }
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
@@ -206,6 +218,7 @@ export default function SpeakingWarmupPage() {
         </header>
 
         {error && <InlineAlert variant="error">{error}</InlineAlert>}
+        {freeLimit.modal}
         {conflict ? (
           <SpeakingSessionConflict
             blocking={conflict.blocking}

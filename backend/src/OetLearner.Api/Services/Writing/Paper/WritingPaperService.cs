@@ -6,6 +6,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.FreeSamples;
 using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.TunableConfig;
@@ -66,7 +67,9 @@ public sealed class WritingPaperService(
     IRuntimeSettingsProvider runtimeSettings,
     IServiceScopeFactory scopeFactory,
     TimeProvider clock,
-    ILogger<WritingPaperService> logger) : IWritingPaperService
+    ILogger<WritingPaperService> logger,
+    OetLearner.Api.Services.Ai.IAiCreditReservationService? creditReservations = null,
+    IFreePracticeService? freePractice = null) : IWritingPaperService
 {
     private static readonly string[] OpenStatuses =
     [
@@ -89,6 +92,8 @@ public sealed class WritingPaperService(
         var access = await settingsService.ResolveAccessAsync(userId, profession, ct);
         var entitlement = await writingEntitlement.CheckAsync(userId, ct);
         var unlimited = entitlement.Remaining == int.MaxValue;
+        // Free Practice Campaign: tells the page a start may go ahead without paid credits. A flag only, never a count.
+        var coveredByCampaign = freePractice is not null && (await freePractice.GetAvailabilityAsync(userId, ct)).Eligible;
         return new WritingPaperAvailabilityResponse(
             Enabled: access.Enabled,
             DisabledReason: access.Reason,
@@ -100,7 +105,8 @@ public sealed class WritingPaperService(
             UploadSeconds: settings.UploadSeconds,
             MaxPages: settings.MaxPages,
             MaxTotalBytes: settings.MaxTotalBytes,
-            RetentionDays: settings.RetentionDays);
+            RetentionDays: settings.RetentionDays,
+            FreePractice: coveredByCampaign);
     }
 
     // ── Start / resume ─────────────────────────────────────────────────────────
@@ -204,9 +210,25 @@ public sealed class WritingPaperService(
             return;
         }
 
+        // Free Practice Campaign: a free attempt open to the account lets the paper start; the unit itself is taken when the
+        // upload is accepted (SubmitAsync), so an attempt abandoned before that spends nothing.
+        var promo = freePractice is null
+            ? FreePracticeAvailability.None
+            : await freePractice.GetAvailabilityAsync(userId, ct);
+        if (promo.UnitAvailable)
+        {
+            return;
+        }
+
         var entitlement = await writingEntitlement.CheckAsync(userId, ct);
         if (!entitlement.Allowed)
         {
+            // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
+            if (promo.CoolingDown)
+            {
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            }
+
             var message = entitlement.Reason switch
             {
                 "premium_required" => "Writing practice requires an active subscription.",
@@ -546,6 +568,40 @@ public sealed class WritingPaperService(
                 "We could not read part of your page clearly. Please retake this photo before submitting.");
         }
 
+        // Free Practice Campaign, priority 1: the upload is accepted, so this is where a paper attempt spends its one free unit
+        // (never at start, and never again on a re-submit: the unit is keyed to the same start reference the grade adopts).
+        string? promoKey = null;
+        if (freePractice is not null)
+        {
+            var reference = WritingCreditReferences.Start(
+                userId, attempt.ScenarioId, await WritingCreditReferences.GradedCountAsync(db, userId, attempt.ScenarioId, ct));
+            var promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "paper", reference, ct);
+            if (promo.Covered)
+            {
+                promoKey = reference;
+                try
+                {
+                    // A zero-unit hold under that reference: the grade adopts it and never charges a paid balance for this letter.
+                    if (creditReservations is not null)
+                    {
+                        await creditReservations.ReserveFreePracticeAsync(
+                            userId, Guid.NewGuid().ToString("N"), reference, "writing", ct);
+                    }
+                }
+                catch
+                {
+                    await freePractice.ReleaseAsync(reference, "attempt_create_failed", CancellationToken.None);
+                    throw;
+                }
+            }
+            else if (promo.CoolingDown && !(await writingEntitlement.CheckAsync(userId, ct)).Allowed)
+            {
+                // Spent in another skill since this attempt started, and nothing paid to fall back on: say so now, with the
+                // pages kept, rather than failing the assessment after the upload.
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            }
+        }
+
         // Pages re-enter the checks (a replaced page is new; unchanged pages keep their finished reads).
         attempt.UploadCompletedAt = now;
         attempt.SubmittedLate = attempt.SubmittedLate || late;
@@ -564,7 +620,16 @@ public sealed class WritingPaperService(
             PayloadJson = JsonSerializer.Serialize(new { attemptId = attempt.Id, pages = live.Count, late = attempt.SubmittedLate }),
             OccurredAt = now,
         });
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (promoKey is not null && freePractice is not null)
+        {
+            // The submission was not accepted: give the free attempt back.
+            await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+            throw;
+        }
 
         TriggerProcessing(attempt.Id);
         return await BuildResponseAsync(attempt, settings, now, ct);

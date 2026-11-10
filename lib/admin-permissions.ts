@@ -77,6 +77,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   // Email campaigns: the API gates every screen call by the notifications permission (AdminNotifications); approving, pausing, resuming
   // or cancelling a send round needs system_admin there (AdminSystemAdmin), which the page checks again before it shows those buttons.
   '/admin/marketing/email-campaigns': [AdminPermission.Notifications],
+  // Free practice campaign: read-only diagnostics need billing read; the ON/OFF switch is system_admin on the API, and the page checks it again before it shows the switch.
+  '/admin/marketing/free-practice': [AdminPermission.BillingRead],
   '/admin/people/sponsors': [AdminPermission.UsersRead, AdminPermission.SystemAdmin],
   '/admin/notifications/templates': [AdminPermission.Notifications, AdminPermission.BillingRead],
   // Review hubs: explicit for the same prefix reason, and the union of the tab permissions (HubTabs

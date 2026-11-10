@@ -57,6 +57,21 @@ public interface IAiCreditReservationService
         CancellationToken ct)
         => ReserveWritingAsync(userId, operationId, businessReference, ct);
 
+    /// <summary>
+    /// Free Practice Campaign: a ZERO-unit "free_practice" hold for an attempt the campaign paid for, so the grade hold and the
+    /// settlement code that look for a hold on the attempt's reference (Writing's grade, Speaking's credit-funded check) find one
+    /// and never charge a paid balance for it. Never touches the credit ledger, and is only ever called after the promotional
+    /// ledger granted the unit. <paramref name="subtest"/> is "writing" or "speaking" (it picks the operation row's module).
+    /// Default = the free-sample hold, so reservation fakes keep their behaviour.
+    /// </summary>
+    Task<AiCreditReservationTicket> ReserveFreePracticeAsync(
+        string userId,
+        string operationId,
+        string businessReference,
+        string subtest,
+        CancellationToken ct)
+        => ReserveFreeSampleAsync(userId, operationId, businessReference, ct);
+
     Task CommitAsync(string reservationId, CancellationToken ct);
 
     Task CommitByBusinessReferenceAsync(string businessReference, CancellationToken ct);
@@ -174,6 +189,43 @@ public sealed class AiCreditReservationService(
         await EnsureOperationAsync(operationId, userId, businessReference, ct);
         return await InsertRowAsync(
             userId, operationId, businessReference, bucketKind: "free_sample", units: 0, ct);
+    }
+
+    public async Task<AiCreditReservationTicket> ReserveFreePracticeAsync(
+        string userId,
+        string operationId,
+        string businessReference,
+        string subtest,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(businessReference);
+
+        // Idempotent on the business reference. A legacy Released hold is re-armed in place (the reference is unique).
+        var existing = await db.AiCreditReservations
+            .FirstOrDefaultAsync(x => x.BusinessReference == businessReference, ct);
+        if (existing is { State: not AiCreditReservationState.Released })
+        {
+            return Ticket(existing, alreadyExisted: true);
+        }
+
+        if (existing is not null)
+        {
+            return await HoldAsync(existing, userId, operationId, businessReference, "free_practice", units: 0, ct);
+        }
+
+        // FK to AiOperations is Restrict — the operation row must exist first.
+        if (string.Equals(subtest, "speaking", StringComparison.OrdinalIgnoreCase))
+        {
+            await EnsureSpeakingOperationAsync(operationId, userId, businessReference, ct);
+        }
+        else
+        {
+            await EnsureOperationAsync(operationId, userId, businessReference, ct);
+        }
+
+        return await InsertRowAsync(userId, operationId, businessReference, "free_practice", units: 0, ct);
     }
 
     public async Task<AiCreditReservationTicket> ReserveSpeakingAsync(

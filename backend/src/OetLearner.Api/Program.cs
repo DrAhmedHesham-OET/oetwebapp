@@ -2631,6 +2631,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.Ai.IAiCreditReservationServic
 // Free Mocks — per-learner free AI-graded Writing/Speaking sample (designation + once-only claim).
 builder.Services.AddScoped<OetLearner.Api.Services.FreeSamples.IFreeSampleService,
     OetLearner.Api.Services.FreeSamples.FreeSampleService>();
+// Free Practice Campaign (10 Nov 2026) — the one gatekeeper of the promotional allowance. Scoped: it memoises per request.
+builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.IFreePracticeService,
+    OetLearner.Api.Services.FreePractice.FreePracticeService>();
 
 // ── Writing Module V2 services and crons (OET_WRITING_MODULE_PATHWAY.md §WS5) ──
 // Config root bound from appsettings.json:Writing.* — feature flags,
@@ -3523,6 +3526,7 @@ app.MapAdminSecurityEndpoints();
 app.MapCustomerSupportAdminEndpoints();
 app.MapAnswerKeyReportAdminEndpoints();
 app.MapAdminCampaignEndpoints();
+app.MapAdminFreePracticeEndpoints();
 app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
 app.MapEmbeddingUsageAdminEndpoints();

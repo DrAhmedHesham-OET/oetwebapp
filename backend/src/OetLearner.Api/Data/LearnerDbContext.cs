@@ -1564,6 +1564,9 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         // Free Mocks — per-profession free-sample designation + once-only claim.
         OnModelCreatingFreeSamples(modelBuilder);
 
+        // Free Practice Campaign (10 Nov 2026) — switch, activation waves, enrolment, allowance window, promotional ledger.
+        OnModelCreatingFreePractice(modelBuilder);
+
         // Remote-worker boundary (OET-RWP/1): nodes, credentials, jobs, outputs.
         OnModelCreatingRemoteJobs(modelBuilder);
 
@@ -1793,6 +1796,11 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     /// Defined in <see cref="LearnerDbContext"/>.FreeSamples.cs (partial).
     /// </summary>
     partial void OnModelCreatingFreeSamples(ModelBuilder modelBuilder);
+
+    /// <summary>
+    /// Defined in <see cref="LearnerDbContext"/>.FreePractice.cs (partial).
+    /// </summary>
+    partial void OnModelCreatingFreePractice(ModelBuilder modelBuilder);
 
     /// <summary>
     /// Defined in <see cref="LearnerDbContext"/>.RemoteJobs.cs (partial).

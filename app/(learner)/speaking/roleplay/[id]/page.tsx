@@ -18,6 +18,7 @@ import { SpeakingRoleCard } from '@/components/domain/speaking-role-card';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
 import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
+import { useFreePracticeLimit } from '@/components/domain/InsufficientCreditsModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { ApiError, fetchRoleCard } from '@/lib/api';
@@ -58,6 +59,8 @@ export default function RoleCardPreview() {
   const searchParams = useSearchParams();
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
+  // The Free Practice Campaign's refusal: its own message with the packages and back-to-practice buttons.
+  const { handle: handleFreeLimit, modal: freeLimitModal } = useFreePracticeLimit();
   const requestedFreeCard = searchParams?.get('free') === '1';
 
   const [card, setCard] = useState<RoleCard | null>(null);
@@ -129,6 +132,8 @@ export default function RoleCardPreview() {
         enterPrep(sessionId, null);
         return;
       }
+      // The Free Practice Campaign's refusal also opens its own message (the inline text below stays as the fallback).
+      handleFreeLimit(err);
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
       if (err instanceof ApiError && blocking) {
         setConflict({ message: err.userMessage, blocking });
@@ -175,6 +180,8 @@ export default function RoleCardPreview() {
       }
       enterPrep(sessionId, prep);
     } catch (err) {
+      // The Free Practice Campaign's refusal also opens its own message (the inline text below stays as the fallback).
+      handleFreeLimit(err);
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
       if (err instanceof ApiError && blocking) {
         setConflict({ message: err.userMessage, blocking });
@@ -205,6 +212,7 @@ export default function RoleCardPreview() {
 
   return (
     <>
+      {freeLimitModal}
       <div className="space-y-4">
         <header>
           <p className="eyebrow text-muted">
