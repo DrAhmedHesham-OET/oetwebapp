@@ -14,6 +14,11 @@ public static class WritingPaperGraderNote
     private const string AssessInstruction =
         "Assess it exactly as you would a typed letter against the case notes and the six criteria. Do NOT comment on handwriting, neatness, or scan or photo quality, and do NOT penalise stray line breaks or spacing that transcription may have introduced (paragraph breaks are as the candidate wrote them). The case notes remain the source of truth.";
 
+    // Incident 10 Nov 2026: a printed booklet instruction reached the grader and was penalised. It is removed before grading now;
+    // this tells the grader and the reviewer what to do if anything of the kind is still in the text.
+    private const string BookletInstruction =
+        "The candidate wrote on a printed exam answer booklet. Printed booklet text (instructions such as \"Please record your answer on this page\" or \"Only answers on Page 2 and Page 3 will be marked\", titles, headers, page numbers, candidate-number boxes, watermarks) was removed and is NOT the candidate's writing. If any wording in the letter reads like an examination or answer-booklet instruction rather than part of a letter to the reader, it is not the candidate's: do not quote it, criticise it, count it towards length or any criterion, or suggest deleting it. Report nothing about it.";
+
     // Long enough for the gate's list of up to eight single-read tokens; only a long struck-through span is ever shortened.
     private const int MaxTokenChars = 160;
 
@@ -41,12 +46,21 @@ public static class WritingPaperGraderNote
         {
             sb.AppendLine("Input source: a machine transcript of the candidate's HANDWRITTEN letter. Two independent reads of the original pages agreed on every dose, frequency, date, negation and number. No person has checked it.");
         }
+        else if (verificationState == WritingPaperVerification.PhotoChecked)
+        {
+            sb.AppendLine("Input source: a machine transcript of the candidate's HANDWRITTEN letter. Two independent reads did not fully agree, and an independent check against the original photographs confirmed every reading they had not settled. No person has checked it.");
+        }
+        else if (verificationState == WritingPaperVerification.CandidateConfirmed)
+        {
+            sb.AppendLine("Input source: a transcript of the candidate's HANDWRITTEN letter. The candidate checked it against their own pages before this assessment, and every word they changed was confirmed against the photographs or kept within a small limit. Assess it as the candidate's own text.");
+        }
         else
         {
             AppendUncheckedTranscript(sb, flags);
         }
 
         sb.AppendLine(AssessInstruction);
+        sb.AppendLine(BookletInstruction);
         return sb.ToString();
     }
 

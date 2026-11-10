@@ -71,6 +71,7 @@ public static class NotificationGroups
         [NotificationEventKey.LearnerWritingRewriteOverdue] = NotificationGroup.Results, [NotificationEventKey.LearnerReadinessUpdated] = NotificationGroup.Results,
         [NotificationEventKey.LearnerPlacementResultReady] = NotificationGroup.Results,
         [NotificationEventKey.LearnerWritingResultUpdated] = NotificationGroup.Results,
+        [NotificationEventKey.LearnerWritingPaperCheckTranscript] = NotificationGroup.Results,
         // Classes
         [NotificationEventKey.LearnerPrivateSpeakingBooked] = NotificationGroup.Classes, [NotificationEventKey.LearnerPrivateSpeakingReminder] = NotificationGroup.Classes,
         [NotificationEventKey.LearnerPrivateSpeakingCancelled] = NotificationGroup.Classes, [NotificationEventKey.LearnerPrivateSpeakingRescheduled] = NotificationGroup.Classes,

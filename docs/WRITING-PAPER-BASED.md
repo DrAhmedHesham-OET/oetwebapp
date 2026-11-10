@@ -25,6 +25,8 @@ Paper-Based is a second **submission format** of the existing Writing assessment
 
 ## 3. Reading the handwriting (two reads + gate)
 
+**Since 10 Nov 2026 (booklet-text incident, owner brief; full record `docs/WRITING-PAPER-BOOKLET-INCIDENT-2026-11-10.md`):** read 2 labels every line it sees as handwritten or printed, with its position; printed booklet text (instructions, headers, page numbers, QR, SAMPLE) is removed from both reads before they are compared, counted or marked; an independent photo check compares the transcript with the page photos; anything it cannot confirm goes to the candidate ("Check your transcript", status `needs_confirmation`) instead of being assessed automatically; case-notes, blank and duplicate pages are left out; pages follow the booklet's printed order; paper letters fail closed at release; and after the result a candidate may correct misread words (photo-checked, regraded free). The rows below describe the two reads and the gate, which still run first; where they say "auto-approved", read "photo-checked, else the candidate checks".
+
 | Step | What |
 | --- | --- |
 | Read 1 | `IOcrService` with feature code `ocr.writing.handwriting` (the Mistral document OCR row, `mistral-ocr-latest`). One `AiUsageRecord` per call. |

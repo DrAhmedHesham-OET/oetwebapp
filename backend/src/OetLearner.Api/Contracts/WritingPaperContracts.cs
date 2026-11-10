@@ -79,13 +79,41 @@ public sealed record WritingPaperPageOrderRequest(IReadOnlyList<Guid> PageIds);
 
 public sealed record WritingPaperTranscriptPage(int PageNo, string Text);
 
-/// <summary>Read-only transcript of what was assessed (never editable by the candidate).</summary>
+/// <summary>
+/// Read-only transcript of what was assessed. After the result the candidate may correct misread words through
+/// <c>correct-transcript</c> (owner decision 10 Nov 2026): <see cref="CorrectionStatus"/> is none | submitted | pending | applied |
+/// not_confirmed; <see cref="ExcludedPrintedLines"/> counts the printed booklet lines that were left out before grading.
+/// </summary>
 public sealed record WritingPaperTranscriptResponse(
     Guid AttemptId,
     IReadOnlyList<WritingPaperTranscriptPage> Pages,
     string Text,
     string Source,
-    bool Verified);
+    bool Verified,
+    string CorrectionStatus = "none",
+    int CorrectionsLeft = 0,
+    string? CorrectionMessage = null,
+    int ExcludedPrintedLines = 0,
+    int MaxChangePercent = 0);
+
+/// <summary>One point the candidate is asked to check (page 0 = anywhere in the letter).</summary>
+public sealed record WritingPaperConfirmationItem(int Page, string Text, string Note);
+
+/// <summary>"Check your transcript" (state <c>check_transcript</c>): the machine transcript, the candidate's last draft, the points to check and the page photos.</summary>
+public sealed record WritingPaperConfirmationResponse(
+    Guid AttemptId,
+    string Transcript,
+    string Draft,
+    IReadOnlyList<WritingPaperConfirmationItem> Items,
+    IReadOnlyList<WritingPaperPageResponse> Pages,
+    int Round,
+    int MaxRounds,
+    int MaxChangePercent,
+    string Message);
+
+public sealed record WritingPaperConfirmRequest(string? Text);
+
+public sealed record WritingPaperCorrectionRequest(string? Text, string? Note);
 
 public sealed record WritingPaperTranscriptionErrorRequest(
     int? PageNo,
@@ -194,7 +222,30 @@ public sealed record WritingPaperOverviewResponse(
     decimal ApiCostUsd,
     decimal SubscriptionCostUsd,
     IReadOnlyList<WritingPaperStageStat> Stages,
-    IReadOnlyList<WritingPaperProfessionStat> Professions);
+    IReadOnlyList<WritingPaperProfessionStat> Professions,
+    /// <summary>Monitoring of the booklet-text controls (owner brief 10 Nov 2026, delivery item 09).</summary>
+    WritingPaperIntegrityStats? Integrity = null);
+
+/// <summary>
+/// Window counts of the booklet-text controls: printed spans removed, photo checks, candidate checks and corrections, feedback
+/// blocks, held-letter alerts, and end-to-end time from upload to a released result (against the ~15-minute expectation).
+/// </summary>
+public sealed record WritingPaperIntegrityStats(
+    int ExcludedPrintedSpans,
+    int LettersWithPrintedTextRemoved,
+    int PhotoChecks,
+    int PhotoChecksUnavailable,
+    int PhotoChecksVerified,
+    int CandidateChecksRequested,
+    int CandidateChecksWaiting,
+    int CandidateConfirmed,
+    int SelfCorrectionsSubmitted,
+    int SelfCorrectionsApplied,
+    int SelfCorrectionsNotConfirmed,
+    int FeedbackGateBlocks,
+    int HeldAlerts,
+    double? EndToEndP50Minutes,
+    double? EndToEndP95Minutes);
 
 public sealed record WritingPaperAdminAttemptRow(
     Guid Id,
@@ -260,7 +311,50 @@ public sealed record WritingPaperAdminAttemptDetail(
     decimal CashCostUsd = 0,
     decimal SubscriptionEquivalentUsd = 0,
     /// <summary>A person confirmed this transcript. False on an automatic approval, which nobody checked.</summary>
-    bool AdminConfirmed = false);
+    bool AdminConfirmed = false,
+    /// <summary>Everything left out of the transcript as not the candidate's writing (printed booklet text, printed lines, non-answer pages).</summary>
+    IReadOnlyList<WritingPaperAdminSpan>? Excluded = null,
+    /// <summary>Per page: each line the second read saw, with its origin (handwritten | printed | uncertain) and position.</summary>
+    IReadOnlyList<WritingPaperAdminProvenancePage>? Provenance = null,
+    IReadOnlyList<WritingPaperAdminSourceCheck>? SourceChecks = null,
+    IReadOnlyList<WritingPaperAdminCandidateRound>? CandidateRounds = null,
+    /// <summary>The stage-by-stage record of this letter (RC-05): every read, check, grader, reviewer and the release decision.</summary>
+    IReadOnlyList<WritingPaperAdminTraceRow>? Trace = null,
+    /// <summary>Each published correction's quoted wording, mapped to the page line it came from (RC-03).</summary>
+    IReadOnlyList<WritingPaperAdminFindingMap>? FindingMap = null,
+    string? PageOrderNote = null);
+
+public sealed record WritingPaperAdminProvenanceLine(string Text, string Origin, int[]? Box, bool NewParagraph);
+
+public sealed record WritingPaperAdminProvenancePage(
+    Guid PageId, int PageNo, string? Kind, bool? Readable, IReadOnlyList<string> Issues, string? PrintedPageNumber,
+    IReadOnlyList<WritingPaperAdminProvenanceLine> Lines);
+
+/// <summary>One photo check run. <c>Mode</c>: machine | candidate | correction. <c>Outcome</c>: verified | needs_candidate | unavailable | confirmed | not_confirmed.</summary>
+public sealed record WritingPaperAdminSourceCheck(
+    string Mode, string Verdict, string Outcome, DateTimeOffset At, string? Model, string? Notes,
+    IReadOnlyList<string> Asked, IReadOnlyList<string> NotHandwritten, IReadOnlyList<string> Missing,
+    IReadOnlyList<string> ItemResults, IReadOnlyList<string> RemovedAsPrinted);
+
+public sealed record WritingPaperAdminCandidateRound(string Kind, DateTimeOffset At, int ChangedWords, int ChangedPercent, string Outcome, string? Message);
+
+/// <summary>
+/// One stage of the reviewer-accountability trace (brief section 06). <c>Invoked</c>: yes | no | n/a. <c>Decision</c>: pass | fail |
+/// uncertain | removed | held | published | ... in plain words.
+/// </summary>
+public sealed record WritingPaperAdminTraceRow(
+    int Order, string Stage, string Invoked, string? Provider, string Input, string Decision, string Detail, DateTimeOffset? At);
+
+/// <summary>A published correction's wording, and where it is on the pages. <c>Origin</c>: handwritten | printed | uncertain | not_found | excluded.</summary>
+public sealed record WritingPaperAdminFindingMap(
+    string Criterion, string Severity, string Wording, int? Page, string Origin, int[]? Box, bool Supported);
+
+/// <summary>Booklet-text check of every graded paper letter (P0-07): letters whose assessed text or published feedback holds printed booklet wording.</summary>
+public sealed record WritingPaperBookletAuditRow(
+    Guid AttemptId, Guid? SubmissionId, string LearnerRef, DateTimeOffset? SubmittedAt, string Status, string VerificationState,
+    IReadOnlyList<string> TranscriptLines, IReadOnlyList<string> FeedbackLines, bool Regraded);
+
+public sealed record WritingPaperBookletAuditResponse(int Scanned, int Affected, IReadOnlyList<WritingPaperBookletAuditRow> Rows);
 
 /// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
 public sealed record WritingPaperAdminSubmissionSummary(

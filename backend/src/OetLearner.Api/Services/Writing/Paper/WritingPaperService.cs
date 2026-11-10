@@ -48,6 +48,14 @@ public interface IWritingPaperService
     Task<(Stream Content, string ContentType)> OpenPageAsync(string? ownerUserId, Guid attemptId, Guid pageId, CancellationToken ct);
     Task<WritingPaperTranscriptResponse?> GetTranscriptAsync(string userId, Guid attemptId, CancellationToken ct);
     Task ReportTranscriptionErrorAsync(string userId, Guid attemptId, WritingPaperTranscriptionErrorRequest request, CancellationToken ct);
+    /// <summary>"Check your transcript": what the candidate is asked to check before the letter is graded (owner decision 10 Nov 2026).</summary>
+    Task<WritingPaperConfirmationResponse> GetConfirmationAsync(string userId, Guid attemptId, CancellationToken ct);
+    /// <summary>The candidate confirms (and may correct misread words in) the transcript; their changes are photo-checked, then it is graded.</summary>
+    Task<WritingPaperAttemptResponse> ConfirmTranscriptAsync(string userId, Guid attemptId, WritingPaperConfirmRequest request, CancellationToken ct);
+    /// <summary>The candidate prefers to retake a photo instead of checking the transcript (same attempt, never a second charge).</summary>
+    Task<WritingPaperAttemptResponse> RequestRetakeAsync(string userId, Guid attemptId, CancellationToken ct);
+    /// <summary>After the result: the candidate corrects misread words; a photo-checked correction is regraded free of charge.</summary>
+    Task<WritingPaperTranscriptResponse> SubmitCorrectionAsync(string userId, Guid attemptId, WritingPaperCorrectionRequest request, CancellationToken ct);
     Task<WritingPaperHandoffResponse> CreateHandoffAsync(string userId, Guid attemptId, CancellationToken ct);
     Task<WritingPaperHandoffStateResponse> GetHandoffStateAsync(string token, CancellationToken ct);
     Task<WritingPaperPageResponse> AddHandoffPageAsync(string token, WritingPaperUpload upload, CancellationToken ct);
@@ -78,6 +86,7 @@ public sealed class WritingPaperService(
         WritingPaperStatuses.ReadingHandwriting,
         WritingPaperStatuses.Held,
         WritingPaperStatuses.NeedsReupload,
+        WritingPaperStatuses.NeedsConfirmation,
         WritingPaperStatuses.Delayed,
     ];
 
@@ -533,7 +542,8 @@ public sealed class WritingPaperService(
 
         // Idempotent: a double tap or a retried request after the first one landed returns the current state.
         if (attempt.Status is WritingPaperStatuses.Checking or WritingPaperStatuses.ReadingHandwriting
-            or WritingPaperStatuses.Held or WritingPaperStatuses.Assessing or WritingPaperStatuses.Delayed)
+            or WritingPaperStatuses.Held or WritingPaperStatuses.Assessing or WritingPaperStatuses.Delayed
+            or WritingPaperStatuses.NeedsConfirmation)
         {
             return await BuildResponseAsync(attempt, settings, now, ct);
         }
@@ -709,6 +719,9 @@ public sealed class WritingPaperService(
         var split = pages.Count > 1 && parts.Length == pages.Count
             ? pages.Select((p, i) => new WritingPaperTranscriptPage(p.PageNo, parts[i])).ToList()
             : [new WritingPaperTranscriptPage(1, attempt.TranscriptText)];
+        var flags = ReadFlags(attempt.OcrFlagsJson);
+        var lastCorrection = flags.CandidateRounds.LastOrDefault(r => r.Kind == "correction");
+        var applied = flags.CandidateRounds.Count(r => r.Kind == "correction" && r.Outcome == "applied");
         return new WritingPaperTranscriptResponse(
             attempt.Id,
             split,
@@ -716,7 +729,13 @@ public sealed class WritingPaperService(
             attempt.VerificationState,
             // An automatic approval was assessed, but nothing confirmed it.
             Verified: attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Corrected
-                || ReadFlags(attempt.OcrFlagsJson).AdminConfirmed);
+                    or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed
+                || flags.AdminConfirmed,
+            CorrectionStatus: flags.PendingCorrection is not null ? "pending" : lastCorrection?.Outcome ?? "none",
+            CorrectionsLeft: Math.Max(0, Tunables.WritingPaperSelfCorrectionsMax.Value - applied),
+            CorrectionMessage: flags.PendingCorrection is not null ? null : lastCorrection?.Message,
+            ExcludedPrintedLines: flags.Excluded.Count(e => e.Kind is WritingPaperConfidenceGate.KindBookletText or WritingPaperConfidenceGate.KindPrintedText),
+            MaxChangePercent: Tunables.WritingPaperSelfCorrectionMaxChangePercent.Value);
     }
 
     public async Task ReportTranscriptionErrorAsync(
@@ -747,6 +766,188 @@ public sealed class WritingPaperService(
         });
         await db.SaveChangesAsync(ct);
     }
+
+    // ── Check your transcript / correction (owner decisions 10 Nov 2026) ────────
+
+    private const int MaxTranscriptChars = 20000;
+
+    public async Task<WritingPaperConfirmationResponse> GetConfirmationAsync(string userId, Guid attemptId, CancellationToken ct)
+    {
+        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
+        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation || string.IsNullOrWhiteSpace(attempt.TranscriptText))
+        {
+            throw ApiException.Conflict("writing_paper_no_confirmation", "This letter is not waiting for you to check its transcript.");
+        }
+        var flags = ReadFlags(attempt.OcrFlagsJson);
+        var pages = await db.WritingPaperPages.AsNoTracking()
+            .Where(p => p.AttemptId == attempt.Id && !p.IsRemoved)
+            .OrderBy(p => p.PageNo)
+            .ToListAsync(ct);
+        return new WritingPaperConfirmationResponse(
+            attempt.Id,
+            attempt.TranscriptText,
+            flags.CandidateDraft ?? attempt.TranscriptText,
+            flags.ConfirmationItems.Select(i => new WritingPaperConfirmationItem(i.Page, i.Text, i.Note)).ToList(),
+            pages.Select(ToPageResponse).ToList(),
+            flags.ConfirmRound,
+            Tunables.WritingPaperConfirmMaxRounds.Value,
+            Tunables.WritingPaperConfirmMaxChangePercent.Value,
+            attempt.StatusReason ?? WritingPaperProcessingService.ConfirmMessage);
+    }
+
+    public async Task<WritingPaperAttemptResponse> ConfirmTranscriptAsync(
+        string userId, Guid attemptId, WritingPaperConfirmRequest request, CancellationToken ct)
+    {
+        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
+        var settings = await settingsService.GetAsync(ct);
+        var now = clock.GetUtcNow();
+        var flags = ReadFlags(attempt.OcrFlagsJson);
+        // Idempotent: a double tap after the first confirmation landed returns the current state.
+        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation || flags.PendingConfirmation is not null)
+        {
+            return await BuildResponseAsync(attempt, settings, now, ct);
+        }
+
+        var text = NormaliseText(request.Text);
+        if (text.Length == 0)
+        {
+            throw ApiException.Validation("writing_paper_empty_transcript", "The transcript cannot be empty.");
+        }
+        if (text.Length > MaxTranscriptChars)
+        {
+            throw ApiException.Validation("writing_paper_transcript_too_long", "The transcript is too long.");
+        }
+
+        var diff = WritingPaperTextDiff.Compare(attempt.TranscriptText, text);
+        var limit = Tunables.WritingPaperConfirmMaxChangePercent.Value;
+        if (diff.TooLong || diff.ChangedPercent > limit)
+        {
+            throw ApiException.Validation("writing_paper_change_too_large",
+                $"Please correct only words we misread. You changed about {diff.ChangedPercent}% of the words; the limit is {limit}%. Your letter is assessed as you wrote it on paper.");
+        }
+
+        flags.PendingConfirmation = new PendingText(text, null, now);
+        flags.CandidateRounds.Add(new CandidateRound("confirmation", now, diff.ChangedWords, diff.ChangedPercent, "submitted", null));
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.Status = WritingPaperStatuses.Checking;
+        attempt.StatusReason = null;
+        attempt.ProcessAttempts = 0;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = now;
+        attempt.UpdatedAt = now;
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"aud-{Guid.NewGuid():N}",
+            OccurredAt = now,
+            ActorId = userId,
+            ActorName = "candidate",
+            Action = "writing.paper.confirmation_submitted",
+            ResourceType = "WritingPaperAttempt",
+            ResourceId = attempt.Id.ToString("N"),
+            Details = JsonSerializer.Serialize(new { diff.ChangedWords, diff.ChangedPercent, changes = diff.Changes.Take(40) }),
+        });
+        await db.SaveChangesAsync(ct);
+        TriggerProcessing(attempt.Id);
+        return await BuildResponseAsync(attempt, settings, now, ct);
+    }
+
+    public async Task<WritingPaperAttemptResponse> RequestRetakeAsync(string userId, Guid attemptId, CancellationToken ct)
+    {
+        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
+        var settings = await settingsService.GetAsync(ct);
+        var now = clock.GetUtcNow();
+        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation)
+        {
+            return await BuildResponseAsync(attempt, settings, now, ct);
+        }
+        var flags = ReadFlags(attempt.OcrFlagsJson);
+        flags.ConfirmationItems = [];
+        flags.CandidateDraft = null;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.Status = WritingPaperStatuses.NeedsReupload;
+        attempt.StatusReason = "Replace the page you want to retake, then submit again. You will not be charged again.";
+        attempt.VerificationState = WritingPaperVerification.None;
+        attempt.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        return await BuildResponseAsync(attempt, settings, now, ct);
+    }
+
+    public async Task<WritingPaperTranscriptResponse> SubmitCorrectionAsync(
+        string userId, Guid attemptId, WritingPaperCorrectionRequest request, CancellationToken ct)
+    {
+        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
+        if (attempt.Status != WritingPaperStatuses.Assessing || attempt.SubmissionId is not { } submissionId || string.IsNullOrWhiteSpace(attempt.TranscriptText))
+        {
+            throw ApiException.Conflict("writing_paper_not_assessed", "This letter has no assessed transcript to correct yet.");
+        }
+        var flags = ReadFlags(attempt.OcrFlagsJson);
+        if (flags.PendingCorrection is not null || attempt.NextProcessAt is not null)
+        {
+            throw ApiException.Conflict("writing_paper_correction_pending", "Your earlier correction is still being checked.");
+        }
+        var applied = flags.CandidateRounds.Count(r => r.Kind == "correction" && r.Outcome == "applied");
+        if (applied >= Tunables.WritingPaperSelfCorrectionsMax.Value)
+        {
+            throw ApiException.Conflict("writing_paper_corrections_used",
+                "This letter has used all its transcription corrections. Use Report transcription error and our team will check it.");
+        }
+
+        var submission = await db.WritingSubmissions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submissionId, ct);
+        if (submission is null || submission.Status != WritingSubmissionStatuses.Graded)
+        {
+            throw ApiException.Conflict("writing_paper_assessment_running", "Your letter is still being assessed. Correct it when the result is ready.");
+        }
+        if (await db.WritingTutorReviews.AnyAsync(r => r.SubmissionId == submissionId && r.Status == "submitted", ct)
+            || await db.WritingScoreAppeals.AnyAsync(a => a.SubmissionId == submissionId, ct))
+        {
+            throw ApiException.Conflict("writing_paper_human_marked",
+                "A tutor has reviewed this letter or it has an appeal, so its transcript can no longer be corrected here.");
+        }
+
+        var text = NormaliseText(request.Text);
+        if (text.Length == 0 || text.Length > MaxTranscriptChars)
+        {
+            throw ApiException.Validation("writing_paper_empty_transcript", "Please enter the corrected transcript.");
+        }
+        var diff = WritingPaperTextDiff.Compare(attempt.TranscriptText, text);
+        if (diff.Changes.Count == 0)
+        {
+            throw ApiException.Validation("writing_paper_no_change", "You have not changed anything. Correct the words we misread, then send it.");
+        }
+        var limit = Tunables.WritingPaperSelfCorrectionMaxChangePercent.Value;
+        if (diff.TooLong || diff.ChangedPercent > limit)
+        {
+            throw ApiException.Validation("writing_paper_change_too_large",
+                $"Please correct only words we misread. You changed about {diff.ChangedPercent}% of the words; the limit is {limit}%.");
+        }
+
+        var now = clock.GetUtcNow();
+        var note = Truncate(request.Note, 600);
+        flags.PendingCorrection = new PendingText(text, note, now);
+        flags.CandidateRounds.Add(new CandidateRound("correction", now, diff.ChangedWords, diff.ChangedPercent, "submitted", null));
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        // A due NextProcessAt on an Assessing attempt is picked up by the read-again sweep, which runs the correction.
+        attempt.ProcessAttempts = 0;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = now;
+        attempt.UpdatedAt = now;
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"aud-{Guid.NewGuid():N}",
+            OccurredAt = now,
+            ActorId = userId,
+            ActorName = "candidate",
+            Action = "writing.paper.self_correction_submitted",
+            ResourceType = "WritingPaperAttempt",
+            ResourceId = attempt.Id.ToString("N"),
+            Details = JsonSerializer.Serialize(new { diff.ChangedWords, diff.ChangedPercent, note, changes = diff.Changes.Take(40) }),
+        });
+        await db.SaveChangesAsync(ct);
+        return (await GetTranscriptAsync(userId, attemptId, ct))!;
+    }
+
+    private static string NormaliseText(string? text)
+        => (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
 
     // ── Phone handoff ──────────────────────────────────────────────────────────
 
@@ -930,7 +1131,8 @@ public sealed class WritingPaperService(
             SubmittedLate: attempt.SubmittedLate,
             UploadCompletedAt: attempt.UploadCompletedAt,
             TranscriptAvailable: !string.IsNullOrWhiteSpace(attempt.TranscriptText)
-                && attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Approved or WritingPaperVerification.Corrected);
+                && attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Approved or WritingPaperVerification.Corrected
+                    or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed);
     }
 
     private static (string State, string? Message, string? NextAction) Describe(
@@ -963,6 +1165,10 @@ public sealed class WritingPaperService(
                 return ("verification_needed",
                     WritingPaperConfidenceGate.CandidateHoldMessage + " This check can take longer than usual.",
                     "No action is needed. Your pages are safe, and your assessment will open here as soon as it is ready.");
+            case WritingPaperStatuses.NeedsConfirmation:
+                return ("check_transcript",
+                    attempt.StatusReason ?? WritingPaperProcessingService.ConfirmMessage,
+                    "Check the marked words against your photos and correct any we misread, then confirm. You can also retake a photo.");
             case WritingPaperStatuses.NeedsReupload:
                 return ("needs_reupload",
                     attempt.StatusReason ?? "We could not read part of your page clearly. Please retake this photo before submitting.",
@@ -1099,10 +1305,60 @@ public sealed class WritingPaperService(
         public bool NotifyLearnerOnGrade { get; set; }
         /// <summary>A person looked at this transcript against the pages (admin approve); an automatic approval leaves it false.</summary>
         public bool AdminConfirmed { get; set; }
+
+        // ── Booklet-text incident controls (owner brief 10 Nov 2026) ──
+
+        /// <summary>Every span left out of the transcript as not the candidate's writing (printed booklet text, printed lines, a page that is not part of the letter).</summary>
+        public List<PaperSpan> Excluded { get; set; } = [];
+        /// <summary>Per page: what the second read saw (each line's origin and position, the page kind and legibility).</summary>
+        public List<PageProvenance> Provenance { get; set; } = [];
+        /// <summary>Every photo check run on this letter, newest last.</summary>
+        public List<SourceCheckRecord> SourceChecks { get; set; } = [];
+        /// <summary>What the candidate is asked to check while the letter waits at "Check your transcript".</summary>
+        public List<ConfirmationItem> ConfirmationItems { get; set; } = [];
+        public int ConfirmRound { get; set; }
+        /// <summary>The candidate's last submitted text (shown again when a round was not confirmed).</summary>
+        public string? CandidateDraft { get; set; }
+        public PendingText? PendingConfirmation { get; set; }
+        public PendingText? PendingCorrection { get; set; }
+        /// <summary>Every candidate check and correction, with its outcome.</summary>
+        public List<CandidateRound> CandidateRounds { get; set; } = [];
+        /// <summary>Fresh grades the feedback check asked for (feedback that criticised text the candidate did not write).</summary>
+        public int FeedbackGateBlocks { get; set; }
+        /// <summary>When admins were told this letter's result is held (one alert per letter).</summary>
+        public DateTimeOffset? HoldAlertedAt { get; set; }
+        /// <summary>Set when the pages were assembled in the order printed on the booklet rather than the upload order.</summary>
+        public string? PageOrderNote { get; set; }
     }
 
     internal sealed record SecondReadEvidence(
         Guid PageId, int PageNo, string? FinishReason, bool Complete, int BudgetTokens, int ReasoningTokens, int Calls, DateTimeOffset At);
+
+    internal sealed record PageProvenance(
+        Guid PageId, int PageNo, string? Kind, bool? Readable, List<string> Issues, string? PrintedPageNumber, List<PaperReadLine> Lines);
+
+    /// <param name="Mode">machine | candidate | correction.</param>
+    /// <param name="Outcome">verified | needs_candidate | unavailable | confirmed | not_confirmed.</param>
+    internal sealed record SourceCheckRecord(
+        string Mode,
+        string Verdict,
+        string Outcome,
+        List<PaperCheckItem> Asked,
+        List<PaperSourceCheckFinding> NotHandwritten,
+        List<PaperSourceCheckMissing> Missing,
+        List<PaperSourceCheckItemResult> Items,
+        List<string> RemovedAsPrinted,
+        string? Notes,
+        string? Model,
+        DateTimeOffset At);
+
+    internal sealed record ConfirmationItem(int Page, string Text, string Note);
+
+    internal sealed record PendingText(string Text, string? Note, DateTimeOffset At);
+
+    /// <param name="Kind">confirmation | correction.</param>
+    /// <param name="Outcome">submitted | accepted | not_confirmed | applied | held.</param>
+    internal sealed record CandidateRound(string Kind, DateTimeOffset At, int ChangedWords, int ChangedPercent, string Outcome, string? Message);
 
     internal static FlagsDocument ReadFlags(string? json)
     {

@@ -173,7 +173,12 @@ public enum NotificationEventKey
     LearnerPlacementResultReady,
 
     // A finished handwritten letter was read again or corrected and assessed again (owner order 2026-11-05). Appended last.
-    LearnerWritingResultUpdated
+    LearnerWritingResultUpdated,
+
+    // Paper-Based booklet-text incident (owner brief 10 Nov 2026). Appended last so no stored value shifts: the candidate is asked
+    // to check a transcript the reads and the photo check could not confirm, and admins hear about a letter whose result is held.
+    LearnerWritingPaperCheckTranscript,
+    AdminWritingPaperHeldAlert
 }
 
 public enum NotificationChannel

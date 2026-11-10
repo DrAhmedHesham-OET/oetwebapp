@@ -11,6 +11,7 @@
 import { PenSquare } from 'lucide-react';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { PaperAttemptsPanel } from '@/components/domain/admin/writing-paper/attempts-panel';
+import { PaperBookletAuditPanel } from '@/components/domain/admin/writing-paper/booklet-audit-panel';
 import { PaperOcrMonitorPanel } from '@/components/domain/admin/writing-paper/ocr-monitor-panel';
 import { PaperOverviewPanel } from '@/components/domain/admin/writing-paper/overview-panel';
 import { PaperRulesPanel } from '@/components/domain/admin/writing-paper/rules-panel';
@@ -27,7 +28,7 @@ export default function AdminWritingPaperPage() {
   return (
     <AdminSettingsLayout
       title="Paper-Based Writing"
-      description="Handwritten Writing letters: photographed pages are read twice, checked by a confidence gate and only then graded. Nothing uncertain is scored silently; it is held here for a human."
+      description="Handwritten Writing letters: photographed pages are read twice, printed booklet text is removed, an independent photo check confirms the transcript, and anything it cannot confirm goes to the candidate to check before grading. A result is never published while a release check is unfinished."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Writing"
       icon={<PenSquare className="h-5 w-5" />}
@@ -37,6 +38,7 @@ export default function AdminWritingPaperPage() {
       <PaperSettingsPanel />
       <PaperRulesPanel />
       <PaperAttemptsPanel />
+      <PaperBookletAuditPanel />
       <PaperSelfCheckPanel />
     </AdminSettingsLayout>
   );

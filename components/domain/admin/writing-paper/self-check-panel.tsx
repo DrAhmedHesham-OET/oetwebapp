@@ -30,7 +30,7 @@ export function PaperSelfCheckPanel() {
     <SettingsSection
       id="self-check"
       title="Paper-Based self-check"
-      description="Runs the confidence gate on golden clinical cases (doses, frequency abbreviations, dates, negations, crossed-out text) on the server. It runs only when you click, calls no AI provider and never runs automatically."
+      description="Runs the confidence gate on golden clinical cases (doses, frequency abbreviations, dates, negations, crossed-out text) and the booklet-text incident cases T01-T17 (printed instructions in both booklet versions, a candidate who writes instruction-like words, faulty extraction, the photo-check decision, the feedback check, the Suggested fix label, the correction limit) on the server. It runs only when you click, calls no AI provider and never runs automatically."
       actions={
         <Button variant="primary" size="sm" startIcon={<ShieldCheck className="h-4 w-4" />} onClick={() => void run()} loading={busy}>
           Run self-check

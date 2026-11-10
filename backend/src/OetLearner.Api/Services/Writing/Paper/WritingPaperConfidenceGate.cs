@@ -4,8 +4,20 @@ using System.Text.RegularExpressions;
 namespace OetLearner.Api.Services.Writing.Paper;
 
 /// <summary>One page as read by the two independent reads. <see cref="Secondary"/> is null when no second read ran.
-/// <see cref="SecondaryIncomplete"/>: the provider said the second read stopped before the end of the page.</summary>
-public sealed record PaperPageRead(int PageNo, string? Primary, string? Secondary, bool SecondaryIncomplete = false);
+/// <see cref="SecondaryIncomplete"/>: the provider said the second read stopped before the end of the page.
+/// <see cref="PrintedLines"/> / <see cref="HandwrittenLines"/> / <see cref="UncertainLines"/>: the second read's provenance of each
+/// line it saw (null when it gave none). <see cref="ExcludedReason"/>: the page is not part of the letter (case notes, a duplicate
+/// photo) and is left out of the transcript. <see cref="Order"/>: the page's place in the letter when it differs from upload order.</summary>
+public sealed record PaperPageRead(
+    int PageNo,
+    string? Primary,
+    string? Secondary,
+    bool SecondaryIncomplete = false,
+    IReadOnlyList<string>? PrintedLines = null,
+    IReadOnlyList<string>? HandwrittenLines = null,
+    IReadOnlyList<string>? UncertainLines = null,
+    string? ExcludedReason = null,
+    int Order = 0);
 
 /// <summary>A span the gate could not confirm (or a struck-through span kept as evidence).</summary>
 public sealed record PaperSpan(int Page, string Kind, string Text, string Reason);
@@ -16,15 +28,20 @@ public sealed record PaperSpan(int Page, string Kind, string Text, string Reason
 /// cross-check and the backup (owner order 5 Nov 2026).</param>
 /// <param name="RepeatLimit">A line a read repeats this many times or more is a read that looped: every copy is removed before
 /// the reads are compared and counted; 0 turns the check off.</param>
+/// <param name="FilterBooklet">Printed answer-booklet text and every line the second read saw as printed are removed from both reads
+/// before anything is compared, counted or marked (incident 10 Nov 2026).</param>
 public sealed record PaperGateOptions(
     bool SecondReadAvailable,
     int DriftThresholdPercent,
     bool PrimaryFailedEverywhere = false,
     int ShortReadPercent = 0,
     bool MarkOnSecondRead = false,
-    int RepeatLimit = 0);
+    int RepeatLimit = 0,
+    bool FilterBooklet = false);
 
 /// <param name="SecondReadPages">The pages whose transcript came from the second read.</param>
+/// <param name="Excluded">Every span left out of the transcript as not the candidate's writing (printed booklet text, printed lines,
+/// a page that is not part of the letter), with why: the audit evidence that printed text never reached the grader.</param>
 public sealed record PaperGateResult(
     bool Pass,
     string Transcript,
@@ -32,7 +49,8 @@ public sealed record PaperGateResult(
     IReadOnlyList<PaperSpan> CrossedOut,
     IReadOnlyList<int> BlankPages,
     double DriftPercent,
-    IReadOnlyList<int> SecondReadPages);
+    IReadOnlyList<int> SecondReadPages,
+    IReadOnlyList<PaperSpan> Excluded);
 
 /// <summary>
 /// The handwriting confidence gate (Paper-Based Writing, docs/WRITING-PAPER-BASED.md section 3).
@@ -53,7 +71,7 @@ public sealed record PaperGateResult(
 /// </summary>
 public static class WritingPaperConfidenceGate
 {
-    public const string OcrVersion = "paper-ocr.2026-11-05.1";
+    public const string OcrVersion = "paper-ocr.2026-11-10.1";
 
     /// <summary>Candidate-safe wording for any hold.</summary>
     public const string CandidateHoldMessage =
@@ -61,6 +79,15 @@ public static class WritingPaperConfidenceGate
 
     public const string KindSecondReadIncomplete = "second_read_incomplete";
     public const string KindReadLoop = "read_loop";
+    /// <summary>A line whose author is not settled (booklet-like wording the second read saw as handwriting, or a line it could not place): the photo check decides.</summary>
+    public const string KindSourceUnconfirmed = "source_unconfirmed";
+    /// <summary>A page left out of the letter (case notes, a duplicate photo): the photo check confirms nothing of the letter is on it.</summary>
+    public const string KindExcludedPage = "excluded_page";
+    public const string KindBookletText = "booklet_text";
+    public const string KindPrintedText = "printed_text";
+
+    public const string ReasonSuspiciousHandwriting = "Reads like printed booklet text, but the independent read saw it as handwriting: it is kept and must be confirmed against the photograph.";
+    public const string ReasonUncertainOrigin = "The independent read could not tell whether this line is printed or handwritten.";
 
     // The stored reasons say which way a high-risk token failed; WritingPaperGraderNote reads them (older rows carry the same first two).
     public const string ReasonUnconfirmed = "Found by the handwriting read but not confirmed by the independent read.";
@@ -110,16 +137,51 @@ public static class WritingPaperConfidenceGate
     {
         var flags = new List<PaperSpan>();
         var crossedOut = new List<PaperSpan>();
+        var excluded = new List<PaperSpan>();
         var blank = new List<int>();
         var secondReadPages = new List<int>();
         var transcript = new StringBuilder();
         double driftDiff = 0;
         double driftDen = 0;
 
-        foreach (var page in pages.OrderBy(p => p.PageNo))
+        foreach (var page in pages.OrderBy(p => p.Order > 0 ? p.Order : p.PageNo).ThenBy(p => p.PageNo))
         {
-            var (primaryRaw, primaryLooped) = DropLoopedLines(Clean(page.Primary), options.RepeatLimit);
-            var (secondaryRaw, secondaryLooped) = DropLoopedLines(Clean(page.Secondary), options.RepeatLimit);
+            if (page.ExcludedReason is { } excludedReason)
+            {
+                excluded.Add(new PaperSpan(page.PageNo, KindExcludedPage, string.Empty, excludedReason));
+                flags.Add(new PaperSpan(page.PageNo, KindExcludedPage, string.Empty,
+                    excludedReason + " It was left out of the letter; the photo check must confirm none of the letter is on it."));
+                continue;
+            }
+
+            var primaryText = Clean(page.Primary);
+            var secondaryText = Clean(page.Secondary);
+            if (options.FilterBooklet)
+            {
+                // Printed text never reaches the comparison: left in read 1 only, it made a correct second read look cut off
+                // (58% coverage on 9 Nov 2026) and the page was marked on read 1, booklet instructions and all.
+                var strippedPrimary = WritingPaperBookletFilter.Strip(primaryText, page.PrintedLines, page.HandwrittenLines);
+                var strippedSecondary = WritingPaperBookletFilter.Strip(secondaryText, page.PrintedLines, page.HandwrittenLines);
+                primaryText = strippedPrimary.Text;
+                secondaryText = strippedSecondary.Text;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var removed in strippedPrimary.Removed.Concat(strippedSecondary.Removed))
+                {
+                    if (!seen.Add(WritingPaperBookletFilter.Norm(removed.Line))) continue;
+                    excluded.Add(new PaperSpan(page.PageNo, removed.Family == "printed" ? KindPrintedText : KindBookletText, removed.Line, removed.Reason));
+                }
+                foreach (var line in strippedPrimary.Suspicious.Concat(strippedSecondary.Suspicious).Distinct(StringComparer.Ordinal))
+                {
+                    flags.Add(new PaperSpan(page.PageNo, KindSourceUnconfirmed, line, ReasonSuspiciousHandwriting));
+                }
+            }
+            foreach (var line in (page.UncertainLines ?? []).Where(l => !string.IsNullOrWhiteSpace(l)).Distinct(StringComparer.Ordinal))
+            {
+                flags.Add(new PaperSpan(page.PageNo, KindSourceUnconfirmed, line.Trim(), ReasonUncertainOrigin));
+            }
+
+            var (primaryRaw, primaryLooped) = DropLoopedLines(primaryText, options.RepeatLimit);
+            var (secondaryRaw, secondaryLooped) = DropLoopedLines(secondaryText, options.RepeatLimit);
             foreach (var line in primaryLooped.Concat(secondaryLooped).Distinct(StringComparer.Ordinal))
             {
                 flags.Add(new PaperSpan(page.PageNo, KindReadLoop, line, "A read repeated this line many times, so every copy was removed."));
@@ -215,7 +277,8 @@ public static class WritingPaperConfidenceGate
             CrossedOut: crossedOut,
             BlankPages: blank,
             DriftPercent: driftPercent,
-            SecondReadPages: secondReadPages);
+            SecondReadPages: secondReadPages,
+            Excluded: excluded);
     }
 
     /// <summary>Whole-word count of the verified transcript (the grader's word count).</summary>

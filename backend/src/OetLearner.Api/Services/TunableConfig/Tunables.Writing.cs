@@ -347,6 +347,64 @@ public static partial class Tunables
         "writing.paper_read_model", AreaWriting, "Paper second-read model (fallback)",
         "Model id used when the second-read provider row has no default model of its own.", "gemini-3.5-flash");
 
+    // ---- Paper-Based booklet-text incident (owner brief 10 Nov 2026, docs/WRITING-PAPER-BOOKLET-INCIDENT-2026-11-10.md) ------
+
+    public static readonly Tunable<bool> WritingPaperBookletFilterEnabled = Bool(
+        "writing.paper_booklet_filter_enabled", AreaWriting, "Remove printed booklet text from paper reads",
+        "On (default): printed answer-booklet text (instructions such as \"Please record your answer on this page\", headers, page numbers, the SAMPLE watermark) and every line the second read saw as printed are removed from both handwriting reads before they are compared, marked or graded. A line the second read saw as handwritten is kept and checked against the photographs. Off: the reads are compared as read (the behaviour that let booklet text be graded on 9 Nov 2026).", true);
+
+    public static readonly Tunable<bool> WritingPaperSourceCheckEnabled = Bool(
+        "writing.paper_source_check_enabled", AreaWriting, "Photo check before a paper letter is graded",
+        "On (default, owner order 10 Nov 2026): before a handwritten letter is graded, an independent vision check compares the transcript with the page photographs (printed text, missing lines, every reading the two reads did not agree on). Anything it cannot confirm goes to the candidate to check. Off: a letter whose reads did not agree goes straight to the candidate check, and one whose reads agreed is graded without it.", true);
+
+    public static readonly Tunable<string> WritingPaperSourceCheckModel = Text(
+        "writing.paper_source_check_model", AreaWriting, "Photo check model",
+        "Model id for the photo check on the second-read provider row (gemini-text). Blank (default) uses that row's own default model.", "");
+
+    public static readonly Tunable<int> WritingPaperSourceCheckMaxTokens = Int(
+        "writing.paper_source_check_max_tokens", AreaWriting, "Photo check reply size",
+        "Output tokens the photo check may use, thinking included. A reply that is cut off is replayed once on the second-read replay size.", 16000, 1000, 65536, "tokens");
+
+    public static readonly Tunable<bool> WritingPaperRetakeOnUnreadable = Bool(
+        "writing.paper_retake_on_unreadable", AreaWriting, "Ask for a retake when a page photo is unreadable",
+        "On (default): when the second read reports that an answer page cannot be read reliably because of the photo (blur, darkness, glare, a cut-off edge), the candidate is asked to retake that page before anything is graded. Off: the page is read as it is and its uncertain words go to the candidate check.", true);
+
+    public static readonly Tunable<int> WritingPaperConfirmMaxChangePercent = Int(
+        "writing.paper_confirm_max_change_percent", AreaWriting, "Candidate check: largest allowed change",
+        "When a candidate checks their transcript before grading, the share of words they may change. They correct misreadings; they may not rewrite the letter. Default 15.", 15, 1, 60, "percent");
+
+    public static readonly Tunable<int> WritingPaperConfirmMaxRounds = Int(
+        "writing.paper_confirm_max_rounds", AreaWriting, "Candidate check: rounds before an admin looks",
+        "How many times a candidate may submit a corrected transcript that the photo check cannot confirm. After that the letter is held for an admin (an alert is sent) instead of being graded on unconfirmed text. Default 3.", 3, 1, 10, "rounds");
+
+    public static readonly Tunable<int> WritingPaperSelfCorrectionMaxChangePercent = Int(
+        "writing.paper_self_correction_max_change_percent", AreaWriting, "Transcription correction after a result: largest change",
+        "After a result, the share of words a candidate may change when they correct a misreading. Each change must also be confirmed by the photo check before the letter is regraded free of charge. Default 10.", 10, 1, 40, "percent");
+
+    public static readonly Tunable<int> WritingPaperSelfCorrectionsMax = Int(
+        "writing.paper_self_corrections_max", AreaWriting, "Transcription corrections per letter",
+        "How many confirmed transcription corrections (each a free regrade) one handwritten letter may have after its result. Default 2.", 2, 0, 10, "corrections");
+
+    public static readonly Tunable<bool> WritingPaperFailClosed = Bool(
+        "writing.paper_fail_closed", AreaWriting, "Paper letters are never released unchecked",
+        "On (default, owner order 10 Nov 2026): a handwritten letter is never published while a release check is missing, failed or unresolved. A reviewer outage or time-out, or feedback that criticises text the candidate did not write, holds the letter and retries it automatically; it never falls back to the primary grade. Computer-Based letters are not affected. Off: paper letters follow the Computer-Based rule.", true);
+
+    public static readonly Tunable<int> WritingPaperHoldRetryMinutes = Int(
+        "writing.paper_hold_retry_minutes", AreaWriting, "Held paper letter: longest wait between retries",
+        "The longest wait between automatic retries of a held paper letter. Default 15 (as Placement).", 15, 1, 120, "minutes");
+
+    public static readonly Tunable<int> WritingPaperHoldAlertMinutes = Int(
+        "writing.paper_hold_alert_minutes", AreaWriting, "Held paper letter: alert admins after",
+        "Admins get one alert when a handwritten letter has been submitted for assessment this long and still has no released result. Default 60.", 60, 5, 1440, "minutes");
+
+    public static readonly Tunable<int> WritingPaperHoldMaxHours = Int(
+        "writing.paper_hold_max_hours", AreaWriting, "Held paper letter: stop retrying after",
+        "Automatic retries of a held paper letter stop after this long; the letter then stays unpublished (an admin can correct or regrade it) and no credit is spent twice. Default 72.", 72, 1, 720, "hours");
+
+    public static readonly Tunable<int> WritingPaperFeedbackGateMaxRegrades = Int(
+        "writing.paper_feedback_gate_max_regrades", AreaWriting, "Feedback check: fresh grades before holding",
+        "When a paper letter's feedback criticises text the candidate did not write (printed booklet text, a removed line), the result is discarded and graded again from scratch, at most this many times; after that it is held for an admin. Default 2.", 2, 0, 5, "regrades");
+
     // ---- WR-08: Writing crons (the interval is read on every loop, so a change applies without a restart) --------------------
 
     public static readonly Tunable<int> WritingGradingSweepSeconds = Int(

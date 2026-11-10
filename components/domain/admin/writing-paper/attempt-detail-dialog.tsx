@@ -46,6 +46,7 @@ import type {
   WritingPaperCallStage,
 } from '@/lib/writing/paper-types';
 import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
+import { PaperIntegritySections } from './integrity-sections';
 
 export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reread' | 'reupload' | 'hold' | 'release' | 'requeue';
 
@@ -71,16 +72,16 @@ export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAtt
     case 'release':
       return row.adminHold;
     case 'hold':
-      return !row.adminHold && ['checking', 'reading_handwriting', 'delayed', 'held', 'verification_needed'].includes(status);
+      return !row.adminHold && ['checking', 'reading_handwriting', 'delayed', 'held', 'verification_needed', 'needs_confirmation'].includes(status);
     case 'approve':
     case 'correct':
-      return ['held', 'unable', 'delayed'].includes(status);
+      return ['held', 'unable', 'delayed', 'needs_confirmation'].includes(status);
     case 'regrade':
     case 'reread':
       return status === 'assessing' && row.submissionId !== null;
     case 'reupload':
     case 'requeue':
-      return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting'].includes(status);
+      return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting', 'needs_confirmation'].includes(status);
   }
 }
 
@@ -88,6 +89,7 @@ export function statusVariant(status: string): 'success' | 'warning' | 'danger' 
   switch (status.toLowerCase()) {
     case 'held':
     case 'verification_needed':
+    case 'needs_confirmation':
     case 'needs_reupload':
     case 'delayed':
       return 'warning';
@@ -482,6 +484,8 @@ export function AttemptDetailDialog({
                 </p>
               </section>
             ) : null}
+
+            <PaperIntegritySections detail={detail} />
 
             {detail.flags.length + detail.crossedOut.length > 0 ? (
               <section aria-label="Flagged and crossed-out spans" className="rounded-admin-lg border border-admin-border p-3">

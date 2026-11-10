@@ -22,6 +22,7 @@ const POST_SUBMIT: ReadonlySet<WritingPaperState> = new Set([
   'checking_image',
   'reading_handwriting',
   'verification_needed',
+  'check_transcript',
   'assessing',
   'temporary_delay',
   'unable_to_assess',

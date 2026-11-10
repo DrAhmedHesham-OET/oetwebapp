@@ -202,6 +202,8 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.OcrWritingHandwriting] = new(AiFeatureModality.Ocr, Required.None, "Handwriting OCR."),
         [AiFeatureCodes.OcrWritingVerifyRead] = new(AiFeatureModality.Direct, Required.None,
             "Paper-Based Writing second read: a direct vision call on the Gemini text row, not feature-routable."),
+        [AiFeatureCodes.OcrWritingSourceCheck] = new(AiFeatureModality.Direct, Required.None,
+            "Paper-Based Writing photo check: a direct vision call on the Gemini text row that compares a transcript with the page photographs, not feature-routable."),
         [AiFeatureCodes.AdminListeningScriptTranscribe] = new(AiFeatureModality.Direct, Required.None,
             "Listening script recovery: a direct audio call on the Gemini text row plus a Whisper cross-read, not feature-routable."),
         [AiFeatureCodes.ListeningTtsSynthesize] = new(AiFeatureModality.Direct, Required.None,

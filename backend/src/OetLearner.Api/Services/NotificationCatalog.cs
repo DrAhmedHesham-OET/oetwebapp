@@ -194,6 +194,8 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "subject", "Your Access Is Ready | OET with Dr Ahmed Hesham"),
             NotificationEventKey.LearnerPlacementResultReady => "Your placement test result is ready",
             NotificationEventKey.LearnerWritingResultUpdated => "Your Writing Assessment Score has been updated",
+            NotificationEventKey.LearnerWritingPaperCheckTranscript => "Please check your handwritten letter's transcript",
+            NotificationEventKey.AdminWritingPaperHeldAlert => "A handwritten letter's result is held",
             // Mock exam reminders: the wording follows the real time left (the reminder set is an admin tunable), never the event name.
             NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
                 or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
@@ -277,6 +279,8 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGrantedEmail => ReadToken(tokens, "message", "Your new access has been added to your account and is ready to use."),
             NotificationEventKey.LearnerPlacementResultReady => "Your responses have been assessed. Open your placement test to see your Indicative CEFR Placement Estimate.",
             NotificationEventKey.LearnerWritingResultUpdated => "We assessed your letter again. Open your result to see your latest score and feedback.",
+            NotificationEventKey.LearnerWritingPaperCheckTranscript => "We could not confirm every part of your handwriting from the photos. Check the marked words against your pages, then confirm. Nothing has been assessed yet and no credit has been used.",
+            NotificationEventKey.AdminWritingPaperHeldAlert => ReadToken(tokens, "message", "A handwritten letter's release checks have not finished. Open Admin > Writing > Paper-Based."),
             NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
                 or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
                 => "Check your device and connection, then join from your mock booking when the session opens.",
@@ -362,6 +366,8 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerAccessGrantedEmail => "/dashboard",
             NotificationEventKey.LearnerPlacementResultReady => ReadToken(tokens, "actionPath", "/placement-test/history"),
             NotificationEventKey.LearnerWritingResultUpdated => $"/writing/submissions/{ReadToken(tokens, "submissionId", string.Empty)}/results",
+            NotificationEventKey.LearnerWritingPaperCheckTranscript => $"/writing/paper/status/{ReadToken(tokens, "attemptId", string.Empty)}",
+            NotificationEventKey.AdminWritingPaperHeldAlert => "/admin/writing/paper",
             _ => BuildFallbackActionUrl(key)
         };
 
@@ -529,6 +535,8 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerAccessGranted, ApplicationUserRoles.Learner, "billing", "Access Activated", "Tell a learner, in the bell and feed, that a course, package, Recalls product or assessment entitlement is now usable.", NotificationSeverity.Success, new(true, false, true, NotificationEmailMode.Off)),
             new(NotificationEventKey.LearnerPlacementResultReady, ApplicationUserRoles.Learner, "results", "Placement Result Ready", "Tell a candidate, in the bell, by email and by push, that their placement test result is ready after it was assessed while they were away.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerWritingResultUpdated, ApplicationUserRoles.Learner, "results", "Writing Result Updated", "Tell a candidate that a finished letter was read again, corrected or re-reviewed and assessed again, so its result changed.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
+            new(NotificationEventKey.LearnerWritingPaperCheckTranscript, ApplicationUserRoles.Learner, "results", "Check Handwritten Transcript", "Ask a candidate to check the transcript of a handwritten letter that the reads and the photo check could not fully confirm, before it is assessed.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
+            new(NotificationEventKey.AdminWritingPaperHeldAlert, ApplicationUserRoles.Admin, "operations", "Held Paper Letter Alert", "Alert admins when a handwritten letter's result has been held for an hour by an unfinished release check, or a candidate's corrections could not be confirmed.", NotificationSeverity.Critical, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerAccessGrantedEmail,ApplicationUserRoles.Learner, "billing", "Access Activated Email", "The one transactional email that lists everything activated together. Immediate, never a digest, never marketing.", NotificationSeverity.Success, new(false, true, false, NotificationEmailMode.Immediate))
         ];
     }

@@ -105,6 +105,53 @@ export function PaperOverviewPanel() {
             <KpiTile size="sm" label="Oldest in queue" value={fmtAge(data.oldestQueueAgeSeconds)} hint="Oldest unfinished attempt" />
           </div>
 
+          {data.integrity ? (
+            <section aria-labelledby="paper-integrity-heading" className="rounded-admin-lg border border-admin-border p-4">
+              <h3 id="paper-integrity-heading" className="text-sm font-semibold text-admin-fg-strong">Integrity controls (booklet-text incident, 10 Nov 2026)</h3>
+              <p className="mt-1 text-xs text-admin-fg-muted">
+                Printed booklet text removed before grading, the photo check of each transcript, the candidate&rsquo;s own check and corrections,
+                feedback held for citing text the candidate did not write, and the time from upload to a released result.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiTile size="sm" label="Printed lines removed" value={fmtCount(data.integrity.excludedPrintedSpans)} hint={`${fmtCount(data.integrity.lettersWithPrintedTextRemoved)} letters`} />
+                <KpiTile
+                  size="sm"
+                  tone={data.integrity.photoChecksUnavailable > 0 ? 'warning' : 'success'}
+                  label="Photo checks"
+                  value={fmtCount(data.integrity.photoChecks)}
+                  hint={`${fmtCount(data.integrity.photoChecksVerified)} confirmed, ${fmtCount(data.integrity.photoChecksUnavailable)} could not run`}
+                />
+                <KpiTile
+                  size="sm"
+                  tone={data.integrity.candidateChecksWaiting > 0 ? 'warning' : undefined}
+                  label="Candidate checks"
+                  value={fmtCount(data.integrity.candidateChecksRequested)}
+                  hint={`${fmtCount(data.integrity.candidateChecksWaiting)} waiting, ${fmtCount(data.integrity.candidateConfirmed)} graded on the candidate's check`}
+                />
+                <KpiTile
+                  size="sm"
+                  label="Transcription corrections"
+                  value={fmtCount(data.integrity.selfCorrectionsSubmitted)}
+                  hint={`${fmtCount(data.integrity.selfCorrectionsApplied)} confirmed and regraded, ${fmtCount(data.integrity.selfCorrectionsNotConfirmed)} not confirmed`}
+                />
+                <KpiTile
+                  size="sm"
+                  tone={data.integrity.feedbackGateBlocks > 0 ? 'warning' : undefined}
+                  label="Feedback held"
+                  value={fmtCount(data.integrity.feedbackGateBlocks)}
+                  hint="Corrections citing non-candidate text: graded again"
+                />
+                <KpiTile size="sm" tone={data.integrity.heldAlerts > 0 ? 'danger' : undefined} label="Held-result alerts" value={fmtCount(data.integrity.heldAlerts)} hint="Letters with no released result after the alert time" />
+                <KpiTile
+                  size="sm"
+                  label="Upload to result p50 / p95"
+                  value={`${data.integrity.endToEndP50Minutes ?? DASH} / ${data.integrity.endToEndP95Minutes ?? DASH} min`}
+                  hint="Against the ~15-minute expectation"
+                />
+              </div>
+            </section>
+          ) : null}
+
           <section aria-labelledby="paper-cost-heading" className="rounded-admin-lg border border-admin-border p-4">
             <h3 id="paper-cost-heading" className="text-sm font-semibold text-admin-fg-strong">Cost (USD)</h3>
             <p className="mt-1 text-xs text-admin-fg-muted">

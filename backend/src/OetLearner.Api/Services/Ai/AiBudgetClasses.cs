@@ -221,6 +221,7 @@ public static class AiBudgetClasses
             // learner's own submission path.
             || (code.StartsWith("ocr.", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(code, AiFeatureCodes.OcrWritingHandwriting, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(code, AiFeatureCodes.OcrWritingVerifyRead, StringComparison.OrdinalIgnoreCase));
+                && !string.Equals(code, AiFeatureCodes.OcrWritingVerifyRead, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(code, AiFeatureCodes.OcrWritingSourceCheck, StringComparison.OrdinalIgnoreCase));
     }
 }

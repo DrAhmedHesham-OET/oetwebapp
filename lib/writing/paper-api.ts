@@ -11,6 +11,8 @@ import type {
   WritingPaperAdminAttemptList,
   WritingPaperAttempt,
   WritingPaperAvailability,
+  WritingPaperBookletAudit,
+  WritingPaperConfirmation,
   WritingPaperHandoff,
   WritingPaperHandoffState,
   WritingPaperOverview,
@@ -92,6 +94,22 @@ export const abandonWritingPaperAttempt = (attemptId: string) =>
 
 export const getWritingPaperTranscript = (attemptId: string) =>
   apiClient.get<WritingPaperTranscript>(`${BASE}/attempts/${id(attemptId)}/transcript`);
+
+/** "Check your transcript" (state check_transcript). */
+export const getWritingPaperConfirmation = (attemptId: string) =>
+  apiClient.get<WritingPaperConfirmation>(`${BASE}/attempts/${id(attemptId)}/confirmation`);
+
+/** The candidate confirms the transcript, correcting only misread words; then it is checked and assessed. */
+export const confirmWritingPaperTranscript = (attemptId: string, text: string) =>
+  apiClient.post<WritingPaperAttempt>(`${BASE}/attempts/${id(attemptId)}/confirm-transcript`, { text });
+
+/** The candidate retakes a photo instead of checking the transcript (same attempt, no second charge). */
+export const retakeWritingPaperPages = (attemptId: string) =>
+  apiClient.post<WritingPaperAttempt>(`${BASE}/attempts/${id(attemptId)}/retake`);
+
+/** After the result: correct misread words; a photo-checked correction is assessed again free of charge. */
+export const correctWritingPaperTranscript = (attemptId: string, text: string, note?: string) =>
+  apiClient.post<WritingPaperTranscript>(`${BASE}/attempts/${id(attemptId)}/correct-transcript`, { text, note });
 
 export const reportWritingPaperTranscriptionError = (
   attemptId: string,
@@ -213,6 +231,10 @@ export const requeueWritingPaperAttempt = (attemptId: string, reason?: string, k
     reason,
     keepPagesAlreadyRead,
   });
+
+/** P0-07: graded paper letters whose assessed text or feedback holds printed booklet wording. */
+export const getWritingPaperBookletAudit = () =>
+  apiClient.get<WritingPaperBookletAudit>(`${ADMIN}/booklet-audit`);
 
 export const runWritingPaperSelfCheck = () =>
   apiClient.post<WritingPaperSelfCheck>(`${ADMIN}/self-check`);

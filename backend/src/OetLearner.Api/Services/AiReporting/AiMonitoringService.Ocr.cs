@@ -11,7 +11,7 @@ namespace OetLearner.Api.Services.AiReporting;
 // second read; the second-read block only reports whether it is earning its cost.
 public sealed partial class AiMonitoringService
 {
-    private static readonly string[] OcrCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
+    private static readonly string[] OcrCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead, AiFeatureCodes.OcrWritingSourceCheck];
 
     private const string OcrRoute = "/admin/writing/paper#ocr-monitor";
     private static double OcrFailureWarnPct => Tunables.AiMonitorOcrFailureWarnPct.Value;
@@ -24,7 +24,9 @@ public sealed partial class AiMonitoringService
     private sealed record OcrAttemptRow(Guid Id, string Status, string VerificationState, string? OcrFlagsJson);
 
     private static string OcrRole(string featureCode)
-        => featureCode == AiFeatureCodes.OcrWritingHandwriting ? "Read 1" : "Read 2";
+        => featureCode == AiFeatureCodes.OcrWritingHandwriting ? "Read 1"
+            : featureCode == AiFeatureCodes.OcrWritingSourceCheck ? "Photo check"
+            : "Read 2";
 
     public async Task<OcrMonitorReport> BuildOcrAsync(
         string window, DateTimeOffset start, DateTimeOffset end, int secondReadSample, CancellationToken ct)
@@ -89,7 +91,8 @@ public sealed partial class AiMonitoringService
 
         var passed = attempts.Count(a => a.VerificationState == WritingPaperVerification.Passed);
         var held = attempts.Count(a => a.VerificationState is WritingPaperVerification.Held
-            or WritingPaperVerification.Approved or WritingPaperVerification.Corrected);
+            or WritingPaperVerification.Approved or WritingPaperVerification.Corrected
+            or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed);
 
         var secondCost = rows.Where(r => r.FeatureCode == AiFeatureCodes.OcrWritingVerifyRead).Sum(r => r.CostUsd);
         var second = await SecondReadStatsAsync(attempts, settings, secondCost, submissions, secondReadSample, ct);

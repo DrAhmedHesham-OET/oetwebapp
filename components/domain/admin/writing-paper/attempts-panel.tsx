@@ -20,6 +20,7 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'held', label: 'Held' },
   { value: 'needs_reupload', label: 'Needs re-upload' },
+  { value: 'needs_confirmation', label: 'Candidate checking' },
   { value: 'checking', label: 'Checking' },
   { value: 'reading_handwriting', label: 'Reading handwriting' },
   { value: 'assessing', label: 'Assessing' },

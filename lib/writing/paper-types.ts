@@ -13,6 +13,7 @@ export type WritingPaperState =
   | 'checking_image'
   | 'reading_handwriting'
   | 'verification_needed'
+  | 'check_transcript'
   | 'needs_reupload'
   | 'assessing'
   | 'temporary_delay'
@@ -86,12 +87,41 @@ export interface WritingPaperAttempt {
   transcriptAvailable: boolean;
 }
 
+export type WritingPaperCorrectionStatus = 'none' | 'submitted' | 'pending' | 'applied' | 'not_confirmed';
+
 export interface WritingPaperTranscript {
   attemptId: string;
   pages: { pageNo: number; text: string }[];
   text: string;
   source: string;
   verified: boolean;
+  /** After the result: the candidate's correction of misread words (owner decision 10 Nov 2026). */
+  correctionStatus?: WritingPaperCorrectionStatus;
+  correctionsLeft?: number;
+  correctionMessage?: string | null;
+  /** Printed booklet lines (instructions, page numbers) left out before grading. */
+  excludedPrintedLines?: number;
+  maxChangePercent?: number;
+}
+
+/** One point the candidate is asked to check ("Check your transcript"). Page 0 = anywhere in the letter. */
+export interface WritingPaperConfirmationItem {
+  page: number;
+  text: string;
+  note: string;
+}
+
+/** State `check_transcript`: the transcript, the candidate's last draft, the points to check and the page photos. */
+export interface WritingPaperConfirmation {
+  attemptId: string;
+  transcript: string;
+  draft: string;
+  items: WritingPaperConfirmationItem[];
+  pages: WritingPaperPage[];
+  round: number;
+  maxRounds: number;
+  maxChangePercent: number;
+  message: string;
 }
 
 export interface WritingPaperHandoff {
@@ -199,6 +229,7 @@ export interface WritingPaperOverview {
   subscriptionCostUsd: number;
   stages: WritingPaperStageStat[];
   professions: WritingPaperProfessionStat[];
+  integrity?: WritingPaperIntegrityStats | null;
 }
 
 // ─── OCR monitoring (GET /v1/admin/writing/paper/ocr-monitor) ────────────────
@@ -360,6 +391,13 @@ export interface WritingPaperAdminAttemptDetail {
   subscriptionEquivalentUsd: number;
   /** A person confirmed this transcript. False on an automatic approval, which nobody checked. */
   adminConfirmed?: boolean;
+  excluded?: WritingPaperAdminSpan[] | null;
+  provenance?: WritingPaperAdminProvenancePage[] | null;
+  sourceChecks?: WritingPaperAdminSourceCheck[] | null;
+  candidateRounds?: WritingPaperAdminCandidateRound[] | null;
+  trace?: WritingPaperAdminTraceRow[] | null;
+  findingMap?: WritingPaperAdminFindingMap[] | null;
+  pageOrderNote?: string | null;
 }
 
 export interface WritingPaperAdminSubmissionSummary {
@@ -407,4 +445,103 @@ export interface WritingPaperSelfCheck {
   passed: number;
   failed: number;
   cases: WritingPaperSelfCheckCase[];
+}
+
+// ─── Booklet-text incident controls (owner brief 10 Nov 2026) ─────────────────
+
+export interface WritingPaperIntegrityStats {
+  excludedPrintedSpans: number;
+  lettersWithPrintedTextRemoved: number;
+  photoChecks: number;
+  photoChecksUnavailable: number;
+  photoChecksVerified: number;
+  candidateChecksRequested: number;
+  candidateChecksWaiting: number;
+  candidateConfirmed: number;
+  selfCorrectionsSubmitted: number;
+  selfCorrectionsApplied: number;
+  selfCorrectionsNotConfirmed: number;
+  feedbackGateBlocks: number;
+  heldAlerts: number;
+  endToEndP50Minutes: number | null;
+  endToEndP95Minutes: number | null;
+}
+
+export interface WritingPaperAdminProvenanceLine {
+  text: string;
+  origin: 'handwritten' | 'printed' | 'uncertain' | string;
+  box: number[] | null;
+  newParagraph: boolean;
+}
+
+export interface WritingPaperAdminProvenancePage {
+  pageId: string;
+  pageNo: number;
+  kind: string | null;
+  readable: boolean | null;
+  issues: string[];
+  printedPageNumber: string | null;
+  lines: WritingPaperAdminProvenanceLine[];
+}
+
+export interface WritingPaperAdminSourceCheck {
+  mode: string;
+  verdict: string;
+  outcome: string;
+  at: string;
+  model: string | null;
+  notes: string | null;
+  asked: string[];
+  notHandwritten: string[];
+  missing: string[];
+  itemResults: string[];
+  removedAsPrinted: string[];
+}
+
+export interface WritingPaperAdminCandidateRound {
+  kind: string;
+  at: string;
+  changedWords: number;
+  changedPercent: number;
+  outcome: string;
+  message: string | null;
+}
+
+export interface WritingPaperAdminTraceRow {
+  order: number;
+  stage: string;
+  invoked: string;
+  provider: string | null;
+  input: string;
+  decision: string;
+  detail: string;
+  at: string | null;
+}
+
+export interface WritingPaperAdminFindingMap {
+  criterion: string;
+  severity: string;
+  wording: string;
+  page: number | null;
+  origin: string;
+  box: number[] | null;
+  supported: boolean;
+}
+
+export interface WritingPaperBookletAuditRow {
+  attemptId: string;
+  submissionId: string | null;
+  learnerRef: string;
+  submittedAt: string | null;
+  status: string;
+  verificationState: string;
+  transcriptLines: string[];
+  feedbackLines: string[];
+  regraded: boolean;
+}
+
+export interface WritingPaperBookletAudit {
+  scanned: number;
+  affected: number;
+  rows: WritingPaperBookletAuditRow[];
 }

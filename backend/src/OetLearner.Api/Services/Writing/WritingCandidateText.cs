@@ -48,6 +48,10 @@ public static class WritingCandidateText
         "Purpose|Content|Conciseness(?: (?:and|&) Clarity)?|Clarity|Genre(?: (?:and|&) Style)?|Style|Organisation(?: (?:and|&) Layout)?|Layout|Language(?: Accuracy)?";
 
     private static readonly Regex Whitespace = new(@"\s+", Opts, RegexTimeout);
+
+    // The page prints its own "Suggested fix:" label; a fix the grader already prefixed showed it twice (incident 10 Nov 2026, P2-08).
+    private static readonly Regex LeadingFixLabel = new(
+        @"^(?:\s*(?:suggested\s+(?:fix|correction|wording|rewrite)|correction|fix|suggestion)\s*:\s*)+", OptsIgnoreCase, RegexTimeout);
     private static readonly Regex ExemplarWord = new(@"\bexemplar(s)?\b", OptsIgnoreCase, RegexTimeout);
 
     // "(OW-005, DH-W-016)", "[see OA4-01; reason]", "[R12.1 · major]", "(R1)", "(R1-R5: reason)": a bracket
@@ -134,7 +138,7 @@ public static class WritingCandidateText
         if (string.IsNullOrWhiteSpace(text)) return fallback;
         try
         {
-            var t = Whitespace.Replace(text, " ").Trim();
+            var t = LeadingFixLabel.Replace(Whitespace.Replace(text, " ").Trim(), string.Empty);
             var original = t;
             t = ExemplarWord.Replace(t, "model answer");
             t = IdGroup.Replace(t, string.Empty);

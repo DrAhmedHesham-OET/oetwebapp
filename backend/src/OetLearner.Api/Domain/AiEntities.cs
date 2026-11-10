@@ -443,6 +443,8 @@ public static class AiFeatureCodes
     public const string OcrWritingHandwriting = "ocr.writing.handwriting";
     /// <summary>Independent vision read of an uploaded handwritten Writing page (Paper-Based Writing, second read). Direct call, never gateway-routed.</summary>
     public const string OcrWritingVerifyRead = "ocr.writing.verify_read";
+    /// <summary>Independent photo check of a handwritten Writing transcript against the page photographs (Paper-Based Writing, incident 10 Nov 2026). Direct call, never gateway-routed.</summary>
+    public const string OcrWritingSourceCheck = "ocr.writing.source_check";
     /// <summary>Anthropic Claude manifest-structuring call in Listening Part A.</summary>
     public const string ListeningPartAExtract = "listening.parta.extract";
     /// <summary>Anthropic Claude per-gap AI marking of a Listening Part A attempt.</summary>

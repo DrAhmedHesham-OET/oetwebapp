@@ -405,6 +405,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             // Package 32 / OET Mastery priority lane: resolved once per run, from verified ownership, never stored.
             _lanePriority = await ResolveQueueLaneAsync(submission, ct);
             _paperNote = await ResolvePaperNoteAsync(submission, ct);
+            _paperFailClosed = IsPaperFailClosed(submission);
             return await EvaluateClaimedAsync(submission, ct);
         }
         catch (Exception ex)
@@ -424,6 +425,17 @@ public sealed class WritingSubmissionEvaluationPipeline(
 
     /// <summary>What the CURRENT run's grader and reviewer are told about a handwritten letter's transcript; null for a typed letter. Same lifetime as <see cref="_lanePriority"/>.</summary>
     private string? _paperNote;
+
+    /// <summary>
+    /// True while the CURRENT run grades a handwritten letter under the fail-closed release (owner order 10 Nov 2026,
+    /// <c>writing.paper_fail_closed</c>): a reviewer outage or time-out holds and retries the letter instead of publishing the
+    /// primary grade, and feedback that criticises text the candidate did not write discards the grade. Computer-Based letters
+    /// never set it. Same lifetime as <see cref="_lanePriority"/>.
+    /// </summary>
+    private bool _paperFailClosed;
+
+    private static bool IsPaperFailClosed(WritingSubmission submission)
+        => string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal) && Tunables.WritingPaperFailClosed.Value;
 
     private async Task<string?> ResolvePaperNoteAsync(WritingSubmission submission, CancellationToken ct)
     {
@@ -538,7 +550,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
             ? await gradeReviewer.GetModeAsync(ct)
             : WritingReviewMode.Off;
         var reviewBypassed = false;
-        if (reviewMode != WritingReviewMode.Off && submission.AutoRetryCount > _chainOptions.ReviewMaxHolds)
+        if (reviewMode != WritingReviewMode.Off && submission.AutoRetryCount > _chainOptions.ReviewMaxHolds && !_paperFailClosed)
         {
             reviewBypassed = true;
             // Last resort (owner handoff 6 Oct 2026: nothing may leave a letter Queued). A bounded reviewer outage already
@@ -943,6 +955,11 @@ public sealed class WritingSubmissionEvaluationPipeline(
             }
         }
 
+        if (_paperFailClosed && candidateFindings is not null)
+        {
+            candidateFindings = await ApplyPaperFeedbackGateAsync(submission, candidateFindings, ct);
+        }
+
         if (jevReviewReasons.Count > 0)
         {
             // Owner order 4 Nov 2026: a flagged result is final, counts everywhere at once and never waits for a tutor.
@@ -1189,13 +1206,19 @@ public sealed class WritingSubmissionEvaluationPipeline(
                 lastFailureAt = now;
                 // A QA-faulted learner is never re-queued: the harness proves the real
                 // failed row and its Retry (WAI-05).
+                // A fail-closed paper letter is never published unchecked (owner order 10 Nov 2026): it keeps retrying, at most
+                // writing.paper_hold_retry_minutes apart, until writing.paper_hold_max_hours after submission.
+                var paperHold = string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal)
+                    && Tunables.WritingPaperFailClosed.Value
+                    && now < submission.SubmittedAt.AddHours(Tunables.WritingPaperHoldMaxHours.Value);
                 if (failure.AutoRetry
-                    && autoRetries < _chainOptions.MaxAutoRetries
+                    && (autoRetries < _chainOptions.MaxAutoRetries || paperHold)
                     && (qaFault is null || await qaFault.ReadAsync(submission.UserId, CancellationToken.None) is null))
                 {
                     var backoff = _chainOptions.BackoffMinutes is { Length: > 0 } steps
                         ? steps[Math.Min(autoRetries, steps.Length - 1)]
                         : 2;
+                    if (paperHold) backoff = Math.Min(Math.Max(1, backoff), Tunables.WritingPaperHoldRetryMinutes.Value);
                     status = WritingSubmissionStatuses.Queued;
                     nextAt = now.AddMinutes(Math.Max(1, backoff));
                     autoRetries++;
@@ -1272,6 +1295,89 @@ public sealed class WritingSubmissionEvaluationPipeline(
     // -----------------------------------------------------------------
 
     /// <summary>
+    /// The feedback check of a handwritten letter (incident 10 Nov 2026, RC-03): a correction that quotes printed booklet wording,
+    /// or a span the paper pipeline left out as not the candidate's, criticises text the candidate did not write. A coaching-only
+    /// one is dropped. A score-bearing one means the score itself may be built on it, so the run is discarded: the stored primary
+    /// result is cleared and the letter is graded again from scratch (no second charge: the same credit reference), at most
+    /// <c>writing.paper_feedback_gate_max_regrades</c> times; after that the letter is held for an admin and never published.
+    /// </summary>
+    private async Task<IReadOnlyList<WritingAssessmentRuleFinding>> ApplyPaperFeedbackGateAsync(
+        WritingSubmission submission, IReadOnlyList<WritingAssessmentRuleFinding> findings, CancellationToken ct)
+    {
+        var attemptId = OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.AttemptIdFromKey(submission.IdempotencyKey);
+        var attempt = await db.WritingPaperAttempts
+            .FirstOrDefaultAsync(a => a.SubmissionId == submission.Id || (attemptId != null && a.Id == attemptId), ct);
+        var flags = OetLearner.Api.Services.Writing.Paper.WritingPaperService.ReadFlags(attempt?.OcrFlagsJson);
+        var excluded = flags.Excluded
+            .Select(e => OetLearner.Api.Services.Writing.Paper.WritingPaperBookletFilter.Norm(e.Text))
+            .Where(n => n.Length >= 8)
+            .ToList();
+
+        bool Unsupported(WritingAssessmentRuleFinding f)
+            => OetLearner.Api.Services.Writing.Paper.WritingPaperFeedbackGate.CitesNonCandidateText(f.Quote, excluded, submission.LetterContent)
+               || (string.IsNullOrWhiteSpace(f.Quote)
+                   && (OetLearner.Api.Services.Writing.Paper.WritingPaperFeedbackGate.TalksAboutBookletInstructions(f.Message)
+                       || OetLearner.Api.Services.Writing.Paper.WritingPaperFeedbackGate.TalksAboutBookletInstructions(f.FixSuggestion)));
+
+        static bool ScoreBearing(WritingAssessmentRuleFinding f)
+            => f.Severity?.Trim().ToLowerInvariant() is "critical" or "major" or "minor";
+
+        var unsupported = findings.Where(Unsupported).ToList();
+        if (unsupported.Count == 0) return findings;
+
+        var blocking = unsupported.Where(f => ScoreBearing(f) && WritingCandidateSeverityPolicy.IsGraderRuleId(f.RuleId)).ToList();
+        if (blocking.Count == 0)
+        {
+            logger.LogWarning(
+                "Paper feedback check dropped {Count} coaching item(s) quoting non-candidate text on submission {SubmissionId}.",
+                unsupported.Count, submission.Id);
+            return findings.Where(f => !unsupported.Contains(f)).ToList();
+        }
+
+        flags.FeedbackGateBlocks++;
+        var now = clock.GetUtcNow();
+        if (attempt is not null)
+        {
+            attempt.OcrFlagsJson = System.Text.Json.JsonSerializer.Serialize(flags);
+            attempt.UpdatedAt = now;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"aud-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = "system",
+                ActorName = "paper-feedback-check",
+                Action = "writing.paper.feedback_gate_blocked",
+                ResourceType = "WritingPaperAttempt",
+                ResourceId = attempt.Id.ToString("N"),
+                Details = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    submissionId = submission.Id,
+                    block = flags.FeedbackGateBlocks,
+                    findings = blocking.Select(f => new { f.RuleId, f.Severity, f.PrimaryCriterionCode, f.Quote, f.Message }).ToArray(),
+                }),
+            });
+        }
+        // The next run must grade afresh: the stored primary result (and its review stage) is the one that cited the text.
+        submission.ProviderResultJson = null;
+        submission.ReuseKeyHash = null;
+        await db.SaveChangesAsync(ct);
+        logger.LogWarning(
+            "Paper feedback check blocked submission {SubmissionId}: {Count} score-bearing correction(s) quote text the candidate did not write (block {Block}).",
+            submission.Id, blocking.Count, flags.FeedbackGateBlocks);
+
+        if (flags.FeedbackGateBlocks > Tunables.WritingPaperFeedbackGateMaxRegrades.Value)
+        {
+            throw ApiException.Conflict(
+                OetLearner.Api.Services.Writing.Paper.WritingPaperFeedbackGate.ReleaseHeldCode,
+                "Your letter needs a quick check before its result is released. No extra credit will be used.");
+        }
+        throw ApiException.ServiceUnavailable(
+            "writing_paper_feedback_unsupported",
+            "Your letter is being assessed again. No extra credit will be used.",
+            retryable: true);
+    }
+
+    /// <summary>
     /// Builds the review request from the primary result and runs the reviewer. Enforce: any failure is the retryable
     /// hold (<c>writing_review_unavailable</c>), never an unreviewed publication. Shadow: never throws, never changes a
     /// result (null = no usable review).
@@ -1290,6 +1396,7 @@ public sealed class WritingSubmissionEvaluationPipeline(
         // review (a pass can take 8 minutes) before the window ends: complete it on the primary grade instead of
         // starting a review that would only push the result past the window.
         if (mode == WritingReviewMode.Enforce
+            && !_paperFailClosed
             && submission.AutoRetryCount > 0
             && submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow - clock.GetUtcNow() < TimeSpan.FromMinutes(Tunables.WritingLeftReviewMinWindowLeftMinutes.Value))
         {
@@ -1607,6 +1714,8 @@ public sealed class WritingSubmissionEvaluationPipeline(
     /// </summary>
     private bool ReviewHoldExhausted(WritingSubmission submission)
     {
+        // Fail-closed paper letter: never completed on the primary grade; RecordFailureAsync keeps retrying it.
+        if (_paperFailClosed) return false;
         if (submission.AutoRetryCount >= _chainOptions.ReviewMaxHolds) return true;
         var now = clock.GetUtcNow();
         if (now >= submission.SubmittedAt + TimeSpan.FromMinutes(_chainOptions.ReviewGiveUpMinutes)) return true;

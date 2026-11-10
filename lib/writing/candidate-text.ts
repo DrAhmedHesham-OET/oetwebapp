@@ -61,9 +61,12 @@ const PROVIDER_TAG =
  * tags and their leftover punctuation removed. Returns '' when nothing readable
  * is left, so callers can drop the line or show their own fallback.
  */
+// The page prints its own "Suggested fix:" label; a fix stored with the label already in it showed it twice (P2-08, 10 Nov 2026).
+const LEADING_FIX_LABEL = /^(?:\s*(?:suggested\s+(?:fix|correction|wording|rewrite)|correction|fix|suggestion)\s*:\s*)+/i;
+
 export function cleanCandidateText(text: string | null | undefined): string {
   if (typeof text !== 'string') return '';
-  const original = text.trim();
+  const original = text.trim().replace(LEADING_FIX_LABEL, '');
   if (!original) return '';
 
   let out = original

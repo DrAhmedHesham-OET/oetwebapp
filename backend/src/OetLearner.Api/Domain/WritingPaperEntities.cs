@@ -21,6 +21,8 @@ public static class WritingPaperStatuses
     public const string Held = "held";
     /// <summary>One or more pages must be replaced (same attempt, never a second charge).</summary>
     public const string NeedsReupload = "needs_reupload";
+    /// <summary>The reads and the photo check could not confirm part of the transcript: the CANDIDATE checks it against their own pages (owner decision 10 Nov 2026). No admin step, no credit until graded.</summary>
+    public const string NeedsConfirmation = "needs_confirmation";
     /// <summary>Verified text was handed to the existing Writing grading pipeline (a WritingSubmission exists).</summary>
     public const string Assessing = "assessing";
     /// <summary>A transient provider problem; the recovery cron retries without any candidate action.</summary>
@@ -40,6 +42,10 @@ public static class WritingPaperVerification
     public const string Approved = "approved";
     /// <summary>An admin checked the transcript against the pages.</summary>
     public const string Corrected = "corrected";
+    /// <summary>The two reads did not fully agree, and the independent photo check confirmed every unsettled reading against the photographs.</summary>
+    public const string PhotoChecked = "photo_checked";
+    /// <summary>The candidate checked the transcript against their own pages; any change they made was confirmed by the photo check.</summary>
+    public const string CandidateConfirmed = "candidate_confirmed";
 }
 
 public class WritingPaperAttempt

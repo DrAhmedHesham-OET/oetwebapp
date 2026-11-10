@@ -112,6 +112,24 @@ public static class WritingPaperEndpoints
             return Results.NoContent();
         }).WithName("ReportWritingPaperTranscriptionError");
 
+        group.MapGet("/attempts/{id:guid}/confirmation", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
+            => Results.Ok(await service.GetConfirmationAsync(UserId(http), id, ct)))
+            .WithName("GetWritingPaperConfirmation");
+
+        group.MapPost("/attempts/{id:guid}/confirm-transcript", async (Guid id, WritingPaperConfirmRequest body, HttpContext http, IWritingPaperService service, CancellationToken ct)
+            => Results.Ok(await service.ConfirmTranscriptAsync(UserId(http), id, body, ct)))
+            .RequireRateLimiting("PerUserWrite")
+            .WithName("ConfirmWritingPaperTranscript");
+
+        group.MapPost("/attempts/{id:guid}/retake", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
+            => Results.Ok(await service.RequestRetakeAsync(UserId(http), id, ct)))
+            .WithName("RetakeWritingPaperPages");
+
+        group.MapPost("/attempts/{id:guid}/correct-transcript", async (Guid id, WritingPaperCorrectionRequest body, HttpContext http, IWritingPaperService service, CancellationToken ct)
+            => Results.Ok(await service.SubmitCorrectionAsync(UserId(http), id, body, ct)))
+            .RequireRateLimiting("PerUserWrite")
+            .WithName("CorrectWritingPaperTranscript");
+
         group.MapPost("/attempts/{id:guid}/handoff", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
             => Results.Ok(await service.CreateHandoffAsync(UserId(http), id, ct)))
             .WithName("CreateWritingPaperHandoff");
@@ -243,6 +261,9 @@ public static class WritingPaperEndpoints
         // On-demand golden-case check of the confidence gate: runs on the server on an admin click, calls no provider,
         // writes nothing and never runs on a schedule or in CI.
         group.MapPost("/self-check", (IWritingPaperAdminService admin) => Results.Ok(admin.RunSelfCheck()));
+
+        group.MapGet("/booklet-audit", async (IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.BookletAuditAsync(ct)));
     }
 
     private static WritingPaperAccessRuleResponse ToRuleResponse(OetLearner.Api.Domain.WritingPaperAccessRule r)

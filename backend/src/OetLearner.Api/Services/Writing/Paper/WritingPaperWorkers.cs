@@ -58,6 +58,74 @@ public sealed class WritingPaperProcessingCron(
         }
 
         await ReadAgainRequestedAsync(ct);
+        await AlertHeldLettersAsync(ct);
+    }
+
+    /// <summary>
+    /// Fail-closed release (owner order 10 Nov 2026): a handwritten letter whose result has not been released this long after it
+    /// went to assessment (a reviewer outage, a photo check that cannot run, feedback held by the feedback check) gets ONE alert
+    /// to the admins. The letter keeps retrying on its own; the alert only makes sure a person knows.
+    /// </summary>
+    private async Task AlertHeldLettersAsync(CancellationToken ct)
+    {
+        if (!Tunables.WritingPaperFailClosed.Value) return;
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var now = Clock.GetUtcNow();
+        var cutoff = now.AddMinutes(-Tunables.WritingPaperHoldAlertMinutes.Value);
+        var since = now.AddDays(-14);
+        var stuck = await db.WritingSubmissions.AsNoTracking()
+            .Where(s => s.InputSource == "paper-ocr" && s.Status != WritingSubmissionStatuses.Graded
+                && s.SubmittedAt < cutoff && s.SubmittedAt > since)
+            .OrderBy(s => s.SubmittedAt)
+            .Select(s => new { s.Id, s.Status, s.SubmittedAt, s.FailureCode })
+            .Take(50)
+            .ToListAsync(ct);
+        if (stuck.Count == 0) return;
+
+        var ids = stuck.Select(s => (Guid?)s.Id).ToList();
+        var attempts = await db.WritingPaperAttempts
+            .Where(a => a.SubmissionId != null && ids.Contains(a.SubmissionId))
+            .ToListAsync(ct);
+        var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+        foreach (var attempt in attempts)
+        {
+            var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+            if (flags.HoldAlertedAt is not null) continue;
+            var row = stuck.First(s => s.Id == attempt.SubmissionId);
+            flags.HoldAlertedAt = now;
+            attempt.OcrFlagsJson = System.Text.Json.JsonSerializer.Serialize(flags);
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"aud-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = "system",
+                ActorName = "paper-release-watch",
+                Action = "writing.paper.release_held_alert",
+                ResourceType = "WritingPaperAttempt",
+                ResourceId = attempt.Id.ToString("N"),
+                Details = System.Text.Json.JsonSerializer.Serialize(new { submissionId = row.Id, row.Status, row.SubmittedAt, row.FailureCode }),
+            });
+            await db.SaveChangesAsync(ct);
+            try
+            {
+                await notifications.CreateForAdminsAsync(
+                    NotificationEventKey.AdminWritingPaperHeldAlert,
+                    "writing_paper_attempt",
+                    attempt.Id.ToString("N"),
+                    "held",
+                    new Dictionary<string, object?>
+                    {
+                        ["message"] = $"A handwritten letter has had no released result for {(int)(now - row.SubmittedAt).TotalMinutes} minutes (status {row.Status}{(row.FailureCode is null ? string.Empty : $", {row.FailureCode}")}). It keeps retrying on its own and is never published unchecked. Open Admin > Writing > Paper-Based.",
+                        ["attemptId"] = attempt.Id.ToString(),
+                    },
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not alert admins about held paper attempt {AttemptId}.", attempt.Id);
+            }
+        }
     }
 
     /// <summary>Finished letters an admin asked to read again and regrade. Their current result stays until the new one replaces it.</summary>

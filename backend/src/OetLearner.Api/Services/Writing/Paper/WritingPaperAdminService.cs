@@ -30,6 +30,8 @@ public interface IWritingPaperAdminService
     Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, bool keepPagesAlreadyRead, CancellationToken ct);
     WritingPaperSelfCheckResponse RunSelfCheck();
+    /// <summary>P0-07: every graded paper letter whose assessed text or published feedback holds printed booklet wording.</summary>
+    Task<WritingPaperBookletAuditResponse> BookletAuditAsync(CancellationToken ct);
 }
 
 public sealed class WritingPaperAdminService(
@@ -41,7 +43,7 @@ public sealed class WritingPaperAdminService(
     TimeProvider clock,
     ILogger<WritingPaperAdminService> logger) : IWritingPaperAdminService
 {
-    private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead];
+    private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead, AiFeatureCodes.OcrWritingSourceCheck];
     // Every feature code one Writing grade run can record: the grade, the Codex/API reviewer, canon detection and the Jev advisory calls.
     private static readonly string[] WritingGradeFeatureCodes =
     [
@@ -201,7 +203,48 @@ public sealed class WritingPaperAdminService(
             ApiCostUsd: Math.Round(apiCost, 4),
             SubscriptionCostUsd: Math.Round(subscriptionCost, 4),
             Stages: stages,
-            Professions: professions);
+            Professions: professions,
+            Integrity: await IntegrityStatsAsync(attempts, ct));
+    }
+
+    private async Task<WritingPaperIntegrityStats> IntegrityStatsAsync(IReadOnlyList<WritingPaperAttempt> attempts, CancellationToken ct)
+    {
+        var docs = attempts.Select(a => (Attempt: a, Flags: WritingPaperService.ReadFlags(a.OcrFlagsJson))).ToList();
+        var printedKinds = new[] { WritingPaperConfidenceGate.KindBookletText, WritingPaperConfidenceGate.KindPrintedText };
+        var checks = docs.SelectMany(d => d.Flags.SourceChecks).ToList();
+        var rounds = docs.SelectMany(d => d.Flags.CandidateRounds).ToList();
+
+        var submissionIds = attempts.Where(a => a.SubmissionId != null).Select(a => a.SubmissionId!.Value).Take(2000).ToList();
+        var graded = submissionIds.Count == 0
+            ? new Dictionary<Guid, DateTimeOffset>()
+            : await db.WritingGrades.AsNoTracking()
+                .Where(g => submissionIds.Contains(g.SubmissionId))
+                .GroupBy(g => g.SubmissionId)
+                .Select(g => new { g.Key, At = g.Max(x => x.GradedAt) })
+                .ToDictionaryAsync(x => x.Key, x => x.At, ct);
+        var endToEnd = attempts
+            .Where(a => a.UploadCompletedAt != null && a.SubmissionId != null && graded.ContainsKey(a.SubmissionId.Value))
+            .Select(a => (graded[a.SubmissionId!.Value] - a.UploadCompletedAt!.Value).TotalMinutes)
+            .Where(m => m >= 0)
+            .OrderBy(m => m)
+            .ToList();
+
+        return new WritingPaperIntegrityStats(
+            ExcludedPrintedSpans: docs.Sum(d => d.Flags.Excluded.Count(e => printedKinds.Contains(e.Kind))),
+            LettersWithPrintedTextRemoved: docs.Count(d => d.Flags.Excluded.Any(e => printedKinds.Contains(e.Kind))),
+            PhotoChecks: checks.Count,
+            PhotoChecksUnavailable: checks.Count(c => c.Outcome == "unavailable"),
+            PhotoChecksVerified: checks.Count(c => c.Outcome is "verified" or "confirmed"),
+            CandidateChecksRequested: docs.Count(d => d.Flags.CandidateRounds.Any(r => r.Kind == "confirmation") || d.Attempt.Status == WritingPaperStatuses.NeedsConfirmation),
+            CandidateChecksWaiting: attempts.Count(a => a.Status == WritingPaperStatuses.NeedsConfirmation),
+            CandidateConfirmed: attempts.Count(a => a.VerificationState == WritingPaperVerification.CandidateConfirmed),
+            SelfCorrectionsSubmitted: rounds.Count(r => r.Kind == "correction" && r.Outcome == "submitted"),
+            SelfCorrectionsApplied: rounds.Count(r => r.Kind == "correction" && r.Outcome == "applied"),
+            SelfCorrectionsNotConfirmed: rounds.Count(r => r.Kind == "correction" && r.Outcome == "not_confirmed"),
+            FeedbackGateBlocks: docs.Sum(d => d.Flags.FeedbackGateBlocks),
+            HeldAlerts: docs.Count(d => d.Flags.HoldAlertedAt is not null),
+            EndToEndP50Minutes: Percentile(endToEnd, 0.50) is { } p50 ? Math.Round(p50, 1) : null,
+            EndToEndP95Minutes: Percentile(endToEnd, 0.95) is { } p95 ? Math.Round(p95, 1) : null);
     }
 
     private static double? Percentile(IReadOnlyList<double> sorted, double p)
@@ -292,6 +335,9 @@ public sealed class WritingPaperAdminService(
             if (letter is not null) gradingCalls = (await LoadLetterAiCallsAsync([letter], ct))[submissionId];
         }
 
+        var trace = await BuildTraceAsync(attempt, pages.Where(p => !p.IsRemoved).ToList(), flags, submission, ocrCallRows, gradingCalls, ct);
+        var findingMap = await BuildFindingMapAsync(attempt, flags, ct);
+
         return new WritingPaperAdminAttemptDetail(
             ToRow(attempt, pages.Count(p => !p.IsRemoved)),
             pages.Select(p => new WritingPaperAdminPage(
@@ -312,7 +358,238 @@ public sealed class WritingPaperAdminService(
             Math.Round(ocrCallRows.Sum(c => c.CostUsd) + gradingCalls.Sum(c => c.CostUsd), 4),
             Math.Round(ocrCallRows.Sum(c => c.CashUsd) + gradingCalls.Sum(c => c.CashUsd), 4),
             Math.Round(ocrCallRows.Where(c => c.IsSubscription).Sum(c => c.CostUsd) + gradingCalls.Where(c => c.IsSubscription).Sum(c => c.CostUsd), 4),
-            flags.AdminConfirmed);
+            flags.AdminConfirmed,
+            Excluded: flags.Excluded.Select(ToAdminSpan).ToList(),
+            Provenance: flags.Provenance
+                .OrderBy(v => v.PageNo)
+                .Select(v => new WritingPaperAdminProvenancePage(
+                    v.PageId, v.PageNo, v.Kind, v.Readable, v.Issues, v.PrintedPageNumber,
+                    v.Lines.Select(l => new WritingPaperAdminProvenanceLine(l.Text, l.Origin, l.Box, l.NewParagraph)).ToList()))
+                .ToList(),
+            SourceChecks: flags.SourceChecks.Select(c => new WritingPaperAdminSourceCheck(
+                c.Mode, c.Verdict, c.Outcome, c.At, c.Model, c.Notes,
+                c.Asked.Select(a => $"{a.Id} | page {a.Page} | {a.Kind} | {a.Text}").ToList(),
+                c.NotHandwritten.Select(n => $"{n.Reason}: {n.Text}" + (n.Page is { } np ? $" (page {np})" : string.Empty)).ToList(),
+                c.Missing.Select(m => (m.Page is { } mp ? $"page {mp}: " : string.Empty) + m.Text).ToList(),
+                c.Items.Select(i => $"{i.Id}: {i.Status}" + (string.IsNullOrWhiteSpace(i.Seen) ? string.Empty : $" (seen \"{i.Seen}\")")).ToList(),
+                c.RemovedAsPrinted)).ToList(),
+            CandidateRounds: flags.CandidateRounds.Select(r => new WritingPaperAdminCandidateRound(
+                r.Kind, r.At, r.ChangedWords, r.ChangedPercent, r.Outcome, r.Message)).ToList(),
+            Trace: trace,
+            FindingMap: findingMap,
+            PageOrderNote: flags.PageOrderNote);
+    }
+
+    /// <summary>
+    /// The reviewer-accountability trace of one letter (brief section 06, RC-05): every stage that can let text into a grade or
+    /// stop a result, whether it ran, what it saw and what it decided, from the records each stage leaves (usage rows, flags,
+    /// reviewer runs, audit rows). Read-only.
+    /// </summary>
+    private async Task<List<WritingPaperAdminTraceRow>> BuildTraceAsync(
+        WritingPaperAttempt attempt, IReadOnlyList<WritingPaperPage> pages, WritingPaperService.FlagsDocument flags,
+        WritingPaperAdminSubmissionSummary? submission, IReadOnlyList<WritingPaperAdminGradingCall> ocrCalls,
+        IReadOnlyList<WritingPaperAdminGradingCall> gradingCalls, CancellationToken ct)
+    {
+        var rows = new List<WritingPaperAdminTraceRow>();
+        void Add(string stage, string invoked, string? provider, string input, string decision, string detail, DateTimeOffset? at)
+            => rows.Add(new WritingPaperAdminTraceRow(rows.Count + 1, stage, invoked, provider, input, decision, detail, at));
+
+        Add("Upload", "yes", null, "page photos / PDF", $"{pages.Count} page(s)",
+            attempt.SubmittedLate ? "Submitted as a late upload." : "Submitted in the upload window.", attempt.UploadCompletedAt);
+
+        var read1 = ocrCalls.Where(c => c.FeatureCode == AiFeatureCodes.OcrWritingHandwriting).ToList();
+        Add("Read 1 (handwriting OCR)", read1.Count > 0 || pages.Any(p => p.OcrPrimaryText is not null) ? "yes" : "no",
+            read1.Select(c => $"{c.Provider} {c.Model}").FirstOrDefault(), "the page photo (whole page, printed text included)",
+            $"{pages.Count(p => !string.IsNullOrWhiteSpace(p.OcrPrimaryText))} of {pages.Count} page(s) read",
+            $"{read1.Count} call(s), {read1.Count(c => c.Outcome != "Success")} failed. Read 1 transcribes everything on the page; printed booklet text is removed after it.",
+            read1.Select(c => (DateTimeOffset?)c.At).FirstOrDefault());
+
+        var read2 = ocrCalls.Where(c => c.FeatureCode == AiFeatureCodes.OcrWritingVerifyRead).ToList();
+        var printedSeen = flags.Provenance.Sum(v => v.Lines.Count(l => l.Origin == "printed"));
+        Add("Read 2 (independent vision read)", read2.Count > 0 || flags.SecondReads.Count > 0 ? "yes" : "no",
+            read2.Select(c => $"{c.Provider} {c.Model}").FirstOrDefault(), "the page photo",
+            flags.SecondReads.Count == 0 ? "no record" : $"{flags.SecondReads.Count(r => r.Complete)} of {flags.SecondReads.Count} page(s) complete",
+            flags.Provenance.Count > 0
+                ? $"Labelled every line: {printedSeen} printed line(s) seen and kept out. Page kinds: {string.Join(", ", flags.Provenance.OrderBy(v => v.PageNo).Select(v => $"{v.PageNo}={v.Kind ?? "answer"}"))}."
+                : "Plain-text read (from before 10 Nov 2026): no per-line origin.",
+            read2.Select(c => (DateTimeOffset?)c.At).FirstOrDefault());
+
+        var booklet = flags.Excluded.Where(e => e.Kind is WritingPaperConfidenceGate.KindBookletText or WritingPaperConfidenceGate.KindPrintedText).ToList();
+        var excludedPages = flags.Excluded.Where(e => e.Kind == WritingPaperConfidenceGate.KindExcludedPage).ToList();
+        Add("Printed-text filter", attempt.OcrVersion == WritingPaperConfidenceGate.OcrVersion ? "yes" : "no (older pipeline)", null,
+            "both reads, with read 2's printed lines as evidence",
+            booklet.Count == 0 ? "nothing removed" : $"{booklet.Count} line(s) removed",
+            string.Join(" | ", booklet.Take(4).Select(b => $"p{b.Page}: {b.Text}"))
+                + (excludedPages.Count > 0 ? $" Pages left out: {string.Join(", ", excludedPages.Select(e => e.Page))}." : string.Empty)
+                + (flags.PageOrderNote is null ? string.Empty : " " + flags.PageOrderNote),
+            null);
+
+        Add("Confidence gate", attempt.OcrVersion is null ? "no" : "yes", null, "the two filtered reads",
+            flags.Flags.Count == 0 ? "pass" : "did not pass",
+            flags.Flags.Count == 0 ? "Both reads agreed on every clinical detail."
+                : $"{flags.Flags.Count} flag(s): {string.Join(", ", flags.Flags.Select(f => f.Kind).Distinct())}; drift {flags.DriftPercent:0.#}%.",
+            null);
+
+        var machine = flags.SourceChecks.LastOrDefault(c => c.Mode == "machine");
+        Add("Photo check (transcript vs photographs)", machine is null ? "no" : "yes", machine?.Model, "the page photos and the transcript",
+            machine is null ? "not run" : $"{machine.Verdict} -> {machine.Outcome}",
+            machine is null ? "Not run on this letter (before 10 Nov 2026, switched off, or a PDF-only upload)."
+                : $"{machine.Asked.Count} point(s) asked, {machine.NotHandwritten.Count} not-handwriting, {machine.Missing.Count} missing. {machine.Notes}",
+            machine?.At);
+
+        var confirmations = flags.CandidateRounds.Where(r => r.Kind == "confirmation").ToList();
+        Add("Candidate check", confirmations.Count == 0 ? "no" : "yes", null, "the transcript beside the candidate's photos",
+            confirmations.Count == 0 ? "not needed" : confirmations[^1].Outcome,
+            confirmations.Count == 0 ? string.Empty : $"{confirmations.Count} round(s); last change {confirmations[^1].ChangedPercent}% of words.",
+            confirmations.LastOrDefault()?.At);
+
+        var auditResource = attempt.Id.ToString("N");
+        var audits = await db.AuditEvents.AsNoTracking()
+            .Where(e => e.ResourceType == "WritingPaperAttempt" && e.ResourceId == auditResource
+                && (e.Action == "writing.paper.assessor_boundary_blocked" || e.Action == "writing.paper.feedback_gate_blocked"
+                    || e.Action == "writing.paper.release_held_alert" || e.Action == "writing.paper.auto_approved"))
+            .OrderBy(e => e.OccurredAt)
+            .Select(e => new { e.Action, e.OccurredAt, e.Details })
+            .ToListAsync(ct);
+        var boundary = audits.LastOrDefault(a => a.Action == "writing.paper.assessor_boundary_blocked");
+        Add("Assessor boundary (before grading)", attempt.OcrVersion == WritingPaperConfidenceGate.OcrVersion ? "yes" : "no", null, "the transcript handed to the grader",
+            boundary is null ? "clean" : "blocked, sent to the candidate check",
+            audits.Any(a => a.Action == "writing.paper.auto_approved") ? "This letter was assessed automatically after the gate did not pass (rule of 22 Oct 2026, replaced on 10 Nov 2026)." : string.Empty,
+            boundary?.OccurredAt);
+
+        var grade = gradingCalls.Where(c => c.Stage == "grade").ToList();
+        Add("Grader", grade.Count > 0 ? "yes" : submission is null ? "no" : "no record", grade.Select(c => $"{c.Provider} {c.Model}").LastOrDefault(),
+            "the transcript, the case notes and the paper note", grade.Count == 0 ? "not run" : grade[^1].Outcome,
+            $"{grade.Count} call(s).", grade.Select(c => (DateTimeOffset?)c.At).LastOrDefault());
+
+        var advisory = gradingCalls.Where(c => c.Stage == "advisory").ToList();
+        string? reasons = null;
+        if (attempt.SubmissionId is { } sid)
+        {
+            reasons = await db.WritingTutorReviewAssignments.AsNoTracking()
+                .Where(a => a.SubmissionId == sid).Select(a => a.ReviewReason).FirstOrDefaultAsync(ct);
+        }
+        Add("Advisory checks (Jev)", advisory.Count > 0 ? "yes" : "no", advisory.Select(c => c.Provider).FirstOrDefault(), "the transcript only",
+            string.IsNullOrWhiteSpace(reasons) ? "no flag" : "flagged (non-blocking)", string.IsNullOrWhiteSpace(reasons) ? string.Empty : $"Reasons: {reasons}.",
+            advisory.Select(c => (DateTimeOffset?)c.At).FirstOrDefault());
+
+        // Reviewer runs store the submission id in "N" form; older rows may carry the dashed form.
+        var runKeyN = attempt.SubmissionId?.ToString("N") ?? "-";
+        var runKeyD = attempt.SubmissionId?.ToString() ?? "-";
+        var runs = await db.AiReviewerRuns.AsNoTracking()
+            .Where(r => r.SubmissionId == runKeyN || r.SubmissionId == runKeyD)
+            .OrderBy(r => r.StartedAt)
+            .Select(r => new { r.ReviewerProvider, r.Status, r.Succeeded, r.ErrorClass, r.ScoreBefore, r.ScoreAfter, r.CompletedAt })
+            .ToListAsync(ct);
+        var lastRun = runs.LastOrDefault();
+        Add("Secondary reviewer", runs.Count > 0 ? "yes" : submission is null ? "no" : "no record", lastRun?.ReviewerProvider,
+            "the transcript, the case notes, the paper note and the grader's findings (no photo)",
+            lastRun is null ? "not run" : lastRun.Status,
+            lastRun is null ? string.Empty : $"{runs.Count} run(s); score {lastRun.ScoreBefore:0} -> {lastRun.ScoreAfter:0}{(lastRun.ErrorClass is null ? string.Empty : $"; error {lastRun.ErrorClass}")}.",
+            lastRun?.CompletedAt);
+
+        var feedbackBlocks = audits.Where(a => a.Action == "writing.paper.feedback_gate_blocked").ToList();
+        Add("Feedback check (criticism of non-candidate text)", attempt.OcrVersion == WritingPaperConfidenceGate.OcrVersion ? "yes" : "no", null,
+            "every published correction against the excluded spans and the booklet wording",
+            feedbackBlocks.Count == 0 ? "clean" : $"blocked {feedbackBlocks.Count} time(s), graded again",
+            flags.FeedbackGateBlocks > 0 ? $"{flags.FeedbackGateBlocks} fresh grade(s) asked for." : string.Empty,
+            feedbackBlocks.LastOrDefault()?.OccurredAt);
+
+        Add("Release", submission is null ? "no" : "yes", null, "the final grade and report",
+            submission is null ? "not assessed yet" : submission.Status == WritingSubmissionStatuses.Graded ? "published" : $"held ({submission.Status})",
+            submission is null ? string.Empty
+                : $"Released from {submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow:yyyy-MM-dd HH:mm} UTC at the earliest; retries {submission.AutoRetryCount}{(submission.FailureCode is null ? string.Empty : $", last code {submission.FailureCode}")}.",
+            submission?.SubmittedAt);
+        return rows;
+    }
+
+    /// <summary>Each published correction's wording, located on the page it came from (RC-03); a correction quoting text that is not the candidate's is "excluded".</summary>
+    private async Task<List<WritingPaperAdminFindingMap>> BuildFindingMapAsync(WritingPaperAttempt attempt, WritingPaperService.FlagsDocument flags, CancellationToken ct)
+    {
+        if (attempt.SubmissionId is not { } submissionId) return [];
+        var errors = await (from e in db.WritingAssessmentErrors.AsNoTracking()
+                            join r in db.WritingAssessmentReportsV11.AsNoTracking() on e.ReportId equals r.Id
+                            where r.SubmissionId == submissionId
+                            select new { e.PrimaryCriterionCode, e.Severity, e.CandidateWording })
+            .ToListAsync(ct);
+        var lines = flags.Provenance
+            .SelectMany(v => v.Lines.Select(l => (v.PageNo, Line: l, Norm: WritingPaperBookletFilter.Norm(l.Text))))
+            .Where(x => x.Norm.Length > 0)
+            .ToList();
+        var transcript = WritingPaperBookletFilter.Norm(attempt.TranscriptText);
+        var excluded = flags.Excluded.Select(e => WritingPaperBookletFilter.Norm(e.Text)).Where(n => n.Length > 0).ToList();
+
+        var result = new List<WritingPaperAdminFindingMap>();
+        foreach (var e in errors.Where(x => !string.IsNullOrWhiteSpace(x.CandidateWording)).Take(80))
+        {
+            var wording = e.CandidateWording!.Trim();
+            var norm = WritingPaperBookletFilter.Norm(wording);
+            if (norm.Length == 0) continue;
+            var probe = norm.Length > 40 ? norm[..40] : norm;
+            var hit = lines.FirstOrDefault(x => x.Norm.Contains(probe, StringComparison.Ordinal) || (x.Norm.Length >= 12 && norm.Contains(x.Norm, StringComparison.Ordinal)));
+            var cites = WritingPaperFeedbackGate.CitesNonCandidateText(wording, excluded, attempt.TranscriptText);
+            string origin;
+            if (cites) origin = "excluded";
+            else if (hit.Line is not null) origin = hit.Line.Origin;
+            else if (transcript.Contains(probe, StringComparison.Ordinal)) origin = "transcript";
+            else origin = "not_found";
+            result.Add(new WritingPaperAdminFindingMap(
+                e.PrimaryCriterionCode, e.Severity, wording.Length > 300 ? wording[..300] : wording,
+                hit.Line is null ? null : hit.PageNo, origin, hit.Line?.Box, !cites && origin != "printed"));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// P0-07: every graded paper letter whose assessed text, or whose published feedback, holds printed booklet wording. Read-only;
+    /// the fix is Read again and regrade (or Correct and regrade) on each affected letter.
+    /// </summary>
+    public async Task<WritingPaperBookletAuditResponse> BookletAuditAsync(CancellationToken ct)
+    {
+        var attempts = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.SubmissionId != null)
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(2000)
+            .Select(a => new { a.Id, a.SubmissionId, a.UserId, a.UploadCompletedAt, a.Status, a.VerificationState, a.TranscriptText })
+            .ToListAsync(ct);
+        var submissionIds = attempts.Select(a => a.SubmissionId!.Value).ToList();
+        var feedback = await (from e in db.WritingAssessmentErrors.AsNoTracking()
+                              join r in db.WritingAssessmentReportsV11.AsNoTracking() on e.ReportId equals r.Id
+                              where submissionIds.Contains(r.SubmissionId)
+                              select new { r.SubmissionId, e.CandidateWording, e.WhyItMatters, e.Correction })
+            .ToListAsync(ct);
+        var regradedIds = (await db.AuditEvents.AsNoTracking()
+                .Where(e => e.ResourceType == "WritingPaperAttempt"
+                    && (e.Action == "writing.paper.reread_regraded" || e.Action == "writing.paper.corrected_regraded" || e.Action == "writing.paper.self_corrected_regraded")
+                    && e.OccurredAt >= new DateTimeOffset(2026, 11, 10, 0, 0, 0, TimeSpan.Zero))
+                .Select(e => e.ResourceId)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var rows = new List<WritingPaperBookletAuditRow>();
+        foreach (var a in attempts)
+        {
+            var transcriptLines = (a.TranscriptText ?? string.Empty).Replace("\r\n", "\n").Split('\n')
+                .Where(l => WritingPaperBookletFilter.FamilyOf(l) is not null)
+                .Select(l => l.Trim())
+                .Distinct()
+                .Take(10)
+                .ToList();
+            var feedbackLines = feedback
+                .Where(f => f.SubmissionId == a.SubmissionId
+                    && (WritingPaperBookletFilter.ContainsBookletText(f.CandidateWording)
+                        || WritingPaperBookletFilter.ContainsBookletText(f.WhyItMatters)
+                        || WritingPaperBookletFilter.ContainsBookletText(f.Correction)))
+                .Select(f => (f.CandidateWording ?? f.Correction ?? string.Empty).Trim())
+                .Distinct()
+                .Take(10)
+                .ToList();
+            if (transcriptLines.Count == 0 && feedbackLines.Count == 0) continue;
+            rows.Add(new WritingPaperBookletAuditRow(
+                a.Id, a.SubmissionId, a.UserId.Length > 8 ? a.UserId[..8] : a.UserId, a.UploadCompletedAt, a.Status, a.VerificationState,
+                transcriptLines, feedbackLines, regradedIds.Contains(a.Id.ToString("N"))));
+        }
+        return new WritingPaperBookletAuditResponse(attempts.Count, rows.Count, rows);
     }
 
     private sealed record LetterRef(Guid SubmissionId, string UserId, string LetterContent, DateTimeOffset SubmittedAt);
@@ -461,7 +738,7 @@ public sealed class WritingPaperAdminService(
     public async Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
     {
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "approve", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed);
+        EnsureStatus(attempt, "approve", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation);
         if (string.IsNullOrWhiteSpace(attempt.TranscriptText))
         {
             throw ApiException.Validation("writing_paper_no_transcript", "There is no transcript to approve. Correct the transcript instead.");
@@ -487,7 +764,7 @@ public sealed class WritingPaperAdminService(
             throw ApiException.Validation("writing_paper_reason_required", "A reason is required to correct a transcript.");
         }
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "correct", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed);
+        EnsureStatus(attempt, "correct", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation);
         var before = attempt.TranscriptText;
         var corrected = transcriptText.Replace("\r\n", "\n").Trim();
         attempt.AdminHold = false;
@@ -619,6 +896,12 @@ public sealed class WritingPaperAdminService(
     private async Task RereadClaimedAsync(WritingPaperAttempt attempt, CancellationToken ct)
     {
         var submission = await LoadFinishedSubmissionAsync(attempt, ct);
+        if (WritingPaperService.ReadFlags(attempt.OcrFlagsJson).PendingCorrection is not null)
+        {
+            await ApplyCandidateCorrectionAsync(attempt, submission, ct);
+            return;
+        }
+
         var settings = await settingsService.GetAsync(ct);
         var pages = await db.WritingPaperPages
             .Where(p => p.AttemptId == attempt.Id && !p.IsRemoved)
@@ -650,40 +933,95 @@ public sealed class WritingPaperAdminService(
             var read = await vision.ReadPageAsync(attempt.UserId, attempt.Id, page.PageNo, bytes, page.ContentType, ct)
                 ?? throw new InvalidOperationException("The second read returned nothing.");
             page.OcrSecondaryText = read.Text;
-            evidence.SecondReads.RemoveAll(r => r.PageId == page.Id);
-            evidence.SecondReads.Add(new WritingPaperService.SecondReadEvidence(
-                page.Id, page.PageNo, read.FinishReason, read.Complete, read.BudgetTokens, read.ReasoningTokens, read.Calls, clock.GetUtcNow()));
+            WritingPaperProcessingService.RecordSecondRead(evidence, page, read, clock.GetUtcNow());
         }
 
-        var stoppedEarly = evidence.SecondReads.Where(r => !r.Complete).Select(r => r.PageId).ToHashSet();
-        var reads = pages.Select(p => new PaperPageRead(p.PageNo, p.OcrPrimaryText, p.OcrSecondaryText, stoppedEarly.Contains(p.Id))).ToList();
+        var reads = WritingPaperProcessingService.BuildReads(pages, evidence, out var orderNote);
         var gate = WritingPaperConfidenceGate.Evaluate(
-            reads,
-            new PaperGateOptions(
-                true,
-                settings.DriftThresholdPercent,
-                PrimaryFailedEverywhere: reads.All(r => string.IsNullOrWhiteSpace(r.Primary)),
-                ShortReadPercent: Tunables.WritingPaperReadShortPercent.Value,
-                MarkOnSecondRead: Tunables.WritingPaperMarkOnSecondRead.Value,
-                RepeatLimit: Tunables.WritingPaperReadRepeatLimit.Value));
+            reads, WritingPaperProcessingService.GateOptions(true, settings.DriftThresholdPercent, reads));
         if (gate.BlankPages.Count > 0 || string.IsNullOrWhiteSpace(gate.Transcript))
         {
             throw ApiException.Conflict("writing_paper_reread_blank", "The reads left a page or the letter blank, so the result stands.");
         }
 
-        evidence.Flags = gate.Flags.ToList();
-        evidence.CrossedOut = gate.CrossedOut.ToList();
-        evidence.DriftPercent = gate.DriftPercent;
-        evidence.SecondReadAvailable = true;
-        evidence.SecondReadPages = gate.SecondReadPages.ToList();
+        WritingPaperProcessingService.StoreGate(evidence, gate, true, orderNote);
         attempt.OcrFlagsJson = JsonSerializer.Serialize(evidence);
         attempt.OcrVersion = WritingPaperConfidenceGate.OcrVersion;
+        await db.SaveChangesAsync(ct);
+
+        // The same photo check as a new letter: a result is never replaced on text the photographs do not confirm.
+        var verified = await processing.VerifyTranscriptAsync(attempt, pages, gate, ct);
+        if (verified.Unavailable)
+        {
+            throw new InvalidOperationException("The photo check could not run; the read-again request is retried.");
+        }
+        if (!verified.Verified)
+        {
+            Audit("paper-reread", "writing.paper.reread_unconfirmed", attempt, new { concerns = verified.Concerns, transcript = verified.Transcript });
+            await db.SaveChangesAsync(ct);
+            throw ApiException.Conflict("writing_paper_reread_unconfirmed",
+                "The photo check could not confirm the new transcript, so the result stands. Correct and regrade it after checking the pages.");
+        }
+
         attempt.NextProcessAt = null;
         attempt.ProcessingClaimedAt = null;
         attempt.LastErrorCode = null;
         await ReplaceResultAsync(
             attempt, submission, "paper-reread", "writing.paper.reread_regraded", "Pages read again on an admin request.",
-            gate.Transcript, gate.Pass ? WritingPaperVerification.Passed : WritingPaperVerification.Approved, ct);
+            verified.Transcript, verified.Verification, ct);
+    }
+
+    /// <summary>
+    /// A candidate's correction after the result (owner decision 10 Nov 2026): their changed words are checked against the
+    /// photographs; a confirmed correction replaces the result in place free of charge (same submission, same credit reference,
+    /// before/after kept in the audit row, the candidate told when the new grade lands). An unconfirmed one keeps the result and
+    /// becomes a report for an admin.
+    /// </summary>
+    private async Task ApplyCandidateCorrectionAsync(WritingPaperAttempt attempt, WritingSubmission submission, CancellationToken ct)
+    {
+        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        var pending = flags.PendingCorrection!;
+        var check = await processing.CheckCandidateChangesAsync(attempt, attempt.TranscriptText ?? string.Empty, pending.Text, "correction", ct);
+        if (check.Unavailable)
+        {
+            if (attempt.ProcessAttempts < Tunables.WritingPaperMaxProcessAttempts.Value)
+            {
+                throw new InvalidOperationException("The photo check could not run; the correction is retried.");
+            }
+            check = check with { Confirmed = false, Concerns = ["The photo check could not run, so our team will check your correction."] };
+        }
+
+        flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        flags.PendingCorrection = null;
+        var now = clock.GetUtcNow();
+        if (!check.Confirmed)
+        {
+            var message = check.Concerns.Count > 0
+                ? "We could not confirm your correction against your photos, so your result stays as it is and our team will check it. " + string.Join(" ", check.Concerns.Take(3))
+                : "We could not confirm your correction against your photos, so your result stays as it is and our team will check it.";
+            flags.CandidateRounds.Add(new WritingPaperService.CandidateRound("correction", now, check.ChangedWords, check.ChangedPercent, "not_confirmed", Truncate(message, 900)));
+            if (flags.Reports.Count < 20)
+            {
+                flags.Reports.Add(new WritingPaperService.ReportedError(null, Truncate(pending.Text, 400), Truncate(pending.Note ?? "Self-correction not confirmed by the photo check.", 600), now));
+            }
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            attempt.NextProcessAt = null;
+            attempt.ProcessingClaimedAt = null;
+            attempt.UpdatedAt = now;
+            Audit(attempt.UserId, "writing.paper.self_correction_unconfirmed", attempt, new { concerns = check.Concerns, after = pending.Text, note = pending.Note });
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        flags.CandidateRounds.Add(new WritingPaperService.CandidateRound("correction", now, check.ChangedWords, check.ChangedPercent, "applied",
+            "Your correction was confirmed against your photos. Your letter is being assessed again, free of charge."));
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.NextProcessAt = null;
+        attempt.ProcessingClaimedAt = null;
+        attempt.LastErrorCode = null;
+        await ReplaceResultAsync(
+            attempt, submission, attempt.UserId, "writing.paper.self_corrected_regraded",
+            pending.Note ?? "The candidate corrected misread words.", pending.Text, WritingPaperVerification.CandidateConfirmed, ct);
     }
 
     /// <summary>Ends or re-schedules a read-again run without touching the result. Cleared first: a failed save must not be saved again here.</summary>
@@ -827,7 +1165,7 @@ public sealed class WritingPaperAdminService(
     public async Task<WritingPaperAdminAttemptDetail> RequestReuploadAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
     {
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "request a re-upload for", WritingPaperStatuses.Held, WritingPaperStatuses.Unable,
+        EnsureStatus(attempt, "request a re-upload for", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.NeedsConfirmation,
             WritingPaperStatuses.Delayed, WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
         attempt.Status = WritingPaperStatuses.NeedsReupload;
         attempt.StatusReason = ReuploadMessage;
@@ -866,7 +1204,7 @@ public sealed class WritingPaperAdminService(
     public async Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, bool keepPagesAlreadyRead, CancellationToken ct)
     {
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "requeue", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed,
+        EnsureStatus(attempt, "requeue", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation,
             WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
         var pages = await db.WritingPaperPages.Where(p => p.AttemptId == attempt.Id && !p.IsRemoved).ToListAsync(ct);
         var pagesKept = 0;
@@ -898,6 +1236,7 @@ public sealed class WritingPaperAdminService(
     public WritingPaperSelfCheckResponse RunSelfCheck()
     {
         var cases = WritingPaperConfidenceGate.RunSelfCheck()
+            .Concat(WritingPaperIncidentSelfCheck.Run())
             .Select(c => new WritingPaperSelfCheckCase(c.Name, c.Passed, c.Expected, c.Actual))
             .ToList();
         return new WritingPaperSelfCheckResponse(cases.Count(c => c.Passed), cases.Count(c => !c.Passed), cases);

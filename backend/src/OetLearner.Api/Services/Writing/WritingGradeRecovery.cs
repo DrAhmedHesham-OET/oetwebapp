@@ -47,7 +47,7 @@ public static class WritingGradeRecovery
             => new(WritingGradeFailureCodes.ServicePaused, Retryable: true, AutoRetry: true),
         "writing_assessment_missing_input" or "writing_assessment_release_blocked" or "writing_assessment_profession_unsupported"
             => new(WritingGradeFailureCodes.TaskNotReady, Retryable: false, AutoRetry: false),
-        "writing_assessment_requires_review" or "writing_submission_flagged"
+        "writing_assessment_requires_review" or "writing_submission_flagged" or Paper.WritingPaperFeedbackGate.ReleaseHeldCode
             => new(WritingGradeFailureCodes.ManualReview, Retryable: false, AutoRetry: false),
         "writing_submission_too_long"
             => new(WritingGradeFailureCodes.LetterInvalid, Retryable: false, AutoRetry: false),
