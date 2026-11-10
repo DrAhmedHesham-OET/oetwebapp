@@ -32,7 +32,8 @@ const INSUFFICIENT_CREDIT_CODES = new Set([
 
 /** The Free Practice Campaign's one refusal. Its title is the marker the modal recognises in the message it is given. */
 export const FREE_PRACTICE_LIMIT_CODE = 'free_practice_limit';
-export const FREE_PRACTICE_LIMIT_TITLE = "You've reached today's free practice limit.";
+// Identical to FreePracticeLimit.Title on the server: the refusal message starts with it.
+export const FREE_PRACTICE_LIMIT_TITLE = "Today's free practice limit reached";
 
 const PRACTICE_MODULE_ROOTS = ['/listening', '/reading', '/writing', '/speaking'];
 
@@ -63,15 +64,11 @@ function recordFreePracticeLimit(err: { fieldErrors?: Array<{ field?: string; me
     : null;
 }
 
-/** "3 hours 12 minutes", "45 minutes", "1 hour". Rounded up, never "0 minutes". */
-export function describeRemaining(ms: number): string {
-  const minutes = Math.max(1, Math.ceil(ms / 60_000));
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  const parts: string[] = [];
-  if (hours > 0) parts.push(hours === 1 ? '1 hour' : `${hours} hours`);
-  if (rest > 0) parts.push(rest === 1 ? '1 minute' : `${rest} minutes`);
-  return parts.join(' ');
+/** "03:12:00": the time left as HH:MM:SS, rounded up to the second. */
+export function formatCountdown(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
 }
 
 export function isInsufficientCreditsError(
@@ -93,7 +90,7 @@ export function readInsufficientCreditsMessage(
     // Always starts with the title: that is how InsufficientCreditsModal knows to show the free-limit presentation.
     return e.message?.startsWith(FREE_PRACTICE_LIMIT_TITLE)
       ? e.message
-      : `${FREE_PRACTICE_LIMIT_TITLE} Your free practice will be available again soon. Want to continue now? Explore our Subscription & Packages.`;
+      : `${FREE_PRACTICE_LIMIT_TITLE}. You have reached your free practice limit for today. You can resume free practice soon.`;
   }
   return e.message ?? fallback;
 }
@@ -197,12 +194,10 @@ function FreePracticeLimitModal({ open, message, onClose }: { open: boolean; mes
     return () => window.clearInterval(timer);
   }, [open, message]);
 
-  const body = remainingMs !== null
-    ? `Your free practice will be available again in ${describeRemaining(remainingMs)}. Want to continue now? Explore our Subscription & Packages.`
-    : message.slice(FREE_PRACTICE_LIMIT_TITLE.length).trim();
-  const returnTime = returnAtMs !== null
-    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(returnAtMs))
-    : null;
+  // The date and time are the candidate's own (device time zone); the countdown is the server's remaining time, so a wrong clock cannot move it.
+  const body = returnAtMs !== null
+    ? `You have reached your free practice limit for today. You can resume free practice on ${new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(new Date(returnAtMs))} at ${new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(returnAtMs))}.`
+    : message.slice(FREE_PRACTICE_LIMIT_TITLE.length).replace(/^\.\s*/, '');
 
   // "Back to Practice": close, and leave a module page that cannot continue for the module's own practice page.
   const backToPractice = () => {
@@ -217,7 +212,13 @@ function FreePracticeLimitModal({ open, message, onClose }: { open: boolean; mes
     <Modal open={open} onClose={backToPractice} title={FREE_PRACTICE_LIMIT_TITLE}>
       <div className="space-y-4">
         <p className="text-sm leading-6 text-muted">{body}</p>
-        {returnTime ? <p className="text-xs text-muted">Available again at {returnTime}.</p> : null}
+        {remainingMs !== null ? (
+          <p className="text-sm font-semibold text-navy" aria-live="off">
+            {remainingMs > 0
+              ? `Free practice resumes in: ${formatCountdown(remainingMs)}`
+              : 'Free practice is available again. You can start a new practice now.'}
+          </p>
+        ) : null}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={backToPractice}>
             Back to Practice

@@ -96,9 +96,11 @@ export function WritingFormatPicker({ value, onChange, continueHref, onAvailabil
     onChange?.(format);
   };
 
-  // The Free Practice Campaign covers the learner: no credit price and no paid balance are described while it does.
+  // The Free Practice Campaign funds a covered start first, so no credit price is described while it does. The learner's real PAID
+  // balance stays visible as normal (a covered learner with nothing purchased sees no "0 remaining" line).
   const credits = availability?.freePractice ? null : availability?.creditsPerAssessment;
-  const remaining = availability && !availability.freePractice
+  const hasPaidBalance = availability != null && (availability.unlimited || availability.remainingAssessments > 0);
+  const remaining = availability && (!availability.freePractice || hasPaidBalance)
     ? availability.unlimited
       ? t('writing.paperMode.picker.unlimited')
       : t('writing.paperMode.picker.remaining', { count: availability.remainingAssessments })

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -836,32 +837,29 @@ public static class FreePracticeLimit
 {
     public const string ErrorCode = "free_practice_limit";
 
+    /// <summary>The limit card's title. The web client recognises a refusal by it, so the two must stay identical.</summary>
+    public const string Title = "Today's free practice limit reached";
+
     public static ApiException Create(DateTimeOffset returnAt, DateTimeOffset now)
     {
-        var remaining = returnAt - now;
+        // The server only knows UTC; the client rebuilds the same sentence in the candidate's own time zone from the two timestamps below.
+        var utc = returnAt.UtcDateTime;
         var message =
-            "You've reached today's free practice limit. "
-            + $"Your free practice will be available again in {Describe(remaining)}. "
-            + "Want to continue now? Explore our Subscription & Packages.";
+            $"{Title}. You have reached your free practice limit for today. "
+            + $"You can resume free practice on {utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)} at {utc.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.";
         return ApiException.PaymentRequired(
             ErrorCode,
             message,
             [
-                // The client formats both in the candidate's own time zone; the server only ever speaks UTC.
-                new ApiFieldError("returnAt", "free_practice_return_at", returnAt.UtcDateTime.ToString("O")),
+                new ApiFieldError("returnAt", "free_practice_return_at", utc.ToString("O")),
                 new ApiFieldError("serverNow", "free_practice_server_now", now.UtcDateTime.ToString("O")),
             ]);
     }
 
-    /// <summary>"3 hours 12 minutes", "45 minutes", "1 hour". Rounded up, never "0 minutes".</summary>
-    internal static string Describe(TimeSpan remaining)
+    /// <summary>"HH:MM:SS" of the time left, rounded up to the second and never negative. Hours may pass 24 only for a window longer than a day.</summary>
+    internal static string Countdown(TimeSpan remaining)
     {
-        var minutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
-        var hours = minutes / 60;
-        var rest = minutes % 60;
-        var parts = new List<string>(2);
-        if (hours > 0) parts.Add(hours == 1 ? "1 hour" : $"{hours} hours");
-        if (rest > 0) parts.Add(rest == 1 ? "1 minute" : $"{rest} minutes");
-        return string.Join(' ', parts);
+        var seconds = Math.Max(0, (long)Math.Ceiling(remaining.TotalSeconds));
+        return $"{seconds / 3600:00}:{seconds % 3600 / 60:00}:{seconds % 60:00}";
     }
 }

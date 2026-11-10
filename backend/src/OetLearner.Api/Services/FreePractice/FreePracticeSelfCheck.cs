@@ -1,3 +1,4 @@
+using System.Globalization;
 using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.FreePractice;
@@ -173,9 +174,10 @@ internal static class FreePracticeSelfCheck
             var lower = text.ToLowerInvariant();
             var clean = !lower.Contains("credit") && !lower.Contains("quota") && !lower.Contains("token")
                 && !lower.Contains("remaining") && !lower.Contains("trial") && !lower.Contains("used");
-            var copy = text.StartsWith("You've reached today's free practice limit.", StringComparison.Ordinal)
-                && text.Contains("will be available again in 3 hours 12 minutes.", StringComparison.Ordinal)
-                && text.EndsWith("Want to continue now? Explore our Subscription & Packages.", StringComparison.Ordinal);
+            var utcReturn = returnAt.UtcDateTime;
+            var copy = text.StartsWith("Today's free practice limit reached. You have reached your free practice limit for today. You can resume free practice on ", StringComparison.Ordinal)
+                && text.EndsWith($" at {utcReturn.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.", StringComparison.Ordinal)
+                && FreePracticeLimit.Title == "Today's free practice limit reached";
             var shape = error.StatusCode == StatusCodes.Status402PaymentRequired
                 && error.ErrorCode == FreePracticeLimit.ErrorCode
                 && error.FieldErrors.Any(f => f.Field == "returnAt")
@@ -185,12 +187,12 @@ internal static class FreePracticeSelfCheck
         }
 
         {
-            var cases = new (int Minutes, string Expected)[] { (1, "1 minute"), (45, "45 minutes"), (60, "1 hour"), (61, "1 hour 1 minute"), (192, "3 hours 12 minutes") };
-            var wrong = cases.Where(c => FreePracticeLimit.Describe(TimeSpan.FromMinutes(c.Minutes)) != c.Expected).ToList();
-            var rounding = FreePracticeLimit.Describe(TimeSpan.FromSeconds(1)) == "1 minute"
-                && FreePracticeLimit.Describe(TimeSpan.FromSeconds(61)) == "2 minutes";
-            Add("04b", "The countdown wording is exact and rounds up, never \"0 minutes\"",
-                wrong.Count == 0 && rounding, wrong.Count == 0 ? "All wordings match." : $"Wrong for {string.Join(", ", wrong.Select(w => w.Minutes))} minutes.");
+            var cases = new (int Seconds, string Expected)[] { (1, "00:00:01"), (59, "00:00:59"), (3600, "01:00:00"), (11_520, "03:12:00"), (86_400, "24:00:00") };
+            var wrong = cases.Where(c => FreePracticeLimit.Countdown(TimeSpan.FromSeconds(c.Seconds)) != c.Expected).ToList();
+            var rounding = FreePracticeLimit.Countdown(TimeSpan.FromMilliseconds(500)) == "00:00:01"
+                && FreePracticeLimit.Countdown(TimeSpan.FromSeconds(-5)) == "00:00:00";
+            Add("04b", "The live countdown is HH:MM:SS, rounds up to the second and never goes negative",
+                wrong.Count == 0 && rounding, wrong.Count == 0 ? "All countdowns match." : $"Wrong for {string.Join(", ", wrong.Select(w => w.Seconds))} seconds.");
         }
 
         // Defensive rule: an allowance lowered below what a window already used still blocks.

@@ -58,10 +58,25 @@ time, attempts by skill, unique users, attempts given back, cooldown windows (UT
 
 ## Candidate copy (only when a new attempt is refused)
 
-Title "You've reached today's free practice limit." Body "Your free practice will be available again in {time_remaining}. Want to
-continue now? Explore our Subscription & Packages." Buttons: View Subscription & Packages (`/subscriptions`), Back to Practice.
-The countdown is the server's `returnAt - serverNow`, ticked by the browser's monotonic clock; the local return time uses the device
-time zone. Shared modal: `components/domain/InsufficientCreditsModal.tsx`.
+Corrected 10 Nov 2026 (Faisal's corrections PDF, section B). Card title "Today's free practice limit reached". Body "You have reached
+your free practice limit for today. You can resume free practice on {next_available_local_date} at {next_available_local_time}." and
+a live line "Free practice resumes in: {HH:MM:SS}". Buttons: View Subscription & Packages (`/subscriptions`), Back to Practice. No
+number, count or "credits" wording. The card is shown only on the next attempt to start a new session after the allowance is used (or
+an exhausted-state practice entry), never to an account that can continue on a matching paid package.
+The countdown is the server's `returnAt - serverNow`, ticked by the browser's monotonic clock; the date and time use the device time
+zone. Shared modal: `components/domain/InsufficientCreditsModal.tsx`; server copy and the identical title: `FreePracticeLimit`.
+
+Paid balances are NOT hidden: a covered learner who has purchased credits or unlimited access still sees that real paid balance
+(dashboard, My Subscription, the Writing format picker and paper start dialog). Only the promotional allowance is invisible, so a
+start the allowance funds never says "1 credit" or "uses 1 letter from your balance".
+
+## Upgrade call to action
+
+The learner home shows ONE button, "Explore Upgrade Options", to the Subscription & Packages catalogue (`/subscriptions`) instead of
+the former "Upgrade to ... pay GBP 35" button. The catalogue shows each tier with live server prices and, on every card of a learner
+who holds an upgradeable course, either "Upgrade for GBP X" (the difference, from the held bundle's own tiers or the server's Classic
+pairs) or "New purchase at the full price. No upgrade credit applies." GBP 35 can only appear for the Classic 105 to Full 140 pair
+because it is the live price gap of that server pair. A purchase or an upgrade never touches the promotional allowance.
 
 ## Self-check and what stays manual
 

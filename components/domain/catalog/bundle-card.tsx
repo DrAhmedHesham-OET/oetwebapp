@@ -109,6 +109,8 @@ export interface BundleCardProps {
   upgradeFrom?: { name: string; difference: number } | null;
   /** The bundle's own upgrade options (shown on a held card). */
   showUpgrades: boolean;
+  /** The learner holds another course and this card is not an upgrade from it: say it is a new purchase at the full price. */
+  newPurchaseNote?: boolean;
   /** The catalogue could not be refreshed: prices may be stale, so the action is withheld. */
   disabled: boolean;
   onAdd: (bundle: CatalogBundle) => void;
@@ -122,6 +124,7 @@ export function BundleCard({
   owned,
   upgradeFrom,
   showUpgrades,
+  newPurchaseNote = false,
   disabled,
   onAdd,
 }: BundleCardProps) {
@@ -267,9 +270,14 @@ export function BundleCard({
               </>
             )
           ) : (
-            <Button fullWidth disabled={disabled} onClick={() => onAdd(bundle)} variant={hero ? 'primary' : 'outline'}>
-              <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Add to cart
-            </Button>
+            <>
+              <Button fullWidth disabled={disabled} onClick={() => onAdd(bundle)} variant={hero ? 'primary' : 'outline'}>
+                <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Add to cart
+              </Button>
+              {newPurchaseNote ? (
+                <p className="mt-2 text-center text-xs text-muted">New purchase at the full price. No upgrade credit applies.</p>
+              ) : null}
+            </>
           )}
         </div>
       </div>

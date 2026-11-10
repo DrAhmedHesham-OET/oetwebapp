@@ -9,7 +9,12 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
-import { fetchCatalogBundles, findCatalogBundle, normalizeBundlePlanCode } from '@/lib/api/catalog-bundles';
+import {
+  fetchCatalogBundles,
+  findCatalogBundle,
+  isUpgradeableBundleCode,
+  normalizeBundlePlanCode,
+} from '@/lib/api/catalog-bundles';
 import {
   courseCategoryLabel,
   isPlanBlockedForCategory,
@@ -164,6 +169,8 @@ export function CourseBundlesSection({
   const stale = loadFailed;
   const ownedCode = normalizeBundlePlanCode(entitlement?.planCode);
   const ownedBundle = useMemo(() => findCatalogBundle(data, ownedCode), [data, ownedCode]);
+  // A learner holding an upgradeable course sees, on every other card, whether it is an upgrade (pay the difference) or a new purchase.
+  const holdsCourse = Boolean(entitlement?.hasEligibleSubscription) && isUpgradeableBundleCode(ownedCode);
 
   const handleAdd = useCallback(
     (bundle: CatalogBundle) => {
@@ -217,7 +224,16 @@ export function CourseBundlesSection({
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {bundles.map((bundle) => {
-              const upgrade = ownedBundle?.upgrades.find((option) => option.toCode === bundle.code) ?? null;
+              // A held bundle upgrades along its own tiers; a held Classic course along the server's Classic pairs (for example the
+              // Classic course to the Full Course + Website Practice: only that pair is priced as a difference).
+              const upgrade =
+                ownedBundle?.upgrades.find((option) => option.toCode === bundle.code)
+                ?? (ownedBundle
+                  ? null
+                  : data?.classicUpgrades.find(
+                      (option) => option.fromCode.toLowerCase() === ownedCode && option.toCode.toLowerCase() === bundle.code.toLowerCase(),
+                    ) ?? null);
+              const owned = ownedCode !== '' && ownedCode === bundle.code.toLowerCase();
               return (
                 <BundleCard
                   key={bundle.code}
@@ -225,8 +241,9 @@ export function CourseBundlesSection({
                   format={selection.format}
                   hero={bundle.code === heroCode}
                   highlighted={highlightCode === bundle.code}
-                  owned={ownedCode !== '' && ownedCode === bundle.code.toLowerCase()}
-                  upgradeFrom={upgrade && ownedBundle ? { name: ownedBundle.name, difference: upgrade.difference } : null}
+                  owned={owned}
+                  upgradeFrom={upgrade ? { name: ownedBundle?.name ?? 'your Classic course', difference: upgrade.difference } : null}
+                  newPurchaseNote={holdsCourse && !owned && !upgrade}
                   showUpgrades={!stale}
                   disabled={stale}
                   onAdd={handleAdd}
