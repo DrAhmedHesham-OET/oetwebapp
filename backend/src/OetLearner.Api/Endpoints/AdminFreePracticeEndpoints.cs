@@ -24,6 +24,12 @@ public static class AdminFreePracticeEndpoints
             => Results.Ok(await service.GetAdminStatusAsync(ct)))
             .WithAdminRead("AdminBillingRead");
 
+        // On-demand proof (admin click only, never CI or a schedule): the brief's examples through the real rules, plus read-only
+        // audits of the live tables. Writes nothing.
+        group.MapPost("/self-check", async (IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.RunSelfCheckAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
         // The switch. The page shows the wave-specific confirmation first; the server insists on it so a stray call cannot flip it.
         group.MapPost("/switch", async (HttpContext http, FreePracticeSwitchRequest request,
             IFreePracticeService service, CancellationToken ct) =>

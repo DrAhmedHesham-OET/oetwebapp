@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Gift, Power, RefreshCw } from 'lucide-react';
+import { Gift, Power, RefreshCw, ShieldCheck } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { Badge } from '@/components/admin/ui/badge';
@@ -23,9 +23,11 @@ import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import {
   fetchFreePracticeStatus,
+  runFreePracticeSelfCheck,
   switchFreePractice,
   type FreePracticeAdminStatus,
   type FreePracticeAudienceMode,
+  type FreePracticeSelfCheckReport,
 } from '@/lib/api/admin-free-practice';
 
 const SKILL_LABELS: Record<string, string> = {
@@ -87,6 +89,21 @@ export default function AdminFreePracticeCampaignPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<'on' | 'off' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState<FreePracticeSelfCheckReport | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const runCheck = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      setCheck(await runFreePracticeSelfCheck());
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : 'The self-check could not be run.');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -206,6 +223,13 @@ export default function AdminFreePracticeCampaignPage() {
               Promotional attempts by skill
             </h2>
             <p className="mt-1 text-xs text-admin-fg-muted">Current wave (or the latest one while OFF). Counts the attempts the campaign paid for.</p>
+            <p className="mt-2 text-xs text-admin-fg-muted">
+              Every attempt of the wave by what paid for it:{' '}
+              {(['PROMO', 'PAID', 'PERMANENT_FREE'] as const)
+                .map((source) => `${source === 'PERMANENT_FREE' ? 'permanent free' : source.toLowerCase()} ${status.attemptsByFunding.find((entry) => entry.source === source)?.attempts ?? 0}`)
+                .join(' · ')}
+              .
+            </p>
             <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(['listening', 'reading', 'writing', 'speaking'] as const).map((skill) => (
                 <li key={skill} className="rounded-admin-lg border border-admin-border p-3">
@@ -265,6 +289,50 @@ export default function AdminFreePracticeCampaignPage() {
                 </table>
               </div>
             )}
+          </section>
+
+          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-check">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="free-practice-check" className="text-base font-semibold text-admin-fg-default">
+                  Self-check
+                </h2>
+                <p className="mt-1 max-w-2xl text-xs text-admin-fg-muted">
+                  Runs the brief&apos;s own examples (the 13:27 return, no midnight reset, the 24-hour refresh, the wave audiences, the
+                  limit message) through the real rules, then audits the live tables. It writes nothing and runs only when you click.
+                  The scenarios that need real attempts on a live account (paper upload, live Speaking, two devices at once) stay manual.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                startIcon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void runCheck()}
+                loading={checking}
+              >
+                Run self-check
+              </Button>
+            </div>
+            {check ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-sm text-admin-fg-default">
+                  <span className="font-semibold">{check.passed} passed</span>
+                  {check.failed > 0 ? <span className="font-semibold text-admin-danger">, {check.failed} failed</span> : null}
+                  <span className="text-admin-fg-muted"> at {formatUtc(check.generatedAt)}</span>
+                </p>
+                <ul className="divide-y divide-admin-border/60 text-sm">
+                  {check.rows.map((row) => (
+                    <li key={row.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+                      <Badge variant={row.passed ? 'success' : 'danger'}>{row.passed ? 'PASS' : 'FAIL'}</Badge>
+                      <span className="w-10 shrink-0 text-xs text-admin-fg-muted">{row.id}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-admin-fg-default">{row.scenario}</span>
+                        <span className="block break-words text-xs text-admin-fg-muted">{row.detail}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
 
           <p className="text-xs text-admin-fg-muted">Server time {formatUtc(status.serverNowUtc)}.</p>

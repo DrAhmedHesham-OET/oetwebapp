@@ -39,6 +39,9 @@ public sealed record FreePracticeGrant(bool Covered, bool Eligible, DateTimeOffs
 
 public sealed record FreePracticeSkillCount(string Skill, int Attempts);
 
+/// <summary>Attempts of the current (or latest) wave by what paid for them: PROMO, PAID or PERMANENT_FREE.</summary>
+public sealed record FreePracticeFundingCount(string Source, int Attempts);
+
 public sealed record FreePracticeWaveView(
     string Id,
     int Sequence,
@@ -63,6 +66,7 @@ public sealed record FreePracticeAdminStatus(
     int Allowance,
     int WindowHours,
     IReadOnlyList<FreePracticeSkillCount> AttemptsBySkill,
+    IReadOnlyList<FreePracticeFundingCount> AttemptsByFunding,
     int UniquePromoUsers,
     int ReversedAttempts,
     int ActiveCooldowns,
@@ -89,7 +93,20 @@ public interface IFreePracticeService
     /// <summary>Compensation: gives the unit back when the attempt could not be created. A no-op for an unknown or already reversed key.</summary>
     Task ReleaseAsync(string attemptKey, string reason, CancellationToken ct);
 
+    /// <summary>
+    /// The attempt funding record for an attempt the campaign did NOT pay for (<see cref="FreePracticeFunding.Paid"/> or
+    /// <see cref="FreePracticeFunding.PermanentFree"/>), so a resume continues on its original source and diagnostics can show every
+    /// attempt. Written only while a wave is active, never touches an allowance window, never throws.
+    /// </summary>
+    Task RecordFundingAsync(string userId, string skill, string mode, string attemptKey, string fundingSource, CancellationToken ct);
+
     Task<FreePracticeAdminStatus> GetAdminStatusAsync(CancellationToken ct);
+
+    /// <summary>
+    /// On-demand admin proof: the brief's own examples through the real pure rules, then read-only audits of the live tables.
+    /// Writes nothing and calls no provider.
+    /// </summary>
+    Task<FreePracticeSelfCheckReport> RunSelfCheckAsync(CancellationToken ct);
 
     /// <summary>The ON/OFF switch. The first-ever ON opens wave 1 (all accounts); every later ON opens a new-accounts-only wave. Idempotent.</summary>
     Task<FreePracticeAdminStatus> SetEnabledAsync(bool enabled, string adminId, string adminName, CancellationToken ct);
@@ -120,31 +137,21 @@ public sealed class FreePracticeService(
     private static int Allowance => Tunables.FreePracticeAllowance.Value;
     private static TimeSpan WindowSpan => TimeSpan.FromHours(Tunables.FreePracticeWindowHours.Value);
 
-    // ── Pure window rule ─────────────────────────────────────────────────────────
+    // ── Rules live in FreePracticeRules (pure); these only map stored rows to and from them ──────────
 
-    internal readonly record struct WindowView(bool Reset, DateTimeOffset? BlockedUntil);
+    private static FreePracticeWindowState ToState(FreePracticeWindow window)
+        => new(window.WindowStartedAt, window.UsedCount, window.EighthUsedAt, window.CooldownUntil);
 
-    /// <summary>What the stored window means at <paramref name="now"/>: whether it starts afresh, or until when it blocks.</summary>
-    internal static WindowView Evaluate(FreePracticeWindow? window, DateTimeOffset now, int allowance, TimeSpan span)
+    private static void Apply(FreePracticeWindow window, FreePracticeWindowState state)
     {
-        if (window is null) return new WindowView(true, null);
-
-        // An exhausted window: the hard cooldown wins over the normal refresh time.
-        if (window.CooldownUntil is { } cooldown)
-        {
-            return now >= cooldown ? new WindowView(true, null) : new WindowView(false, cooldown);
-        }
-
-        if (now >= window.WindowStartedAt + span) return new WindowView(true, null);
-
-        // Defensive: the allowance was lowered by an admin below what the window already used.
-        return window.UsedCount >= allowance
-            ? new WindowView(false, window.WindowStartedAt + span)
-            : new WindowView(false, null);
+        window.WindowStartedAt = state.StartedAt;
+        window.UsedCount = state.Used;
+        window.EighthUsedAt = state.EighthUsedAt;
+        window.CooldownUntil = state.CooldownUntil;
     }
 
     private static bool InAudience(FreePracticeActivationWave wave, DateTimeOffset accountCreatedAt)
-        => wave.AudienceMode == FreePracticeAudience.FirstAll || accountCreatedAt >= wave.ActivatedAt;
+        => FreePracticeRules.InAudience(wave.AudienceMode, wave.ActivatedAt, accountCreatedAt);
 
     private static string Fit(string value, int max) => value.Length <= max ? value : value[..max];
 
@@ -184,7 +191,7 @@ public sealed class FreePracticeService(
             {
                 var window = await db.FreePracticeWindows.AsNoTracking()
                     .FirstOrDefaultAsync(w => w.CampaignId == FreePracticeCampaignIds.Default && w.UserId == userId, ct);
-                var view = Evaluate(window, clock.GetUtcNow(), Allowance, WindowSpan);
+                var view = FreePracticeRules.Evaluate(window is null ? null : ToState(window), clock.GetUtcNow(), Allowance, WindowSpan);
                 availability = new FreePracticeAvailability(true, view.BlockedUntil is null, view.BlockedUntil);
             }
         }
@@ -214,6 +221,7 @@ public sealed class FreePracticeService(
         => db.FreePracticeUsages.AsNoTracking()
             .AnyAsync(u => u.CampaignId == FreePracticeCampaignIds.Default
                 && u.AttemptKey == key
+                && u.FundingSource == FreePracticeFunding.Promo
                 && u.Outcome == FreePracticeOutcomes.Committed, ct);
 
     private static async Task<FreePracticeActivationWave?> LoadActiveWaveAsync(LearnerDbContext db, CancellationToken ct)
@@ -290,7 +298,10 @@ public sealed class FreePracticeService(
         // Priority 0, resume: an attempt already paid for by the campaign continues on it, whatever the switch says now.
         if (existing is { Outcome: FreePracticeOutcomes.Committed })
         {
-            return new FreePracticeGrant(true, true, null);
+            // Already recorded as paid or permanently free: it continues on that source and never spends a unit.
+            return existing.FundingSource == FreePracticeFunding.Promo
+                ? new FreePracticeGrant(true, true, null)
+                : FreePracticeGrant.NotEligible;
         }
 
         var wave = await LoadActiveWaveAsync(db, ct);
@@ -305,11 +316,11 @@ public sealed class FreePracticeService(
 
         var window = await db.FreePracticeWindows
             .FirstOrDefaultAsync(w => w.CampaignId == FreePracticeCampaignIds.Default && w.UserId == userId, ct);
-        var view = Evaluate(window, now, allowance, span);
-        if (view.BlockedUntil is { } blockedUntil)
+        var (next, blockedUntil) = FreePracticeRules.ConsumeUnit(window is null ? null : ToState(window), now, allowance, span);
+        if (blockedUntil is { } returnAt)
         {
             memo.Remove(userId);
-            return new FreePracticeGrant(false, true, blockedUntil);
+            return new FreePracticeGrant(false, true, returnAt);
         }
 
         if (window is null)
@@ -319,25 +330,12 @@ public sealed class FreePracticeService(
                 Id = NewId("fpw"),
                 CampaignId = FreePracticeCampaignIds.Default,
                 UserId = userId,
-                WindowStartedAt = now,
             };
             db.FreePracticeWindows.Add(window);
         }
-        else if (view.Reset)
-        {
-            window.WindowStartedAt = now;
-            window.UsedCount = 0;
-            window.EighthUsedAt = null;
-            window.CooldownUntil = null;
-        }
 
-        window.UsedCount++;
-        if (window.UsedCount >= allowance)
-        {
-            // The last allowed attempt: the cooldown starts at this exact moment and ends one window later.
-            window.EighthUsedAt = now;
-            window.CooldownUntil = now + span;
-        }
+        // The last allowed attempt starts the cooldown at this exact moment; the rule decides, this only stores it.
+        Apply(window, next!);
         window.UpdatedAt = now;
 
         if (existing is null)
@@ -402,6 +400,67 @@ public sealed class FreePracticeService(
         }
     }
 
+    public async Task RecordFundingAsync(
+        string userId, string skill, string mode, string attemptKey, string fundingSource, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(attemptKey)
+            || fundingSource == FreePracticeFunding.Promo)
+        {
+            return;
+        }
+
+        try
+        {
+            var key = Fit(attemptKey, 200);
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+
+            // Only while a wave is active: while the campaign is OFF this is one cheap read and nothing is written.
+            var wave = await LoadActiveWaveAsync(db, ct);
+            if (wave is null) return;
+
+            var now = clock.GetUtcNow();
+            var existing = await db.FreePracticeUsages
+                .FirstOrDefaultAsync(u => u.CampaignId == FreePracticeCampaignIds.Default && u.AttemptKey == key, ct);
+            if (existing is null)
+            {
+                db.FreePracticeUsages.Add(new FreePracticeUsage
+                {
+                    Id = NewId("fpu"),
+                    CampaignId = FreePracticeCampaignIds.Default,
+                    WaveId = wave.Id,
+                    UserId = userId,
+                    AttemptKey = key,
+                    Skill = Fit(skill.Trim().ToLowerInvariant(), 16),
+                    Mode = Fit(mode.Trim().ToLowerInvariant(), 32),
+                    FundingSource = fundingSource,
+                    Outcome = FreePracticeOutcomes.Committed,
+                    CreatedAt = now,
+                });
+            }
+            else if (existing.Outcome == FreePracticeOutcomes.Reversed)
+            {
+                // A promotional unit that was given back, then paid for another way: the record follows the attempt.
+                existing.FundingSource = fundingSource;
+                existing.Outcome = FreePracticeOutcomes.Committed;
+                existing.OutcomeReason = null;
+                existing.ReversedAt = null;
+                existing.WaveId = wave.Id;
+                existing.CreatedAt = now;
+            }
+            else
+            {
+                return;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Free practice funding record ({Source}) for attempt {AttemptKey} could not be written.", fundingSource, attemptKey);
+        }
+    }
+
     private async Task ReleaseCoreAsync(string key, string reason, CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -416,22 +475,22 @@ public sealed class FreePracticeService(
         await using var transaction = await BeginLockedAsync(db, $"free-practice:{owner}", ct);
         var usage = await db.FreePracticeUsages
             .FirstOrDefaultAsync(u => u.CampaignId == FreePracticeCampaignIds.Default && u.AttemptKey == key, ct);
-        if (usage is null || usage.Outcome != FreePracticeOutcomes.Committed) return;
+        if (usage is null || usage.Outcome != FreePracticeOutcomes.Committed || usage.FundingSource != FreePracticeFunding.Promo) return;
 
         var now = clock.GetUtcNow();
         var window = await db.FreePracticeWindows
             .FirstOrDefaultAsync(w => w.CampaignId == FreePracticeCampaignIds.Default && w.UserId == owner, ct);
 
         // Only a unit spent in the window that is still open is given back; an older window is gone.
-        if (window is not null && window.UsedCount > 0 && usage.CreatedAt >= window.WindowStartedAt)
+        if (window is not null)
         {
-            window.UsedCount--;
-            if (window.UsedCount < Allowance)
+            var before = ToState(window);
+            var after = FreePracticeRules.GiveBackUnit(before, usage.CreatedAt, Allowance);
+            if (after != before)
             {
-                window.EighthUsedAt = null;
-                window.CooldownUntil = null;
+                Apply(window, after);
+                window.UpdatedAt = now;
             }
-            window.UpdatedAt = now;
         }
 
         usage.Outcome = FreePracticeOutcomes.Reversed;
@@ -456,6 +515,74 @@ public sealed class FreePracticeService(
         return await BuildStatusAsync(db, ct);
     }
 
+    public async Task<FreePracticeSelfCheckReport> RunSelfCheckAsync(CancellationToken ct)
+    {
+        var rows = new List<FreePracticeCheckRow>(FreePracticeSelfCheck.RunRules());
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var now = clock.GetUtcNow();
+        const string campaignId = FreePracticeCampaignIds.Default;
+
+        var campaign = await db.FreePracticeCampaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == campaignId, ct);
+        var waves = await db.FreePracticeActivationWaves.AsNoTracking()
+            .Where(w => w.CampaignId == campaignId)
+            .OrderBy(w => w.SequenceNumber)
+            .ToListAsync(ct);
+
+        // 20 - the switch history proves wave identity and audience (read-only audits of the live tables from here on).
+        var open = waves.Where(w => w.DeactivatedAt is null).ToList();
+        var enabled = campaign is { Enabled: true };
+        rows.Add(new FreePracticeCheckRow("D01", "Live: exactly one wave is open while the campaign is ON, none while it is OFF",
+            enabled ? open.Count == 1 && open[0].Id == campaign!.CurrentActivationId : open.Count == 0,
+            $"enabled={enabled}, open waves={open.Count}."));
+
+        var inOrder = waves.Select(w => w.SequenceNumber).SequenceEqual(Enumerable.Range(1, waves.Count));
+        var audiencesRight = waves.Count == 0
+            || (waves[0].AudienceMode == FreePracticeAudience.FirstAll
+                && waves.Skip(1).All(w => w.AudienceMode == FreePracticeAudience.LaterNewOnly));
+        rows.Add(new FreePracticeCheckRow("D02", "Live: waves are numbered 1..n, only the first covers all accounts",
+            inOrder && audiencesRight, $"{waves.Count} wave(s) on record."));
+
+        var outOfBounds = await db.FreePracticeWindows.AsNoTracking()
+            .CountAsync(w => w.CampaignId == campaignId && (w.UsedCount < 0 || w.UsedCount > 50), ct);
+        rows.Add(new FreePracticeCheckRow("D03", "Live: no account window has a used count outside 0 to the largest allowance an admin may set",
+            outOfBounds == 0, $"{outOfBounds} window(s) out of bounds."));
+
+        // Every account in an active cooldown rests on exactly as many committed attempts as its window counts.
+        var cooling = await (
+            from w in db.FreePracticeWindows.AsNoTracking()
+            where w.CampaignId == campaignId && w.CooldownUntil != null && w.CooldownUntil > now
+            select new
+            {
+                w.UsedCount,
+                Committed = db.FreePracticeUsages.Count(u => u.CampaignId == campaignId
+                    && u.UserId == w.UserId
+                    && u.Outcome == FreePracticeOutcomes.Committed
+                    && u.FundingSource == FreePracticeFunding.Promo
+                    && u.CreatedAt >= w.WindowStartedAt),
+            }).Take(500).ToListAsync(ct);
+        var mismatched = cooling.Count(x => x.Committed != x.UsedCount);
+        rows.Add(new FreePracticeCheckRow("D04", "Live: each active cooldown is backed by exactly as many ledger attempts as its window counts",
+            mismatched == 0, $"{cooling.Count} active cooldown(s) checked, {mismatched} mismatched."));
+
+        var usersWithoutEnrolment = await db.FreePracticeUsages.AsNoTracking()
+            .CountAsync(u => u.CampaignId == campaignId
+                && u.FundingSource == FreePracticeFunding.Promo
+                && !db.FreePracticeEnrolments.Any(e => e.CampaignId == campaignId && e.UserId == u.UserId), ct);
+        rows.Add(new FreePracticeCheckRow("D05", "Live: every account with a promotional attempt has its one enrolment record",
+            usersWithoutEnrolment == 0, $"{usersWithoutEnrolment} attempt(s) without an enrolment."));
+
+        var orphanEnrolments = await db.FreePracticeEnrolments.AsNoTracking()
+            .CountAsync(e => e.CampaignId == campaignId
+                && !db.FreePracticeActivationWaves.Any(w => w.Id == e.FirstWaveId), ct);
+        rows.Add(new FreePracticeCheckRow("D06", "Live: every enrolment points at a recorded wave",
+            orphanEnrolments == 0, $"{orphanEnrolments} enrolment(s) without a wave."));
+
+        var passed = rows.Count(r => r.Passed);
+        return new FreePracticeSelfCheckReport(now, passed, rows.Count - passed, rows);
+    }
+
     private async Task<FreePracticeAdminStatus> BuildStatusAsync(LearnerDbContext db, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -467,7 +594,9 @@ public sealed class FreePracticeService(
             .ToListAsync(ct);
 
         var perWave = await db.FreePracticeUsages.AsNoTracking()
-            .Where(u => u.CampaignId == FreePracticeCampaignIds.Default && u.Outcome == FreePracticeOutcomes.Committed)
+            .Where(u => u.CampaignId == FreePracticeCampaignIds.Default
+                && u.FundingSource == FreePracticeFunding.Promo
+                && u.Outcome == FreePracticeOutcomes.Committed)
             .GroupBy(u => u.WaveId)
             .Select(g => new { WaveId = g.Key, Attempts = g.Count(), Users = g.Select(x => x.UserId).Distinct().Count() })
             .ToListAsync(ct);
@@ -481,12 +610,26 @@ public sealed class FreePracticeService(
             : (await db.FreePracticeUsages.AsNoTracking()
                 .Where(u => u.CampaignId == FreePracticeCampaignIds.Default
                     && u.WaveId == focus.Id
+                    && u.FundingSource == FreePracticeFunding.Promo
                     && u.Outcome == FreePracticeOutcomes.Committed)
                 .GroupBy(u => u.Skill)
                 .Select(g => new { Skill = g.Key, Attempts = g.Count() })
                 .ToListAsync(ct))
                 .Select(x => new FreePracticeSkillCount(x.Skill, x.Attempts))
                 .OrderBy(x => x.Skill, StringComparer.Ordinal)
+                .ToList();
+
+        var byFunding = focus is null
+            ? new List<FreePracticeFundingCount>()
+            : (await db.FreePracticeUsages.AsNoTracking()
+                .Where(u => u.CampaignId == FreePracticeCampaignIds.Default
+                    && u.WaveId == focus.Id
+                    && u.Outcome == FreePracticeOutcomes.Committed)
+                .GroupBy(u => u.FundingSource)
+                .Select(g => new { Source = g.Key, Attempts = g.Count() })
+                .ToListAsync(ct))
+                .Select(x => new FreePracticeFundingCount(x.Source, x.Attempts))
+                .OrderBy(x => x.Source, StringComparer.Ordinal)
                 .ToList();
 
         var reversed = await db.FreePracticeUsages.AsNoTracking()
@@ -516,10 +659,11 @@ public sealed class FreePracticeService(
             CurrentAudienceMode: current?.AudienceMode,
             CurrentActivatedAt: current?.ActivatedAt,
             FirstActivatedAt: campaign?.FirstActivatedAt,
-            NextOnAudience: waves.Count == 0 ? FreePracticeAudience.FirstAll : FreePracticeAudience.LaterNewOnly,
+            NextOnAudience: FreePracticeRules.AudienceForNextOn(waves.Count, campaign?.FirstActivatedAt is not null),
             Allowance: Allowance,
             WindowHours: Tunables.FreePracticeWindowHours.Value,
             AttemptsBySkill: bySkill,
+            AttemptsByFunding: byFunding,
             UniquePromoUsers: focus is null ? 0 : perWave.FirstOrDefault(x => x.WaveId == focus.Id)?.Users ?? 0,
             ReversedAttempts: reversed,
             ActiveCooldowns: activeCooldowns,
@@ -566,7 +710,7 @@ public sealed class FreePracticeService(
                 CampaignId = FreePracticeCampaignIds.Default,
                 SequenceNumber = last + 1,
                 ActivatedAt = now,
-                AudienceMode = first ? FreePracticeAudience.FirstAll : FreePracticeAudience.LaterNewOnly,
+                AudienceMode = FreePracticeRules.AudienceForNextOn(last, campaign.FirstActivatedAt is not null),
                 ActivatedBy = Fit(adminId, 64),
             };
             db.FreePracticeActivationWaves.Add(wave);

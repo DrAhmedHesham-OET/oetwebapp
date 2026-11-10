@@ -346,7 +346,20 @@ public sealed class SpeakingSessionService(
                         // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
                         throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
                     }
+
+                    // Paid: recorded so a resume continues on that source. A no-op while the campaign is OFF.
+                    if (freePractice is not null)
+                    {
+                        await freePractice.RecordFundingAsync(
+                            userId, FreePracticeSkills.Speaking, "practice", refId, FreePracticeFunding.Paid, ct);
+                    }
                 }
+            }
+            else if (session.Mode == SpeakingSessionMode.AiSelfPractice && freePractice is not null)
+            {
+                // A bound free-sample use: permanently free under its original rules, recorded and never an allowance unit.
+                await freePractice.RecordFundingAsync(
+                    userId, FreePracticeSkills.Speaking, "practice", $"practice:{session.Id}", FreePracticeFunding.PermanentFree, ct);
             }
 
             session.WarmupEndedAt = now;

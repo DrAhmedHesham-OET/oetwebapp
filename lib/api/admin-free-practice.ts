@@ -41,6 +41,8 @@ export interface FreePracticeAdminStatus {
   allowance: number;
   windowHours: number;
   attemptsBySkill: FreePracticeSkillCount[];
+  /** Attempts of the current (or latest) wave by what paid for them: PROMO, PAID or PERMANENT_FREE. */
+  attemptsByFunding: Array<{ source: string; attempts: number }>;
   uniquePromoUsers: number;
   reversedAttempts: number;
   activeCooldowns: number;
@@ -49,6 +51,26 @@ export interface FreePracticeAdminStatus {
   totalEnrolments: number;
   history: FreePracticeWave[];
   serverNowUtc: string;
+}
+
+/** One check of the self-check: a number is the brief's section 09 scenario it proves, a `D` id audits the live tables. */
+export interface FreePracticeCheckRow {
+  id: string;
+  scenario: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface FreePracticeSelfCheckReport {
+  generatedAt: string;
+  passed: number;
+  failed: number;
+  rows: FreePracticeCheckRow[];
+}
+
+/** Admin click only: runs the brief's examples through the real rules and audits the live tables. Writes nothing. */
+export function runFreePracticeSelfCheck(): Promise<FreePracticeSelfCheckReport> {
+  return apiRequest<FreePracticeSelfCheckReport>('/v1/admin/free-practice/self-check', { method: 'POST' }, { maxRetries: 0 });
 }
 
 export function fetchFreePracticeStatus(): Promise<FreePracticeAdminStatus> {

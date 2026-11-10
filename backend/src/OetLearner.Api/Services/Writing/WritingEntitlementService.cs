@@ -299,6 +299,15 @@ public sealed class WritingEntitlementService(
     /// </summary>
     private async Task RecordStartAsync(string? userId, string referenceId, string? taskId, string source, int charged, CancellationToken ct)
     {
+        // Free Practice Campaign attempt funding record: what paid for this start when the campaign did not (the campaign's own
+        // starts are recorded by its gatekeeper). A no-op while the campaign is OFF.
+        if (freePractice is not null && !string.IsNullOrWhiteSpace(userId) && source != "free_practice")
+        {
+            await freePractice.RecordFundingAsync(
+                userId, FreePracticeSkills.Writing, "computer", referenceId,
+                source == "free_sample" ? FreePracticeFunding.PermanentFree : FreePracticeFunding.Paid, ct);
+        }
+
         db.AnalyticsEvents.Add(new AnalyticsEventRecord
         {
             Id = $"evt-{Guid.NewGuid():N}",

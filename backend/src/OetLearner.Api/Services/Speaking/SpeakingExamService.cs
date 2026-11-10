@@ -1520,6 +1520,13 @@ public sealed class SpeakingExamService(
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
             throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
         }
+
+        // Paid (a card hold or a mock-exam unit): recorded once per exam so a resume continues on that source. A no-op while OFF.
+        if (slot == "a")
+        {
+            await freePractice.RecordFundingAsync(
+                exam.UserId, FreePracticeSkills.Speaking, "exam", $"exam:{exam.Id}:paid", FreePracticeFunding.Paid, ct);
+        }
     }
 
     /// <summary>The promotional ledger reference and zero-unit hold reference of an exam funded by the Free Practice Campaign.</summary>

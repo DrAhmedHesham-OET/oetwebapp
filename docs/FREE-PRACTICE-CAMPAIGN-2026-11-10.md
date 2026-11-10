@@ -63,13 +63,30 @@ continue now? Explore our Subscription & Packages." Buttons: View Subscription &
 The countdown is the server's `returnAt - serverNow`, ticked by the browser's monotonic clock; the local return time uses the device
 time zone. Shared modal: `components/domain/InsufficientCreditsModal.tsx`.
 
-## Not covered (deliberate, reported to the owner)
+## Self-check and what stays manual
 
-- Legacy endpoints that no current page calls (`POST /v1/writing/attempts`, the generic `Attempt` create for Listening/Reading) stay on
-  their paid gates. Speaking drills and mock exams are separate products and unchanged.
+Admin > Marketing > Free practice campaign > **Run self-check** (`POST /v1/admin/free-practice/self-check`; admin click only, writes
+nothing, never CI). It runs the brief's own examples through the real pure rules (`FreePracticeRules`): scenarios 01, 02, 04, 05
+(13:27:00 return, no 09:00 refresh, no midnight reset), 06 (24 h refresh from the first use), 11, 12, 13 (wave audiences, the brief's A to F
+example), 14 (no early top-up), 17 (compensation lifts the cooldown, an older window is untouched) and the exact limit copy and wording.
+It then audits the live tables (D01 to D06: one open wave, wave numbering, window bounds, cooldowns backed by ledger attempts,
+enrolments, wave links). Scenarios that need real attempts on a live account stay the owner's manual UAT: 03 (no number visible on
+screen), 07 to 10 (paid balances and OFF behaviour end to end), 15 (two devices at once; the guard is a per-account Postgres advisory
+lock plus unique indexes), 16 (paper upload), 18 to 20.
+
+## Funding records
+
+`FreePracticeUsages` holds every attempt of an active wave by source: PROMO (spends a unit), PAID and PERMANENT_FREE (recorded by
+`RecordFundingAsync`, never touching a window). A paid or permanently free key is never re-funded by the campaign (resume continues
+on its original source). Nothing is written while the campaign is OFF.
+
+## Not covered (deliberate)
+
+- Legacy Listening paper attempts (`POST /v1/listening/attempts`) are covered at create and submit. The legacy Writing attempt
+  (`POST /v1/writing/attempts`, no page calls it), Speaking drills and mock exams stay on their paid gates.
 - Fail-open: any fault inside the campaign layer answers "not covered" (logged) so a learner can still start on the paid path;
   while the switch is OFF a start costs one cheap read and no transaction.
 - `GET /v1/free-practice/coverage` (`{ covered }`, a flag only) lets the Speaking role-play page hide its static "1 card = 2 credits"
   line while the campaign covers the learner; Writing uses the `freePractice` flag on its availability response.
-- No automated QA exists (owner directive 2026-10-06). The brief's 20 launch scenarios are the owner's manual checks; the
-  switch must stay OFF until the Writing, Speaking and Listening/Reading flows are validated end to end.
+- No automated QA exists (owner directive 2026-10-06). The switch must stay OFF until the Writing, Speaking and Listening/Reading
+  flows are validated end to end. The first ON is one-way: it opens Wave 1 for every existing account, so it must not be used as a test.

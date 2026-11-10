@@ -21,10 +21,16 @@ public static class FreePracticeAudience
     public const string LaterNewOnly = "LATER_NEW_ONLY";
 }
 
-/// <summary>Values of <see cref="FreePracticeUsage.FundingSource"/>. Paid and permanently free attempts are recorded by their own ledgers.</summary>
+/// <summary>Values of <see cref="FreePracticeUsage.FundingSource"/>. Only PROMO rows ever touch an allowance window.</summary>
 public static class FreePracticeFunding
 {
     public const string Promo = "PROMO";
+
+    /// <summary>The attempt was paid for by the account's own entitlement (credits, a package or unlimited access).</summary>
+    public const string Paid = "PAID";
+
+    /// <summary>The attempt is a permanently free sample, which stays free under its original rules.</summary>
+    public const string PermanentFree = "PERMANENT_FREE";
 }
 
 /// <summary>Values of <see cref="FreePracticeUsage.Outcome"/>.</summary>

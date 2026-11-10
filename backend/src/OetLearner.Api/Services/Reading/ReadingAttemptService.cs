@@ -381,17 +381,23 @@ public sealed class ReadingAttemptService(
         // billed once via the mock credit instead.
         string? feedbackMessage = null;
         string? promoKey = null;
+        // Reading makes a fresh attempt on every start, so the Free Practice key is shared by a double click on the same paper,
+        // mode and scope.
+        var promoAttemptKey = FreePracticeKeys.Reading(
+            userId, paperId, mode.ToString().ToLowerInvariant(), scopeJson, DateTimeOffset.UtcNow);
         if (billObjectivePractice && ContentEntitlementService.IsFreeSample(paper.TagsCsv))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
+            if (freePractice is not null)
+            {
+                await freePractice.RecordFundingAsync(
+                    userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, FreePracticeFunding.PermanentFree, ct);
+            }
         }
         else
         {
-            // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched. Reading makes a
-            // fresh attempt on every start, so the key is shared by a double click on the same paper, mode and scope.
-            var promoAttemptKey = FreePracticeKeys.Reading(
-                userId, paperId, mode.ToString().ToLowerInvariant(), scopeJson, DateTimeOffset.UtcNow);
+            // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
             var promo = billObjectivePractice && freePractice is not null
                 ? await freePractice.TryReserveAsync(
                     userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, ct)
@@ -413,6 +419,11 @@ public sealed class ReadingAttemptService(
                 }
                 creditResult.EnsureDebited();
                 feedbackMessage = creditResult.FeedbackMessage;
+                if (freePractice is not null)
+                {
+                    await freePractice.RecordFundingAsync(
+                        userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, FreePracticeFunding.Paid, ct);
+                }
             }
         }
 

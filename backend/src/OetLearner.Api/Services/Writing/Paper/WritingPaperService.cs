@@ -610,6 +610,16 @@ public sealed class WritingPaperService(
         attempt.ProcessAttempts = 0;
         attempt.NextProcessAt = now;
         attempt.ProcessingClaimedAt = null;
+
+            if (!promo.Covered)
+            {
+                // Paid (or the permanently free sample): recorded so a resume continues on that source. No-op while the campaign is OFF.
+                var permanentFree = await new FreeSampleService(db).IsOfferedAsync(
+                    userId, FreeSampleService.Writing, attempt.ScenarioId.ToString("D"), ct);
+                await freePractice.RecordFundingAsync(
+                    userId, FreePracticeSkills.Writing, "paper", reference,
+                    permanentFree ? FreePracticeFunding.PermanentFree : FreePracticeFunding.Paid, ct);
+            }
         attempt.ProcessingStartedAt ??= now;
         attempt.UpdatedAt = now;
         db.AnalyticsEvents.Add(new AnalyticsEventRecord

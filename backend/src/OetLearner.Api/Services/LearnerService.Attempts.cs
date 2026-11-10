@@ -355,10 +355,28 @@ public partial class LearnerService
                 "free_speaking_session_required",
                 "Your free Speaking sample now runs in the Speaking session player. Open it from the Speaking page.");
         }
+        // Free Practice Campaign, priority 1 (legacy Listening paper attempts; their paid debit happens when the attempt is
+        // submitted, which skips it for an attempt the campaign paid for). Never at all while the campaign is OFF.
+        string? promoKey = null;
+        if (freePractice is not null && subtest == "listening")
+        {
+            var grant = await freePractice.TryReserveAsync(userId, "listening", mode, attempt.Id, cancellationToken);
+            if (grant.Covered) promoKey = attempt.Id;
+        }
+
         db.Attempts.Add(attempt);
-        await LearnerWorkflowCoordinator.AttachAttemptToDiagnosticAsync(db, attempt, cancellationToken);
-        await RecordEventAsync(userId, "task_started", new { attemptId = attempt.Id, contentId = attempt.ContentId, subtest = attempt.SubtestCode, mode = attempt.Mode, context = attempt.Context, freeSample }, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await LearnerWorkflowCoordinator.AttachAttemptToDiagnosticAsync(db, attempt, cancellationToken);
+            await RecordEventAsync(userId, "task_started", new { attemptId = attempt.Id, contentId = attempt.ContentId, subtest = attempt.SubtestCode, mode = attempt.Mode, context = attempt.Context, freeSample }, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch when (promoKey is not null && freePractice is not null)
+        {
+            // The attempt never became usable: give the free attempt back.
+            await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+            throw;
+        }
         if (markingPolicy is not null)
         {
             var markingPolicyResolver = markingPolicyService ?? new AssessmentMarkingPolicyService(db);
@@ -500,7 +518,9 @@ public partial class LearnerService
             return new { attemptId = attempt.Id, evaluationId = existing.Id, state = "completed" };
         }
 
-        if (aiPackageCreditService is not null)
+        // An attempt the Free Practice Campaign paid for takes nothing from a paid balance at submit either.
+        var paidByCampaign = freePractice is not null && await freePractice.IsFundedAsync(attempt.Id, cancellationToken);
+        if (aiPackageCreditService is not null && !paidByCampaign)
         {
             // The paper (sample / content item) is the billing unit, matching the
             // part-practice and full-paper start gates: the reference is per

@@ -734,6 +734,11 @@ public sealed class ListeningLearnerService(
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
+            if (freePractice is not null)
+            {
+                await freePractice.RecordFundingAsync(
+                    userId, FreePracticeSkills.Listening, normalizedMode, genericAttemptId, FreePracticeFunding.PermanentFree, ct);
+            }
         }
         else
         {
@@ -759,6 +764,11 @@ public sealed class ListeningLearnerService(
                 }
                 creditResult.EnsureDebited();
                 feedbackMessage = creditResult.FeedbackMessage;
+                if (freePractice is not null)
+                {
+                    await freePractice.RecordFundingAsync(
+                        userId, FreePracticeSkills.Listening, normalizedMode, genericAttemptId, FreePracticeFunding.Paid, ct);
+                }
             }
         }
 
@@ -2019,6 +2029,11 @@ public sealed class ListeningLearnerService(
             // Owner "Free Mocks": the tagged free-sample paper never debits —
             // covers the exam start and Part practice, which both land here.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
+            if (freePractice is not null)
+            {
+                await freePractice.RecordFundingAsync(
+                    userId, FreePracticeSkills.Listening, isPartPractice ? "part_practice" : normalizedMode, relationalAttemptId, FreePracticeFunding.PermanentFree, ct);
+            }
         }
         else
         {
@@ -2044,6 +2059,11 @@ public sealed class ListeningLearnerService(
                 }
                 creditResult.EnsureDebited();
                 feedbackMessage = creditResult.FeedbackMessage;
+                if (freePractice is not null)
+                {
+                    await freePractice.RecordFundingAsync(
+                        userId, FreePracticeSkills.Listening, isPartPractice ? "part_practice" : normalizedMode, relationalAttemptId, FreePracticeFunding.Paid, ct);
+                }
             }
         }
         var scopedMaxRaw = source.Questions.Sum(q => q.Points);
