@@ -25,6 +25,7 @@ import { ApiError, fetchRoleCard } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { showCreditFeedback } from '@/lib/credit-feedback';
 import { listFreeSamples, type FreeSampleOption } from '@/lib/api/free-samples';
+import { fetchFreePracticeCoverage } from '@/lib/api/free-practice';
 import {
   blockingSpeakingSession,
   isAlreadyPastGateConflict,
@@ -82,6 +83,22 @@ export default function RoleCardPreview() {
       .catch(() => setCard(null))
       .finally(() => setLoading(false));
   }, [id, requestedFreeCard]);
+
+  // The Free Practice Campaign covers this learner: the static price line below is not shown while it pays for the card.
+  const [coveredByCampaign, setCoveredByCampaign] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchFreePracticeCoverage()
+      .then((covered) => {
+        if (active) setCoveredByCampaign(covered);
+      })
+      .catch(() => {
+        if (active) setCoveredByCampaign(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!requestedFreeCard) return;
@@ -262,9 +279,11 @@ export default function RoleCardPreview() {
                   />
                 ) : null}
                 <SpeakingRulesConsent freeSample={isFreeCard} onStart={handleStart} />
-                <p className="text-center text-xs font-semibold text-muted" data-testid="speaking-card-credit-cost">
-                  {isFreeCard ? 'No credit required for the free sample' : '1 card = 2 credits · charged only when graded'}
-                </p>
+                {!isFreeCard && coveredByCampaign ? null : (
+                  <p className="text-center text-xs font-semibold text-muted" data-testid="speaking-card-credit-cost">
+                    {isFreeCard ? 'No credit required for the free sample' : '1 card = 2 credits · charged only when graded'}
+                  </p>
+                )}
               </>
             )}
           </div>

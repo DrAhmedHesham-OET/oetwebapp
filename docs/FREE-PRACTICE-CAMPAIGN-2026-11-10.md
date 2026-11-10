@@ -1,7 +1,8 @@
 # Free Practice Campaign (Black Friday 2026)
 
 Owner brief: `OET_Black_Friday_Free_Practice_Faisal_Implementation_Spec_10Nov2026.pdf` (10 Nov 2026). Target launch 15 Nov 2026.
-Status: built, **OFF by default**. Not tested - owner QA. Nothing is enabled until the owner switches it ON.
+Status: built and live in production (release `da73b3980`, Build images + Deploy production green, migration applied), **OFF by
+default**. Not tested - owner QA. Nothing is enabled until the owner switches it ON.
 
 ## What it is
 
@@ -66,6 +67,9 @@ time zone. Shared modal: `components/domain/InsufficientCreditsModal.tsx`.
 
 - Legacy endpoints that no current page calls (`POST /v1/writing/attempts`, the generic `Attempt` create for Listening/Reading) stay on
   their paid gates. Speaking drills and mock exams are separate products and unchanged.
-- The Speaking role-play card still shows its static price line ("1 card = 2 credits"); it is not a usage count.
+- Fail-open: any fault inside the campaign layer answers "not covered" (logged) so a learner can still start on the paid path;
+  while the switch is OFF a start costs one cheap read and no transaction.
+- `GET /v1/free-practice/coverage` (`{ covered }`, a flag only) lets the Speaking role-play page hide its static "1 card = 2 credits"
+  line while the campaign covers the learner; Writing uses the `freePractice` flag on its availability response.
 - No automated QA exists (owner directive 2026-10-06). The brief's 20 launch scenarios are the owner's manual checks; the
   switch must stay OFF until the Writing, Speaking and Listening/Reading flows are validated end to end.

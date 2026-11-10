@@ -3527,6 +3527,7 @@ app.MapCustomerSupportAdminEndpoints();
 app.MapAnswerKeyReportAdminEndpoints();
 app.MapAdminCampaignEndpoints();
 app.MapAdminFreePracticeEndpoints();
+app.MapFreePracticeLearnerEndpoints();
 app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
 app.MapEmbeddingUsageAdminEndpoints();

@@ -152,11 +152,26 @@ public sealed class FreePracticeService(
 
     // ── Reads ────────────────────────────────────────────────────────────────────
 
+    // Fail-open by design: the campaign is an optional layer beside billing, so a fault in it must never stop a learner from
+    // starting practice on the paid path. Any error answers "not covered" and is logged; cancellation still propagates.
     public async Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userId)) return FreePracticeAvailability.None;
         if (memo.TryGetValue(userId, out var cached)) return cached;
 
+        try
+        {
+            return await ComputeAvailabilityAsync(userId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Free practice availability could not be read for {UserId}; treating the account as not covered.", userId);
+            return FreePracticeAvailability.None;
+        }
+    }
+
+    private async Task<FreePracticeAvailability> ComputeAvailabilityAsync(string userId, CancellationToken ct)
+    {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
 
@@ -182,13 +197,24 @@ public sealed class FreePracticeService(
     {
         if (string.IsNullOrWhiteSpace(attemptKey)) return false;
         var key = Fit(attemptKey, 200);
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
-        return await db.FreePracticeUsages.AsNoTracking()
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+            return await IsFundedAsync(db, key, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Free practice funding could not be read for attempt {AttemptKey}; treating it as unfunded.", key);
+            return false;
+        }
+    }
+
+    private static Task<bool> IsFundedAsync(LearnerDbContext db, string key, CancellationToken ct)
+        => db.FreePracticeUsages.AsNoTracking()
             .AnyAsync(u => u.CampaignId == FreePracticeCampaignIds.Default
                 && u.AttemptKey == key
                 && u.Outcome == FreePracticeOutcomes.Committed, ct);
-    }
 
     private static async Task<FreePracticeActivationWave?> LoadActiveWaveAsync(LearnerDbContext db, CancellationToken ct)
     {
@@ -231,9 +257,31 @@ public sealed class FreePracticeService(
     {
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(attemptKey)) return FreePracticeGrant.NotEligible;
 
-        var key = Fit(attemptKey, 200);
+        try
+        {
+            return await ReserveCoreAsync(userId, skill, mode, Fit(attemptKey, 200), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Fail-open: nothing was committed (the transaction rolls back), so the start simply continues on the paid path.
+            logger.LogError(ex, "Free practice reservation failed for {UserId}, attempt {AttemptKey}; falling back to the paid path.", userId, attemptKey);
+            return FreePracticeGrant.NotEligible;
+        }
+    }
+
+    private async Task<FreePracticeGrant> ReserveCoreAsync(
+        string userId, string skill, string mode, string key, CancellationToken ct)
+    {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+
+        // Cheap read first: while the campaign is OFF (the default) a start pays for no transaction and no lock. A resume of an
+        // attempt the campaign already paid for is still recognised.
+        if (await LoadActiveWaveAsync(db, ct) is null)
+        {
+            return await IsFundedAsync(db, key, ct) ? new FreePracticeGrant(true, true, null) : FreePracticeGrant.NotEligible;
+        }
+
         await using var transaction = await BeginLockedAsync(db, $"free-practice:{userId}", ct);
 
         var existing = await db.FreePracticeUsages
@@ -343,6 +391,19 @@ public sealed class FreePracticeService(
         if (string.IsNullOrWhiteSpace(attemptKey)) return;
         var key = Fit(attemptKey, 200);
 
+        try
+        {
+            await ReleaseCoreAsync(key, reason, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Compensation runs inside a failure path: it must never replace the original error. Logged for the admin to reconcile.
+            logger.LogError(ex, "Free practice unit for attempt {AttemptKey} could not be given back ({Reason}).", key, reason);
+        }
+    }
+
+    private async Task ReleaseCoreAsync(string key, string reason, CancellationToken ct)
+    {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
 
