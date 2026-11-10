@@ -404,6 +404,14 @@ function renderInline(text: string, keyPrefix: string, rtl = false): ReactNode[]
   };
 
   while (index < text.length) {
+    // A line break inside a table cell or a list item ("Task one<br>Task two"): the only HTML the renderer accepts.
+    const lineBreak = /^<br\s*\/?>/i.exec(text.slice(index, index + 8));
+    if (lineBreak) {
+      nodes.push(<br key={`${keyPrefix}-br-${keyIndex++}`} />);
+      index += lineBreak[0].length;
+      continue;
+    }
+
     if (text.startsWith('**', index)) {
       const end = text.indexOf('**', index + 2);
       if (end !== -1) {
@@ -489,7 +497,7 @@ function renderInline(text: string, keyPrefix: string, rtl = false): ReactNode[]
 }
 
 function isInlineSpecialStart(text: string, index: number): boolean {
-  return text[index] === '*' || text[index] === '_' || text[index] === '`' || text[index] === '[';
+  return text[index] === '*' || text[index] === '_' || text[index] === '`' || text[index] === '[' || text[index] === '<';
 }
 
 function parseLink(text: string): { label: string; href: string; length: number } | null {
