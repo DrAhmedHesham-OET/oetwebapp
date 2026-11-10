@@ -16,20 +16,22 @@ type TableAlignment = 'start' | 'left' | 'center' | 'right';
 
 type TextDir = 'rtl' | 'ltr' | 'auto';
 
-const ARABIC_LETTERS = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/g;
-const LATIN_LETTERS = /[A-Za-z]/g;
+const ARABIC_WORDS = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]+/g;
+const LATIN_WORDS = /[A-Za-z]+/g;
 
 /**
- * Reading direction of one block, by the script that dominates it (not by its first letter: an Arabic
- * sentence that opens with "Listening" is still an Arabic sentence). Links are ignored so a long URL cannot
- * flip an Arabic paragraph. A block with no letters at all follows the surrounding page.
+ * Reading direction of one block, by its words rather than its first letter: an Arabic sentence that opens with
+ * "Listening", or carries several English OET terms, is still an Arabic sentence, while one Arabic word inside an
+ * English sentence is not. Links are ignored so a long URL cannot flip an Arabic paragraph. A block with no letters
+ * at all follows the surrounding page.
  */
 export function blockDir(text: string): TextDir {
-  const words = text.replace(/https?:\/\/\S+/g, ' ');
-  const arabic = (words.match(ARABIC_LETTERS) ?? []).length;
-  const latin = (words.match(LATIN_LETTERS) ?? []).length;
+  const plain = text.replace(/https?:\/\/\S+/g, ' ');
+  const arabic = (plain.match(ARABIC_WORDS) ?? []).length;
+  const latin = (plain.match(LATIN_WORDS) ?? []).length;
   if (arabic === 0 && latin === 0) return 'auto';
-  return arabic >= latin && arabic > 0 ? 'rtl' : 'ltr';
+  if (arabic === 0) return 'ltr';
+  return (arabic >= 2 ? arabic * 2 >= latin : latin === 0) ? 'rtl' : 'ltr';
 }
 
 // One left-to-right phrase inside Arabic text: a URL, or Latin words / numbers with the joiners that belong
