@@ -12,7 +12,46 @@ export interface MarkdownContentProps {
   plain?: boolean;
 }
 
-type TableAlignment = 'left' | 'center' | 'right';
+type TableAlignment = 'start' | 'left' | 'center' | 'right';
+
+type TextDir = 'rtl' | 'ltr' | 'auto';
+
+const ARABIC_LETTERS = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/g;
+const LATIN_LETTERS = /[A-Za-z]/g;
+
+/**
+ * Reading direction of one block, by the script that dominates it (not by its first letter: an Arabic
+ * sentence that opens with "Listening" is still an Arabic sentence). Links are ignored so a long URL cannot
+ * flip an Arabic paragraph. A block with no letters at all follows the surrounding page.
+ */
+export function blockDir(text: string): TextDir {
+  const words = text.replace(/https?:\/\/\S+/g, ' ');
+  const arabic = (words.match(ARABIC_LETTERS) ?? []).length;
+  const latin = (words.match(LATIN_LETTERS) ?? []).length;
+  if (arabic === 0 && latin === 0) return 'auto';
+  return arabic >= latin && arabic > 0 ? 'rtl' : 'ltr';
+}
+
+// One left-to-right phrase inside Arabic text: a URL, or Latin words / numbers with the joiners that belong
+// inside one phrase ("short answer", "0/500", "35 min", "7-day"). Parentheses are never part of a run, so a
+// bracket is never split from its partner.
+const LTR_RUN = /https?:\/\/[^\s)،؛]+|[A-Za-z0-9](?:[A-Za-z0-9 .,'’:/%+\-_&=?#@]*[A-Za-z0-9%])?/g;
+
+/** Wrap each left-to-right run in its own isolate so it keeps its internal order and cannot reorder the Arabic around it. */
+function isolateLtr(value: string, keyBase: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const run = new RegExp(LTR_RUN.source, 'g');
+  let last = 0;
+  let count = 0;
+  let match: RegExpExecArray | null;
+  while ((match = run.exec(value)) !== null) {
+    if (match.index > last) out.push(value.slice(last, match.index));
+    out.push(<bdi key={`${keyBase}-${count++}`} dir="ltr">{match[0]}</bdi>);
+    last = match.index + match[0].length;
+  }
+  if (last < value.length) out.push(value.slice(last));
+  return out;
+}
 
 type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
@@ -36,76 +75,80 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
   switch (block.type) {
     case 'heading': {
       const headingClasses = 'font-bold tracking-tight text-current';
+      const dir = blockDir(block.text);
+      const inline = renderInline(block.text, `${key}-inline`, dir === 'rtl');
       switch (block.level) {
         case 1:
-          return <h1 key={key} className={cn(headingClasses, 'text-xl')}>{renderInline(block.text, `${key}-inline`)}</h1>;
+          return <h1 key={key} dir={dir} className={cn(headingClasses, 'text-xl')}>{inline}</h1>;
         case 2:
-          return <h2 key={key} className={cn(headingClasses, 'text-lg')}>{renderInline(block.text, `${key}-inline`)}</h2>;
+          return <h2 key={key} dir={dir} className={cn(headingClasses, 'text-lg')}>{inline}</h2>;
         case 3:
-          return <h3 key={key} className={cn(headingClasses, 'text-base')}>{renderInline(block.text, `${key}-inline`)}</h3>;
+          return <h3 key={key} dir={dir} className={cn(headingClasses, 'text-base')}>{inline}</h3>;
         case 4:
-          return <h4 key={key} className={cn(headingClasses, 'text-sm')}>{renderInline(block.text, `${key}-inline`)}</h4>;
+          return <h4 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h4>;
         case 5:
-          return <h5 key={key} className={cn(headingClasses, 'text-sm')}>{renderInline(block.text, `${key}-inline`)}</h5>;
+          return <h5 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h5>;
         case 6:
         default:
-          return <h6 key={key} className={cn(headingClasses, 'eyebrow')}>{renderInline(block.text, `${key}-inline`)}</h6>;
+          return <h6 key={key} dir={dir} className={cn(headingClasses, 'eyebrow')}>{inline}</h6>;
       }
     }
-    case 'paragraph':
+    case 'paragraph': {
+      const dir = blockDir(block.text);
       return (
-        <p key={key} className="whitespace-pre-wrap leading-6 text-current">
-          {renderInline(block.text, `${key}-inline`)}
+        <p key={key} dir={dir} className="whitespace-pre-wrap leading-6 text-current">
+          {renderInline(block.text, `${key}-inline`, dir === 'rtl')}
         </p>
       );
-    case 'blockquote':
+    }
+    case 'blockquote': {
+      const dir = blockDir(block.text);
       return (
-        <blockquote key={key} className="rounded-xl border border-border bg-background-light px-4 py-3 italic text-current">
+        <blockquote key={key} dir={dir} className="rounded-xl border border-border bg-background-light px-4 py-3 italic text-current">
           <span className="whitespace-pre-wrap leading-6">
-            {renderInline(block.text, `${key}-inline`)}
+            {renderInline(block.text, `${key}-inline`, dir === 'rtl')}
           </span>
         </blockquote>
       );
-    case 'list':
+    }
+    case 'list': {
+      const dir = blockDir(block.items.join(' '));
+      const items = block.items.map((item, itemIndex) => (
+        <li key={`${key}-item-${itemIndex}`} className="whitespace-pre-wrap">
+          {renderInline(item, `${key}-item-${itemIndex}`, dir === 'rtl')}
+        </li>
+      ));
       return block.ordered ? (
-        <ol key={key} className="list-decimal space-y-1 pl-5 leading-6 text-current">
-          {block.items.map((item, itemIndex) => (
-            <li key={`${key}-item-${itemIndex}`} className="whitespace-pre-wrap">
-              {renderInline(item, `${key}-item-${itemIndex}`)}
-            </li>
-          ))}
-        </ol>
+        <ol key={key} dir={dir} className="list-decimal space-y-1 ps-5 leading-6 text-current">{items}</ol>
       ) : (
-        <ul key={key} className="list-disc space-y-1 pl-5 leading-6 text-current">
-          {block.items.map((item, itemIndex) => (
-            <li key={`${key}-item-${itemIndex}`} className="whitespace-pre-wrap">
-              {renderInline(item, `${key}-item-${itemIndex}`)}
-            </li>
-          ))}
-        </ul>
+        <ul key={key} dir={dir} className="list-disc space-y-1 ps-5 leading-6 text-current">{items}</ul>
       );
+    }
     case 'code':
       return (
-        <pre key={key} className="overflow-x-auto rounded-xl border border-border bg-background-light px-4 py-3 text-xs leading-6 text-current">
+        <pre key={key} dir="ltr" className="overflow-x-auto rounded-xl border border-border bg-background-light px-4 py-3 text-xs leading-6 text-current">
           <code className="font-mono whitespace-pre-wrap">{block.text}</code>
         </pre>
       );
-    case 'table':
+    case 'table': {
+      // One direction for the whole table, so its columns read in one order and every cell aligns the same way.
+      const dir = blockDir([...block.header, ...block.rows.flat()].join(' '));
+      const rtl = dir === 'rtl';
       return (
-        <div key={key} className="overflow-x-auto rounded-xl border border-border">
+        <div key={key} dir={dir} className="overflow-x-auto rounded-xl border border-border">
           <table className="min-w-full border-collapse text-sm text-current">
             <thead className="bg-background-light">
               <tr className="border-b border-border/60">
                 {block.header.map((cell, cellIndex) => {
-                  const alignment = block.alignments[cellIndex] ?? 'left';
+                  const alignment = block.alignments[cellIndex] ?? 'start';
                   return (
                     <th
                       key={`${key}-head-${cellIndex}`}
                       scope="col"
-                      className="border-b border-border/60 px-3 py-2 text-left font-semibold"
+                      className="border-b border-border/60 px-3 py-2 font-semibold"
                       style={tableAlignmentStyle(alignment)}
                     >
-                      {renderInline(cell, `${key}-head-${cellIndex}`)}
+                      {renderInline(cell, `${key}-head-${cellIndex}`, rtl)}
                     </th>
                   );
                 })}
@@ -115,7 +158,7 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
               {block.rows.map((row, rowIndex) => (
                 <tr key={`${key}-row-${rowIndex}`}>
                   {block.header.map((_, cellIndex) => {
-                    const alignment = block.alignments[cellIndex] ?? 'left';
+                    const alignment = block.alignments[cellIndex] ?? 'start';
                     const cell = row[cellIndex] ?? '';
                     return (
                       <td
@@ -124,7 +167,7 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
                         style={tableAlignmentStyle(alignment)}
                       >
                         <div className="whitespace-pre-wrap leading-6">
-                          {renderInline(cell, `${key}-row-${rowIndex}-cell-${cellIndex}`)}
+                          {renderInline(cell, `${key}-row-${rowIndex}-cell-${cellIndex}`, rtl)}
                         </div>
                       </td>
                     );
@@ -135,6 +178,7 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
           </table>
         </div>
       );
+    }
     default:
       return null;
   }
@@ -182,6 +226,12 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
       }
       blocks.push({ type: 'code', text: codeLines.join('\n') });
       void fenceInfo;
+      continue;
+    }
+
+    // A model sometimes writes the header row twice before the separator; show it once.
+    if (line.includes('|') && isTableStart(lines, index + 1) && sameRow(splitTableRow(line), splitTableRow(lines[index + 1]))) {
+      index += 1;
       continue;
     }
 
@@ -277,7 +327,9 @@ function parseTableBlock(lines: string[], startIndex: number): { block: Markdown
     const current = lines[index];
     if (!current.trim()) break;
     if (!current.includes('|')) break;
-    rows.push(splitTableRow(current));
+    const row = splitTableRow(current);
+    // The header repeated as the first body row is one header, not a data row.
+    if (!(rows.length === 0 && sameRow(row, header))) rows.push(row);
     index += 1;
   }
 
@@ -328,16 +380,25 @@ function parseTableAlignment(cell: string): TableAlignment {
   const right = value.endsWith(':');
   if (left && right) return 'center';
   if (right) return 'right';
-  return 'left';
+  if (left) return 'left';
+  // No marker: follow the table's own reading direction (left in English, right in Arabic).
+  return 'start';
 }
 
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+function sameRow(a: string[], b: string[]): boolean {
+  const norm = (cells: string[]) => cells.map((c) => c.replace(/\s+/g, ' ').trim().toLowerCase()).join('|');
+  return a.length > 0 && norm(a) === norm(b);
+}
+
+function renderInline(text: string, keyPrefix: string, rtl = false): ReactNode[] {
   const nodes: ReactNode[] = [];
   let index = 0;
   let keyIndex = 0;
 
   const pushText = (value: string) => {
-    if (value) nodes.push(value);
+    if (!value) return;
+    if (rtl) nodes.push(...isolateLtr(value, `${keyPrefix}-ltr-${keyIndex++}`));
+    else nodes.push(value);
   };
 
   while (index < text.length) {
@@ -347,7 +408,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         const inner = text.slice(index + 2, end);
         nodes.push(
           <strong key={`${keyPrefix}-strong-${keyIndex++}`}>
-            {renderInline(inner, `${keyPrefix}-strong-${keyIndex}`)}
+            {renderInline(inner, `${keyPrefix}-strong-${keyIndex}`, rtl)}
           </strong>,
         );
         index = end + 2;
@@ -361,7 +422,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         const inner = text.slice(index + 2, end);
         nodes.push(
           <strong key={`${keyPrefix}-strong-${keyIndex++}`}>
-            {renderInline(inner, `${keyPrefix}-strong-${keyIndex}`)}
+            {renderInline(inner, `${keyPrefix}-strong-${keyIndex}`, rtl)}
           </strong>,
         );
         index = end + 2;
@@ -376,7 +437,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         if (safeHref) {
           nodes.push(
             <a key={`${keyPrefix}-link-${keyIndex++}`} href={safeHref} className="underline underline-offset-2">
-              {renderInline(link.label, `${keyPrefix}-link-${keyIndex}`)}
+              {renderInline(link.label, `${keyPrefix}-link-${keyIndex}`, rtl)}
             </a>,
           );
         } else {
@@ -406,7 +467,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         const inner = text.slice(index + 1, end);
         nodes.push(
           <em key={`${keyPrefix}-em-${keyIndex++}`}>
-            {renderInline(inner, `${keyPrefix}-em-${keyIndex}`)}
+            {renderInline(inner, `${keyPrefix}-em-${keyIndex}`, rtl)}
           </em>,
         );
         index = end + 1;

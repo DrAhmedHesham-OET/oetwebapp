@@ -19,6 +19,23 @@ export interface AiAssistantPanelProps {
   onClose: () => void;
 }
 
+/** A connection status shows only if it lasts this long: a quick re-sync (tab regained focus) is not worth a flash. */
+const STATUS_DELAY_MS = 800;
+
+/** True only once `active` has stayed true for `delayMs`; false again the moment it ends. */
+function useAfterDelay(active: boolean, delayMs: number): boolean {
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => setElapsed(true), delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      setElapsed(false);
+    };
+  }, [active, delayMs]);
+  return active && elapsed;
+}
+
 /**
  * Chat panel for the AI Learning Companion.
  *
@@ -104,6 +121,9 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
   const reconnecting = connectionState === 'reconnecting'
     || connectionState === 'connecting'
     || connectionState === 'disconnected';
+
+  const showReconnecting = useAfterDelay(reconnecting && messages.length > 0, STATUS_DELAY_MS);
+  const showCatchingUp = useAfterDelay(!reconnecting && isRecovering, STATUS_DELAY_MS);
 
   const handleCancel = () => {
     void cancelTurn();
@@ -357,22 +377,6 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
       </div>
       )}
 
-      {/* The conversation lives on the server, so a dropped connection is a status, not a loss. */}
-      {reconnecting && messages.length > 0 && (
-        <div
-          role="status"
-          data-testid="assistant-reconnecting"
-          className="border-b border-border bg-background-light px-4 py-1.5 text-xs text-muted"
-        >
-          Reconnecting… your conversation is saved.
-        </div>
-      )}
-      {!reconnecting && isRecovering && (
-        <div role="status" className="border-b border-border bg-background-light px-4 py-1.5 text-xs text-muted">
-          Catching up on your conversation…
-        </div>
-      )}
-
       {/* A reply that never arrived: the message is saved; resending it cannot duplicate it. */}
       {retryable && !isStreaming && (
         <div
@@ -407,20 +411,35 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
         </div>
       )}
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4">
-        <AiAssistantMessages
-          messages={messages}
-          streamingContent={isStreaming ? streamingContent : undefined}
-          streamingCitations={isStreaming ? citations : undefined}
-          streamingStatus={isStreaming ? streamingStatus : undefined}
-          activeToolCalls={undefined}
-          onRetryMessage={handleRetry}
-          emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
-          hideToolActivity={true}
-          onNavigate={onClose}
-          allowWrongLinkReport={isLearner}
-        />
+      {/* Messages. The conversation lives on the server, so a dropped connection is a status, not a loss; the status
+          floats over the top of the list and appears only if it lasts, so it never pushes the conversation down
+          or flashes on a brief re-sync. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {(showReconnecting || showCatchingUp) && (
+          <div className="pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-3">
+            <div
+              role="status"
+              data-testid={showReconnecting ? 'assistant-reconnecting' : undefined}
+              className="rounded-full border border-border bg-surface/95 px-3 py-1 text-xs text-muted shadow-sm"
+            >
+              {showReconnecting ? 'Reconnecting… your conversation is saved.' : 'Catching up on your conversation…'}
+            </div>
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto p-4">
+          <AiAssistantMessages
+            messages={messages}
+            streamingContent={isStreaming ? streamingContent : undefined}
+            streamingCitations={isStreaming ? citations : undefined}
+            streamingStatus={isStreaming ? streamingStatus : undefined}
+            activeToolCalls={undefined}
+            onRetryMessage={handleRetry}
+            emptyLabel={isLearner ? 'Say hello to Sami' : undefined}
+            hideToolActivity={true}
+            onNavigate={onClose}
+            allowWrongLinkReport={isLearner}
+          />
+        </div>
       </div>
 
       {/* Free Sami Trial counter + "Unlock Full Sami" (learners on no paid package only) */}

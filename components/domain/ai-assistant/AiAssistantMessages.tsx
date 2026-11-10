@@ -4,7 +4,7 @@ import { AlertTriangle, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { MarkdownContent } from '@/components/ui/markdown-content';
+import { blockDir, MarkdownContent } from '@/components/ui/markdown-content';
 import { splitActionLines, toInternalPath, type ActionLine } from '@/lib/ai-assistant/action-lines';
 import { documentFromRow, documentProvenance, documentSizeLabel } from '@/lib/ai-assistant/documents';
 import type { AiMessage, MessageCitation, StreamingStatus, ToolCallInfo } from '@/lib/ai-assistant/types';
@@ -126,7 +126,8 @@ export function AiAssistantMessages({
         </div>
       )}
       {streamingContent !== undefined && (
-        <div className="rounded-lg bg-background-light p-3" data-testid="streaming-message">
+        // Same box as the finished answer (mr-8): a different width here made the whole reply reflow when it completed.
+        <div className="mr-8 rounded-lg bg-background-light p-3" data-testid="streaming-message">
           {streamingContent === '' && streamingStatus !== 'tool-calling' ? (
             <WaitingForAnswer />
           ) : (
@@ -282,7 +283,7 @@ function MessageBubble({
         renderer changes what the learner sees themselves type.
       */}
       {isUser ? (
-        <div className="whitespace-pre-wrap text-sm">{message.content}</div>
+        <div dir={blockDir(message.content ?? '')} className="whitespace-pre-wrap text-sm">{message.content}</div>
       ) : (
         <MarkdownContent markdown={body} className="prose prose-sm max-w-none" plain />
       )}
