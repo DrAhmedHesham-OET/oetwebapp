@@ -115,8 +115,10 @@ Each control is a tunable that can be switched off from Admin > Settings without
 - Release `097834f62`: Build images run 42888094282 (green), Deploy production run 42891638775 (green), live on slot green
   10 Nov 2026 20:07 UTC (web, api ready and live health 200, serving image proof OK).
 - Paper-Based self-check on production after the deploy: 50 passed, 0 failed (all incident cases included).
-- Booklet-text check on production: 3 letters found. The 2 known letters, plus `abaff363` (Grade C, raw 22), whose transcript's first
-  line is the printed booklet title "Answer Booklet". No feedback quotes it. It is not regraded yet: that is the owner's decision.
+- Booklet-text check on production: 3 letters found. The 2 known letters, plus `abaff363` (submission `fbaef050`), whose transcript's
+  first line was the printed booklet title "Answer Booklet" (confirmed printed on the page 1 photo). No feedback quoted it. On the
+  owner's order (11 Nov 2026) it was corrected and regraded the same way (only that line removed): raw 22 -> 21 (Genre & Style
+  7 -> 6, the fresh grade's own judgement), scaled 290 -> 290, Grade C unchanged; the candidate got the one-time notice.
 - Read again and regrade on the two letters ran the new pipeline (booklet text removed from both new transcripts) and the photo
   check held both instead of publishing: `2ccba9a1` on a hyphen ("No Q-wave" vs "No Qwave", now accepted as the same reading,
   commit after 097834f62), `0d4c783e` on a real reading-order fault in the new read ("Convenience." moved to the start of a line).
