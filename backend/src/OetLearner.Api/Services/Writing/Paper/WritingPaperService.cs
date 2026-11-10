@@ -223,7 +223,7 @@ public sealed class WritingPaperService(
         // upload is accepted (SubmitAsync), so an attempt abandoned before that spends nothing.
         var promo = freePractice is null
             ? FreePracticeAvailability.None
-            : await freePractice.GetAvailabilityAsync(userId, ct);
+            : await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Writing, "paper", ct);
         if (promo.UnitAvailable)
         {
             return;
@@ -235,7 +235,7 @@ public sealed class WritingPaperService(
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
             if (promo.CoolingDown)
             {
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
             }
 
             var message = entitlement.Reason switch
@@ -608,7 +608,7 @@ public sealed class WritingPaperService(
             {
                 // Spent in another skill since this attempt started, and nothing paid to fall back on: say so now, with the
                 // pages kept, rather than failing the assessment after the upload.
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
             }
 
             if (!promo.Covered)

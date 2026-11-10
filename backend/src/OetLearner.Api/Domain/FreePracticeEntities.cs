@@ -11,14 +11,36 @@ public static class FreePracticeCampaignIds
     public const string Default = "free-practice";
 }
 
-/// <summary>Values of <see cref="FreePracticeActivationWave.AudienceMode"/>.</summary>
+/// <summary>Values of <see cref="FreePracticeActivationWave.AudienceMode"/> and <see cref="FreePracticeCampaign.AudienceChoice"/>.</summary>
 public static class FreePracticeAudience
 {
-    /// <summary>The first-ever ON: every registered account plus anyone who registers while the wave is on.</summary>
+    /// <summary>Legacy (Black Friday wave 1): every registered account plus anyone who registers while the wave is on. Same rule as <see cref="Both"/>.</summary>
     public const string FirstAll = "FIRST_ALL";
 
-    /// <summary>Every later ON: only accounts created after that ON.</summary>
+    /// <summary>Legacy: a later ON of the original switch, only accounts created after that ON. Same rule as <see cref="NewOnly"/>.</summary>
     public const string LaterNewOnly = "LATER_NEW_ONLY";
+
+    /// <summary>Addendum A of the 11 Nov 2026 brief: accounts created at or after the campaign's activation timestamp.</summary>
+    public const string NewOnly = "NEW_ONLY";
+
+    /// <summary>Accounts already registered before the campaign's activation timestamp; accounts created later never join.</summary>
+    public const string ExistingOnly = "EXISTING_ONLY";
+
+    /// <summary>Every existing account at launch plus every account registered while the campaign is active.</summary>
+    public const string Both = "BOTH";
+
+    public static bool IsAdminChoice(string? value)
+        => value is NewOnly or ExistingOnly or Both;
+}
+
+/// <summary>Values of <see cref="FreePracticeCampaign.State"/> (Addendum A3 of the 11 Nov 2026 brief).</summary>
+public static class FreePracticeStates
+{
+    public const string Draft = "draft";
+    public const string Scheduled = "scheduled";
+    public const string Active = "active";
+    public const string Paused = "paused";
+    public const string Ended = "ended";
 }
 
 /// <summary>Values of <see cref="FreePracticeUsage.FundingSource"/>. Only PROMO rows ever touch an allowance window.</summary>
@@ -40,7 +62,11 @@ public static class FreePracticeOutcomes
     public const string Reversed = "reversed";
 }
 
-/// <summary>The switch. <see cref="CurrentActivationId"/> is set only while the campaign is ON.</summary>
+/// <summary>
+/// One free-practice campaign. <see cref="State"/> is the authority; <see cref="Enabled"/> mirrors "State is active" so an older
+/// API instance during a rolling deploy still reads the right switch. <see cref="CurrentActivationId"/> is the campaign's wave: it is
+/// kept while the campaign is paused (a pause never mints a new cohort) and cleared when it ends.
+/// </summary>
 public class FreePracticeCampaign
 {
     [Key]
@@ -59,6 +85,95 @@ public class FreePracticeCampaign
 
     [MaxLength(64)]
     public string? UpdatedBy { get; set; }
+
+    [MaxLength(120)]
+    public string Name { get; set; } = "Free practice campaign";
+
+    /// <summary><see cref="FreePracticeStates"/></summary>
+    [MaxLength(16)]
+    public string State { get; set; } = FreePracticeStates.Draft;
+
+    /// <summary><see cref="FreePracticeAudience"/> (NEW_ONLY, EXISTING_ONLY or BOTH). Fixed once the campaign is active.</summary>
+    [MaxLength(16)]
+    public string AudienceChoice { get; set; } = FreePracticeAudience.Both;
+
+    /// <summary>The <see cref="FreePracticePolicyVersion"/> that new allowance windows start under.</summary>
+    public int CurrentPolicyVersion { get; set; }
+
+    /// <summary>When a scheduled campaign opens (UTC). Its activation timestamp, and so its audience cut-off, is exactly this moment.</summary>
+    public DateTimeOffset? ScheduledStartAt { get; set; }
+
+    /// <summary>Optional automatic end (UTC).</summary>
+    public DateTimeOffset? ScheduledEndAt { get; set; }
+
+    /// <summary>The activation timestamp: accounts created before it are "existing", at or after it are "new".</summary>
+    public DateTimeOffset? ActivatedAt { get; set; }
+
+    public DateTimeOffset? PausedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    [MaxLength(64)]
+    public string? EndedBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    [MaxLength(64)]
+    public string? CreatedBy { get; set; }
+}
+
+/// <summary>
+/// An immutable policy version of a campaign: the allowance, the window length and the weighted cost of each activity. Every
+/// allowance window is stamped with the version it started under, so a later edit never re-prices or revokes a window already open.
+/// </summary>
+public class FreePracticePolicyVersion
+{
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string CampaignId { get; set; } = FreePracticeCampaignIds.Default;
+
+    public int VersionNumber { get; set; }
+
+    /// <summary>Promotional units per window.</summary>
+    public int Allowance { get; set; }
+
+    public int WindowHours { get; set; }
+
+    /// <summary>Units one Listening activity costs from the promotional pool (the same as its website credit cost).</summary>
+    public int CostListening { get; set; }
+
+    public int CostReading { get; set; }
+
+    public int CostWriting { get; set; }
+
+    /// <summary>One Speaking card (practice).</summary>
+    public int CostSpeakingCard { get; set; }
+
+    /// <summary>One AI Speaking exam (two cards, reserved together at Card A so Card B can never be refused).</summary>
+    public int CostSpeakingExam { get; set; }
+
+    /// <summary>From when new windows start under this version.</summary>
+    public DateTimeOffset EffectiveFrom { get; set; }
+
+    [MaxLength(64)]
+    public string CreatedBy { get; set; } = default!;
+
+    [MaxLength(128)]
+    public string CreatedByName { get; set; } = default!;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>admin | migration | billing_price_change | rollback</summary>
+    [MaxLength(24)]
+    public string Source { get; set; } = "admin";
+
+    [MaxLength(400)]
+    public string? Reason { get; set; }
+
+    public int? PreviousVersion { get; set; }
 }
 
 /// <summary>One ON. Immutable apart from the single OFF stamp.</summary>
@@ -126,9 +241,14 @@ public class FreePracticeWindow
     /// <summary>The first free attempt of this window; the window refreshes 24 hours after it unless it was exhausted.</summary>
     public DateTimeOffset WindowStartedAt { get; set; }
 
+    /// <summary>Promotional UNITS used in this window (a Letter or Card is two, a Listening or Reading activity one). Legacy windows count attempts, one each.</summary>
     public int UsedCount { get; set; }
 
+    /// <summary>The moment the allowance was used up (stored under its launch name; it is the cooldown's start for any allowance).</summary>
     public DateTimeOffset? EighthUsedAt { get; set; }
+
+    /// <summary>The <see cref="FreePracticePolicyVersion"/> this window started under: its allowance, length and prices are that version's.</summary>
+    public int PolicyVersion { get; set; } = 1;
 
     /// <summary>Set the moment the allowance is used up; ends exactly one window (24 h) after that use.</summary>
     public DateTimeOffset? CooldownUntil { get; set; }
@@ -176,6 +296,12 @@ public class FreePracticeUsage
 
     [MaxLength(200)]
     public string? OutcomeReason { get; set; }
+
+    /// <summary>The promotional units this attempt cost (server-set from the window's policy, never from the client). Given back in full on a reversal.</summary>
+    public int Units { get; set; } = 1;
+
+    /// <summary>The policy version the cost was taken under.</summary>
+    public int PolicyVersion { get; set; } = 1;
 
     /// <summary>How many times the unit was given back because the attempt could not be created.</summary>
     public int Reversals { get; set; }

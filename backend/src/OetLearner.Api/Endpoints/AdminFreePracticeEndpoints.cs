@@ -5,13 +5,20 @@ using OetLearner.Api.Services.FreePractice;
 namespace OetLearner.Api.Endpoints;
 
 /// <summary>
-/// Admin > Marketing > Free practice campaign (brief of 10 Nov 2026). One authenticated, backend-authoritative switch that every
-/// client obeys, plus read-only diagnostics. The allowance itself is not editable here: it is the backend tunable
-/// <c>free_practice.allowance</c> (8 at launch).
+/// Admin > Marketing > Free practice campaign (briefs of 10 and 11 Nov 2026): the single control surface for every free-practice
+/// campaign. Reads need billing-read; every write needs a system administrator, a stated confirmation and is audited. The server
+/// decides everything (who is covered, the weighted cost, the timing); the page only carries the admin's choices.
+/// No route here sends an email or a notification.
 /// </summary>
 public static class AdminFreePracticeEndpoints
 {
-    public sealed record FreePracticeSwitchRequest(bool Enabled, bool Confirm);
+    public sealed record PreviewActivationRequest(bool StartNow);
+
+    public sealed record ConfirmRequest(bool Confirm);
+
+    public sealed record PolicyPreviewRequest(int Allowance, int? WindowHours);
+
+    public sealed record RollbackRequest(int ToVersion, string? Reason, bool Confirm);
 
     public static IEndpointRouteBuilder MapAdminFreePracticeEndpoints(this IEndpointRouteBuilder app)
     {
@@ -19,38 +26,97 @@ public static class AdminFreePracticeEndpoints
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
 
-        // Read-only: switch state, current wave, attempts by skill, cooldown windows and the full ON/OFF history.
+        // Read-only: every campaign with its state, audience and policy, plus the canonical rate card and the allowed ranges.
         group.MapGet("/", async (IFreePracticeService service, CancellationToken ct)
-            => Results.Ok(await service.GetAdminStatusAsync(ct)))
+            => Results.Ok(await service.GetOverviewAsync(ct)))
             .WithAdminRead("AdminBillingRead");
 
-        // On-demand proof (admin click only, never CI or a schedule): the brief's examples through the real rules, plus read-only
+        // Read-only: one campaign with its policy versions, waves, diagnostics, commercial figures and audit trail.
+        group.MapGet("/campaigns/{campaignId}", async (string campaignId, IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.GetCampaignAsync(campaignId, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        group.MapGet("/campaigns/{campaignId}/ledger", async (string campaignId, IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.GetLedgerReportAsync(campaignId, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        // Sanitised campaign-level CSV (no account, no assessment content). Returned as JSON so the page can save it with its own session.
+        group.MapGet("/campaigns/{campaignId}/export", async (string campaignId, IFreePracticeService service, CancellationToken ct) =>
+        {
+            var csv = await service.ExportCsvAsync(campaignId, ct);
+            return Results.Ok(new { fileName = $"free-practice-{campaignId}-{DateTime.UtcNow:yyyyMMdd}.csv", csv });
+        }).WithAdminRead("AdminBillingRead");
+
+        // Read-only per-account support audit: the account's windows and ledger. A candidate never sees any of it.
+        group.MapGet("/accounts", async (string query, IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.GetAccountAuditAsync(query, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        // On-demand proof (admin click only, never CI or a schedule): the briefs' examples through the real rules, plus read-only
         // audits of the live tables. Writes nothing.
         group.MapPost("/self-check", async (IFreePracticeService service, CancellationToken ct)
             => Results.Ok(await service.RunSelfCheckAsync(ct)))
             .WithAdminRead("AdminBillingRead");
 
-        // The switch. The page shows the wave-specific confirmation first; the server insists on it so a stray call cannot flip it.
-        group.MapPost("/switch", async (HttpContext http, FreePracticeSwitchRequest request,
-            IFreePracticeService service, CancellationToken ct) =>
-        {
-            if (!request.Confirm)
-            {
-                throw ApiException.Validation(
-                    "free_practice_confirmation_required",
-                    "Confirm the change before the campaign is switched.");
-            }
+        group.MapPost("/campaigns", async (HttpContext http, FreePracticeCampaignCreate request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.CreateCampaignAsync(request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
 
-            return Results.Ok(await service.SetEnabledAsync(request.Enabled, http.AdminId(), http.AdminName(), ct));
-        }).WithAdminWrite("AdminSystemAdmin");
+        group.MapPut("/campaigns/{campaignId}", async (HttpContext http, string campaignId, FreePracticeCampaignEdit request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.UpdateCampaignAsync(campaignId, request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Review before activation: who it covers, from when, and what changes at once. Writes nothing.
+        group.MapPost("/campaigns/{campaignId}/preview", async (string campaignId, PreviewActivationRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.PreviewActivationAsync(campaignId, request.StartNow, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        group.MapPost("/campaigns/{campaignId}/activate", async (HttpContext http, string campaignId, FreePracticeActivateRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.ActivateAsync(campaignId, request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapPost("/campaigns/{campaignId}/pause", async (HttpContext http, string campaignId, ConfirmRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.PauseAsync(campaignId, request.Confirm, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapPost("/campaigns/{campaignId}/resume", async (HttpContext http, string campaignId, ConfirmRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.ResumeAsync(campaignId, request.Confirm, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapPost("/campaigns/{campaignId}/end", async (HttpContext http, string campaignId, ConfirmRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.EndAsync(campaignId, request.Confirm, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Allowance and window edits: previewed (old/new, effective time, what happens to open windows), then saved as a new immutable
+        // version. No OFF/ON is ever needed, and no open window is re-priced or revoked.
+        group.MapPost("/campaigns/{campaignId}/policy/preview", async (string campaignId, PolicyPreviewRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.PreviewPolicyAsync(campaignId, request.Allowance, request.WindowHours, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        group.MapPut("/campaigns/{campaignId}/policy", async (HttpContext http, string campaignId, FreePracticePolicyEdit request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.UpdatePolicyAsync(campaignId, request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapPost("/campaigns/{campaignId}/policy/rollback", async (HttpContext http, string campaignId, RollbackRequest request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.RollbackPolicyAsync(campaignId, request.ToVersion, request.Reason, request.Confirm, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
 
         return app;
     }
 
-    private static string AdminId(this HttpContext httpContext)
-        => httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-           ?? throw new InvalidOperationException("Authenticated admin id is required.");
-
-    private static string AdminName(this HttpContext httpContext)
-        => httpContext.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
+    private static FreePracticeActor Actor(this HttpContext httpContext)
+        => new(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? throw new InvalidOperationException("Authenticated admin id is required."),
+            httpContext.User.FindFirstValue(ClaimTypes.Name) ?? "Admin");
 }

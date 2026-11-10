@@ -1,10 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import {
+  FREE_PRACTICE_LIMIT_CODE,
+  FREE_PRACTICE_LIMIT_TITLE,
+  FREE_PRACTICE_PACKAGES_HREF,
+  FreePracticeLimitBody,
+  formatCountdown,
+  isFreePracticeLimitMessage,
+  recordFreePracticeLimit,
+  useBackToPractice,
+} from '@/components/domain/FreePracticeLimitPanel';
+
+// The Free Practice Campaign's refusal now lives in FreePracticeLimitPanel (shared with the inline state of the Listening and
+// Reading pages). These re-exports keep every existing import working.
+export { FREE_PRACTICE_LIMIT_CODE, FREE_PRACTICE_LIMIT_TITLE, formatCountdown };
 
 /**
  * Backend error codes that mean "you don't have enough credits/allowance to
@@ -26,50 +40,9 @@ const INSUFFICIENT_CREDIT_CODES = new Set([
   // 402): no subscription/package, or the free-tier window is used up.
   'premium_required',
   'quota_exceeded',
-  // Free Practice Campaign: an account the campaign covers has no free attempt left and no paid access (402).
-  'free_practice_limit',
+  // Free Practice Campaign: an account the campaign covers cannot start this on free practice and has no paid access (402).
+  FREE_PRACTICE_LIMIT_CODE,
 ]);
-
-/** The Free Practice Campaign's one refusal. Its title is the marker the modal recognises in the message it is given. */
-export const FREE_PRACTICE_LIMIT_CODE = 'free_practice_limit';
-// Identical to FreePracticeLimit.Title on the server: the refusal message starts with it.
-export const FREE_PRACTICE_LIMIT_TITLE = "Today's free practice limit reached";
-
-const PRACTICE_MODULE_ROOTS = ['/listening', '/reading', '/writing', '/speaking'];
-
-/**
- * The return time of the latest free-practice refusal. `readInsufficientCreditsMessage` records it right before the caller
- * stores the message and opens this modal, so the modal can count down without every caller passing the error object.
- * The countdown is the SERVER's remaining time (returnAt - serverNow) ticked by the monotonic clock, so a wrong device
- * clock cannot change it; only the displayed local time uses the device time zone.
- */
-interface FreePracticeLimitInfo {
-  remainingMs: number;
-  receivedAt: number;
-  returnAtMs: number;
-}
-
-let latestFreePracticeLimit: FreePracticeLimitInfo | null = null;
-
-function monotonicNow(): number {
-  return typeof performance !== 'undefined' ? performance.now() : 0;
-}
-
-function recordFreePracticeLimit(err: { fieldErrors?: Array<{ field?: string; message?: string }> }): void {
-  const find = (field: string) => err.fieldErrors?.find((entry) => entry.field === field)?.message;
-  const returnAtMs = Date.parse(find('returnAt') ?? '');
-  const serverNowMs = Date.parse(find('serverNow') ?? '');
-  latestFreePracticeLimit = Number.isFinite(returnAtMs) && Number.isFinite(serverNowMs)
-    ? { remainingMs: Math.max(0, returnAtMs - serverNowMs), receivedAt: monotonicNow(), returnAtMs }
-    : null;
-}
-
-/** "03:12:00": the time left as HH:MM:SS, rounded up to the second. */
-export function formatCountdown(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
-}
 
 export function isInsufficientCreditsError(
   err: unknown,
@@ -87,10 +60,10 @@ export function readInsufficientCreditsMessage(
   const e = err as { message?: string; code?: unknown; fieldErrors?: Array<{ field?: string; message?: string }> };
   if (e.code === FREE_PRACTICE_LIMIT_CODE) {
     recordFreePracticeLimit(e);
-    // Always starts with the title: that is how InsufficientCreditsModal knows to show the free-limit presentation.
-    return e.message?.startsWith(FREE_PRACTICE_LIMIT_TITLE)
-      ? e.message
-      : `${FREE_PRACTICE_LIMIT_TITLE}. You have reached your free practice limit for today. You can resume free practice soon.`;
+    // Always starts with the title: that is how the modal knows to show the free-limit presentation.
+    return isFreePracticeLimitMessage(e.message)
+      ? (e.message as string)
+      : `${FREE_PRACTICE_LIMIT_TITLE}. You've reached today's free practice limit. Your free practice returns soon.`;
   }
   return e.message ?? fallback;
 }
@@ -104,7 +77,7 @@ export function creditPurchaseHrefForError(err: unknown): string {
     }
     // The verified Subscription & Packages route.
     if (code === FREE_PRACTICE_LIMIT_CODE) {
-      return '/subscriptions';
+      return FREE_PRACTICE_PACKAGES_HREF;
     }
   }
   return '/ai-packages';
@@ -134,7 +107,7 @@ export function InsufficientCreditsModal({
   ctaLabel?: string;
 }) {
   const router = useRouter();
-  if (message.startsWith(FREE_PRACTICE_LIMIT_TITLE)) {
+  if (isFreePracticeLimitMessage(message)) {
     return <FreePracticeLimitModal open={open} message={message} onClose={onClose} />;
   }
   return (
@@ -174,58 +147,10 @@ export function useFreePracticeLimit(): { handle: (err: unknown) => boolean; mod
 }
 
 function FreePracticeLimitModal({ open, message, onClose }: { open: boolean; message: string; onClose: () => void }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
-  const [returnAtMs, setReturnAtMs] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const info = latestFreePracticeLimit;
-    if (!info) {
-      setRemainingMs(null);
-      setReturnAtMs(null);
-      return;
-    }
-    const tick = () => setRemainingMs(Math.max(0, info.remainingMs - (monotonicNow() - info.receivedAt)));
-    setReturnAtMs(info.returnAtMs);
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [open, message]);
-
-  // The date and time are the candidate's own (device time zone); the countdown is the server's remaining time, so a wrong clock cannot move it.
-  const body = returnAtMs !== null
-    ? `You have reached your free practice limit for today. You can resume free practice on ${new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(new Date(returnAtMs))} at ${new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(returnAtMs))}.`
-    : message.slice(FREE_PRACTICE_LIMIT_TITLE.length).replace(/^\.\s*/, '');
-
-  // "Back to Practice": close, and leave a module page that cannot continue for the module's own practice page.
-  const backToPractice = () => {
-    onClose();
-    const moduleRoot = `/${(pathname ?? '').split('/').filter(Boolean)[0] ?? ''}`;
-    if (pathname && pathname !== moduleRoot && PRACTICE_MODULE_ROOTS.includes(moduleRoot)) {
-      router.push(moduleRoot);
-    }
-  };
-
+  const backToPractice = useBackToPractice(onClose);
   return (
     <Modal open={open} onClose={backToPractice} title={FREE_PRACTICE_LIMIT_TITLE}>
-      <div className="space-y-4">
-        <p className="text-sm leading-6 text-muted">{body}</p>
-        {remainingMs !== null ? (
-          <p className="text-sm font-semibold text-navy" aria-live="off">
-            {remainingMs > 0
-              ? `Free practice resumes in: ${formatCountdown(remainingMs)}`
-              : 'Free practice is available again. You can start a new practice now.'}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={backToPractice}>
-            Back to Practice
-          </Button>
-          <Button onClick={() => router.push('/subscriptions')}>View Subscription &amp; Packages</Button>
-        </div>
-      </div>
+      <FreePracticeLimitBody message={message} surface="modal" onBack={backToPractice} />
     </Modal>
   );
 }

@@ -1,13 +1,13 @@
 # Owner QA checklist: native Google/Apple sign-in and the Black Friday free practice (10 Nov 2026)
 
-Release under test: `881385939` (live). Nothing below has been run by an agent: no device, store build or provider console is reachable
+Release under test: the 11 Nov 2026 weighted-credits release (see the commit that adds `docs/FREE-PRACTICE-WEIGHTED-AND-CAMPAIGNS-2026-11-11.md`). Nothing below has been run by an agent: no device, store build or provider console is reachable
 from the build workstation. IDs here are this checklist's own (`N-` = native sign-in, `B-` = Black Friday, `U-` = upgrade button); map
 them to the PDF's AUTH-01..05 and BF-01..08 gates when reporting.
 
 ## Ground rules
 
-- **Never switch Black Friday ON in production to test it.** The first ON enrols every existing account and cannot be undone. Run every
-  `B-` case on staging or with a disposable environment. The admin **Run self-check** (Admin > Marketing > Free practice campaign) writes
+- **Black Friday is ON in production by the owner's order (10 Nov 2026 21:28:32 UTC). Do not end it or create a competing active campaign to test.** Run the `B-`
+  cases with controlled test learners (production is fine for them) and every `AUD-` case on staging, because those need a second campaign. The admin **Run self-check** (Admin > Marketing > Free practice campaign) writes
   nothing and is safe on production.
 - Use throwaway Google and Apple accounts, and one Apple account with "Hide My Email" for N-02/N-04.
 - For each case record: device and OS version, app version, PASS/FAIL, and a screen recording or screenshots (listed under Evidence).
@@ -35,22 +35,39 @@ them to the PDF's AUTH-01..05 and BF-01..08 gates when reporting.
 Also confirm once with Google and Apple console owners: redirect URI `https://app.oetwithdrhesham.co.uk/api/backend/v1/auth/external/{provider}/callback`
 is registered and the Apple Services ID is the one in Admin (unchanged by this release).
 
-## B. Black Friday free practice (staging only)
+## B. Black Friday free practice (6 weighted credits, 11 Nov 2026 rules)
+
+The campaign is LIVE in production (Wave 1, switched ON 10 Nov 2026 21:28:32 UTC). Use controlled test learners; every case below also
+runs on staging. The pool is 6 credits per window: Listening 1, Reading 1, Writing letter 2, Speaking card 2 (a two-card exam 4).
+The PDF's own gates are W01-W12 and AUD-01 to AUD-08; the admin **Run self-check** proves their pure rules.
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| B-01 | Switch ON; one new learner with no purchase starts 8 Writing attempts | All 8 start; the 9th shows the limit card |
-| B-02 | Another learner mixes skills (for example 3 Listening, 2 Reading, 2 Writing, 1 Speaking) | 8 in total across the four skills; the 9th is blocked whichever skill it is |
-| B-03 | Look at Dashboard, My Subscription, every practice hub, start screens and results throughout B-01/B-02 | No promo count, badge, toast, "1 credit consumed" / "2 credits consumed", remaining balance or progress bar for the free practice |
-| B-04 | A learner with purchased Writing and Speaking credits runs free practice | Free allowance is used first; the paid balances do not move; they stay visible as normal; after the 8th, matching skills continue on the paid package and the limit card is NOT shown to them |
-| B-05 | Existing free samples | Do not use a free-practice attempt |
-| B-06 | Resume, refresh, retry, autosave, reconnect, double-click Start, and Start on two devices at the same moment | Never takes a second attempt for the same session; two devices cannot both take the last one |
-| B-07 | An attempt that fails to be created (for example an invalid paper) | The attempt is given back (check the ledger: outcome `released`) |
-| B-08 | Limit card, on the next attempt to START a new session after the 8th (and from an exhausted practice entry) | Title "Today's free practice limit reached"; body "You have reached your free practice limit for today. You can resume free practice on {date} at {time}."; "Free practice resumes in: HH:MM:SS" ticking live; View Subscription & Packages and Back to Practice; no number or "credits" word |
-| B-09 | Timing: the 8th attempt at 19:39 on day N | Next free start 19:39 on day N+1, not midnight. A partly used window refreshes 24 h after its FIRST use; no top-up on login, refresh or purchase |
-| B-10 | Waves: first ON, then OFF, register a new account, ON again | First ON covers existing accounts and registrations during it; the second ON covers only accounts registered after it; an account registered while OFF is not covered |
-| B-11 | Paper-Based Writing | The attempt is taken when the upload is accepted, once; re-submitting the same upload does not take another |
-| B-12 | Admin page | ON/OFF with confirmation, wave history, usage by skill, no candidate-facing ledger; **Run self-check** all rows pass |
+| B-01 | New learner, no purchase: six Listening starts, then a seventh | Six start; the seventh shows the limit state. Then a different learner: three Writing letters, a fourth is refused |
+| B-02 | Mix 2 Reading + 1 Speaking card + 1 Writing letter (6 credits), then anything | All four start; the next is refused. Ledger: 4 rows, 6 credits |
+| B-03 | Five credits used (3 Reading + 2 Listening); try a Writing letter and a Speaking card, then a Listening | Letter and Card refused with the 'not enough for this activity' message and the last credit is NOT consumed; Listening still starts |
+| B-04 | One Speaking card, then a full two-card AI exam | Card costs 2; the exam reserves 4 at Card A and is refused whole when fewer than 4 remain; no mid-session paywall |
+| B-05 | Learner with purchased Writing and Speaking credits | Free credits are used first; paid balances do not move until the free pool cannot cover the whole activity, then paid continues; one activity is never split across wallets; paid balances stay visible |
+| B-06 | Double-click Start, two devices at the same moment, resume, reload, a failed start, paper re-submission | Never a duplicate or wrong-sized charge; a failed start gives back exactly what it cost (ledger outcome `reversed`) |
+| B-07 | After the sixth credit, open the Listening paper detail, a Reading paper, Writing start and a Speaking start | The same dedicated state everywhere: 'Keep your momentum going', local date and time, live HH:MM:SS, 'Continue Practising - Explore Packages' (to Subscription & Packages) and 'Back to Practice'. Never 'Subscription required', never a UTC-only time |
+| B-08 | Look at Dashboard, My Subscription, every practice hub, start screens and results | No promotional number, balance, badge, toast, 'credits consumed' or progress meter; normal paid balances remain visible |
+| B-09 | Timing: the sixth credit used at 19:39 on day N | Free practice returns 19:39 on day N+1, not midnight. A partly used window refreshes 24 h after its FIRST debit; no top-up on login, refresh or purchase |
+| B-10 | A learner whose window started before the deployment (eight-attempt rule) | Finishes that window as it was started (no surprise lockout, no retroactive debit); the next window uses 6 weighted credits. Wave 1 is never reset |
+| B-11 | Admin: edit 6 to a test number on staging | Preview, version and audit behave; open windows keep their policy; no OFF/ON; the rate card is read-only |
+| B-12 | Admin ledger and account audit | Credited cost per skill reconciles with the windows; the per-account audit shows timestamps, activity, cost, outcome and next eligible time; the package button's clicks are counted |
+
+### AUD. Campaign audiences (staging)
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| AUD-01 | New campaign, audience New registrations only | An old account is excluded; an account registered after activation qualifies |
+| AUD-02 | Existing learners only | An old account qualifies; registration after launch does not |
+| AUD-03 | Both | Old and new qualify; staff and anonymous visitors never do |
+| AUD-04 | Pause then Resume | Same audience, usage and 24-hour windows; no new credits |
+| AUD-05 | End a campaign, create a new one for Existing or Both | Former beneficiaries are covered again by the new campaign |
+| AUD-06 | Deploy and edit while Wave 1 runs | Wave 1 stays active with the same cohort |
+| AUD-07 | Each audience with six weighted credits and paid fallback | Works; promo accounting stays hidden |
+| AUD-08 | Preview, confirmation, roles, audit, notifications | Review shown before activation; only a system administrator writes; every change in the audit trail; no email or notification is sent |
 
 ## U. Upgrade button and catalogue
 

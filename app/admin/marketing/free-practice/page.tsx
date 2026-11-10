@@ -1,143 +1,184 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Gift, Power, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, Gift, Pause, Play, Plus, RefreshCw, Rocket, Square } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
 import { Badge } from '@/components/admin/ui/badge';
-import { Button, buttonVariants } from '@/components/admin/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/admin/ui/alert-dialog';
-import { KpiTile } from '@/components/admin/ui/kpi-tile';
+import { Button } from '@/components/admin/ui/button';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { InlineAlert } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import {
-  fetchFreePracticeStatus,
-  runFreePracticeSelfCheck,
-  switchFreePractice,
-  type FreePracticeAdminStatus,
-  type FreePracticeAudienceMode,
-  type FreePracticeSelfCheckReport,
+  endFreePracticeCampaign,
+  exportFreePracticeCsv,
+  fetchFreePracticeCampaign,
+  fetchFreePracticeOverview,
+  pauseFreePracticeCampaign,
+  resumeFreePracticeCampaign,
+  rollbackFreePracticePolicy,
+  type FreePracticeCampaignDetail,
+  type FreePracticeOverview,
 } from '@/lib/api/admin-free-practice';
+import { ActivationDialog, ConfirmDialog, CreateCampaignDialog, PolicyDialog } from './_components/campaign-dialogs';
+import {
+  AccountAuditPanel,
+  AuditPanel,
+  CommercialPanel,
+  DiagnosticsPanel,
+  LedgerPanel,
+  PolicyPanel,
+  SelfCheckPanel,
+  WavesPanel,
+} from './_components/campaign-panels';
+import { audienceLabel, downloadTextFile, errorMessage, formatBoth, formatUtc, stateLabel, stateVariant } from './_components/format';
 
-const SKILL_LABELS: Record<string, string> = {
-  listening: 'Listening',
-  reading: 'Reading',
-  writing: 'Writing',
-  speaking: 'Speaking',
-};
+type ConfirmKind = { kind: 'pause' } | { kind: 'resume' } | { kind: 'end' } | { kind: 'rollback'; version: number };
 
-const utcFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' });
-
-/** Every time on this screen is UTC: that is the clock the campaign runs on. */
-function formatUtc(value: string | null | undefined): string {
-  if (!value) return '-';
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '-' : `${utcFormat.format(parsed)} UTC`;
-}
-
-function audienceLabel(mode: FreePracticeAudienceMode | null): string {
-  if (mode === 'FIRST_ALL') return 'All accounts (first activation)';
-  if (mode === 'LATER_NEW_ONLY') return 'New accounts only';
-  return '-';
-}
-
-/** The wave-specific wording the owner's brief requires before the switch moves. */
-function confirmation(status: FreePracticeAdminStatus, turningOn: boolean): { title: string; body: string; action: string } {
-  if (!turningOn) {
-    return {
-      title: 'Switch the free practice campaign OFF?',
-      body:
-        'Promotional practice stops immediately for everyone. Attempts that have already started carry on, and paid subscriptions and credits are not cancelled. The next ON will cover NEW accounts only.',
-      action: 'Switch OFF',
-    };
+function confirmCopy(confirm: ConfirmKind, name: string): { title: string; body: string; action: string; destructive: boolean } {
+  switch (confirm.kind) {
+    case 'pause':
+      return {
+        title: `Pause "${name}"?`,
+        body:
+          'Free practice stops for new attempts straight away. Attempts already started carry on, and paid access and credits are untouched. Pause is reversible: Resume brings back exactly the same audience, the same usage and the same 24-hour windows, and mints no new credits.',
+        action: 'Pause',
+        destructive: false,
+      };
+    case 'resume':
+      return {
+        title: `Resume "${name}"?`,
+        body: 'Free practice opens again for the same audience. Nobody receives a fresh batch: every learner keeps their own usage and window.',
+        action: 'Resume',
+        destructive: false,
+      };
+    case 'end':
+      return {
+        title: `End "${name}"?`,
+        body:
+          'This is final for this campaign. Free practice stops, no learner can be added and it cannot be switched back on. Attempts already started carry on and paid access is untouched. To run free practice again, create a new campaign and choose its audience.',
+        action: 'End the campaign',
+        destructive: true,
+      };
+    default:
+      return {
+        title: `Roll back to policy version ${confirm.version}?`,
+        body:
+          'Saves a NEW version that copies that version\'s credits and window. It applies to new windows only: no window already open is changed. The history keeps both.',
+        action: 'Roll back',
+        destructive: false,
+      };
   }
-  if (status.nextOnAudience === 'FIRST_ALL') {
-    return {
-      title: 'Switch the free practice campaign ON for the first time?',
-      body:
-        'This opens Wave 1. Every account that is registered right now, and everyone who registers while it stays ON, will qualify for free eligible practice. This is the only ON that covers existing accounts. The existing accounts are enrolled once, in one transaction, and the enrolment is recorded in the audit log.',
-      action: 'Switch ON (all accounts)',
-    };
-  }
-  return {
-    title: 'Switch the free practice campaign ON again?',
-    body:
-      'This opens a new wave for NEW registrations only: accounts created after this moment. Accounts that qualified in an earlier wave, accounts registered while the campaign was OFF, and anyone who already had free practice will NOT regain it, whatever they have left unused.',
-    action: 'Switch ON (new accounts only)',
-  };
 }
 
 export default function AdminFreePracticeCampaignPage() {
   const { user } = useAuth();
   const canRead = hasPermission(user?.adminPermissions, AdminPermission.BillingRead);
-  const canSwitch = hasPermission(user?.adminPermissions, AdminPermission.SystemAdmin);
+  const canWrite = hasPermission(user?.adminPermissions, AdminPermission.SystemAdmin);
 
-  const [status, setStatus] = useState<FreePracticeAdminStatus | null>(null);
+  const [overview, setOverview] = useState<FreePracticeOverview | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<FreePracticeCampaignDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<'on' | 'off' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [check, setCheck] = useState<FreePracticeSelfCheckReport | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [activateOpen, setActivateOpen] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
 
-  const runCheck = async () => {
-    setChecking(true);
-    setError(null);
+  const loadOverview = useCallback(async (preferId?: string | null) => {
     try {
-      setCheck(await runFreePracticeSelfCheck());
+      const next = await fetchFreePracticeOverview();
+      setOverview(next);
+      setSelectedId((current) => {
+        const wanted = preferId ?? current;
+        if (wanted && next.campaigns.some((c) => c.id === wanted)) return wanted;
+        return next.activeCampaignId ?? next.campaigns[0]?.id ?? null;
+      });
+      return next;
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : 'The self-check could not be run.');
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setStatus(await fetchFreePracticeStatus());
-    } catch (err) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : 'The campaign status could not be loaded.');
-    } finally {
-      setLoading(false);
+      setError(errorMessage(err, 'The campaigns could not be loaded.'));
+      return null;
     }
   }, []);
 
-  useEffect(() => {
-    if (canRead) void load();
-  }, [canRead, load]);
-
-  const applySwitch = async (turningOn: boolean) => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
+  const loadDetail = useCallback(async (id: string) => {
     try {
-      const next = await switchFreePractice(turningOn);
-      setStatus(next);
-      setNotice(
-        turningOn
-          ? `The campaign is ON (wave ${next.currentSequence ?? '-'}, ${audienceLabel(next.currentAudienceMode).toLowerCase()}).`
-          : 'The campaign is OFF. Promotional practice has stopped for new attempts.',
-      );
-      setConfirming(null);
+      setDetail(await fetchFreePracticeCampaign(id));
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : 'The campaign could not be switched.');
+      setError(errorMessage(err, 'The campaign could not be loaded.'));
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    await loadOverview();
+    setLoading(false);
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (canRead) void refresh();
+  }, [canRead, refresh]);
+
+  useEffect(() => {
+    if (canRead && selectedId) void loadDetail(selectedId);
+    else setDetail(null);
+  }, [canRead, selectedId, loadDetail]);
+
+  /** A write came back with the refreshed campaign: show it, and refresh the list around it. */
+  const applied = async (next: FreePracticeCampaignDetail, message: string) => {
+    setDetail(next);
+    setSelectedId(next.campaign.id);
+    setNotice(message);
+    setError(null);
+    await loadOverview(next.campaign.id);
+  };
+
+  const runConfirmed = async () => {
+    if (!confirm || !detail) return;
+    const id = detail.campaign.id;
+    setBusy(true);
+    setError(null);
+    try {
+      switch (confirm.kind) {
+        case 'pause':
+          await applied(await pauseFreePracticeCampaign(id), 'The campaign is paused. Nothing was reset: resume restores the same audience, usage and windows.');
+          break;
+        case 'resume':
+          await applied(await resumeFreePracticeCampaign(id), 'The campaign is active again for the same audience.');
+          break;
+        case 'end':
+          await applied(await endFreePracticeCampaign(id), 'The campaign has ended.');
+          break;
+        default:
+          await applied(await rollbackFreePracticePolicy(id, confirm.version, null), `Saved a new version copying version ${confirm.version}.`);
+      }
+      setConfirm(null);
+    } catch (err) {
+      console.error(err);
+      setError(errorMessage(err, 'The change could not be applied.'));
+      setConfirm(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportCsv = async () => {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const file = await exportFreePracticeCsv(detail.campaign.id);
+      downloadTextFile(file.fileName, file.csv);
+    } catch (err) {
+      console.error(err);
+      setError(errorMessage(err, 'The export could not be created.'));
     } finally {
       setBusy(false);
     }
@@ -151,217 +192,212 @@ export default function AdminFreePracticeCampaignPage() {
     );
   }
 
-  const confirmCopy = status && confirming ? confirmation(status, confirming === 'on') : null;
+  const campaign = detail?.campaign ?? null;
+  const copy = confirm && campaign ? confirmCopy(confirm, campaign.name) : null;
 
   return (
     <AdminPageShell>
       <PageHeader
         title="Free practice campaign"
-        description="Black Friday 2026. One shared allowance of free eligible practice across Listening, Reading, Writing and Speaking, taken before any paid balance. Candidates never see a number."
+        description="The single control surface for every free practice campaign. One shared pool of free credits across Listening, Reading, Writing and Speaking, taken before any paid balance. Candidates never see a number."
         actions={
-          <Button variant="outline" startIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />} onClick={() => void load()} loading={loading}>
-            Refresh
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" startIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />} onClick={() => void refresh()} loading={loading}>
+              Refresh
+            </Button>
+            {canWrite ? (
+              <Button startIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => setCreateOpen(true)} disabled={!overview}>
+                New campaign
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
       {notice ? <InlineAlert variant="success">{notice}</InlineAlert> : null}
+      {!canWrite ? <InlineAlert variant="info">Only a system administrator can create or change a campaign.</InlineAlert> : null}
 
-      {status ? (
-        <>
-          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-switch">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Gift className="h-5 w-5 text-admin-primary" aria-hidden="true" />
-                  <h2 id="free-practice-switch" className="text-lg font-semibold text-admin-fg-default">
-                    Campaign status
-                  </h2>
-                  <Badge variant={status.enabled ? 'success' : 'muted'}>{status.enabled ? 'ON' : 'OFF'}</Badge>
-                </div>
-                <p className="max-w-2xl text-sm text-admin-fg-muted">
-                  {status.enabled
-                    ? `Wave ${status.currentSequence ?? '-'} is active since ${formatUtc(status.currentActivatedAt)}. Audience: ${audienceLabel(status.currentAudienceMode)}.`
-                    : status.firstActivatedAt
-                      ? `The campaign is OFF. The next ON opens a new wave for NEW accounts only; no earlier account is ever re-granted.`
-                      : 'The campaign has never been switched ON. The first ON covers every registered account and everyone who registers while it is ON.'}
-                </p>
-                <p className="text-xs text-admin-fg-muted">
-                  Allowance {status.allowance} combined attempts per {status.windowHours}-hour window, counted from the first free attempt (never from midnight). The allowance is a backend setting
-                  (Admin &gt; Settings &gt; All backend tunables, &quot;Free practice campaign&quot;); it is not changed here.
-                </p>
-              </div>
-              {canSwitch ? (
-                <Button
-                  variant={status.enabled ? 'destructive' : 'primary'}
-                  startIcon={<Power className="h-4 w-4" aria-hidden="true" />}
-                  onClick={() => setConfirming(status.enabled ? 'off' : 'on')}
-                  disabled={busy}
-                >
-                  {status.enabled ? 'Switch OFF' : 'Switch ON'}
-                </Button>
-              ) : (
-                <p className="text-xs text-admin-fg-muted">Only a system administrator can switch the campaign.</p>
-              )}
-            </div>
-          </section>
-
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Campaign diagnostics">
-            <KpiTile label="Current wave ID" value={status.currentWaveId ?? '-'} hint={status.enabled ? `Wave ${status.currentSequence ?? '-'}` : 'No wave is active'} />
-            <KpiTile label="Switched ON at" value={formatUtc(status.currentActivatedAt)} hint="UTC" />
-            <KpiTile label="Unique promo users" value={status.uniquePromoUsers} hint="Current or latest wave" />
-            <KpiTile label="Total enrolments" value={status.totalEnrolments} hint="Accounts ever enrolled, all waves" />
-            <KpiTile label="Active cooldowns" value={status.activeCooldowns} hint="Accounts waiting for free practice to return" />
-            <KpiTile label="Earliest return" value={formatUtc(status.earliestCooldownEnd)} hint="UTC" />
-            <KpiTile label="Latest return" value={formatUtc(status.latestCooldownEnd)} hint="UTC" />
-            <KpiTile label="Attempts given back" value={status.reversedAttempts} hint="Start failed before it was usable" />
-          </section>
-
-          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-skills">
-            <h2 id="free-practice-skills" className="text-base font-semibold text-admin-fg-default">
-              Promotional attempts by skill
+      {overview ? (
+        <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-campaigns">
+          <div className="flex items-center gap-2">
+            <Gift className="h-5 w-5 text-admin-primary" aria-hidden="true" />
+            <h2 id="free-practice-campaigns" className="text-lg font-semibold text-admin-fg-default">
+              Campaigns
             </h2>
-            <p className="mt-1 text-xs text-admin-fg-muted">Current wave (or the latest one while OFF). Counts the attempts the campaign paid for.</p>
-            <p className="mt-2 text-xs text-admin-fg-muted">
-              Every attempt of the wave by what paid for it:{' '}
-              {(['PROMO', 'PAID', 'PERMANENT_FREE'] as const)
-                .map((source) => `${source === 'PERMANENT_FREE' ? 'permanent free' : source.toLowerCase()} ${status.attemptsByFunding.find((entry) => entry.source === source)?.attempts ?? 0}`)
-                .join(' · ')}
-              .
-            </p>
-            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {(['listening', 'reading', 'writing', 'speaking'] as const).map((skill) => (
-                <li key={skill} className="rounded-admin-lg border border-admin-border p-3">
-                  <p className="text-xs text-admin-fg-muted">{SKILL_LABELS[skill]}</p>
-                  <p className="text-xl font-semibold tabular-nums text-admin-fg-default">
-                    {status.attemptsBySkill.find((entry) => entry.skill === skill)?.attempts ?? 0}
-                  </p>
+          </div>
+          <p className="mt-1 text-xs text-admin-fg-muted">
+            One campaign is active at a time. A campaign has its own audience, credits, schedule and ledger; ending it is final and a
+            new campaign starts a fresh audience decision.
+          </p>
+          {overview.campaigns.length === 0 ? (
+            <p className="mt-3 text-sm text-admin-fg-muted">No campaign has been created yet.</p>
+          ) : (
+            <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {overview.campaigns.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(c.id)}
+                    aria-pressed={c.id === selectedId}
+                    className={`w-full rounded-admin-lg border p-4 text-left transition-colors ${
+                      c.id === selectedId ? 'border-admin-primary bg-admin-bg-subtle' : 'border-admin-border hover:bg-admin-bg-subtle'
+                    }`}
+                  >
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-admin-fg-default">{c.name}</span>
+                      <Badge variant={stateVariant(c.state)}>{stateLabel(c.state)}</Badge>
+                    </span>
+                    <span className="mt-1 block text-xs text-admin-fg-muted">
+                      {audienceLabel(c.audienceChoice)} · {c.allowance} credits / {c.windowHours} h · {c.enrolled} enrolled
+                    </span>
+                    <span className="mt-0.5 block text-xs text-admin-fg-muted">
+                      {c.activatedAt ? `Activated ${formatBoth(c.activatedAt)}` : c.scheduledStartAt ? `Opens ${formatBoth(c.scheduledStartAt)}` : `Created ${formatBoth(c.createdAt)}`}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
-          </section>
-
-          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-history">
-            <h2 id="free-practice-history" className="text-base font-semibold text-admin-fg-default">
-              Switch history
-            </h2>
-            <p className="mt-1 text-xs text-admin-fg-muted">
-              Append-only proof of every activation: when it was switched, by whom, which audience it covered and how many accounts it enrolled.
-            </p>
-            {status.history.length === 0 ? (
-              <p className="mt-3 text-sm text-admin-fg-muted">The campaign has not been switched ON yet.</p>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[860px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-admin-border text-xs uppercase tracking-wide text-admin-fg-muted">
-                      <th className="py-2 pe-3 font-medium">Wave</th>
-                      <th className="py-2 pe-3 font-medium">Audience</th>
-                      <th className="py-2 pe-3 font-medium">Switched ON (UTC)</th>
-                      <th className="py-2 pe-3 font-medium">Switched OFF (UTC)</th>
-                      <th className="py-2 pe-3 font-medium">By</th>
-                      <th className="py-2 pe-3 font-medium">Cohort enrolled</th>
-                      <th className="py-2 pe-3 font-medium">Attempts</th>
-                      <th className="py-2 font-medium">Users</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...status.history].reverse().map((wave) => (
-                      <tr key={wave.id} className="border-b border-admin-border/60 align-top">
-                        <td className="py-2 pe-3">
-                          <span className="font-medium text-admin-fg-default">Wave {wave.sequence}</span>
-                          <span className="block break-all text-xs text-admin-fg-muted">{wave.id}</span>
-                        </td>
-                        <td className="py-2 pe-3">{audienceLabel(wave.audienceMode)}</td>
-                        <td className="py-2 pe-3">{formatUtc(wave.activatedAt)}</td>
-                        <td className="py-2 pe-3">{wave.deactivatedAt ? formatUtc(wave.deactivatedAt) : 'Still ON'}</td>
-                        <td className="py-2 pe-3 break-all text-xs">
-                          {wave.activatedBy}
-                          {wave.deactivatedBy ? <span className="block text-admin-fg-muted">OFF: {wave.deactivatedBy}</span> : null}
-                        </td>
-                        <td className="py-2 pe-3 tabular-nums">{wave.audienceMode === 'FIRST_ALL' ? wave.cohortEnrolled : '-'}</td>
-                        <td className="py-2 pe-3 tabular-nums">{wave.promoAttempts}</td>
-                        <td className="py-2 tabular-nums">{wave.uniqueUsers}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-check">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 id="free-practice-check" className="text-base font-semibold text-admin-fg-default">
-                  Self-check
-                </h2>
-                <p className="mt-1 max-w-2xl text-xs text-admin-fg-muted">
-                  Runs the brief&apos;s own examples (the 13:27 return, no midnight reset, the 24-hour refresh, the wave audiences, the
-                  limit message) through the real rules, then audits the live tables. It writes nothing and runs only when you click.
-                  The scenarios that need real attempts on a live account (paper upload, live Speaking, two devices at once) stay manual.
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                startIcon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
-                onClick={() => void runCheck()}
-                loading={checking}
-              >
-                Run self-check
-              </Button>
-            </div>
-            {check ? (
-              <div className="mt-4 space-y-3">
-                <p className="text-sm text-admin-fg-default">
-                  <span className="font-semibold">{check.passed} passed</span>
-                  {check.failed > 0 ? <span className="font-semibold text-admin-danger">, {check.failed} failed</span> : null}
-                  <span className="text-admin-fg-muted"> at {formatUtc(check.generatedAt)}</span>
-                </p>
-                <ul className="divide-y divide-admin-border/60 text-sm">
-                  {check.rows.map((row) => (
-                    <li key={row.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
-                      <Badge variant={row.passed ? 'success' : 'danger'}>{row.passed ? 'PASS' : 'FAIL'}</Badge>
-                      <span className="w-10 shrink-0 text-xs text-admin-fg-muted">{row.id}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-admin-fg-default">{row.scenario}</span>
-                        <span className="block break-words text-xs text-admin-fg-muted">{row.detail}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </section>
-
-          <p className="text-xs text-admin-fg-muted">Server time {formatUtc(status.serverNowUtc)}.</p>
-        </>
+          )}
+        </section>
       ) : loading ? (
-        <p className="text-sm text-admin-fg-muted">Loading the campaign status...</p>
+        <p className="text-sm text-admin-fg-muted">Loading the campaigns...</p>
       ) : null}
 
-      <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !busy && setConfirming(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmCopy?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmCopy?.body}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: confirming === 'off' ? 'destructive' : 'primary' })}
-              disabled={busy}
-              onClick={(event) => {
-                event.preventDefault();
-                void applySwitch(confirming === 'on');
-              }}
-            >
-              {confirmCopy?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {overview && campaign && detail ? (
+        <>
+          <section className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5" aria-labelledby="free-practice-status">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 id="free-practice-status" className="text-lg font-semibold text-admin-fg-default">
+                    {campaign.name}
+                  </h2>
+                  <Badge variant={stateVariant(campaign.state)}>{stateLabel(campaign.state)}</Badge>
+                </div>
+                <p className="max-w-3xl text-sm text-admin-fg-muted">
+                  Audience: <span className="font-medium text-admin-fg-default">{audienceLabel(campaign.audienceChoice)}</span>
+                  {campaign.audienceChoice === 'FIRST_ALL' ? '' : '. Fixed once the campaign is active.'}
+                </p>
+                <dl className="grid grid-cols-1 gap-x-8 gap-y-1 text-xs text-admin-fg-muted sm:grid-cols-2">
+                  <div>
+                    Activation time (audience cut-off): <span className="text-admin-fg-default">{formatBoth(campaign.activatedAt ?? campaign.scheduledStartAt)}</span>
+                  </div>
+                  <div>
+                    Scheduled end: <span className="text-admin-fg-default">{campaign.scheduledEndAt ? formatBoth(campaign.scheduledEndAt) : 'none'}</span>
+                  </div>
+                  <div>
+                    Wave: <span className="break-all text-admin-fg-default">{campaign.waveId ?? '-'}</span>
+                  </div>
+                  <div>
+                    Campaign id: <span className="break-all text-admin-fg-default">{campaign.id}</span>
+                  </div>
+                  {campaign.pausedAt && campaign.state === 'paused' ? (
+                    <div>
+                      Paused: <span className="text-admin-fg-default">{formatBoth(campaign.pausedAt)}</span>
+                    </div>
+                  ) : null}
+                  {campaign.endedAt ? (
+                    <div>
+                      Ended: <span className="text-admin-fg-default">{formatBoth(campaign.endedAt)}</span>
+                    </div>
+                  ) : null}
+                </dl>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" startIcon={<Download className="h-4 w-4" aria-hidden="true" />} onClick={() => void exportCsv()} disabled={busy}>
+                  Export CSV
+                </Button>
+                {canWrite && (campaign.state === 'draft' || campaign.state === 'scheduled') ? (
+                  <Button startIcon={<Rocket className="h-4 w-4" aria-hidden="true" />} onClick={() => setActivateOpen(true)} disabled={busy}>
+                    Review &amp; activate
+                  </Button>
+                ) : null}
+                {canWrite && campaign.state === 'active' ? (
+                  <Button variant="outline" startIcon={<Pause className="h-4 w-4" aria-hidden="true" />} onClick={() => setConfirm({ kind: 'pause' })} disabled={busy}>
+                    Pause
+                  </Button>
+                ) : null}
+                {canWrite && campaign.state === 'paused' ? (
+                  <Button startIcon={<Play className="h-4 w-4" aria-hidden="true" />} onClick={() => setConfirm({ kind: 'resume' })} disabled={busy}>
+                    Resume
+                  </Button>
+                ) : null}
+                {canWrite && campaign.state !== 'ended' ? (
+                  <Button variant="destructive" startIcon={<Square className="h-4 w-4" aria-hidden="true" />} onClick={() => setConfirm({ kind: 'end' })} disabled={busy}>
+                    End
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
+          <PolicyPanel
+            detail={detail}
+            overview={overview}
+            canWrite={canWrite}
+            onEdit={() => setPolicyOpen(true)}
+            onRollback={(version) => setConfirm({ kind: 'rollback', version })}
+          />
+          <DiagnosticsPanel diag={detail.diagnostics} />
+          <CommercialPanel commercial={detail.commercial} />
+          <LedgerPanel campaignId={campaign.id} />
+          <WavesPanel waves={detail.waves} />
+          <AuditPanel audit={detail.audit} />
+        </>
+      ) : null}
+
+      {overview ? <AccountAuditPanel /> : null}
+      {overview ? <SelfCheckPanel /> : null}
+      {overview ? <p className="text-xs text-admin-fg-muted">Server time {formatUtc(overview.serverNowUtc)}.</p> : null}
+
+      {overview ? (
+        <CreateCampaignDialog
+          open={createOpen}
+          overview={overview}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(created) => {
+            setCreateOpen(false);
+            void applied(created, 'The draft campaign was created. Review it, then activate it when you are ready.');
+          }}
+        />
+      ) : null}
+
+      {overview && campaign ? (
+        <>
+          <ActivationDialog
+            open={activateOpen}
+            campaign={campaign}
+            onClose={() => setActivateOpen(false)}
+            onActivated={(activated) => {
+              setActivateOpen(false);
+              void applied(activated, activated.campaign.state === 'scheduled' ? 'The campaign is scheduled.' : 'The campaign is active.');
+            }}
+          />
+          <PolicyDialog
+            open={policyOpen}
+            campaign={campaign}
+            overview={overview}
+            onClose={() => setPolicyOpen(false)}
+            onSaved={(saved) => {
+              setPolicyOpen(false);
+              void applied(saved, 'Saved as a new policy version. It applies to new windows; windows already open were not changed.');
+            }}
+          />
+        </>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirm !== null && copy !== null}
+        title={copy?.title ?? ''}
+        body={copy?.body ?? ''}
+        actionLabel={copy?.action ?? ''}
+        destructive={copy?.destructive}
+        busy={busy}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => void runConfirmed()}
+      />
     </AdminPageShell>
   );
 }

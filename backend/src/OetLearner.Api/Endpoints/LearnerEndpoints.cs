@@ -144,7 +144,7 @@ public static class LearnerEndpoints
             var userId = http.UserId();
             var result = await entitlement.CheckAsync(userId, ct);
             // Free Practice Campaign: a flag only (never a count) so the page does not describe a free start as a paid one.
-            var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+            var promo = await freePractice.GetAvailabilityAsync(userId, OetLearner.Api.Services.FreePractice.FreePracticeSkills.Writing, "computer", ct);
             return Results.Ok(new
             {
                 allowed = result.Allowed || promo.UnitAvailable,

@@ -1,5 +1,11 @@
 import Link from 'next/link';
 import { Lock } from 'lucide-react';
+import {
+  FREE_PRACTICE_LIMIT_CODE,
+  FreePracticeLimitPanel,
+  isFreePracticeLimitMessage,
+  recordFreePracticeLimit,
+} from '@/components/domain/FreePracticeLimitPanel';
 
 /**
  * Detects whether a thrown attempt-start error is the backend's
@@ -21,7 +27,14 @@ export function isContentLockedError(err: unknown): err is { message: string; st
 
 export function readContentLockedMessage(err: unknown, fallback = 'This paper requires an active subscription.'): string {
   if (typeof err !== 'object' || err === null) return fallback;
-  const e = err as { message?: string; detail?: { message?: string } };
+  const e = err as {
+    message?: string;
+    code?: unknown;
+    detail?: { message?: string };
+    fieldErrors?: Array<{ field?: string; message?: string }>;
+  };
+  // A Free Practice Campaign refusal is also a 402: record its return time so the dedicated state below can count down.
+  if (e.code === FREE_PRACTICE_LIMIT_CODE) recordFreePracticeLimit(e);
   return e.detail?.message ?? e.message ?? fallback;
 }
 
@@ -45,6 +58,11 @@ export function ContentLockedNotice({
   previewHint?: string;
   className?: string;
 }) {
+  // The Free Practice Campaign's limit is not a subscription gate: every start point shows its own state (owner brief 11 Nov 2026),
+  // never "Subscription required" and never a UTC-only timestamp.
+  if (isFreePracticeLimitMessage(message)) {
+    return <FreePracticeLimitPanel message={message} className={className} />;
+  }
   return (
     <div
       role="alert"

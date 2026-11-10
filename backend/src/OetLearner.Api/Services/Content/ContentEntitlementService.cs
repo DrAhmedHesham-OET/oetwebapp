@@ -129,7 +129,7 @@ public sealed class ContentEntitlementService(
 
         // Free Practice Campaign: only where paid access said no, so a paid learner's own path is untouched. The paid check
         // never reveals a count, and neither does this: it answers "may open" or "free practice returns later".
-        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        var promo = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, "exam", ct);
         if (promo.UnitAvailable)
         {
             return new ContentEntitlementResult(
@@ -287,10 +287,13 @@ public sealed class ContentEntitlementService(
         // A covered account with no free attempt left and no paid access gets the free-limit answer, not the paywall.
         if (string.Equals(result.Reason, FreePracticeLimitReason, StringComparison.Ordinal)
             && freePractice is not null
-            && !string.IsNullOrWhiteSpace(userId)
-            && (await freePractice.GetAvailabilityAsync(userId, ct)).CooldownUntil is { } returnAt)
+            && !string.IsNullOrWhiteSpace(userId))
         {
-            throw FreePracticeLimit.Create(returnAt, DateTimeOffset.UtcNow);
+            var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, "exam", ct);
+            if (limit.CooldownUntil is { } returnAt)
+            {
+                throw FreePracticeLimit.Create(returnAt, DateTimeOffset.UtcNow, limit.Partial);
+            }
         }
 
         var msg = result.Reason switch

@@ -1418,9 +1418,9 @@ public sealed class SpeakingExamService(
             return;
         }
 
-        // Free Practice Campaign: a free attempt open to the account funds the whole exam (the unit is taken at Card A's reveal).
+        // Free Practice Campaign: free practice that covers the whole exam (both cards, four units) funds it; the units are reserved at Card A's reveal so Card B can never be refused.
         // Only when there is none and no paid access does a covered account see the free-limit answer, never the paywall.
-        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        var promo = await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Speaking, "exam", ct);
         if (promo.UnitAvailable) return;
 
         try
@@ -1430,7 +1430,7 @@ public sealed class SpeakingExamService(
         catch (ApiException refused) when (promo.CoolingDown
             && refused.StatusCode == StatusCodes.Status402PaymentRequired)
         {
-            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
         }
     }
 
@@ -1482,7 +1482,7 @@ public sealed class SpeakingExamService(
             return;
         }
 
-        // Free Practice Campaign, priority 1: ONE promotional unit covers the whole exam (both cards), taken at Card A's reveal.
+        // Free Practice Campaign, priority 1: the whole exam (both cards, four units) is reserved at Card A's reveal, all or nothing.
         // Idempotent on the exam reference, so a retried reveal never spends a second unit. An exam inside a mock attempt is
         // already prepaid by that mock and never uses one.
         var promoReference = PromoReference(exam);
@@ -1518,7 +1518,7 @@ public sealed class SpeakingExamService(
             && refused.StatusCode == StatusCodes.Status402PaymentRequired)
         {
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
-            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
         }
 
         // Paid (a card hold or a mock-exam unit): recorded once per exam so a resume continues on that source. A no-op while OFF.

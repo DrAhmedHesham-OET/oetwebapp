@@ -328,6 +328,9 @@ const TRACKED_EVENTS = [
   'materials_searched',
   'material_file_downloaded',
   'material_folder_downloaded',
+  // Free Practice Campaign limit state (owner brief 11 Nov 2026): shown, and its packages button pressed. Aggregated on the admin page.
+  'free_practice_cta_impression',
+  'free_practice_cta_click',
 ] as const;
 
 export type AnalyticsEvent = typeof TRACKED_EVENTS[number];

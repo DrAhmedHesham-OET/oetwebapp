@@ -1,5 +1,7 @@
 # Free Practice Campaign (Black Friday 2026)
 
+> **Superseded in part on 11 Nov 2026:** the allowance is now 6 weighted credits (Listening 1, Reading 1, Writing letter 2, Speaking card 2), the limit state has new copy, and the OFF/ON switch is replaced by a campaign manager (create, schedule, activate, pause, resume, end, audience choice). Read `docs/FREE-PRACTICE-WEIGHTED-AND-CAMPAIGNS-2026-11-11.md` first; this file keeps the original design record and the production activation log.
+
 Owner brief: `OET_Black_Friday_Free_Practice_Faisal_Implementation_Spec_10Nov2026.pdf` (10 Nov 2026). Target launch 15 Nov 2026.
 Status: built and live in production (release `da73b3980`, Build images + Deploy production green, migration applied), **OFF by
 default**. Not tested - owner QA. Nothing is enabled until the owner switches it ON.

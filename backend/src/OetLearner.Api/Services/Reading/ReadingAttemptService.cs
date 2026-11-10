@@ -415,7 +415,7 @@ public sealed class ReadingAttemptService(
                 // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
                 if (!creditResult.Debited && promo.CoolingDown)
                 {
-                    throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                    throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
                 }
                 creditResult.EnsureDebited();
                 feedbackMessage = creditResult.FeedbackMessage;

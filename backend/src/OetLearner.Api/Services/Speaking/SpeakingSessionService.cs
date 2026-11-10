@@ -344,7 +344,7 @@ public sealed class SpeakingSessionService(
                         && refused.StatusCode == StatusCodes.Status402PaymentRequired)
                     {
                         // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
-                        throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+                        throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
                     }
 
                     // Paid: recorded so a resume continues on that source. A no-op while the campaign is OFF.
@@ -403,7 +403,7 @@ public sealed class SpeakingSessionService(
 
         // Free Practice Campaign: a free attempt open to the account (or one this card already holds) funds the card; the unit
         // itself is taken at the hold. Only when there is none and no paid access does a covered account see the free-limit answer.
-        var promo = await freePractice.GetAvailabilityAsync(userId, ct);
+        var promo = await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Speaking, "practice", ct);
         if (promo.UnitAvailable || await freePractice.IsFundedAsync($"practice:{sessionId}", ct))
         {
             return;
@@ -416,7 +416,7 @@ public sealed class SpeakingSessionService(
         catch (ApiException refused) when (promo.CoolingDown
             && refused.StatusCode == StatusCodes.Status402PaymentRequired)
         {
-            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
+            throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
         }
     }
 
