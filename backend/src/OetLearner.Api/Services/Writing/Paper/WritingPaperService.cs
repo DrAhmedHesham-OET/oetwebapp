@@ -600,16 +600,6 @@ public sealed class WritingPaperService(
                 // pages kept, rather than failing the assessment after the upload.
                 throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow);
             }
-        }
-
-        // Pages re-enter the checks (a replaced page is new; unchanged pages keep their finished reads).
-        attempt.UploadCompletedAt = now;
-        attempt.SubmittedLate = attempt.SubmittedLate || late;
-        attempt.Status = WritingPaperStatuses.Checking;
-        attempt.StatusReason = null;
-        attempt.ProcessAttempts = 0;
-        attempt.NextProcessAt = now;
-        attempt.ProcessingClaimedAt = null;
 
             if (!promo.Covered)
             {
@@ -620,6 +610,16 @@ public sealed class WritingPaperService(
                     userId, FreePracticeSkills.Writing, "paper", reference,
                     permanentFree ? FreePracticeFunding.PermanentFree : FreePracticeFunding.Paid, ct);
             }
+        }
+
+        // Pages re-enter the checks (a replaced page is new; unchanged pages keep their finished reads).
+        attempt.UploadCompletedAt = now;
+        attempt.SubmittedLate = attempt.SubmittedLate || late;
+        attempt.Status = WritingPaperStatuses.Checking;
+        attempt.StatusReason = null;
+        attempt.ProcessAttempts = 0;
+        attempt.NextProcessAt = now;
+        attempt.ProcessingClaimedAt = null;
         attempt.ProcessingStartedAt ??= now;
         attempt.UpdatedAt = now;
         db.AnalyticsEvents.Add(new AnalyticsEventRecord
