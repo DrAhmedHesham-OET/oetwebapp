@@ -37,10 +37,24 @@ public sealed class ExternalAuthService(
 
     public string BuildCallbackUrl(string provider) => BuildBackendCallbackUrl(NormalizeProvider(provider));
 
-    public async Task<Uri> BuildAuthorizationRedirectAsync(string provider, string? nextPath, string? platform, CancellationToken cancellationToken = default)
+    public async Task<Uri> BuildAuthorizationRedirectAsync(
+        string provider,
+        string? nextPath,
+        string? platform,
+        string? codeChallenge = null,
+        CancellationToken cancellationToken = default)
     {
         var normalizedProvider = NormalizeProvider(provider);
-        var state = ticketService.CreateStateToken(normalizedProvider, nextPath, platform);
+        // A native app (Android, iOS, Windows, macOS) goes out to the system browser and comes back by deep link, where another
+        // app on the device could catch the link. PKCE makes the returned ticket worthless without the verifier held in the app.
+        var native = ExternalAuthTicketService.IsNativePlatform(platform);
+        if (native && string.IsNullOrWhiteSpace(codeChallenge))
+        {
+            throw ApiException.Validation("external_auth_pkce_required", "Start this sign-in again from the app.");
+        }
+
+        var nonce = ExternalAuthNonce.New();
+        var state = ticketService.CreateStateToken(normalizedProvider, nextPath, platform, native ? codeChallenge : null, nonce);
         if (normalizedProvider == ExternalAuthProviders.Apple)
         {
             var apple = await appleStore.GetAsync(cancellationToken);
@@ -49,13 +63,14 @@ public sealed class ExternalAuthService(
                 throw ApiException.Validation("external_auth_not_configured", "The apple sign-in provider is not configured.");
             }
 
-            return AppleIdentityClient.BuildAuthorizationUri(apple, state, BuildBackendCallbackUrl(normalizedProvider));
+            return AppleIdentityClient.BuildAuthorizationUri(apple, state, BuildBackendCallbackUrl(normalizedProvider), nonce);
         }
 
         return providerClient.BuildAuthorizationUri(
             normalizedProvider,
             state,
-            BuildBackendCallbackUrl(normalizedProvider));
+            BuildBackendCallbackUrl(normalizedProvider),
+            nonce);
     }
 
     public async Task<Uri> CompleteCallbackAsync(
@@ -71,29 +86,42 @@ public sealed class ExternalAuthService(
 
         try
         {
+            // Read the state first, even when the provider reports an error: a cancel or denial must still go back to the app
+            // that started the sign-in, not strand the system browser on a web page.
+            var stateTicket = ticketService.TryReadStateToken(normalizedProvider, state);
+            detectedPlatform = stateTicket?.Platform;
             if (!string.IsNullOrWhiteSpace(providerError))
             {
-                return BuildFrontendErrorRedirect("external_auth_cancelled");
+                return BuildFrontendErrorRedirect(MapProviderError(providerError), detectedPlatform);
             }
 
-            var stateTicket = ticketService.ReadStateToken(normalizedProvider, state ?? string.Empty);
-            detectedPlatform = stateTicket.Platform;
+            if (stateTicket is null)
+            {
+                throw ApiException.Validation("invalid_external_auth_state", "The external sign-in state is invalid.");
+            }
+
+            var nativeFlow = stateTicket.CodeChallenge is not null;
             var profile = normalizedProvider == ExternalAuthProviders.Apple
                 ? await appleClient.ExchangeCodeAsync(
                     await appleStore.GetAsync(cancellationToken),
                     code ?? string.Empty,
                     BuildBackendCallbackUrl(normalizedProvider),
                     appleUserJson,
-                    cancellationToken)
+                    cancellationToken,
+                    stateTicket.Nonce,
+                    nativeFlow)
                 : await providerClient.ExchangeCodeAsync(
                     normalizedProvider,
                     code ?? string.Empty,
                     BuildBackendCallbackUrl(normalizedProvider),
+                    stateTicket.Nonce,
+                    nativeFlow,
                     cancellationToken);
 
             var (linkedAccount, linkRequired) = await ResolveLinkedLearnerAccountAsync(profile, cancellationToken);
             if (linkRequired)
             {
+                // The link ticket alone changes nothing: linking still needs the account's own password.
                 var linkToken = ticketService.CreateRegistrationToken(
                     normalizedProvider, profile.Subject, profile.Email, profile.FirstName, profile.LastName, stateTicket.NextPath);
                 return BuildFrontendLinkRedirect(linkToken, stateTicket.NextPath, detectedPlatform);
@@ -108,7 +136,8 @@ public sealed class ExternalAuthService(
                     // H4 (security): propagate the provider's email_verified
                     // assertion so the eventual session creation only marks
                     // the local account verified when the provider said so.
-                    profile.EmailVerified);
+                    profile.EmailVerified,
+                    stateTicket.CodeChallenge);
 
                 return BuildFrontendCallbackRedirect(normalizedProvider, exchangeToken, stateTicket.NextPath, detectedPlatform);
             }
@@ -120,7 +149,8 @@ public sealed class ExternalAuthService(
                 profile.FirstName,
                 profile.LastName,
                 stateTicket.NextPath,
-                profile.EmailVerified);
+                profile.EmailVerified,
+                stateTicket.CodeChallenge);
 
             return BuildFrontendCallbackRedirect(normalizedProvider, registrationToken, stateTicket.NextPath, detectedPlatform);
         }
@@ -141,6 +171,13 @@ public sealed class ExternalAuthService(
     {
         var normalizedProvider = NormalizeProvider(provider);
         var exchangeTicket = ticketService.ReadExchangeToken(normalizedProvider, request.ExchangeToken);
+
+        // A native sign-in is redeemed only by the app that started it: it alone holds the PKCE verifier.
+        if (exchangeTicket.CodeChallenge is not null
+            && !ExternalAuthTicketService.CodeVerifierMatches(exchangeTicket.CodeChallenge, request.CodeVerifier))
+        {
+            throw ApiException.Validation("external_auth_pkce_failed", "This sign-in did not start in this app. Please start it again.");
+        }
 
         if (string.Equals(exchangeTicket.Kind, ExternalAuthExchangeKinds.Authenticated, StringComparison.Ordinal))
         {
@@ -226,9 +263,27 @@ public sealed class ExternalAuthService(
     private string BuildBackendCallbackUrl(string provider)
         => $"{ResolvePublicWebBaseUrl()}/api/backend/v1/auth/external/{provider}/callback";
 
+    // Where the system browser sends the user back to: the Windows/macOS shell (oet-prep://), the Android/iOS app (oet-prep://open, the
+    // host the Android intent filter already claims), or the website. Every return is a one-time ticket that PKCE ties to the app.
+    private string ResolveReturnBaseUrl(string? platform)
+        => platform switch
+        {
+            "desktop" => "oet-prep://",
+            "mobile" => "oet-prep://open",
+            _ => ResolvePublicWebBaseUrl(),
+        };
+
+    // Provider cancel/deny codes (Google access_denied, Apple user_cancelled_authorize) mean "the person backed out"; anything else is a failure.
+    private static string MapProviderError(string providerError)
+        => providerError.Trim().ToLowerInvariant() switch
+        {
+            "access_denied" or "user_cancelled_login" or "user_cancelled_authorize" or "user_denied" or "cancelled" => "external_auth_cancelled",
+            _ => "external_auth_failed",
+        };
+
     private Uri BuildFrontendCallbackRedirect(string provider, string exchangeToken, string? nextPath, string? platform)
     {
-        var baseUrl = string.Equals(platform, "desktop", StringComparison.Ordinal) ? "oet-prep://" : ResolvePublicWebBaseUrl();
+        var baseUrl = ResolveReturnBaseUrl(platform);
         // Security (H11): the exchange token is a short-lived, single-use, Data-Protection-encrypted
         // ticket, but placing it in the query string leaks it via Referer headers, browser history,
         // and upstream proxy/server access logs. Moving it into the URL fragment (#) keeps the token
@@ -248,7 +303,7 @@ public sealed class ExternalAuthService(
 
     private Uri BuildFrontendLinkRedirect(string linkToken, string? nextPath, string? platform)
     {
-        var baseUrl = string.Equals(platform, "desktop", StringComparison.Ordinal) ? "oet-prep://" : ResolvePublicWebBaseUrl();
+        var baseUrl = ResolveReturnBaseUrl(platform);
         var url = $"{baseUrl}/sign-in?externalError=external_auth_link_required";
         if (!string.IsNullOrWhiteSpace(nextPath))
         {
@@ -261,7 +316,7 @@ public sealed class ExternalAuthService(
 
     private Uri BuildFrontendErrorRedirect(string errorCode, string? platform = null)
     {
-        var baseUrl = string.Equals(platform, "desktop", StringComparison.Ordinal) ? "oet-prep://" : ResolvePublicWebBaseUrl();
+        var baseUrl = ResolveReturnBaseUrl(platform);
         return new($"{baseUrl}/sign-in?externalError={Uri.EscapeDataString(errorCode)}");
     }
 

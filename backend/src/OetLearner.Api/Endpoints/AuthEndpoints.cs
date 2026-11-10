@@ -40,8 +40,9 @@ public static class AuthEndpoints
             .AllowAnonymous()
             .RequireRateLimiting("AuthBruteforce");
 
-        auth.MapGet("/external/{provider}/start", async (string provider, string? next, string? platform, ExternalAuthService service, CancellationToken ct)
-                => Results.Redirect((await service.BuildAuthorizationRedirectAsync(provider, next, platform, ct)).ToString()))
+        // codeChallenge: PKCE S256 challenge, required when platform is "desktop" or "mobile" (the native apps).
+        auth.MapGet("/external/{provider}/start", async (string provider, string? next, string? platform, string? codeChallenge, ExternalAuthService service, CancellationToken ct)
+                => Results.Redirect((await service.BuildAuthorizationRedirectAsync(provider, next, platform, codeChallenge, ct)).ToString()))
             .AllowAnonymous();
 
         // Apple only: it posts the code back as a form (response_mode=form_post). Nothing here reads a cookie, and the signed state

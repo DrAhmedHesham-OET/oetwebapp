@@ -2,12 +2,14 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import styles from './auth-screen-shell.module.scss';
 
 interface SocialAction {
   href: string;
+  /** Lets a native app take over the click (system browser + PKCE) instead of following the link. */
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
   icon: ReactNode;
   label: string;
 }
@@ -93,6 +95,7 @@ export function AuthScreenShell({
                       <a
                         key={social.label}
                         href={social.href}
+                        onClick={social.onClick}
                         aria-label={social.label}
                         className={styles.social}
                       >

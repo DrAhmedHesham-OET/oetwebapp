@@ -10,8 +10,10 @@ namespace OetLearner.Api.Services;
 
 public interface IExternalIdentityProviderClient
 {
-    Uri BuildAuthorizationUri(string provider, string state, string redirectUri);
-    Task<ExternalIdentityProfile> ExchangeCodeAsync(string provider, string code, string redirectUri, CancellationToken cancellationToken = default);
+    Uri BuildAuthorizationUri(string provider, string state, string redirectUri, string? nonce = null);
+    /// <param name="expectedNonce">The nonce this sign-in sent; the provider's ID token must carry it back.</param>
+    /// <param name="requireNonce">Native sign-in: an ID token without a nonce claim is refused.</param>
+    Task<ExternalIdentityProfile> ExchangeCodeAsync(string provider, string code, string redirectUri, string? expectedNonce = null, bool requireNonce = false, CancellationToken cancellationToken = default);
     Task<bool> IsConfiguredAsync(string provider, CancellationToken cancellationToken = default);
 }
 
@@ -23,7 +25,7 @@ public sealed class ExternalIdentityProviderClient(
     private readonly ExternalAuthOptions _options = optionsAccessor.Value;
     private readonly IRuntimeSettingsProvider? _runtimeSettings = runtimeSettings;
 
-    public Uri BuildAuthorizationUri(string provider, string state, string redirectUri)
+    public Uri BuildAuthorizationUri(string provider, string state, string redirectUri, string? nonce = null)
     {
         // URI composition is synchronous by interface contract. Runtime
         // credentials come only from the provider's last-known atomic snapshot.
@@ -37,6 +39,7 @@ public sealed class ExternalIdentityProviderClient(
                 ["response_type"] = "code",
                 ["scope"] = "openid email profile",
                 ["state"] = state,
+                ["nonce"] = nonce,
                 ["prompt"] = "select_account"
             },
             ExternalAuthProviders.Facebook => new Dictionary<string, string?>
@@ -61,7 +64,7 @@ public sealed class ExternalIdentityProviderClient(
         return new Uri(QueryHelpers.AddQueryString(GetAuthorizationEndpoint(provider), parameters!));
     }
 
-    public async Task<ExternalIdentityProfile> ExchangeCodeAsync(string provider, string code, string redirectUri, CancellationToken cancellationToken = default)
+    public async Task<ExternalIdentityProfile> ExchangeCodeAsync(string provider, string code, string redirectUri, string? expectedNonce = null, bool requireNonce = false, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -73,6 +76,14 @@ public sealed class ExternalIdentityProviderClient(
             : await _runtimeSettings.GetSnapshotAsync(cancellationToken);
         var configuration = ResolveProviderConfiguration(provider, snapshot);
         var tokenPayload = await ExchangeAuthorizationCodeAsync(provider, configuration, code, redirectUri, cancellationToken);
+        if (provider == ExternalAuthProviders.Google)
+        {
+            ExternalAuthNonce.Verify(
+                tokenPayload.TryGetProperty("id_token", out var idToken) ? idToken.GetString() : null,
+                expectedNonce,
+                requireNonce);
+        }
+
         var accessToken = tokenPayload.GetProperty("access_token").GetString();
         if (string.IsNullOrWhiteSpace(accessToken))
         {

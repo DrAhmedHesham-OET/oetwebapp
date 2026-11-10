@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import AuthModeSwitch from '@/components/auth/auth-mode-switch';
 import CountryCodeSelect from '@/components/auth/lazy-country-code-select';
@@ -19,6 +19,7 @@ import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { PasswordField } from '@/components/auth/password-field';
 import { buildExternalAuthStartHref, registerLearner } from '@/lib/auth-client';
+import { nativeAuthPlatform, startNativeSocialSignIn } from '@/lib/auth/native-social-auth';
 import { captureAttribution, readAttribution } from '@/lib/attribution';
 import { trackMarketing } from '@/lib/marketing/tags';
 import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
@@ -64,12 +65,22 @@ export function RegisterForm() {
     () =>
       externalAuthProviders.map((provider) => ({
         href: buildExternalAuthStartHref(provider, nextPath),
+        // A native app opens the system browser with PKCE; the website follows the link.
+        onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => {
+          if (!nativeAuthPlatform()) return;
+          event.preventDefault();
+          startNativeSocialSignIn(provider, nextPath).catch(() =>
+            setErrorMessage('We could not open the sign-in page. Please try again, or sign up with your email.'),
+          );
+        },
         label:
           provider === 'facebook'
             ? 'Sign up with Facebook'
             : provider === 'google'
               ? 'Sign up with Google'
-              : 'Sign up with LinkedIn',
+              : provider === 'apple'
+                ? 'Sign up with Apple'
+                : 'Sign up with LinkedIn',
         icon:
           provider === 'facebook' ? (
             <Facebook size={18} />

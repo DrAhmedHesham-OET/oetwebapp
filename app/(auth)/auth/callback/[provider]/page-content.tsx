@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { exchangeExternalAuth } from '@/lib/auth-client';
 import { saveExternalRegistration } from '@/lib/auth/external-registration';
+import { clearPendingNativeAuth, peekPendingNativeAuthVerifier } from '@/lib/auth/native-social-auth';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
@@ -94,7 +95,11 @@ export function ExternalAuthCallbackPageContent() {
       }
 
       try {
-        const result = await exchangeExternalAuth(provider, token);
+        // A native app (Android, iOS, Windows, macOS) started this sign-in with PKCE, so the ticket is redeemed only with the
+        // verifier that stayed on this device. The website has none.
+        const codeVerifier = peekPendingNativeAuthVerifier(provider);
+        const result = await exchangeExternalAuth(provider, token, { codeVerifier });
+        clearPendingNativeAuth();
         if (cancelled) {
           return;
         }
@@ -116,6 +121,7 @@ export function ExternalAuthCallbackPageContent() {
 
         setError('The external sign-in response was incomplete.');
       } catch (exchangeError) {
+        clearPendingNativeAuth();
         if (!cancelled) {
           if (exchangeError && typeof exchangeError === 'object' && 'message' in exchangeError && typeof exchangeError.message === 'string') {
             setError(exchangeError.message);
@@ -144,7 +150,10 @@ export function ExternalAuthCallbackPageContent() {
       <div className={styles.passwordFlowForm}>
         {error ? (
           <div className={`${styles.notice} ${styles.noticeDanger}`.trim()}>
-            {error}
+            {error}{' '}
+            <a className={styles.link} href="/sign-in">
+              Back to sign in
+            </a>
           </div>
         ) : (
           <div className={`${styles.notice} ${styles.noticeSuccess}`.trim()}>

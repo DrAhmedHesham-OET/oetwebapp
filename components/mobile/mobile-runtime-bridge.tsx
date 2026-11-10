@@ -10,6 +10,7 @@ import { initializeMobileRuntime } from '@/lib/mobile/runtime';
 import { queryKeys } from '@/lib/query/keys';
 import { triggerResumeMotion } from '@/lib/mobile/lifecycle-motion';
 import { registerPushNotifications } from '@/lib/mobile/push-notifications';
+import { completeNativeAuthReturn } from '@/lib/auth/native-social-auth';
 import { initializeDeepLinkHandler } from '@/lib/mobile/deep-link-handler';
 import { removeAllDeliveredNotifications } from '@/lib/mobile/push-notifications';
 import { registerNativePushToken } from '@/lib/notifications-api';
@@ -385,6 +386,9 @@ export function MobileRuntimeBridge() {
           } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Device pairing failed.');
           }
+        },
+        onNativeAuthReturn: (authReturn) => {
+          void completeNativeAuthReturn(authReturn);
         },
         onDeepLink: (event) => {
           // If the path looks like a writing:// fragment passed verbatim

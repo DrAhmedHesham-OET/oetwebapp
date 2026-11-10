@@ -1,6 +1,7 @@
 'use client';
 
 import { Capacitor } from '@capacitor/core';
+import { parseNativeAuthReturn, type NativeAuthReturn } from '@/lib/auth/native-social-auth';
 
 // ── Types ───────────────────────────────────────────────────────
 
@@ -12,6 +13,11 @@ export interface DeepLinkEvent {
 
 export interface DeepLinkHandlers {
   onDeepLink?: (event: DeepLinkEvent) => void;
+  /**
+   * Google / Apple sign-in came back from the system browser as `oet-prep://open/auth/callback/{provider}` (or
+   * `oet-prep://open/sign-in?externalError=...` for a cancel or an error).
+   */
+  onNativeAuthReturn?: (authReturn: NativeAuthReturn) => void;
   /**
    * H13 device pairing: invoked when a `/pair?code=XXXXXX` deep link arrives.
    * The callback receives the 6-char pairing code, which the mobile client
@@ -77,6 +83,11 @@ export async function initializeDeepLinkHandler(
 
     // Handle deep links received while app is running
     const appUrlOpenListener = await App.addListener('appUrlOpen', (event) => {
+      const authReturn = parseNativeAuthReturn(event.url);
+      if (authReturn) {
+        handlers.onNativeAuthReturn?.(authReturn);
+        return;
+      }
       const deepLink = parseDeepLinkUrl(event.url);
       if (deepLink) {
         dispatchDeepLink(deepLink, handlers);
@@ -88,9 +99,14 @@ export async function initializeDeepLinkHandler(
     try {
       const launchUrl = await App.getLaunchUrl();
       if (launchUrl?.url) {
-        const deepLink = parseDeepLinkUrl(launchUrl.url);
-        if (deepLink) {
-          dispatchDeepLink(deepLink, handlers);
+        const authReturn = parseNativeAuthReturn(launchUrl.url);
+        if (authReturn) {
+          handlers.onNativeAuthReturn?.(authReturn);
+        } else {
+          const deepLink = parseDeepLinkUrl(launchUrl.url);
+          if (deepLink) {
+            dispatchDeepLink(deepLink, handlers);
+          }
         }
       }
     } catch {

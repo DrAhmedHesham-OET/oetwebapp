@@ -1,7 +1,12 @@
 'use client';
 
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactElement } from 'react';
 import { buildExternalAuthStartHref } from '@/lib/auth-client';
+import {
+  NATIVE_AUTH_CANCELLED_EVENT,
+  nativeAuthPlatform,
+  startNativeSocialSignIn,
+} from '@/lib/auth/native-social-auth';
 import type { ExternalAuthProvider } from '@/lib/types/auth';
 import styles from './auth-screen-shell.module.scss';
 
@@ -30,15 +35,17 @@ const LABELS: Partial<Record<ExternalAuthProvider, { label: string; mark: () => 
 };
 
 /**
- * Google and Apple refuse to run inside an embedded browser (Facebook or Instagram in-app, a native app WebView), so there the
- * buttons give way to a plain note and email stays first-class. Decided after mount: the server cannot know the browser.
+ * Google and Apple refuse to run inside an embedded browser. OUR apps (Android, iOS, Windows, macOS) therefore open the system browser
+ * and come back by deep link (`lib/auth/native-social-auth.ts`), so they get the same buttons as the website. Only a third-party in-app
+ * browser (Facebook, Instagram, another app's WebView) cannot do it, and there a note points to the real browser. Decided after mount:
+ * the server cannot know the browser.
  */
-function isEmbeddedBrowser(): boolean {
-  if (typeof window === 'undefined') return false;
-  const shell = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
-  if (shell.Capacitor?.isNativePlatform?.()) return true;
+function isThirdPartyInAppBrowser(): boolean {
+  if (typeof window === 'undefined' || nativeAuthPlatform()) return false;
   return /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|; wv\)/i.test(window.navigator.userAgent);
 }
+
+type NativeStatus = 'idle' | 'waiting' | 'cancelled' | 'error';
 
 export function SocialSignInButtons({
   providers,
@@ -49,22 +56,34 @@ export function SocialSignInButtons({
   nextHref?: string | null;
   dividerLabel: string;
 }) {
-  const [embedded, setEmbedded] = useState(false);
+  const [inAppBrowser, setInAppBrowser] = useState(false);
+  const [status, setStatus] = useState<NativeStatus>('idle');
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser can answer this
-    setEmbedded(isEmbeddedBrowser());
+    setInAppBrowser(isThirdPartyInAppBrowser());
+    const onCancelled = () => setStatus('cancelled');
+    window.addEventListener(NATIVE_AUTH_CANCELLED_EVENT, onCancelled);
+    return () => window.removeEventListener(NATIVE_AUTH_CANCELLED_EVENT, onCancelled);
   }, []);
 
   const visible = providers.filter((provider) => LABELS[provider]);
   if (visible.length === 0) return null;
 
-  if (embedded) {
+  if (inAppBrowser) {
     return (
       <p className={styles.fieldHint}>
-        Google and Apple sign-in need your phone&apos;s browser. Use your email below, or open this page in your browser.
+        Google and Apple sign-in do not work inside this in-app browser. Open this page in Safari or Chrome, or continue with your email below.
       </p>
     );
   }
+
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>, provider: ExternalAuthProvider) => {
+    // The website follows the link. A native app goes out to the system browser with PKCE instead.
+    if (!nativeAuthPlatform()) return;
+    event.preventDefault();
+    setStatus('waiting');
+    startNativeSocialSignIn(provider, nextHref).catch(() => setStatus('error'));
+  };
 
   return (
     <>
@@ -72,13 +91,33 @@ export function SocialSignInButtons({
         {visible.map((provider) => {
           const { label, mark: Mark } = LABELS[provider]!;
           return (
-            <a key={provider} className={styles.continueButton} href={buildExternalAuthStartHref(provider, nextHref)}>
+            <a
+              key={provider}
+              className={styles.continueButton}
+              href={buildExternalAuthStartHref(provider, nextHref)}
+              onClick={(event) => handleClick(event, provider)}
+            >
               <Mark />
               <span>{label}</span>
             </a>
           );
         })}
       </div>
+      {status === 'waiting' ? (
+        <p className={styles.fieldHint} role="status">
+          Finish signing in in your browser. You will come back here automatically.
+        </p>
+      ) : null}
+      {status === 'cancelled' ? (
+        <p className={styles.fieldHint} role="status">
+          Sign-in was cancelled. Choose Google or Apple to try again, or continue with your email below.
+        </p>
+      ) : null}
+      {status === 'error' ? (
+        <p className={`${styles.notice} ${styles.noticeDanger}`.trim()} role="alert">
+          We could not open Google or Apple sign-in. Please try again, or continue with your email below.
+        </p>
+      ) : null}
       <div className={styles.divider}>{dividerLabel}</div>
     </>
   );

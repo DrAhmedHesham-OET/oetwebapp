@@ -66,7 +66,7 @@ public sealed class AppleIdentityClient(HttpClient http, TimeProvider clock)
 {
     private const string Issuer = "https://appleid.apple.com";
 
-    public static Uri BuildAuthorizationUri(AppleSignInSettings settings, string state, string redirectUri)
+    public static Uri BuildAuthorizationUri(AppleSignInSettings settings, string state, string redirectUri, string? nonce = null)
         => new(QueryHelpers.AddQueryString($"{Issuer}/auth/authorize", new Dictionary<string, string?>
         {
             ["client_id"] = settings.ClientId,
@@ -76,10 +76,12 @@ public sealed class AppleIdentityClient(HttpClient http, TimeProvider clock)
             ["response_mode"] = "form_post",
             ["scope"] = "name email",
             ["state"] = state,
+            ["nonce"] = nonce,
         }));
 
     public async Task<ExternalIdentityProfile> ExchangeCodeAsync(
-        AppleSignInSettings settings, string code, string redirectUri, string? userJson, CancellationToken ct)
+        AppleSignInSettings settings, string code, string redirectUri, string? userJson, CancellationToken ct,
+        string? expectedNonce = null, bool requireNonce = false)
     {
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -112,6 +114,7 @@ public sealed class AppleIdentityClient(HttpClient http, TimeProvider clock)
         }
 
         var (subject, email, emailVerified) = ReadIdentityToken(idToken, settings.ClientId!);
+        ExternalAuthNonce.Verify(idToken, expectedNonce, requireNonce);
         var (firstName, lastName) = ReadUserName(userJson);
         return new ExternalIdentityProfile(
             ExternalAuthProviders.Apple,

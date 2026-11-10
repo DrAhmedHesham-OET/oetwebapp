@@ -50,7 +50,7 @@ function resolveExternalErrorMessage(errorCode?: string | null): string | null {
     case 'external_auth_link_required':
       return null; // Shown as the link notice above the form, not as an error.
     case 'external_auth_cancelled':
-      return 'The social sign-in flow was cancelled before completion.';
+      return 'Sign-in was cancelled. Choose Google or Apple to try again, or sign in with your email.';
     case 'external_auth_not_configured':
       return 'This social sign-in provider is not configured yet.';
     case 'external_auth_role_not_supported':
@@ -59,6 +59,10 @@ function resolveExternalErrorMessage(errorCode?: string | null): string | null {
       return 'This account is not available for sign-in.';
     case 'external_auth_failed':
       return 'The social sign-in request could not be completed.';
+    case 'external_auth_pkce_required':
+    case 'external_auth_pkce_failed':
+    case 'external_auth_nonce_mismatch':
+      return 'That sign-in could not be verified. Choose Google or Apple to try again, or sign in with your email.';
     default:
       return errorCode ? 'The social sign-in request could not be completed.' : null;
   }

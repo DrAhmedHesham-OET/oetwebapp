@@ -636,27 +636,42 @@ export async function fetchSignupCatalog(): Promise<SignupCatalog> {
   return getJson<SignupCatalog>('/v1/auth/catalog/signup');
 }
 
+/**
+ * Start link for the WEBSITE flow. The native apps never follow it: they open the system browser with PKCE through
+ * `buildNativeExternalAuthStartUrl` (`lib/auth/native-social-auth.ts`), which the backend requires whenever `platform` is set.
+ */
 export function buildExternalAuthStartHref(provider: ExternalAuthProvider, nextPath?: string | null): string {
-  let platform: string | undefined;
-  if (typeof window !== 'undefined') {
-    const resolved = resolveClientPlatform();
-    platform = resolved === 'web' ? undefined : resolved;
-  }
-  return resolveUrl(
-    buildPathWithQuery(`/v1/auth/external/${provider}/start`, {
-      next: nextPath ?? undefined,
-      platform,
-    })
-  );
+  return resolveUrl(buildPathWithQuery(`/v1/auth/external/${provider}/start`, { next: nextPath ?? undefined }));
+}
+
+/**
+ * Start URL for a native app (Android, iOS, Windows, macOS): it goes to the SYSTEM browser, never an embedded WebView, and the
+ * PKCE challenge ties the returned ticket to this app. `baseUrl` is an absolute API origin (desktop: so the shell hands the URL to
+ * the system browser); without it the same-origin proxy path is used (mobile resolves it to absolute before opening the browser).
+ */
+export function buildNativeExternalAuthStartUrl(
+  provider: ExternalAuthProvider,
+  nextPath: string | null | undefined,
+  platform: 'mobile' | 'desktop',
+  codeChallenge: string,
+  baseUrl?: string | null,
+): string {
+  const path = buildPathWithQuery(`/v1/auth/external/${provider}/start`, {
+    next: nextPath ?? undefined,
+    platform,
+    codeChallenge,
+  });
+  return baseUrl ? `${baseUrl.replace(/\/$/, '')}${path}` : resolveUrl(path);
 }
 
 export async function exchangeExternalAuth(
   provider: ExternalAuthProvider,
   exchangeToken: string,
-  options?: { persistSession?: boolean }
+  options?: { persistSession?: boolean; codeVerifier?: string | null }
 ): Promise<ExternalAuthExchangeResult> {
   const result = await postJson<ExternalAuthExchangeResult>(`/v1/auth/external/${provider}/exchange`, {
     exchangeToken,
+    ...(options?.codeVerifier ? { codeVerifier: options.codeVerifier } : {}),
   });
 
   if (result.status === 'authenticated' && result.session && options?.persistSession !== false) {
