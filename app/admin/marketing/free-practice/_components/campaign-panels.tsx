@@ -87,6 +87,13 @@ export function PolicyPanel({
         Rules: the whole cost must fit (a Letter or Card is never split with a paid wallet; the last unit stays for a one-unit
         activity). Costs follow the website billing prices and are not configured here. Candidates never see any of these numbers.
       </p>
+      <p className="mt-2 text-xs text-admin-fg-muted">
+        Free Mock Samples: while a campaign covers an account there is no separate free sample, free-sample paper or free-tier window.
+        Those items are ordinary practice items that spend their normal credits from this same pool, so nothing is free beside the
+        allowance. If the campaign is paused, ended or does not cover an account, that account&apos;s own sample rules apply again. The
+        rule can be switched off for an emergency under Settings, All backend tunables (&quot;Free Mock Samples count inside the
+        campaign pool&quot;).
+      </p>
 
       <h3 className="mt-5 text-sm font-semibold text-admin-fg-default">Policy versions (immutable)</h3>
       <div className="mt-2 overflow-x-auto">

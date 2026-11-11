@@ -90,7 +90,9 @@ public sealed class WritingEntitlementService(
             }
         }
 
-        if (!opts.FreeTierEnabled)
+        // Final rules of 11 Nov 2026: while a Free Practice Campaign covers the account its pool is the only free allowance, so the
+        // separate free-tier window grants nothing beside it (the campaign start gate runs first; a refused one is the limit state).
+        if (!opts.FreeTierEnabled || await FreePracticeCoverage.SamplesStandDownAsync(db, userId, ct))
         {
             return new WritingEntitlement(
                 Allowed: false,

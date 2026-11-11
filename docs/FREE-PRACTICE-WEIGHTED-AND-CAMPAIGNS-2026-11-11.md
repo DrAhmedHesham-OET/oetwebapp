@@ -28,7 +28,8 @@ approved prices but was charged as 7 units of 8. The fix is a weighted debit, no
 - **The whole cost must fit.** With one unit left a Letter or Card (2) is refused whole and the last unit is kept; a Listening or
   Reading activity (1) still starts. No split funding with a paid wallet. The refusal is not "exhausted": it carries the normal
   window end and a `partial` flag, and the candidate message says so.
-- Paid fallback, unlimited access and permanent free samples are unchanged (priority 0 resume, 1 promotional, then paid).
+- Paid fallback and unlimited access are unchanged (priority 0 resume, 1 promotional, then paid). Free Mock Samples no longer sit
+  beside the pool while a campaign covers the account: see "Final UI and rules (11 Nov 2026, later PDF)" below.
 - **Idempotent.** The ledger is unique per campaign and attempt key; resume, refresh, retry and a second device reuse the row. A
   failed attempt creation gives back exactly the units it was charged (`FreePracticeUsage.Units`); never twice, never below zero,
   never from an older window. Two devices cannot overspend (advisory lock per account).
@@ -101,6 +102,54 @@ activity costs two it says the activity needs more free practice than is left an
 and Reading lists stay available. Paid users skip it whenever the activity can continue on a paid or unlimited entitlement. No credit,
 count, cost, toast, progress or promotional balance appears anywhere; paid balances stay visible. The panel's impression and button
 click are counted in aggregate (`free_practice_cta_impression`, `free_practice_cta_click`).
+
+## Final UI and rules (11 Nov 2026, later PDF)
+
+Owner brief: `OET_Free_Practice_Campaign_Final_UI_and_Rules_for_Faisal_11Nov2026.pdf`. It confirms the weighted 6-credit pool, the
+invisible promotional credits and the admin controls (credits, audience, create without touching history, Pause, End) that already
+existed, and adds two changes.
+
+**1. One pool, no Free Mock Samples beside it.** Every free practice item, including any item previously labelled "Free Mock Sample",
+is counted in the campaign pool and grants no extra free access during the campaign. While an ACTIVE campaign covers an account
+(`FreePracticeCoverage`, one read of the stored campaign, wave and account, using the same `FreePracticeRules.InAudience` and
+`IsEffectivelyActive` as the gatekeeper):
+
+| Free path (before) | Now, for a covered account |
+| --- | --- |
+| Writing sample (2 results) and Speaking sample (1 result): `FreeSampleService` | `ListAsync` returns nothing (no card anywhere), `IsOfferedAsync` is false, `TryClaimAsync` mints nothing, so the start is an ordinary Letter (2) or Card (2) from the pool, then the paid path, then the limit state |
+| Listening / Reading paper tagged `free-sample` skipped the per-paper debit | `GrantsFreeSampleBypassAsync` (Listening) and the Reading start gate stand down: the paper spends 1 unit like any other, then falls through to credits or the limit state |
+| Writing free-tier window (`FreeTierEnabled`, off by default) | `WritingEntitlementService.CheckAsync` treats the window as off, so nothing is free after the pool |
+| Free Listening / Reading Mock cards, Speaking `?free=1` links | The cards stay hidden while coverage is loading or true (`useFreePracticeCoverage`); a stale `?free=1` link opens the card as an ordinary one |
+
+Kept on purpose: a use that is already bound before the campaign keeps its own rules (`IsFreeAttemptAsync` is untouched, so an
+in-flight free letter or session is never re-billed), and the Listening sound-check shortcut for the tagged paper is a readiness
+convenience, not an entitlement. A paused, scheduled, draft or ended campaign does not cover anyone, and an audience that excludes an
+account (for example "New registrations only" for an older account) leaves that account's own sample rules in place: only the
+campaign's pool is "the allowance" for a covered account. The admin Policy panel says so. The stand-down itself is the admin tunable
+`free_practice.samples_inside_pool` (Admin > Settings > All backend tunables, default on, applies within about 20 seconds): off
+restores the separate free entitlements for covered accounts without a deploy. `GET /v1/free-practice/coverage` returns two flags,
+`covered` and `samplesStandDown`, so the hub cards follow the same switch.
+
+**2. The approved limit card.** `FreePracticeLimitCard` (`components/domain/FreePracticeLimitPanel.tsx`, used by the modal and the
+inline panel): gold badge "Free Practice Limit Reached" on a thick purple card (the badge reads "Free Practice Limit" when some
+free practice is left but not enough for the activity), calendar-clock icon and the title **Keep your momentum going**, "You've used
+today's free practice allowance. Your free practice will be available again on" with the return date and time highlighted in the
+candidate's own time zone (`12 November 2026 at 00:04.`, en-GB date and 24-hour time), a **Free practice resumes in: HH:MM:SS**
+chip under it (server `returnAt - serverNow`, ticked locally), primary **Continue Practising - Explore Packages** to `/subscriptions`
+and secondary **Back to Practice**. The server sentence in `FreePracticeLimit.Create` uses the same wording (the client rebuilds its
+own from the timestamps and only parses the message as a fallback). No count, cost, balance or deduction appears.
+
+Manual UAT for this brief (owner QA, nothing here is run by an agent): (1) on a covered account open the Listening and Reading hubs
+and the Writing and Speaking hubs: no Free Mock card appears; (2) start the formerly free Listening or Reading paper: it spends 1
+unit and, with the pool used up, shows the card; (3) start a Writing letter and a Speaking card for the formerly free task: 2 units
+each; (4) on an account the campaign does not cover (for example an older account under "New registrations only") the Free Mock
+card and its rules are unchanged; (5) read the card on a phone and a desktop: gold badge, local date chip, ticking countdown, the
+button reaches `/subscriptions`, "Back to Practice" returns to the module; (6) click through every candidate screen for a stray
+credit number.
+
+New self-check rows: `FS-01` (the coverage decision for Active/Paused/Ended/Draft/Scheduled/past-end campaigns, the three audiences,
+staff and unknown accounts) and `FS-02` (a sample on a covered account costs its weighted units from the one pool and creates no extra
+free usage) and `FS-03` (the admin switch is in the owner's position, ON). `W07` and `W08` now assert the new copy.
 
 ## Self-check map (admin click, writes nothing, calls no provider)
 

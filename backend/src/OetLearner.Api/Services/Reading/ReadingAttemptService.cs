@@ -385,7 +385,11 @@ public sealed class ReadingAttemptService(
         // mode and scope.
         var promoAttemptKey = FreePracticeKeys.Reading(
             userId, paperId, mode.ToString().ToLowerInvariant(), scopeJson, DateTimeOffset.UtcNow);
-        if (billObjectivePractice && ContentEntitlementService.IsFreeSample(paper.TagsCsv))
+        // Final rules of 11 Nov 2026: while a Free Practice Campaign covers the account the tagged free-sample paper is an ordinary Reading
+        // activity that spends its normal units from the campaign pool, so it never grants free access beside the allowance.
+        if (billObjectivePractice
+            && ContentEntitlementService.IsFreeSample(paper.TagsCsv)
+            && !await FreePracticeCoverage.SamplesStandDownAsync(db, userId, ct))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;

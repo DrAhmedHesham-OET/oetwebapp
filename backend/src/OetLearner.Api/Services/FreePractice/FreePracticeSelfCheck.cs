@@ -15,7 +15,8 @@ public sealed record FreePracticeSelfCheckReport(
 /// On-demand, admin-only proof of the Free Practice Campaign's rules (owner-requested carve-out, 10 and 11 Nov 2026; never CI, never a
 /// schedule, writes nothing, calls no provider). It runs the briefs' own examples through the REAL pure rules
 /// (<see cref="FreePracticeRules"/>, <see cref="FreePracticeLimit"/>) that the gatekeeper applies. The ids W01..W12 and AUD-01..AUD-08
-/// are the 11 Nov 2026 brief's own gates where the gate is a pure rule; the earlier numbers are the 10 Nov 2026 brief's.
+/// are the 11 Nov 2026 brief's own gates where the gate is a pure rule; the earlier numbers are the 10 Nov 2026 brief's. FS-01 and FS-02
+/// are the later 11 Nov 2026 "Final UI and Logic Updates" rows: no Free Mock Sample beside the campaign pool.
 /// Scenarios that need real attempts on a live account (double click, two devices, paper resubmission, live Speaking, a real paid
 /// wallet) stay manual UAT: the service makes them safe with a unique ledger key and a per-account lock, which a pure check cannot show.
 /// </summary>
@@ -186,7 +187,7 @@ internal static class FreePracticeSelfCheck
             var error = FreePracticeLimit.Create(returnAt, now);
             var text = error.Message;
             var utcReturn = returnAt.UtcDateTime;
-            var copy = text.StartsWith("Keep your momentum going. You've reached today's free practice limit. Your free practice returns on ", StringComparison.Ordinal)
+            var copy = text.StartsWith("Keep your momentum going. You've used today's free practice allowance. Your free practice will be available again on ", StringComparison.Ordinal)
                 && text.EndsWith($" at {utcReturn.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.", StringComparison.Ordinal)
                 && FreePracticeLimit.Title == "Keep your momentum going"
                 && !text.Contains("Subscription required", StringComparison.OrdinalIgnoreCase);
@@ -209,7 +210,7 @@ internal static class FreePracticeSelfCheck
             var partialText = partial.Message;
             var partialOk = partialText.StartsWith("Keep your momentum going. This activity needs more free practice than is left for today", StringComparison.Ordinal)
                 && partialText.Contains("shorter activity", StringComparison.Ordinal)
-                && !partialText.Contains("reached today's free practice limit", StringComparison.Ordinal)
+                && !partialText.Contains("used today's free practice allowance", StringComparison.Ordinal)
                 && !partialText.Contains("Subscription required", StringComparison.OrdinalIgnoreCase)
                 && partial.FieldErrors.Any(f => f.Field == "partial" && f.Message == "true");
             Add("W08", "One unit left and a two-unit activity: a truthful 'not enough for this activity' message that does not claim all free practice is used up",
@@ -417,6 +418,63 @@ internal static class FreePracticeSelfCheck
             Add("AUD-08", "End is final and no state change can skip activation",
                 endedFinal && noSkips,
                 "Preview + confirmation, system-administrator-only writes, the immutable audit rows and 'no notification is sent' are enforced by the endpoints and service (see docs); they are not simulated here.");
+        }
+
+        // FS-01 - Final UI and Logic Updates (11 Nov 2026): no separate Free Mock Sample entitlement beside the campaign. The decision the
+        // sample gates take (FreePracticeCoverage.Decide) covers exactly the learner accounts an ACTIVE campaign reaches.
+        {
+            var asOf = Utc(15, 12, 0);
+            FreePracticeCampaign Campaign(string state, DateTimeOffset? end = null, bool enabledMirror = false) => new()
+            {
+                Id = "fpc-selfcheck",
+                State = state,
+                Enabled = enabledMirror,
+                CurrentActivationId = "fpw-selfcheck",
+                ScheduledEndAt = end,
+            };
+            bool Covers(FreePracticeCampaign? campaign, string audience, string role, DateTimeOffset? created)
+                => FreePracticeCoverage.Decide(campaign, audience, activation, role, created, asOf);
+
+            var learner = ApplicationUserRoles.Learner;
+            var active = Campaign(FreePracticeStates.Active, enabledMirror: true);
+            var activeBoth = Covers(active, FreePracticeAudience.Both, learner, oldAccount) && Covers(active, FreePracticeAudience.Both, learner, newAccount);
+            var audiences = !Covers(active, FreePracticeAudience.NewOnly, learner, oldAccount) && Covers(active, FreePracticeAudience.NewOnly, learner, newAccount)
+                && Covers(active, FreePracticeAudience.ExistingOnly, learner, oldAccount) && !Covers(active, FreePracticeAudience.ExistingOnly, learner, newAccount);
+            var notOpen = new[]
+            {
+                Campaign(FreePracticeStates.Draft), Campaign(FreePracticeStates.Scheduled), Campaign(FreePracticeStates.Paused),
+                Campaign(FreePracticeStates.Paused, enabledMirror: true), Campaign(FreePracticeStates.Ended),
+            }.All(c => !Covers(c, FreePracticeAudience.Both, learner, newAccount));
+            var pastEnd = !Covers(Campaign(FreePracticeStates.Active, end: asOf.AddMinutes(-1), enabledMirror: true), FreePracticeAudience.Both, learner, newAccount);
+            var neverStaff = !Covers(active, FreePracticeAudience.Both, ApplicationUserRoles.Admin, newAccount)
+                && !Covers(active, FreePracticeAudience.Both, learner, null) && !Covers(null, FreePracticeAudience.Both, learner, newAccount);
+            Add("FS-01", "A Free Mock Sample is not a separate entitlement while a campaign covers the account: only an ACTIVE campaign covers a learner inside its audience",
+                activeBoth && audiences && notOpen && pastEnd && neverStaff,
+                "Active covers Both (old + new), New-only (new) and Existing-only (old); draft, scheduled, paused, ended and past-end campaigns, staff, an unknown account and no campaign do not (the sample is offered again then).");
+        }
+
+        // FS-02 - a sample on a covered account is an ordinary practice item: its normal weighted units from the ONE pool, never extra free access.
+        {
+            var sim = new Sim();
+            var sampleItems = new (string Skill, string Mode)[] { (W, ""), (S, "practice"), (L, ""), (R, "") };
+            var granted = sampleItems.Select((x, i) => sim.Take(Utc(15, 9, i), x.Skill, x.Mode)).ToList();
+            var charged = sim.Ledger.Sum(x => x.Units);
+            var another = sim.Take(Utc(15, 9, 30), W);
+            var anotherSpeaking = sim.Take(Utc(15, 9, 31), S, "practice");
+            Add("FS-02", "A free sample on a covered account spends its normal weighted units (Writing 2, Speaking 2, Listening 1, Reading 1) from the one pool and creates no extra free usage",
+                granted.All(g => g.Kind == FreePracticeConsumeKind.Granted) && charged == 6 && sim.Window is { Used: 6 }
+                && another.Kind == FreePracticeConsumeKind.Exhausted && anotherSpeaking.Kind == FreePracticeConsumeKind.Exhausted,
+                $"{granted.Count(g => g.Kind == FreePracticeConsumeKind.Granted)} sample items charged {charged} units; a further sample Letter is {another.Kind} and a further sample Card is {anotherSpeaking.Kind}.");
+        }
+
+        // FS-03 - the live switch behind FS-01/FS-02 is in the owner's position (on): a covered account has no free entitlement beside the pool.
+        {
+            var inside = TunableConfig.Tunables.FreePracticeSamplesInsidePool.Value;
+            Add("FS-03", "The admin switch 'Free Mock Samples count inside the campaign pool' is ON (the owner's rule of 11 Nov 2026)",
+                inside,
+                inside
+                    ? "On: while a campaign covers an account its Free Mock Samples, free-sample papers and free-tier window grant nothing beside the pool."
+                    : "OFF in Admin > Settings > All backend tunables (free_practice.samples_inside_pool): covered accounts currently keep their separate free entitlements as well as the pool.");
         }
 
         return rows;

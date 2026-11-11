@@ -117,7 +117,7 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
 
     public async Task<IReadOnlyList<FreeSampleOffer>> ListAsync(string userId, string subtest, CancellationToken ct)
     {
-        if (!IsSupported(subtest) || !await IsEnabledAsync(ct)) return [];
+        if (!IsSupported(subtest) || !await IsGrantingAsync(userId, ct)) return [];
 
         var successLimit = SuccessLimitFor(subtest);
         var ownProfession = await GetLearnerProfessionAsync(userId, ct);
@@ -184,7 +184,7 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
 
     public async Task<bool> IsOfferedAsync(string userId, string subtest, string contentRef, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(userId) || !IsSupported(subtest) || !await IsEnabledAsync(ct)) return false;
+        if (string.IsNullOrWhiteSpace(userId) || !IsSupported(subtest) || !await IsGrantingAsync(userId, ct)) return false;
         var content = await ResolveContentAsync(subtest, contentRef, ct);
         if (content is null) return false;
 
@@ -218,11 +218,12 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
         {
             return false;
         }
-        if (!await IsEnabledAsync(ct))
+        if (!await IsGrantingAsync(userId, ct))
         {
-            // Switching the programme off never re-bills a resource that already took
-            // a free use: its Retry stays free (read-only, same slot rules). No new
-            // claim or use is ever minted while the programme is off.
+            // Switching the programme off (or a Free Practice Campaign covering the
+            // account) never re-bills a resource that already took a free use: its
+            // Retry stays free (read-only, same slot rules). No new claim or use is
+            // ever minted while the programme is off or the campaign covers the account.
             return await IsFreeAttemptAsync(userId, subtest, resourceId, ct);
         }
         var content = await ResolveContentAsync(subtest, contentRef, ct);
@@ -557,6 +558,15 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
 
     private Task<FreeSampleClaim?> GetClaimAsync(string userId, string subtest, CancellationToken ct)
         => db.FreeSampleClaims.FirstOrDefaultAsync(c => c.UserId == userId && c.Subtest == subtest, ct);
+
+    /// <summary>Free Practice Campaign, final rules of 11 Nov 2026: while a campaign covers the account there is NO separate Free Mock
+    /// Sample. The Writing and Speaking practice items behave like any other practice item and spend their normal weighted units from
+    /// the one campaign pool (then the paid path, then the limit state), so a sample can never grant free access beside the allowance.
+    /// A use that is already bound keeps its own rules (<see cref="IsFreeAttemptAsync"/> is untouched), and the sample is offered again
+    /// once the campaign no longer covers the account (paused, ended, or an audience that excludes it).</summary>
+    private async Task<bool> IsGrantingAsync(string userId, CancellationToken ct)
+        => await IsEnabledAsync(ct)
+            && !await OetLearner.Api.Services.FreePractice.FreePracticeCoverage.SamplesStandDownAsync(db, userId, ct);
 
     private async Task<bool> IsEnabledAsync(CancellationToken ct)
     {

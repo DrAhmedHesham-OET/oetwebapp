@@ -730,7 +730,7 @@ public sealed class ListeningLearnerService(
         // governance record can never consume a learner credit.
         string? feedbackMessage = null;
         string? promoKey = null;
-        if (billObjectivePractice && await IsFreeSamplePaperAsync(source.Id, ct))
+        if (billObjectivePractice && await GrantsFreeSampleBypassAsync(userId, source.Id, ct))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits.
             feedbackMessage = ContentEntitlementService.FreeSampleFeedback;
@@ -2024,7 +2024,7 @@ public sealed class ListeningLearnerService(
 
         string? feedbackMessage = null;
         string? promoKey = null;
-        if (billObjectivePractice && await IsFreeSamplePaperAsync(source.Id, ct))
+        if (billObjectivePractice && await GrantsFreeSampleBypassAsync(userId, source.Id, ct))
         {
             // Owner "Free Mocks": the tagged free-sample paper never debits —
             // covers the exam start and Part practice, which both land here.
@@ -2901,6 +2901,13 @@ public sealed class ListeningLearnerService(
 
         await entitlements.RequireAccessAsync(userId, paper, ct);
     }
+
+    /// <summary>The tagged free-sample paper skips the per-paper debit, EXCEPT while a Free Practice Campaign covers the account (final
+    /// rules of 11 Nov 2026): then it is an ordinary Listening activity that spends its normal units from the campaign pool, so it can
+    /// never grant free access beside the allowance. The sound-check shortcut above is a readiness convenience, not an entitlement.</summary>
+    private async Task<bool> GrantsFreeSampleBypassAsync(string userId, string paperId, CancellationToken ct)
+        => await IsFreeSamplePaperAsync(paperId, ct)
+            && !await FreePracticeCoverage.SamplesStandDownAsync(db, userId, ct);
 
     private async Task<bool> IsFreeSamplePaperAsync(string paperId, CancellationToken ct)
     {

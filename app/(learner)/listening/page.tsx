@@ -36,6 +36,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { analytics } from '@/lib/analytics';
 import { findFreeSamplePaper } from '@/lib/free-sample';
 import { useListeningProfile } from '@/hooks/useListeningProfile';
+import { useFreePracticeCoverage } from '@/hooks/use-free-practice-coverage';
 import {
   getListeningHome,
   startListeningAttempt,
@@ -115,6 +116,9 @@ const SKILL_CHIP = 'inline-flex w-fit items-center rounded-full border border-sk
 
 export default function ListeningHome() {
   const { isAuthenticated, loading: authLoading } = useAuth();
+  // While a Free Practice Campaign covers the account there is no separate Free Mock card: the paper is an ordinary practice item
+  // that spends its normal share of the campaign pool (the server decides; this only stops the page offering a second free path).
+  const campaignCovers = useFreePracticeCoverage(!authLoading && isAuthenticated);
   const router = useRouter();
   const { profile } = useListeningProfile();
 
@@ -322,7 +326,7 @@ export default function ListeningHome() {
 
           <CreditUsageInfoCard module="listening" className="mb-4" />
 
-          {freeSampleHref ? (
+          {freeSampleHref && campaignCovers?.samplesStandDown === false ? (
             <FreeSampleCard
               testId="listening-free-mock-card"
               icon={Headphones}

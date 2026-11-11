@@ -9,7 +9,7 @@ import {
   FREE_PRACTICE_LIMIT_CODE,
   FREE_PRACTICE_LIMIT_TITLE,
   FREE_PRACTICE_PACKAGES_HREF,
-  FreePracticeLimitBody,
+  FreePracticeLimitCard,
   formatCountdown,
   isFreePracticeLimitMessage,
   recordFreePracticeLimit,
@@ -63,7 +63,7 @@ export function readInsufficientCreditsMessage(
     // Always starts with the title: that is how the modal knows to show the free-limit presentation.
     return isFreePracticeLimitMessage(e.message)
       ? (e.message as string)
-      : `${FREE_PRACTICE_LIMIT_TITLE}. You've reached today's free practice limit. Your free practice returns soon.`;
+      : `${FREE_PRACTICE_LIMIT_TITLE}. You've used today's free practice allowance. Your free practice will be available again soon.`;
   }
   return e.message ?? fallback;
 }
@@ -148,9 +148,16 @@ export function useFreePracticeLimit(): { handle: (err: unknown) => boolean; mod
 
 function FreePracticeLimitModal({ open, message, onClose }: { open: boolean; message: string; onClose: () => void }) {
   const backToPractice = useBackToPractice(onClose);
+  // The approved card is the whole dialog: the panel is transparent and the body leaves room for the badge that sits on the card's top edge.
   return (
-    <Modal open={open} onClose={backToPractice} title={FREE_PRACTICE_LIMIT_TITLE}>
-      <FreePracticeLimitBody message={message} surface="modal" onBack={backToPractice} />
+    <Modal
+      open={open}
+      onClose={backToPractice}
+      ariaLabel={FREE_PRACTICE_LIMIT_TITLE}
+      className="border-transparent bg-transparent shadow-none"
+      bodyClassName="px-3 pb-3 pt-8 sm:px-4 sm:pb-4 sm:pt-9"
+    >
+      <FreePracticeLimitCard message={message} surface="modal" onBack={backToPractice} />
     </Modal>
   );
 }

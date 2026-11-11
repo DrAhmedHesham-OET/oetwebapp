@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using OetLearner.Api.Services.FreePractice;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -20,7 +21,12 @@ public static class FreePracticeLearnerEndpoints
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("Authenticated user id is required.");
             var availability = await service.GetAvailabilityAsync(userId, ct);
-            return Results.Ok(new { covered = availability.Eligible });
+            // samplesStandDown: the Free Mock cards and links are not offered while the campaign pays for practice (flags only, never a count).
+            return Results.Ok(new
+            {
+                covered = availability.Eligible,
+                samplesStandDown = availability.Eligible && Tunables.FreePracticeSamplesInsidePool.Value,
+            });
         });
 
         return app;

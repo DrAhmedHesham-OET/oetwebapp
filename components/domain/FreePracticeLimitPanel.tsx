@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarClock, Clock, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { analytics } from '@/lib/analytics';
+import { cn } from '@/lib/utils';
 
 /**
- * The Free Practice Campaign's one candidate-facing refusal (owner brief of 11 Nov 2026, section 03). Every Listening, Reading,
- * Writing and Speaking start point shows THIS state, never the generic "Subscription required" panel: a title, the true return
- * date and time in the candidate's own time zone, a live HH:MM:SS countdown, a prominent packages button and a way back.
- * It never shows a credit count, a cost, a balance or a progress meter.
+ * The Free Practice Campaign's one candidate-facing refusal. Every Listening, Reading, Writing and Speaking start point shows THIS
+ * state, never the generic "Subscription required" panel. Owner-approved card (11 Nov 2026, "Final UI and Logic Updates"): a gold
+ * "Free Practice Limit Reached" badge on a strong purple card, the title, the true return date and time in the candidate's own time
+ * zone, a live HH:MM:SS countdown beneath it, a prominent packages button and a way back.
+ * It never shows a credit count, a cost, a balance, a deduction or a progress meter.
  */
 
 /** The refusal's error code (HTTP 402). */
@@ -19,6 +21,10 @@ export const FREE_PRACTICE_LIMIT_CODE = 'free_practice_limit';
 export const FREE_PRACTICE_LIMIT_TITLE = 'Keep your momentum going';
 /** The verified Subscription & Packages route. */
 export const FREE_PRACTICE_PACKAGES_HREF = '/subscriptions';
+
+/** The badge on the card. The partial state (some free practice is left, just not enough for this activity) is not "reached". */
+const BADGE_REACHED = 'Free Practice Limit Reached';
+const BADGE_PARTIAL = 'Free Practice Limit';
 
 const PRACTICE_MODULE_ROOTS = ['/listening', '/reading', '/writing', '/speaking'];
 
@@ -67,11 +73,11 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 
 /**
  * Fallback for a client that surfaced only the message text and dropped the error's fields: the server sentence ends with the
- * return time in UTC ("... on 15 November 2026 at 17:12 UTC."), which is read back into a real instant. The countdown then
- * runs from this device's clock, which is the best a client can do without the server's own timestamps.
+ * return time in UTC ("... will be available again on 15 November 2026 at 17:12 UTC."), which is read back into a real instant. The
+ * countdown then runs from this device's clock, which is the best a client can do without the server's own timestamps.
  */
 function returnFromMessage(message: string): FreePracticeLimitInfo | null {
-  const match = /returns on (\d{1,2}) ([A-Za-z]+) (\d{4}) at (\d{2}):(\d{2}) UTC/.exec(message);
+  const match = /(?:will be available again|returns) on (\d{1,2}) ([A-Za-z]+) (\d{4}) at (\d{2}):(\d{2}) UTC/.exec(message);
   if (!match) return null;
   const month = MONTHS.indexOf(match[2].toLowerCase());
   if (month < 0) return null;
@@ -117,25 +123,32 @@ function useFreePracticeCountdown(active: boolean, message: string): CountdownSt
   return state;
 }
 
+// The candidate's own time zone, in the approved card's unambiguous form: "12 November 2026" and a 24-hour "00:04".
 function localDate(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(new Date(ms));
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms));
 }
 
 function localTime(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
 }
 
-/** The body shared by the modal and the inline panel: sentence, live countdown and the two buttons. */
-export function FreePracticeLimitBody({
+/**
+ * The approved "Keep your momentum going" card, shared by the modal and the inline panel: gold badge, title, the sentence with the
+ * return date and time highlighted, the live countdown and the two buttons.
+ */
+export function FreePracticeLimitCard({
   message,
   surface,
   onBack,
+  className,
 }: {
   message: string;
   surface: 'modal' | 'inline';
   onBack: () => void;
+  className?: string;
 }) {
   const router = useRouter();
+  const titleId = useId();
   const { remainingMs, returnAtMs, partial } = useFreePracticeCountdown(true, message);
   const shown = useRef<string | null>(null);
 
@@ -147,11 +160,10 @@ export function FreePracticeLimitBody({
   }, [message, surface, partial]);
 
   // The date and time are the candidate's own (device time zone); the countdown is the server's remaining time.
-  const when = returnAtMs !== null ? ` Your free practice returns on ${localDate(returnAtMs)} at ${localTime(returnAtMs)}.` : '';
-  const sentence = returnAtMs !== null
-    ? `${partial
+  const lead = returnAtMs !== null
+    ? (partial
         ? 'This activity needs more free practice than is left for today, but you can still start a shorter activity now.'
-        : "You've reached today's free practice limit."}${when}`
+        : "You've used today's free practice allowance.")
     : message.slice(FREE_PRACTICE_LIMIT_TITLE.length).replace(/^\.\s*/, '');
 
   const explore = () => {
@@ -161,24 +173,75 @@ export function FreePracticeLimitBody({
   };
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm leading-6 text-muted">{sentence}</p>
-      {remainingMs !== null ? (
-        <p className="text-sm font-semibold text-navy" role="timer" aria-live="off">
-          {remainingMs > 0
-            ? `Free practice resumes in: ${formatCountdown(remainingMs)}`
-            : 'Free practice is available again. You can start a new practice now.'}
+    <section
+      aria-labelledby={titleId}
+      data-testid="free-practice-limit-card"
+      className={cn(
+        'relative mx-auto w-full max-w-md rounded-3xl border-2 border-primary bg-gradient-to-br from-lavender via-surface to-lavender px-5 pb-5 pt-9 text-center shadow-lg shadow-primary/15',
+        className,
+      )}
+    >
+      <span
+        data-testid="free-practice-limit-badge"
+        className="absolute left-1/2 top-0 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500 bg-amber-300 px-4 py-1.5 text-sm font-bold text-slate-900 shadow-sm"
+      >
+        <Gift className="h-4 w-4 shrink-0" aria-hidden />
+        {partial ? BADGE_PARTIAL : BADGE_REACHED}
+      </span>
+
+      <div className="flex items-center justify-center gap-3">
+        <CalendarClock className="h-9 w-9 shrink-0 text-primary" aria-hidden />
+        <h3 id={titleId} className="text-balance text-left text-xl font-extrabold leading-tight text-navy sm:text-2xl">
+          {FREE_PRACTICE_LIMIT_TITLE}
+        </h3>
+      </div>
+
+      <p className="mt-4 text-sm leading-6 text-muted">
+        {lead}
+        {returnAtMs !== null ? ' Your free practice will be available again on' : null}
+      </p>
+      {returnAtMs !== null ? (
+        <p
+          data-testid="free-practice-return-time"
+          className="mt-2 inline-block rounded-full bg-primary/10 px-4 py-1.5 text-base font-bold text-navy dark:bg-primary/20"
+        >
+          {localDate(returnAtMs)} at {localTime(returnAtMs)}.
         </p>
       ) : null}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={onBack} className="w-full sm:w-auto">
+
+      {remainingMs !== null ? (
+        <div
+          role="timer"
+          aria-live="off"
+          data-testid="free-practice-countdown"
+          className="mx-auto mt-4 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-primary/25 bg-surface/80 px-4 py-2.5 text-sm font-semibold text-navy"
+        >
+          {remainingMs > 0 ? (
+            <>
+              <Clock className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <span>Free practice resumes in:</span>
+              <span className="text-lg font-extrabold tabular-nums text-primary">{formatCountdown(remainingMs)}</span>
+            </>
+          ) : (
+            <span>Free practice is available again. You can start a new practice now.</span>
+          )}
+        </div>
+      ) : null}
+
+      <div className="mt-5 flex flex-col gap-2.5">
+        <Button
+          size="lg"
+          onClick={explore}
+          className="w-full bg-gradient-to-r from-violet-600 to-purple-700 text-white shadow-md shadow-primary/25 hover:from-violet-500 hover:to-purple-600"
+        >
+          Continue Practising - Explore Packages
+          <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+        </Button>
+        <Button variant="outline" size="lg" onClick={onBack} className="w-full bg-surface/70">
           Back to Practice
         </Button>
-        <Button onClick={explore} className="w-full sm:w-auto">
-          Continue Practising - Explore Packages
-        </Button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -201,21 +264,5 @@ export function useBackToPractice(onClose?: () => void): () => void {
 /** The inline state for pages that render a refusal in place (Listening and Reading paper, exam and list pages). */
 export function FreePracticeLimitPanel({ message, className }: { message: string; className?: string }) {
   const back = useBackToPractice();
-  return (
-    <section
-      aria-labelledby="free-practice-limit-title"
-      className={
-        'mx-auto flex max-w-md flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-5 text-left shadow-sm ' +
-        (className ?? '')
-      }
-    >
-      <div className="flex items-center gap-2">
-        <Sparkles className="h-5 w-5 shrink-0 text-primary" aria-hidden />
-        <h3 id="free-practice-limit-title" className="text-base font-semibold text-navy">
-          {FREE_PRACTICE_LIMIT_TITLE}
-        </h3>
-      </div>
-      <FreePracticeLimitBody message={message} surface="inline" onBack={back} />
-    </section>
-  );
+  return <FreePracticeLimitCard message={message} surface="inline" onBack={back} className={cn('mt-5', className)} />;
 }

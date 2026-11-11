@@ -179,7 +179,7 @@ public sealed partial class FreePracticeService(
     private sealed record ActiveContext(FreePracticeCampaign Campaign, FreePracticeActivationWave Wave);
 
     /// <summary>The Enabled mirror keeps an older API instance's switch honoured during a rolling deploy.</summary>
-    private static bool IsEffectivelyActive(FreePracticeCampaign c)
+    internal static bool IsEffectivelyActive(FreePracticeCampaign c)
         => c.State == FreePracticeStates.Active
            || (c.Enabled && c.CurrentActivationId is not null && c.State != FreePracticeStates.Paused && c.State != FreePracticeStates.Ended);
 
@@ -655,10 +655,10 @@ public static class FreePracticeLimit
     {
         // The server only knows UTC; the client rebuilds the same sentence in the candidate's own time zone from the timestamps below.
         var utc = returnAt.UtcDateTime;
-        var when = $"Your free practice returns on {utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)} at {utc.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.";
+        var when = $"Your free practice will be available again on {utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)} at {utc.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.";
         var message = partial
             ? $"{Title}. This activity needs more free practice than is left for today, but you can still start a shorter activity now. {when}"
-            : $"{Title}. You've reached today's free practice limit. {when}";
+            : $"{Title}. You've used today's free practice allowance. {when}";
         return ApiException.PaymentRequired(
             ErrorCode,
             message,

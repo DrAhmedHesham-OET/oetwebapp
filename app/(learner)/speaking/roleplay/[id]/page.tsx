@@ -25,7 +25,7 @@ import { ApiError, fetchRoleCard } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { showCreditFeedback } from '@/lib/credit-feedback';
 import { listFreeSamples, type FreeSampleOption } from '@/lib/api/free-samples';
-import { fetchFreePracticeCoverage } from '@/lib/api/free-practice';
+import { fetchFreePracticeCoverageState } from '@/lib/api/free-practice';
 import {
   blockingSpeakingSession,
   isAlreadyPastGateConflict,
@@ -67,7 +67,14 @@ export default function RoleCardPreview() {
   const [card, setCard] = useState<RoleCard | null>(null);
   const [loading, setLoading] = useState(true);
   const [freeRow, setFreeRow] = useState<FreeSampleOption | null>(null);
-  const [freeKnown, setFreeKnown] = useState(!requestedFreeCard);
+  const [freeListLoaded, setFreeListLoaded] = useState(false);
+  // The Free Practice Campaign covers this learner: there is no separate free card, and the static price line below is not shown while
+  // it pays for the card. A stale "?free=1" link then opens the card as an ordinary practice card (the server decides what is free).
+  const [coveredByCampaign, setCoveredByCampaign] = useState(false);
+  const [samplesStandDown, setSamplesStandDown] = useState(false);
+  const [coverageKnown, setCoverageKnown] = useState(false);
+  const freeHint = requestedFreeCard && coverageKnown && !samplesStandDown;
+  const freeKnown = !requestedFreeCard || (coverageKnown && (samplesStandDown || freeListLoaded));
   // Reused if a later step fails, so a retry never creates a second session.
   const sessionIdRef = useRef<string | null>(null);
   // Set while the live AI session cap is full: the card waits in the line (no timer, no credit held) and the
@@ -78,30 +85,48 @@ export default function RoleCardPreview() {
   const [conflict, setConflict] = useState<{ message: string; blocking: ReturnType<typeof blockingSpeakingSession> } | null>(null);
 
   useEffect(() => {
-    fetchRoleCard(id, { freeSample: requestedFreeCard })
-      .then(setCard)
-      .catch(() => setCard(null))
-      .finally(() => setLoading(false));
-  }, [id, requestedFreeCard]);
-
-  // The Free Practice Campaign covers this learner: the static price line below is not shown while it pays for the card.
-  const [coveredByCampaign, setCoveredByCampaign] = useState(false);
-  useEffect(() => {
     let active = true;
-    fetchFreePracticeCoverage()
-      .then((covered) => {
-        if (active) setCoveredByCampaign(covered);
+    fetchFreePracticeCoverageState()
+      .then((state) => {
+        if (!active) return;
+        setCoveredByCampaign(state.covered);
+        setSamplesStandDown(state.samplesStandDown);
       })
       .catch(() => {
-        if (active) setCoveredByCampaign(false);
+        if (!active) return;
+        setCoveredByCampaign(false);
+        setSamplesStandDown(false);
+      })
+      .finally(() => {
+        if (active) setCoverageKnown(true);
       });
     return () => {
       active = false;
     };
   }, []);
 
+  // A "?free=1" link is only fetched as the free card once we know the campaign does not cover the account.
+  const waitForCoverage = requestedFreeCard && !coverageKnown;
   useEffect(() => {
-    if (!requestedFreeCard) return;
+    if (waitForCoverage) return;
+    let active = true;
+    fetchRoleCard(id, { freeSample: freeHint })
+      .then((next) => {
+        if (active) setCard(next);
+      })
+      .catch(() => {
+        if (active) setCard(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, waitForCoverage, freeHint]);
+
+  useEffect(() => {
+    if (!freeHint) return;
     let active = true;
     listFreeSamples('speaking')
       .then((rows) => {
@@ -111,14 +136,14 @@ export default function RoleCardPreview() {
         if (active) setFreeRow(null);
       })
       .finally(() => {
-        if (active) setFreeKnown(true);
+        if (active) setFreeListLoaded(true);
       });
     return () => {
       active = false;
     };
-  }, [id, requestedFreeCard]);
+  }, [id, freeHint]);
 
-  const isFreeCard = requestedFreeCard && freeRow !== null;
+  const isFreeCard = freeHint && freeRow !== null;
   const freeCompleted = freeRow?.state === 'completed';
 
   // The card is in (or never needed) the line: show the wallet copy, track the start and open the prep timer.
@@ -252,7 +277,7 @@ export default function RoleCardPreview() {
           />
 
           <div className="space-y-3">
-            {requestedFreeCard && !isFreeCard ? (
+            {freeHint && !isFreeCard ? (
               <InlineAlert variant="error">This is not the designated free Speaking card.</InlineAlert>
             ) : freeCompleted ? (
               <InlineAlert variant="info" title="Free sample completed">
