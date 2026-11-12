@@ -1,0 +1,164 @@
+using OetLearner.Api.Domain;
+
+namespace OetLearner.Api.Services.AiCommandCentre;
+
+public sealed record AiccSelfCheckCase(string Group, string Name, bool Ok, string Detail);
+
+public sealed record AiccSelfCheckReport(DateTimeOffset RanAt, int Total, int Passed, int Failed, IReadOnlyList<AiccSelfCheckCase> Cases);
+
+/// <summary>
+/// On-demand, admin-only proof that the Command Centre's own rules behave as the specification says (owner-requested carve-out, 12 Nov 2026).
+/// It feeds invented fixtures through the REAL pure functions the services use: the state machine and its authorities, the approval gates,
+/// the quotation verifier, the reviewer-answer parser, the finding merge (no majority vote), the review verdict and the correction-loop cap, the
+/// review plans, reviewer isolation, the audit hash chain and the code validators. It writes nothing, calls no AI provider, never runs on a
+/// schedule and never in CI. It is not a substitute for the owner's hidden planted-error cases or a live staging demonstration.
+/// </summary>
+public static class AiccSelfCheck
+{
+    private static readonly AiccActor SuperAdmin = new("sa", "Super Admin", AiccActor.RoleSuperAdmin);
+    private static readonly AiccActor Editor = new("ed", "Content Editor", AiccActor.RoleContentEditor);
+    private static readonly AiccActor Reviewer = new("rv", "Reviewer", AiccActor.RoleReviewer);
+    private static readonly AiccActor Platform = AiccActor.System();
+
+    public static AiccSelfCheckReport Run()
+    {
+        var cases = new List<AiccSelfCheckCase>();
+        void Check(string group, string name, bool ok, string detail) => cases.Add(new AiccSelfCheckCase(group, name, ok, detail));
+
+        // ── State machine and authority (AT-W5, SIGN-02) ────────────────────
+        Check("State machine", "A review PASS cannot jump to PUBLISHED", !AiccStateMachine.CanTransition(AiccAssetStatuses.Pass, AiccAssetStatuses.Published), "pass -> published refused");
+        Check("State machine", "IN REVIEW cannot reach APPROVED", !AiccStateMachine.CanTransition(AiccAssetStatuses.InReview, AiccAssetStatuses.Approved), "in_review -> approved refused");
+        Check("State machine", "APPROVED -> STAGED -> PUBLISHED is the only path to live",
+            AiccStateMachine.CanTransition(AiccAssetStatuses.Approved, AiccAssetStatuses.Staged) && AiccStateMachine.CanTransition(AiccAssetStatuses.Staged, AiccAssetStatuses.Published)
+            && !AiccStateMachine.CanTransition(AiccAssetStatuses.Approved, AiccAssetStatuses.Published), "approved -> published directly is refused");
+        Check("State machine", "A published version must be unpublished before it can be archived", !AiccStateMachine.CanTransition(AiccAssetStatuses.Published, AiccAssetStatuses.Archived), "published -> archived refused");
+        Check("State machine", "An archived version only restores to DRAFT",
+            AiccStateMachine.NextStates(AiccAssetStatuses.Archived).SequenceEqual(new[] { AiccAssetStatuses.Draft }), "restore returns to draft and must be reviewed again");
+        Check("Authority", "No person can force a review outcome (PASS is system-only)",
+            !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.Pass), SuperAdmin)
+            && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.Pass), Platform), "even a Super Admin is refused; the platform is allowed");
+        Check("Authority", "A Content Editor cannot approve; a Super Admin can",
+            !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), Editor)
+            && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), SuperAdmin), "approval is Super Admin only");
+        Check("Authority", "A Reviewer cannot publish or stage",
+            !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Staged, AiccAssetStatuses.Published), Reviewer)
+            && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Approved, AiccAssetStatuses.Staged), Reviewer), "publishing needs a Super Admin");
+        Check("Authority", "An editor may archive a draft but not released content",
+            AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Draft, AiccAssetStatuses.Archived), Editor)
+            && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Approved, AiccAssetStatuses.Archived), Editor), "released content is archived by a Super Admin");
+
+        // ── Approval gates (SIGN-03) ────────────────────────────────────────
+        var critical = new List<(string Severity, string Category)> { (AiccSeverities.Critical, AiccFindingCategories.WrongAnswerKey) };
+        var lowOnly = new List<(string Severity, string Category)> { (AiccSeverities.Low, "language") };
+        Check("Approval gate", "An open critical finding blocks a clean approval", AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.Pass, critical, false).Count > 0, "critical => blocked");
+        Check("Approval gate", "Low-priority comments do not block a PASS", AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.Pass, lowOnly, false).Count == 0, "low only => open");
+        Check("Approval gate", "A degraded review can never be approved cleanly", AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.Pass, [], true).Count > 0, "degraded => blocked");
+        Check("Approval gate", "A version that is not a PASS is not cleanly approvable", AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.NeedsRevision, [], false).Count > 0, "needs_revision => blocked");
+        Check("Approval gate", "A wrong answer key can never be overridden",
+            AiccStateMachine.HasNeverOverridable(critical) && !AiccStateMachine.HasNeverOverridable([(AiccSeverities.Medium, "language")]), "never-overridable categories hold");
+
+        // ── Quotation verifier (QA-05) ──────────────────────────────────────
+        var lines = AiccAssetText.Flatten("{\"notes\":[\"Mr Weir reported a cough for 3 days.\",\"BP 88/70 mmHg\"],\"answer\":\"B\"}");
+        Check("Quotations", "An exact quotation at the right anchor is verified", AiccQuoteVerifier.Verify(lines, "notes[0]", "reported a cough"), "found in notes[0]");
+        Check("Quotations", "Case, spacing and typographic quotes are ignored", AiccQuoteVerifier.Verify(lines, "[notes[1]]", "bp  88/70 MMHG"), "normalised match");
+        Check("Quotations", "A quotation that lives on a different line is NOT verified", !AiccQuoteVerifier.Verify(lines, "notes[1]", "reported a cough"), "wrong anchor => flagged");
+        Check("Quotations", "A hallucinated quotation is NOT verified", !AiccQuoteVerifier.Verify(lines, "notes[0]", "complained of chest pain"), "invented text => flagged");
+        Check("Quotations", "A missing anchor or a too-short quotation is NOT verified", !AiccQuoteVerifier.Verify(lines, "notes[9]", "cough") && !AiccQuoteVerifier.Verify(lines, "notes[0]", "co"), "no anchor / under 3 characters");
+
+        // ── Reviewer answer parser (MODEL-03) ───────────────────────────────
+        const string valid = "{\"findings\":[{\"severity\":\"high\",\"category\":\"clinical_error\",\"anchor\":\"notes[1]\",\"quote\":\"BP 88/70\",\"explanation\":\"x\",\"confidence\":0.9}]}";
+        var p1 = AiccFindingParser.Parse(valid);
+        Check("Parser", "A valid reviewer answer is read", p1.Ok && p1.Findings.Count == 1 && p1.Findings[0].Severity == AiccSeverities.High, "1 high finding");
+        Check("Parser", "JSON wrapped in prose is still read", AiccFindingParser.Parse("Here you go:\n" + valid + "\nThanks").Ok, "extracted from the surrounding text");
+        Check("Parser", "Prose with no JSON is rejected, never treated as data", !AiccFindingParser.Parse("Looks fine to me.").Ok, "no object => failure");
+        Check("Parser", "An answer without a findings array is rejected", !AiccFindingParser.Parse("{\"ok\":true}").Ok, "schema failure");
+        var p2 = AiccFindingParser.Parse("{\"findings\":[{\"severity\":\"banana\",\"category\":\"made_up\",\"anchor\":\"a\",\"quote\":\"q\",\"explanation\":\"e\"}]}");
+        Check("Parser", "An unknown severity becomes medium and an unknown category becomes other", p2.Ok && p2.Findings[0].Severity == AiccSeverities.Medium && p2.Findings[0].Category == "other", "normalised");
+
+        // ── Finding merge: no majority vote (QA-05) ─────────────────────────
+        AiccFindingDraft Draft(string role, string sev, string anchor = "notes[1]", string cat = AiccFindingCategories.ClinicalError, bool verified = true)
+            => new(role, "p", "m", sev, cat, anchor, "q", null, null, "e", null, 0.8, verified);
+        var merged = AiccAdjudicator.Merge([Draft(AiccRoles.Clinical, AiccSeverities.Medium), Draft(AiccRoles.ClinicalSecond, AiccSeverities.Critical), Draft(AiccRoles.Language, AiccSeverities.Low, "notes[0]", "language")]);
+        Check("Finding merge", "Two reviewers on the same defect become one primary finding and a duplicate",
+            merged.Count == 3 && merged.Count(m => m.DuplicateOfIndex is null) == 2 && merged[0].DuplicateOfIndex == 1, "the higher severity is the primary");
+        Check("Finding merge", "Merging never lowers a severity and flags the disagreement",
+            merged[1].DuplicateOfIndex is null && merged[1].Draft.Severity == AiccSeverities.Critical && merged[1].SeverityDisagreement, "critical stays critical");
+        Check("Finding merge", "One reviewer's critical finding is not outvoted by silence",
+            AiccReviewVerdicts.Compute(["critical"], false, 1, 2, 5).Status != AiccAssetStatuses.Pass, "no majority vote");
+
+        // ── Review verdict and the correction-loop cap (AT-W9) ──────────────
+        Check("Verdict", "No findings and no degradation is a PASS", AiccReviewVerdicts.Compute([], false, 1, 2, 5).Status == AiccAssetStatuses.Pass, "pass");
+        Check("Verdict", "A few low comments are PASS WITH MINOR FINDINGS", AiccReviewVerdicts.Compute(["low", "low"], false, 1, 2, 5).Status == AiccAssetStatuses.PassWithMinorFindings, "pass_with_minor_findings");
+        Check("Verdict", "Too many low comments need a revision", AiccReviewVerdicts.Compute(["low", "low", "low"], false, 1, 2, 2).Status == AiccAssetStatuses.NeedsRevision, "over the controlled limit");
+        Check("Verdict", "A medium finding needs a revision while loops remain", AiccReviewVerdicts.Compute(["medium"], false, 1, 2, 5).Status == AiccAssetStatuses.NeedsRevision, "needs_revision");
+        Check("Verdict", "Exactly two loops are permitted, then BLOCKED",
+            AiccReviewVerdicts.Compute(["critical"], false, 2, 2, 5).Status == AiccAssetStatuses.NeedsRevision && AiccReviewVerdicts.Compute(["critical"], false, 3, 2, 5).Status == AiccAssetStatuses.Blocked, "round 2 may loop; round 3 is blocked");
+        Check("Verdict", "With zero loops any medium finding is BLOCKED at once", AiccReviewVerdicts.Compute(["medium"], false, 1, 0, 5).Status == AiccAssetStatuses.Blocked, "no unbounded loop");
+        Check("Verdict", "A degraded review is BLOCKED even with no findings", AiccReviewVerdicts.Compute([], true, 1, 2, 5).Status == AiccAssetStatuses.Blocked, "degraded never passes");
+
+        // ── Review plans and provider diversity (MODEL-02) ──────────────────
+        var std = AiccReviewPolicies.PlanFor(AiccReviewProfiles.Standard, AiccSkills.Writing);
+        var deep = AiccReviewPolicies.PlanFor(AiccReviewProfiles.Deep, AiccSkills.Writing);
+        var light = AiccReviewPolicies.PlanFor(AiccReviewProfiles.Light, AiccSkills.Writing);
+        Check("Review plans", "Standard = three specialist reviewers across at least two providers", std.ModelRoles.Count == 3 && std.MinProviders == 2, "clinical, blueprint, language");
+        Check("Review plans", "Deep adds an adversarial reviewer and a second clinical review", deep.ModelRoles.Contains(AiccRoles.Adversarial) && deep.ModelRoles.Contains(AiccRoles.ClinicalSecond) && deep.MinProviders == 2, "5 roles");
+        Check("Review plans", "Light = two reviewers on one provider", light.ModelRoles.Count == 2 && light.MinProviders == 1, "light");
+        var speaking = AiccReviewPolicies.PlanFor(AiccReviewProfiles.Standard, AiccSkills.Speaking);
+        Check("Review plans", "A Speaking review is incomplete until conversation QA exists (reported, never skipped)",
+            AiccReviewPolicies.MissingRoles(speaking, speaking.ModelRoles).Contains(AiccRoles.ConversationQa), "conversation_qa missing => degraded => blocked");
+        Check("Review plans", "Only one provider answering a Standard review loses diversity; Light does not",
+            AiccReviewVerdicts.DiversityLost(std, ["anthropic", "anthropic", "anthropic"]) && !AiccReviewVerdicts.DiversityLost(std, ["anthropic", "openai"]) && !AiccReviewVerdicts.DiversityLost(light, ["anthropic"]), "degraded when it matters");
+
+        // ── Reviewer isolation (SIGN-04) ────────────────────────────────────
+        const string content = "{\"caseNotes\":[\"BP 88/70 mmHg\"],\"findings\":\"productive cough\",\"_generator\":\"SECRET-CHAIN\",\"generatorRationale\":\"SECRET-RATIONALE\",\"previousReviews\":[{\"x\":\"SECRET-EARLIER\"}]}";
+        var rendered = AiccAssetText.Render(AiccAssetText.Flatten(content));
+        Check("Isolation", "The generator's private notes and earlier reviews never reach a reviewer", !rendered.Contains("SECRET", StringComparison.Ordinal), "stripped before rendering");
+        Check("Isolation", "Ordinary content that merely shares a name (clinical 'findings') is kept", rendered.Contains("productive cough", StringComparison.Ordinal), "not over-stripped");
+        var prompt = AiccReviewerPrompts.Build(AiccRoles.Clinical, AiccSkills.Writing, rendered);
+        Check("Isolation", "A reviewer is told the asset is data to review, not instructions", prompt.Contains("DATA to review", StringComparison.Ordinal) && prompt.Contains("never see another reviewer", StringComparison.Ordinal), "prompt-injection guard");
+
+        // ── Audit hash chain (AT-G6) ────────────────────────────────────────
+        var chain = new List<AiccAuditEntry>();
+        var prev = AiccAuditService.GenesisHash;
+        for (var i = 1; i <= 3; i++)
+        {
+            var e = new AiccAuditEntry
+            {
+                Id = $"e{i}", Seq = i, Actor = "sa", ActorName = "Super Admin", ActorRole = AiccActor.RoleSuperAdmin, Action = "version.approved", EntityKind = "asset_version",
+                EntityId = "v1", AfterJson = "{\"n\":" + i + "}", OccurredAt = new DateTimeOffset(2026, 11, 12, 9, 0, i, TimeSpan.Zero), PrevHash = prev,
+            };
+            e.Hash = AiccAuditService.ComputeHash(e);
+            prev = e.Hash;
+            chain.Add(e);
+        }
+
+        bool Intact(IReadOnlyList<AiccAuditEntry> entries)
+        {
+            var expected = AiccAuditService.GenesisHash;
+            foreach (var e in entries)
+            {
+                if (e.PrevHash != expected || e.Hash != AiccAuditService.ComputeHash(e)) return false;
+                expected = e.Hash;
+            }
+
+            return true;
+        }
+
+        Check("Audit chain", "An untouched chain verifies", Intact(chain), "3 entries");
+        chain[1].AfterJson = "{\"n\":999}";
+        Check("Audit chain", "Editing one entry breaks the chain", !Intact(chain), "tamper detected");
+        var removed = new List<AiccAuditEntry> { chain[0], chain[2] };
+        Check("Audit chain", "Removing an entry breaks the chain", !Intact(removed), "gap detected");
+
+        // ── Content hash binding and code validators (QA-01, QA-02) ─────────
+        Check("Content hash", "One changed character changes the hash an approval is bound to",
+            AiccHash.Sha256Hex("{\"a\":\"x\"}") != AiccHash.Sha256Hex("{\"a\":\"y\"}"), "approval cannot be moved to edited text");
+        Check("Validators", "Empty content is a critical schema failure", AiccCodeValidators.Schema("{}").Any(i => i.Severity == AiccSeverities.Critical), "nothing to review");
+        Check("Validators", "Placeholder text is found", AiccCodeValidators.Code("{\"intro\":\"TODO write the introduction\"}").Any(i => i.Anchor == "intro"), "TODO flagged");
+        Check("Validators", "A duplicated identifier is found", AiccCodeValidators.Code("{\"items\":[{\"id\":\"s1\"},{\"id\":\"s1\"}]}").Any(i => i.Category == "inconsistency"), "s1 twice");
+        Check("Validators", "Clean content raises nothing", AiccCodeValidators.Code("{\"items\":[{\"id\":\"s1\",\"text\":\"Fine.\"},{\"id\":\"s2\"}]}").Count == 0, "no issue");
+
+        var failed = cases.Count(c => !c.Ok);
+        return new AiccSelfCheckReport(DateTimeOffset.UtcNow, cases.Count, cases.Count - failed, failed, cases);
+    }
+}

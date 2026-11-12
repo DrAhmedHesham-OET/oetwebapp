@@ -2450,6 +2450,10 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
                 sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
                 sb.AppendLine("Never invent exam wording. Every quotation must be copied exactly from the exam text supplied by the caller.");
                 break;
+            case AiTaskMode.ReviewContent:
+                sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
+                sb.AppendLine("Report only defects you can quote exactly from the supplied asset. Never invent wording, rules or facts.");
+                break;
             case AiTaskMode.AnswerReadingPassageQuestion:
                 sb.AppendLine("Return a SINGLE JSON object answering the learner's question about the supplied submitted Reading passage. No extra text outside the JSON block.");
                 sb.AppendLine("```json");
@@ -2564,6 +2568,10 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
 
     private static string RenderTaskInstruction(AiGroundingContext ctx, int passMark, string passGrade)
     {
+        // AI Command Centre independent reviewer: the user message carries the reviewer role, the asset and the JSON schema; the grounded
+        // prompt only supplies the active rules. It never scores, grades or rewrites, so no pass mark and no letter/card type is needed here.
+        if (ctx.Task == AiTaskMode.ReviewContent)
+            return "Task: act as the independent reviewer described in the user message. Review only the supplied asset against the active rules above and report real, quotable defects. Do not score, grade or rewrite it.";
         var baseText = ctx.Kind switch
         {
             RuleKind.Writing => ctx.Task == AiTaskMode.GenerateContent
@@ -2635,7 +2643,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
 // Types
 // ---------------------------------------------------------------------------
 
-public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning }
+public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning, ReviewContent }
 
 public sealed class AiGroundingContext
 {

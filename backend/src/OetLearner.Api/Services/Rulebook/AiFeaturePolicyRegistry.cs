@@ -196,6 +196,8 @@ public static class AiFeaturePolicyDefaults
         [AiFeatureCodes.AiAssistantAdmin] = AiOperationClass.AdminBatch,
         // Admin-triggered Listening audio synthesis; mirrors AiBudgetClasses.IsAdminBatchFeature.
         [AiFeatureCodes.ListeningTtsSynthesize] = AiOperationClass.AdminBatch,
+        // AI Command Centre reviewer calls: admin content review, mirrors AiBudgetClasses.IsAdminBatchFeature.
+        [AiFeatureCodes.AiccReview] = AiOperationClass.AdminBatch,
     };
 
     private static readonly Dictionary<string, string> ModuleOverrides = new(StringComparer.OrdinalIgnoreCase)

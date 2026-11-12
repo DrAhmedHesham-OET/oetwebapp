@@ -243,6 +243,97 @@ export interface AccChainVerification {
   problem: string | null;
 }
 
+export interface AccFinding {
+  id: string;
+  reviewRunId: string;
+  assetVersionId: string;
+  reviewerRole: string;
+  provider: string | null;
+  model: string | null;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  category: string;
+  locationSpan: string;
+  evidenceQuote: string;
+  sourceRef: string | null;
+  ruleId: string | null;
+  explanation: string;
+  suggestedFix: string | null;
+  confidence: number;
+  /** False = the software could not find the quotation at the stated anchor: a person must check it. */
+  quoteVerified: boolean;
+  status: 'open' | 'resolved' | 'dismissed' | 'overridden' | 'duplicate';
+  duplicateOfId: string | null;
+  createdAt: string;
+}
+
+export interface AccReviewRun {
+  id: string;
+  assetVersionId: string;
+  profile: string;
+  round: number;
+  status: string;
+  result: string | null;
+  degraded: boolean;
+  degradedReason: string | null;
+  requiredRoles: string[];
+  reportJson: string | null;
+  startedBy: string;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface AccSnapshot {
+  id: string;
+  reviewRunId: string;
+  role: string;
+  provider: string;
+  model: string;
+  reasoningEffort: string | null;
+  inputText: string;
+  inputHash: string;
+  outputText: string | null;
+  status: string;
+  errorMessage: string | null;
+  latencyMs: number;
+  createdAt: string;
+}
+
+export interface AccReviewDetail {
+  runs: AccReviewRun[];
+  findings: AccFinding[];
+  snapshots: AccSnapshot[] | null;
+}
+
+export interface AccInboxItem {
+  assetId: string;
+  title: string;
+  skill: string;
+  versionId: string;
+  versionNumber: number;
+  status: string;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+}
+
+export interface AccReviewReadiness {
+  reviewEnabled: boolean;
+  allowedProviders: string[];
+  writingPaidCallsAllowed: boolean;
+  maxCorrectionLoops: number;
+  minorFindingsLimit: number;
+  tunablesPage: string;
+}
+
+export interface AccSelfCheckReport {
+  ranAt: string;
+  total: number;
+  passed: number;
+  failed: number;
+  cases: Array<{ group: string; name: string; ok: boolean; detail: string }>;
+}
+
 const q = (params: Record<string, string | number | undefined | null>) => {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
@@ -320,6 +411,18 @@ export const aiCommandCentreApi = {
     apiClient.post<AccAssetVersion>(`${base}/versions/${encodeURIComponent(versionId)}/unpublish`, { confirmedWhereUsed, reason }),
   rollbackAsset: (assetId: string, targetVersionId: string, confirmedWhereUsed: boolean, reason: string) =>
     apiClient.post<AccAssetVersion>(`${base}/assets/${encodeURIComponent(assetId)}/rollback`, { targetVersionId, confirmedWhereUsed, reason }),
+
+  validate: (versionId: string) =>
+    apiClient.post<{ status: string; issues: number; findings: AccFinding[] }>(`${base}/versions/${encodeURIComponent(versionId)}/validate`),
+  startReview: (versionId: string, profile: 'light' | 'standard' | 'deep', bundleId?: string) =>
+    apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review`, { profile, bundleId }),
+  reviews: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews`),
+  reviewSnapshots: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews/snapshots`),
+  adjudicate: (findingId: string, decision: 'upheld' | 'dismissed' | 'resolved', reason: string) =>
+    apiClient.post<AccFinding>(`${base}/findings/${encodeURIComponent(findingId)}/adjudicate`, { decision, reason }),
+  inbox: () => apiClient.get<{ items: AccInboxItem[] }>(`${base}/review-inbox`),
+  readiness: () => apiClient.get<AccReviewReadiness>(`${base}/review-readiness`),
+  selfCheck: () => apiClient.post<AccSelfCheckReport>(`${base}/self-check`),
 
   audit: (params: { entityKind?: string; entityId?: string; beforeSeq?: number; take?: number } = {}) =>
     apiClient.get<{ items: AccAuditRow[] }>(`${base}/audit${q(params)}`),

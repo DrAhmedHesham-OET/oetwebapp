@@ -12,7 +12,7 @@ supply (Reading/Listening). OWNER = needs your decision or input. NEVER = delibe
 rulebook classes. M3 Reading/Listening foundations and knowledge importer. M4 Writing Factory. M5 Speaking Factory and Voice Studio.
 M6 library extras, exports, F01-F24 remainder, handover.
 
-Last updated: 12 Nov 2026 (M1).
+Last updated: 13 Nov 2026 (M1 live; M2 core in review).
 
 ## Workstreams
 
@@ -20,7 +20,7 @@ Last updated: 12 Nov 2026 (M1).
 | --- | --- | --- |
 | WS-0 | Discovery gap report | BUILT: `01-DISCOVERY-GAP-REPORT-2026-11-12.md`; DISC-07/08 need live accounts (OWNER) |
 | WS-1 | Shared foundation | M1 BUILT: registry, bundles, pointers, jobs, ledger, permissions, audit. Model gateway adapter, provider-diversity routing: PENDING-M2 |
-| WS-2 | QA and rulebooks | PENDING-M2 |
+| WS-2 | QA and rulebooks | M2 core BUILT: validators, isolated multi-reviewer engine, findings and adjudication, review centre, self-check. Rulebook class labels and the golden-case / planted-error evaluation: PENDING-M2b |
 | WS-3 | Writing | PENDING-M4 (D-01) |
 | WS-4 | Speaking and voice | PENDING-M5 (D-04) |
 | WS-5 | Reading | PENDING-M3 (foundation); factory PENDING-SOURCE |
@@ -36,7 +36,7 @@ Last updated: 12 Nov 2026 (M1).
 | ARCH-02 | Immutable configuration registry | BUILT | `AiccReleaseBundle` (content hash verified on promote and read), `AiccEnvironmentPointer` |
 | ARCH-03 | Workflow runner and queue | PARTIAL | `AiccJobService`: ordered steps, idempotent, bounded retries, resume from failed step, cancel, spend cap. No background worker yet (steps run on an admin click): PENDING-M2 |
 | ARCH-04 | Provider gateway | EXISTING + PENDING-M2 | `IAiGatewayService`. Reviewer adapter with pinned provider per role: M2 |
-| ARCH-05 | Review and validator services | PENDING-M2 | Entities and findings table BUILT; engine M2 |
+| ARCH-05 | Review and validator services | BUILT (ships OFF) | `AiccReviewService`, `AiccReviewEngine`, `AiccCodeValidators`; runs in the ai-worker (`AiccReviewWorker`) only when `aicc.review.enabled` is on |
 | ARCH-06 | Asset store and publisher | BUILT | `AiccAsset`, `AiccAssetVersion`, `AiccPublication`; target adapters per skill PENDING-M4/M5 |
 | ARCH-07 | Voice adapter | PENDING-M5 | ElevenLabs clients EXISTING; presets/licences NEW |
 | ARCH-08 | Runtime loaders (pinned bundle) | PARTIAL | `IAiccRegistryService.ResolveBundleAsync` BUILT. Live Writing/Speaking runtimes stay observe-only (D-02) |
@@ -53,8 +53,8 @@ State machine (DRAFT through ARCHIVED): BUILT, enforced in `AiccAssetService`; a
 | ID | Requirement | Status |
 | --- | --- | --- |
 | MODEL-01 | Anthropic and OpenAI adapter, verified models | EXISTING gateway; verification via the existing capability probe (OWNER to run) |
-| MODEL-02 | Per-agent/role model profile, degraded diversity cannot PASS | PENDING-M2 (the `Degraded` flag and the approval gate exist) |
-| MODEL-03 | Schema validation, one repair attempt | PENDING-M2 |
+| MODEL-02 | Per-agent/role model profile, degraded diversity cannot PASS | BUILT: bundle review policy names provider, model, effort and a fallback per role; fewer providers than the plan needs marks the run degraded and BLOCKED |
+| MODEL-03 | Schema validation, one repair attempt | BUILT for reviewer answers (one bounded repair call, then a failed reviewer; prose is never treated as data). Generator output repair: PENDING-M4 |
 | MODEL-04 | Manual mode | PENDING-M6 |
 | MODEL-05 | Compare mode | PENDING-M6 |
 | MODEL-06 | Smart mode | PENDING-M6 |
@@ -66,12 +66,22 @@ State machine (DRAFT through ARCHIVED): BUILT, enforced in `AiccAssetService`; a
 
 | ID | Requirement | Status |
 | --- | --- | --- |
-| QA-01..QA-07 | Review sequence | PENDING-M2 |
-| R1..R9 | Reviewer roles | PENDING-M2 |
-| Isolation logs | Per-reviewer input/output saved | Table BUILT (`AiccReviewerInputSnapshot`); engine PENDING-M2 |
-| Policies | Light / Standard / Deep, correction loops 0-3 (default 2) | PENDING-M2 |
-| Severity and status | CRITICAL..LOW, PASS..BLOCKED, APPROVED | BUILT (vocabulary, approval gate, never-overridable categories, degraded run blocks clean approval) |
-| Reviewer performance | Golden cases, escape tracking | PENDING-M2 (D-05) |
+| QA-01 | Schema validation | BUILT (generic: JSON valid and not empty; per-asset-type schemas arrive with each factory) |
+| QA-02 | Code validators first | PARTIAL: placeholder text and duplicate identifiers BUILT; counts, dates, units, word counts, answer structures are content-specific (PENDING-M3/M4/M5, D-03, D-06) |
+| QA-03 | Isolated model reviewers, restricted input | BUILT (ships OFF): each role is a separate call; the input is only the rubric, the pinned rulebook-grounded prompt and the asset |
+| QA-04 | Task-specific dynamics (blind solve, question-only, adversarial, simulation, source-to-audio) | PARTIAL: adversarial BUILT; blind/question-only PENDING-SOURCE; simulation PENDING-M5; audio PENDING-SOURCE. A plan that needs one of the missing roles reports it and is degraded (never a silent skip) |
+| QA-05 | Evidence-linked findings, dedupe, adjudication without majority vote | BUILT: anchor + quotation verified by software (hallucinated quotes flagged), merge never lowers severity, human adjudication with Super Admin-only labelled dismissal of critical/high. A model adjudicator is not built |
+| QA-06 | Scoped correction patches, bounded loops, deterministic re-check | PARTIAL: loop cap (0-3, default 2) and BLOCKED-at-cap BUILT in the verdict; the patch generator is the Writing/Speaking factory (PENDING-M4/M5) |
+| QA-07 | Detailed report, human approval request | PARTIAL: per-run report (roles, providers, failures, disagreements, cost) and the Review Centre BUILT; full PDF report PENDING-M6 |
+| R1, R1b, R2, R3, R5 | Clinical, second clinical, blueprint, language/style, adversarial | BUILT (ships OFF) |
+| R4, R9 | Blind solver, question-only | PENDING-SOURCE (Reading/Listening) |
+| R6 | Code validator | PARTIAL (see QA-02) |
+| R7 | Audio auditor | PENDING-SOURCE (Listening audio) |
+| R8 | Conversation QA | PENDING-M5 |
+| Isolation logs | Per-reviewer input/output saved | BUILT: `AiccReviewerInputSnapshot` filled for every call; Super Admin view in the Review Centre. Generator private notes are stripped before rendering |
+| Policies | Light / Standard / Deep, correction loops 0-3 (default 2) | BUILT (`AiccReviewPolicies`, tunable `aicc.review.max_correction_loops`, bundle override) |
+| Severity and status | CRITICAL..LOW, PASS..BLOCKED, APPROVED | BUILT (verdict function, approval gate, never-overridable categories, degraded run blocks clean approval) |
+| Reviewer performance | Golden cases, escape tracking | PENDING-M2b (D-05) |
 
 ## Writing (section 06), Speaking (section 07)
 
@@ -160,8 +170,8 @@ A test is **PENDING** until you or a witnessed screen share run it. This build r
 
 SIGN-01 discovery precedes production changes: done as report; your approval of it is OWNER. SIGN-02 no auto-publish path: BUILT (nothing publishes without an
 exact-version human approval). SIGN-03 no critical/high unresolved defect gets a clean approval: BUILT. SIGN-04 reviewer isolation enforced and
-demonstrated: PENDING-M2. SIGN-05 pinned runtimes and one-action rollback: PARTIAL (pointer rollback BUILT; runtime adoption D-02). SIGN-06 house style
-separate from official criteria: PENDING-M2. SIGN-07..08 Speaking: PENDING-M5. SIGN-09 Reading/Listening factories NOT built: stated everywhere.
-SIGN-10 every call in the ledger: PENDING-M2 (writers). SIGN-11 paper OCR provenance: EXISTING filter, factory use PENDING-M4. SIGN-12 compatibility:
+demonstrated: BUILT in code (the on-demand self-check proves the stripping and prompt rules); a live demonstration with your provider keys is OWNER. SIGN-05 pinned runtimes and one-action rollback: PARTIAL (pointer rollback BUILT; runtime adoption D-02). SIGN-06 house style
+separate from official criteria: PARTIAL (the language reviewer tags house-style findings and may not rate them above medium; rulebook class labels PENDING-M2b). SIGN-07..08 Speaking: PENDING-M5. SIGN-09 Reading/Listening factories NOT built: stated everywhere.
+SIGN-10 every call in the ledger: BUILT for reviewer calls (one entry per physical call, success or failure, linked to the gateway usage row); generation and audio writers arrive with their factories. SIGN-11 paper OCR provenance: EXISTING filter, factory use PENDING-M4. SIGN-12 compatibility:
 all additive (no endpoint or table of the learner apps changed). SIGN-13 versions visible on every job: BUILT (job shows its bundle). SIGN-14 handover:
 PENDING-M6. SIGN-15 planned factories remain planned: BUILT.

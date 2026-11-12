@@ -12,6 +12,7 @@ const loading = () => <p className="text-sm text-admin-fg-muted">Loading...</p>;
 const Overview = dynamic(() => import('@/components/domain/admin/ai-command-centre/overview-panel'), { loading });
 const Agents = dynamic(() => import('@/components/domain/admin/ai-command-centre/agents-panel'), { loading });
 const Assets = dynamic(() => import('@/components/domain/admin/ai-command-centre/assets-panel'), { loading });
+const Review = dynamic(() => import('@/components/domain/admin/ai-command-centre/review-panel'), { loading });
 const Jobs = dynamic(() => import('@/components/domain/admin/ai-command-centre/jobs-panel'), { loading });
 const Ledger = dynamic(() => import('@/components/domain/admin/ai-command-centre/ledger-panel'), { loading });
 const Audit = dynamic(() => import('@/components/domain/admin/ai-command-centre/audit-panel'), { loading });
@@ -22,6 +23,7 @@ const TABS: HubTab[] = [
   { id: 'overview', label: 'Overview', permissions: VIEW, render: () => <Overview /> },
   { id: 'agents', label: 'Agents and bundles', permissions: VIEW, render: () => <Agents /> },
   { id: 'library', label: 'Library and publishing', permissions: VIEW, render: () => <Assets /> },
+  { id: 'review', label: 'Review centre', permissions: VIEW, render: () => <Review /> },
   { id: 'jobs', label: 'Jobs', permissions: VIEW, render: () => <Jobs /> },
   { id: 'ledger', label: 'Usage ledger', permissions: VIEW, render: () => <Ledger /> },
   { id: 'audit', label: 'Audit log', permissions: [AdminPermission.SystemAdmin], render: () => <Audit /> },

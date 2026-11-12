@@ -18,6 +18,7 @@ public interface IAiccLedgerService
 {
     Task<AiccLedgerEntry> RecordAsync(AiccLedgerEntry entry, CancellationToken ct);
     Task<decimal> SumJobCostAsync(string jobId, CancellationToken ct);
+    Task<decimal> SumRunCostAsync(string reviewRunId, CancellationToken ct);
     Task<AiccLedgerReport> ReportAsync(DateTimeOffset since, DateTimeOffset until, string groupBy, CancellationToken ct);
 }
 
@@ -44,6 +45,15 @@ public sealed class AiccLedgerService(LearnerDbContext db) : IAiccLedgerService
             .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd })
             .ToListAsync(ct);
         // The provider's own charge wins over the estimate whenever it was reported.
+        return rows.Sum(r => r.ActualChargeUsd ?? r.EstimatedCostUsd);
+    }
+
+    public async Task<decimal> SumRunCostAsync(string reviewRunId, CancellationToken ct)
+    {
+        var rows = await db.AiccLedgerEntries.AsNoTracking()
+            .Where(l => l.ReviewRunId == reviewRunId)
+            .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd })
+            .ToListAsync(ct);
         return rows.Sum(r => r.ActualChargeUsd ?? r.EstimatedCostUsd);
     }
 

@@ -294,6 +294,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   // Deep links into the AI Command Centre hub: searchable, never in the strip.
   page('ai', '/admin/ai-command-centre?view=agents', 'Command Centre agents and bundles', 'promote rollback pointer draft staging production prompt model'),
   page('ai', '/admin/ai-command-centre?view=library', 'Command Centre library and publishing', 'assets versions approve override stage publish unpublish where used'),
+  page('ai', '/admin/ai-command-centre?view=review', 'Command Centre review centre', 'validators independent reviewers findings adjudication quotes self-check inbox'),
   page('ai', '/admin/ai-command-centre?view=jobs', 'Command Centre jobs', 'resume retry spend cap steps'),
   page('ai', '/admin/ai-command-centre?view=ledger', 'Command Centre usage ledger', 'cost provider model reviewer calls reconcile'),
   page('ai', '/admin/ai-command-centre?view=audit', 'Command Centre audit log', 'hash chain append only super admin'),

@@ -17,4 +17,46 @@ public static partial class Tunables
         "aicc.job.default_spend_cap_usd", AreaAiCommandCentre, "Default spend cap per job",
         "A job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. 0 = no cap. A cap set on one job when it is created wins.",
         0, 0, 1000, "USD");
+
+    // ── Independent review engine (spec section 05) ────────────────────────
+
+    public static readonly Tunable<bool> AiccReviewEnabled = Bool(
+        "aicc.review.enabled", AreaAiCommandCentre, "Run independent model reviews",
+        "Master switch for the paid model reviewers of the AI Command Centre. Off (the shipped default) = a review cannot be started and the review worker idles; deterministic validators and human approval still work. Switching it on lets a Standard or Deep review call the providers you allow below.",
+        false);
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccReviewAllowedProviders = Csv(
+        "aicc.review.allowed_providers", AreaAiCommandCentre, "Providers a review may call",
+        "Provider codes (comma separated, for example anthropic) that the review engine may pin a reviewer to. A bundle that names any other provider is refused. Empty (the shipped default) = no provider is allowed yet. Add a second provider from a different vendor for Standard and Deep reviews, which need at least two.",
+        "");
+
+    public static readonly Tunable<bool> AiccWritingPaidCallsAllowed = Bool(
+        "aicc.writing.paid_calls_allowed", AreaAiCommandCentre, "Allow paid provider calls for Writing content",
+        "The repository's $0 Writing rule forbids paid AI calls for Writing work unless you lift it. Off (the shipped default) = a Writing asset cannot be sent to a model reviewer. Switch it on only as your decision to let the Writing Factory use paid reviewers.",
+        false);
+
+    public static readonly Tunable<int> AiccReviewMaxCorrectionLoops = Int(
+        "aicc.review.max_correction_loops", AreaAiCommandCentre, "Automatic correction loops",
+        "How many times a reviewed version may be corrected and re-reviewed before it is BLOCKED for a person to decide. A bundle's review policy may set its own value from 0 to 3. After this many loops the process stops: there is never an unbounded model-to-model loop.",
+        2, 0, 3, "loops");
+
+    public static readonly Tunable<int> AiccReviewMinorFindingsLimit = Int(
+        "aicc.review.minor_findings_limit", AreaAiCommandCentre, "Low-priority comments allowed on a PASS",
+        "A review with only low-priority comments is PASS WITH MINOR FINDINGS while there are at most this many; more than this needs a revision.",
+        5, 0, 50, "comments");
+
+    public static readonly Tunable<int> AiccReviewCallTimeoutSeconds = Int(
+        "aicc.review.call_timeout_seconds", AreaAiCommandCentre, "Time one reviewer call may take",
+        "A reviewer call that has not answered after this long is cancelled and counted as a failed reviewer (the fallback model, when the bundle names one, is tried next).",
+        240, 30, 900, "seconds");
+
+    public static readonly Tunable<int> AiccReviewStaleMinutes = Int(
+        "aicc.review.stale_minutes", AreaAiCommandCentre, "Stop a stuck review after",
+        "A review run still marked running after this long (for example because the worker restarted) is stopped and its version is BLOCKED, never left looking busy.",
+        120, 5, 720, "minutes");
+
+    public static readonly Tunable<int> AiccReviewPollSeconds = Int(
+        "aicc.review.poll_seconds", AreaAiCommandCentre, "How often the worker looks for queued reviews",
+        "The ai-worker checks for queued reviews this often while it has nothing to do.",
+        15, 5, 300, "seconds");
 }

@@ -464,6 +464,9 @@ public static class AiFeatureCodes
     /// <summary>ElevenLabs text-to-speech for Listening extract audio (admin-triggered, AdminBatch). One usage row per real
     /// provider call, with the characters sent in the policy trace; audio served from the speech audio cache records nothing.</summary>
     public const string ListeningTtsSynthesize = "tts.listening.synthesize";
+    /// <summary>AI Command Centre independent reviewer call (admin-triggered, AdminBatch): one isolated reviewer role per call, provider-pinned by the release
+    /// bundle's review policy. One usage row per real provider call.</summary>
+    public const string AiccReview = "admin.aicc.review";
 
     // ── General English Placement (GEPA) — direct rating calls ──────────────
     // Native placement engine (Services/Placement/Engine/PlacementRatingService). Placement is a

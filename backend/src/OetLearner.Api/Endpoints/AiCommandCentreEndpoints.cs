@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -27,6 +28,8 @@ public static class AiCommandCentreEndpoints
     public sealed record PublishRequest(AiccPublishTarget[]? Targets);
     public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
     public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
+    public sealed record ReviewRequest(string? Profile, string? BundleId);
+    public sealed record AdjudicateRequest(string Decision, string Reason);
 
     public static IEndpointRouteBuilder MapAiCommandCentre(this IEndpointRouteBuilder admin)
     {
@@ -195,6 +198,48 @@ public static class AiCommandCentreEndpoints
         g.MapPost("/assets/{assetId}/rollback", async (string assetId, AssetRollbackRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
                 => Results.Ok(await assets.RollbackAsync(assetId, body.TargetVersionId, body.ConfirmedWhereUsed, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
+
+        // ── Validators, independent review, findings (spec section 05) ──────
+        g.MapPost("/versions/{versionId}/validate", async (string versionId, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.ValidateAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/versions/{versionId}/review", async (string versionId, ReviewRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccReview");
+
+        g.MapGet("/versions/{versionId}/reviews", async (string versionId, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.GetReviewsAsync(versionId, includeSnapshots: false, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Every reviewer's full visible input and output: Super Admin audit only (SIGN-04).
+        g.MapGet("/versions/{versionId}/reviews/snapshots", async (string versionId, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.GetReviewsAsync(versionId, includeSnapshots: true, ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        g.MapPost("/findings/{findingId}/adjudicate", async (string findingId, AdjudicateRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.AdjudicateAsync(findingId, body.Decision, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapGet("/review-inbox", async (IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(new { items = await reviews.InboxAsync(ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        // What must be switched on before a model review can run, read from the live tunables (never a secret).
+        g.MapGet("/review-readiness", () => Results.Ok(new
+            {
+                reviewEnabled = Tunables.AiccReviewEnabled.Value,
+                allowedProviders = Tunables.AiccReviewAllowedProviders.Value,
+                writingPaidCallsAllowed = Tunables.AiccWritingPaidCallsAllowed.Value,
+                maxCorrectionLoops = Tunables.AiccReviewMaxCorrectionLoops.Value,
+                minorFindingsLimit = Tunables.AiccReviewMinorFindingsLimit.Value,
+                tunablesPage = "/admin/settings/tunables",
+            }))
+            .WithAdminRead("AdminAiccReview");
+
+        // On-demand proof of the engine's own rules through the real pure functions. Writes nothing, calls no provider, never runs in CI.
+        g.MapPost("/self-check", () => Results.Ok(AiccSelfCheck.Run()))
+            .WithAdminWrite("AdminAiccReview");
 
         // ── Audit log (Super Admin; append-only, hash-chained) ──────────────
         g.MapGet("/audit", async (string? entityKind, string? entityId, long? beforeSeq, int? take, LearnerDbContext db, CancellationToken ct) =>

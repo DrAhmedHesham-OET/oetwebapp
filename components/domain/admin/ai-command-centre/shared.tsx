@@ -69,6 +69,12 @@ const TONES: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'muted' 
   queued: 'info',
   pending: 'muted',
   succeeded: 'success',
+  // findings
+  open: 'warning',
+  resolved: 'success',
+  dismissed: 'muted',
+  overridden: 'warning',
+  duplicate: 'muted',
   running: 'info',
   paused: 'warning',
   completed: 'success',

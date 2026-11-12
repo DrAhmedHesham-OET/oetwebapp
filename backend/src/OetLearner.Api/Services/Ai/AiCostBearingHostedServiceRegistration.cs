@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using OetLearner.Api.Services.AiCommandCentre;
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Listening;
@@ -51,6 +52,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(ReadingAuthoredVariantRemarkWorker),
         typeof(WritingCaseNoteReadingWorker),
         typeof(WritingReReviewWorker),
+        typeof(AiccReviewWorker),
     ];
 
     public static void Add(
@@ -99,6 +101,9 @@ public static class AiCostBearingHostedServiceRegistration
             // Reads scanned Writing case-note PDFs once with OCR so the answer guard can check them (owner decision 5 Nov 2026). Paid, so ai-worker only.
             services.AddHostedService<WritingCaseNoteReadingWorker>();
             services.AddHostedService<WritingReReviewWorker>();
+            // AI Command Centre independent reviews (owner specification 12 Nov 2026): paid provider calls, so ai-worker only. Idle while
+            // the tunable aicc.review.enabled is off (the shipped default).
+            services.AddHostedService<AiccReviewWorker>();
         }
 
         if (isWorker)
