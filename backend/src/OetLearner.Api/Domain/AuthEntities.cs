@@ -297,6 +297,13 @@ public static class AdminPermissions
     public const string SystemAdmin = "system_admin";
     public const string ManagePermissions = "manage_permissions";
 
+    /// <summary>AI Command Centre, Content Editor tier: generate and edit drafts, run reviews, draft rulebooks, assign existing voices.
+    /// Approving, publishing, activating bundles and licence records stay Super Admin (<see cref="SystemAdmin"/>) only.</summary>
+    public const string AiccEdit = "aicc:edit";
+
+    /// <summary>AI Command Centre, Reviewer tier: run reviews and comment only.</summary>
+    public const string AiccReview = "aicc:review";
+
     /// <summary>Security spec §4.4: read access to the security events feed,
     /// active sessions/devices, and computed risk alerts.</summary>
     public const string SecurityRead = "security:read";
@@ -334,7 +341,8 @@ public static class AdminPermissions
         ManagePermissions, SecurityRead, SecurityWrite,
         CustomerSupportRead, CustomerSupportWrite,
         MarketingAnalyticsRead, MarketingAnalyticsExport,
-        UsersExport, UsersExportMarketing
+        UsersExport, UsersExportMarketing,
+        AiccEdit, AiccReview
     ];
 }
 

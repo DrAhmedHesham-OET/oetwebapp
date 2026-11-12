@@ -27,6 +27,9 @@ public static class AdminEndpoints
         // ── Every other backend tunable (Admin > Settings > All backend tunables) ──
         admin.MapAdminTunables();
 
+        // ── AI Command Centre (spec v2.1, 12 Nov 2026): registry, bundles, jobs, ledger, assets, approvals, audit ──
+        admin.MapAiCommandCentre();
+
         // ── Dashboard (any admin) ──────────────────────────────
         admin.MapGet("/dashboard", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetDashboardSummaryAsync(ct)));

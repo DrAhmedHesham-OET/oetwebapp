@@ -290,6 +290,13 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   tab('ai', '/admin/ai/sami', 'Sami', 'Sami', 'assistant chatbot learning companion model provider threads access quality gaps navigation intents knowledge sources live response run'),
   tab('ai', '/admin/voice-design', 'Voice', 'Voice design'),
   more('ai', '/admin/ai-providers/typesafe', 'TypeSafe / Jev'),
+  more('ai', '/admin/ai-command-centre', 'AI Command Centre', 'content factory agents release bundles staging production rollback review approval publish library jobs usage ledger audit reading listening writing speaking planned'),
+  // Deep links into the AI Command Centre hub: searchable, never in the strip.
+  page('ai', '/admin/ai-command-centre?view=agents', 'Command Centre agents and bundles', 'promote rollback pointer draft staging production prompt model'),
+  page('ai', '/admin/ai-command-centre?view=library', 'Command Centre library and publishing', 'assets versions approve override stage publish unpublish where used'),
+  page('ai', '/admin/ai-command-centre?view=jobs', 'Command Centre jobs', 'resume retry spend cap steps'),
+  page('ai', '/admin/ai-command-centre?view=ledger', 'Command Centre usage ledger', 'cost provider model reviewer calls reconcile'),
+  page('ai', '/admin/ai-command-centre?view=audit', 'Command Centre audit log', 'hash chain append only super admin'),
   more('ai', '/admin/writing-ai', 'Writing AI provider'),
   more('ai', '/admin/ai-analytics', 'AI analytics'),
   page('ai', '/admin/ai-analytics?tab=churn', 'Churn risk', 'learners band recompute'),

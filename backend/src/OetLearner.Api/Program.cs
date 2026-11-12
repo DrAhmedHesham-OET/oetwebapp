@@ -1174,6 +1174,14 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminSystemAdmin", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "system_admin")));
+    // AI Command Centre (spec 12 Nov 2026, section 12 matrix): Reviewer = run reviews and comment; Content Editor = also generate/edit
+    // drafts, draft rulebooks, assign voices; approve / publish / activate / licence records are AdminSystemAdmin (Super Admin) only.
+    options.AddPolicy("AdminAiccReview", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "aicc:review", "aicc:edit", "system_admin")));
+    options.AddPolicy("AdminAiccEdit", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "aicc:edit", "system_admin")));
     options.AddPolicy("AdminLearnerRead", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "learner:read", "system_admin")));
@@ -2069,6 +2077,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Ai.IAiProviderRouteApprovalSe
 // AI Pipeline Control Center: owner-saved provider order per stage (uncached read per run) and the live voice snapshot refresher.
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiPipelineStore,
     OetLearner.Api.Services.AiPipeline.AiPipelineStore>();
+// AI Command Centre (owner specification v2.1, 12 Nov 2026): additive admin-only control plane; no worker, no boot task.
+OetLearner.Api.Services.AiCommandCentre.AiccServiceCollectionExtensions.AddAiCommandCentre(builder.Services);
 // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API grading hop
 // while the operator-entered credit grant runs low, with the AI-budget alert ladder on the balance.
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,

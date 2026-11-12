@@ -1567,6 +1567,9 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         // Free Practice Campaign (10 Nov 2026) — switch, activation waves, enrolment, allowance window, promotional ledger.
         OnModelCreatingFreePractice(modelBuilder);
 
+        // AI Command Centre (12 Nov 2026) — registry, bundles, jobs, ledger, assets, reviews, approvals, audit chain.
+        OnModelCreatingAiCommandCentre(modelBuilder);
+
         // Remote-worker boundary (OET-RWP/1): nodes, credentials, jobs, outputs.
         OnModelCreatingRemoteJobs(modelBuilder);
 
@@ -1801,6 +1804,9 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     /// Defined in <see cref="LearnerDbContext"/>.FreePractice.cs (partial).
     /// </summary>
     partial void OnModelCreatingFreePractice(ModelBuilder modelBuilder);
+
+    /// <summary>AI Command Centre tables. Defined in <see cref="LearnerDbContext"/>.AiCommandCentre.cs (partial).</summary>
+    partial void OnModelCreatingAiCommandCentre(ModelBuilder modelBuilder);
 
     /// <summary>
     /// Defined in <see cref="LearnerDbContext"/>.RemoteJobs.cs (partial).

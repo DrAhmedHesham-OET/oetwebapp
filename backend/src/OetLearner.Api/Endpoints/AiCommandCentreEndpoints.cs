@@ -1,0 +1,219 @@
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre;
+
+namespace OetLearner.Api.Endpoints;
+
+/// <summary>
+/// Admin API of the AI Command Centre (owner specification v2.1, 12 Nov 2026). Permission tiers follow the spec's matrix:
+/// reading and running reviews = <c>AdminAiccReview</c>; drafting, jobs and rulebook drafts = <c>AdminAiccEdit</c>; approving,
+/// publishing, activating bundles and the audit log = <c>AdminSystemAdmin</c> (Super Admin). The services enforce the same rules again,
+/// so the API, not the user interface, is the gate. Nothing here touches candidate marking or any candidate-facing runtime.
+/// </summary>
+public static class AiCommandCentreEndpoints
+{
+    public sealed record BundleRequest(
+        string? Label, string? ModelConfigJson, string? PromptText, string? RulebookVersion, string? ReviewPolicyJson,
+        string? OutputSchemaJson, string? KnowledgeSourcesJson, string? ReleaseNotes);
+
+    public sealed record PromoteRequest(string BundleId, string Environment, string Reason);
+    public sealed record RollbackPointerRequest(string Environment, string Reason);
+    public sealed record JobRequest(string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId, decimal? EstimatedCostUsd, decimal? SpendCapUsd);
+    public sealed record AssetRequest(string Skill, string? Profession, string AssetType, string? Topic, string? Difficulty, string Title, string ContentJson, string? SourceBundleId, string? RulebookVersion, bool RequiresSecondApproval);
+    public sealed record VersionRequest(string ContentJson, string? ParentVersionId, string? SourceBundleId, string? RulebookVersion);
+    public sealed record TransitionRequest(string To, string? Reason);
+    public sealed record ApproveRequest(string? OverrideReason);
+    public sealed record PublishRequest(AiccPublishTarget[]? Targets);
+    public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
+    public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
+
+    public static IEndpointRouteBuilder MapAiCommandCentre(this IEndpointRouteBuilder admin)
+    {
+        var g = admin.MapGroup("/ai-command-centre");
+
+        // ── Overview and vocabulary ─────────────────────────────────────────
+        g.MapGet("/overview", async (LearnerDbContext db, IAiccRegistryService registry, CancellationToken ct) =>
+            {
+                var agents = await registry.ListAgentsAsync(ct);
+                var since = DateTimeOffset.UtcNow.AddHours(-24);
+                var jobCounts = await db.AiccJobs.AsNoTracking().GroupBy(j => j.Status)
+                    .Select(x => new { status = x.Key, count = x.Count() }).ToListAsync(ct);
+                var recentDone = await db.AiccJobs.AsNoTracking().CountAsync(j => j.Status == AiccJobStatuses.Completed && j.CompletedAt >= since, ct);
+                var assetCounts = await (from a in db.AiccAssets.AsNoTracking()
+                                         join v in db.AiccAssetVersions.AsNoTracking() on a.CurrentVersionId equals v.Id
+                                         group v by v.Status into grp
+                                         select new { status = grp.Key, count = grp.Count() }).ToListAsync(ct);
+                var ledgerToday = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= since)
+                    .GroupBy(l => 1).Select(x => new { calls = x.Count(), cost = x.Sum(l => l.EstimatedCostUsd), failures = x.Count(l => l.Status != "ok") })
+                    .FirstOrDefaultAsync(ct);
+                var openCritical = await db.AiccFindings.AsNoTracking().CountAsync(f => f.Status == AiccFindingStatuses.Open
+                    && (f.Severity == AiccSeverities.Critical || f.Severity == AiccSeverities.High), ct);
+
+                return Results.Ok(new
+                {
+                    specVersion = "2.1",
+                    agents,
+                    jobs = new { byStatus = jobCounts, completedLast24h = recentDone },
+                    assets = new { byCurrentStatus = assetCounts, awaitingApproval = assetCounts.Where(a => a.status is AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings).Sum(a => a.count) },
+                    review = new { openCriticalOrHigh = openCritical },
+                    ledgerLast24h = new { calls = ledgerToday?.calls ?? 0, estimatedCostUsd = ledgerToday?.cost ?? 0m, failures = ledgerToday?.failures ?? 0 },
+                });
+            })
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/state-machine", () => Results.Ok(new
+            {
+                statuses = AiccStateMachine.AllStatuses,
+                transitions = AiccStateMachine.AllStatuses.Select(s => new
+                {
+                    from = s,
+                    to = AiccStateMachine.NextStates(s).Select(t => new { status = t, authority = AiccStateMachine.RequiredAuthority(s, t).ToString().ToLowerInvariant() }),
+                }),
+                severities = AiccSeverities.All,
+                reviewProfiles = AiccReviewProfiles.All,
+            }))
+            .WithAdminRead("AdminAiccReview");
+
+        // ── Agents, bundles, pointers ───────────────────────────────────────
+        g.MapGet("/agents", async (IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(new { items = await registry.ListAgentsAsync(ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/agents/{agentId}", async (string agentId, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.GetAgentAsync(agentId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/agents/{agentId}/bundles/{bundleId}", async (string agentId, string bundleId, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.GetBundleAsync(agentId, bundleId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/agents/{agentId}/compare", async (string agentId, string fromBundle, string toBundle, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.CompareAsync(agentId, fromBundle, toBundle, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/agents/{agentId}/bundles", async (string agentId, BundleRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.CreateBundleAsync(agentId,
+                    new AiccCreateBundleRequest(body.Label, body.ModelConfigJson, body.PromptText, body.RulebookVersion, body.ReviewPolicyJson,
+                        body.OutputSchemaJson, body.KnowledgeSourcesJson, body.ReleaseNotes),
+                    AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/agents/{agentId}/promote", async (string agentId, PromoteRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.PromoteAsync(agentId, body.BundleId, body.Environment, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/agents/{agentId}/rollback", async (string agentId, RollbackPointerRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.RollbackAsync(agentId, body.Environment, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // ── Jobs ────────────────────────────────────────────────────────────
+        g.MapGet("/jobs", async (string? status, string? agentId, int? take, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(new { items = await jobs.ListAsync(status, agentId, take ?? 50, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/jobs/{jobId}", async (string jobId, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.GetAsync(jobId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/jobs", async (JobRequest body, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.CreateAsync(
+                    new AiccCreateJobRequest(body.AgentId, body.Kind, body.IdempotencyKey, body.InputJson, body.Steps, body.BundleId, body.EstimatedCostUsd, body.SpendCapUsd),
+                    AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/jobs/{jobId}/run", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.RunAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/jobs/{jobId}/resume", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.ResumeAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/jobs/{jobId}/cancel", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.CancelAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // ── Usage ledger ────────────────────────────────────────────────────
+        g.MapGet("/ledger", async (string? groupBy, DateTimeOffset? since, DateTimeOffset? until, IAiccLedgerService ledger, CancellationToken ct) =>
+            {
+                var end = (until ?? DateTimeOffset.UtcNow).ToUniversalTime();
+                var start = (since ?? end.AddDays(-7)).ToUniversalTime();
+                return Results.Ok(new { groupKeys = AiccLedgerService.GroupKeys, report = await ledger.ReportAsync(start, end, groupBy ?? "day", ct) });
+            })
+            .WithAdminRead("AdminAiccReview");
+
+        // ── Assets and versions ─────────────────────────────────────────────
+        g.MapGet("/assets", async (string? skill, string? status, string? search, int? take, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(new { items = await assets.ListAsync(skill, status, search, take ?? 50, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/assets/{assetId}", async (string assetId, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.GetAsync(assetId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/assets/{assetId}/where-used", async (string assetId, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(new { items = await assets.WhereUsedAsync(assetId, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/versions/{versionId}", async (string versionId, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.GetVersionAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/assets", async (AssetRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.CreateAssetAsync(
+                    new AiccCreateAssetRequest(body.Skill, body.Profession, body.AssetType, body.Topic, body.Difficulty, body.Title, body.ContentJson,
+                        body.SourceBundleId, body.RulebookVersion, body.RequiresSecondApproval),
+                    AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/assets/{assetId}/versions", async (string assetId, VersionRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.AddVersionAsync(assetId, body.ContentJson, body.ParentVersionId, body.SourceBundleId, body.RulebookVersion,
+                    AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/versions/{versionId}/transition", async (string versionId, TransitionRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.TransitionAsync(versionId, body.To, AiccActor.FromPrincipal(http.User), body.Reason, ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/versions/{versionId}/approve", async (string versionId, ApproveRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.ApproveAsync(versionId, AiccActor.FromPrincipal(http.User), body.OverrideReason, ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/versions/{versionId}/stage", async (string versionId, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.StageAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/versions/{versionId}/publish", async (string versionId, PublishRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.PublishAsync(versionId, body.Targets ?? [], AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/versions/{versionId}/unpublish", async (string versionId, UnpublishRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.UnpublishAsync(versionId, body.ConfirmedWhereUsed, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/assets/{assetId}/rollback", async (string assetId, AssetRollbackRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(await assets.RollbackAsync(assetId, body.TargetVersionId, body.ConfirmedWhereUsed, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // ── Audit log (Super Admin; append-only, hash-chained) ──────────────
+        g.MapGet("/audit", async (string? entityKind, string? entityId, long? beforeSeq, int? take, LearnerDbContext db, CancellationToken ct) =>
+            {
+                var query = db.AiccAuditEntries.AsNoTracking().AsQueryable();
+                if (!string.IsNullOrWhiteSpace(entityKind)) query = query.Where(a => a.EntityKind == entityKind);
+                if (!string.IsNullOrWhiteSpace(entityId)) query = query.Where(a => a.EntityId == entityId);
+                if (beforeSeq is not null) query = query.Where(a => a.Seq < beforeSeq);
+                var rows = await query.OrderByDescending(a => a.Seq).Take(Math.Clamp(take ?? 100, 1, 500))
+                    .Select(a => new { a.Seq, a.Id, a.Actor, a.ActorName, a.ActorRole, a.Action, a.EntityKind, a.EntityId, a.BeforeJson, a.AfterJson, a.Reason, a.OccurredAt, a.Hash })
+                    .ToListAsync(ct);
+                return Results.Ok(new { items = rows });
+            })
+            .WithAdminRead("AdminSystemAdmin");
+
+        g.MapGet("/audit/verify", async (IAiccAuditService audit, CancellationToken ct)
+                => Results.Ok(await audit.VerifyChainAsync(ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        return admin;
+    }
+}

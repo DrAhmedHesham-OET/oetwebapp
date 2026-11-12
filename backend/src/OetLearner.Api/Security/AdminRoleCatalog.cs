@@ -27,6 +27,8 @@ public static class AdminRoleCatalog
     public const string CatalogEditor = "catalog_editor";
     public const string SubscriptionManager = "subscription_manager";
     public const string MarketingAnalyst = "marketing_analyst";
+    public const string AiccContentEditor = "aicc_content_editor";
+    public const string AiccReviewer = "aicc_reviewer";
 
     private static readonly IReadOnlyList<AdminRoleDefinition> BuiltInRoleList =
     [
@@ -43,7 +45,9 @@ public static class AdminRoleCatalog
         new(RefundSpecialist, "Refund Specialist", "Read billing data and issue refunds / handle disputes only", [AdminPermissions.BillingRead, AdminPermissions.BillingRefundWrite]),
         new(CatalogEditor, "Catalog Editor", "Read billing data and edit plans, add-ons, coupons, wallet tiers, free-tier, score-guarantee", [AdminPermissions.BillingRead, AdminPermissions.BillingCatalogWrite]),
         new(SubscriptionManager, "Subscription Manager", "Read billing data and manage subscriptions + wallet spend only", [AdminPermissions.BillingRead, AdminPermissions.BillingSubscriptionWrite]),
-        new(MarketingAnalyst, "Marketing Analyst", "View Marketing Analytics and download the aggregated, privacy-safe exports only", [AdminPermissions.MarketingAnalyticsRead, AdminPermissions.MarketingAnalyticsExport])
+        new(MarketingAnalyst, "Marketing Analyst", "View Marketing Analytics and download the aggregated, privacy-safe exports only", [AdminPermissions.MarketingAnalyticsRead, AdminPermissions.MarketingAnalyticsExport]),
+        new(AiccContentEditor, "AI Command Centre Editor", "Generate and edit drafts, run reviews, draft rulebooks and assign existing voices; no approval, publishing or bundle activation", [AdminPermissions.AiccEdit, AdminPermissions.AiccReview]),
+        new(AiccReviewer, "AI Command Centre Reviewer", "Run AI Command Centre reviews and comment only", [AdminPermissions.AiccReview])
     ];
 
     public static IReadOnlyList<AdminRoleDefinition> BuiltInRoles => BuiltInRoleList;

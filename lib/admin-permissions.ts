@@ -41,6 +41,10 @@ export const AdminPermission = {
   MarketingAnalyticsRead: 'marketing:analytics_read',
   /** Marketing Analytics: download the aggregated (agency level) exports. */
   MarketingAnalyticsExport: 'marketing:analytics_export',
+  /** AI Command Centre, Content Editor tier: generate/edit drafts, run reviews, draft rulebooks, assign voices. */
+  AiccEdit: 'aicc:edit',
+  /** AI Command Centre, Reviewer tier: run reviews and comment only. */
+  AiccReview: 'aicc:review',
 } as const;
 
 /**
@@ -67,6 +71,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   // be the prefix match for these sub-routes.
   '/admin/ai/sami': [AdminPermission.AiConfig],
   '/admin/ai/routing': [AdminPermission.AiConfig],
+  // AI Command Centre hub: union of its tab permissions (the audit tab is system_admin only and the hub hides it from everyone else).
+  '/admin/ai-command-centre': [AdminPermission.AiccReview, AdminPermission.AiccEdit, AdminPermission.SystemAdmin],
   // Phase 5 hubs: explicit (the overview/section prefixes are broader); unions of their tab permissions.
   '/admin/system/health': [AdminPermission.SystemAdmin],
   '/admin/review/analytics': [AdminPermission.QualityAnalytics],
