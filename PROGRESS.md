@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-11-04
+Last updated: 2026-11-06
 
 ## How this file works
 
@@ -17,6 +17,13 @@ Last updated: 2026-11-04
 - Live: all 223 `independently_reviewed`, served hash = signed hash on 223, 177 letters changed, 221 note lines repaired on 90 tasks, no held letters or open exceptions. 38 clinical or source questions were decided by AI on the owner's order and are listed for him to overrule. Self-check 181/181, T01-T15 67/67. Production `8520d04bd` (Build 42330530275, Deploy 42330951675).
 - 15 answer-sheet PDFs all failed review; `writing.results_show_answer_sheet` turned off on the owner's go-ahead.
 - Not done: owner sign-off; candidate result pages not opened (not tested - owner QA).
+
+## Active checkpoint - Writing end-to-end platform QA run by the agent on production (2026-11-06)
+
+- Owner brief "Please complete and document the remaining end-to-end Writing QA". Docs: `docs/writing-gp-recipient-audit-2026-11/07-END-TO-END-QA-2026-11-06.md` (report); the eight clinical issues with case notes went to the owner separately for academic approval.
+- Verified live on the named test account: submission prevention (Tab/Shift+Tab/Enter/Space, detail-0 clicks rejected, confirm dialog with pointer-only Yes), autosave (~9-10 s, HTTP 200), reload draft recovery, Computer-Based letter submitted and graded in ~1.6 min; Paper-Based letter uploaded and graded in ~1.6 min; result screens verified (370/500 Grade B, criteria 2-6-5-5-5-6, repaired Model Answer visible, mentor-designed-standards copy); 41/41 Pharmacy/Physiotherapy answers Ready; attempt/credit audit reviewed (22 charges pending owner decision, nothing restored); OCR visual check done (read 2 wins in the two regression letters; the 12 regrades stand).
+- Not tested: Android/iOS/desktop apps and other breakpoints; screenshots/screen-capture impossible in this automation browser (`requestAnimationFrame` never fires; every `CountUp` stays at 0 - the headline `0/500` is an automation artefact; API payload and dashboard tile carry 370/500 for Evans and 390/500 for the paper letter). Shared test account kicked out 4x by a session elsewhere.
+- Two production candidate letters were used (one each format, 271/240 words); OCR gate `passed` for the paper letter (`SubmittedLate=true`, against 24-hour LateGrace outcome, charged 2 credits once). Paper release at 15:00 after submission verified; result released ~14:11Z (390/500, Grade B).
 
 ## Active checkpoint - Paper-Based Writing OCR: second read, honest grader note, correct and regrade (2026-11-04)
 
