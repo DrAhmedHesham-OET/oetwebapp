@@ -120,7 +120,7 @@ public sealed class AiccModelCaller(IAiGatewayService gateway, IAiccLedgerServic
             AiccPurposes.Simulation => AiFeatureCodes.AiccSimulate,
             _ => AiFeatureCodes.AiccGenerate,
         };
-        string grounded;
+        AiGroundedPrompt grounded;
         try
         {
             grounded = gateway.BuildGroundedPrompt(new AiGroundingContext
