@@ -55,13 +55,16 @@ export interface WordCropProps {
 
 /**
  * The enlarged crop of one word, drawn with CSS only: a frame that clips the photograph (scaled and moved so the chosen
- * region fills it) and a rectangle over the exact word area. No copy of the photograph is ever made.
+ * region fills it) and, when the word can be placed inside its line, a thin dashed outline over its estimated area. The
+ * outline is never filled, so the handwriting stays readable, and it is labelled approximate: the stored position is a
+ * line, so a box on the word itself is an estimate. No copy of the photograph is ever made.
  */
 export function WordCrop({ item, page, photo, showFullPage, onRetryPhoto }: WordCropProps) {
   const url = useObjectUrl(photo?.blob ?? null);
   const [naturalRatio, setNaturalRatio] = useState<number | null>(null);
 
-  const word = isBox(item.box) ? item.box : null;
+  const line = isBox(item.box) ? item.box : null;
+  const word = line && isBox(item.wordBox) ? item.wordBox : null;
   const region = cropRegion(item, showFullPage) ?? FULL_PAGE;
   const pageRatio = page?.width && page.height ? page.width / page.height : null;
   // The photograph itself says its shape once it has loaded; the stored size is only the first guess.
@@ -115,7 +118,7 @@ export function WordCrop({ item, page, photo, showFullPage, onRetryPhoto }: Word
       <div className={frame} style={frameStyle}>
         <img
           src={url}
-          alt={word ? `Page ${item.page}, enlarged around the word to decide` : `Page ${item.page}`}
+          alt={line ? `Page ${item.page}, enlarged around the line with the word to decide` : `Page ${item.page}`}
           draggable={false}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;
@@ -131,7 +134,7 @@ export function WordCrop({ item, page, photo, showFullPage, onRetryPhoto }: Word
         {word ? (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute rounded-sm border-2 border-[var(--admin-primary)] shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
+            className="pointer-events-none absolute rounded-sm border border-dashed border-[var(--admin-primary)] shadow-[0_0_0_1px_rgba(255,255,255,0.7)]"
             style={{
               left: `${((word[1] - x0) / (x1 - x0)) * 100}%`,
               top: `${((word[0] - y0) / (y1 - y0)) * 100}%`,
@@ -143,9 +146,13 @@ export function WordCrop({ item, page, photo, showFullPage, onRetryPhoto }: Word
           />
         ) : null}
       </div>
-      {word ? null : (
-        <figcaption className="text-xs text-admin-fg-muted">Position not known: showing the whole page.</figcaption>
-      )}
+      <figcaption className="text-xs text-admin-fg-muted">
+        {word
+          ? 'Approximate position: the dashed outline estimates where the word sits on its line.'
+          : line
+            ? 'Showing the line the word is on. Its exact place in the line is not known, so no outline is drawn.'
+            : 'Position not known: showing the whole page.'}
+      </figcaption>
     </figure>
   );
 }

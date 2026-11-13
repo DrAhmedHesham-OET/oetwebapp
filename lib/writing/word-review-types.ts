@@ -47,8 +47,8 @@ export interface WordReviewPageRef {
   contentType: string;
 }
 
-/** open | confirmed | entered | illegible | removed | memory | auto. */
-export type WordReviewItemStatus = 'open' | 'confirmed' | 'entered' | 'illegible' | 'removed' | 'memory' | 'auto';
+/** open | confirmed | entered | struck (crossed out, excluded) | illegible | removed (printed / not the candidate's) | memory | auto. */
+export type WordReviewItemStatus = 'open' | 'confirmed' | 'entered' | 'struck' | 'illegible' | 'removed' | 'memory' | 'auto';
 
 /** owner | memory_exact | writer_memory | global_memory | crop_reread, once decided. */
 export type WordReviewItemSource = 'owner' | 'memory_exact' | 'writer_memory' | 'global_memory' | 'crop_reread';
@@ -82,6 +82,11 @@ export interface WordReviewItemDto {
   resolvedAt: string | null;
   source: WordReviewItemSource | null;
   note: string | null;
+  /**
+   * An ESTIMATED box of the word inside the line `box` (same grid), or null when the word cannot be placed inside its line.
+   * Always drawn as approximate; `box` is the line the word is on.
+   */
+  wordBox?: number[] | null;
 }
 
 /** Another letter settled from a verified entry that has since been retracted. */
@@ -105,8 +110,12 @@ export interface WordReviewTaskDetail {
   message: string;
 }
 
-/** confirm | enter (text, exactly as written) | illegible | remove (not the candidate's writing, or crossed out) | wider (a wider crop). */
-export type WordReviewDecision = 'confirm' | 'enter' | 'illegible' | 'remove' | 'wider';
+/**
+ * The five word decisions, plus a wider crop:
+ * confirm (the transcription is right as it stands) | enter (what is actually written) | crossed_out (deliberately struck through: excluded) |
+ * illegible | remove (printed or not the candidate's writing) | wider (a wider crop).
+ */
+export type WordReviewDecision = 'confirm' | 'enter' | 'crossed_out' | 'illegible' | 'remove' | 'wider';
 
 export interface WordReviewDecisionRequest {
   decision: WordReviewDecision;

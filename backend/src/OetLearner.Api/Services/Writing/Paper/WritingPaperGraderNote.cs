@@ -56,7 +56,7 @@ public static class WritingPaperGraderNote
         }
         else if (verificationState == WritingPaperVerification.OwnerConfirmed)
         {
-            var decided = flags.WordReview?.Items.Count(i => i.Status is "confirmed" or "entered" or "removed" or "illegible") ?? 0;
+            var decided = flags.WordReview?.Items.Count(i => i.Status is "confirmed" or "entered" or "removed" or "struck" or "illegible") ?? 0;
             sb.AppendLine($"Input source: a transcript of the candidate's HANDWRITTEN letter. After two independent reads and an independent check against the photographs, the project owner read {(decided == 1 ? "1 word" : $"{decided} words")} that could not otherwise be settled, from the page photograph. That decision fixes what the pen shows and nothing more: it does not say a word is correctly spelled, grammatical or clinically right. Assess the letter yourself, exactly as written, and do not treat the transcription as human-marked.");
         }
         else

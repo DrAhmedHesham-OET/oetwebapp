@@ -109,3 +109,22 @@ Rules that stay (do not weaken): the owner's decision verifies the TRANSCRIPTION
 - The crop is drawn by the page from the stored photograph and the second read's 0-1000 box; when a box is unknown the page shows the whole page.
 - The notification e-mail is sent through the existing admin notification path (SMTP relay). That it arrives and links correctly is proven only by the first real task.
 - `ship:gate` and `Build images` prove it compiles; nothing here was executed locally.
+
+## 10. Addendum: five explicit word decisions and honest highlighting (owner brief "Continue OCR Fix / Admin Word Review", 13 Nov 2026)
+
+Dr Hesham replaced the "Confirm struck out" screen with five mutually exclusive actions. The decision names are `confirm | enter | crossed_out | illegible | remove` (plus `wider`, a crop control only).
+
+| Action | Decision | Item status | Effect on the transcript |
+| --- | --- | --- | --- |
+| 1 Confirm correct transcription | `confirm` | `confirmed` | None: the word stays exactly as read (a handwritten misspelling is kept). Confirm never means "spelled correctly". |
+| 2 Correct transcription | `enter` + text | `entered` | Only this span is replaced with exactly what the owner typed. |
+| 3 Exclude crossed-out text | `crossed_out` | `struck` | This exact span leaves the assessed text; the original reading stays in the audit row. |
+| 4 Mark illegible | `illegible` | `illegible` | The span becomes `[?]` (never kept as a guess). A date, dose, frequency, ratio, number or negation still holds the letter for the owner. |
+| 5 Remove printed / non-candidate text | `remove` | `removed` | This exact span (or whole printed line) is removed before grading. |
+
+- **Root cause of "Confirm struck out":** the photo check's `seen` for a struck-out flag is a description, and `ToItem` offered it as the suggested reading, so one click would have written "struck out" into the letter. `CheckSeen` is now dropped for `crossed_out` items (`ProcessingService`, where the check result becomes a `WordIssue`); older stored items are filtered on the page. `confirm` now never takes the suggestion; another reading is a Correct (the page offers the other readings as tap-to-fill chips).
+- **Root cause of the wide purple rectangle:** the stored position of a word is its LINE box (the second read gives lines, not words). The crop still zooms to that line, but the marker is now a thin dashed, unfilled outline on an ESTIMATED sub-span of the line (`WritingPaperWordRules.WordBoxIn`: the word's share of the line's characters, padded; null when the word occurs twice in the line or fills it). The caption says "approximate"; with no estimate no outline is drawn and the page says so. The memory key still uses the line box, so existing verified entries are unaffected.
+- `remove` and `crossed_out` are allowed on any word (the five choices are always shown); the owner is the authority and every decision is audited with the reading, the other readings offered, the blind read, both boxes, the neighbouring words and the optional note (`writing.paper.word_review_decided`); the resume audit (`writing.paper.word_review_resolved`) lists readAs and decidedAs per span. A decision, its library entry and its audit row now commit in one `SaveChanges`.
+- Admin self-check rows A01-A06 cover confirm-keeps-the-word, only-the-struck-span-leaves, illegible-never-a-guess, an existing marker left alone, the estimated box and no guessed position for a repeated word.
+
+**Not built (named, not claimed):** per-word splitting of a long struck span (no per-word coordinates exist, so a span with some live words is handled with Correct, typing the part that stays); a true word-level bounding box from the vision read; and a distinct audit label for a crossed-out exact-photo memory hit that the owner originally decided as "remove". Still owed to Dr Hesham: the mobile before/after recording, real-handwriting results for all twelve acceptance cases, a sample audit trail from a real task, and confirmation that Computer-Based grading is untouched (no Computer-Based file was changed).

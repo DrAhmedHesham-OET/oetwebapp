@@ -28,8 +28,13 @@ public sealed class WordReviewItem
     public int Occurrence { get; set; }
     /// <summary>[ymin,xmin,ymax,xmax] on a 0-1000 grid of the page, or null when the position is not known.</summary>
     public int[]? Box { get; set; }
+    /// <summary>
+    /// An ESTIMATE of the word's own span inside the line box (the line's share of characters, padded). Null when the word cannot be placed
+    /// inside its line, so the page then shows the whole line and says so instead of a falsely precise box.
+    /// </summary>
+    public int[]? WordBox { get; set; }
     public int WideSteps { get; set; }
-    /// <summary>open | confirmed | entered | illegible | removed | memory | auto.</summary>
+    /// <summary>open | confirmed | entered | struck (crossed out, excluded) | illegible | removed (printed or not the candidate's) | memory | auto.</summary>
     public string Status { get; set; } = "open";
     public string? ResolvedText { get; set; }
     public string? ResolvedBy { get; set; }
@@ -253,6 +258,27 @@ internal static class WritingPaperWordRules
         return [Math.Max(0, box[0] - grow), Math.Max(0, box[1] - grow), Math.Min(1000, box[2] + grow), Math.Min(1000, box[3] + grow)];
     }
 
+    /// <summary>
+    /// Where a word probably sits on its line: the line box narrowed to the word's share of the line's characters, padded a little. Handwriting is
+    /// not monospaced, so this is an estimate and the page labels it approximate. Null unless the word is found exactly once in the line and is
+    /// clearly narrower than the line (otherwise the line box already is the word's place).
+    /// </summary>
+    public static int[]? WordBoxIn(int[]? lineBox, string? lineText, string? reading)
+    {
+        if (lineBox is not { Length: 4 } || string.IsNullOrWhiteSpace(lineText) || string.IsNullOrWhiteSpace(reading)) return null;
+        var text = lineText.Trim();
+        var word = reading.Trim();
+        var at = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+        if (at < 0 || text.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase) >= 0) return null;
+        var width = lineBox[3] - lineBox[1];
+        if (width <= 0 || lineBox[2] <= lineBox[0]) return null;
+        var pad = Math.Max(10, width * 4 / 100);
+        var x0 = Math.Clamp(lineBox[1] + (int)((long)width * at / text.Length) - pad, lineBox[1], lineBox[3]);
+        var x1 = Math.Clamp(lineBox[1] + (int)((long)width * (at + word.Length) / text.Length) + pad, lineBox[1], lineBox[3]);
+        if (x1 <= x0 || x1 - x0 >= width * 85 / 100) return null;
+        return new[] { lineBox[0], x0, lineBox[2], x1 };
+    }
+
     /// <summary>The crop on a coarse 20-unit grid, so a re-read of the same photograph with a slightly different box still matches.</summary>
     public static string BoxKey(int[]? box)
         => box is { Length: 4 } ? string.Join(",", box.Select(v => Math.Clamp(v, 0, 1000) / 20)) : "none";
@@ -280,6 +306,13 @@ internal static class WritingPaperWordRules
     }
 
     private static readonly char[] Blanks = [' ', '\t', '\r', '\n'];
+
+    /// <summary>An illegible-word marker such as "[?]" or "[illegible]": already says "not read", so nothing is rewritten.</summary>
+    private static bool IsMarker(string text)
+    {
+        var t = text.Trim();
+        return t.Length >= 3 && t[0] == '[' && t[^1] == ']';
+    }
 
     public static string ContextBefore(string transcript, int start, int words = 3)
     {
@@ -334,8 +367,9 @@ internal static class WritingPaperWordRules
             var wantsEdit = item.Status switch
             {
                 "confirmed" or "entered" or "memory" or "auto" => item.ResolvedText is not null && item.ResolvedText != item.Text,
-                "removed" => true,
-                "illegible" => false,
+                "removed" or "struck" => true,
+                // An unreadable word is never kept as a guess: its span becomes the "[?]" marker the grader already treats as not the candidate's error.
+                "illegible" => item.Origin != "line" && !IsMarker(item.Text),
                 _ => false,
             };
             if (!wantsEdit) continue;
@@ -345,8 +379,9 @@ internal static class WritingPaperWordRules
                 notApplied.Add($"page {item.Page}: \"{item.Text}\"");
                 continue;
             }
-            edits.Add((at.Value, item.Text.Length, item.Status == "removed" ? string.Empty : item.ResolvedText ?? string.Empty,
-                item.Status == "removed" && item.Origin == "line"));
+            var dropped = item.Status is "removed" or "struck";
+            edits.Add((at.Value, item.Text.Length, dropped ? string.Empty : item.Status == "illegible" ? "[?]" : item.ResolvedText ?? string.Empty,
+                dropped && item.Origin == "line"));
         }
 
         // From the end backwards, so an earlier edit never moves a later one. Two edits on the same span: the first stands.

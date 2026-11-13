@@ -39,7 +39,9 @@ public sealed class WritingPaperWordReviewService(
     TimeProvider clock,
     ILogger<WritingPaperWordReviewService> logger) : IWritingPaperWordReviewService
 {
-    private static readonly string[] Decisions = ["confirm", "enter", "illegible", "remove", "wider"];
+    // The five mutually exclusive word decisions (owner brief 13 Nov 2026, addendum): confirm the transcription, correct it, exclude genuinely
+    // crossed-out text, mark it illegible, or remove printed / non-candidate text. "wider" only changes the crop.
+    private static readonly string[] Decisions = ["confirm", "enter", "crossed_out", "illegible", "remove", "wider"];
 
     // ── reads ──────────────────────────────────────────────────────────────────
 
@@ -160,7 +162,8 @@ public sealed class WritingPaperWordReviewService(
             i.ResolvedBy,
             i.ResolvedAt,
             i.Source,
-            i.Note)).ToList();
+            i.Note,
+            i.WordBox)).ToList();
 
         var usedPages = state.Items.Select(i => i.Page).ToHashSet();
         var refs = pages
@@ -190,7 +193,7 @@ public sealed class WritingPaperWordReviewService(
         "ratio" => "Ratio",
         "negation" => "Negation (no, not, without)",
         "illegible" => "Unreadable word",
-        "crossed_out" => "Crossed-out words",
+        "crossed_out" => "Possibly crossed out",
         "source_unconfirmed" or "line_origin" => "Line that may be printed",
         _ => "Word",
     };
@@ -214,7 +217,7 @@ public sealed class WritingPaperWordReviewService(
         var decision = (request.Decision ?? string.Empty).Trim().ToLowerInvariant();
         if (!Decisions.Contains(decision))
         {
-            throw ApiException.Validation("word_review_decision_invalid", "Choose confirm, enter, illegible, remove or wider.");
+            throw ApiException.Validation("word_review_decision_invalid", "Choose confirm, enter, crossed_out, illegible, remove or wider.");
         }
         var now = clock.GetUtcNow();
 
@@ -233,8 +236,9 @@ public sealed class WritingPaperWordReviewService(
         {
             case "confirm":
                 status = "confirmed";
-                // One click: the suggested reading when there is one, otherwise the reading as it is in the transcript.
-                text = string.IsNullOrWhiteSpace(item.Suggestion) ? item.Text : item.Suggestion;
+                // The transcription is right as it stands: the word stays exactly as read, whatever other readings were suggested. It says
+                // nothing about spelling, and a handwritten misspelling is kept for the grader. A different reading is "enter".
+                text = item.Text;
                 break;
             case "enter":
                 status = "entered";
@@ -245,15 +249,16 @@ public sealed class WritingPaperWordReviewService(
                 }
                 if (text.Length > 300) throw ApiException.Validation("word_review_text_too_long", "That is too long for one word or line.");
                 break;
+            case "crossed_out":
+                // Deliberately struck through on the paper: this exact span leaves the assessed text; the evidence stays in the audit trail.
+                status = "struck";
+                break;
             case "illegible":
                 status = "illegible";
                 break;
             default:
+                // Printed booklet text, a page number, an instruction or another non-candidate source.
                 status = "removed";
-                if (item.Origin != "line" && item.Kind is not ("crossed_out" or "source_unconfirmed" or "line_origin"))
-                {
-                    throw ApiException.Validation("word_review_remove_not_allowed", "Only a line that may be printed, or crossed-out words, can be removed.");
-                }
                 break;
         }
 
@@ -275,7 +280,8 @@ public sealed class WritingPaperWordReviewService(
         item.Source = "owner";
         item.Note = string.IsNullOrWhiteSpace(request.Note) ? item.Note : request.Note.Trim()[..Math.Min(request.Note.Trim().Length, 300)];
 
-        var saved = await memory.SaveDecisionAsync(attempt, item, decision, adminId, attempt.OcrVersion ?? WritingPaperConfidenceGate.OcrVersion, ct);
+        // Not saved on its own: the library entry, the decision and its audit row commit together below, so a failure leaves none of them.
+        var saved = await memory.SaveDecisionAsync(attempt, item, decision, adminId, attempt.OcrVersion ?? WritingPaperConfidenceGate.OcrVersion, ct, save: false);
         item.MemoryId = saved?.Id ?? item.MemoryId;
 
         var allDecided = state.Items.All(i => i.Status != "open");
@@ -291,7 +297,14 @@ public sealed class WritingPaperWordReviewService(
             Action = "writing.paper.word_review_decided",
             ResourceType = "WritingPaperAttempt",
             ResourceId = attempt.Id.ToString("N"),
-            Details = JsonSerializer.Serialize(new { item = item.Id, item.Kind, item.Page, decision, readBefore = before, decidedAs = text, allDecided }),
+            // The evidence the owner saw and what they chose: the reading, the other readings offered, where the word was shown, the span's neighbours.
+            Details = JsonSerializer.Serialize(new
+            {
+                item = item.Id, item.Kind, item.Page, item.Line, decision, readBefore = before, decidedAs = text,
+                suggestion = item.Suggestion, alternatives = item.Alternatives, blindRead = item.BlindText,
+                box = item.Box, wordBox = item.WordBox, contextBefore = item.Before, contextAfter = item.After,
+                note = item.Note, allDecided,
+            }),
         });
         await db.SaveChangesAsync(ct);
 

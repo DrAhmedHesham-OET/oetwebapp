@@ -38,14 +38,15 @@ public sealed class WritingPaperVerifiedWordStore(LearnerDbContext db, TimeProvi
 
     public Task<WritingPaperVerifiedWord?> FindWriterAsync(string userId, string altKey, CancellationToken ct)
         => db.WritingPaperVerifiedWords
-            .Where(w => w.Status == "active" && w.UserId == userId && w.AltKey == altKey && w.Decision != "illegible" && w.Decision != "remove")
+            .Where(w => w.Status == "active" && w.UserId == userId && w.AltKey == altKey
+                && w.Decision != "illegible" && w.Decision != "remove" && w.Decision != "crossed_out")
             .OrderByDescending(w => w.ReviewedAt)
             .FirstOrDefaultAsync(ct);
 
     public Task<WritingPaperVerifiedWord?> FindGlobalAsync(string altKey, string excludeUserId, CancellationToken ct)
         => db.WritingPaperVerifiedWords
             .Where(w => w.Status == "active" && w.AltKey == altKey && w.UserId != excludeUserId && !w.HighRisk
-                && w.Decision != "illegible" && w.Decision != "remove")
+                && w.Decision != "illegible" && w.Decision != "remove" && w.Decision != "crossed_out")
             .OrderByDescending(w => w.ShadowAgreements)
             .ThenByDescending(w => w.ReviewedAt)
             .FirstOrDefaultAsync(ct);
@@ -72,7 +73,7 @@ public sealed class WritingPaperVerifiedWordStore(LearnerDbContext db, TimeProvi
     /// word matched (agreed or disagreed with the owner). Returns null when the memory is off or the word has no key.
     /// </summary>
     public async Task<WritingPaperVerifiedWord?> SaveDecisionAsync(
-        WritingPaperAttempt attempt, WordReviewItem item, string decision, string reviewerId, string pipelineVersion, CancellationToken ct)
+        WritingPaperAttempt attempt, WordReviewItem item, string decision, string reviewerId, string pipelineVersion, CancellationToken ct, bool save = true)
     {
         if (!Tunables.WritingPaperMemoryEnabled.Value || string.IsNullOrWhiteSpace(item.AltKey)) return null;
         var now = clock.GetUtcNow();
@@ -115,7 +116,7 @@ public sealed class WritingPaperVerifiedWordStore(LearnerDbContext db, TimeProvi
             RetentionStatus = "retained",
         };
         db.WritingPaperVerifiedWords.Add(row);
-        await db.SaveChangesAsync(ct);
+        if (save) await db.SaveChangesAsync(ct);
         return row;
     }
 

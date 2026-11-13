@@ -540,7 +540,9 @@ public sealed class WritingPaperProcessingService(
                 Page = question.Page,
                 Kind = question.Kind,
                 Text = question.Text,
-                CheckSeen = result.Seen,
+                // For struck-out text "seen" is a description ("struck out"), never a reading: kept as a suggestion it was offered as "Confirm struck out",
+                // and confirming it would have written those words into the letter (13 Nov 2026).
+                CheckSeen = question.Kind == "crossed_out" ? null : result.Seen,
                 CheckStatus = result.Status == "different" ? "different" : "unclear",
                 Note = question.Note,
             });
@@ -616,6 +618,7 @@ public sealed class WritingPaperProcessingService(
         public string Before { get; set; } = string.Empty;
         public string After { get; set; } = string.Empty;
         public int[]? Box { get; set; }
+        public int[]? WordBox { get; set; }
         public int Line { get; set; }
         public int PageNo { get; set; }
         public string PageSha { get; set; } = string.Empty;
@@ -633,14 +636,17 @@ public sealed class WritingPaperProcessingService(
         Page = i.Page, Kind = i.Kind, Text = i.Text, CheckSeen = i.CheckSeen, CheckStatus = i.CheckStatus, Note = i.Note,
     };
 
-    /// <summary>Where a reading sits on the page photograph: the page, the line among the handwritten lines, and the line's box. The nth match is used.</summary>
-    private static (int Page, int Line, int[]? Box) LocatePlacement(
+    /// <summary>
+    /// Where a reading sits on the page photograph: the page, the line among the handwritten lines, the line's box and, when the word can be placed
+    /// inside that line, an estimated box for the word itself. The nth match is used.
+    /// </summary>
+    private static (int Page, int Line, int[]? Box, int[]? WordBox) LocatePlacement(
         IReadOnlyList<WritingPaperService.PageProvenance> provenance, int pageNo, IReadOnlyList<string> readings, int nth)
     {
         var wanted = readings.Select(WritingPaperWordRules.Loose).Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        if (wanted.Count == 0) return (pageNo, 0, null);
+        if (wanted.Count == 0) return (pageNo, 0, null, null);
         var seen = 0;
-        (int Page, int Line, int[]? Box)? last = null;
+        (int Page, int Line, int[]? Box, int[]? WordBox)? last = null;
         foreach (var page in provenance.Where(p => pageNo <= 0 || p.PageNo == pageNo).OrderBy(p => p.PageNo))
         {
             var handwritten = page.Lines.Where(l => l.Origin != "printed").ToList();
@@ -648,11 +654,13 @@ public sealed class WritingPaperProcessingService(
             {
                 var line = WritingPaperWordRules.Loose(handwritten[i].Text);
                 if (line.Length == 0 || !wanted.Any(w => line.Contains(w, StringComparison.Ordinal))) continue;
-                last = (page.PageNo, i + 1, handwritten[i].Box);
+                var lineBox = handwritten[i].Box;
+                var wordBox = readings.Select(r => WritingPaperWordRules.WordBoxIn(lineBox, handwritten[i].Text, r)).FirstOrDefault(b => b is not null);
+                last = (page.PageNo, i + 1, lineBox, wordBox);
                 if (seen++ == nth) return last.Value;
             }
         }
-        return last ?? (pageNo, 0, null);
+        return last ?? (pageNo, 0, null, null);
     }
 
     private static int[]? Widen(int[]? box, int steps)
@@ -687,6 +695,7 @@ public sealed class WritingPaperProcessingService(
             After = w.After,
             Occurrence = w.Occurrence,
             Box = w.Box,
+            WordBox = w.WordBox,
             Status = status,
             ResolvedText = issue.Remove ? null : issue.ResolvedText,
             Source = w.Source ?? (issue.Resolved ? "crop_reread" : null),
@@ -751,6 +760,7 @@ public sealed class WritingPaperProcessingService(
                     PageNo = place.Page,
                     Line = place.Line,
                     Box = place.Box,
+                    WordBox = place.WordBox,
                 };
                 w.PageSha = pages.FirstOrDefault(p => p.PageNo == w.PageNo)?.Sha256 ?? string.Empty;
                 w.AltKey = WritingPaperWordRules.AltKey(item.Kind, [item.Text, item.CheckSeen]);
@@ -773,6 +783,7 @@ public sealed class WritingPaperProcessingService(
                     switch (exact.Decision)
                     {
                         case "remove":
+                        case "crossed_out":
                             w.Issue.Remove = true;
                             break;
                         case "illegible":
@@ -853,7 +864,7 @@ public sealed class WritingPaperProcessingService(
         // 4. Apply what was settled to its own spans only; every other word stays exactly as read.
         var settled = work.Where(x => x.Issue.Resolved && !x.NotInTranscript).ToList();
         var applyItems = settled
-            .Select(w => ToItem(w, w.Issue.Remove ? "removed" : w.Source is "memory_exact" or "writer_memory" or "global_memory" ? "memory" : "auto"))
+            .Select(w => ToItem(w, w.Issue.Remove ? (w.Issue.Kind == "crossed_out" ? "struck" : "removed") : w.Source is "memory_exact" or "writer_memory" or "global_memory" ? "memory" : "auto"))
             .ToList();
         var notApplied = new List<string>();
         transcript = WritingPaperWordRules.Apply(transcript, applyItems, notApplied);
@@ -996,6 +1007,14 @@ public sealed class WritingPaperProcessingService(
                     confirmed = state.Items.Count(i => i.Status is "confirmed" or "entered"),
                     illegible = state.Items.Count(i => i.Status == "illegible"),
                     removed = state.Items.Count(i => i.Status == "removed"),
+                    struck = state.Items.Count(i => i.Status == "struck"),
+                    // Before and after, span by span: what was read, what the decision made of it. Never the rest of the letter.
+                    edits = state.Items.Where(i => i.Status != "open").Take(40).Select(i => new
+                    {
+                        i.Id, i.Page, i.Line, i.Kind, i.Status, i.Source,
+                        readAs = Truncate(i.Text, 120),
+                        decidedAs = i.Status is "removed" or "struck" ? "(excluded)" : i.Status == "illegible" ? "[?]" : Truncate(i.ResolvedText ?? i.Text, 120),
+                    }).ToArray(),
                     waitedMinutes = (int)(now - state.CreatedAt).TotalMinutes,
                 });
                 await db.SaveChangesAsync(ct);

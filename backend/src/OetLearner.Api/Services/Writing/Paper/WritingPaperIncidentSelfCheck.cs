@@ -206,6 +206,23 @@ public static class WritingPaperIncidentSelfCheck
             WritingPaperWordRules.BoxKey([100, 200, 150, 900]) == WritingPaperWordRules.BoxKey([400, 200, 450, 900]) ? "same" : "different");
         Add("T24 13/06 and 18/06 are never the same reading", "different",
             WritingPaperWordRules.Same("13/06/2020", "18/06/2020") ? "same" : "different");
+
+        // Addendum 13 Nov 2026: the five word decisions. Confirm keeps the word; only the struck span leaves; an illegible guess becomes "[?]".
+        var keptAsRead = WritingPaperWordRules.Apply(letter, [new WordReviewItem { Status = "confirmed", Text = "Tophes", ResolvedText = "Tophes", Before = "at night.", After = "were seen." }], []);
+        Add("A01 confirm keeps the word exactly as read (a misspelling is the candidate's, not ours)", letter, keptAsRead);
+        var struckOut = WritingPaperWordRules.Apply("Mr Martinez attended on Monday and Tuesday today.",
+            [new WordReviewItem { Status = "struck", Text = "Tuesday", Before = "on Monday and", After = "today." }], []);
+        Add("A02 only the crossed-out span leaves the text; its neighbours and the patient's name stay", "Mr Martinez attended on Monday and today.", struckOut);
+        var guessed = WritingPaperWordRules.Apply("Take 5 mg of Lorazepam at night.",
+            [new WordReviewItem { Status = "illegible", Text = "Lorazepam", Before = "5 mg of", After = "at night." }], []);
+        Add("A03 an illegible word is never kept as a guess", "Take 5 mg of [?] at night.", guessed);
+        var markerKept = WritingPaperWordRules.Apply("Take 5 mg of [?] at night.",
+            [new WordReviewItem { Status = "illegible", Text = "[?]", Before = "5 mg of", After = "at night." }], []);
+        Add("A04 an illegible marker already says so and is left alone", "Take 5 mg of [?] at night.", markerKept);
+        var estimate = WritingPaperWordRules.WordBoxIn([100, 100, 150, 900], "Patient was Mr Martinez today", "Mr Martinez");
+        Add("A05 the word is estimated inside its line, narrower than the line", "100,399,150,766", estimate is null ? "none" : string.Join(",", estimate));
+        Add("A06 a word that appears twice on a line is not given a guessed position", "none",
+            WritingPaperWordRules.WordBoxIn([100, 100, 150, 900], "was seen and was well", "was") is null ? "none" : "placed");
         return cases;
     }
 }
