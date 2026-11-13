@@ -49,6 +49,13 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await svc.GetAccessAsync(userId, ct)))
             .WithAdminRead("AdminUsersRead");
 
+        // ACC-01 (13 Nov 2026): everything the learner holds, one row per package / add-on / scholarship / Sami grant,
+        // with state, end date and source, for the Access > Plan panel. Read-only; the editing model above is unchanged.
+        admin.MapGet("/users/{userId}/access/overview", async (string userId, LearnerDbContext db,
+            TimeProvider timeProvider, CancellationToken ct)
+            => Results.Ok(await AdminUserAccessOverview.BuildAsync(db, timeProvider, userId, ct)))
+            .WithAdminRead("AdminUsersRead");
+
         admin.MapGet("/users/{userId}/ai-credits", async (string userId,
             IAiPackageCreditService credits, CancellationToken ct, int? pageSize)
             => Results.Ok(await credits.GetSnapshotAsync(userId, pageSize ?? 100, ct)))

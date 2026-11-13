@@ -20,15 +20,31 @@ namespace OetLearner.Api.Services.Billing;
 /// </summary>
 public interface IManualPaymentService
 {
+    /// <summary>
+    /// Stores a transfer screenshot / receipt privately and returns its proof id. The submission references that id
+    /// (<see cref="ManualPaymentSubmitRequest.ProofId"/>), so a claim can never exist without a finished upload.
+    /// Validates file type (magic bytes), size and ownership; never trusts a client file name or URL.
+    /// </summary>
+    Task<ManualPaymentProofUpload> UploadProofAsync(string userId, byte[] proofBytes, CancellationToken ct);
+
+    /// <summary>The learner's OWN proof file (private; null when the proof is not theirs or has no file).</summary>
+    Task<(byte[] Bytes, string ContentType)?> ReadOwnProofAsync(string userId, string requestId, CancellationToken ct);
+
+    /// <summary>
+    /// Saves a manual-payment claim as Pending Verification. Server-enforced: a configured, active payment method AND a
+    /// finished proof upload are required (a missing one is refused with its own code, whatever the client did), the
+    /// amount must equal the order the server priced, one order has one live claim (a repeat of the same file returns
+    /// the same row), and nothing is activated - an authorised admin verifies the funds first.
+    /// </summary>
     Task<ManualPaymentRequest> SubmitAsync(string userId, ManualPaymentSubmitRequest request, byte[] proofBytes, CancellationToken ct);
-    Task<ManualPaymentRequest> ApproveAsync(string requestId, string adminId, string? notes, CancellationToken ct);
-    Task<ManualPaymentRequest> RejectAsync(string requestId, string adminId, string reason, CancellationToken ct);
+    Task<ManualPaymentRequest> ApproveAsync(string requestId, string adminId, string? notes, CancellationToken ct, string? adminName = null);
+    Task<ManualPaymentRequest> RejectAsync(string requestId, string adminId, string reason, CancellationToken ct, string? adminName = null);
 
     /// <summary>Move a request between the non-terminal states (<c>pending</c> ↔
     /// <c>needs_review</c>), or re-open a <c>rejected</c> one back to <c>pending</c>
     /// (a mis-clicked Reject must be recoverable). <c>approved</c>/<c>paid</c> stay
     /// terminal — money has already been recognised and access granted.</summary>
-    Task<ManualPaymentRequest> SetStatusAsync(string requestId, string adminId, string targetStatus, string? notes, CancellationToken ct);
+    Task<ManualPaymentRequest> SetStatusAsync(string requestId, string adminId, string targetStatus, string? notes, CancellationToken ct, string? adminName = null);
 
     /// <summary>Mint the proof row for a completed card-gateway payment, so the admin
     /// dashboard shows one record per order regardless of how it was paid. Idempotent on
@@ -51,28 +67,36 @@ public interface IManualPaymentService
     Task<ManualPaymentRequest> WaiveProofAsync(string requestId, string adminId, string adminName, string reason, CancellationToken ct);
 }
 
+/// <summary>A finished proof upload: the id the submission references, and what the server detected the file to be.</summary>
+public sealed record ManualPaymentProofUpload(string ProofId, string ContentType, long SizeBytes);
+
 public sealed record ManualPaymentSubmitRequest(
     string? QuoteId,
     decimal AmountAmount,
     string Currency,
     string Method,
-    string Reference,
-    string ProofUrl,
+    string? Reference,
+    string? ProofUrl,
     string CandidateFullName,
     string CandidateEmail,
-    string CandidateWhatsApp,
+    string? CandidateWhatsApp,
     string CourseName,
     string? CourseId,
-    string PaymentCategory);
+    string PaymentCategory,
+    string? ProofId = null);
 
 public sealed class ManualPaymentService : IManualPaymentService
 {
+    // SQLite (desktop runtime) has no cross-process advisory locks; PostgreSQL uses a transaction-scoped one below.
+    private static readonly SemaphoreSlim NonPostgresSubmitGate = new(1, 1);
+
     private readonly LearnerDbContext _db;
     private readonly IFileStorage _storage;
     private readonly IBillingNotificationDispatcher? _notifier;
     private readonly ILogger<ManualPaymentService>? _logger;
     private readonly IAiPackageCreditService? _aiPackageCredits;
     private readonly IServiceProvider? _services;
+    private readonly NotificationService? _notifications;
 
     /// <summary>Fallback method allowlist used only when the PaymentMethodConfigs
     /// table is empty. Mirrors the seed in 20260620120000_AddPaymentMethodConfig,
@@ -100,151 +124,513 @@ public sealed class ManualPaymentService : IManualPaymentService
         IBillingNotificationDispatcher? notifier = null,
         ILogger<ManualPaymentService>? logger = null,
         IAiPackageCreditService? aiPackageCredits = null,
-        IServiceProvider? services = null)
+        IServiceProvider? services = null,
+        NotificationService? notifications = null)
     {
         _db = db;
         _storage = storage;
         _notifier = notifier;
         _logger = logger;
         _services = services;
+        _notifications = notifications;
         _aiPackageCredits = aiPackageCredits ?? new AiPackageCreditService(db, NullLogger<AiPackageCreditService>.Instance);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ProofIdPattern =
+        new("^[0-9a-f]{32}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    public async Task<ManualPaymentProofUpload> UploadProofAsync(string userId, byte[] proofBytes, CancellationToken ct)
+    {
+        ValidateProofBytes(proofBytes);
+
+        var proofId = Guid.NewGuid().ToString("N");
+        await using (var stream = new MemoryStream(proofBytes))
+        {
+            await _storage.WriteAsync(ProofUploadKey(userId, proofId), stream, ct);
+        }
+
+        return new ManualPaymentProofUpload(proofId, ManualPaymentProof.SniffContentType(proofBytes), proofBytes.Length);
+    }
+
+    public async Task<(byte[] Bytes, string ContentType)?> ReadOwnProofAsync(string userId, string requestId, CancellationToken ct)
+    {
+        var key = await _db.ManualPaymentRequests.AsNoTracking()
+            .Where(r => r.Id == requestId && r.UserId == userId && r.Kind == PaymentProofKinds.LearnerUpload)
+            .Select(r => r.ProofUrl)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(key) || !await _storage.ExistsAsync(key, ct))
+        {
+            return null;
+        }
+
+        var bytes = await ReadAllAsync(key, ct);
+        return (bytes, ManualPaymentProof.SniffContentType(bytes));
     }
 
     public async Task<ManualPaymentRequest> SubmitAsync(string userId, ManualPaymentSubmitRequest request, byte[] proofBytes, CancellationToken ct)
     {
-        if (proofBytes.Length == 0)
+        // 1. Method: required on the server, and it must be a configured destination that is switched on.
+        var methodKey = (request.Method ?? string.Empty).Trim();
+        if (methodKey.Length == 0)
         {
-            throw new InvalidOperationException("Payment proof is required.");
-        }
-        if (proofBytes.Length > ManualPaymentProof.MaxProofBytes)
-        {
-            throw new InvalidOperationException("Payment proof must be 10 MB or smaller.");
-        }
-        if (!ManualPaymentProof.IsAllowedProof(proofBytes))
-        {
-            throw new InvalidOperationException("Payment proof must be an image (JPG, PNG, GIF, WEBP) or a PDF.");
-        }
-        if (string.IsNullOrWhiteSpace(request.CandidateFullName)
-            || string.IsNullOrWhiteSpace(request.CandidateEmail)
-            || string.IsNullOrWhiteSpace(request.CourseName)
-            || request.AmountAmount <= 0
-            || string.IsNullOrWhiteSpace(request.Method)
-            || string.IsNullOrWhiteSpace(request.Reference))
-        {
-            throw new InvalidOperationException("Full name, email, course name, amount, payment method, transaction reference, and proof are required.");
+            throw new ManualPaymentException(
+                "manual_payment_method_required",
+                "Choose how you paid - the bank or wallet you sent the money to - before you submit.");
         }
 
-        // Reject unknown payment methods. The set of accepted methods is the active
-        // PaymentMethodConfig keys; when that table is empty (deploy-order race or
-        // test fixtures) we fall back to the original seeded keys so a valid request
-        // is never rejected before the seed migration runs.
-        // NOTE: keep KnownMethodKeys in sync with the seed in
-        // 20260620120000_AddPaymentMethodConfig until the table is guaranteed seeded
-        // in every environment, then this fallback can be removed.
-        var activeKeys = await _db.PaymentMethodConfigs
-            .Where(m => m.IsActive)
-            .Select(m => m.Key)
-            .ToListAsync(ct);
-        IReadOnlyCollection<string> acceptedKeys = activeKeys.Count > 0 ? activeKeys : KnownMethodKeys;
-        if (!acceptedKeys.Contains(request.Method, StringComparer.OrdinalIgnoreCase))
+        // 2. Proof: required on the server. The learner uploads first and submits the proof id, so a claim can only
+        //    exist behind a finished upload; inline bytes remain for older clients. A proof id wins over inline bytes.
+        string? uploadedKey = null;
+        var proofId = request.ProofId?.Trim();
+        if (!string.IsNullOrEmpty(proofId))
         {
-            throw new InvalidOperationException($"Unknown payment method '{request.Method}'.");
+            (proofBytes, uploadedKey) = await ReadUploadedProofAsync(userId, proofId, ct);
         }
+        if (proofBytes is null || proofBytes.Length == 0)
+        {
+            throw new ManualPaymentException(
+                "manual_payment_proof_required",
+                "Upload your transfer screenshot or receipt before you submit.");
+        }
+        ValidateProofBytes(proofBytes);
 
-        var hashHex = Convert.ToHexString(SHA256.HashData(proofBytes)).ToLowerInvariant();
+        // 3. Who is paying: the registered account wins over whatever the page sent.
+        var account = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var fullName = FirstNonBlank(account?.DisplayName, request.CandidateFullName);
+        var email = FirstNonBlank(account?.Email, request.CandidateEmail);
+        if (fullName.Length == 0 || email.Length == 0)
+        {
+            throw new ManualPaymentException(
+                "manual_payment_identity_required",
+                "Your name and registered email are required to submit a payment.");
+        }
+        fullName = Truncate(fullName, 128);
+        email = Truncate(email, 256);
+
+        // 4. The order. The saved quote is the single source of items and money: the page's own amount is a hint that
+        //    must match it, and the item names come from the quote, never from the cart or the primary plan.
+        var quoteId = string.IsNullOrWhiteSpace(request.QuoteId) ? null : request.QuoteId.Trim();
         var courseId = string.IsNullOrWhiteSpace(request.CourseId) ? null : request.CourseId.Trim();
-
-        // Master Catalogue §6 Flow B, amended by the owner on 2026-10-25 (payment checkout incident): AI /
-        // practice / mock packages (Products 30-47) are payable by EVERY route. An online payment still grants
-        // instantly; an offline proof is granted when an admin approves it (ApproveAsync runs the shared
-        // completion through IOfflineOrderFulfilment). The only thing that cannot be fulfilled is a proof with
-        // no saved quote - the approval has nothing to grant - so that single case is refused up front.
-        var submittedQuote = string.IsNullOrWhiteSpace(request.QuoteId)
-            ? null
-            : await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == request.QuoteId && q.UserId == userId, ct);
-        if (submittedQuote is null && AiPackageOrderPolicy.IsAiPackageCode(courseId))
+        if (courseId is { Length: > 64 })
         {
-            throw new InvalidOperationException(
+            // ManualPaymentRequest.CourseId is varchar(64): refuse here instead of failing the save with a 500.
+            throw new ManualPaymentException(
+                "manual_payment_course_invalid",
+                "The package reference is not valid. Go back to checkout and choose the bank transfer again.");
+        }
+        BillingQuote? quote = null;
+        if (quoteId is null)
+        {
+            // Brief 13 Nov 2026 (PAY-02): a claim is made against the immutable order locked at checkout, so every item and
+            // the amount are the server's, never the page's. (Master Catalogue §6 Flow B, owner 2026-10-25: every package,
+            // AI / practice / mock ones included, is payable by every route and granted on approval through
+            // IOfflineOrderFulfilment - which needs this saved quote to know what to grant.)
+            throw new ManualPaymentException(
+                "manual_payment_order_required",
                 "Open this package from its checkout page to pay by bank transfer, InstaPay or Vodafone Cash, so the payment is linked to your order and your access can be activated once it is verified.");
         }
 
-        // The amount sent must be the total the SERVER priced for this order (owner handover 2 Nov 2026, sections 09 and 10). A
-        // discount code lowers that total on the server, and the page's own amount is only a pre-filled hint, so a hand-edited amount
-        // can neither under-pay nor hide a wrong price. The accepted amount is then the amount recorded as collected on approval.
-        if (submittedQuote is not null
-            && (Math.Abs(request.AmountAmount - submittedQuote.TotalAmount) >= 0.005m
-                || !string.Equals((request.Currency ?? string.Empty).Trim(), submittedQuote.Currency, StringComparison.OrdinalIgnoreCase)))
+        quote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quoteId && q.UserId == userId, ct)
+            ?? throw new ManualPaymentException(
+                "manual_payment_order_not_found",
+                "We could not find this order. Go back to checkout and choose the bank transfer again.");
+        if (quote.Status == BillingQuoteStatus.Completed)
         {
-            throw new InvalidOperationException(
-                $"The amount must match your order total of {submittedQuote.Currency} {submittedQuote.TotalAmount:0.00}. Go back to checkout and choose the bank transfer again so the amount is filled in for you.");
+            throw new ManualPaymentException("manual_payment_order_closed", "This order has already been paid and activated.");
         }
 
-        // A proof file is evidence for exactly one order. Reject it when it has already
-        // been used by anyone else, or by this learner against a *different* order —
-        // one receipt must not pay for two packages. Re-uploading against the same order
-        // (fixing a typo, an admin asked for a resubmit) stays allowed.
-        var priorUses = await _db.ManualPaymentRequests
-            .Where(r => r.ProofHashHex == hashHex)
-            .Select(r => new { r.Id, r.UserId, r.QuoteId, r.CourseId })
-            .ToListAsync(ct);
-
-        var otherUserUse = priorUses.FirstOrDefault(u => !string.Equals(u.UserId, userId, StringComparison.Ordinal));
-        if (otherUserUse is not null)
+        decimal amount;
+        string currency;
+        if (quote is not null)
         {
-            throw new InvalidOperationException($"Duplicate proof detected (already submitted by another user as {otherUserUse.Id}).");
+            // The amount sent must be the total the SERVER priced for this order (owner handover 2 Nov 2026, sections 09
+            // and 10): a discount code lowers that total on the server, so a hand-edited amount can neither under-pay
+            // nor hide a wrong price.
+            amount = quote.TotalAmount;
+            currency = quote.Currency;
+            var amountDiffers = request.AmountAmount > 0m && Math.Abs(request.AmountAmount - quote.TotalAmount) >= 0.005m;
+            var currencyDiffers = !string.IsNullOrWhiteSpace(request.Currency)
+                && !string.Equals(request.Currency.Trim(), quote.Currency, StringComparison.OrdinalIgnoreCase);
+            if (amountDiffers || currencyDiffers)
+            {
+                throw new ManualPaymentException(
+                    "manual_payment_amount_mismatch",
+                    $"The amount must match your order total of {quote.Currency} {quote.TotalAmount:0.00}. Go back to checkout and choose the bank transfer again so the amount is filled in for you.");
+            }
+        }
+        else
+        {
+            amount = request.AmountAmount;
+            currency = (request.Currency ?? string.Empty).Trim();
+        }
+        // currency is varchar(8) on the proof row: a longer client-supplied value is refused instead of failing the save.
+        if (amount <= 0m || currency.Length == 0 || currency.Length > 8)
+        {
+            throw new ManualPaymentException("manual_payment_amount_required", "The order amount and currency are required.");
         }
 
-        var otherOrderUse = priorUses.FirstOrDefault(u => !IsSameOrder(u.QuoteId, u.CourseId, request.QuoteId, courseId));
-        if (otherOrderUse is not null)
+        var order = quote is null ? null : ManualPaymentOrder.FromQuote(quote);
+        var courseName = order is null
+            ? (request.CourseName ?? string.Empty).Trim()
+            : ManualPaymentOrder.CourseSummary(order.Items);
+        if (courseName.Length == 0)
         {
-            throw new InvalidOperationException($"Duplicate proof detected (already submitted for a different order as {otherOrderUse.Id}).");
+            throw new ManualPaymentException("manual_payment_course_required", "The package name is required.");
+        }
+        courseName = Truncate(courseName, 128);
+
+        // 5. The destination. Accepted methods are the ACTIVE PaymentMethodConfig rows (what the admin switched on in
+        //    settings): a bank that is not enabled cannot be chosen. Only a table with no rows at all (a deploy-order
+        //    race before the seed migration ran) falls back to the seeded keys, so a valid request is never refused
+        //    for a missing seed, while a table the admin has emptied or switched off never resurrects a bank.
+        var configs = await _db.PaymentMethodConfigs.AsNoTracking().ToListAsync(ct);
+        PaymentMethodConfig? method = null;
+        string canonicalMethod;
+        if (configs.Count == 0)
+        {
+            canonicalMethod = KnownMethodKeys.FirstOrDefault(k => string.Equals(k, methodKey, StringComparison.OrdinalIgnoreCase))
+                ?? throw MethodUnavailable();
+        }
+        else
+        {
+            method = configs.FirstOrDefault(m => m.IsActive && string.Equals(m.Key, methodKey, StringComparison.OrdinalIgnoreCase))
+                ?? throw MethodUnavailable();
+            canonicalMethod = method.Key;
         }
 
+        // 6. Optional details.
+        var reference = (request.Reference ?? string.Empty).Trim();
+        if (reference.Length > 128)
+        {
+            throw new ManualPaymentException("manual_payment_reference_too_long", "The transfer reference must be 128 characters or fewer.");
+        }
+        var whatsApp = Truncate((request.CandidateWhatsApp ?? string.Empty).Trim(), 64);
+        var paymentCategory = NormalizePaymentCategory(method?.Category ?? request.PaymentCategory);
+
+        var hashHex = Convert.ToHexString(SHA256.HashData(proofBytes)).ToLowerInvariant();
         var now = DateTimeOffset.UtcNow;
-        var proofKey = $"billing/manual-payments/{now:yyyy/MM}/{Guid.NewGuid():N}-{hashHex[..12]}.bin";
-        await using (var stream = new MemoryStream(proofBytes))
+
+        // 7. Save under a per-order lock so a double tap, a retry or two devices cannot create two live claims.
+        var isPostgres = _db.Database.IsNpgsql();
+        if (!isPostgres)
         {
-            await _storage.WriteAsync(proofKey, stream, ct);
+            await NonPostgresSubmitGate.WaitAsync(ct);
         }
 
-        var professionId = await _db.Users
-            .Where(u => u.Id == userId)
-            .Select(u => u.ActiveProfessionId)
-            .FirstOrDefaultAsync(ct);
-
-        var row = new ManualPaymentRequest
+        try
         {
-            Id = Guid.NewGuid().ToString("N"),
-            UserId = userId,
-            QuoteId = request.QuoteId,
-            Kind = PaymentProofKinds.LearnerUpload,
-            ProfessionId = professionId,
-            AmountAmount = request.AmountAmount,
-            Currency = request.Currency.ToUpperInvariant(),
-            Method = request.Method,
-            Reference = request.Reference,
-            ProofUrl = proofKey,
-            ProofHashHex = hashHex,
-            CandidateFullName = request.CandidateFullName.Trim(),
-            CandidateEmail = request.CandidateEmail.Trim(),
-            CandidateWhatsApp = (request.CandidateWhatsApp ?? string.Empty).Trim(),
-            CourseName = request.CourseName.Trim(),
-            CourseId = courseId,
-            PaymentCategory = NormalizePaymentCategory(request.PaymentCategory),
-            Status = "pending",
-            SubmittedAt = now,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+            await using var transaction = isPostgres && _db.Database.CurrentTransaction is null
+                ? await _db.Database.BeginTransactionAsync(ct)
+                : null;
+            if (isPostgres)
+            {
+                var lockKey = $"manual-payment-submit:{userId}:{quoteId ?? courseId ?? courseName}";
+                await _db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0));",
+                    ct);
+            }
 
-        _db.ManualPaymentRequests.Add(row);
-        await _db.SaveChangesAsync(ct);
+            // A proof file is evidence for exactly one order. Reject it when it has already been used by anyone else,
+            // or by this learner against a *different* order - one receipt must not pay for two packages.
+            // Re-uploading against the same order (fixing a typo, an admin asked for a resubmit) stays allowed.
+            var priorUses = await _db.ManualPaymentRequests
+                .Where(r => r.ProofHashHex == hashHex)
+                .Select(r => new { r.Id, r.UserId, r.QuoteId, r.CourseId })
+                .ToListAsync(ct);
 
-        await DispatchSafeAsync("manual_payment_received", row, reason: null, ct);
-        return row;
+            var otherUserUse = priorUses.FirstOrDefault(u => !string.Equals(u.UserId, userId, StringComparison.Ordinal));
+            if (otherUserUse is not null)
+            {
+                throw new ManualPaymentException(
+                    "manual_payment_duplicate_proof",
+                    "Duplicate proof detected: this file has already been submitted for another account. Upload your own transfer receipt.");
+            }
+
+            var otherOrderUse = priorUses.FirstOrDefault(u => !IsSameOrder(u.QuoteId, u.CourseId, quoteId, courseId));
+            if (otherOrderUse is not null)
+            {
+                throw new ManualPaymentException(
+                    "manual_payment_duplicate_proof",
+                    $"Duplicate proof detected (already submitted for a different order as {otherOrderUse.Id}).");
+            }
+
+            // One order, one live claim. A repeat of the SAME file is the same submission (returned as is, nothing sent
+            // twice); a NEW file replaces the waiting one; a paid order or one being decided right now is closed.
+            var liveClaims = quoteId is null
+                ? new List<ManualPaymentRequest>()
+                : await _db.ManualPaymentRequests
+                    .Where(r => r.UserId == userId
+                        && r.QuoteId == quoteId
+                        && r.Kind == PaymentProofKinds.LearnerUpload
+                        && (r.Status == "pending" || r.Status == "needs_review" || r.Status == "processing"
+                            || r.Status == "approved" || r.Status == "paid"))
+                    .ToListAsync(ct);
+            if (liveClaims.Any(r => r.Status is "approved" or "paid"))
+            {
+                throw new ManualPaymentException("manual_payment_order_closed", "This order has already been paid and activated.");
+            }
+            if (liveClaims.Any(r => r.Status == "processing"))
+            {
+                throw new ManualPaymentException("manual_payment_in_review", "Your payment is being verified right now. Please wait a moment.");
+            }
+            var sameSubmission = liveClaims.FirstOrDefault(r => string.Equals(r.ProofHashHex, hashHex, StringComparison.OrdinalIgnoreCase));
+            if (sameSubmission is not null)
+            {
+                return sameSubmission;
+            }
+
+            var proofKey = uploadedKey;
+            if (proofKey is null)
+            {
+                proofKey = $"billing/manual-payments/{now:yyyy}/{now:MM}/{Guid.NewGuid():N}-{hashHex[..12]}.bin";
+                await using var stream = new MemoryStream(proofBytes);
+                await _storage.WriteAsync(proofKey, stream, ct);
+            }
+
+            var professionId = account?.ActiveProfessionId;
+
+            var row = new ManualPaymentRequest
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                UserId = userId,
+                QuoteId = quoteId,
+                Kind = PaymentProofKinds.LearnerUpload,
+                ProfessionId = professionId,
+                AmountAmount = amount,
+                Currency = currency.ToUpperInvariant(),
+                // The method key column is varchar(32) while an admin-created key may be up to 64 characters.
+                Method = Truncate(canonicalMethod, 32),
+                Reference = reference,
+                ProofUrl = proofKey,
+                ProofHashHex = hashHex,
+                CandidateFullName = fullName,
+                CandidateEmail = email,
+                CandidateWhatsApp = whatsApp,
+                CourseName = courseName,
+                CourseId = courseId,
+                PaymentCategory = paymentCategory,
+                Status = "pending",
+                SubmittedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            _db.ManualPaymentRequests.Add(row);
+
+            foreach (var replaced in liveClaims)
+            {
+                replaced.Status = "cancelled";
+                replaced.AdminNotes = "Superseded by a newer proof submitted by the learner.";
+                replaced.UpdatedAt = now;
+                AddAudit(userId, fullName, "manual_payment.superseded", replaced.Id,
+                    $"Replaced by a new proof ({row.Id}) for order {quoteId}.", now);
+            }
+
+            var summary = order ?? ManualPaymentOrder.FromRow(row);
+            var methodLabel = method?.Label ?? canonicalMethod;
+            var receivingAccount = method is null ? null : ManualPaymentPresenter.Describe(method);
+            AddAudit(userId, fullName, "manual_payment.submitted", row.Id, JsonSupport.Serialize(new
+            {
+                orderId = summary.OrderId,
+                items = summary.Items,
+                subtotal = summary.SubtotalAmount,
+                discount = summary.DiscountAmount,
+                total = summary.TotalAmount,
+                currency = summary.Currency,
+                coupon = summary.CouponCode,
+                method = canonicalMethod,
+                methodLabel,
+                receivingAccount,
+                reference = reference.Length == 0 ? null : reference,
+                proofId = row.Id,
+                proofSha256 = hashHex,
+                status = ManualPaymentOrder.PendingVerificationStatus,
+            }), now);
+
+            await _db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            await DispatchSafeAsync("manual_payment_received", row, reason: null, ct);
+            await NotifyAdminsSafeAsync(row, summary, methodLabel, receivingAccount, ct);
+            return row;
+        }
+        finally
+        {
+            if (!isPostgres)
+            {
+                NonPostgresSubmitGate.Release();
+            }
+        }
     }
 
-    public async Task<ManualPaymentRequest> ApproveAsync(string requestId, string adminId, string? notes, CancellationToken ct)
+    private static ManualPaymentException MethodUnavailable()
+        => new("manual_payment_method_unavailable",
+            "That payment method is not available right now. Choose one of the payment methods shown on the page.");
+
+    private static string FirstNonBlank(params string?[] values)
+        => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? string.Empty;
+
+    private static void ValidateProofBytes(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            throw new ManualPaymentException("manual_payment_proof_required", "Upload your transfer screenshot or receipt before you submit.");
+        }
+        if (bytes.Length > ManualPaymentProof.MaxProofBytes)
+        {
+            throw new ManualPaymentException(
+                "manual_payment_proof_too_large",
+                $"The receipt must be {ManualPaymentProof.MaxProofBytes / (1024 * 1024)} MB or smaller.");
+        }
+        if (!ManualPaymentProof.IsAllowedProof(bytes))
+        {
+            throw new ManualPaymentException(
+                "manual_payment_proof_invalid_type",
+                "The receipt must be an image (JPG, PNG, GIF, WEBP) or a PDF.");
+        }
+    }
+
+    /// <summary>Private key of a not-yet-submitted upload. The owner is part of the key, so another account's proof id never resolves.</summary>
+    private static string ProofUploadKey(string userId, string proofId)
+        => $"billing/manual-payment-proofs/{Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)))[..24].ToLowerInvariant()}/{proofId}.bin";
+
+    private async Task<(byte[] Bytes, string Key)> ReadUploadedProofAsync(string userId, string proofId, CancellationToken ct)
+    {
+        if (!ProofIdPattern.IsMatch(proofId))
+        {
+            throw new ManualPaymentException("manual_payment_proof_not_found", "We could not find your uploaded receipt. Upload it again, then submit.");
+        }
+
+        var key = ProofUploadKey(userId, proofId);
+        if (!await _storage.ExistsAsync(key, ct))
+        {
+            throw new ManualPaymentException("manual_payment_proof_not_found", "We could not find your uploaded receipt. Upload it again, then submit.");
+        }
+
+        return (await ReadAllAsync(key, ct), key);
+    }
+
+    private async Task<byte[]> ReadAllAsync(string key, CancellationToken ct)
+    {
+        await using var source = await _storage.OpenReadAsync(key, ct);
+        await using var buffer = new MemoryStream();
+        await source.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
+    }
+
+    /// <summary>Adds one audit row to the caller's unit of work (no save).</summary>
+    private void AddAudit(string actorId, string actorName, string action, string resourceId, string details, DateTimeOffset at)
+        => _db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = at,
+            ActorId = Truncate(actorId, 64),
+            ActorName = Truncate(string.IsNullOrWhiteSpace(actorName) ? "Admin" : actorName, 128),
+            Action = Truncate(action, 128),
+            ResourceType = "ManualPaymentRequest",
+            ResourceId = Truncate(resourceId, 64),
+            Details = details,
+        });
+
+    /// <summary>
+    /// Records an admin decision (approve, reject, status change, re-open) with the full order it applied to, so the
+    /// audit history shows exactly which items and amount were decided on. Added to the caller's unit of work.
+    /// </summary>
+    private async Task AddDecisionAuditAsync(
+        string action,
+        ManualPaymentRequest row,
+        string adminId,
+        string? adminName,
+        string? notes,
+        DateTimeOffset at,
+        CancellationToken ct)
+    {
+        var order = await LoadOrderAsync(row, ct);
+        AddAudit(adminId, adminName ?? "Admin", action, row.Id, JsonSupport.Serialize(new
+        {
+            orderId = order.OrderId,
+            items = order.Items,
+            total = order.TotalAmount,
+            currency = order.Currency,
+            learner = row.CandidateEmail,
+            method = row.Method,
+            reference = string.IsNullOrWhiteSpace(row.Reference) ? null : row.Reference,
+            status = row.Status,
+            notes = string.IsNullOrWhiteSpace(notes) ? null : notes,
+        }), at);
+    }
+
+    /// <summary>True when the saved quote carries any add-on line (an AI package or any other add-on of a cart). Those
+    /// lines are granted by the shared completion, never by the plan block.</summary>
+    private static bool CarriesAddOnLines(BillingQuote? quote)
+        => quote is not null && AiPackageOrderPolicy.AddOnCodes(quote.AddOnCodesJson).Count > 0;
+
+    /// <summary>The locked order a proof row belongs to (its quote), or the row's own single line when it has none.</summary>
+    private async Task<ManualPaymentOrderSummary> LoadOrderAsync(ManualPaymentRequest row, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(row.QuoteId))
+        {
+            var quote = await _db.BillingQuotes.AsNoTracking()
+                .FirstOrDefaultAsync(q => q.Id == row.QuoteId && q.UserId == row.UserId, ct);
+            if (quote is not null)
+            {
+                return ManualPaymentOrder.FromQuote(quote);
+            }
+        }
+
+        return ManualPaymentOrder.FromRow(row);
+    }
+
+    /// <summary>
+    /// Alerts every admin in the app that a proof is waiting for verification, with the SAME full item list, total,
+    /// method, receiving account and ids the learner's shared message carries. Best effort: a failed alert never undoes
+    /// the saved claim (the proof also sits in the admin queue and the pending-proofs counter).
+    /// </summary>
+    private async Task NotifyAdminsSafeAsync(
+        ManualPaymentRequest row,
+        ManualPaymentOrderSummary order,
+        string methodLabel,
+        string? receivingAccount,
+        CancellationToken ct)
+    {
+        if (_notifications is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var details = ManualPaymentOrder.BuildDetailsBlock(new ManualPaymentMessageInput(
+                order,
+                methodLabel,
+                receivingAccount,
+                string.IsNullOrWhiteSpace(row.Reference) ? null : row.Reference,
+                row.Id,
+                row.CandidateFullName,
+                row.CandidateEmail));
+            var message = "A learner submitted a payment proof. Verify that the funds arrived, then approve or reject it. No access has been granted yet.\n\n" + details;
+            await _notifications.CreateForAdminsAsync(
+                NotificationEventKey.AdminManualPaymentProofSubmitted,
+                "manual_payment_request",
+                row.Id,
+                row.Id,
+                new Dictionary<string, object?>
+                {
+                    ["learnerName"] = row.CandidateFullName,
+                    ["total"] = ManualPaymentOrder.Money(order.TotalAmount, order.Currency),
+                    ["message"] = Truncate(message, 3500),
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Admin alert for manual payment {RequestId} failed.", row.Id);
+        }
+    }
+
+    public async Task<ManualPaymentRequest> ApproveAsync(string requestId, string adminId, string? notes, CancellationToken ct, string? adminName = null)
     {
         await using var transaction = _db.Database.IsRelational() && _db.Database.CurrentTransaction is null
             ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
@@ -342,12 +728,22 @@ public sealed class ManualPaymentService : IManualPaymentService
             }
         }
 
-        // AI / practice / mock packages (owner directive 2026-10-25): an offline payment for an order that
-        // carries package lines is fulfilled through the SAME completion an online payment uses, so the
-        // package credits and access dates are granted exactly as for a card payment. An add-on-only order has
-        // no plan to apply, so it is finished here; a cart that also holds a plan continues below into the
-        // ordinary plan approval (the admin approval is its verification step).
-        var carriesAiPackages = !isVerifiedGatewayFulfilment && AiPackageOrderPolicy.HasAiPackageLines(quote);
+        // One order is activated once. When another claim (or a card payment) already completed this order, a second
+        // learner-upload claim for it must not grant anything again: the admin rejects it instead.
+        if (!isVerifiedGatewayFulfilment
+            && row.Kind == PaymentProofKinds.LearnerUpload
+            && quote?.Status == BillingQuoteStatus.Completed)
+        {
+            throw new InvalidOperationException(
+                "This order was already paid and activated, so this proof cannot be approved again. Reject it instead.");
+        }
+
+        // Add-on lines (AI / practice / mock packages - owner directive 2026-10-25 - and every other add-on of a
+        // cart, brief 13 Nov 2026 PAY-03E): an offline payment for an order that carries them is fulfilled through
+        // the SAME completion an online payment uses, so every purchased item is granted exactly as for a card
+        // payment, once. An add-on-only order has no plan to apply, so it is finished here; a cart that also holds
+        // a plan continues below into the ordinary plan approval (the admin approval is its verification step).
+        var carriesAiPackages = !isVerifiedGatewayFulfilment && CarriesAddOnLines(quote);
         var aiPackageOnly = carriesAiPackages && !AiPackageOrderPolicy.HasPlanLine(quote!.SnapshotJson);
         if (carriesAiPackages)
         {
@@ -359,13 +755,14 @@ public sealed class ManualPaymentService : IManualPaymentService
             row.Status = "paid";
             row.ReviewedAt = now;
             row.ReviewedByAdminId = adminId;
-            row.AdminNotes = notes;
+            row.AdminNotes = TruncateNote(notes);
             row.UpdatedAt = now;
             if (string.IsNullOrWhiteSpace(row.AccessGrantedSubscriptionId))
             {
                 row.AccessGrantedSubscriptionId = quote!.SubscriptionId;
             }
 
+            await AddDecisionAuditAsync("manual_payment.approved", row, adminId, adminName, notes, now, ct);
             await _db.SaveChangesAsync(ct);
             if (transaction is not null)
             {
@@ -630,9 +1027,10 @@ public sealed class ManualPaymentService : IManualPaymentService
         row.Status = "paid";
         row.ReviewedAt = now;
         row.ReviewedByAdminId = adminId;
-        row.AdminNotes = notes;
+        row.AdminNotes = TruncateNote(notes);
         row.UpdatedAt = now;
         row.AccessGrantedSubscriptionId = subscription.Id;
+        await AddDecisionAuditAsync("manual_payment.approved", row, adminId, adminName, notes, now, ct);
 
         // Flush the approval first: the evidence verdict below reads the
         // paid proof row from the store, and must see this approval.
@@ -735,12 +1133,13 @@ public sealed class ManualPaymentService : IManualPaymentService
         return transaction;
     }
 
-    public async Task<ManualPaymentRequest> RejectAsync(string requestId, string adminId, string reason, CancellationToken ct)
+    public async Task<ManualPaymentRequest> RejectAsync(string requestId, string adminId, string reason, CancellationToken ct, string? adminName = null)
     {
         var row = await _db.ManualPaymentRequests.FirstOrDefaultAsync(r => r.Id == requestId, ct)
             ?? throw new InvalidOperationException("Manual payment request not found.");
 
-        if (row.Status is "approved" or "paid" or "rejected")
+        // "cancelled" = replaced by a newer proof from the learner; rejecting it would let it be re-opened beside the live one.
+        if (row.Status is "approved" or "paid" or "rejected" or "cancelled")
         {
             throw new InvalidOperationException($"Manual payment already {row.Status}.");
         }
@@ -748,15 +1147,16 @@ public sealed class ManualPaymentService : IManualPaymentService
         row.Status = "rejected";
         row.ReviewedAt = DateTimeOffset.UtcNow;
         row.ReviewedByAdminId = adminId;
-        row.AdminNotes = reason;
+        row.AdminNotes = TruncateNote(reason);
         row.UpdatedAt = row.ReviewedAt.Value;
+        await AddDecisionAuditAsync("manual_payment.rejected", row, adminId, adminName, reason, row.ReviewedAt.Value, ct);
         await _db.SaveChangesAsync(ct);
 
         await DispatchSafeAsync("manual_payment_rejected", row, reason, ct);
         return row;
     }
 
-    public async Task<ManualPaymentRequest> SetStatusAsync(string requestId, string adminId, string targetStatus, string? notes, CancellationToken ct)
+    public async Task<ManualPaymentRequest> SetStatusAsync(string requestId, string adminId, string targetStatus, string? notes, CancellationToken ct, string? adminName = null)
     {
         var normalized = (targetStatus ?? string.Empty).Trim().ToLowerInvariant();
         if (normalized is not ("pending" or "needs_review"))
@@ -770,7 +1170,7 @@ public sealed class ManualPaymentService : IManualPaymentService
         // approved/paid are terminal — the payment is recognised and access granted, so
         // re-opening would leave the two records disagreeing. 'rejected' is reversible:
         // a mis-clicked Reject must not permanently strand a genuine payment.
-        if (row.Status is "approved" or "paid")
+        if (row.Status is "approved" or "paid" or "cancelled")
         {
             throw new InvalidOperationException($"Manual payment already {row.Status} and cannot be re-opened.");
         }
@@ -784,6 +1184,21 @@ public sealed class ManualPaymentService : IManualPaymentService
         }
 
         var wasRejected = row.Status == "rejected";
+        if (wasRejected
+            && !string.IsNullOrWhiteSpace(row.QuoteId)
+            && row.Kind == PaymentProofKinds.LearnerUpload
+            && await _db.ManualPaymentRequests.AnyAsync(
+                r => r.Id != row.Id
+                    && r.UserId == row.UserId
+                    && r.QuoteId == row.QuoteId
+                    && (r.Status == "pending" || r.Status == "needs_review" || r.Status == "processing"
+                        || r.Status == "approved" || r.Status == "paid"),
+                ct))
+        {
+            // One order, one live claim: a newer proof (or an approval) already exists for it.
+            throw new InvalidOperationException(
+                "A newer payment proof already exists for this order, so this rejected one cannot be re-opened.");
+        }
         row.Status = normalized;
         row.ReviewedByAdminId = adminId;
         // Leave ReviewedAt null — needs_review / pending are not terminal review outcomes.
@@ -793,9 +1208,12 @@ public sealed class ManualPaymentService : IManualPaymentService
         }
         if (!string.IsNullOrWhiteSpace(notes))
         {
-            row.AdminNotes = notes;
+            row.AdminNotes = TruncateNote(notes);
         }
         row.UpdatedAt = DateTimeOffset.UtcNow;
+        await AddDecisionAuditAsync(
+            wasRejected ? "manual_payment.reopened" : "manual_payment.status_changed",
+            row, adminId, adminName, string.IsNullOrWhiteSpace(notes) ? $"Status set to {normalized}." : $"Status set to {normalized}. {notes}", row.UpdatedAt, ct);
         await _db.SaveChangesAsync(ct);
         return row;
     }
@@ -939,6 +1357,14 @@ public sealed class ManualPaymentService : IManualPaymentService
                 ["amount"] = $"{row.AmountAmount:0.00} {row.Currency}",
                 ["method"] = row.Method,
             };
+            // Every purchased item of the locked order, so no channel names only one product.
+            var order = await LoadOrderAsync(row, ct);
+            vars["items"] = string.Join("\n", ManualPaymentOrder.BuildItemLines(order));
+            // One line for emails (the email body is sent as HTML, where a line break would collapse).
+            vars["itemsInline"] = string.Join("; ", ManualPaymentOrder.BuildItemLines(order));
+            vars["total"] = ManualPaymentOrder.Money(order.TotalAmount, order.Currency);
+            vars["orderId"] = order.OrderId;
+            vars["proofId"] = row.Id;
             if (!string.IsNullOrWhiteSpace(reason))
             {
                 vars["reason"] = reason;
@@ -1069,6 +1495,10 @@ public sealed class ManualPaymentService : IManualPaymentService
     /// lost to a length overflow on save.</summary>
     private static string Truncate(string value, int maxLength)
         => value.Length <= maxLength ? value : value[..maxLength];
+
+    /// <summary>Admin notes are varchar(1024): a longer note is clamped instead of failing the decision with a 500.</summary>
+    private static string? TruncateNote(string? note)
+        => note is null ? null : Truncate(note, 1024);
 
     private static string NormalizePaymentCategory(string? value)
         => string.Equals(value, "egypt", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "inside_egypt", StringComparison.OrdinalIgnoreCase)

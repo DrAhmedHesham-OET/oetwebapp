@@ -35,8 +35,12 @@ public static class BillingExpansionEndpoints
 
         // ── Learner-facing ─────────────────────────────────────────
         var billing = v1.MapGroup("/billing").RequireAuthorization();
+        // Upload first (private, validated, returns a proof id), then submit the claim with that id (PAY-03).
+        billing.MapPost("/manual-payments/proofs", UploadManualPaymentProof).RequireRateLimiting("PerUserWrite").DisableAntiforgery();
         billing.MapPost("/manual-payments", SubmitManualPayment).RequireRateLimiting("PaymentVelocity");
         billing.MapGet("/manual-payments/mine", ListOwnManualPayments);
+        billing.MapGet("/manual-payments/order", GetManualPaymentOrder);
+        billing.MapGet("/manual-payments/{id}/proof", GetOwnManualPaymentProof);
 
         // ── Admin: manual payments ─────────────────────────────────
         var adminMp = v1.MapGroup("/admin/billing/manual-payments");
@@ -91,25 +95,64 @@ public static class BillingExpansionEndpoints
 
     // ── Manual payments ────────────────────────────────────────────
 
+    /// <summary>
+    /// Stores a transfer screenshot / receipt (multipart field <c>file</c>) privately and returns its proof id.
+    /// The file type is detected from its bytes, the size is capped, and the proof is bound to the caller, so a
+    /// claim can only ever reference a finished upload of their own.
+    /// </summary>
+    private static async Task<Results<Ok<ManualPaymentProofUploadDto>, ApiErrorResult>> UploadManualPaymentProof(
+        HttpContext http,
+        IFormFile file,
+        IManualPaymentService service,
+        CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return new ApiErrorResult(400, "manual_payment_proof_required", "Choose a screenshot or receipt to upload.");
+        }
+        if (file.Length > ManualPaymentProof.MaxProofBytes)
+        {
+            return new ApiErrorResult(400, "manual_payment_proof_too_large", $"The receipt must be {ManualPaymentProof.MaxProofBytes / (1024 * 1024)} MB or smaller.");
+        }
+
+        await using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, ct);
+        try
+        {
+            var upload = await service.UploadProofAsync(http.UserId(), buffer.ToArray(), ct);
+            return TypedResults.Ok(new ManualPaymentProofUploadDto(upload.ProofId, upload.ContentType, upload.SizeBytes));
+        }
+        catch (ManualPaymentException ex)
+        {
+            return new ApiErrorResult(400, ex.Code, ex.Message) { Exception = ex };
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new ApiErrorResult(400, "manual_payment_proof_upload_failed", ApiErrorResult.SafeMessage(ex, "The receipt could not be uploaded.")) { Exception = ex };
+        }
+    }
+
     private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> SubmitManualPayment(
         HttpContext http,
         ManualPaymentSubmitRequestDto request,
         IManualPaymentService service,
+        IManualPaymentPresenter presenter,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.ProofBase64))
+        // The claim needs a finished upload (proof id) or, for older clients, inline bytes. The service refuses a
+        // missing method, a missing proof and every other broken rule with its own code, so a hand-built request
+        // that skips the page is rejected exactly like one the page would have blocked.
+        byte[] proofBytes = [];
+        if (string.IsNullOrWhiteSpace(request.ProofId) && !string.IsNullOrWhiteSpace(request.ProofBase64))
         {
-            return new ApiErrorResult(400, "manual_payment_proof_required", "proofBase64 is required.");
-        }
-
-        byte[] proofBytes;
-        try
-        {
-            proofBytes = Convert.FromBase64String(request.ProofBase64);
-        }
-        catch (FormatException)
-        {
-            return new ApiErrorResult(400, "manual_payment_proof_invalid_base64", "proofBase64 is not valid base64.");
+            try
+            {
+                proofBytes = Convert.FromBase64String(request.ProofBase64);
+            }
+            catch (FormatException)
+            {
+                return new ApiErrorResult(400, "manual_payment_proof_invalid_base64", "proofBase64 is not valid base64.");
+            }
         }
 
         var userId = http.UserId();
@@ -127,8 +170,14 @@ public static class BillingExpansionEndpoints
                 request.CandidateWhatsApp,
                 request.CourseName,
                 request.CourseId,
-                request.PaymentCategory), proofBytes, ct);
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(row));
+                request.PaymentCategory,
+                request.ProofId), proofBytes, ct);
+            var views = await presenter.PresentAsync([row], ct);
+            return TypedResults.Ok(ManualPaymentDto.FromEntity(row, null, views.GetValueOrDefault(row.Id)));
+        }
+        catch (ManualPaymentException ex)
+        {
+            return new ApiErrorResult(400, ex.Code, ex.Message) { Exception = ex };
         }
         catch (InvalidOperationException ex)
         {
@@ -136,7 +185,8 @@ public static class BillingExpansionEndpoints
         }
     }
 
-    private static async Task<Ok<List<ManualPaymentDto>>> ListOwnManualPayments(HttpContext http, LearnerDbContext db, CancellationToken ct)
+    private static async Task<Ok<List<ManualPaymentDto>>> ListOwnManualPayments(
+        HttpContext http, LearnerDbContext db, IManualPaymentPresenter presenter, CancellationToken ct)
     {
         var userId = http.UserId();
         var rows = await db.ManualPaymentRequests
@@ -144,11 +194,47 @@ public static class BillingExpansionEndpoints
             .OrderByDescending(r => r.SubmittedAt)
             .ToListAsync(ct);
         var fulfilment = await LoadFulfilmentStatusesAsync(db, rows, ct);
-        return TypedResults.Ok(rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r))).ToList());
+        var views = await presenter.PresentAsync(rows, ct);
+        return TypedResults.Ok(rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r), views.GetValueOrDefault(r.Id))).ToList());
+    }
+
+    /// <summary>The locked checkout order behind one of the caller's own quotes (every item, discount and total).</summary>
+    private static async Task<Results<Ok<ManualPaymentOrderDto>, ApiErrorResult>> GetManualPaymentOrder(
+        HttpContext http, [FromQuery] string? quoteId, IManualPaymentPresenter presenter, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(quoteId))
+        {
+            return new ApiErrorResult(400, "manual_payment_order_required", "quoteId is required.");
+        }
+
+        var order = await presenter.OrderForQuoteAsync(http.UserId(), quoteId.Trim(), ct);
+        if (order is null)
+        {
+            return new ApiErrorResult(404, "manual_payment_order_not_found", "We could not find this order.");
+        }
+
+        return TypedResults.Ok(ManualPaymentOrderDto.From(order));
+    }
+
+    /// <summary>The learner's OWN proof file. Another learner's id answers 404, never the file.</summary>
+    private static async Task<IResult> GetOwnManualPaymentProof(
+        string id, HttpContext http, IManualPaymentService service, CancellationToken ct)
+    {
+        var proof = await service.ReadOwnProofAsync(http.UserId(), id, ct);
+        if (proof is null)
+        {
+            return Results.NotFound();
+        }
+
+        http.Response.Headers.CacheControl = "private, no-store";
+        http.Response.Headers.Vary = "Authorization";
+        http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return Results.File(proof.Value.Bytes, proof.Value.ContentType);
     }
 
     private static async Task<Ok<ManualPaymentListResponse>> ListManualPayments(
         LearnerDbContext db,
+        IManualPaymentPresenter presenter,
         [FromQuery] string? status,
         [FromQuery] string? kind,
         [FromQuery] int? page,
@@ -168,11 +254,12 @@ public static class BillingExpansionEndpoints
             .Take(size)
             .ToListAsync(ct);
         var fulfilment = await LoadFulfilmentStatusesAsync(db, rows, ct);
+        var views = await presenter.PresentAsync(rows, ct);
         return TypedResults.Ok(new ManualPaymentListResponse(
             total,
             currentPage,
             size,
-            rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r))).ToList()));
+            rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r), views.GetValueOrDefault(r.Id))).ToList()));
     }
 
     /// <summary>Fulfilment status of the subscription each proof granted, for the page of
@@ -202,11 +289,39 @@ public static class BillingExpansionEndpoints
             ? value
             : null;
 
-    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> ApproveManualPayment(string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service, CancellationToken ct)
+    /// <summary>The same row with its order items, method label and shared message, for admin responses.</summary>
+    private static async Task<ManualPaymentDto> PresentAdminAsync(
+        ManualPaymentRequest row, IManualPaymentPresenter presenter, CancellationToken ct)
+    {
+        var views = await presenter.PresentAsync([row], ct);
+        return ManualPaymentDto.FromEntity(row, null, views.GetValueOrDefault(row.Id));
+    }
+
+    /// <summary>
+    /// Approve &amp; activate every item of the order. A learner-uploaded proof is only a claim: the server requires the
+    /// admin to confirm the funds reached OET (<c>fundsConfirmed</c>) before anything is activated. Gateway receipts
+    /// (verified gateway callbacks) carry no such step. Idempotent: a second approval never grants twice.
+    /// </summary>
+    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> ApproveManualPayment(
+        string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service,
+        IManualPaymentPresenter presenter, LearnerDbContext db, CancellationToken ct)
     {
         try
         {
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(await service.ApproveAsync(id, http.UserId(), request.Notes, ct)));
+            var kind = await db.ManualPaymentRequests.AsNoTracking()
+                .Where(r => r.Id == id)
+                .Select(r => r.Kind)
+                .FirstOrDefaultAsync(ct);
+            if (kind == PaymentProofKinds.LearnerUpload && !request.FundsConfirmed)
+            {
+                return new ApiErrorResult(
+                    400,
+                    "manual_payment_funds_confirmation_required",
+                    "Confirm that the funds have reached OET before approving. A screenshot alone does not activate access.");
+            }
+
+            var row = await service.ApproveAsync(id, http.AdminId(), request.Notes, ct, http.AdminName());
+            return TypedResults.Ok(await PresentAdminAsync(row, presenter, ct));
         }
         catch (InvalidOperationException ex)
         {
@@ -214,11 +329,27 @@ public static class BillingExpansionEndpoints
         }
     }
 
-    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> RejectManualPayment(string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service, CancellationToken ct)
+    /// <summary>Reject / request a new proof. A learner-uploaded proof needs a written reason: the learner reads it and uploads a new proof.</summary>
+    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> RejectManualPayment(
+        string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service,
+        IManualPaymentPresenter presenter, LearnerDbContext db, CancellationToken ct)
     {
         try
         {
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(await service.RejectAsync(id, http.UserId(), request.Notes ?? "Rejected by admin.", ct)));
+            var kind = await db.ManualPaymentRequests.AsNoTracking()
+                .Where(r => r.Id == id)
+                .Select(r => r.Kind)
+                .FirstOrDefaultAsync(ct);
+            if (kind == PaymentProofKinds.LearnerUpload && string.IsNullOrWhiteSpace(request.Notes))
+            {
+                return new ApiErrorResult(
+                    400,
+                    "manual_payment_reject_reason_required",
+                    "Write the reason for rejecting this proof. The learner will see it and can upload a new proof.");
+            }
+
+            var row = await service.RejectAsync(id, http.AdminId(), request.Notes?.Trim() ?? "Rejected by admin.", ct, http.AdminName());
+            return TypedResults.Ok(await PresentAdminAsync(row, presenter, ct));
         }
         catch (InvalidOperationException ex)
         {
@@ -226,11 +357,14 @@ public static class BillingExpansionEndpoints
         }
     }
 
-    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> SetManualPaymentStatus(string id, HttpContext http, ManualPaymentStatusRequest request, IManualPaymentService service, CancellationToken ct)
+    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> SetManualPaymentStatus(
+        string id, HttpContext http, ManualPaymentStatusRequest request, IManualPaymentService service,
+        IManualPaymentPresenter presenter, CancellationToken ct)
     {
         try
         {
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(await service.SetStatusAsync(id, http.UserId(), request.Status, request.Notes, ct)));
+            var row = await service.SetStatusAsync(id, http.AdminId(), request.Status, request.Notes, ct, http.AdminName());
+            return TypedResults.Ok(await PresentAdminAsync(row, presenter, ct));
         }
         catch (InvalidOperationException ex)
         {
@@ -240,12 +374,12 @@ public static class BillingExpansionEndpoints
 
     /// <summary>Release a pending offline order whose payment was confirmed out-of-band
     /// (owner saw the transfer land) without waiting for the learner to upload a file.</summary>
-    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> WaiveManualPaymentProof(string id, HttpContext http, ManualPaymentWaiveProofRequest request, IManualPaymentService service, CancellationToken ct)
+    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> WaiveManualPaymentProof(string id, HttpContext http, ManualPaymentWaiveProofRequest request, IManualPaymentService service, IManualPaymentPresenter presenter, CancellationToken ct)
     {
         try
         {
             var row = await service.WaiveProofAsync(id, http.AdminId(), http.AdminName(), request.Reason ?? string.Empty, ct);
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(row));
+            return TypedResults.Ok(await PresentAdminAsync(row, presenter, ct));
         }
         catch (InvalidOperationException ex)
         {
@@ -254,12 +388,12 @@ public static class BillingExpansionEndpoints
     }
 
     /// <summary>Undo a mis-clicked Reject: rejected → pending.</summary>
-    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> ReopenManualPayment(string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service, CancellationToken ct)
+    private static async Task<Results<Ok<ManualPaymentDto>, ApiErrorResult>> ReopenManualPayment(string id, HttpContext http, ApproveRejectRequest request, IManualPaymentService service, IManualPaymentPresenter presenter, CancellationToken ct)
     {
         try
         {
-            var row = await service.SetStatusAsync(id, http.UserId(), "pending", request.Notes, ct);
-            return TypedResults.Ok(ManualPaymentDto.FromEntity(row));
+            var row = await service.SetStatusAsync(id, http.AdminId(), "pending", request.Notes, ct, http.AdminName());
+            return TypedResults.Ok(await PresentAdminAsync(row, presenter, ct));
         }
         catch (InvalidOperationException ex)
         {
@@ -273,7 +407,7 @@ public static class BillingExpansionEndpoints
     /// manual web release, physical material). New purchases stay Pending; legacy orders
     /// are selected by paid fulfilment state rather than subscription status.
     /// </summary>
-    private static async Task<Ok<List<PendingFulfilmentDto>>> ListPendingFulfilment(LearnerDbContext db, CancellationToken ct)
+    private static async Task<Ok<List<PendingFulfilmentDto>>> ListPendingFulfilment(LearnerDbContext db, IManualPaymentPresenter presenter, CancellationToken ct)
     {
         // Stale "processing" rows are included on purpose: a crashed/restarted
         // mark-fulfilled leaves the claim behind, and without this the order would
@@ -345,6 +479,9 @@ public static class BillingExpansionEndpoints
             .GroupBy(transaction => transaction.QuoteId!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
+        // Items, method and receiving account of every proof shown (the same view the proof queue uses).
+        var proofViews = await presenter.PresentAsync(proofBySubscription.Values.ToList(), ct);
+
         var items = subscriptions.Select(s =>
         {
             plans.TryGetValue(s.PlanId, out var plan);
@@ -383,7 +520,7 @@ public static class BillingExpansionEndpoints
                 s.FulfilmentStatus,
                 s.StartedAt,
                 s.ChangedAt,
-                proof is null ? null : ManualPaymentDto.FromEntity(proof, s.FulfilmentStatus),
+                proof is null ? null : ManualPaymentDto.FromEntity(proof, s.FulfilmentStatus, proofViews.GetValueOrDefault(proof.Id)),
                 false,
                 externalOnly,
                 amount,
@@ -810,6 +947,11 @@ public static class BillingExpansionEndpoints
                     .Where(row => row.QuoteId == quote.Id && row.Status == "completed")
                     .OrderByDescending(row => row.CreatedAt)
                     .FirstOrDefaultAsync(ct);
+        ManualPaymentOrderView? proofView = null;
+        if (proof is not null)
+        {
+            proofView = (await new ManualPaymentPresenter(db).PresentAsync([proof], ct)).GetValueOrDefault(proof.Id);
+        }
         return new PendingFulfilmentDto(
             subscription.Id,
             subscription.UserId,
@@ -824,7 +966,7 @@ public static class BillingExpansionEndpoints
             subscription.FulfilmentStatus,
             subscription.StartedAt,
             subscription.ChangedAt,
-            proof is null ? null : ManualPaymentDto.FromEntity(proof, subscription.FulfilmentStatus),
+            proof is null ? null : ManualPaymentDto.FromEntity(proof, subscription.FulfilmentStatus, proofView),
             webAccessReleased,
             version is not null
                 ? ManualDeliveryPolicy.IsExternalOnly(version)
@@ -1137,20 +1279,60 @@ public static class BillingExpansionEndpoints
 
 // ── DTOs ────────────────────────────────────────────────────────────
 
+/// <summary>
+/// A manual-payment claim. <c>Method</c> and a finished proof upload are required on the SERVER:
+/// <c>ProofId</c> (the id returned by <c>POST /v1/billing/manual-payments/proofs</c>) or, for older clients,
+/// <c>ProofBase64</c>. <c>Reference</c> and <c>CandidateWhatsApp</c> are optional; the amount, items and name are
+/// taken from the saved checkout order and the registered account.
+/// </summary>
 public sealed record ManualPaymentSubmitRequestDto(
     string? QuoteId,
     decimal AmountAmount,
     string Currency,
     string Method,
-    string Reference,
-    string ProofUrl,
-    string ProofBase64,
+    string? Reference,
+    string? ProofUrl,
+    string? ProofBase64,
     string CandidateFullName,
     string CandidateEmail,
-    string CandidateWhatsApp,
+    string? CandidateWhatsApp,
     string CourseName,
     string? CourseId,
-    string PaymentCategory);
+    string PaymentCategory,
+    string? ProofId = null);
+
+public sealed record ManualPaymentProofUploadDto(string ProofId, string ContentType, long SizeBytes);
+
+public sealed record ManualPaymentOrderItemDto(
+    string Kind,
+    string Code,
+    string Name,
+    int Quantity,
+    decimal ListAmount,
+    decimal DiscountAmount,
+    decimal PayableAmount);
+
+/// <summary>The immutable checkout order a proof is for: every item, the discount and the total, as the server priced it.</summary>
+public sealed record ManualPaymentOrderDto(
+    string OrderId,
+    string Currency,
+    IReadOnlyList<ManualPaymentOrderItemDto> Items,
+    decimal SubtotalAmount,
+    decimal DiscountAmount,
+    decimal TotalAmount,
+    string? CouponCode)
+{
+    public static ManualPaymentOrderDto From(ManualPaymentOrderSummary order) => new(
+        order.OrderId,
+        order.Currency,
+        order.Items
+            .Select(i => new ManualPaymentOrderItemDto(i.Kind, i.Code, i.Name, i.Quantity, i.ListAmount, i.DiscountAmount, i.PayableAmount))
+            .ToList(),
+        order.SubtotalAmount,
+        order.DiscountAmount,
+        order.TotalAmount,
+        order.CouponCode);
+}
 
 /// <summary>Client view of a proof row. Carries <see cref="HasProof"/> rather than the
 /// storage key — <c>ProofUrl</c> is an internal <c>IFileStorage</c> path and handing it to
@@ -1181,9 +1363,16 @@ public sealed record ManualPaymentDto(
     string PaymentCategory,
     string? AccessGrantedSubscriptionId,
     string? FulfilmentStatus,
-    string? QuoteId)
+    string? QuoteId,
+    string? ProofId = null,
+    string? OrderId = null,
+    ManualPaymentOrderDto? Order = null,
+    string? MethodLabel = null,
+    string? ReceivingAccount = null,
+    string? ShareMessage = null,
+    string? WhatsAppUrl = null)
 {
-    public static ManualPaymentDto FromEntity(ManualPaymentRequest r, string? fulfilmentStatus = null) => new(
+    public static ManualPaymentDto FromEntity(ManualPaymentRequest r, string? fulfilmentStatus = null, ManualPaymentOrderView? view = null) => new(
         r.Id,
         r.UserId,
         r.AmountAmount,
@@ -1208,7 +1397,14 @@ public sealed record ManualPaymentDto(
         r.PaymentCategory,
         r.AccessGrantedSubscriptionId,
         fulfilmentStatus,
-        r.QuoteId);
+        r.QuoteId,
+        r.Kind == PaymentProofKinds.LearnerUpload ? r.Id : null,
+        view?.Order.OrderId,
+        view is null ? null : ManualPaymentOrderDto.From(view.Order),
+        view?.MethodLabel,
+        view?.ReceivingAccount,
+        view?.ShareMessage,
+        view?.WhatsAppUrl);
 }
 
 public sealed record ManualPaymentListResponse(
@@ -1249,7 +1445,9 @@ public sealed record PendingFulfilmentDto(
 /// nothing to invoice.</summary>
 public sealed record EnsureInvoiceResponse(string? InvoiceId);
 
-public sealed record ApproveRejectRequest(string? Notes);
+/// <param name="Notes">Admin note; the REASON when rejecting (required for a learner-uploaded proof - the learner sees it).</param>
+/// <param name="FundsConfirmed">The admin confirms the money has reached OET. Required for approving a learner-uploaded proof: a screenshot alone never activates anything.</param>
+public sealed record ApproveRejectRequest(string? Notes, bool FundsConfirmed = false);
 
 /// <summary>Optional scope for the existing-buyer access repair: only these learners (empty = every affected learner).</summary>
 public sealed record PaidAccessReconcileRequest(List<string>? UserIds);

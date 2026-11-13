@@ -133,7 +133,7 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     `connect-src ${connectSrc}`,
     `media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')}`,
     `worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}`,
-    `frame-src 'self' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${recaptchaOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')}`,
+    `frame-src 'self' blob: ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${recaptchaOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')}`,
     "frame-ancestors 'self'",
     "object-src 'none'",
     "base-uri 'self'",

@@ -1679,6 +1679,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.IGatewayRegistry, Oet
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IRegionTaxResolver, OetLearner.Api.Services.Billing.TaxResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IRegionDetector, OetLearner.Api.Services.Billing.RegionDetector>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IManualPaymentService, OetLearner.Api.Services.Billing.ManualPaymentService>();
+// Order items / method label / shareable message for a proof row, read from the locked checkout quote (brief 13 Nov 2026, PAY-02).
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.IManualPaymentPresenter, OetLearner.Api.Services.Billing.ManualPaymentPresenter>();
 // An admin-approved offline payment (InstaPay / Vodafone Cash / Egyptian bank / UK transfer) runs the same completion as
 // an online payment. LearnerService owns that completion; ManualPaymentService resolves this lazily at approval time
 // (LearnerService already depends on IManualPaymentService, so a constructor dependency would be a cycle).

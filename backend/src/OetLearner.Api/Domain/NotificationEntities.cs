@@ -178,7 +178,11 @@ public enum NotificationEventKey
     // Paper-Based booklet-text incident (owner brief 10 Nov 2026). Appended last so no stored value shifts: the candidate is asked
     // to check a transcript the reads and the photo check could not confirm, and admins hear about a letter whose result is held.
     LearnerWritingPaperCheckTranscript,
-    AdminWritingPaperHeldAlert
+    AdminWritingPaperHeldAlert,
+
+    // Manual-payment proof submitted (owner brief 13 Nov 2026, PAY-02/PAY-03): admins are alerted with every purchased item and the total so the
+    // funds can be verified before any access is activated. Appended last so no stored value shifts.
+    AdminManualPaymentProofSubmitted
 }
 
 public enum NotificationChannel

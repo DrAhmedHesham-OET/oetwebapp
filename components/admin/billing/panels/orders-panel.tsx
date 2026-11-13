@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   AlertTriangle,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -21,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
-import { Badge, type BadgeProps } from '@/components/admin/ui/badge';
+import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { DataTable } from '@/components/admin/ui/data-table';
 import {
@@ -51,16 +50,22 @@ import {
   type InvoiceEvidenceStatus,
   type InvoiceEvidenceTarget,
 } from '@/components/admin/billing/invoice-evidence-drawer';
+import { ProofApproveDialog, ProofRejectDialog } from '@/components/admin/billing/proof-decision-dialogs';
+import {
+  PROOF_STATUS_DISPLAY,
+  describeProofActionError,
+  formatProofAmount,
+  proofItemSummary,
+} from '@/components/admin/billing/proof-order-summary';
+import { ProofQueueCards } from '@/components/admin/billing/proof-queue-cards';
+import { ProofReviewPanel } from '@/components/admin/billing/proof-review-panel';
 import { downloadAdminBillingInvoice, getAdminBillingInvoiceEvidenceData } from '@/lib/admin';
 import type { AdminBillingInvoiceEvidence } from '@/lib/types/admin';
 import {
   listAdminManualPayments,
-  approveManualPayment,
-  rejectManualPayment,
   setManualPaymentStatus,
   waiveManualPaymentProof,
   reopenManualPayment,
-  getManualPaymentProofBlob,
   listPendingFulfilment,
   markSubscriptionFulfilled,
   ensureAdminBillingInvoiceForSubscription,
@@ -93,18 +98,7 @@ const KIND_FILTERS = [
   { value: 'gateway_receipt', label: 'Gateway receipt' },
 ];
 
-const STATUS_DISPLAY: Record<string, { label: string; variant: BadgeProps['variant']; note?: string }> = {
-  pending: { label: 'Pending', variant: 'warning' },
-  needs_review: { label: 'Pending', variant: 'warning', note: 'needs review' },
-  approved: { label: 'Verified', variant: 'success' },
-  paid: { label: 'Verified', variant: 'success', note: 'gateway paid' },
-  // A transient claim state written while the approve/fulfil action runs. Normally it
-  // resolves within seconds; if a request crashed mid-flight the row stays here — the
-  // note and the row-level Reopen action (allowed by the backend) are the recovery path.
-  processing: { label: 'Processing', variant: 'info', note: 'in progress — stuck? use Reopen' },
-  rejected: { label: 'Rejected', variant: 'danger' },
-  cancelled: { label: 'Cancelled', variant: 'muted' },
-};
+const STATUS_DISPLAY = PROOF_STATUS_DISPLAY;
 
 const DELIVERY_LABELS: Record<string, string> = {
   automatic_web: 'Automatic (web)',
@@ -122,18 +116,34 @@ function titleise(value: string) {
   return value.replace(/_/g, ' ');
 }
 
-interface ProofView {
-  candidate: string;
-  url: string;
-  type: string;
-}
-
 type Tab = 'proofs' | 'fulfilment' | 'tutorbook';
 
+/**
+ * Approve and Reject have their own confirmation dialogs (components/admin/billing/proof-decision-dialogs.tsx): they
+ * show every item, require the funds confirmation / the learner-facing reason and are idempotent. What stays here
+ * is the waiver and the hand-over of a paid package.
+ */
 type Decision =
-  | { kind: 'approve' | 'reject'; row: ManualPaymentDto }
   | { kind: 'waive'; row: ManualPaymentDto }
   | { kind: 'fulfil'; row: PendingFulfilmentDto };
+
+/**
+ * The server's answer to an action carries the fields of the row but not always the order enrichment, so a
+ * fresh record never wipes the items, method label, receiving account or message already on screen.
+ */
+function mergeProofRow(previous: ManualPaymentDto, next: ManualPaymentDto): ManualPaymentDto {
+  return {
+    ...previous,
+    ...next,
+    proofId: next.proofId ?? previous.proofId,
+    orderId: next.orderId ?? previous.orderId,
+    order: next.order ?? previous.order,
+    methodLabel: next.methodLabel ?? previous.methodLabel,
+    receivingAccount: next.receivingAccount ?? previous.receivingAccount,
+    shareMessage: next.shareMessage ?? previous.shareMessage,
+    whatsAppUrl: next.whatsAppUrl ?? previous.whatsAppUrl,
+  };
+}
 
 export default function AdminPaymentProofsPage() {
   const searchParams = useSearchParams();
@@ -167,8 +177,11 @@ export default function AdminPaymentProofsPage() {
   const [decision, setDecision] = useState<Decision | null>(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [proofLoadingId, setProofLoadingId] = useState<string | null>(null);
-  const [proofView, setProofView] = useState<ProofView | null>(null);
+  // The review screen, plus the approve / reject confirmations that can be opened from it or straight from a row.
+  const [reviewRow, setReviewRow] = useState<ManualPaymentDto | null>(null);
+  const [approveRow, setApproveRow] = useState<ManualPaymentDto | null>(null);
+  const [rejectRow, setRejectRow] = useState<ManualPaymentDto | null>(null);
+  const autoOpenedRef = useRef(false);
   const [fulfilmentDetails, setFulfilmentDetails] = useState<PendingFulfilmentDto | null>(null);
 
   // Invoice Evidence / PDF quick actions — same source Billing Ops' Invoices tab
@@ -212,12 +225,15 @@ export default function AdminPaymentProofsPage() {
   useEffect(() => { void loadProofs(); }, [loadProofs]);
   useEffect(() => { void loadFulfilment(); }, [loadFulfilment]);
 
-  // Revoke the object URL when the proof dialog unmounts.
+  // Deep link from an alert: /admin/billing/orders?tab=proofs&paymentId=... opens that payment's review screen once.
   useEffect(() => {
-    return () => {
-      if (proofView) URL.revokeObjectURL(proofView.url);
-    };
-  }, [proofView]);
+    if (tab !== 'proofs' || !highlightId || autoOpenedRef.current) return;
+    const match = rows.find((row) => row.id === highlightId);
+    if (match) {
+      autoOpenedRef.current = true;
+      setReviewRow(match);
+    }
+  }, [tab, highlightId, rows]);
 
   function changeStatusFilter(value: string) {
     setStatusFilter(value);
@@ -229,45 +245,53 @@ export default function AdminPaymentProofsPage() {
     setPage(1);
   }
 
+  /** Keeps the open review screen in step with the server's latest record for that payment. */
+  function syncReviewRow(updated: ManualPaymentDto) {
+    setReviewRow((current) => (current && current.id === updated.id ? mergeProofRow(current, updated) : current));
+  }
+
   async function handleSetStatus(row: ManualPaymentDto, status: 'pending' | 'needs_review') {
     try {
-      await setManualPaymentStatus(row.id, status);
+      const updated = await setManualPaymentStatus(row.id, status);
+      syncReviewRow(updated);
       toast.success(status === 'needs_review' ? 'Flagged as needs review.' : 'Moved back to pending.');
       await loadProofs();
       refreshAdminAlerts();
     } catch (err: any) {
-      toast.error(err?.userMessage ?? err?.message ?? 'Action failed.');
+      toast.error(describeProofActionError(err, 'Action failed.'));
     }
   }
 
   async function handleReopen(row: ManualPaymentDto) {
     try {
-      await reopenManualPayment(row.id);
+      const updated = await reopenManualPayment(row.id);
+      syncReviewRow(updated);
       toast.success('Reopened — the proof is pending again.');
       await loadProofs();
       refreshAdminAlerts();
     } catch (err: any) {
-      toast.error(err?.userMessage ?? err?.message ?? 'Action failed.');
+      toast.error(describeProofActionError(err, 'Action failed.'));
     }
+  }
+
+  /** Approve / reject finished on the server: close the dialog, show the new state and refresh every queue and count. */
+  async function handleDecisionApplied(updated: ManualPaymentDto) {
+    setApproveRow(null);
+    setRejectRow(null);
+    syncReviewRow(updated);
+    refreshAdminAlerts();
+    await Promise.all([loadProofs(), loadFulfilment()]);
   }
 
   async function performDecision(active: Decision, submittedNotes: string) {
     switch (active.kind) {
-      case 'approve':
-        await approveManualPayment(active.row.id, submittedNotes || undefined);
-        toast.success('Approved.');
-        await Promise.all([loadProofs(), loadFulfilment()]);
-        break;
-      case 'reject':
-        await rejectManualPayment(active.row.id, submittedNotes || 'Rejected.');
-        toast.success('Rejected.');
-        await Promise.all([loadProofs(), loadFulfilment()]);
-        break;
-      case 'waive':
-        await waiveManualPaymentProof(active.row.id, submittedNotes.trim());
+      case 'waive': {
+        const updated = await waiveManualPaymentProof(active.row.id, submittedNotes.trim());
+        syncReviewRow(updated);
         toast.success('Proof requirement waived.');
         await Promise.all([loadProofs(), loadFulfilment()]);
         break;
+      }
       case 'fulfil': {
         const result = await markSubscriptionFulfilled(active.row.subscriptionId, submittedNotes || undefined);
         toast.success(
@@ -298,30 +322,10 @@ export default function AdminPaymentProofsPage() {
       setDecision(null);
       setNotes('');
     } catch (err: any) {
-      toast.error(err?.userMessage ?? err?.message ?? 'Action failed.');
+      toast.error(describeProofActionError(err, 'Action failed.'));
     } finally {
       setSubmitting(false);
     }
-  }
-
-  async function handleViewProof(row: ManualPaymentDto) {
-    setProofLoadingId(row.id);
-    try {
-      const blob = await getManualPaymentProofBlob(row.id);
-      const url = URL.createObjectURL(blob);
-      setProofView({ candidate: row.candidateFullName || row.userId, url, type: blob.type });
-    } catch (err: any) {
-      toast.error(err?.userMessage ?? err?.message ?? 'Could not load proof.');
-    } finally {
-      setProofLoadingId(null);
-    }
-  }
-
-  function closeProof() {
-    setProofView((current) => {
-      if (current) URL.revokeObjectURL(current.url);
-      return null;
-    });
   }
 
   /** Resolve the invoice for this exact order (creating it if it doesn't exist yet —
@@ -418,11 +422,11 @@ export default function AdminPaymentProofsPage() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => void handleViewProof(row)}
-          disabled={proofLoadingId === row.id}
+          onClick={() => setReviewRow(row)}
           startIcon={<Eye className="h-4 w-4" />}
+          title="Open the payment review with the proof file"
         >
-          {proofLoadingId === row.id ? 'Loading…' : 'View'}
+          View
         </Button>
       );
     }
@@ -433,6 +437,143 @@ export default function AdminPaymentProofsPage() {
       <span className="inline-flex items-center gap-1 text-xs text-admin-fg-muted">
         <FileX2 className="h-3.5 w-3.5" /> None
       </span>
+    );
+  }
+
+  /**
+   * The row actions for one payment: compact icons in the desktop table (`mobile = false`) or labelled 44px buttons on a
+   * phone card (`mobile = true`; the card has its own Review button). Approve lives on the review screen, so the proof,
+   * every item and the amount are in front of the admin before anything is activated; Reject opens its reason dialog.
+   */
+  function renderRowActions(r: ManualPaymentDto, mobile: boolean) {
+    const touch = mobile ? 'h-11 min-w-0 flex-1 basis-[calc(50%-0.25rem)]' : undefined;
+    const evidenceActions = r.accessGrantedSubscriptionId ? (
+      <>
+        <Button
+          variant={mobile ? 'secondary' : 'ghost'}
+          size="sm"
+          className={touch}
+          onClick={() => void handleSeeEvidence(r.accessGrantedSubscriptionId!, r.candidateFullName || r.userId, r.courseName)}
+          aria-label="See evidence"
+          title="See invoice evidence"
+          startIcon={mobile ? <FileText className="h-4 w-4" /> : undefined}
+        >
+          {mobile ? 'Invoice evidence' : <FileText className="h-4 w-4 text-admin-fg-muted" />}
+        </Button>
+        <Button
+          variant={mobile ? 'secondary' : 'ghost'}
+          size="sm"
+          className={touch}
+          disabled={downloadingInvoiceId !== null}
+          onClick={() => void handleDownloadInvoicePdf(r.accessGrantedSubscriptionId!)}
+          aria-label="Download invoice PDF"
+          title="Download invoice PDF"
+          startIcon={mobile ? <Download className="h-4 w-4" /> : undefined}
+        >
+          {mobile ? 'Invoice PDF' : <Download className="h-4 w-4 text-admin-fg-muted" />}
+        </Button>
+      </>
+    ) : null;
+    const container = mobile ? 'contents' : 'flex items-center gap-1';
+    const reviewButton = mobile ? null : (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setReviewRow(r)}
+        startIcon={<Eye className="h-4 w-4" />}
+        title="Review the proof, items and amount"
+      >
+        Review
+      </Button>
+    );
+
+    // "processing" is a transient claim written while an approve/fulfil action runs. If a request crashed
+    // mid-flight the row stays here with no other path out, so offer the same Reopen the backend allows
+    // (processing -> pending); a mis-clicked Reject is recovered the same way (rejected -> pending).
+    if (r.status === 'rejected' || r.status === 'processing') {
+      return (
+        <div className={container}>
+          {reviewButton}
+          {evidenceActions}
+          <Button
+            variant={mobile ? 'secondary' : 'ghost'}
+            size="sm"
+            className={touch}
+            onClick={() => void handleReopen(r)}
+            startIcon={<RotateCcw className="h-4 w-4" />}
+            title={r.status === 'processing' ? 'Stuck in processing? Reopen — move back to pending' : 'Reopen — move back to pending'}
+          >
+            Reopen
+          </Button>
+        </div>
+      );
+    }
+    // Approved / paid / cancelled: nothing destructive is offered, only the audit trail and the invoice.
+    if (!isOpen(r.status)) {
+      return reviewButton || evidenceActions ? (
+        <div className={container}>
+          {reviewButton}
+          {evidenceActions}
+        </div>
+      ) : null;
+    }
+    return (
+      <div className={container}>
+        {reviewButton}
+        {evidenceActions}
+        <Button
+          variant={mobile ? 'destructive' : 'ghost'}
+          size="sm"
+          className={touch}
+          onClick={() => setRejectRow(r)}
+          aria-label="Reject"
+          title="Reject / request a new proof"
+          startIcon={mobile ? <X className="h-4 w-4" /> : undefined}
+        >
+          {mobile ? 'Reject' : <X className="h-4 w-4 text-[var(--admin-danger)]" />}
+        </Button>
+        {r.status === 'pending' ? (
+          <Button
+            variant={mobile ? 'secondary' : 'ghost'}
+            size="sm"
+            className={touch}
+            onClick={() => void handleSetStatus(r, 'needs_review')}
+            aria-label="Needs review"
+            title="Flag as needs review"
+            startIcon={mobile ? <AlertTriangle className="h-4 w-4" /> : undefined}
+          >
+            {mobile ? 'Needs review' : <AlertTriangle className="h-4 w-4 text-[var(--admin-warning)]" />}
+          </Button>
+        ) : (
+          <Button
+            variant={mobile ? 'secondary' : 'ghost'}
+            size="sm"
+            className={touch}
+            onClick={() => void handleSetStatus(r, 'pending')}
+            aria-label="Mark pending"
+            title="Move back to pending"
+            startIcon={mobile ? <Clock className="h-4 w-4" /> : undefined}
+          >
+            {mobile ? 'Mark pending' : <Clock className="h-4 w-4 text-admin-fg-muted" />}
+          </Button>
+        )}
+        {r.kind === 'learner_upload' && !r.hasProof && !r.proofWaivedAt ? (
+          <Button
+            variant={mobile ? 'secondary' : 'ghost'}
+            size="sm"
+            className={touch}
+            onClick={() => {
+              setDecision({ kind: 'waive', row: r });
+              setNotes('');
+            }}
+            aria-label="Waive proof"
+            title="Waive the upload requirement"
+            startIcon={mobile ? <ShieldOff className="h-4 w-4" /> : undefined}
+          >
+            {mobile ? 'Waive proof' : <ShieldOff className="h-4 w-4 text-admin-fg-muted" />}
+          </Button>
+        ) : null}
+      </div>
     );
   }
 
@@ -465,14 +606,24 @@ export default function AdminPaymentProofsPage() {
       ),
     },
     {
-      id: 'course',
-      header: 'Course',
-      cell: ({ row }) => (
-        <div>
-          <p className="font-medium text-admin-fg-strong">{row.original.courseName || '-'}</p>
-          <p className="text-xs text-admin-fg-muted">{titleise(row.original.paymentCategory || '-')}</p>
-        </div>
-      ),
+      // Every purchased item is visible at a glance: the count, the first item and "and N more". The full list
+      // (names, quantities, amounts, discount) is on the review screen.
+      id: 'items',
+      header: 'Items',
+      cell: ({ row }) => {
+        const summary = proofItemSummary(row.original);
+        return (
+          <div className="min-w-[12rem] max-w-[18rem]">
+            <p className="break-words font-medium text-admin-fg-strong">
+              {summary.first}
+              {summary.more > 0 ? <span className="font-normal text-admin-fg-muted"> and {summary.more} more</span> : null}
+            </p>
+            <p className="text-xs text-admin-fg-muted">
+              {summary.count} {summary.count === 1 ? 'item' : 'items'} · {titleise(row.original.paymentCategory || '-')}
+            </p>
+          </div>
+        );
+      },
     },
     {
       id: 'profession',
@@ -487,12 +638,23 @@ export default function AdminPaymentProofsPage() {
     {
       id: 'amount',
       header: 'Amount',
-      cell: ({ row }) => `${row.original.amountAmount.toFixed(2)} ${row.original.currency}`,
+      cell: ({ row }) => (
+        <span className="tabular-nums">
+          {formatProofAmount(row.original.order?.totalAmount ?? row.original.amountAmount, row.original.order?.currency ?? row.original.currency)}
+        </span>
+      ),
     },
     {
       id: 'method',
       header: 'Method',
-      cell: ({ row }) => titleise(row.original.method),
+      cell: ({ row }) => (
+        <div className="max-w-[14rem]">
+          <p className="break-words">{row.original.methodLabel || titleise(row.original.method)}</p>
+          {row.original.receivingAccount ? (
+            <p className="break-words text-xs text-admin-fg-muted">{row.original.receivingAccount}</p>
+          ) : null}
+        </div>
+      ),
     },
     {
       id: 'gateway',
@@ -508,6 +670,18 @@ export default function AdminPaymentProofsPage() {
       id: 'reference',
       header: 'Reference',
       cell: ({ row }) => row.original.reference || '-',
+    },
+    {
+      id: 'order',
+      header: 'Order ID',
+      cell: ({ row }) => {
+        const orderId = row.original.orderId ?? row.original.quoteId ?? null;
+        return orderId ? (
+          <span className="block max-w-[10rem] truncate font-mono text-xs" title={orderId}>{orderId}</span>
+        ) : (
+          <span className="text-xs text-admin-fg-muted">-</span>
+        );
+      },
     },
     {
       id: 'proof',
@@ -553,135 +727,7 @@ export default function AdminPaymentProofsPage() {
       header: '',
       enableSorting: false,
       enableHiding: false,
-      cell: ({ row }) => {
-        const r = row.original;
-        const evidenceActions = r.accessGrantedSubscriptionId ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleSeeEvidence(r.accessGrantedSubscriptionId!, r.candidateFullName || r.userId, r.courseName)}
-              aria-label="See evidence"
-              title="See invoice evidence"
-            >
-              <FileText className="h-4 w-4 text-admin-fg-muted" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={downloadingInvoiceId !== null}
-              onClick={() => void handleDownloadInvoicePdf(r.accessGrantedSubscriptionId!)}
-              aria-label="Download invoice PDF"
-              title="Download invoice PDF"
-            >
-              <Download className="h-4 w-4 text-admin-fg-muted" />
-            </Button>
-          </>
-        ) : null;
-
-        if (r.status === 'rejected') {
-          return (
-            <div className="flex items-center gap-1">
-              {evidenceActions}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleReopen(r)}
-                startIcon={<RotateCcw className="h-4 w-4" />}
-                title="Reopen — move back to pending"
-              >
-                Reopen
-              </Button>
-            </div>
-          );
-        }
-        // "processing" is a transient claim written while an approve/fulfil action runs.
-        // If a request crashed mid-flight the row stays here with no other path out, so
-        // offer the same Reopen the backend allows (processing → pending).
-        if (r.status === 'processing') {
-          return (
-            <div className="flex items-center gap-1">
-              {evidenceActions}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleReopen(r)}
-                startIcon={<RotateCcw className="h-4 w-4" />}
-                title="Stuck in processing? Reopen — move back to pending"
-              >
-                Reopen
-              </Button>
-            </div>
-          );
-        }
-        if (!isOpen(r.status)) {
-          return evidenceActions ? <div className="flex items-center gap-1">{evidenceActions}</div> : null;
-        }
-        return (
-          <div className="flex items-center gap-1">
-            {evidenceActions}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDecision({ kind: 'approve', row: r });
-                setNotes('');
-              }}
-              aria-label="Approve"
-              title="Approve & activate access"
-            >
-              <Check className="h-4 w-4 text-[var(--admin-success)]" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDecision({ kind: 'reject', row: r });
-                setNotes('');
-              }}
-              aria-label="Reject"
-              title="Reject"
-            >
-              <X className="h-4 w-4 text-[var(--admin-danger)]" />
-            </Button>
-            {r.status === 'pending' ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleSetStatus(r, 'needs_review')}
-                aria-label="Needs review"
-                title="Flag as needs review"
-              >
-                <AlertTriangle className="h-4 w-4 text-[var(--admin-warning)]" />
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleSetStatus(r, 'pending')}
-                aria-label="Mark pending"
-                title="Move back to pending"
-              >
-                <Clock className="h-4 w-4 text-admin-fg-muted" />
-              </Button>
-            )}
-            {r.kind === 'learner_upload' && !r.hasProof && !r.proofWaivedAt ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDecision({ kind: 'waive', row: r });
-                  setNotes('');
-                }}
-                aria-label="Waive proof"
-                title="Waive the upload requirement"
-              >
-                <ShieldOff className="h-4 w-4 text-admin-fg-muted" />
-              </Button>
-            ) : null}
-          </div>
-        );
-      },
+      cell: ({ row }) => renderRowActions(row.original, false),
     },
   ];
 
@@ -845,22 +891,6 @@ export default function AdminPaymentProofsPage() {
 
   const dialogCopy = useMemo(() => {
     switch (decision?.kind) {
-      case 'approve':
-        return {
-          title: 'Approve payment',
-          description: 'This will grant access to the learner. Confirm the proof and amount match before approving.',
-          placeholder: 'Optional notes',
-          confirm: 'Approve',
-          variant: 'primary' as const,
-        };
-      case 'reject':
-        return {
-          title: 'Reject payment',
-          description: 'This will close the request. The learner is notified with your reason. You can reopen it afterwards if this was a mis-click.',
-          placeholder: 'Reason for rejection (required)',
-          confirm: 'Reject',
-          variant: 'destructive' as const,
-        };
       case 'waive':
         return {
           title: 'Waive the proof requirement',
@@ -896,7 +926,7 @@ export default function AdminPaymentProofsPage() {
   return (
     <AdminTableLayout
       title="Pending Payment Approvals & Proofs"
-      description="Review and act on pending candidate payments. Verify candidate, package, amount, method, and proof/gateway transaction record to approve or reject access."
+      description="Review pending candidate payments. Open a payment to see the proof, every purchased item, the total, the payment method and receiving account, then approve only once the funds have actually arrived."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
@@ -917,7 +947,7 @@ export default function AdminPaymentProofsPage() {
           <div
             role="tablist"
             aria-label="Payment proof views"
-            className="flex w-fit gap-1 rounded-lg border border-admin-border bg-admin-bg-subtle p-1"
+            className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-admin-border bg-admin-bg-subtle p-1"
           >
             {tabs.map((t) => (
               <button
@@ -927,7 +957,7 @@ export default function AdminPaymentProofsPage() {
                 aria-selected={tab === t.value}
                 onClick={() => setTab(t.value)}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  'inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors md:min-h-0',
                   tab === t.value
                     ? 'bg-admin-bg-surface text-admin-fg-strong shadow-sm'
                     : 'text-admin-fg-muted hover:text-admin-fg-default',
@@ -950,7 +980,7 @@ export default function AdminPaymentProofsPage() {
                   Status
                 </Label>
                 <Select value={statusFilter} onValueChange={changeStatusFilter}>
-                  <SelectTrigger id="payment-status" className="w-[220px]">
+                  <SelectTrigger id="payment-status" className="w-full sm:w-[220px]">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -967,7 +997,7 @@ export default function AdminPaymentProofsPage() {
                   Kind
                 </Label>
                 <Select value={kindFilter} onValueChange={changeKindFilter}>
-                  <SelectTrigger id="payment-kind" className="w-[200px]">
+                  <SelectTrigger id="payment-kind" className="w-full sm:w-[200px]">
                     <SelectValue placeholder="Kind" />
                   </SelectTrigger>
                   <SelectContent>
@@ -985,7 +1015,7 @@ export default function AdminPaymentProofsPage() {
       }
       footer={
         tab === 'proofs' ? (
-          <div className="flex items-center justify-between gap-4 text-sm text-admin-fg-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-admin-fg-muted">
             <span>
               {total === 0 ? 'No proofs match this filter.' : `Showing ${firstOnPage}–${lastOnPage} of ${total}`}
             </span>
@@ -1017,16 +1047,30 @@ export default function AdminPaymentProofsPage() {
       }
     >
       {tab === 'proofs' ? (
-        <DataTable
-          columns={proofColumns}
-          data={rows}
-          loading={loading}
-          // The server owns paging — a second client-side pager over the current
-          // page would silently hide the rest of the result set.
-          enablePagination={false}
-          emptyMessage="No payment proofs match this filter."
-          searchPlaceholder="Search this page…"
-        />
+        <>
+          <div className="hidden md:block">
+            <DataTable
+              columns={proofColumns}
+              data={rows}
+              loading={loading}
+              // The server owns paging — a second client-side pager over the current
+              // page would silently hide the rest of the result set.
+              enablePagination={false}
+              emptyMessage="No payment proofs match this filter."
+              searchPlaceholder="Search this page…"
+            />
+          </div>
+          {/* Phones: a card list (the wide table needs a horizontal scroll), same rows, same actions. */}
+          <div className="p-3 md:hidden">
+            <ProofQueueCards
+              rows={rows}
+              loading={loading}
+              emptyMessage="No payment proofs match this filter."
+              onReview={setReviewRow}
+              renderActions={(row) => renderRowActions(row, true)}
+            />
+          </div>
+        </>
       ) : tab === 'tutorbook' ? (
         <TutorBookDeliveryTab onCountChange={setTutorBookOwed} />
       ) : (
@@ -1080,43 +1124,21 @@ export default function AdminPaymentProofsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={proofView !== null} onOpenChange={(open) => !open && closeProof()}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Payment proof</DialogTitle>
-            <DialogDescription>{proofView?.candidate}</DialogDescription>
-          </DialogHeader>
-          {proofView ? (
-            proofView.type === 'application/pdf' ? (
-              <div className="space-y-2">
-                <iframe title="Payment proof" src={proofView.url} className="h-[60vh] w-full rounded-md border border-admin-border" />
-                <a href={proofView.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-admin-primary hover:underline">
-                  Open in new tab
-                </a>
-              </div>
-            ) : proofView.type.startsWith('image/') ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={proofView.url} alt="Payment proof" className="max-h-[60vh] w-full rounded-md border border-admin-border object-contain" />
-            ) : (
-              <a href={proofView.url} download className="text-sm font-medium text-admin-primary hover:underline">
-                Download proof file
-              </a>
-            )
-          ) : null}
-          <DialogFooter className="flex items-center justify-between sm:justify-between">
-            {proofView?.url ? (
-              <Button asChild variant="outline" size="sm">
-                <a href={proofView.url} download={`payment-proof-${proofView.candidate || 'file'}`} target="_blank" rel="noreferrer">
-                  Download proof
-                </a>
-              </Button>
-            ) : <div />}
-            <Button variant="ghost" size="sm" onClick={closeProof}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* The payment review screen: proof, method + receiving account, every item, amount, ids and the decision buttons. */}
+      <ProofReviewPanel
+        row={reviewRow}
+        onClose={() => setReviewRow(null)}
+        onApprove={setApproveRow}
+        onReject={setRejectRow}
+        onWaive={(row) => {
+          setDecision({ kind: 'waive', row });
+          setNotes('');
+        }}
+        onSetStatus={handleSetStatus}
+        onReopen={handleReopen}
+      />
+      <ProofApproveDialog row={approveRow} onClose={() => setApproveRow(null)} onApproved={(updated) => void handleDecisionApplied(updated)} />
+      <ProofRejectDialog row={rejectRow} onClose={() => setRejectRow(null)} onRejected={(updated) => void handleDecisionApplied(updated)} />
 
       <Dialog open={fulfilmentDetails !== null} onOpenChange={(open) => !open && setFulfilmentDetails(null)}>
         <DialogContent className="max-w-xl">

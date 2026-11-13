@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, Globe2, Landmark, MapPin, ShieldCheck, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useActivePaymentMethods, withMethodParam } from '@/components/billing/use-active-payment-methods';
 import { CopyField } from './copy-field';
 
 type Field = { label: string; value: string; mono?: boolean };
@@ -19,8 +20,8 @@ interface Bank {
   international: Field[];
 }
 
-// Owner-supplied UK receiving accounts. Kept static (not admin-configurable) so the
-// details are always available on the checkout page without an extra fetch.
+// Owner-supplied UK receiving account details. Which bank / scope is OFFERED is decided by the admin payment-method
+// settings (see useActivePaymentMethods); a bank that is not enabled there is never shown.
 const BANKS: Bank[] = [
   {
     id: 'hsbc',
@@ -73,6 +74,11 @@ const BANKS: Bank[] = [
 
 type Scope = 'insideUk' | 'international';
 
+/** The admin-configured payment-method key (Admin > Billing > Payment methods) behind a bank + scope. */
+function methodKeyFor(bankId: string, scope: Scope): string {
+  return `${bankId}_${scope === 'insideUk' ? 'uk' : 'international'}_transfer`;
+}
+
 interface UkBankTransferProps {
   /** Pre-filled link to /billing/manual-payment where the learner uploads the transfer receipt. */
   uploadHref?: string;
@@ -84,9 +90,27 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
   const [open, setOpen] = useState(defaultOpen);
   const [bankId, setBankId] = useState<string>(BANKS[0]!.id);
   const [scope, setScope] = useState<Scope>('insideUk');
+  const { status, keys, reload } = useActivePaymentMethods();
 
-  const bank = BANKS.find((b) => b.id === bankId) ?? BANKS[0]!;
-  const fields = scope === 'insideUk' ? bank.insideUk : bank.international;
+  // Only a bank the admin has ENABLED is offered (owner brief 13 Nov 2026, PAY-03D). The account details below
+  // are the owner-supplied static ones; whether a bank / scope can be chosen is decided by the admin settings.
+  const enabled = (id: string, s: Scope) => keys.has(methodKeyFor(id, s));
+  const availableBanks = status === 'ready'
+    ? BANKS.filter((b) => enabled(b.id, 'insideUk') || enabled(b.id, 'international'))
+    : [];
+
+  // If what the learner picked is not enabled, show the first enabled combination instead.
+  const bank = availableBanks.find((b) => b.id === bankId) ?? availableBanks[0] ?? null;
+  const effectiveScope: Scope = bank
+    ? enabled(bank.id, scope) ? scope : enabled(bank.id, 'insideUk') ? 'insideUk' : 'international'
+    : scope;
+  const fields = bank ? (effectiveScope === 'insideUk' ? bank.insideUk : bank.international) : [];
+  const selectedKey = bank ? methodKeyFor(bank.id, effectiveScope) : null;
+  const proofHref = uploadHref ? withMethodParam(uploadHref, selectedKey) : undefined;
+
+  const subtitle = status === 'ready' && availableBanks.length > 0
+    ? `${availableBanks.map((b) => b.tag).join(' · ')} — inside UK & international`
+    : 'UK bank transfer — inside the UK & international';
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-background-light/50">
@@ -101,71 +125,115 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-bold text-navy">Pay by UK bank transfer</span>
-          <span className="block text-xs text-muted">HSBC · Lloyds · Barclays — inside UK &amp; international</span>
+          <span className="block text-xs text-muted">{subtitle}</span>
         </span>
         <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted transition-transform', open && 'rotate-180')} />
       </button>
 
       {open ? (
         <div className="border-t border-border px-3 pb-4 pt-3.5 sm:px-4">
-          {/* Bank selector */}
-          <div className="flex gap-1 rounded-xl border border-border bg-surface p-1 sm:gap-1.5">
-            {BANKS.map((b) => {
-              const active = b.id === bankId;
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setBankId(b.id)}
-                  className={cn(
-                    'flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
-                    active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
-                  )}
-                >
-                  <span className={cn('h-2 w-2 shrink-0 rounded-full', active ? 'bg-white/90' : b.swatch)} />
-                  <span className="truncate">{b.tag}</span>
-                </button>
-              );
-            })}
-          </div>
+          {status === 'loading' ? (
+            <p className="text-sm text-muted" role="status">Loading the bank details…</p>
+          ) : null}
 
-          {/* Inside-UK vs International */}
-          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface p-1">
-            <ScopeButton
-              active={scope === 'insideUk'}
-              onClick={() => setScope('insideUk')}
-              icon={<MapPin className="h-3.5 w-3.5" />}
-              label="Inside the UK"
-            />
-            <ScopeButton
-              active={scope === 'international'}
-              onClick={() => setScope('international')}
-              icon={<Globe2 className="h-3.5 w-3.5" />}
-              label="International"
-            />
-          </div>
+          {status === 'failed' ? (
+            <div role="alert" className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-navy">
+              <p>We couldn&apos;t load the bank details just now.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={reload}>Try again</Button>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                If you have already transferred, you can still upload your receipt and choose the bank on the next page.
+              </p>
+              {uploadHref ? (
+                <Button asChild fullWidth className="mt-3 font-bold">
+                  <Link href={uploadHref}>
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    I&apos;ve transferred — upload my receipt
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
 
-          <div className="mt-3 space-y-2">
-            {fields.map((f) => (
-              <CopyField key={`${bank.id}-${scope}-${f.label}`} label={f.label} value={f.value} mono={f.mono ?? true} />
-            ))}
-          </div>
+          {status === 'ready' && !bank ? (
+            <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted" role="status">
+              UK bank transfer is not available right now. Please choose another payment route.
+            </p>
+          ) : null}
 
-          <p className="mt-3 flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2.5 text-xs leading-5 text-navy/80">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <span>
-              Use your <strong className="font-semibold text-navy">full name + course</strong> as the transfer reference,
-              then upload your receipt so we can verify it and activate access.
-            </span>
-          </p>
+          {status === 'ready' && bank ? (
+            <>
+              {/* Bank selector — only enabled banks */}
+              <div className="flex gap-1 rounded-xl border border-border bg-surface p-1 sm:gap-1.5" role="group" aria-label="Receiving bank">
+                {availableBanks.map((b) => {
+                  const active = b.id === bank.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setBankId(b.id)}
+                      aria-pressed={active}
+                      className={cn(
+                        'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
+                        active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
+                      )}
+                    >
+                      <span className={cn('h-2 w-2 shrink-0 rounded-full', active ? 'bg-white/90' : b.swatch)} />
+                      <span className="truncate">{b.tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {uploadHref ? (
-            <Button asChild fullWidth className="mt-3 font-bold">
-              <Link href={uploadHref}>
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                I&apos;ve transferred — upload my receipt
-              </Link>
-            </Button>
+              {/* Inside-UK vs International — only enabled scopes of this bank */}
+              <div
+                className="mt-3 grid gap-1.5 rounded-xl border border-border bg-surface p-1"
+                style={{ gridTemplateColumns: `repeat(${(enabled(bank.id, 'insideUk') ? 1 : 0) + (enabled(bank.id, 'international') ? 1 : 0)}, minmax(0, 1fr))` }}
+                role="group"
+                aria-label="Account type"
+              >
+                {enabled(bank.id, 'insideUk') ? (
+                  <ScopeButton
+                    active={effectiveScope === 'insideUk'}
+                    onClick={() => setScope('insideUk')}
+                    icon={<MapPin className="h-3.5 w-3.5" />}
+                    label="Inside the UK"
+                  />
+                ) : null}
+                {enabled(bank.id, 'international') ? (
+                  <ScopeButton
+                    active={effectiveScope === 'international'}
+                    onClick={() => setScope('international')}
+                    icon={<Globe2 className="h-3.5 w-3.5" />}
+                    label="International"
+                  />
+                ) : null}
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {fields.map((f) => (
+                  <CopyField key={`${bank.id}-${effectiveScope}-${f.label}`} label={f.label} value={f.value} mono={f.mono ?? true} />
+                ))}
+              </div>
+
+              <p className="mt-3 flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2.5 text-xs leading-5 text-navy/80">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>
+                  Use your <strong className="font-semibold text-navy">full name + course</strong> as the transfer reference,
+                  then upload your receipt. We verify the funds before activating your access.
+                </span>
+              </p>
+
+              {proofHref ? (
+                <Button asChild fullWidth className="mt-3 font-bold">
+                  <Link href={proofHref}>
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    I&apos;ve transferred — upload my receipt
+                  </Link>
+                </Button>
+              ) : null}
+            </>
           ) : null}
         </div>
       ) : null}
@@ -190,7 +258,7 @@ function ScopeButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
+        'flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
         active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
       )}
     >

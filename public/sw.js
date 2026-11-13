@@ -30,9 +30,11 @@
  * v11 purges cached /v1/billing/payment-gateways lists (and payment-method details): they are now never cached, so a
  * gateway order/ON-OFF change or a stale list can never decide which payment routes a learner sees (checkout incident 25 Oct 2026).
  * v12 purges the cached /icon-192.png and /manifest.json (the browser-tab favicon became the emblem only, 9 Nov 2026).
+ * v13 purges cached /v1/billing/manual-payments responses (a learner's own receipt image, order and claim status): they are now
+ * never cached, because the Cache API ignores the server's `private, no-store` (manual-payment proof brief, 13 Nov 2026).
  */
 
-const CACHE_VERSION = 'oet-v12';
+const CACHE_VERSION = 'oet-v13';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];
@@ -96,7 +98,7 @@ const CATALOG_API = /\/v1\/(catalog\/(pricing|bundles)|billing\/ai-packages)/i;
 // InstaPay, Vodafone numbers) and the order quote. A copy served from Cache Storage - even for the 24 hours an
 // offline fallback allows - could show a gateway the admin switched off, hide one just switched on, or show old
 // account details, so these always come from the server. Unanchored for the /api/backend proxy reason above.
-const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions)/i;
+const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions|manual-payments)/i;
 
 // ---------- Install ----------
 self.addEventListener('install', (event) => {

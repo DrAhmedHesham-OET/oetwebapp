@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Banknote, ExternalLink, Landmark, QrCode, Smartphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useActivePaymentMethods, withMethodParam } from '@/components/billing/use-active-payment-methods';
 import { CopyField } from './copy-field';
 
 type Field = { label: string; value: string; mono?: boolean };
 
 interface EgyptMethod {
   id: string;
+  /** The admin-configured payment-method key (Admin > Billing > Payment methods) this panel presents. */
+  methodKey: string;
   tab: string;
   icon: React.ReactNode;
   title: string;
@@ -27,6 +30,7 @@ interface EgyptMethod {
 const METHODS: EgyptMethod[] = [
   {
     id: 'instapay',
+    methodKey: 'instapay_qr_link',
     tab: 'InstaPay',
     icon: <QrCode className="h-4 w-4" />,
     title: 'InstaPay — QR or link',
@@ -38,6 +42,7 @@ const METHODS: EgyptMethod[] = [
   },
   {
     id: 'vodafone',
+    methodKey: 'vodafone_cash_fawry',
     tab: 'Vodafone',
     icon: <Smartphone className="h-4 w-4" />,
     title: 'Vodafone Cash / Fawry',
@@ -50,6 +55,7 @@ const METHODS: EgyptMethod[] = [
   },
   {
     id: 'qnb',
+    methodKey: 'qnb_egypt',
     tab: 'Bank',
     icon: <Landmark className="h-4 w-4" />,
     title: 'QNB Egypt bank transfer',
@@ -64,14 +70,63 @@ const METHODS: EgyptMethod[] = [
 
 export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string; disabled?: boolean }) {
   const [activeId, setActiveId] = useState<string>(METHODS[0]!.id);
-  const active = METHODS.find((m) => m.id === activeId) ?? METHODS[0]!;
+  const { status, keys, reload } = useActivePaymentMethods();
+
+  // Only a method the admin has ENABLED is offered; the handles / numbers below are the owner-supplied ones.
+  const available = status === 'ready' ? METHODS.filter((m) => keys.has(m.methodKey)) : [];
+  const active = available.find((m) => m.id === activeId) ?? available[0] ?? null;
+  const proofHref = withMethodParam(egyptHref, active?.methodKey);
+
+  if (status === 'loading') {
+    return <p className="text-sm text-muted" role="status">Loading the payment details…</p>;
+  }
+
+  if (status === 'failed') {
+    return (
+      <div role="alert" className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-navy">
+        <p>We couldn&apos;t load the local payment methods just now.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={reload}>Try again</Button>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          If you have already paid, you can still upload your receipt and choose the method on the next page.
+        </p>
+        <Button asChild fullWidth className="mt-3 text-sm font-semibold">
+          <Link
+            href={disabled ? '#' : egyptHref}
+            aria-disabled={disabled}
+            tabIndex={disabled ? -1 : undefined}
+            onClick={(e) => {
+              if (disabled) e.preventDefault();
+            }}
+            className={cn(disabled && 'pointer-events-none opacity-50')}
+          >
+            I&apos;ve paid — upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
+  if (!active) {
+    return (
+      <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted" role="status">
+        Local payment methods inside Egypt are not available right now. Please choose another payment route.
+      </p>
+    );
+  }
 
   return (
     <div>
-      {/* Method tabs — keeps every option in view without a long scroll */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-surface p-1">
-        {METHODS.map((m) => {
-          const isActive = m.id === activeId;
+      {/* Method tabs — only the enabled methods, every option in view without a long scroll */}
+      <div
+        className="grid gap-1.5 rounded-xl border border-border bg-surface p-1"
+        style={{ gridTemplateColumns: `repeat(${available.length}, minmax(0, 1fr))` }}
+        role="group"
+        aria-label="Payment method"
+      >
+        {available.map((m) => {
+          const isActive = m.id === active.id;
           return (
             <button
               key={m.id}
@@ -79,7 +134,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
               onClick={() => setActiveId(m.id)}
               aria-pressed={isActive}
               className={cn(
-                'flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition',
+                'flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition',
                 isActive ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
               )}
             >
@@ -136,7 +191,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
 
       <Button asChild fullWidth size="lg" className="mt-4 text-sm font-semibold">
         <Link
-          href={disabled ? '#' : egyptHref}
+          href={disabled ? '#' : proofHref}
           aria-disabled={disabled}
           tabIndex={disabled ? -1 : undefined}
           onClick={(e) => {
@@ -144,12 +199,11 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
           }}
           className={cn(disabled && 'pointer-events-none opacity-50')}
         >
-          I&apos;ve paid — upload proof &amp; activate <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          I&apos;ve paid — upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </Button>
       <p className="mt-3 text-xs leading-5 text-muted">
-        After paying with any method above, upload your receipt and we&apos;ll activate your access after a quick
-        verification.
+        After paying with any method above, upload your receipt. We verify the funds before activating your access.
       </p>
     </div>
   );

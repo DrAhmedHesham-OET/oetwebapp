@@ -48,23 +48,71 @@ export interface ManualPaymentDto {
   fulfilmentStatus?: FulfilmentStatus | string | null;
   /** Pricing quote the proof was submitted against — lets a rejected learner resubmit for the same order. */
   quoteId?: string | null;
+  /** The platform-stored proof record id ("uploaded_proof_id"); the same value as `id`. */
+  proofId?: string | null;
+  /** Order reference shown to learner and staff: the checkout quote id (the proof id for a quote-less order). */
+  orderId?: string | null;
+  /** The immutable checkout order this proof was submitted against: every item, discount and total. */
+  order?: ManualPaymentOrderDto | null;
+  /** Human label of the configured receiving destination the learner chose, e.g. "HSBC bank transfer - Inside the UK". */
+  methodLabel?: string | null;
+  /** The receiving account / wallet / handle configured for that method (admin settings). */
+  receivingAccount?: string | null;
+  /** The shareable text (WhatsApp / copy) listing every purchased item. Present on learner-upload rows only. */
+  shareMessage?: string | null;
+  /** `https://wa.me/<support number>?text=<shareMessage>`; open it only AFTER a submission succeeded. */
+  whatsAppUrl?: string | null;
+}
+
+/** One purchased line of a locked checkout order. Amounts are in the order currency. */
+export interface ManualPaymentOrderItemDto {
+  kind: 'plan' | 'addon' | string;
+  code: string;
+  name: string;
+  quantity: number;
+  /** Line price before any discount code (for quantity > 1 the line total). */
+  listAmount: number;
+  discountAmount: number;
+  payableAmount: number;
+}
+
+/** The immutable checkout order (the saved quote), as the server priced it. */
+export interface ManualPaymentOrderDto {
+  orderId: string;
+  currency: string;
+  items: ManualPaymentOrderItemDto[];
+  subtotalAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  couponCode: string | null;
+}
+
+/** Result of uploading a transfer screenshot / receipt. `proofId` is what the submission references. */
+export interface ManualPaymentProofUploadDto {
+  proofId: string;
+  contentType: string;
+  sizeBytes: number;
 }
 
 export interface ManualPaymentSubmitRequest {
   quoteId?: string | null;
   amountAmount: number;
   currency: string;
+  /** Required. The key of an ACTIVE configured payment method (the receiving bank / wallet). */
   method: string;
-  reference: string;
-  proofUrl: string;
+  /** Optional transfer reference / sender details. */
+  reference?: string;
+  proofUrl?: string;
   candidateFullName: string;
   candidateEmail: string;
-  candidateWhatsApp: string;
+  candidateWhatsApp?: string;
   courseName: string;
   courseId?: string | null;
   paymentCategory: 'inside_egypt' | 'international' | string;
-  /** Base-64 encoded proof file. The backend SHA-256 hashes this for duplicate detection. */
-  proofBase64: string;
+  /** Required unless `proofBase64` is sent: the id returned by `uploadManualPaymentProof`. */
+  proofId?: string;
+  /** Legacy: base-64 proof file sent with the submission. Prefer `proofId`. */
+  proofBase64?: string;
 }
 
 export function submitManualPayment(payload: ManualPaymentSubmitRequest): Promise<ManualPaymentDto> {
@@ -73,6 +121,16 @@ export function submitManualPayment(payload: ManualPaymentSubmitRequest): Promis
 
 export function listOwnManualPayments(): Promise<ManualPaymentDto[]> {
   return apiClient.get<ManualPaymentDto[]>('/v1/billing/manual-payments/mine');
+}
+
+/** The locked checkout order behind a quote id, for the proof page and the shared message. 404 when it is not the caller's. */
+export function fetchManualPaymentOrder(quoteId: string): Promise<ManualPaymentOrderDto> {
+  return apiClient.get<ManualPaymentOrderDto>(`/v1/billing/manual-payments/order?quoteId=${encodeURIComponent(quoteId)}`);
+}
+
+/** The learner's own uploaded proof (private; only the uploader and authorised staff can read a proof). */
+export function getOwnManualPaymentProofBlob(id: string): Promise<Blob> {
+  return fetchAuthorizedBlob(`/v1/billing/manual-payments/${encodeURIComponent(id)}/proof`);
 }
 
 export interface ManualPaymentListResponse {
@@ -103,10 +161,16 @@ export function listAdminManualPayments(params: AdminManualPaymentListParams = {
   return apiClient.get<ManualPaymentListResponse>(`/v1/admin/billing/manual-payments/${qs ? `?${qs}` : ''}`);
 }
 
-export function approveManualPayment(id: string, notes?: string): Promise<ManualPaymentDto> {
-  return apiClient.post<ManualPaymentDto>(`/v1/admin/billing/manual-payments/${encodeURIComponent(id)}/approve`, { notes });
+/**
+ * Approve & activate every item of the order. For a learner-uploaded proof the server REQUIRES
+ * `fundsConfirmed: true` (the admin checked the funds actually reached OET); a screenshot alone never
+ * activates anything. Idempotent: approving twice never grants twice.
+ */
+export function approveManualPayment(id: string, notes?: string, fundsConfirmed?: boolean): Promise<ManualPaymentDto> {
+  return apiClient.post<ManualPaymentDto>(`/v1/admin/billing/manual-payments/${encodeURIComponent(id)}/approve`, { notes, fundsConfirmed });
 }
 
+/** Reject / request a new proof. The server requires a non-empty reason for a learner-uploaded proof; the learner sees it. */
 export function rejectManualPayment(id: string, notes?: string): Promise<ManualPaymentDto> {
   return apiClient.post<ManualPaymentDto>(`/v1/admin/billing/manual-payments/${encodeURIComponent(id)}/reject`, { notes });
 }

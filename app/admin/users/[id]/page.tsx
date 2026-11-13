@@ -37,6 +37,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input, Select, Checkbox } from '@/components/ui/form-controls';
 import { Modal } from '@/components/ui/modal';
 import { UserDetailTabs } from '@/components/admin/people/user-detail-tabs';
+import { AccessPlanCards } from '@/components/admin/users/access-plan-cards';
 import { AiCreditSummary } from '@/components/admin/user-access/ai-credit-summary';
 import { CreditBucketAdjuster } from '@/components/admin/user-access/credit-bucket-adjuster';
 import { ManageAccessPanel } from '@/components/admin/user-access/manage-access-panel';
@@ -1303,7 +1304,11 @@ function UserDetailPageInner() {
                 { id: 'access', label: 'Access', show: user.role === 'learner' || Boolean(user.subscription), content: (
             <div className="space-y-6">
                 {user.subscription ? (
-                  <SettingsSection title="Subscription" description="Current billing relationship for this learner.">
+                  <SettingsSection title="Subscription" description="Everything this learner holds, and the current billing relationship.">
+                    {user.role === 'learner' ? <AccessPlanCards userId={user.id} access={access} className="mb-4" /> : null}
+                    {user.role === 'learner' ? (
+                      <p className="mb-2 text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Primary billing subscription</p>
+                    ) : null}
                     <div className="grid gap-3 md:grid-cols-2">
                       <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
                         <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Plan</p>
@@ -1331,8 +1336,12 @@ function UserDetailPageInner() {
                     </div>
                   </SettingsSection>
                 ) : user.role === 'learner' ? (
-                  <SettingsSection title="Subscription" description="No active subscription found for this learner.">
-                    <p className="text-sm text-admin-fg-muted">This learner has not subscribed to a paid plan yet.</p>
+                  <SettingsSection title="Subscription" description="Everything this learner holds. No primary billing subscription was found.">
+                    <AccessPlanCards
+                      userId={user.id}
+                      access={access}
+                      emptyMessage="This learner has not subscribed to a paid plan yet, and has no add-ons or grants."
+                    />
                   </SettingsSection>
                 ) : null}
 

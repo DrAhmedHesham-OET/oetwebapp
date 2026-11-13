@@ -9,7 +9,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LazyPayPalExpandedCheckout } from '@/components/billing/lazy-paypal-expanded-checkout';
-import { SendProofOnWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
+import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import { CheckoutPayRegion } from '@/components/checkout/checkout-pay-region';
 import { LazyWhopEmbeddedCheckout } from '@/components/checkout/lazy-whop-embedded-checkout';
 import {
@@ -25,6 +25,7 @@ import {
   type PayRoute,
 } from '@/lib/billing/checkout-routes';
 import { isWhopPlanId } from '@/lib/billing/whop-ids';
+import type { SupportHelpDetails } from '@/lib/billing/whatsapp';
 import { detectBillingRegion } from '@/lib/api/billing-region';
 import { fetchCampaignCoupon } from '@/lib/api/campaign-coupon';
 import { useAuth } from '@/contexts/auth-context';
@@ -191,7 +192,23 @@ function CheckoutReviewContent() {
     return normalizeAuthNextPath(`/checkout/review${query ? `?${query}` : ''}`) ?? '/checkout/review';
   }, [searchParams]);
 
-  const courseLabel = quote?.items?.[0]?.name ?? '';
+  // EVERY item of the order, never only the first one (owner brief 13 Nov 2026, PAY-02).
+  const orderItemsLabel = useMemo(
+    () => (quote?.items ?? []).map((item) => item.name).filter(Boolean).join(' + '),
+    [quote],
+  );
+  // What the neutral help message may say about the order: every item, the total and the order id.
+  const helpDetails = useMemo<SupportHelpDetails>(
+    () => (quote
+      ? {
+          items: quote.items.map((item) => ({ name: item.name, quantity: item.quantity, amount: item.amount })),
+          currency: quote.currency,
+          total: quote.totalAmount,
+          orderId: quote.quoteId,
+        }
+      : {}),
+    [quote],
+  );
   // The server's plain description of the offer ("20% off", "GBP 15.00 off", "final price GBP 72.00") shown beside the applied code.
   const couponOffer = quote && typeof quote.validation?.couponOffer === 'string' ? String(quote.validation.couponOffer) : '';
 
@@ -201,24 +218,18 @@ function CheckoutReviewContent() {
   const deliveryMethod =
     (quote as (BillingQuote & { deliveryMethod?: string | null }) | null)?.deliveryMethod ?? null;
 
-  // Pre-filled link to the manual / offline payment page (bank transfer,
-  // InstaPay, Vodafone Cash, PayPal). Carries the quote so admin approval can
-  // reliably resolve the same plan and activate access.
-  const manualPaymentHref = useMemo(() => {
-    const params = new URLSearchParams();
-    if (quote?.quoteId) params.set('quoteId', quote.quoteId);
-    if (courseLabel) params.set('course', courseLabel);
-    if (quote?.totalAmount != null) params.set('amount', String(quote.totalAmount));
-    if (quote?.currency) params.set('currency', quote.currency);
-    const qs = params.toString();
-    return `/billing/manual-payment${qs ? `?${qs}` : ''}`;
-  }, [courseLabel, quote]);
-
-  // Same target as the manual-payment link, focused on the Egypt section.
-  const egyptHref = useMemo(
-    () => `${manualPaymentHref}${manualPaymentHref.includes('?') ? '&' : '?'}region=egypt`,
-    [manualPaymentHref],
+  // Link to the proof-upload page (bank transfer, InstaPay, Vodafone Cash). It carries ONLY the quote id: the
+  // page loads the locked order (every item, discount, total, currency) from the server, so nothing a link
+  // could edit decides what is paid for or how much.
+  const manualPaymentHref = useMemo(
+    () => (quote?.quoteId
+      ? `/billing/manual-payment?quoteId=${encodeURIComponent(quote.quoteId)}`
+      : '/billing/manual-payment'),
+    [quote?.quoteId],
   );
+
+  // The Egypt panel uploads through the same proof page (it adds the method the learner is looking at).
+  const egyptHref = manualPaymentHref;
 
   // `initial` is the first load for this cart (full-page skeleton, any failure leaves no quote); `coupon` is the
   // Apply button and `refresh` the automatic expiry refresh - both keep the order that is already prepared when
@@ -581,13 +592,13 @@ function CheckoutReviewContent() {
       const params = new URLSearchParams();
       params.set('order', result.orderId);
       if (quote?.quoteId) params.set('quote', quote.quoteId);
-      if (courseLabel) params.set('course', courseLabel);
+      if (orderItemsLabel) params.set('course', orderItemsLabel);
       if (quote?.totalAmount != null) params.set('amount', String(quote.totalAmount));
       if (quote?.currency) params.set('currency', quote.currency);
       if (deliveryMethod) params.set('delivery', deliveryMethod);
       router.replace(`/checkout/success?${params.toString()}`);
     },
-    [courseLabel, deliveryMethod, quote, router],
+    [orderItemsLabel, deliveryMethod, quote, router],
   );
 
   if (authLoading || loading) return <CheckoutReviewSkeleton />;
@@ -596,7 +607,7 @@ function CheckoutReviewContent() {
     return (
       <PlanBlockedScreen
         block={planBlock}
-        course={courseLabel || priceId}
+        course={orderItemsLabel || priceId}
         professionLabel={user?.activeProfessionLabel ?? null}
       />
     );
@@ -642,7 +653,7 @@ function CheckoutReviewContent() {
               {!quote ? (
                 <QuoteProblem
                   message={error}
-                  course={courseLabel || priceId}
+                  course={orderItemsLabel || priceId}
                   onRetry={() => void loadQuote(couponCode, 'initial')}
                 />
               ) : null}
@@ -947,20 +958,31 @@ function CheckoutReviewContent() {
             </div>
           </div>
 
-          {/* The proof-of-payment WhatsApp route sits outside the payment categories so it is there
-              whichever way the learner pays, for every product. */}
+          {/* Receipt upload + human help sit outside the payment categories so they are there whichever way
+              the learner pays, for every product. A payment claim exists only after a receipt is uploaded
+              and submitted on the proof page; the WhatsApp button here is a neutral help message. */}
           <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
             <h2 className="text-sm font-bold text-navy">Already paid, or need a hand?</h2>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Send us your payment proof on WhatsApp and we&apos;ll verify it and activate your access.
+              Paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt and choose how you paid. We verify
+              the funds before activating your access.
             </p>
-            <SendProofOnWhatsAppButton
-              className="mt-3 w-full"
-              course={courseLabel}
-              amount={quote?.totalAmount}
-              currency={quote?.currency}
-              reference={quote?.quoteId}
-            />
+            {quote ? (
+              <Link
+                href={manualPaymentHref}
+                className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-center text-sm font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                Already paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt
+              </Link>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="mt-3 inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center rounded-xl bg-primary/40 px-5 py-2.5 text-center text-sm font-semibold text-white"
+              >
+                Already paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt
+              </span>
+            )}
+            <ContactSupportWhatsAppButton className="mt-3 w-full" help={helpDetails} label="Need help? Message us on WhatsApp" />
           </div>
 
           <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-muted">
@@ -1052,7 +1074,11 @@ function PlanBlockedScreen({
             <Button asChild>
               <Link href="/catalog">{browseLabel}</Link>
             </Button>
-            <SendProofOnWhatsAppButton course={course} variant="outline" label={help} />
+            <ContactSupportWhatsAppButton
+              variant="outline"
+              label={help}
+              help={course ? { items: [{ name: course }] } : undefined}
+            />
           </div>
         </div>
       </div>
@@ -1082,7 +1108,11 @@ function QuoteProblem({
         <Button asChild size="sm" variant="outline">
           <Link href="/catalog">Back to catalogue</Link>
         </Button>
-        <SendProofOnWhatsAppButton course={course} variant="outline" label="Ask us for help" />
+        <ContactSupportWhatsAppButton
+          variant="outline"
+          label="Ask us for help"
+          help={course ? { items: [{ name: course }] } : undefined}
+        />
       </div>
     </div>
   );

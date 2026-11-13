@@ -55,6 +55,7 @@ export function ProofDropzone({ value, onChange, error }: ProofDropzoneProps) {
       <div
         role="button"
         tabIndex={0}
+        aria-label={value ? `Payment screenshot ${value.name}. Activate to choose a different file.` : 'Upload your payment screenshot or receipt'}
         onClick={() => inputRef.current?.click()}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
         onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}

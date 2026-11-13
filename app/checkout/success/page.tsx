@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Clock } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { SendProofOnWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
+import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import { CheckoutSuccessPoller } from '@/components/checkout';
 
 /**
@@ -19,7 +19,8 @@ import { CheckoutSuccessPoller } from '@/components/checkout';
  *
  * The verdict (paid, manual fulfilment, failure) always comes from the backend poll;
  * URL parameters only ever supply the lookup reference and display wording.
- * Both end with the proof-of-payment WhatsApp CTA (spec 2026-07-15 §7).
+ * Both end with a neutral "need a hand" WhatsApp CTA (spec 2026-07-15 §7; owner brief 13 Nov 2026: a payment
+ * claim is only ever generated from a submitted proof on /billing/manual-payment).
  */
 export default function CheckoutSuccessPage() {
   return (
@@ -37,13 +38,7 @@ function CheckoutSuccessContent() {
   const currency = searchParams?.get('currency') ?? '';
   const reference = searchParams?.get('order') ?? searchParams?.get('quote') ?? '';
   const pollReference = sessionId || reference;
-  const amount = amountParam != null && amountParam !== '' ? Number(amountParam) : null;
-  // AI / practice / mock packages (Products 30-47) activate instantly and
-  // never use the proof-of-payment verification route.
-  const isAiPackage =
-    reference.startsWith('pkg_') ||
-    (searchParams?.get('addons') ?? '').split(',').filter(Boolean).every((code) => code.startsWith('pkg_'))
-      && Boolean(searchParams?.get('addons'));
+  const amount = amountParam != null && amountParam !== '' && Number.isFinite(Number(amountParam)) ? Number(amountParam) : null;
 
   return (
     <div className="page-safe-frame bg-background-light text-navy">
@@ -61,21 +56,24 @@ function CheckoutSuccessContent() {
           <ConfirmingPurchase course={course} />
         )}
 
-        {!isAiPackage && (
-          <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-            <h2 className="text-sm font-bold text-navy">Need to send us your receipt?</h2>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Message us on WhatsApp with your proof of payment and we&apos;ll pick it up from there.
-            </p>
-            <SendProofOnWhatsAppButton
-              className="mt-3"
-              course={course}
-              amount={amount}
-              currency={currency}
-              reference={reference}
-            />
-          </div>
-        )}
+        {/* A card or gateway payment is confirmed by the payment provider itself: no screenshot is needed, and
+            this is a neutral help message, never a payment claim. A bank / wallet transfer is submitted with its
+            receipt on the proof page instead. */}
+        <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <h2 className="text-sm font-bold text-navy">Need a hand with your order?</h2>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            Message us on WhatsApp and we&apos;ll pick it up from there.
+          </p>
+          <ContactSupportWhatsAppButton
+            className="mt-3"
+            help={{
+              items: course ? [{ name: course }] : undefined,
+              currency: currency || undefined,
+              total: amount ?? undefined,
+              orderId: reference || undefined,
+            }}
+          />
+        </div>
       </div>
     </div>
   );
