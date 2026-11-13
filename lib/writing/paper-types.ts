@@ -12,8 +12,7 @@ export type WritingPaperState =
   | 'late_upload'
   | 'checking_image'
   | 'reading_handwriting'
-  | 'verification_needed'
-  | 'check_transcript'
+  | 'handwriting_review'
   | 'needs_reupload'
   | 'assessing'
   | 'temporary_delay'
@@ -87,41 +86,14 @@ export interface WritingPaperAttempt {
   transcriptAvailable: boolean;
 }
 
-export type WritingPaperCorrectionStatus = 'none' | 'submitted' | 'pending' | 'applied' | 'not_confirmed';
-
 export interface WritingPaperTranscript {
   attemptId: string;
   pages: { pageNo: number; text: string }[];
   text: string;
   source: string;
   verified: boolean;
-  /** After the result: the candidate's correction of misread words (owner decision 10 Nov 2026). */
-  correctionStatus?: WritingPaperCorrectionStatus;
-  correctionsLeft?: number;
-  correctionMessage?: string | null;
   /** Printed booklet lines (instructions, page numbers) left out before grading. */
   excludedPrintedLines?: number;
-  maxChangePercent?: number;
-}
-
-/** One point the candidate is asked to check ("Check your transcript"). Page 0 = anywhere in the letter. */
-export interface WritingPaperConfirmationItem {
-  page: number;
-  text: string;
-  note: string;
-}
-
-/** State `check_transcript`: the transcript, the candidate's last draft, the points to check and the page photos. */
-export interface WritingPaperConfirmation {
-  attemptId: string;
-  transcript: string;
-  draft: string;
-  items: WritingPaperConfirmationItem[];
-  pages: WritingPaperPage[];
-  round: number;
-  maxRounds: number;
-  maxChangePercent: number;
-  message: string;
 }
 
 export interface WritingPaperHandoff {

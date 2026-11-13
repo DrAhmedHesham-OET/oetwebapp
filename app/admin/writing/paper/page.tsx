@@ -28,7 +28,7 @@ export default function AdminWritingPaperPage() {
   return (
     <AdminSettingsLayout
       title="Paper-Based Writing"
-      description="Handwritten Writing letters: photographed pages are read twice, printed booklet text is removed, an independent photo check confirms the transcript, and anything it cannot confirm goes to the candidate to check before grading. A result is never published while a release check is unfinished."
+      description="Handwritten Writing letters: photographed pages are read twice, printed booklet text is removed, an independent photo check confirms the transcript, and any word it cannot confirm goes to the owner for a decision (Handwriting word review) before grading. Candidates are never asked to check anything. A result is never published while a release check is unfinished."
       breadcrumbs={BREADCRUMBS}
       eyebrow="Writing"
       icon={<PenSquare className="h-5 w-5" />}

@@ -21,8 +21,17 @@ public static class WritingPaperStatuses
     public const string Held = "held";
     /// <summary>One or more pages must be replaced (same attempt, never a second charge).</summary>
     public const string NeedsReupload = "needs_reupload";
-    /// <summary>The reads and the photo check could not confirm part of the transcript: the CANDIDATE checks it against their own pages (owner decision 10 Nov 2026). No admin step, no credit until graded.</summary>
+    /// <summary>
+    /// RETIRED 13 Nov 2026 (owner directive "Paper-Based Writing: repeated transcript-check loop"): a candidate never checks or edits a transcript.
+    /// Nothing sets this any more; a letter still carrying it is released back to the pipeline by the sweep (<c>ReleaseLegacyCandidateGatesAsync</c>).
+    /// </summary>
     public const string NeedsConfirmation = "needs_confirmation";
+    /// <summary>
+    /// One to a few words of the letter stayed unresolved after the bounded internal reads and the verified handwriting memory: a word-level
+    /// task waits on the Admin Home for the owner (docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md). The candidate sees a neutral "reviewing your
+    /// handwriting" status and has nothing to do; once every word is decided the same attempt continues to grading by itself, with no new charge.
+    /// </summary>
+    public const string AwaitingWordReview = "awaiting_word_review";
     /// <summary>Verified text was handed to the existing Writing grading pipeline (a WritingSubmission exists).</summary>
     public const string Assessing = "assessing";
     /// <summary>A transient provider problem; the recovery cron retries without any candidate action.</summary>
@@ -44,8 +53,13 @@ public static class WritingPaperVerification
     public const string Corrected = "corrected";
     /// <summary>The two reads did not fully agree, and the independent photo check confirmed every unsettled reading against the photographs.</summary>
     public const string PhotoChecked = "photo_checked";
-    /// <summary>The candidate checked the transcript against their own pages; any change they made was confirmed by the photo check.</summary>
+    /// <summary>RETIRED for new letters (13 Nov 2026). Old letters keep it: the candidate checked the transcript against their own pages.</summary>
     public const string CandidateConfirmed = "candidate_confirmed";
+    /// <summary>
+    /// The reads and the photo checks could not settle some words, and the owner decided each of them from the page photograph (Admin Home word review).
+    /// The decision verifies the TRANSCRIPTION only: the grader still judges the candidate's actual writing.
+    /// </summary>
+    public const string OwnerConfirmed = "owner_confirmed";
 }
 
 public class WritingPaperAttempt
@@ -186,6 +200,111 @@ public class WritingPaperPage
 
     /// <summary>The retention worker deleted the original file (the row stays for the audit trail).</summary>
     public bool FileDeleted { get; set; }
+}
+
+/// <summary>
+/// One owner-verified handwriting example (owner directive 13 Nov 2026, "Verified handwriting memory"): a reviewed image-to-transcription label,
+/// not a dictionary autocorrect rule. It stores where the word was (page fingerprint and crop), what the reads said, what the owner decided and
+/// who decided it, so an identical crop is never put to the owner twice and a validated pattern can later be reused. It holds no copy of the
+/// candidate's letter and no image: only the short word, the neighbouring context and a fingerprint of the photo.
+/// </summary>
+public class WritingPaperVerifiedWord
+{
+    /// <summary>The review id.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>Pseudonymous: the internal candidate id, removed with the candidate's account.</summary>
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    public Guid AttemptId { get; set; }
+
+    public int PageNo { get; set; }
+
+    /// <summary>SHA-256 of the page photograph (the image fingerprint). A re-read of the same photo hits the same fingerprint.</summary>
+    [MaxLength(64)]
+    public string PageSha256 { get; set; } = default!;
+
+    /// <summary>The crop: [ymin,xmin,ymax,xmax] on a 0-1000 grid, as "y0,x0,y1,x1"; "none" when the position was unknown.</summary>
+    [MaxLength(32)]
+    public string BoxKey { get; set; } = "none";
+
+    /// <summary>The kind of word: dose, date, frequency, negation, number, ratio, illegible, crossed_out, source_unconfirmed, word ...</summary>
+    [MaxLength(24)]
+    public string Kind { get; set; } = "word";
+
+    /// <summary>Dates, doses, frequencies, ratios, numbers and negations: never reused across writers.</summary>
+    public bool HighRisk { get; set; }
+
+    /// <summary>Normalised, sorted readings the reads gave for this word (the pair "tophus|tophes"): the key patterns are matched on.</summary>
+    [MaxLength(200)]
+    public string AltKey { get; set; } = default!;
+
+    /// <summary>The readings themselves, as shown to the owner (JSON array of strings, capped).</summary>
+    [MaxLength(1000)]
+    public string AlternativesJson { get; set; } = "[]";
+
+    /// <summary>One or two words before and after, so a reviewer can tell where it was (never the letter).</summary>
+    [MaxLength(200)]
+    public string Context { get; set; } = string.Empty;
+
+    /// <summary>The exact transcription the owner confirmed or entered. Empty for illegible / removed.</summary>
+    [MaxLength(300)]
+    public string ConfirmedText { get; set; } = string.Empty;
+
+    /// <summary>confirm | enter | illegible | remove.</summary>
+    [MaxLength(16)]
+    public string Decision { get; set; } = "confirm";
+
+    [MaxLength(64)]
+    public string ReviewerId { get; set; } = default!;
+
+    public DateTimeOffset ReviewedAt { get; set; }
+
+    /// <summary>Pipeline version the example was learned under (the OCR version string).</summary>
+    [MaxLength(64)]
+    public string PipelineVersion { get; set; } = string.Empty;
+
+    /// <summary>Model that gave the blind re-read, for the audit trail.</summary>
+    [MaxLength(64)]
+    public string? ModelVersion { get; set; }
+
+    /// <summary>active | disabled. A retracted or amended decision disables the entry; it is never deleted (audit).</summary>
+    [MaxLength(16)]
+    public string Status { get; set; } = "active";
+
+    public DateTimeOffset? DisabledAt { get; set; }
+
+    [MaxLength(64)]
+    public string? DisabledBy { get; set; }
+
+    [MaxLength(300)]
+    public string? DisabledReason { get; set; }
+
+    /// <summary>Feedback and correction history: one short line per change (JSON array, capped).</summary>
+    [MaxLength(2000)]
+    public string HistoryJson { get; set; } = "[]";
+
+    /// <summary>Times the same crop (same photo, same place) was resolved from this entry instead of asking the owner again.</summary>
+    public int ExactHits { get; set; }
+
+    /// <summary>Times it served as supporting evidence for the same candidate's handwriting (never decided alone).</summary>
+    public int WriterHits { get; set; }
+
+    /// <summary>Times it resolved a word for another candidate, after passing the shadow test and the image checks.</summary>
+    public int GlobalAutoHits { get; set; }
+
+    /// <summary>Shadow mode: a later owner decision on the same pattern agreed (or not) with this entry. Auto-reuse needs agreements and no disagreement.</summary>
+    public int ShadowAgreements { get; set; }
+    public int ShadowDisagreements { get; set; }
+
+    /// <summary>Attempts that were resolved from this entry (JSON array of attempt ids, capped), so a retraction can trace what it touched.</summary>
+    [MaxLength(2000)]
+    public string HitAttemptsJson { get; set; } = "[]";
+
+    /// <summary>retained | image_deleted: the page photograph's retention state when the entry was last checked (the entry stays; the fingerprint no longer matches a stored file).</summary>
+    [MaxLength(16)]
+    public string RetentionStatus { get; set; } = "retained";
 }
 
 /// <summary>Singleton (Id = "default") admin settings for the Paper-Based format.</summary>

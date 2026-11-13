@@ -27,6 +27,15 @@ export function fmtAge(seconds: number | null | undefined): string {
   return `${Math.floor(total / 3600)}h ${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}m`;
 }
 
+/** A length of time given in minutes, in plain words: "12 min", "3 h 05 min", "2 d 4 h". */
+export function fmtMinutes(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return DASH;
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return `${total} min`;
+  if (total < 1440) return `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
+  return `${Math.floor(total / 1440)} d ${Math.floor((total % 1440) / 60)} h`;
+}
+
 /** Percent of `part` in `whole`; null (shown as '-') when there is nothing to divide by. */
 export function percentOf(part: number, whole: number): number | null {
   return whole > 0 ? (part / whole) * 100 : null;

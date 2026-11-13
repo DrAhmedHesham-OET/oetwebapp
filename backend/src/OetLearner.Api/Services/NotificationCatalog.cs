@@ -197,6 +197,8 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerWritingResultUpdated => "Your Writing Assessment Score has been updated",
             NotificationEventKey.LearnerWritingPaperCheckTranscript => "Please check your handwritten letter's transcript",
             NotificationEventKey.AdminWritingPaperHeldAlert => "A handwritten letter's result is held",
+            // The subject is fixed and carries no candidate, letter or crop (owner directive 13 Nov 2026).
+            NotificationEventKey.AdminWritingPaperWordReview => "Paper Writing: handwriting word review required",
             // Mock exam reminders: the wording follows the real time left (the reminder set is an admin tunable), never the event name.
             NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
                 or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
@@ -283,6 +285,9 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerWritingResultUpdated => "We assessed your letter again. Open your result to see your latest score and feedback.",
             NotificationEventKey.LearnerWritingPaperCheckTranscript => "We could not confirm every part of your handwriting from the photos. Check the marked words against your pages, then confirm. Nothing has been assessed yet and no credit has been used.",
             NotificationEventKey.AdminWritingPaperHeldAlert => ReadToken(tokens, "message", "A handwritten letter's release checks have not finished. Open Admin > Writing > Paper-Based."),
+            NotificationEventKey.AdminWritingPaperWordReview => ReadToken(tokens, "words", "1") == "1"
+                ? "1 handwriting word could not be settled and needs your decision. Sign in and open the Admin Home to review it. Nothing else in the letter needs checking, and grading continues by itself afterwards."
+                : $"{ReadToken(tokens, "words", "A few")} handwriting words could not be settled and need your decision. Sign in and open the Admin Home to review them. Nothing else in the letter needs checking, and grading continues by itself afterwards.",
             NotificationEventKey.LearnerMockReminder24h or NotificationEventKey.LearnerMockReminder2h or NotificationEventKey.LearnerMockReminder1h
                 or NotificationEventKey.LearnerMockReminder30m or NotificationEventKey.LearnerMockReminder15m
                 => "Check your device and connection, then join from your mock booking when the session opens.",
@@ -371,6 +376,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerWritingResultUpdated => $"/writing/submissions/{ReadToken(tokens, "submissionId", string.Empty)}/results",
             NotificationEventKey.LearnerWritingPaperCheckTranscript => $"/writing/paper/status/{ReadToken(tokens, "attemptId", string.Empty)}",
             NotificationEventKey.AdminWritingPaperHeldAlert => "/admin/writing/paper",
+            NotificationEventKey.AdminWritingPaperWordReview => $"/admin/writing/paper/word-review?attempt={ReadToken(tokens, "attemptId", string.Empty)}",
             _ => BuildFallbackActionUrl(key)
         };
 
@@ -539,8 +545,9 @@ public static class NotificationCatalog
             new(NotificationEventKey.LearnerAccessGranted, ApplicationUserRoles.Learner, "billing", "Access Activated", "Tell a learner, in the bell and feed, that a course, package, Recalls product or assessment entitlement is now usable.", NotificationSeverity.Success, new(true, false, true, NotificationEmailMode.Off)),
             new(NotificationEventKey.LearnerPlacementResultReady, ApplicationUserRoles.Learner, "results", "Placement Result Ready", "Tell a candidate, in the bell, by email and by push, that their placement test result is ready after it was assessed while they were away.", NotificationSeverity.Success, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerWritingResultUpdated, ApplicationUserRoles.Learner, "results", "Writing Result Updated", "Tell a candidate that a finished letter was read again, corrected or re-reviewed and assessed again, so its result changed.", NotificationSeverity.Info, new(true, true, true, NotificationEmailMode.Immediate)),
-            new(NotificationEventKey.LearnerWritingPaperCheckTranscript, ApplicationUserRoles.Learner, "results", "Check Handwritten Transcript", "Ask a candidate to check the transcript of a handwritten letter that the reads and the photo check could not fully confirm, before it is assessed.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
+            new(NotificationEventKey.LearnerWritingPaperCheckTranscript, ApplicationUserRoles.Learner, "results", "Check Handwritten Transcript (retired)", "Retired on 13 Nov 2026: a candidate is never asked to check or edit a transcript. Nothing sends this any more; the key stays so stored notices keep their meaning.", NotificationSeverity.Warning, new(true, true, true, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.AdminWritingPaperHeldAlert, ApplicationUserRoles.Admin, "operations", "Held Paper Letter Alert", "Alert admins when a handwritten letter's result has been held for an hour by an unfinished release check, or a candidate's corrections could not be confirmed.", NotificationSeverity.Critical, new(true, true, false, NotificationEmailMode.Immediate)),
+            new(NotificationEventKey.AdminWritingPaperWordReview, ApplicationUserRoles.Admin, "operations", "Paper Writing Word Review", "Tell the owner, once per letter, that one or a few handwriting words could not be settled by the reads, the blind re-read or the verified handwriting memory and wait for a decision on the Admin Home. The message carries a count and a sign-in link, never the candidate, the letter or an image.", NotificationSeverity.Warning, new(true, true, false, NotificationEmailMode.Immediate)),
             new(NotificationEventKey.LearnerAccessGrantedEmail,ApplicationUserRoles.Learner, "billing", "Access Activated Email", "The one transactional email that lists everything activated together. Immediate, never a digest, never marketing.", NotificationSeverity.Success, new(false, true, false, NotificationEmailMode.Immediate))
         ];
     }

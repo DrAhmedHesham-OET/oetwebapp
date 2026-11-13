@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- page images are authorised blob: URLs, which next/image cannot optimise */
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +26,8 @@ import {
 } from '@/components/admin/ui/dialog';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Textarea } from '@/components/admin/ui/textarea';
+import { useAuth } from '@/contexts/auth-context';
+import { AdminPermission } from '@/lib/admin-permissions';
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import {
   approveWritingPaperAttempt,
@@ -47,6 +50,7 @@ import type {
 } from '@/lib/writing/paper-types';
 import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
 import { PaperIntegritySections } from './integrity-sections';
+import { wordReviewTaskHref } from './word-review/routes';
 
 export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reread' | 'reupload' | 'hold' | 'release' | 'requeue';
 
@@ -89,6 +93,7 @@ export function statusVariant(status: string): 'success' | 'warning' | 'danger' 
   switch (status.toLowerCase()) {
     case 'held':
     case 'verification_needed':
+    case 'awaiting_word_review':
     case 'needs_confirmation':
     case 'needs_reupload':
     case 'delayed':
@@ -306,6 +311,9 @@ export function AttemptDetailDialog({
   const [actionError, setActionError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<{ key: AttemptActionKey; done: string } | null>(null);
+  const { user } = useAuth();
+  // The word review is Super Admin only (the API answers 403 to anyone else), so only they get the link.
+  const canWordReview = user?.adminPermissions?.includes(AdminPermission.SystemAdmin) ?? false;
   const alive = useRef(true);
 
   useEffect(() => {
@@ -405,6 +413,16 @@ export function AttemptDetailDialog({
           <div className="space-y-6">
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Fact label="Status" value={<Badge variant={statusVariant(row.status)}>{row.status}</Badge>} />
+              {canWordReview && row.status.toLowerCase() === 'awaiting_word_review' ? (
+                <Fact
+                  label="Word review"
+                  value={
+                    <Link href={wordReviewTaskHref(row.id)} className="font-medium text-[var(--admin-primary)] underline underline-offset-4">
+                      Open word review
+                    </Link>
+                  }
+                />
+              ) : null}
               <Fact
                 label="Verification"
                 value={row.verificationState === 'approved' && !detail.adminConfirmed ? 'approved automatically (nobody checked it)' : row.verificationState}

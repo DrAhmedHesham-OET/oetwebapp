@@ -7,6 +7,8 @@ closed (hold and retry, alert after 1 hour); (4) both affected letters regraded 
 
 Status: built; not tested - owner QA. Evidence of the live release and of the two regrades is in section 9.
 
+**Superseded in part on 13 Nov 2026** (`docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md`): decision (1) and decision (2) below (the candidate checks the transcript; the candidate corrects after the result) are withdrawn. A candidate never checks or edits a transcript; unresolved words go to the owner as a word-level task. The booklet-text removal, the photo check, the feedback check and fail-closed release described here are unchanged.
+
 ## 1. What happened (proven from production rows, read-only)
 
 Two real learners, both on the Mr Allen Mathis cardiology task, 9 Nov 2026:

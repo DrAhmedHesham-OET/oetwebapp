@@ -40,6 +40,12 @@ public interface IWritingPaperVisionReader
     /// <summary>The photo check of a transcript against the page photographs, or null when it could not be made (never a pass).</summary>
     Task<PaperSourceCheck?> CheckTranscriptAsync(string userId, Guid attemptId, IReadOnlyList<PaperCheckImage> pages, PaperSourceCheckRequest request, CancellationToken ct);
 
+    /// <summary>
+    /// The BLIND re-read of unclear words: what the handwriting shows in each region, with no sight of the transcript's wording
+    /// (13 Nov 2026). Null when it could not be made (never a pass: the words go on to the owner).
+    /// </summary>
+    Task<IReadOnlyList<PaperRegionResult>?> ReadRegionsAsync(string userId, Guid attemptId, IReadOnlyList<PaperCheckImage> pages, IReadOnlyList<PaperRegionRequest> regions, CancellationToken ct);
+
     string ProviderCode { get; }
 }
 
@@ -189,6 +195,42 @@ public sealed class WritingPaperVisionReader(
             var parsed = call is null ? null : WritingPaperSourceCheck.ParseCheck(call.Text, route.Model, calls, request.Items);
             if (parsed is not null) return parsed;
             // No usable verdict (cut off, empty, not JSON): one replay on the larger budget, then report "no check".
+            var larger = Tunables.WritingPaperReadRetryMaxTokens.Value;
+            if (larger <= budget) break;
+            budget = larger;
+        }
+        return null;
+    }
+
+    public async Task<IReadOnlyList<PaperRegionResult>?> ReadRegionsAsync(
+        string userId, Guid attemptId, IReadOnlyList<PaperCheckImage> pages, IReadOnlyList<PaperRegionRequest> regions, CancellationToken ct)
+    {
+        var usable = pages.Where(p => p.Bytes.Length > 0 && p.MimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (usable.Count == 0 || regions.Count == 0) return null;
+        var model = Tunables.WritingPaperCropReadModel.Value;
+        if (string.IsNullOrWhiteSpace(model)) model = Tunables.WritingPaperSourceCheckModel.Value;
+        var route = await ResolveRouteAsync(model, ct);
+        if (route is null) return null;
+
+        var images = usable
+            .Select(p => new AiProviderImageAttachment { MimeType = p.MimeType, Data = p.Bytes, FileName = $"page-{p.PageNo}" })
+            .ToList();
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var p in usable) sha.AppendData(p.Bytes);
+        sha.AppendData(System.Text.Encoding.UTF8.GetBytes("cropread\n" + string.Join("|", regions.Select(r => $"{r.Id}:{r.Page}:{r.Kind}:{r.Before}:{r.After}"))));
+        var requestHash = Convert.ToHexString(sha.GetHashAndReset());
+        var userPrompt = WritingPaperSourceCheck.BuildCropReadPrompt(regions, usable.Select(p => p.PageNo).ToList());
+
+        var budget = Tunables.WritingPaperCropReadMaxTokens.Value;
+        for (var round = 0; round < 2; round++)
+        {
+            var (call, _) = await CallOnceAsync(
+                userId, $"wpr:{attemptId:N}:{Guid.NewGuid().ToString("N")[..10]}", "writing_paper_attempt",
+                AiFeatureCodes.OcrWritingSourceCheck, WritingPaperSourceCheck.CropReadPromptVersion, "paper.cropread",
+                WritingPaperSourceCheck.CropReadSystemPrompt, userPrompt, images, requestHash, route, budget, attemptId, 0, ct);
+            var parsed = call is null ? null : WritingPaperSourceCheck.ParseCropRead(call.Text, regions);
+            if (parsed is not null) return parsed;
+            // No usable reply (cut off, empty, not JSON): one replay on the larger budget, then report "no re-read".
             var larger = Tunables.WritingPaperReadRetryMaxTokens.Value;
             if (larger <= budget) break;
             budget = larger;

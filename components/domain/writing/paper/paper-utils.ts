@@ -83,6 +83,13 @@ export function paperAttemptHref(attempt: Pick<WritingPaperAttempt, 'id' | 'stat
   }
 }
 
+/** A server or app build from before 13 Nov 2026 may still send these states; they mean the same as `handwriting_review`. */
+const LEGACY_REVIEW_STATES: ReadonlySet<string> = new Set(['verification_needed', 'check_transcript']);
+
+function normalisePaperAttempt(attempt: WritingPaperAttempt): WritingPaperAttempt {
+  return LEGACY_REVIEW_STATES.has(attempt.state) ? { ...attempt, state: 'handwriting_review' } : attempt;
+}
+
 /**
  * The attempt as the server sees it, kept fresh by polling. A refresh, a second device or a
  * reconnect all read the same clock: this hook never derives time on its own.
@@ -97,7 +104,7 @@ export function usePaperAttempt(attemptId: string, intervalMs: number | null) {
     if (!attemptId || inFlight.current) return null;
     inFlight.current = true;
     try {
-      const next = await getWritingPaperAttempt(attemptId);
+      const next = normalisePaperAttempt(await getWritingPaperAttempt(attemptId));
       setAttempt(next);
       setError(null);
       return next;

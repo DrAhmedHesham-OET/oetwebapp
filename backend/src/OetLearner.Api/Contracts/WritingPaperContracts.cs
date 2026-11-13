@@ -80,9 +80,9 @@ public sealed record WritingPaperPageOrderRequest(IReadOnlyList<Guid> PageIds);
 public sealed record WritingPaperTranscriptPage(int PageNo, string Text);
 
 /// <summary>
-/// Read-only transcript of what was assessed. After the result the candidate may correct misread words through
-/// <c>correct-transcript</c> (owner decision 10 Nov 2026): <see cref="CorrectionStatus"/> is none | submitted | pending | applied |
-/// not_confirmed; <see cref="ExcludedPrintedLines"/> counts the printed booklet lines that were left out before grading.
+/// Read-only transcript of what was assessed. A candidate never corrects it (owner directive 13 Nov 2026): the correction fields below are
+/// always none / 0 and stay only so an older app build still reads the response. <see cref="ExcludedPrintedLines"/> counts the printed
+/// booklet lines that were left out before grading.
 /// </summary>
 public sealed record WritingPaperTranscriptResponse(
     Guid AttemptId,
@@ -95,25 +95,6 @@ public sealed record WritingPaperTranscriptResponse(
     string? CorrectionMessage = null,
     int ExcludedPrintedLines = 0,
     int MaxChangePercent = 0);
-
-/// <summary>One point the candidate is asked to check (page 0 = anywhere in the letter).</summary>
-public sealed record WritingPaperConfirmationItem(int Page, string Text, string Note);
-
-/// <summary>"Check your transcript" (state <c>check_transcript</c>): the machine transcript, the candidate's last draft, the points to check and the page photos.</summary>
-public sealed record WritingPaperConfirmationResponse(
-    Guid AttemptId,
-    string Transcript,
-    string Draft,
-    IReadOnlyList<WritingPaperConfirmationItem> Items,
-    IReadOnlyList<WritingPaperPageResponse> Pages,
-    int Round,
-    int MaxRounds,
-    int MaxChangePercent,
-    string Message);
-
-public sealed record WritingPaperConfirmRequest(string? Text);
-
-public sealed record WritingPaperCorrectionRequest(string? Text, string? Note);
 
 public sealed record WritingPaperTranscriptionErrorRequest(
     int? PageNo,

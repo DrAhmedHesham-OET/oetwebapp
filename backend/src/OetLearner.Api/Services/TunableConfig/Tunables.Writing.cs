@@ -355,7 +355,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> WritingPaperSourceCheckEnabled = Bool(
         "writing.paper_source_check_enabled", AreaWriting, "Photo check before a paper letter is graded",
-        "On (default, owner order 10 Nov 2026): before a handwritten letter is graded, an independent vision check compares the transcript with the page photographs (printed text, missing lines, every reading the two reads did not agree on). Anything it cannot confirm goes to the candidate to check. Off: a letter whose reads did not agree goes straight to the candidate check, and one whose reads agreed is graded without it.", true);
+        "On (default, owner order 10 Nov 2026): before a handwritten letter is graded, an independent vision check compares the transcript with the page photographs (printed text, missing lines, every reading the two reads did not agree on). Anything it cannot confirm is re-read internally and, only if it stays unresolved, goes to the owner as a single word on the Admin Home. A candidate is never asked to check or edit a transcript. Off: a letter whose reads agreed is graded without the check, and any other is resolved by the blind re-read and the owner word review alone.", true);
 
     public static readonly Tunable<string> WritingPaperSourceCheckModel = Text(
         "writing.paper_source_check_model", AreaWriting, "Photo check model",
@@ -367,23 +367,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> WritingPaperRetakeOnUnreadable = Bool(
         "writing.paper_retake_on_unreadable", AreaWriting, "Ask for a retake when a page photo is unreadable",
-        "On (default): when the second read reports that an answer page cannot be read reliably because of the photo (blur, darkness, glare, a cut-off edge), the candidate is asked to retake that page before anything is graded. Off: the page is read as it is and its uncertain words go to the candidate check.", true);
-
-    public static readonly Tunable<int> WritingPaperConfirmMaxChangePercent = Int(
-        "writing.paper_confirm_max_change_percent", AreaWriting, "Candidate check: largest allowed change",
-        "When a candidate checks their transcript before grading, the share of words they may change. They correct misreadings; they may not rewrite the letter. Default 15.", 15, 1, 60, "percent");
-
-    public static readonly Tunable<int> WritingPaperConfirmMaxRounds = Int(
-        "writing.paper_confirm_max_rounds", AreaWriting, "Candidate check: rounds before an admin looks",
-        "How many times a candidate may submit a corrected transcript that the photo check cannot confirm. After that the letter is held for an admin (an alert is sent) instead of being graded on unconfirmed text. Default 3.", 3, 1, 10, "rounds");
-
-    public static readonly Tunable<int> WritingPaperSelfCorrectionMaxChangePercent = Int(
-        "writing.paper_self_correction_max_change_percent", AreaWriting, "Transcription correction after a result: largest change",
-        "After a result, the share of words a candidate may change when they correct a misreading. Each change must also be confirmed by the photo check before the letter is regraded free of charge. Default 10.", 10, 1, 40, "percent");
-
-    public static readonly Tunable<int> WritingPaperSelfCorrectionsMax = Int(
-        "writing.paper_self_corrections_max", AreaWriting, "Transcription corrections per letter",
-        "How many confirmed transcription corrections (each a free regrade) one handwritten letter may have after its result. Default 2.", 2, 0, 10, "corrections");
+        "On (default): when the second read reports that an answer page cannot be read reliably because of the photo (blur, darkness, glare, a cut-off edge), the candidate is asked to retake that page before anything is graded. Off: the page is read as it is and its uncertain words go to the internal re-read and, if unresolved, the owner word review.", true);
 
     public static readonly Tunable<bool> WritingPaperFailClosed = Bool(
         "writing.paper_fail_closed", AreaWriting, "Paper letters are never released unchecked",
@@ -404,6 +388,52 @@ public static partial class Tunables
     public static readonly Tunable<int> WritingPaperFeedbackGateMaxRegrades = Int(
         "writing.paper_feedback_gate_max_regrades", AreaWriting, "Feedback check: fresh grades before holding",
         "When a paper letter's feedback criticises text the candidate did not write (printed booklet text, a removed line), the result is discarded and graded again from scratch, at most this many times; after that it is held for an admin. Default 2.", 2, 0, 5, "regrades");
+
+    // ---- Paper-Based word review (owner directive 13 Nov 2026, docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md) ------------------
+
+    public static readonly Tunable<bool> WritingPaperWordReviewEnabled = Bool(
+        "writing.paper_word_review_enabled", AreaWriting, "Paper letters: owner word review for unresolved words",
+        "On (default, owner directive 13 Nov 2026): a word the reads and the blind re-read could not settle is put to the owner as ONE small task on the Admin Home (a highlighted crop, one or two neighbouring words), the owner is e-mailed once, and the letter continues to grading by itself after the decision, on the same charge. A candidate is never asked to check or edit a transcript. Off: such a letter is graded as read, with the unconfirmed readings named to the grader, and nobody is asked.", true);
+
+    public static readonly Tunable<int> WritingPaperResolveMaxRounds = Int(
+        "writing.paper_resolve_max_rounds", AreaWriting, "Paper letters: blind re-read rounds per unclear word",
+        "How many times an unclear word is re-read from the page photograph (a blind read of just that region, with no sight of the transcript) before it goes to the owner. Each round is one paid vision call per letter. 0 sends every unclear word to the owner without re-reading. Default 2.", 2, 0, 4, "rounds");
+
+    public static readonly Tunable<string> WritingPaperCropReadModel = Text(
+        "writing.paper_crop_read_model", AreaWriting, "Blind re-read model",
+        "Model id for the blind re-read of an unclear word on the second-read provider row (gemini-text). A different model from the photo check makes the two readings more independent. Blank (default) uses the photo check model, then the row's own default.", "");
+
+    public static readonly Tunable<int> WritingPaperCropReadMaxTokens = Int(
+        "writing.paper_crop_read_max_tokens", AreaWriting, "Blind re-read reply size",
+        "Output tokens the blind re-read may use, thinking included. A reply that is cut off is replayed once on the second-read replay size.", 8000, 500, 65536, "tokens");
+
+    public static readonly Tunable<int> WritingPaperWordReviewMaxWords = Int(
+        "writing.paper_word_review_max_words", AreaWriting, "Owner word review: most words per letter",
+        "The most unresolved words put to the owner for ONE letter, highest risk first (dates, doses, frequencies and negations before ordinary words). Words beyond it are graded as read and named to the grader as unconfirmed. The review page groups them three at a time. Default 12.", 12, 1, 40, "words");
+
+    public static readonly Tunable<int> WritingPaperWordReviewOverdueHours = Int(
+        "writing.paper_word_review_overdue_hours", AreaWriting, "Owner word review: overdue after",
+        "A word-review task that has waited this long is shown as overdue on the Admin Home and the owner gets ONE reminder e-mail. 0 turns the reminder off. Default 12.", 12, 0, 720, "hours");
+
+    public static readonly Tunable<IReadOnlyList<string>> WritingPaperWordReviewOwnerEmails = Csv(
+        "writing.paper_word_review_owner_emails", AreaWriting, "Owner word review: who is told",
+        "Comma-separated e-mail addresses of the administrators who receive the word-review alert. Blank (default) tells every Super Admin. Only a Super Admin can open or decide a task either way; no other staff are substituted.", "");
+
+    public static readonly Tunable<int> WritingPaperWordReviewWiderPercent = Int(
+        "writing.paper_word_review_wider_percent", AreaWriting, "Owner word review: wider crop step",
+        "How much wider (percent of the page) each 'Show wider crop' click makes the highlighted area around a word. Default 25.", 25, 5, 100, "percent");
+
+    public static readonly Tunable<bool> WritingPaperMemoryEnabled = Bool(
+        "writing.paper_memory_enabled", AreaWriting, "Verified handwriting memory",
+        "On (default, owner directive 13 Nov 2026): every word the owner decides is saved as a verified example (photo fingerprint, crop, readings, decision). The SAME photograph and crop is resolved from it with no second question to the owner; the same candidate's earlier verified words count as supporting evidence only; and other candidates' words are measured in shadow mode (see below). It stores no letter text and no image. Off: nothing is saved or reused.", true);
+
+    public static readonly Tunable<bool> WritingPaperMemoryGlobalAuto = Bool(
+        "writing.paper_memory_global_auto", AreaWriting, "Verified handwriting memory: reuse across candidates",
+        "Off (default): other candidates' verified words are only compared in shadow mode, and every match is counted as agreeing or disagreeing with the owner's later decision. On: a word with ordinary (not date, dose, frequency, ratio, number or negation) content may be settled from another candidate's verified entry, but only when the blind re-read of this photograph gives the same word and the entry has the agreements below with no disagreement.", false);
+
+    public static readonly Tunable<int> WritingPaperMemoryGlobalMinAgreements = Int(
+        "writing.paper_memory_global_min_agreements", AreaWriting, "Verified handwriting memory: agreements before cross-candidate reuse",
+        "How many later owner decisions must have agreed with a verified entry, with none disagreeing, before it may settle another candidate's word. Only used while reuse across candidates is on. Default 5.", 5, 1, 100, "agreements");
 
     // ---- WR-08: Writing crons (the interval is read on every loop, so a change applies without a restart) --------------------
 

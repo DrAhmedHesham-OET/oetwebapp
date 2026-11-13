@@ -2710,6 +2710,11 @@ builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperPr
     OetLearner.Api.Services.Writing.Paper.WritingPaperProcessingService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperAdminService,
     OetLearner.Api.Services.Writing.Paper.WritingPaperAdminService>();
+// Paper-Based word review and the verified handwriting memory (owner directive 13 Nov 2026; docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md).
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.WritingPaperVerifiedWordStore>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.WritingPaperWordReviewNotifier>();
+builder.Services.AddScoped<OetLearner.Api.Services.Writing.Paper.IWritingPaperWordReviewService,
+    OetLearner.Api.Services.Writing.Paper.WritingPaperWordReviewService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Writing.Paper.WritingPaperRetentionWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Writing.IWritingModerationService,
     OetLearner.Api.Services.Writing.WritingModerationService>();

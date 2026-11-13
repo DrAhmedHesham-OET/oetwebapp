@@ -25,6 +25,7 @@ public sealed class WritingPaperProcessingCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         await ExpireStaleAsync(ct);
+        await ReleaseLegacyCandidateGatesAsync(ct);
 
         List<Guid> due;
         using (var scope = ScopeFactory.CreateScope())
@@ -57,8 +58,68 @@ public sealed class WritingPaperProcessingCron(
             Logger.LogInformation("Paper processing sweep handled {Count} attempt(s).", due.Count);
         }
 
+        await ContinueDecidedWordReviewsAsync(ct);
+        await RemindOwnerAsync(ct);
         await ReadAgainRequestedAsync(ct);
         await AlertHeldLettersAsync(ct);
+    }
+
+    /// <summary>
+    /// A letter still waiting at the retired candidate check (status needs_confirmation, or held after the candidate's rounds ran out) goes
+    /// back to the pipeline with a clean state, so nobody is stranded at a screen that no longer exists (owner directive 13 Nov 2026).
+    /// </summary>
+    private async Task ReleaseLegacyCandidateGatesAsync(CancellationToken ct)
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var processing = scope.ServiceProvider.GetRequiredService<IWritingPaperProcessingService>();
+        var released = await processing.ReleaseLegacyCandidateGatesAsync(Tunables.WritingPaperSweepBatchSize.Value, ct);
+        if (released > 0) Logger.LogInformation("Released {Count} paper letter(s) from the retired candidate transcript check.", released);
+    }
+
+    /// <summary>The safety net behind the owner's last click: a word-review task whose words are all decided but whose letter has not continued yet (a crash, a retry) continues here.</summary>
+    private async Task ContinueDecidedWordReviewsAsync(CancellationToken ct)
+    {
+        List<Guid> ready;
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            var processing = scope.ServiceProvider.GetRequiredService<IWritingPaperProcessingService>();
+            ready = (await processing.DecidedWordReviewIdsAsync(Tunables.WritingPaperSweepBatchSize.Value, ct)).ToList();
+        }
+
+        foreach (var id in ready)
+        {
+            using var rowScope = ScopeFactory.CreateScope();
+            var processing = rowScope.ServiceProvider.GetRequiredService<IWritingPaperProcessingService>();
+            try
+            {
+                await processing.ResumeAfterWordReviewAsync(id, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Continuing paper attempt {AttemptId} after the word review failed in the sweep.", id);
+            }
+        }
+    }
+
+    private async Task RemindOwnerAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IWritingPaperWordReviewService>().RemindOverdueAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "The paper word-review reminder sweep failed.");
+        }
     }
 
     /// <summary>
@@ -270,6 +331,13 @@ public sealed class WritingPaperRetentionWorker(
             }
             page.FileDeleted = true;
             deleted++;
+            // The verified examples keep their short word and fingerprint; only their link to a stored photograph ends.
+            if (!stillUsed)
+            {
+                var sha = page.Sha256;
+                var entries = await db.WritingPaperVerifiedWords.Where(w => w.PageSha256 == sha && w.RetentionStatus == "retained").ToListAsync(ct);
+                foreach (var entry in entries) entry.RetentionStatus = "image_deleted";
+            }
         }
 
         db.AuditEvents.Add(new AuditEvent

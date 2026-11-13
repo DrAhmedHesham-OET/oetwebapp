@@ -116,8 +116,8 @@ public static class WritingPaperIncidentSelfCheck
             new PaperSourceCheck("fail", [new PaperSourceCheckFinding(ownWords, "printed", 1)], [], [], null, "test", 1),
             [],
             [new WritingPaperService.PageProvenance(Guid.Empty, 1, "answer", true, [], null, [new PaperReadLine(ownWords, "handwritten", null, false)])]);
-        Add("T16 photo check vs second read disagree: the candidate decides, nothing deleted", "candidate",
-            !conflicting.Verified && conflicting.Transcript.Contains(ownWords, StringComparison.Ordinal) ? "candidate" : "deleted");
+        Add("T16 photo check vs second read disagree: the line is put to the owner as a word-level doubt, nothing deleted", "owner",
+            !conflicting.Verified && conflicting.Issues.Count == 1 && conflicting.Transcript.Contains(ownWords, StringComparison.Ordinal) ? "owner" : "deleted");
         Add("Photo check: a hyphen or a space is not a misreading", "same",
             WritingPaperProcessingService.SameReading("No Qwave", "No Q-wave") ? "same" : "different");
         Add("Photo check: a decimal point still counts (1.5 mg vs 15 mg)", "different",
@@ -151,11 +151,61 @@ public static class WritingPaperIncidentSelfCheck
         Add("P2-08 duplicated Suggested fix label removed", "Delete both paragraphs.",
             OetLearner.Api.Services.Writing.WritingCandidateText.Clean("Suggested fix: Delete both paragraphs."));
 
-        // P1-07 / T10: a correction is a fix of misread words, never a rewrite.
-        var small = WritingPaperTextDiff.Compare(Page2Handwriting, Page2Handwriting.Replace("Kindly", "Kindy"));
-        Add("P1-07 a one-word correction is within the limit", "allowed", small.ChangedPercent <= 10 && small.Changes.Count == 1 ? "allowed" : "refused");
-        var rewrite = WritingPaperTextDiff.Compare(Page2Handwriting, "Dear Doctor, I would be grateful if you could review this patient urgently and adjust his insulin regimen as needed.");
-        Add("P1-07 a rewrite is over the limit", "refused", rewrite.ChangedPercent > 15 ? "refused" : "allowed");
+        // ── Owner word review (13 Nov 2026, B01-B12 and T19-T29): the pure rules, on invented words. No provider, nothing written. ──
+        static bool Settled(WordIssue i) => WritingPaperWordRules.Decide(i);
+
+        var splitDate = new WordIssue { Kind = "date", Text = "13/06/2020", CheckSeen = "18/06/2020", CheckStatus = "different", BlindText = "13/06/2020", BlindLegible = true };
+        Add("T03 a date the photo check and the blind read split on is never settled by a vote: it goes to the owner", "owner",
+            Settled(splitDate) ? "settled" : "owner");
+        Add("T03 a date the reads split on, with no photo check, is not settled by the blind read joining one side", "owner",
+            Settled(new WordIssue { Kind = "date", Text = "13/06/2020", CheckStatus = "none", BlindText = "13/06/2020", BlindLegible = true }) ? "settled" : "owner");
+        var agreedDate = new WordIssue { Kind = "date", Text = "13/06/2020", CheckSeen = "18/06/2020", CheckStatus = "different", BlindText = "18/06/2020", BlindLegible = true };
+        Add("T03 two independent image readings agree: the date is what the image shows, not what the transcript said", "18/06/2020",
+            Settled(agreedDate) ? agreedDate.ResolvedText ?? "none" : "owner");
+        var tophus = new WordIssue { Kind = "word", Text = "tophus", CheckSeen = null, CheckStatus = "unclear", BlindText = "tophes", BlindLegible = true };
+        Add("T04 tophus vs tophes: a blind read that differs from the transcript is never an autocorrect: the owner decides", "owner",
+            Settled(tophus) ? "settled" : "owner");
+        var kept = new WordIssue { Kind = "word", Text = "shewed", CheckSeen = "showed", CheckStatus = "different", BlindText = "shewed", BlindLegible = true };
+        Add("T05 an authentic spelling stays as written when the blind read sees the same", "shewed",
+            Settled(kept) ? kept.ResolvedText ?? "none" : "owner");
+        Add("T10 an unreadable blind read goes to the owner", "owner",
+            Settled(new WordIssue { Kind = "word", Text = "together", CheckStatus = "unclear", BlindText = "[?]", BlindLegible = false }) ? "settled" : "owner");
+        var unreadable = new WordIssue { Kind = "illegible", Text = "[?]", CheckSeen = "tablet", CheckStatus = "different", BlindText = "tablet", BlindLegible = true };
+        Add("B03 an unreadable token is filled only when the photo check and the blind read give the same word", "tablet",
+            Settled(unreadable) ? unreadable.ResolvedText ?? "none" : "owner");
+        var struck = new WordIssue { Kind = "crossed_out", Text = "was Mr Martinez", CheckStatus = "unclear", BlindText = "was Mr Martinez", BlindLegible = true, BlindStruck = true };
+        Add("T06 crossed-out words the blind read sees struck through are removed from the assessed text", "removed",
+            Settled(struck) && struck.Remove ? "removed" : "kept");
+        Add("T07 a line is taken out as printed only when the check and the blind read both say printed", "owner",
+            Settled(new WordIssue { Kind = "line_origin", Text = "Please record your answer on this page.", CheckStatus = "printed", BlindText = "Please record your answer on this page.", BlindLegible = true, BlindOrigin = "handwritten" }) ? "removed" : "owner");
+        var globalDate = new WordIssue { Kind = "date", Text = "13/06/2020", CheckStatus = "unclear", BlindText = "18/06/2020", BlindLegible = true };
+        Add("T23 another candidate's verified date never settles a date, even when the blind read matches it", "owner",
+            WritingPaperWordRules.Decide(globalDate, null, "18/06/2020") ? "settled" : "owner");
+        var globalWord = new WordIssue { Kind = "word", Text = "hypertention", CheckStatus = "unclear", BlindText = "hypertension", BlindLegible = true };
+        Add("T23 a verified ordinary word settles another candidate's word only with this photograph's blind read agreeing", "hypertension",
+            WritingPaperWordRules.Decide(globalWord, null, "hypertension") ? globalWord.ResolvedText ?? "none" : "owner");
+
+        // T20 / T21 / T25: a decision is applied to its own span only; the owner's exact spelling is kept; two words in one letter.
+        const string letter = "He takes 5 mg in the morning and 5 mg at night. Tophes were seen.";
+        var second = new WordReviewItem { Status = "entered", Text = "5 mg", ResolvedText = "50 mg", Before = "the morning and", After = "at night.", Occurrence = 1 };
+        var spelled = new WordReviewItem { Status = "entered", Text = "Tophes", ResolvedText = "Tophes", Before = "at night.", After = "were seen." };
+        var applied = WritingPaperWordRules.Apply(letter, [second, spelled], []);
+        Add("T20 only the decided span changes; unchanged words stay fixed", "He takes 5 mg in the morning and 50 mg at night. Tophes were seen.", applied);
+        var respelled = WritingPaperWordRules.Apply(letter, [new WordReviewItem { Status = "entered", Text = "Tophes", ResolvedText = "Tophus", Before = "at night.", After = "were seen." }], []);
+        Add("T21 the owner's exact entry is written as entered (a spelling difference stays visible to the grader)", "He takes 5 mg in the morning and 5 mg at night. Tophus were seen.", respelled);
+        var missed = new List<string>();
+        WritingPaperWordRules.Apply(letter, [new WordReviewItem { Status = "entered", Text = "Insulin", ResolvedText = "Lantus" }], missed);
+        Add("T27 a word that is no longer in the transcript is reported, never forced in", "1 not applied", $"{missed.Count} not applied");
+
+        // T22: the same photograph and crop gives the same memory key, even when the second read's box moves a little.
+        Add("T22 the memory key ignores the order of the readings", WritingPaperWordRules.AltKey("date", ["13/06/2020", "18/06/2020"]),
+            WritingPaperWordRules.AltKey("date", ["18/06/2020", "13/06/2020"]));
+        Add("T22 the same crop with a slightly different box still matches", WritingPaperWordRules.BoxKey([100, 200, 150, 900]),
+            WritingPaperWordRules.BoxKey([105, 205, 152, 905]));
+        Add("T23 a different place on the page is a different crop", "different",
+            WritingPaperWordRules.BoxKey([100, 200, 150, 900]) == WritingPaperWordRules.BoxKey([400, 200, 450, 900]) ? "same" : "different");
+        Add("T24 13/06 and 18/06 are never the same reading", "different",
+            WritingPaperWordRules.Same("13/06/2020", "18/06/2020") ? "same" : "different");
         return cases;
     }
 }

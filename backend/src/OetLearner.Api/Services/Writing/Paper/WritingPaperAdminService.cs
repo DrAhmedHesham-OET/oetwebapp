@@ -741,7 +741,8 @@ public sealed class WritingPaperAdminService(
     public async Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
     {
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "approve", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation);
+        EnsureStatus(attempt, "approve", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation,
+            WritingPaperStatuses.AwaitingWordReview);
         if (string.IsNullOrWhiteSpace(attempt.TranscriptText))
         {
             throw ApiException.Validation("writing_paper_no_transcript", "There is no transcript to approve. Correct the transcript instead.");
@@ -749,6 +750,8 @@ public sealed class WritingPaperAdminService(
         attempt.AdminHold = false;
         var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
         flags.AdminConfirmed = true;
+        // An admin approving the letter as read closes any open word-review task: it is no longer waiting on the owner.
+        WritingPaperService.ResetReviewState(flags, clock.GetUtcNow());
         attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         Audit(adminId, "writing.paper.approved", attempt, new { reason, transcriptLength = attempt.TranscriptText.Length });
         await processing.StartAssessmentAsync(attempt, attempt.TranscriptText, WritingPaperVerification.Approved, ct);
@@ -899,11 +902,6 @@ public sealed class WritingPaperAdminService(
     private async Task RereadClaimedAsync(WritingPaperAttempt attempt, CancellationToken ct)
     {
         var submission = await LoadFinishedSubmissionAsync(attempt, ct);
-        if (WritingPaperService.ReadFlags(attempt.OcrFlagsJson).PendingCorrection is not null)
-        {
-            await ApplyCandidateCorrectionAsync(attempt, submission, ct);
-            return;
-        }
 
         var settings = await settingsService.GetAsync(ct);
         var pages = await db.WritingPaperPages
@@ -972,59 +970,6 @@ public sealed class WritingPaperAdminService(
         await ReplaceResultAsync(
             attempt, submission, "paper-reread", "writing.paper.reread_regraded", "Pages read again on an admin request.",
             verified.Transcript, verified.Verification, ct);
-    }
-
-    /// <summary>
-    /// A candidate's correction after the result (owner decision 10 Nov 2026): their changed words are checked against the
-    /// photographs; a confirmed correction replaces the result in place free of charge (same submission, same credit reference,
-    /// before/after kept in the audit row, the candidate told when the new grade lands). An unconfirmed one keeps the result and
-    /// becomes a report for an admin.
-    /// </summary>
-    private async Task ApplyCandidateCorrectionAsync(WritingPaperAttempt attempt, WritingSubmission submission, CancellationToken ct)
-    {
-        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
-        var pending = flags.PendingCorrection!;
-        var check = await processing.CheckCandidateChangesAsync(attempt, attempt.TranscriptText ?? string.Empty, pending.Text, "correction", ct);
-        if (check.Unavailable)
-        {
-            if (attempt.ProcessAttempts < Tunables.WritingPaperMaxProcessAttempts.Value)
-            {
-                throw new InvalidOperationException("The photo check could not run; the correction is retried.");
-            }
-            check = check with { Confirmed = false, Concerns = ["The photo check could not run, so our team will check your correction."] };
-        }
-
-        flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
-        flags.PendingCorrection = null;
-        var now = clock.GetUtcNow();
-        if (!check.Confirmed)
-        {
-            var message = check.Concerns.Count > 0
-                ? "We could not confirm your correction against your photos, so your result stays as it is and our team will check it. " + string.Join(" ", check.Concerns.Take(3))
-                : "We could not confirm your correction against your photos, so your result stays as it is and our team will check it.";
-            flags.CandidateRounds.Add(new WritingPaperService.CandidateRound("correction", now, check.ChangedWords, check.ChangedPercent, "not_confirmed", Truncate(message, 900)));
-            if (flags.Reports.Count < 20)
-            {
-                flags.Reports.Add(new WritingPaperService.ReportedError(null, Truncate(pending.Text, 400), Truncate(pending.Note ?? "Self-correction not confirmed by the photo check.", 600), now));
-            }
-            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-            attempt.NextProcessAt = null;
-            attempt.ProcessingClaimedAt = null;
-            attempt.UpdatedAt = now;
-            Audit(attempt.UserId, "writing.paper.self_correction_unconfirmed", attempt, new { concerns = check.Concerns, after = pending.Text, note = pending.Note });
-            await db.SaveChangesAsync(ct);
-            return;
-        }
-
-        flags.CandidateRounds.Add(new WritingPaperService.CandidateRound("correction", now, check.ChangedWords, check.ChangedPercent, "applied",
-            "Your correction was confirmed against your photos. Your letter is being assessed again, free of charge."));
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-        attempt.NextProcessAt = null;
-        attempt.ProcessingClaimedAt = null;
-        attempt.LastErrorCode = null;
-        await ReplaceResultAsync(
-            attempt, submission, attempt.UserId, "writing.paper.self_corrected_regraded",
-            pending.Note ?? "The candidate corrected misread words.", pending.Text, WritingPaperVerification.CandidateConfirmed, ct);
     }
 
     /// <summary>Ends or re-schedules a read-again run without touching the result. Cleared first: a failed save must not be saved again here.</summary>
@@ -1169,7 +1114,10 @@ public sealed class WritingPaperAdminService(
     {
         var attempt = await LoadAsync(attemptId, ct);
         EnsureStatus(attempt, "request a re-upload for", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.NeedsConfirmation,
-            WritingPaperStatuses.Delayed, WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
+            WritingPaperStatuses.Delayed, WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.AwaitingWordReview);
+        var reuploadFlags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        WritingPaperService.ResetReviewState(reuploadFlags, clock.GetUtcNow());
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(reuploadFlags);
         attempt.Status = WritingPaperStatuses.NeedsReupload;
         attempt.StatusReason = ReuploadMessage;
         attempt.VerificationState = WritingPaperVerification.None;
@@ -1208,7 +1156,11 @@ public sealed class WritingPaperAdminService(
     {
         var attempt = await LoadAsync(attemptId, ct);
         EnsureStatus(attempt, "requeue", WritingPaperStatuses.Held, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed, WritingPaperStatuses.NeedsConfirmation,
-            WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting);
+            WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting, WritingPaperStatuses.AwaitingWordReview);
+        var previousFlagsJson = attempt.OcrFlagsJson;
+        var requeueFlags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        WritingPaperService.ResetReviewState(requeueFlags, clock.GetUtcNow());
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(requeueFlags);
         var pages = await db.WritingPaperPages.Where(p => p.AttemptId == attempt.Id && !p.IsRemoved).ToListAsync(ct);
         var pagesKept = 0;
         foreach (var page in pages.Where(p => !p.FileDeleted))
@@ -1231,7 +1183,7 @@ public sealed class WritingPaperAdminService(
         attempt.NextProcessAt = clock.GetUtcNow();
         attempt.AdminHold = false;
         attempt.UpdatedAt = clock.GetUtcNow();
-        Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = attempt.OcrFlagsJson, keepPagesAlreadyRead, pagesKept });
+        Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = previousFlagsJson, keepPagesAlreadyRead, pagesKept });
         await db.SaveChangesAsync(ct);
         return await GetDetailAsync(attemptId, ct);
     }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Flag, Images, Minus, PenLine, Plus, ScrollText } from 'lucide-react';
+import { Flag, Images, Minus, Plus, ScrollText } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import { getWritingPaperAttemptBySubmission, getWritingPaperTranscript } from '@
 import type { WritingPaperAttempt, WritingPaperTranscript } from '@/lib/writing/paper-types';
 import { cn } from '@/lib/utils';
 import { usePaperPageUrl } from './paper-utils';
-import { CorrectTranscriptDialog } from './CorrectTranscriptDialog';
 import { ReportTranscriptionErrorDialog } from './ReportTranscriptionErrorDialog';
 
 export interface PaperSubmissionCardProps {
@@ -93,7 +92,6 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [transcript, setTranscript] = useState<WritingPaperTranscript | null>(null);
   const [transcriptError, setTranscriptError] = useState(false);
-  const [correctOpen, setCorrectOpen] = useState(false);
 
   // 404 simply means "not a paper attempt"; any other failure leaves the card out too (it is a bonus block).
   useEffect(() => {
@@ -111,7 +109,7 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
     };
   }, [isPaper, submissionId]);
 
-  // The transcript also carries the status of a correction, so it is read as soon as it exists.
+  // The transcript also says whether printed booklet lines were left out, so it is read as soon as it exists.
   useEffect(() => {
     if (!attempt?.transcriptAvailable) return;
     let cancelled = false;
@@ -126,10 +124,6 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
       cancelled = true;
     };
   }, [attempt?.id, attempt?.transcriptAvailable]);
-
-  const correctionStatus = transcript?.correctionStatus ?? 'none';
-  const correctionPending = correctionStatus === 'pending' || correctionStatus === 'submitted';
-  const canCorrect = Boolean(transcript) && !correctionPending && (transcript?.correctionsLeft ?? 0) > 0;
 
   const toggleTranscript = () => {
     const next = !transcriptOpen;
@@ -165,23 +159,11 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
               {transcriptOpen ? t('writing.paperMode.card.hideTranscript') : t('writing.paperMode.card.showTranscript')}
             </Button>
           ) : null}
-          {canCorrect ? (
-            <Button variant="outline" size="sm" onClick={() => setCorrectOpen(true)}>
-              <PenLine className="h-4 w-4" aria-hidden="true" /> {t('writing.paperMode.correct.open')}
-            </Button>
-          ) : null}
           <Button variant="ghost" size="sm" onClick={() => setReportOpen(true)}>
             <Flag className="h-4 w-4" aria-hidden="true" /> {t('writing.paperMode.card.report')}
           </Button>
         </div>
 
-        {correctionPending ? (
-          <InlineAlert variant="info" live="polite">{t('writing.paperMode.correct.pending')}</InlineAlert>
-        ) : correctionStatus === 'applied' ? (
-          <InlineAlert variant="success" live="polite">{transcript?.correctionMessage ?? t('writing.paperMode.correct.applied')}</InlineAlert>
-        ) : correctionStatus === 'not_confirmed' ? (
-          <InlineAlert variant="warning" live="polite">{transcript?.correctionMessage ?? t('writing.paperMode.correct.notConfirmed')}</InlineAlert>
-        ) : null}
         {(transcript?.excludedPrintedLines ?? 0) > 0 ? (
           <p className="text-xs text-muted">{t('writing.paperMode.card.printedLeftOut')}</p>
         ) : null}
@@ -205,15 +187,6 @@ export function PaperSubmissionCard({ submissionId, inputSource, className }: Pa
       </Card>
 
       <OriginalPagesViewer open={viewerOpen} attempt={attempt} onClose={() => setViewerOpen(false)} />
-      {transcript ? (
-        <CorrectTranscriptDialog
-          open={correctOpen}
-          attemptId={attempt.id}
-          transcript={transcript}
-          onClose={() => setCorrectOpen(false)}
-          onSent={(next) => setTranscript(next)}
-        />
-      ) : null}
       <ReportTranscriptionErrorDialog
         open={reportOpen}
         attemptId={attempt.id}

@@ -92,7 +92,7 @@ public sealed partial class AiMonitoringService
         var passed = attempts.Count(a => a.VerificationState == WritingPaperVerification.Passed);
         var held = attempts.Count(a => a.VerificationState is WritingPaperVerification.Held
             or WritingPaperVerification.Approved or WritingPaperVerification.Corrected
-            or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed);
+            or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed or WritingPaperVerification.OwnerConfirmed);
 
         var secondCost = rows.Where(r => r.FeatureCode == AiFeatureCodes.OcrWritingVerifyRead).Sum(r => r.CostUsd);
         var second = await SecondReadStatsAsync(attempts, settings, secondCost, submissions, secondReadSample, ct);

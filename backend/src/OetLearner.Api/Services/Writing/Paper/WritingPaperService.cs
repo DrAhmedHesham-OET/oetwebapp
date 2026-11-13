@@ -48,14 +48,6 @@ public interface IWritingPaperService
     Task<(Stream Content, string ContentType)> OpenPageAsync(string? ownerUserId, Guid attemptId, Guid pageId, CancellationToken ct);
     Task<WritingPaperTranscriptResponse?> GetTranscriptAsync(string userId, Guid attemptId, CancellationToken ct);
     Task ReportTranscriptionErrorAsync(string userId, Guid attemptId, WritingPaperTranscriptionErrorRequest request, CancellationToken ct);
-    /// <summary>"Check your transcript": what the candidate is asked to check before the letter is graded (owner decision 10 Nov 2026).</summary>
-    Task<WritingPaperConfirmationResponse> GetConfirmationAsync(string userId, Guid attemptId, CancellationToken ct);
-    /// <summary>The candidate confirms (and may correct misread words in) the transcript; their changes are photo-checked, then it is graded.</summary>
-    Task<WritingPaperAttemptResponse> ConfirmTranscriptAsync(string userId, Guid attemptId, WritingPaperConfirmRequest request, CancellationToken ct);
-    /// <summary>The candidate prefers to retake a photo instead of checking the transcript (same attempt, never a second charge).</summary>
-    Task<WritingPaperAttemptResponse> RequestRetakeAsync(string userId, Guid attemptId, CancellationToken ct);
-    /// <summary>After the result: the candidate corrects misread words; a photo-checked correction is regraded free of charge.</summary>
-    Task<WritingPaperTranscriptResponse> SubmitCorrectionAsync(string userId, Guid attemptId, WritingPaperCorrectionRequest request, CancellationToken ct);
     Task<WritingPaperHandoffResponse> CreateHandoffAsync(string userId, Guid attemptId, CancellationToken ct);
     Task<WritingPaperHandoffStateResponse> GetHandoffStateAsync(string token, CancellationToken ct);
     Task<WritingPaperPageResponse> AddHandoffPageAsync(string token, WritingPaperUpload upload, CancellationToken ct);
@@ -87,8 +79,15 @@ public sealed class WritingPaperService(
         WritingPaperStatuses.Held,
         WritingPaperStatuses.NeedsReupload,
         WritingPaperStatuses.NeedsConfirmation,
+        WritingPaperStatuses.AwaitingWordReview,
         WritingPaperStatuses.Delayed,
     ];
+
+    /// <summary>
+    /// The open attempts a Start resumes. A letter waiting on the owner's word review is not one: the candidate may start another letter
+    /// (even for the same task) and it is processed on its own, with its own state. The waiting letter is still listed as active.
+    /// </summary>
+    private static readonly string[] ResumeStatuses = OpenStatuses.Where(s => s != WritingPaperStatuses.AwaitingWordReview).ToArray();
 
     public static int CreditsPerAssessment => AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
 
@@ -151,13 +150,13 @@ public sealed class WritingPaperService(
 
         // Resume the open attempt for this task (refresh, second device, accidental tab close).
         var open = await db.WritingPaperAttempts
-            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && OpenStatuses.Contains(a.Status))
+            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && ResumeStatuses.Contains(a.Status))
             .OrderByDescending(a => a.CreatedAt)
             .FirstOrDefaultAsync(ct);
         if (open is not null)
         {
             await RefreshAsync(open, settings, now, ct);
-            if (OpenStatuses.Contains(open.Status))
+            if (ResumeStatuses.Contains(open.Status))
             {
                 return await BuildResponseAsync(open, settings, now, ct);
             }
@@ -193,7 +192,7 @@ public sealed class WritingPaperService(
 
         // Two simultaneous starts for one task: the oldest open attempt wins; the other closes itself (nothing was charged).
         var winner = await db.WritingPaperAttempts
-            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && OpenStatuses.Contains(a.Status))
+            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && ResumeStatuses.Contains(a.Status))
             .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
             .FirstAsync(ct);
         if (winner.Id != attempt.Id)
@@ -543,7 +542,7 @@ public sealed class WritingPaperService(
         // Idempotent: a double tap or a retried request after the first one landed returns the current state.
         if (attempt.Status is WritingPaperStatuses.Checking or WritingPaperStatuses.ReadingHandwriting
             or WritingPaperStatuses.Held or WritingPaperStatuses.Assessing or WritingPaperStatuses.Delayed
-            or WritingPaperStatuses.NeedsConfirmation)
+            or WritingPaperStatuses.NeedsConfirmation or WritingPaperStatuses.AwaitingWordReview)
         {
             return await BuildResponseAsync(attempt, settings, now, ct);
         }
@@ -620,6 +619,29 @@ public sealed class WritingPaperService(
                     userId, FreePracticeSkills.Writing, "paper", reference,
                     permanentFree ? FreePracticeFunding.PermanentFree : FreePracticeFunding.Paid, ct);
             }
+        }
+
+        // A fresh upload on the same attempt (a retake after a page failed the quality check, or a re-upload) starts the review state clean:
+        // nothing the earlier photos raised is carried onto the new ones, and an open word-review task for the old photos is closed. The
+        // attempt, its credit reference and its audit trail are kept, so the same letter is never charged twice.
+        if (attempt.Status == WritingPaperStatuses.NeedsReupload)
+        {
+            var carried = ReadFlags(attempt.OcrFlagsJson);
+            ResetReviewState(carried, now);
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(carried);
+            attempt.TranscriptText = null;
+            attempt.VerificationState = WritingPaperVerification.None;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"aud-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = userId,
+                ActorName = "candidate",
+                Action = "writing.paper.review_state_reset",
+                ResourceType = "WritingPaperAttempt",
+                ResourceId = attempt.Id.ToString("N"),
+                Details = JsonSerializer.Serialize(new { reason = "new pages uploaded", pages = live.Count }),
+            });
         }
 
         // Pages re-enter the checks (a replaced page is new; unchanged pages keep their finished reads).
@@ -720,8 +742,6 @@ public sealed class WritingPaperService(
             ? pages.Select((p, i) => new WritingPaperTranscriptPage(p.PageNo, parts[i])).ToList()
             : [new WritingPaperTranscriptPage(1, attempt.TranscriptText)];
         var flags = ReadFlags(attempt.OcrFlagsJson);
-        var lastCorrection = flags.CandidateRounds.LastOrDefault(r => r.Kind == "correction");
-        var applied = flags.CandidateRounds.Count(r => r.Kind == "correction" && r.Outcome == "applied");
         return new WritingPaperTranscriptResponse(
             attempt.Id,
             split,
@@ -730,12 +750,14 @@ public sealed class WritingPaperService(
             // An automatic approval was assessed, but nothing confirmed it.
             Verified: attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Corrected
                     or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed
+                    or WritingPaperVerification.OwnerConfirmed
                 || flags.AdminConfirmed,
-            CorrectionStatus: flags.PendingCorrection is not null ? "pending" : lastCorrection?.Outcome ?? "none",
-            CorrectionsLeft: Math.Max(0, Tunables.WritingPaperSelfCorrectionsMax.Value - applied),
-            CorrectionMessage: flags.PendingCorrection is not null ? null : lastCorrection?.Message,
+            // A candidate never corrects a transcript (13 Nov 2026). These fields stay so an older app build still reads the response.
+            CorrectionStatus: "none",
+            CorrectionsLeft: 0,
+            CorrectionMessage: null,
             ExcludedPrintedLines: flags.Excluded.Count(e => e.Kind is WritingPaperConfidenceGate.KindBookletText or WritingPaperConfidenceGate.KindPrintedText),
-            MaxChangePercent: Tunables.WritingPaperSelfCorrectionMaxChangePercent.Value);
+            MaxChangePercent: 0);
     }
 
     public async Task ReportTranscriptionErrorAsync(
@@ -766,188 +788,6 @@ public sealed class WritingPaperService(
         });
         await db.SaveChangesAsync(ct);
     }
-
-    // ── Check your transcript / correction (owner decisions 10 Nov 2026) ────────
-
-    private const int MaxTranscriptChars = 20000;
-
-    public async Task<WritingPaperConfirmationResponse> GetConfirmationAsync(string userId, Guid attemptId, CancellationToken ct)
-    {
-        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
-        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation || string.IsNullOrWhiteSpace(attempt.TranscriptText))
-        {
-            throw ApiException.Conflict("writing_paper_no_confirmation", "This letter is not waiting for you to check its transcript.");
-        }
-        var flags = ReadFlags(attempt.OcrFlagsJson);
-        var pages = await db.WritingPaperPages.AsNoTracking()
-            .Where(p => p.AttemptId == attempt.Id && !p.IsRemoved)
-            .OrderBy(p => p.PageNo)
-            .ToListAsync(ct);
-        return new WritingPaperConfirmationResponse(
-            attempt.Id,
-            attempt.TranscriptText,
-            flags.CandidateDraft ?? attempt.TranscriptText,
-            flags.ConfirmationItems.Select(i => new WritingPaperConfirmationItem(i.Page, i.Text, i.Note)).ToList(),
-            pages.Select(ToPageResponse).ToList(),
-            flags.ConfirmRound,
-            Tunables.WritingPaperConfirmMaxRounds.Value,
-            Tunables.WritingPaperConfirmMaxChangePercent.Value,
-            attempt.StatusReason ?? WritingPaperProcessingService.ConfirmMessage);
-    }
-
-    public async Task<WritingPaperAttemptResponse> ConfirmTranscriptAsync(
-        string userId, Guid attemptId, WritingPaperConfirmRequest request, CancellationToken ct)
-    {
-        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
-        var settings = await settingsService.GetAsync(ct);
-        var now = clock.GetUtcNow();
-        var flags = ReadFlags(attempt.OcrFlagsJson);
-        // Idempotent: a double tap after the first confirmation landed returns the current state.
-        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation || flags.PendingConfirmation is not null)
-        {
-            return await BuildResponseAsync(attempt, settings, now, ct);
-        }
-
-        var text = NormaliseText(request.Text);
-        if (text.Length == 0)
-        {
-            throw ApiException.Validation("writing_paper_empty_transcript", "The transcript cannot be empty.");
-        }
-        if (text.Length > MaxTranscriptChars)
-        {
-            throw ApiException.Validation("writing_paper_transcript_too_long", "The transcript is too long.");
-        }
-
-        var diff = WritingPaperTextDiff.Compare(attempt.TranscriptText, text);
-        var limit = Tunables.WritingPaperConfirmMaxChangePercent.Value;
-        if (diff.TooLong || diff.ChangedPercent > limit)
-        {
-            throw ApiException.Validation("writing_paper_change_too_large",
-                $"Please correct only words we misread. You changed about {diff.ChangedPercent}% of the words; the limit is {limit}%. Your letter is assessed as you wrote it on paper.");
-        }
-
-        flags.PendingConfirmation = new PendingText(text, null, now);
-        flags.CandidateRounds.Add(new CandidateRound("confirmation", now, diff.ChangedWords, diff.ChangedPercent, "submitted", null));
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-        attempt.Status = WritingPaperStatuses.Checking;
-        attempt.StatusReason = null;
-        attempt.ProcessAttempts = 0;
-        attempt.ProcessingClaimedAt = null;
-        attempt.NextProcessAt = now;
-        attempt.UpdatedAt = now;
-        db.AuditEvents.Add(new AuditEvent
-        {
-            Id = $"aud-{Guid.NewGuid():N}",
-            OccurredAt = now,
-            ActorId = userId,
-            ActorName = "candidate",
-            Action = "writing.paper.confirmation_submitted",
-            ResourceType = "WritingPaperAttempt",
-            ResourceId = attempt.Id.ToString("N"),
-            Details = JsonSerializer.Serialize(new { diff.ChangedWords, diff.ChangedPercent, changes = diff.Changes.Take(40) }),
-        });
-        await db.SaveChangesAsync(ct);
-        TriggerProcessing(attempt.Id);
-        return await BuildResponseAsync(attempt, settings, now, ct);
-    }
-
-    public async Task<WritingPaperAttemptResponse> RequestRetakeAsync(string userId, Guid attemptId, CancellationToken ct)
-    {
-        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
-        var settings = await settingsService.GetAsync(ct);
-        var now = clock.GetUtcNow();
-        if (attempt.Status != WritingPaperStatuses.NeedsConfirmation)
-        {
-            return await BuildResponseAsync(attempt, settings, now, ct);
-        }
-        var flags = ReadFlags(attempt.OcrFlagsJson);
-        flags.ConfirmationItems = [];
-        flags.CandidateDraft = null;
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-        attempt.Status = WritingPaperStatuses.NeedsReupload;
-        attempt.StatusReason = "Replace the page you want to retake, then submit again. You will not be charged again.";
-        attempt.VerificationState = WritingPaperVerification.None;
-        attempt.UpdatedAt = now;
-        await db.SaveChangesAsync(ct);
-        return await BuildResponseAsync(attempt, settings, now, ct);
-    }
-
-    public async Task<WritingPaperTranscriptResponse> SubmitCorrectionAsync(
-        string userId, Guid attemptId, WritingPaperCorrectionRequest request, CancellationToken ct)
-    {
-        var attempt = await LoadOwnedAsync(userId, attemptId, ct);
-        if (attempt.Status != WritingPaperStatuses.Assessing || attempt.SubmissionId is not { } submissionId || string.IsNullOrWhiteSpace(attempt.TranscriptText))
-        {
-            throw ApiException.Conflict("writing_paper_not_assessed", "This letter has no assessed transcript to correct yet.");
-        }
-        var flags = ReadFlags(attempt.OcrFlagsJson);
-        if (flags.PendingCorrection is not null || attempt.NextProcessAt is not null)
-        {
-            throw ApiException.Conflict("writing_paper_correction_pending", "Your earlier correction is still being checked.");
-        }
-        var applied = flags.CandidateRounds.Count(r => r.Kind == "correction" && r.Outcome == "applied");
-        if (applied >= Tunables.WritingPaperSelfCorrectionsMax.Value)
-        {
-            throw ApiException.Conflict("writing_paper_corrections_used",
-                "This letter has used all its transcription corrections. Use Report transcription error and our team will check it.");
-        }
-
-        var submission = await db.WritingSubmissions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submissionId, ct);
-        if (submission is null || submission.Status != WritingSubmissionStatuses.Graded)
-        {
-            throw ApiException.Conflict("writing_paper_assessment_running", "Your letter is still being assessed. Correct it when the result is ready.");
-        }
-        if (await db.WritingTutorReviews.AnyAsync(r => r.SubmissionId == submissionId && r.Status == "submitted", ct)
-            || await db.WritingScoreAppeals.AnyAsync(a => a.SubmissionId == submissionId, ct))
-        {
-            throw ApiException.Conflict("writing_paper_human_marked",
-                "A tutor has reviewed this letter or it has an appeal, so its transcript can no longer be corrected here.");
-        }
-
-        var text = NormaliseText(request.Text);
-        if (text.Length == 0 || text.Length > MaxTranscriptChars)
-        {
-            throw ApiException.Validation("writing_paper_empty_transcript", "Please enter the corrected transcript.");
-        }
-        var diff = WritingPaperTextDiff.Compare(attempt.TranscriptText, text);
-        if (diff.Changes.Count == 0)
-        {
-            throw ApiException.Validation("writing_paper_no_change", "You have not changed anything. Correct the words we misread, then send it.");
-        }
-        var limit = Tunables.WritingPaperSelfCorrectionMaxChangePercent.Value;
-        if (diff.TooLong || diff.ChangedPercent > limit)
-        {
-            throw ApiException.Validation("writing_paper_change_too_large",
-                $"Please correct only words we misread. You changed about {diff.ChangedPercent}% of the words; the limit is {limit}%.");
-        }
-
-        var now = clock.GetUtcNow();
-        var note = Truncate(request.Note, 600);
-        flags.PendingCorrection = new PendingText(text, note, now);
-        flags.CandidateRounds.Add(new CandidateRound("correction", now, diff.ChangedWords, diff.ChangedPercent, "submitted", null));
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-        // A due NextProcessAt on an Assessing attempt is picked up by the read-again sweep, which runs the correction.
-        attempt.ProcessAttempts = 0;
-        attempt.ProcessingClaimedAt = null;
-        attempt.NextProcessAt = now;
-        attempt.UpdatedAt = now;
-        db.AuditEvents.Add(new AuditEvent
-        {
-            Id = $"aud-{Guid.NewGuid():N}",
-            OccurredAt = now,
-            ActorId = userId,
-            ActorName = "candidate",
-            Action = "writing.paper.self_correction_submitted",
-            ResourceType = "WritingPaperAttempt",
-            ResourceId = attempt.Id.ToString("N"),
-            Details = JsonSerializer.Serialize(new { diff.ChangedWords, diff.ChangedPercent, note, changes = diff.Changes.Take(40) }),
-        });
-        await db.SaveChangesAsync(ct);
-        return (await GetTranscriptAsync(userId, attemptId, ct))!;
-    }
-
-    private static string NormaliseText(string? text)
-        => (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
 
     // ── Phone handoff ──────────────────────────────────────────────────────────
 
@@ -1132,7 +972,7 @@ public sealed class WritingPaperService(
             UploadCompletedAt: attempt.UploadCompletedAt,
             TranscriptAvailable: !string.IsNullOrWhiteSpace(attempt.TranscriptText)
                 && attempt.VerificationState is WritingPaperVerification.Passed or WritingPaperVerification.Approved or WritingPaperVerification.Corrected
-                    or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed);
+                    or WritingPaperVerification.PhotoChecked or WritingPaperVerification.CandidateConfirmed or WritingPaperVerification.OwnerConfirmed);
     }
 
     private static (string State, string? Message, string? NextAction) Describe(
@@ -1162,13 +1002,14 @@ public sealed class WritingPaperService(
             case WritingPaperStatuses.ReadingHandwriting:
                 return ("reading_handwriting", "We are reading your handwriting.", "No action is needed.");
             case WritingPaperStatuses.Held:
-                return ("verification_needed",
-                    WritingPaperConfidenceGate.CandidateHoldMessage + " This check can take longer than usual.",
-                    "No action is needed. Your pages are safe, and your assessment will open here as soon as it is ready.");
             case WritingPaperStatuses.NeedsConfirmation:
-                return ("check_transcript",
-                    attempt.StatusReason ?? WritingPaperProcessingService.ConfirmMessage,
-                    "Check the marked words against your photos and correct any we misread, then confirm. You can also retake a photo.");
+            case WritingPaperStatuses.AwaitingWordReview:
+                // One neutral status for every internal review (owner directive 13 Nov 2026): no guessed words, no edit control, no
+                // candidate step. The attempt really is being worked on: a held or legacy letter is picked up by the sweep, and a letter
+                // waiting on the owner has an open task on the Admin Home with an alert.
+                return ("handwriting_review",
+                    "We are reviewing your handwriting to ensure an accurate assessment.",
+                    "No action is needed. Your pages are safe, and your assessment will open here as soon as it is ready.");
             case WritingPaperStatuses.NeedsReupload:
                 return ("needs_reupload",
                     attempt.StatusReason ?? "We could not read part of your page clearly. Please retake this photo before submitting.",
@@ -1329,6 +1170,41 @@ public sealed class WritingPaperService(
         public DateTimeOffset? HoldAlertedAt { get; set; }
         /// <summary>Set when the pages were assembled in the order printed on the booklet rather than the upload order.</summary>
         public string? PageOrderNote { get; set; }
+
+        // ── Owner word review (owner directive 13 Nov 2026) ──
+
+        /// <summary>The word-level task for the owner, or null when no word was ever left unresolved. Replaces the candidate check below.</summary>
+        public WordReviewState? WordReview { get; set; }
+        /// <summary>The blind re-read rounds already spent on this letter's unclear words (bounded by writing.paper_resolve_max_rounds).</summary>
+        public int ResolveRounds { get; set; }
+        /// <summary>The photo check could not run after the retries: one alert to the owner per letter.</summary>
+        public DateTimeOffset? CheckOutageAlertedAt { get; set; }
+        /// <summary>Words settled inside the pipeline (blind re-read or verified memory), kept as the audit of what was changed and why.</summary>
+        public List<WordReviewItem> AutoResolved { get; set; } = [];
+        /// <summary>Readings that could not be confirmed and were not put to the owner (beyond the cap, review off, or handwriting the photo check says may be missing): named to the grader.</summary>
+        public List<string> UnconfirmedNotes { get; set; } = [];
+    }
+
+    /// <summary>
+    /// Clears what a set of earlier photos raised, so a fresh upload on the same attempt starts clean (13 Nov 2026): the old candidate-check
+    /// leftovers, any open word-review task (cancelled, kept as history) and the resolve rounds. Reads, provenance and photo-check history stay.
+    /// </summary>
+    internal static void ResetReviewState(FlagsDocument flags, DateTimeOffset now)
+    {
+        if (flags.WordReview is { Status: "open" } open)
+        {
+            open.Status = "cancelled";
+            open.ResolvedAt = now;
+        }
+        flags.ConfirmationItems = [];
+        flags.ConfirmRound = 0;
+        flags.CandidateDraft = null;
+        flags.PendingConfirmation = null;
+        flags.PendingCorrection = null;
+        flags.ResolveRounds = 0;
+        flags.CheckOutageAlertedAt = null;
+        flags.AutoResolved = [];
+        flags.UnconfirmedNotes = [];
     }
 
     internal sealed record SecondReadEvidence(

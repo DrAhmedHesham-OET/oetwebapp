@@ -21,6 +21,7 @@ public static class WritingPaperEndpoints
         MapLearner(app);
         MapHandoff(app);
         MapAdmin(app);
+        MapWordReview(app);
         return app;
     }
 
@@ -111,24 +112,6 @@ public static class WritingPaperEndpoints
             await service.ReportTranscriptionErrorAsync(UserId(http), id, body, ct);
             return Results.NoContent();
         }).WithName("ReportWritingPaperTranscriptionError");
-
-        group.MapGet("/attempts/{id:guid}/confirmation", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
-            => Results.Ok(await service.GetConfirmationAsync(UserId(http), id, ct)))
-            .WithName("GetWritingPaperConfirmation");
-
-        group.MapPost("/attempts/{id:guid}/confirm-transcript", async (Guid id, WritingPaperConfirmRequest body, HttpContext http, IWritingPaperService service, CancellationToken ct)
-            => Results.Ok(await service.ConfirmTranscriptAsync(UserId(http), id, body, ct)))
-            .RequireRateLimiting("PerUserWrite")
-            .WithName("ConfirmWritingPaperTranscript");
-
-        group.MapPost("/attempts/{id:guid}/retake", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
-            => Results.Ok(await service.RequestRetakeAsync(UserId(http), id, ct)))
-            .WithName("RetakeWritingPaperPages");
-
-        group.MapPost("/attempts/{id:guid}/correct-transcript", async (Guid id, WritingPaperCorrectionRequest body, HttpContext http, IWritingPaperService service, CancellationToken ct)
-            => Results.Ok(await service.SubmitCorrectionAsync(UserId(http), id, body, ct)))
-            .RequireRateLimiting("PerUserWrite")
-            .WithName("CorrectWritingPaperTranscript");
 
         group.MapPost("/attempts/{id:guid}/handoff", async (Guid id, HttpContext http, IWritingPaperService service, CancellationToken ct)
             => Results.Ok(await service.CreateHandoffAsync(UserId(http), id, ct)))
@@ -264,6 +247,55 @@ public static class WritingPaperEndpoints
 
         group.MapGet("/booklet-audit", async (IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.BookletAuditAsync(ct)));
+    }
+
+    // ── Admin: the owner's word-level review (owner directive 13 Nov 2026) ─────────────────────────────
+
+    /// <summary>
+    /// One to a few unclear handwriting words at a time, for the owner only (Super Admin). Every route requires a system administrator; no
+    /// other staff are substituted. Nothing here is reachable by a candidate, and no route returns the letter, the candidate or an image
+    /// (the page crops the stored photograph served by the paper admin route).
+    /// </summary>
+    private static void MapWordReview(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/v1/admin/writing/paper/word-review")
+            .RequireAuthorization("AdminOnly")
+            .RequireRateLimiting("PerUser");
+
+        group.MapGet("/summary", async (IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.GetSummaryAsync(ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        group.MapGet("/tasks", async (string? status, int? page, int? pageSize, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.ListAsync(status, page ?? 1, pageSize ?? 25, ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        group.MapGet("/tasks/{attemptId:guid}", async (Guid attemptId, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.GetAsync(attemptId, ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        group.MapPost("/tasks/{attemptId:guid}/items/{itemId}/decision", async (Guid attemptId, string itemId, WordReviewDecisionRequest body,
+                HttpContext http, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.DecideAsync(attemptId, itemId, body, AdminId(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapPost("/tasks/{attemptId:guid}/items/{itemId}/reopen", async (Guid attemptId, string itemId, WordReviewReopenRequest? body,
+                HttpContext http, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.ReopenAsync(attemptId, itemId, body?.Reason, AdminId(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapGet("/memory", async (string? status, int? page, int? pageSize, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.ListMemoryAsync(status, page ?? 1, pageSize ?? 25, ct)))
+            .WithAdminRead("AdminSystemAdmin");
+
+        group.MapPost("/memory/{id:guid}/disable", async (Guid id, WordReviewMemoryDisableRequest? body,
+                HttpContext http, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.DisableMemoryAsync(id, body?.Reason, AdminId(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapGet("/metrics", async (string? window, IWritingPaperWordReviewService service, CancellationToken ct)
+            => Results.Ok(await service.GetMetricsAsync(window, ct)))
+            .WithAdminRead("AdminSystemAdmin");
     }
 
     private static WritingPaperAccessRuleResponse ToRuleResponse(OetLearner.Api.Domain.WritingPaperAccessRule r)

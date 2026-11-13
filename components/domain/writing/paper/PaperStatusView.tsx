@@ -13,7 +13,6 @@ import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import type { WritingPaperState } from '@/lib/writing/paper-types';
 import { cn } from '@/lib/utils';
 import { usePaperAttempt } from './paper-utils';
-import { PaperTranscriptCheck } from './PaperTranscriptCheck';
 
 const STEPS = ['uploaded', 'checking', 'reading', 'assessing', 'ready'] as const;
 
@@ -22,8 +21,7 @@ const STEP_INDEX: Partial<Record<WritingPaperState, number>> = {
   checking_image: 1,
   needs_reupload: 1,
   reading_handwriting: 2,
-  verification_needed: 2,
-  check_transcript: 2,
+  handwriting_review: 2,
   temporary_delay: 2,
   unable_to_assess: 2,
   assessing: 3,
@@ -92,10 +90,9 @@ export function PaperStatusView({ attemptId }: { attemptId: string }) {
   const stepIndex = submissionId ? 3 : STEP_INDEX[current] ?? 1;
   const isFinal = FINAL.has(current);
   const needsReupload = current === 'needs_reupload';
-  const needsCheck = current === 'check_transcript';
   const alertVariant =
     current === 'unable_to_assess' ? 'error'
-    : current === 'needs_reupload' || current === 'temporary_delay' || current === 'check_transcript' ? 'warning'
+    : current === 'needs_reupload' || current === 'temporary_delay' ? 'warning'
     : 'info';
   const stateLabel = submissionId ? t('writing.paperMode.status.state.assessing') : t(`writing.paperMode.status.state.${current}`);
   const message = attempt.message ?? t(`writing.paperMode.status.message.${submissionId ? 'assessing' : current}`);
@@ -127,16 +124,6 @@ export function PaperStatusView({ attemptId }: { attemptId: string }) {
         ) : null}
       </div>
 
-      {needsCheck ? (
-        <PaperTranscriptCheck
-          attemptId={attempt.id}
-          onDone={() => {
-            setIntervalMs(FIRST_POLL_MS);
-            void refresh();
-          }}
-        />
-      ) : null}
-
       {showSteps ? (
         <Card padding="md">
           <ol className="space-y-3" aria-label={t('writing.paperMode.status.stepsLabel')}>
@@ -166,8 +153,8 @@ export function PaperStatusView({ attemptId }: { attemptId: string }) {
               );
             })}
           </ol>
-          {!isFinal && !needsReupload && !needsCheck ? (
-            <p className="mt-4 text-xs text-muted">{t(current === 'verification_needed' ? 'writing.paperMode.status.leaveNoteHeld' : 'writing.paperMode.status.leaveNote')}</p>
+          {!isFinal && !needsReupload ? (
+            <p className="mt-4 text-xs text-muted">{t(current === 'handwriting_review' ? 'writing.paperMode.status.leaveNoteHeld' : 'writing.paperMode.status.leaveNote')}</p>
           ) : null}
         </Card>
       ) : null}

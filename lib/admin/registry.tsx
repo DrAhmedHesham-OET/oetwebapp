@@ -204,6 +204,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/writing/mistakes', 'Writing mistakes'),
   page('content', '/admin/writing/options', 'Writing AI options', 'kill switch coach'),
   page('content', '/admin/writing/paper', 'Paper-based writing', 'handwriting ocr'),
+  page('content', '/admin/writing/paper/word-review', 'Handwriting word review', 'handwriting word review owner crop'),
   page('content', '/admin/writing/result-visibility', 'Writing result visibility'),
   page('content', '/admin/writing/scenarios', 'Writing scenarios'),
   page('content', '/admin/writing/tasks', 'Writing tasks'),

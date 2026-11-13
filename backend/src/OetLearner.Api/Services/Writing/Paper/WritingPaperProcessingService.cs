@@ -26,8 +26,20 @@ public interface IWritingPaperProcessingService
     /// <summary>The photo check of a gated machine transcript (used again by the admin read-again path). Records its evidence on the attempt.</summary>
     Task<PaperVerificationOutcome> VerifyTranscriptAsync(WritingPaperAttempt attempt, IReadOnlyList<WritingPaperPage> pages, PaperGateResult gate, CancellationToken ct);
 
-    /// <summary>The photo check of a candidate's changes to a transcript (their check before grading, or a correction after the result). Records its evidence on the attempt.</summary>
-    Task<PaperChangeCheck> CheckCandidateChangesAsync(WritingPaperAttempt attempt, string baseline, string text, string mode, CancellationToken ct);
+    /// <summary>
+    /// Continues a letter whose word-review task has been decided: applies the owner's decisions to their own spans only, freezes the
+    /// transcript and hands it to the shared grader and independent reviewers on the same charge. Idempotent; claim-guarded; no click needed.
+    /// </summary>
+    Task ResumeAfterWordReviewAsync(Guid attemptId, CancellationToken ct);
+
+    /// <summary>Attempt ids whose word-review task is fully decided but not yet continued (a crash or a retry), and letters due a reminder.</summary>
+    Task<IReadOnlyList<Guid>> DecidedWordReviewIdsAsync(int take, CancellationToken ct);
+
+    /// <summary>
+    /// Letters still in the retired candidate-check state (status needs_confirmation, or held after the candidate's rounds ran out) go back
+    /// to the pipeline with a clean review state: nobody is left waiting at a screen that no longer exists. Returns how many were released.
+    /// </summary>
+    Task<int> ReleaseLegacyCandidateGatesAsync(int take, CancellationToken ct);
 }
 
 /// <param name="Unavailable">The photo check could not run: nothing is decided (fail closed).</param>
@@ -35,18 +47,15 @@ public interface IWritingPaperProcessingService
 /// <param name="Concerns">What the check could not confirm, in candidate-safe words.</param>
 public sealed record PaperVerificationOutcome(string Transcript, bool Verified, bool Unavailable, string Verification, IReadOnlyList<string> Concerns);
 
-/// <param name="Unavailable">The photo check could not run.</param>
-/// <param name="Confirmed">No change, or every change confirmed against the photographs (also true when the photo check is off or the letter has no photo).</param>
-/// <param name="Concerns">Each unconfirmed change, in candidate-safe words.</param>
-public sealed record PaperChangeCheck(bool Unavailable, bool Confirmed, int ChangedWords, int ChangedPercent, IReadOnlyList<string> Concerns, string? Notes);
-
 /// <summary>
 /// The paper pipeline before grading (docs/WRITING-PAPER-BASED.md section 3; incident 10 Nov 2026,
 /// docs/WRITING-PAPER-BOOKLET-INCIDENT-2026-11-10.md):
 /// read 1 (Mistral OCR) -> read 2 (structured vision read: each line's origin and position) -> page checks (legibility,
 /// case notes, duplicates, printed page order) -> confidence gate with printed booklet text removed by provenance ->
-/// independent photo check of the transcript against the photographs -> graded, or held at "Check your transcript" for the
-/// candidate (owner decision 10 Nov 2026: no admin step, no grading of unconfirmed text, no credit until graded).
+/// independent photo check of the transcript against the photographs -> every unclear word is re-read blind from its own region and settled
+/// only where independent image readings agree (or the verified handwriting memory says so) -> graded; any word still unresolved becomes ONE
+/// small word-level task for the owner on the Admin Home and the same attempt continues by itself after the decision (owner directive
+/// 13 Nov 2026: a candidate never checks or edits a transcript, nothing is graded unconfirmed, no credit until graded).
 /// </summary>
 public sealed class WritingPaperProcessingService(
     LearnerDbContext db,
@@ -56,6 +65,8 @@ public sealed class WritingPaperProcessingService(
     IWritingPaperVisionReader vision,
     IWritingSubmissionService submissions,
     NotificationService notifications,
+    WritingPaperVerifiedWordStore memory,
+    WritingPaperWordReviewNotifier ownerNotifier,
     TimeProvider clock,
     ILogger<WritingPaperProcessingService> logger) : IWritingPaperProcessingService
 {
@@ -70,8 +81,8 @@ public sealed class WritingPaperProcessingService(
 
     private const string RetakeMessage = "We could not read part of your page clearly. Please retake this photo before submitting.";
 
-    public const string ConfirmMessage =
-        "Please check your transcript. We could not confirm every part of your handwriting from the photos, so nothing has been assessed yet and no credit has been used.";
+    /// <summary>The one candidate-safe wording while a letter is reviewed internally. No action, no guessed words, no human claimed.</summary>
+    public const string ReviewMessage = "We are reviewing your handwriting to ensure an accurate assessment.";
 
     public async Task<IReadOnlyList<Guid>> DueAttemptIdsAsync(int take, CancellationToken ct)
     {
@@ -112,14 +123,15 @@ public sealed class WritingPaperProcessingService(
 
         try
         {
-            if (WritingPaperService.ReadFlags(attempt.OcrFlagsJson).PendingConfirmation is not null)
+            // A letter that still carries the retired candidate-check state starts clean: no leftover flags, rounds or draft.
+            var carried = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+            if (carried.PendingConfirmation is not null || carried.ConfirmationItems.Count > 0 || carried.ConfirmRound > 0 || carried.CandidateDraft is not null)
             {
-                await RunCandidateConfirmationAsync(attempt, ct);
+                WritingPaperService.ResetReviewState(carried, clock.GetUtcNow());
+                attempt.OcrFlagsJson = JsonSerializer.Serialize(carried);
+                await db.SaveChangesAsync(ct);
             }
-            else
-            {
-                await RunAsync(attempt, ct);
-            }
+            await RunAsync(attempt, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -337,61 +349,71 @@ public sealed class WritingPaperProcessingService(
         }
 
         // Independent photo check of the transcript against the photographs (RC-02): the one stage that sees the source.
+        var checksBefore = flags.SourceChecks.Count;
         var decision = await PhotoCheckMachineAsync(attempt, pages, flags, gate, ct);
         if (decision is null)
         {
-            // The check could not run (provider down, no usable reply). Fail closed: never grade without it. Retry; once the
-            // retries are spent, the candidate checks the transcript instead (never an admin queue, never an unchecked grade).
-            if (attempt.ProcessAttempts < MaxProcessAttempts)
-            {
-                await ScheduleRetryAsync(attempt, "photo_check_unavailable", ct);
-                return;
-            }
-            await SetNeedsConfirmationAsync(attempt, flags, ItemsFromFlags(gate.Flags), ct);
+            // The check could not run (provider down, no usable reply). Never grade without it and never ask the candidate: retry, and once
+            // the quick retries are spent keep retrying slowly, with one alert to the owner (owner directive 13 Nov 2026).
+            await ScheduleCheckOutageAsync(attempt, flags, ct);
             return;
         }
 
-        var (transcript, verified, items, removed) = decision.Value;
-        if (removed > 0)
+        if (decision.Removed > 0)
         {
-            attempt.TranscriptText = transcript;
+            attempt.TranscriptText = decision.Transcript;
             attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
             await db.SaveChangesAsync(ct);
         }
 
-        if (!verified)
+        var photoChecked = flags.SourceChecks.Count > checksBefore;
+        foreach (var note in decision.Missing)
         {
-            await SetNeedsConfirmationAsync(attempt, flags, items, ct);
+            if (!flags.UnconfirmedNotes.Contains(note)) flags.UnconfirmedNotes.Add(note);
+        }
+
+        if (decision.Verified)
+        {
+            // Passed: the two reads agreed (and the photo check, when on, found nothing). PhotoChecked: the photo check settled the rest.
+            // Approved: the photo check could not run (it is off, or the letter is a PDF) and no word was concretely in doubt.
+            var verification = gate.Pass && decision.Removed == 0
+                ? WritingPaperVerification.Passed
+                : photoChecked ? WritingPaperVerification.PhotoChecked : WritingPaperVerification.Approved;
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            await StartAssessmentAsync(attempt, decision.Transcript, verification, ct);
             return;
         }
 
-        // Passed: the two reads agreed (and the photo check, when on, found nothing). PhotoChecked: the photo check settled the rest.
-        var verification = gate.Pass && removed == 0 ? WritingPaperVerification.Passed : WritingPaperVerification.PhotoChecked;
-        await StartAssessmentAsync(attempt, transcript, verification, ct);
+        await ResolveUnclearWordsAsync(attempt, pages, flags, decision, photoChecked, ct);
     }
 
     /// <summary>
     /// Runs the photo check on the machine transcript and applies what it can settle on its own: a line it saw as printed is
     /// removed only when a second, independent signal agrees (the booklet wording, or the second read also saw it printed)
-    /// and the second read did not see it as handwriting. Everything else it cannot confirm goes to the candidate.
-    /// Null when the check could not run. With the photo check switched off, a letter whose reads agreed is verified and
-    /// any other goes to the candidate.
+    /// and the second read did not see it as handwriting. Everything else it cannot confirm becomes a <see cref="WordIssue"/> for the
+    /// internal resolution (never a question to the candidate). Null when the check could not run. With the photo check switched off,
+    /// a letter whose reads agreed is verified and the gate's flags become the issues.
     /// </summary>
-    private async Task<(string Transcript, bool Verified, List<WritingPaperService.ConfirmationItem> Items, int Removed)?> PhotoCheckMachineAsync(
+    private async Task<MachineCheckOutcome?> PhotoCheckMachineAsync(
         WritingPaperAttempt attempt, IReadOnlyList<WritingPaperPage> pages, WritingPaperService.FlagsDocument flags, PaperGateResult gate, CancellationToken ct)
     {
-        var flagItems = ItemsFromFlags(gate.Flags);
-        var none = new List<WritingPaperService.ConfirmationItem>();
+        MachineCheckOutcome Unchecked()
+        {
+            var flagItems = ItemsFromFlags(gate.Flags);
+            var flagIssues = gate.Pass ? new List<WordIssue>() : IssuesFromFlags(gate.Flags);
+            return new MachineCheckOutcome(gate.Transcript, gate.Pass || flagIssues.Count == 0, gate.Pass ? new List<WritingPaperService.ConfirmationItem>() : flagItems, new List<(int Page, string Text)>(), flagIssues, new List<string>());
+        }
+
         if (!Tunables.WritingPaperSourceCheckEnabled.Value || !await vision.IsConfiguredAsync(ct))
         {
-            return (gate.Transcript, gate.Pass, gate.Pass ? none : flagItems, 0);
+            return Unchecked();
         }
 
         var images = await LoadImagesAsync(pages, ct);
         if (images.Count == 0)
         {
             // A PDF-only letter cannot be photo-checked: it is verified only when both reads agreed.
-            return (gate.Transcript, gate.Pass, gate.Pass ? none : flagItems, 0);
+            return Unchecked();
         }
 
         var asked = CheckItemsFromFlags(gate.Flags);
@@ -407,7 +429,10 @@ public sealed class WritingPaperProcessingService(
         var check = await vision.CheckTranscriptAsync(attempt.UserId, attempt.Id, images, request, ct);
         if (check is null)
         {
-            flags.SourceChecks.Add(Record("machine", null, "unavailable", asked, request.RemovedAsPrinted));
+            // One "unavailable" record, refreshed on every slow retry, rather than one per retry for up to three days.
+            var unavailable = Record("machine", null, "unavailable", asked, request.RemovedAsPrinted);
+            if (flags.SourceChecks.Count > 0 && flags.SourceChecks[^1] is { Mode: "machine", Outcome: "unavailable" }) flags.SourceChecks[^1] = unavailable;
+            else flags.SourceChecks.Add(unavailable);
             attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
             await db.SaveChangesAsync(ct);
             return null;
@@ -419,10 +444,10 @@ public sealed class WritingPaperProcessingService(
             flags.Excluded.Add(new PaperSpan(line.Page, WritingPaperConfidenceGate.KindPrintedText, line.Text,
                 "The photo check saw this line as printed, and a second signal agrees (booklet wording or the second read); it was removed before grading."));
         }
-        flags.SourceChecks.Add(Record("machine", check, outcome.Verified ? "verified" : "needs_candidate", asked, request.RemovedAsPrinted));
+        flags.SourceChecks.Add(Record("machine", check, outcome.Verified ? "verified" : "needs_resolution", asked, request.RemovedAsPrinted));
         attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         await db.SaveChangesAsync(ct);
-        return (outcome.Transcript, outcome.Verified, outcome.Items, outcome.RemovedLines.Count);
+        return outcome;
 
         WritingPaperService.SourceCheckRecord Record(string mode, PaperSourceCheck? c, string result, List<PaperCheckItem> items, IReadOnlyList<string> removedAsPrinted)
             => new(mode, c?.Verdict ?? "none", result, items,
@@ -430,16 +455,24 @@ public sealed class WritingPaperProcessingService(
                 removedAsPrinted.ToList(), c?.Notes, c?.Model, clock.GetUtcNow());
     }
 
+    /// <param name="Issues">Every word or line that is still in doubt, for the internal resolution. Empty means nothing concrete is left.</param>
+    /// <param name="Missing">Handwriting the photo check says is not in the transcript: named to the grader, never a candidate task.</param>
     internal sealed record MachineCheckOutcome(
-        string Transcript, bool Verified, List<WritingPaperService.ConfirmationItem> Items, List<(int Page, string Text)> RemovedLines);
+        string Transcript, bool Verified, List<WritingPaperService.ConfirmationItem> Items, List<(int Page, string Text)> RemovedLines,
+        List<WordIssue> Issues, List<string> Missing)
+    {
+        public int Removed => RemovedLines.Count;
+    }
 
-    /// <summary>Pure: what a photo check settles on its own, and what is left for the candidate.</summary>
+    /// <summary>Pure: what a photo check settles on its own, and the words that are left in doubt for the internal resolution.</summary>
     internal static MachineCheckOutcome ApplyMachineCheck(
         string transcript, PaperSourceCheck check, IReadOnlyList<PaperCheckItem> asked, IReadOnlyList<WritingPaperService.PageProvenance> provenance)
     {
         var lines = transcript.Replace("\r\n", "\n").Split('\n').ToList();
         var removed = new List<(int Page, string Text)>();
         var items = new List<WritingPaperService.ConfirmationItem>();
+        var issues = new List<WordIssue>();
+        var missingNotes = new List<string>();
 
         var printedEvidence = provenance.SelectMany(p => p.Lines.Where(l => l.Origin == "printed").Select(l => WritingPaperBookletFilter.Norm(l.Text)))
             .Where(n => n.Length > 0).ToList();
@@ -470,15 +503,25 @@ public sealed class WritingPaperProcessingService(
             items.Add(new WritingPaperService.ConfirmationItem(
                 finding.Page ?? 0, line.Trim(),
                 finding.Reason == "printed"
-                    ? "This line may be printed on the booklet rather than written by you. Remove it unless you wrote it."
-                    : "We could not find this line on your pages. Check it against your photo."));
+                    ? "This line may be printed on the booklet rather than written by the candidate."
+                    : "This line was not found on the pages."));
+            issues.Add(new WordIssue
+            {
+                Page = finding.Page ?? 0,
+                Kind = "line_origin",
+                Text = line.Trim(),
+                CheckStatus = finding.Reason == "printed" ? "printed" : "not_on_page",
+                Note = finding.Reason == "printed"
+                    ? "The photo check saw this line as printed on the booklet, but the second read saw it as handwriting."
+                    : "The photo check could not find this line on the pages.",
+            });
         }
 
         foreach (var missing in check.Missing)
         {
-            items.Add(new WritingPaperService.ConfirmationItem(
-                missing.Page ?? 0, missing.Text,
-                "This handwriting may be missing from the transcript. Add it where it belongs if you wrote it."));
+            // Left-out handwriting cannot be placed in the transcript from the check's quote alone: it is named to the grader and shown to
+            // the admin, never asked of the candidate and never inserted at a guessed position.
+            missingNotes.Add($"page {(missing.Page is > 0 ? missing.Page.ToString() : "?")}: handwriting that may be missing from the transcript: \"{missing.Text}\"");
         }
 
         foreach (var result in check.Items.Where(i => i.Status != "confirmed"))
@@ -490,19 +533,25 @@ public sealed class WritingPaperProcessingService(
             items.Add(new WritingPaperService.ConfirmationItem(
                 question.Page, question.Text,
                 result.Status == "different" && !string.IsNullOrWhiteSpace(result.Seen)
-                    ? $"Check this against your photo: it may read \"{result.Seen}\"."
-                    : "We could not read this with confidence. Check it against your photo."));
+                    ? $"The photo check read this as \"{result.Seen}\"."
+                    : "The photo check could not read this with confidence."));
+            issues.Add(new WordIssue
+            {
+                Page = question.Page,
+                Kind = question.Kind,
+                Text = question.Text,
+                CheckSeen = result.Seen,
+                CheckStatus = result.Status == "different" ? "different" : "unclear",
+                Note = question.Note,
+            });
         }
 
         var text = string.Join('\n', lines);
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
-        var verified = items.Count == 0 && (check.Verdict == "pass" || (check.Verdict == "fail" && removed.Count > 0));
-        if (!verified && items.Count == 0)
-        {
-            items.Add(new WritingPaperService.ConfirmationItem(0, string.Empty,
-                "We could not confirm the transcript against your photos. Read it through and correct any word we misread."));
-        }
-        return new MachineCheckOutcome(text, verified, items, removed);
+        // Nothing concrete in doubt means the transcript stands. A non-pass verdict that points at no word, line or page is recorded in the
+        // source-check history and named to the grader (13 Nov 2026): it is never a reason to hold a letter with no one able to act on it.
+        var verified = issues.Count == 0;
+        return new MachineCheckOutcome(text, verified, items, removed, issues, missingNotes);
     }
 
     /// <summary>
@@ -547,134 +596,581 @@ public sealed class WritingPaperProcessingService(
         {
             return new PaperVerificationOutcome(gate.Transcript, false, true, WritingPaperVerification.Held, ["The photo check could not run."]);
         }
-        var (transcript, verified, items, removed) = decision.Value;
         return new PaperVerificationOutcome(
-            transcript,
-            verified,
+            decision.Transcript,
+            decision.Verified,
             false,
-            gate.Pass && removed == 0 ? WritingPaperVerification.Passed : WritingPaperVerification.PhotoChecked,
-            items.Select(i => i.Text.Length > 0 ? $"{i.Note} ({i.Text})" : i.Note).ToList());
+            gate.Pass && decision.Removed == 0 ? WritingPaperVerification.Passed : WritingPaperVerification.PhotoChecked,
+            decision.Items.Select(i => i.Text.Length > 0 ? $"{i.Note} ({i.Text})" : i.Note).ToList());
     }
 
-    public async Task<PaperChangeCheck> CheckCandidateChangesAsync(
-        WritingPaperAttempt attempt, string baseline, string text, string mode, CancellationToken ct)
+    // ── internal word resolution and the owner's word review (owner directive 13 Nov 2026) ─────────────────────────────
+
+    /// <summary>One uncertain word on its way through the internal resolution: where it is, and what memory said about it.</summary>
+    private sealed class IssueWork
     {
-        var diff = WritingPaperTextDiff.Compare(baseline, text);
-        if (diff.Changes.Count == 0) return new PaperChangeCheck(false, true, 0, 0, [], null);
-        if (!Tunables.WritingPaperSourceCheckEnabled.Value || !await vision.IsConfiguredAsync(ct))
+        public required WordIssue Issue { get; init; }
+        /// <summary>The reading that is in the transcript at this place.</summary>
+        public string Reading { get; set; } = string.Empty;
+        public int Occurrence { get; set; }
+        public string Before { get; set; } = string.Empty;
+        public string After { get; set; } = string.Empty;
+        public int[]? Box { get; set; }
+        public int Line { get; set; }
+        public int PageNo { get; set; }
+        public string PageSha { get; set; } = string.Empty;
+        public string AltKey { get; set; } = string.Empty;
+        public string BoxKey { get; set; } = "none";
+        public string? WriterText { get; set; }
+        public WritingPaperVerifiedWord? Global { get; set; }
+        public string? Source { get; set; }
+        public Guid? MemoryId { get; set; }
+        public bool NotInTranscript { get; set; }
+    }
+
+    private static WordIssue CloneIssue(WordIssue i) => new()
+    {
+        Page = i.Page, Kind = i.Kind, Text = i.Text, CheckSeen = i.CheckSeen, CheckStatus = i.CheckStatus, Note = i.Note,
+    };
+
+    /// <summary>Where a reading sits on the page photograph: the page, the line among the handwritten lines, and the line's box. The nth match is used.</summary>
+    private static (int Page, int Line, int[]? Box) LocatePlacement(
+        IReadOnlyList<WritingPaperService.PageProvenance> provenance, int pageNo, IReadOnlyList<string> readings, int nth)
+    {
+        var wanted = readings.Select(WritingPaperWordRules.Loose).Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count == 0) return (pageNo, 0, null);
+        var seen = 0;
+        (int Page, int Line, int[]? Box)? last = null;
+        foreach (var page in provenance.Where(p => pageNo <= 0 || p.PageNo == pageNo).OrderBy(p => p.PageNo))
         {
-            return new PaperChangeCheck(false, true, diff.ChangedWords, diff.ChangedPercent, [], "The photo check is off.");
+            var handwritten = page.Lines.Where(l => l.Origin != "printed").ToList();
+            for (var i = 0; i < handwritten.Count; i++)
+            {
+                var line = WritingPaperWordRules.Loose(handwritten[i].Text);
+                if (line.Length == 0 || !wanted.Any(w => line.Contains(w, StringComparison.Ordinal))) continue;
+                last = (page.PageNo, i + 1, handwritten[i].Box);
+                if (seen++ == nth) return last.Value;
+            }
+        }
+        return last ?? (pageNo, 0, null);
+    }
+
+    private static int[]? Widen(int[]? box, int steps)
+        => WritingPaperWordRules.Widen(box, steps, Tunables.WritingPaperWordReviewWiderPercent.Value);
+
+    private WordReviewItem ToItem(IssueWork w, string status)
+    {
+        var issue = w.Issue;
+        var alternatives = new List<string>();
+        void Add(string? reading)
+        {
+            if (!string.IsNullOrWhiteSpace(reading) && !WritingPaperWordRules.Same(reading, w.Reading)
+                && !alternatives.Any(a => WritingPaperWordRules.Same(a, reading)))
+            {
+                alternatives.Add(reading.Trim());
+            }
+        }
+        Add(w.Issue.BlindLegible ? w.Issue.BlindText : null);
+        Add(issue.CheckSeen);
+        Add(issue.Text);
+        return new WordReviewItem
+        {
+            Page = w.PageNo,
+            Line = w.Line,
+            Kind = issue.Kind,
+            HighRisk = WritingPaperWordRules.IsHighRisk(issue.Kind),
+            Origin = issue.Kind is "line_origin" or "source_unconfirmed" ? "line" : "word",
+            Text = w.Reading,
+            Suggestion = alternatives.FirstOrDefault(),
+            Alternatives = alternatives,
+            Before = w.Before,
+            After = w.After,
+            Occurrence = w.Occurrence,
+            Box = w.Box,
+            Status = status,
+            ResolvedText = issue.Remove ? null : issue.ResolvedText,
+            Source = w.Source ?? (issue.Resolved ? "crop_reread" : null),
+            Note = issue.Basis ?? issue.Note,
+            MemoryId = w.MemoryId,
+            BlindText = issue.BlindLegible ? issue.BlindText : null,
+            AltKey = w.AltKey,
+            BoxKey = w.BoxKey,
+            PageSha256 = w.PageSha,
+            ShadowMemoryId = w.Global?.Id,
+            ResolvedAt = status == "open" ? null : clock.GetUtcNow(),
+            ResolvedBy = status == "open" ? null : "system",
+        };
+    }
+
+    /// <summary>
+    /// The heart of the 13 Nov 2026 repair. Every word the reads and the photo check could not settle is (1) matched against the verified
+    /// handwriting memory (the same photograph and crop is never put to the owner twice), (2) re-read BLIND from its own region of the
+    /// photograph, and settled only where independent image readings agree, and only then (3) put to the owner as one small word-level task.
+    /// Nothing is guessed from the sentence's meaning, nothing is graded unconfirmed, and the candidate is never asked.
+    /// </summary>
+    private async Task ResolveUnclearWordsAsync(
+        WritingPaperAttempt attempt, IReadOnlyList<WritingPaperPage> pages, WritingPaperService.FlagsDocument flags,
+        MachineCheckOutcome outcome, bool photoChecked, CancellationToken ct)
+    {
+        var transcript = outcome.Transcript;
+        var memoryOn = Tunables.WritingPaperMemoryEnabled.Value;
+        var globalAuto = Tunables.WritingPaperMemoryGlobalAuto.Value;
+        var globalMin = Tunables.WritingPaperMemoryGlobalMinAgreements.Value;
+
+        // 1. Place every doubt in the transcript and on its photograph. One work item per occurrence (at most three) of a repeated reading.
+        var work = new List<IssueWork>();
+        foreach (var issue in outcome.Issues)
+        {
+            var readings = new[] { issue.Text, issue.CheckSeen }
+                .Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).Distinct(StringComparer.Ordinal).ToList();
+            var found = readings
+                .Select(r => (Reading: r, At: WritingPaperWordRules.Occurrences(transcript, r)))
+                .FirstOrDefault(x => x.At.Count > 0);
+            if (found.Reading is null)
+            {
+                // Neither reading is in the transcript, so the transcript holds no doubt about this word.
+                issue.ResolvedText = issue.Text;
+                issue.Basis = "not in the transcript";
+                work.Add(new IssueWork { Issue = issue, NotInTranscript = true, Reading = issue.Text, PageNo = issue.Page });
+                continue;
+            }
+
+            var count = Math.Min(3, found.At.Count);
+            for (var k = 0; k < count; k++)
+            {
+                var item = k == 0 ? issue : CloneIssue(issue);
+                var at = found.At[k];
+                var place = LocatePlacement(flags.Provenance, issue.Page, readings, k);
+                var w = new IssueWork
+                {
+                    Issue = item,
+                    Reading = found.Reading,
+                    Occurrence = k,
+                    Before = WritingPaperWordRules.ContextBefore(transcript, at),
+                    After = WritingPaperWordRules.ContextAfter(transcript, at + found.Reading.Length),
+                    PageNo = place.Page,
+                    Line = place.Line,
+                    Box = place.Box,
+                };
+                w.PageSha = pages.FirstOrDefault(p => p.PageNo == w.PageNo)?.Sha256 ?? string.Empty;
+                w.AltKey = WritingPaperWordRules.AltKey(item.Kind, [item.Text, item.CheckSeen]);
+                w.BoxKey = WritingPaperWordRules.BoxKey(w.Box);
+                work.Add(w);
+            }
         }
 
-        var pages = await db.WritingPaperPages.Where(p => p.AttemptId == attempt.Id && !p.IsRemoved).OrderBy(p => p.PageNo).ToListAsync(ct);
-        var images = await LoadImagesAsync(pages, ct);
-        if (images.Count == 0)
+        // 2. The verified handwriting memory. The same photograph and crop settles itself; the same candidate's earlier words and other
+        //    candidates' shadow-tested words are only ever supporting evidence for the blind re-read below.
+        if (memoryOn)
         {
-            return new PaperChangeCheck(false, true, diff.ChangedWords, diff.ChangedPercent, [], "No photo could be checked (PDF upload).");
+            foreach (var w in work.Where(x => !x.Issue.Resolved))
+            {
+                var context = WritingPaperWordRules.ContextOf(w.Before, w.After);
+                var exact = w.PageSha.Length > 0 ? await memory.FindExactAsync(w.PageSha, w.BoxKey, w.AltKey, context, ct) : null;
+                // An owner "illegible" on a date, dose, frequency, ratio, number or negation held that letter: it is never settled from memory.
+                if (exact is not null && !(exact.Decision == "illegible" && WritingPaperWordRules.IsHighRisk(w.Issue.Kind)))
+                {
+                    switch (exact.Decision)
+                    {
+                        case "remove":
+                            w.Issue.Remove = true;
+                            break;
+                        case "illegible":
+                            w.Issue.ResolvedText = w.Reading;
+                            break;
+                        default:
+                            w.Issue.ResolvedText = exact.ConfirmedText;
+                            break;
+                    }
+                    w.Issue.Basis = "the same photograph and place were verified by the owner before";
+                    w.Source = "memory_exact";
+                    w.MemoryId = exact.Id;
+                    await memory.RecordHitAsync(exact, "exact", attempt.Id, ct);
+                    continue;
+                }
+                if (WritingPaperWordRules.IsHighRisk(w.Issue.Kind)) continue;
+                w.WriterText = (await memory.FindWriterAsync(attempt.UserId, w.AltKey, ct))?.ConfirmedText;
+                w.Global = await memory.FindGlobalAsync(w.AltKey, attempt.UserId, ct);
+            }
         }
 
-        var asked = diff.Changes
-            .Take(40)
-            .Select((c, i) => new PaperCheckItem(
-                $"c{i + 1}", 0, "candidate_change",
-                c.After.Length > 0 ? c.After : "(the candidate removed this text)",
-                c.Before.Length > 0 ? $"the machine read \"{c.Before}\" here" : "the candidate added this text"))
+        // 3. The blind re-read, bounded. Round 1 reads the located region; round 2 reads a wider one. The reads are paid calls, so the
+        //    number of rounds is an admin setting and the rounds already spent on this letter are remembered.
+        var roundsRun = 0;
+        var maxRounds = Tunables.WritingPaperResolveMaxRounds.Value;
+        var pending = work.Where(x => !x.Issue.Resolved).ToList();
+        if (pending.Count > 0 && flags.ResolveRounds < maxRounds && await vision.IsConfiguredAsync(ct))
+        {
+            var images = await LoadImagesAsync(pages, ct);
+            for (var round = flags.ResolveRounds; round < maxRounds && pending.Count > 0 && images.Count > 0; round++)
+            {
+                attempt.ProcessingClaimedAt = clock.GetUtcNow();
+                await db.SaveChangesAsync(ct);
+                var requests = pending
+                    .Select((w, i) => new PaperRegionRequest($"r{i + 1}", w.PageNo, w.Issue.Kind, Widen(w.Box, round),
+                        TrimWords(w.Before, 2, fromEnd: true), TrimWords(w.After, 2, fromEnd: false)))
+                    .ToList();
+                var results = await vision.ReadRegionsAsync(attempt.UserId, attempt.Id, images, requests, ct);
+                flags.ResolveRounds = round + 1;
+                roundsRun++;
+                if (results is null) break;
+
+                for (var i = 0; i < pending.Count; i++)
+                {
+                    var w = pending[i];
+                    var r = results.FirstOrDefault(x => string.Equals(x.Id, $"r{i + 1}", StringComparison.OrdinalIgnoreCase));
+                    if (r is null) continue;
+                    w.Issue.BlindText = r.Text;
+                    w.Issue.BlindLegible = r.Legible;
+                    w.Issue.BlindStruck = r.Struck;
+                    w.Issue.BlindOrigin = r.Origin;
+                    var globalText = globalAuto && w.Global is { } g && g.ShadowDisagreements == 0 && g.ShadowAgreements >= globalMin && !g.HighRisk
+                        ? g.ConfirmedText
+                        : null;
+                    var decided = WritingPaperWordRules.Decide(w.Issue, w.WriterText, globalText);
+                    if (!decided) continue;
+                    if (w.Issue.Basis?.StartsWith("a verified example", StringComparison.Ordinal) == true && w.Global is not null)
+                    {
+                        w.Source = "global_memory";
+                        w.MemoryId = w.Global.Id;
+                        await memory.RecordHitAsync(w.Global, "global", attempt.Id, ct);
+                    }
+                    else if (w.Issue.Basis?.Contains("verified for this candidate", StringComparison.Ordinal) == true)
+                    {
+                        w.Source = "writer_memory";
+                        await memory.RecordWriterHitAsync(attempt.UserId, w.AltKey, attempt.Id, ct);
+                    }
+                    else
+                    {
+                        w.Source = "crop_reread";
+                    }
+                }
+                pending = work.Where(x => !x.Issue.Resolved).ToList();
+            }
+        }
+        var imageChecked = photoChecked || roundsRun > 0;
+
+        // 4. Apply what was settled to its own spans only; every other word stays exactly as read.
+        var settled = work.Where(x => x.Issue.Resolved && !x.NotInTranscript).ToList();
+        var applyItems = settled
+            .Select(w => ToItem(w, w.Issue.Remove ? "removed" : w.Source is "memory_exact" or "writer_memory" or "global_memory" ? "memory" : "auto"))
             .ToList();
-        var request = new PaperSourceCheckRequest(mode, text, asked, [], []);
-        attempt.ProcessingClaimedAt = clock.GetUtcNow();
-        await db.SaveChangesAsync(ct);
-        var check = await vision.CheckTranscriptAsync(attempt.UserId, attempt.Id, images, request, ct);
+        var notApplied = new List<string>();
+        transcript = WritingPaperWordRules.Apply(transcript, applyItems, notApplied);
+        foreach (var item in applyItems.Take(40)) flags.AutoResolved.Add(item);
+        foreach (var text in notApplied) flags.UnconfirmedNotes.Add($"{text} (settled, but no longer found in the transcript)");
 
-        var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
-        if (check is null)
+        // 5. What is left is a word-level task for the owner (or, with the switch off, a named reading for the grader).
+        var remaining = work.Where(x => !x.Issue.Resolved).ToList();
+        if (settled.Count > 0)
         {
-            flags.SourceChecks.Add(new WritingPaperService.SourceCheckRecord(
-                mode, "none", "unavailable", asked, [], [], [], [], null, null, clock.GetUtcNow()));
-            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-            await db.SaveChangesAsync(ct);
-            return new PaperChangeCheck(true, false, diff.ChangedWords, diff.ChangedPercent, [], null);
+            AuditCandidate(attempt, "writing.paper.words_settled_internally", new
+            {
+                words = settled.Count,
+                viaMemory = settled.Count(w => w.Source is "memory_exact" or "writer_memory" or "global_memory"),
+                viaBlindRead = settled.Count(w => w.Source == "crop_reread"),
+                kinds = settled.Select(w => w.Issue.Kind).Distinct().ToArray(),
+            });
         }
-
-        var unconfirmed = check.Items
-            .Where(i => i.Status != "confirmed"
-                && !(i.Status == "different"
-                     && SameReading(i.Seen, asked.FirstOrDefault(a => string.Equals(a.Id, i.Id, StringComparison.OrdinalIgnoreCase))?.Text)))
-            .ToList();
-        flags.SourceChecks.Add(new WritingPaperService.SourceCheckRecord(
-            mode, check.Verdict, unconfirmed.Count == 0 ? "confirmed" : "not_confirmed", asked,
-            check.NotHandwritten.ToList(), check.Missing.ToList(), check.Items.ToList(), [], check.Notes, check.Model, clock.GetUtcNow()));
+        attempt.TranscriptText = transcript;
         attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
         await db.SaveChangesAsync(ct);
 
-        var concerns = unconfirmed
-            .Select(u => (Result: u, Question: asked.FirstOrDefault(a => string.Equals(a.Id, u.Id, StringComparison.OrdinalIgnoreCase))))
-            .Where(x => x.Question is not null)
-            .Select(x => !string.IsNullOrWhiteSpace(x.Result.Seen)
-                ? $"\"{x.Question!.Text}\": your photo does not seem to show this; it may read \"{x.Result.Seen}\"."
-                : $"\"{x.Question!.Text}\": your photo does not seem to show this change.")
+        if (remaining.Count == 0)
+        {
+            await StartAssessmentAsync(attempt, transcript, imageChecked ? WritingPaperVerification.PhotoChecked : WritingPaperVerification.Approved, ct);
+            return;
+        }
+
+        var cap = Tunables.WritingPaperWordReviewMaxWords.Value;
+        var ordered = remaining
+            .OrderByDescending(w => WritingPaperWordRules.IsHighRisk(w.Issue.Kind))
+            .ThenBy(w => w.PageNo).ThenBy(w => w.Line)
             .ToList();
-        return new PaperChangeCheck(false, unconfirmed.Count == 0, diff.ChangedWords, diff.ChangedPercent, concerns, check.Notes);
+        foreach (var beyond in ordered.Skip(cap))
+        {
+            flags.UnconfirmedNotes.Add($"page {beyond.PageNo}: \"{beyond.Reading}\" ({beyond.Issue.Kind}) could not be confirmed");
+        }
+        var items = ordered.Take(cap).Select((w, i) => { var item = ToItem(w, "open"); item.Id = $"w{i + 1}"; return item; }).ToList();
+
+        if (!Tunables.WritingPaperWordReviewEnabled.Value)
+        {
+            foreach (var item in items) flags.UnconfirmedNotes.Add($"page {item.Page}: \"{item.Text}\" ({item.Kind}) could not be confirmed");
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            await db.SaveChangesAsync(ct);
+            await StartAssessmentAsync(attempt, transcript, WritingPaperVerification.Approved, ct);
+            return;
+        }
+
+        await CreateWordReviewTaskAsync(attempt, flags, items, transcript, ct);
     }
 
-    /// <summary>The candidate submitted their checked transcript: grade it at once when they changed nothing, otherwise confirm their changes against the photographs first.</summary>
-    private async Task RunCandidateConfirmationAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    private static string TrimWords(string text, int words, bool fromEnd)
     {
+        var parts = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', fromEnd ? parts.Skip(Math.Max(0, parts.Length - words)) : parts.Take(words));
+    }
+
+    /// <summary>Opens the owner's word-level task for this attempt, holds the letter with the neutral status and tells the owner once.</summary>
+    private async Task CreateWordReviewTaskAsync(
+        WritingPaperAttempt attempt, WritingPaperService.FlagsDocument flags, List<WordReviewItem> items, string transcript, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var state = new WordReviewState
+        {
+            Status = "open",
+            Round = (flags.WordReview?.Round ?? 0) + 1,
+            CreatedAt = now,
+            Items = items,
+        };
+        flags.WordReview = state;
+        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.TranscriptText = transcript;
+        attempt.Status = WritingPaperStatuses.AwaitingWordReview;
+        attempt.StatusReason = ReviewMessage;
+        attempt.VerificationState = WritingPaperVerification.Held;
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.UpdatedAt = now;
+        AuditCandidate(attempt, "writing.paper.word_review_requested", new
+        {
+            words = items.Count,
+            highRisk = items.Count(i => i.HighRisk),
+            kinds = items.Select(i => i.Kind).Distinct().ToArray(),
+            pages = items.Select(i => i.Page).Distinct().OrderBy(p => p).ToArray(),
+            round = state.Round,
+        });
+        await db.SaveChangesAsync(ct);
+
+        if (await ownerNotifier.NotifyAsync(attempt.Id, items.Count, state.Round, reminder: false, ct))
+        {
+            state.NotifiedAt = now;
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    public async Task ResumeAfterWordReviewAsync(Guid attemptId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var leaseCutoff = now - ClaimLease;
+        var claimed = await db.WritingPaperAttempts
+            .Where(a => a.Id == attemptId
+                && a.Status == WritingPaperStatuses.AwaitingWordReview
+                && !a.AdminHold
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.ProcessingClaimedAt, now), ct);
+        if (claimed == 0) return;
+
+        var attempt = await db.WritingPaperAttempts.FirstAsync(a => a.Id == attemptId, ct);
+        await db.Entry(attempt).ReloadAsync(ct);
         var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
-        var pending = flags.PendingConfirmation!;
-        var baseline = attempt.TranscriptText ?? string.Empty;
+        var state = flags.WordReview;
+        if (state is null || state.Status == "cancelled" || state.Items.Any(i => i.Status == "open"))
+        {
+            attempt.ProcessingClaimedAt = null;
+            await db.SaveChangesAsync(ct);
+            return;
+        }
 
-        var check = await CheckCandidateChangesAsync(attempt, baseline, pending.Text, "candidate", ct);
-        flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+        try
+        {
+            if (state.Status == "open")
+            {
+                // First continuation: the owner's decisions are applied once, each to its own span, and the transcript is frozen. Nothing
+                // else in the letter changes. The decisions verify the TRANSCRIPTION only; the grader still judges the candidate's writing.
+                var notApplied = new List<string>();
+                state.BaseTranscript = attempt.TranscriptText;
+                attempt.TranscriptText = WritingPaperWordRules.Apply(attempt.TranscriptText ?? string.Empty, state.Items, notApplied);
+                foreach (var text in notApplied)
+                {
+                    var missing = $"{text} (decided, but no longer found in the transcript)";
+                    if (!flags.UnconfirmedNotes.Contains(missing)) flags.UnconfirmedNotes.Add(missing);
+                }
+                state.Status = "resolved";
+                state.ResolvedAt = now;
+                attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+                AuditCandidate(attempt, "writing.paper.word_review_resolved", new
+                {
+                    words = state.Items.Count,
+                    confirmed = state.Items.Count(i => i.Status is "confirmed" or "entered"),
+                    illegible = state.Items.Count(i => i.Status == "illegible"),
+                    removed = state.Items.Count(i => i.Status == "removed"),
+                    waitedMinutes = (int)(now - state.CreatedAt).TotalMinutes,
+                });
+                await db.SaveChangesAsync(ct);
+            }
 
-        if (check.Unavailable && attempt.ProcessAttempts < MaxProcessAttempts)
+            // The owner marked a material reading (a date, dose, frequency, ratio, number or negation) illegible: nothing is fabricated and
+            // nothing is graded on it. The letter is held for an explicit decision (Admin > Writing > Paper-Based: correct, request a re-upload).
+            if (state.Items.Any(i => i.Status == "illegible" && i.HighRisk))
+            {
+                attempt.Status = WritingPaperStatuses.Held;
+                attempt.AdminHold = true;
+                attempt.StatusReason = ReviewMessage;
+                attempt.ProcessingClaimedAt = null;
+                attempt.NextProcessAt = null;
+                attempt.UpdatedAt = now;
+                AuditCandidate(attempt, "writing.paper.owner_held_illegible", new { words = state.Items.Count(i => i.Status == "illegible" && i.HighRisk) });
+                await db.SaveChangesAsync(ct);
+                await AlertAdminsAsync(attempt, "A handwritten letter has a date, dose or other clinical reading that the owner marked illegible, so it was not graded. Open Admin > Writing > Paper-Based to correct it or ask for a re-upload.", ct);
+                return;
+            }
+
+            foreach (var item in state.Items.Where(i => i.Status == "illegible"))
+            {
+                var note = $"page {item.Page}: a word the owner could not read in the handwriting stays as [?] and is not the candidate's error";
+                if (!flags.UnconfirmedNotes.Contains(note)) flags.UnconfirmedNotes.Add(note);
+            }
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            await db.SaveChangesAsync(ct);
+            await StartAssessmentAsync(attempt, attempt.TranscriptText ?? string.Empty, WritingPaperVerification.OwnerConfirmed, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            attempt.ProcessingClaimedAt = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Never lost: the decisions are stored, so the sweep continues this letter again after a short wait. No credit has been used.
+            logger.LogWarning(ex, "Continuing paper attempt {AttemptId} after the word review failed; it will be retried.", attemptId);
+            attempt.ProcessingClaimedAt = null;
+            attempt.LastErrorCode = Truncate(ex is ApiException api ? api.ErrorCode : "resume_failed", 64);
+            attempt.NextProcessAt = clock.GetUtcNow().AddMinutes(Tunables.WritingPaperHoldRetryMinutes.Value);
+            attempt.UpdatedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+    }
+
+    public async Task<IReadOnlyList<Guid>> DecidedWordReviewIdsAsync(int take, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var leaseCutoff = now - ClaimLease;
+        var candidates = await db.WritingPaperAttempts.AsNoTracking()
+            .Where(a => a.Status == WritingPaperStatuses.AwaitingWordReview
+                && !a.AdminHold
+                // Set only once every word is decided (or a retry is due), so letters still waiting on the owner never crowd these rows out.
+                && a.NextProcessAt != null && a.NextProcessAt <= now
+                && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
+            .OrderBy(a => a.NextProcessAt)
+            .Select(a => new { a.Id, a.OcrFlagsJson })
+            .Take(Math.Max(1, take) * 4)
+            .ToListAsync(ct);
+        return candidates
+            .Where(a => WritingPaperService.ReadFlags(a.OcrFlagsJson).WordReview is { Status: not "cancelled" } state && state.Items.Count > 0 && state.Items.All(i => i.Status != "open"))
+            .Select(a => a.Id)
+            .Take(Math.Max(1, take))
+            .ToList();
+    }
+
+    public async Task<int> ReleaseLegacyCandidateGatesAsync(int take, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var rows = await db.WritingPaperAttempts
+            .Where(a => a.Status == WritingPaperStatuses.NeedsConfirmation || (a.Status == WritingPaperStatuses.Held && a.AdminHold))
+            .OrderBy(a => a.UpdatedAt)
+            .Take(Math.Max(take * 10, 50))
+            .ToListAsync(ct);
+        var released = 0;
+        foreach (var attempt in rows)
+        {
+            if (released >= Math.Max(1, take)) break;
+            var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
+            var legacy = attempt.Status == WritingPaperStatuses.NeedsConfirmation
+                || flags.ConfirmRound > 0 || flags.CandidateDraft is not null || flags.ConfirmationItems.Count > 0;
+            // A letter an admin (or the owner's illegible decision) held on purpose carries none of the candidate-check leftovers.
+            if (!legacy) continue;
+
+            var from = attempt.Status;
+            WritingPaperService.ResetReviewState(flags, now);
+            attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+            attempt.Status = WritingPaperStatuses.Checking;
+            attempt.StatusReason = null;
+            attempt.AdminHold = false;
+            attempt.VerificationState = WritingPaperVerification.None;
+            attempt.ProcessAttempts = 0;
+            attempt.ProcessingClaimedAt = null;
+            attempt.NextProcessAt = now;
+            attempt.UpdatedAt = now;
+            AuditCandidate(attempt, "writing.paper.legacy_gate_released", new { from, reason = "the candidate transcript check was retired on 13 Nov 2026" });
+            released++;
+        }
+        if (released > 0) await db.SaveChangesAsync(ct);
+        return released;
+    }
+
+    /// <summary>
+    /// The photo check could not run: never grade without it and never ask the candidate. Quick retries first; once they are spent the
+    /// letter keeps waiting safely and is retried every few minutes (one alert to the owner), until the hold limit.
+    /// </summary>
+    private async Task ScheduleCheckOutageAsync(WritingPaperAttempt attempt, WritingPaperService.FlagsDocument flags, CancellationToken ct)
+    {
+        if (attempt.ProcessAttempts < MaxProcessAttempts && flags.CheckOutageAlertedAt is null)
         {
             await ScheduleRetryAsync(attempt, "photo_check_unavailable", ct);
             return;
         }
 
-        if (check.Confirmed || check.Unavailable)
+        var now = clock.GetUtcNow();
+        var waitingSince = attempt.ProcessingStartedAt ?? attempt.CreatedAt;
+        if (now - waitingSince > TimeSpan.FromHours(Tunables.WritingPaperHoldMaxHours.Value))
         {
-            // The candidate is the author and the change cap held; when the photo check stays unavailable their check stands.
-            flags.PendingConfirmation = null;
-            flags.CandidateDraft = null;
-            flags.ConfirmationItems = [];
-            flags.CandidateRounds.Add(new WritingPaperService.CandidateRound(
-                "confirmation", clock.GetUtcNow(), check.ChangedWords, check.ChangedPercent, "accepted",
-                check.Unavailable ? "The photo check was unavailable; the candidate's check stands." : check.Notes));
+            await SetUnableAsync(attempt, "photo_check_unavailable",
+                "We could not read this submission reliably. No credit has been used and your pages are saved.", ct);
+            return;
+        }
+
+        if (flags.CheckOutageAlertedAt is null)
+        {
+            flags.CheckOutageAlertedAt = now;
             attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-            AuditCandidate(attempt, "writing.paper.candidate_confirmed",
-                new { changedWords = check.ChangedWords, changedPercent = check.ChangedPercent, before = baseline, after = pending.Text });
             await db.SaveChangesAsync(ct);
-            await StartAssessmentAsync(attempt, pending.Text, WritingPaperVerification.CandidateConfirmed, ct);
-            return;
+            await AlertAdminsAsync(attempt, "The independent photo check could not run for a handwritten letter after several tries. The letter is safe, is not graded without the check and is retried automatically. Check the AI provider status.", ct);
         }
+        attempt.LastErrorCode = "photo_check_unavailable";
+        attempt.Status = WritingPaperStatuses.Delayed;
+        attempt.ProcessingClaimedAt = null;
+        // The slow retries do not count against the cap that ends an attempt after unrelated failures.
+        attempt.ProcessAttempts = 1;
+        attempt.NextProcessAt = now.AddMinutes(Tunables.WritingPaperHoldRetryMinutes.Value);
+        attempt.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+    }
 
-        flags.ConfirmRound++;
-        flags.CandidateDraft = pending.Text;
-        flags.PendingConfirmation = null;
-        flags.ConfirmationItems = check.Concerns
-            .Select(c => new WritingPaperService.ConfirmationItem(0, string.Empty, c + " Correct only words we misread."))
-            .ToList();
-        flags.CandidateRounds.Add(new WritingPaperService.CandidateRound(
-            "confirmation", clock.GetUtcNow(), check.ChangedWords, check.ChangedPercent, "not_confirmed", check.Notes));
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-
-        if (flags.ConfirmRound >= Tunables.WritingPaperConfirmMaxRounds.Value)
+    /// <summary>The gate's flags as word-level doubts (clinical readings, struck-out text, lines of unclear origin). Page-level concerns are not words.</summary>
+    internal static List<WordIssue> IssuesFromFlags(IReadOnlyList<PaperSpan> flags)
+    {
+        var issues = new List<WordIssue>();
+        foreach (var f in flags)
         {
-            // Rounds spent: the letter is held for a person rather than graded on text the photos do not show. Rare.
-            attempt.Status = WritingPaperStatuses.Held;
-            attempt.AdminHold = true;
-            attempt.StatusReason = "Your transcript is being checked by our team. Nothing has been assessed yet and no credit has been used.";
-            attempt.ProcessingClaimedAt = null;
-            attempt.NextProcessAt = null;
-            attempt.UpdatedAt = clock.GetUtcNow();
-            AuditCandidate(attempt, "writing.paper.confirmation_held", new { rounds = flags.ConfirmRound });
-            await db.SaveChangesAsync(ct);
-            await AlertAdminsAsync(attempt, "A candidate's corrections to a handwritten transcript could not be confirmed against the photos after the allowed rounds. Open the attempt and correct or approve it.", ct);
-            return;
+            switch (f.Kind)
+            {
+                case "dose":
+                case "frequency":
+                case "date":
+                case "number":
+                case "ratio":
+                case "negation":
+                case "illegible":
+                case "crossed_out":
+                case WritingPaperConfidenceGate.KindSourceUnconfirmed:
+                    if (f.Text.Length > 0) issues.Add(new WordIssue { Page = f.Page, Kind = f.Kind, Text = f.Text, Note = CandidateNote(f) });
+                    break;
+                case "unverified_high_risk":
+                    foreach (var token in f.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        issues.Add(new WordIssue { Page = f.Page, Kind = "dose", Text = token, Note = f.Reason });
+                    }
+                    break;
+            }
         }
-
-        await SetNeedsConfirmationAsync(attempt, flags, flags.ConfirmationItems, ct, notify: false);
+        return issues
+            .GroupBy(i => (i.Page, i.Kind, i.Text))
+            .Select(g => g.First())
+            .Take(40)
+            .ToList();
     }
 
     // ── shared by the admin read-again path ───────────────────────────────────
@@ -863,39 +1359,6 @@ public sealed class WritingPaperProcessingService(
         return images;
     }
 
-    private async Task SetNeedsConfirmationAsync(
-        WritingPaperAttempt attempt, WritingPaperService.FlagsDocument flags, List<WritingPaperService.ConfirmationItem> items, CancellationToken ct, bool notify = true)
-    {
-        var now = clock.GetUtcNow();
-        flags.ConfirmationItems = items;
-        attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
-        attempt.Status = WritingPaperStatuses.NeedsConfirmation;
-        attempt.StatusReason = ConfirmMessage;
-        attempt.VerificationState = WritingPaperVerification.Held;
-        attempt.ProcessingClaimedAt = null;
-        attempt.NextProcessAt = null;
-        attempt.UpdatedAt = now;
-        AuditCandidate(attempt, "writing.paper.confirmation_requested", new { items = items.Count, round = flags.ConfirmRound });
-        await db.SaveChangesAsync(ct);
-
-        if (!notify) return;
-        try
-        {
-            await notifications.CreateForLearnerAsync(
-                NotificationEventKey.LearnerWritingPaperCheckTranscript,
-                attempt.UserId,
-                "writing_paper_attempt",
-                attempt.Id.ToString("N"),
-                $"confirm-{flags.ConfirmRound}",
-                new Dictionary<string, object?> { ["attemptId"] = attempt.Id.ToString() },
-                ct);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not tell the candidate to check the transcript of paper attempt {AttemptId}.", attempt.Id);
-        }
-    }
-
     private async Task AlertAdminsAsync(WritingPaperAttempt attempt, string message, CancellationToken ct)
     {
         try
@@ -935,8 +1398,9 @@ public sealed class WritingPaperProcessingService(
             throw ApiException.Validation("writing_paper_empty_transcript", "The transcript is empty.");
         }
 
-        // The assessor boundary (P0-02): printed booklet wording never enters a grade on the machine's word alone. Only a
-        // person (admin correction) or the candidate (who is the author) may keep instruction-like wording in the letter.
+        // The assessor boundary (P0-02): printed booklet wording never enters a grade on the machine's word alone. Only a person (the
+        // owner, or an admin correction) may keep instruction-like wording in the letter; the candidate is never asked (13 Nov 2026). Always
+        // on: it is a safety control, not a tunable path.
         if (verification is WritingPaperVerification.Passed or WritingPaperVerification.Approved
             && Tunables.WritingPaperBookletFilterEnabled.Value
             && WritingPaperBookletFilter.ContainsBookletText(transcript)
@@ -944,19 +1408,52 @@ public sealed class WritingPaperProcessingService(
         {
             var guardFlags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
             var suspicious = transcript.Replace("\r\n", "\n").Split('\n')
-                .Where(l => WritingPaperBookletFilter.FamilyOf(l) is not null)
-                .Select(l => new WritingPaperService.ConfirmationItem(0, l.Trim(),
-                    "This line reads like printed booklet text. Keep it only if you wrote it yourself."))
+                .Select(l => l.Trim())
+                .Where(l => l.Length > 0 && WritingPaperBookletFilter.FamilyOf(l) is not null)
+                .Distinct(StringComparer.Ordinal)
+                .Take(10)
                 .ToList();
+            // Booklet wording that spans line breaks matches as a whole but not line by line: its lines are found by the filter itself,
+            // and if even that finds none the owner is still asked about the letter as a whole (never graded with it unseen).
             if (suspicious.Count == 0)
             {
-                suspicious.Add(new WritingPaperService.ConfirmationItem(0, string.Empty,
-                    "Part of the transcript reads like printed booklet text. Remove anything you did not write yourself."));
+                suspicious = WritingPaperBookletFilter.Strip(transcript).Removed
+                    .Select(r => r.Line.Trim())
+                    .Where(l => l.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .Take(10)
+                    .ToList();
             }
-            attempt.TranscriptText = transcript;
-            AuditCandidate(attempt, "writing.paper.assessor_boundary_blocked", new { lines = suspicious.Select(s => s.Text).ToArray() });
-            await SetNeedsConfirmationAsync(attempt, guardFlags, suspicious, ct);
-            return;
+            {
+                var guardItems = new List<WordReviewItem>();
+                if (suspicious.Count == 0) suspicious.Add(string.Empty);
+                foreach (var line in suspicious)
+                {
+                    var at = WritingPaperWordRules.Occurrences(transcript, line);
+                    var start = at.Count > 0 ? at[0] : 0;
+                    var place = LocatePlacement(guardFlags.Provenance, 0, [line], 0);
+                    guardItems.Add(new WordReviewItem
+                    {
+                        Id = $"w{guardItems.Count + 1}",
+                        Page = place.Page,
+                        Line = place.Line,
+                        Kind = "source_unconfirmed",
+                        Origin = "line",
+                        Text = line,
+                        Before = WritingPaperWordRules.ContextBefore(transcript, start),
+                        After = WritingPaperWordRules.ContextAfter(transcript, start + line.Length),
+                        Box = place.Box,
+                        Status = "open",
+                        Note = "This line reads like printed booklet text.",
+                        AltKey = WritingPaperWordRules.AltKey("source_unconfirmed", [line]),
+                        BoxKey = WritingPaperWordRules.BoxKey(place.Box),
+                    });
+                }
+                attempt.TranscriptText = transcript;
+                AuditCandidate(attempt, "writing.paper.assessor_boundary_blocked", new { lines = guardItems.Count });
+                await CreateWordReviewTaskAsync(attempt, guardFlags, guardItems, transcript, ct);
+                return;
+            }
         }
 
         var writingStart = attempt.ReadingStartedAt.AddSeconds(attempt.ReadingSeconds);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
@@ -9,10 +10,13 @@ import { Card, CardContent } from '@/components/admin/ui/card';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { Skeleton } from '@/components/admin/ui/skeleton';
+import { useAuth } from '@/contexts/auth-context';
+import { AdminPermission } from '@/lib/admin-permissions';
 import { listWritingPaperAdminAttempts } from '@/lib/writing/paper-api';
 import type { WritingPaperAdminAttemptList } from '@/lib/writing/paper-types';
 import { AttemptDetailDialog, statusVariant } from './attempt-detail-dialog';
 import { DASH, errorText, fmtCount, fmtDateTime } from './format';
+import { wordReviewTaskHref } from './word-review/routes';
 
 const PAGE_SIZE = 20;
 
@@ -20,7 +24,8 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'held', label: 'Held' },
   { value: 'needs_reupload', label: 'Needs re-upload' },
-  { value: 'needs_confirmation', label: 'Candidate checking' },
+  { value: 'awaiting_word_review', label: 'Waiting for word review' },
+  { value: 'needs_confirmation', label: 'Candidate checking (older letters)' },
   { value: 'checking', label: 'Checking' },
   { value: 'reading_handwriting', label: 'Reading handwriting' },
   { value: 'assessing', label: 'Assessing' },
@@ -31,6 +36,9 @@ const STATUS_OPTIONS = [
 ];
 
 export function PaperAttemptsPanel() {
+  const { user } = useAuth();
+  // The word review is Super Admin only (the API answers 403 to anyone else), so only they get the link.
+  const canWordReview = user?.adminPermissions?.includes(AdminPermission.SystemAdmin) ?? false;
   const [status, setStatus] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -170,17 +178,26 @@ export function PaperAttemptsPanel() {
                       {r.lastErrorCode ? <span className="block text-admin-danger">{r.lastErrorCode}</span> : null}
                     </td>
                     <td className="px-3 py-2 text-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Review attempt ${r.id} for user ${r.userId}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenId(r.id);
-                        }}
-                      >
-                        Review
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {canWordReview && r.status === 'awaiting_word_review' ? (
+                          <Button asChild variant="primary" size="sm" onClick={(e) => e.stopPropagation()}>
+                            <Link href={wordReviewTaskHref(r.id)} aria-label={`Open word review for attempt ${r.id}`}>
+                              Open word review
+                            </Link>
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Review attempt ${r.id} for user ${r.userId}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenId(r.id);
+                          }}
+                        >
+                          Review
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

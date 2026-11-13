@@ -254,6 +254,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/writing/mistakes': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
   '/admin/writing/options': [AdminPermission.AiConfig],
   '/admin/writing/paper': [AdminPermission.AiConfig],
+  // The owner's word-by-word decisions: Super Admin only on the API too, so the page and its menu entry are explicit rather than inheriting ai_config.
+  '/admin/writing/paper/word-review': [AdminPermission.SystemAdmin],
   '/admin/writing/result-visibility': [AdminPermission.ContentWrite],
   '/admin/writing/scenarios': [AdminPermission.ContentRead, AdminPermission.ContentWrite],
   '/admin/writing/tasks': [AdminPermission.ContentRead, AdminPermission.ContentWrite],

@@ -21,8 +21,7 @@ import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 const POST_SUBMIT: ReadonlySet<WritingPaperState> = new Set([
   'checking_image',
   'reading_handwriting',
-  'verification_needed',
-  'check_transcript',
+  'handwriting_review',
   'assessing',
   'temporary_delay',
   'unable_to_assess',

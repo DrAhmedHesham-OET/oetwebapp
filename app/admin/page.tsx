@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/admin/ui/empty-state';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { RingStat, SegmentBar, Sparkline } from '@/components/admin/ui/viz';
+import { HandwritingWordReviewCard } from '@/components/domain/admin/writing-paper/word-review/handwriting-word-review-card';
 
 type FetchStatus = 'loading' | 'success' | 'error';
 
@@ -43,6 +44,8 @@ export default function AdminDashboardPage() {
   const [status, setStatus] = useState<FetchStatus>('loading');
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  // Bumped by Refresh so the Handwriting word review card (which reads its own summary) refetches too.
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const requestIdRef = useRef(0);
 
   const loadDashboard = useCallback(async () => {
@@ -72,6 +75,10 @@ export default function AdminDashboardPage() {
   // Server-side enforcement lives upstream; this only avoids a wrong-role flash.
   if (!isAuthenticated || role !== 'admin') return null;
 
+  // The word review is the owner's decision (the API answers 403 to anyone else): show it only for the explicit
+  // system_admin permission rather than through hasPermission(), which treats system_admin as a pass for every check.
+  const isSuperAdmin = user?.adminPermissions?.includes(AdminPermission.SystemAdmin) ?? false;
+
   return (
     <AdminOperationsLayout
       title="Home"
@@ -80,27 +87,33 @@ export default function AdminDashboardPage() {
           size="sm"
           variant="outline"
           startIcon={<RefreshCw className="h-4 w-4" />}
-          onClick={() => void loadDashboard()}
+          onClick={() => {
+            setRefreshNonce((nonce) => nonce + 1);
+            void loadDashboard();
+          }}
           aria-label="Refresh dashboard data"
         >
           Refresh
         </Button>
       }
     >
-      {status === 'error' && !data ? (
-        <EmptyState
-          variant="error"
-          size="lg"
-          illustration={<AlertTriangle aria-hidden="true" />}
-          title="Couldn't load Home"
-          description={error?.message ?? 'The dashboard service did not respond.'}
-          primaryAction={{ label: 'Retry', onClick: () => void loadDashboard() }}
-        />
-      ) : !data ? (
-        <DashboardSkeleton />
-      ) : (
-        <DashboardContent data={data} permissions={user?.adminPermissions} />
-      )}
+      <div className="space-y-6">
+        {isSuperAdmin ? <HandwritingWordReviewCard refreshKey={refreshNonce} /> : null}
+        {status === 'error' && !data ? (
+          <EmptyState
+            variant="error"
+            size="lg"
+            illustration={<AlertTriangle aria-hidden="true" />}
+            title="Couldn't load Home"
+            description={error?.message ?? 'The dashboard service did not respond.'}
+            primaryAction={{ label: 'Retry', onClick: () => void loadDashboard() }}
+          />
+        ) : !data ? (
+          <DashboardSkeleton />
+        ) : (
+          <DashboardContent data={data} permissions={user?.adminPermissions} />
+        )}
+      </div>
     </AdminOperationsLayout>
   );
 }

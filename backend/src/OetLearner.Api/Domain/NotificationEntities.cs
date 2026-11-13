@@ -180,6 +180,11 @@ public enum NotificationEventKey
     LearnerWritingPaperCheckTranscript,
     AdminWritingPaperHeldAlert,
 
+    // Paper-Based word review (owner directive 13 Nov 2026): one or a few handwriting words are waiting for the owner on the Admin Home.
+    // Appended last so no stored value shifts. LearnerWritingPaperCheckTranscript above is RETIRED (a candidate is never asked to check a
+    // transcript); the value stays so stored rows keep their meaning.
+    AdminWritingPaperWordReview,
+
     // Manual-payment proof submitted (owner brief 13 Nov 2026, PAY-02/PAY-03): admins are alerted with every purchased item and the total so the
     // funds can be verified before any access is activated. Appended last so no stored value shifts.
     AdminManualPaymentProofSubmitted
