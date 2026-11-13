@@ -562,10 +562,13 @@ public sealed class ManualPaymentService : IManualPaymentService
         }), at);
     }
 
-    /// <summary>True when the saved quote carries any add-on line (an AI package or any other add-on of a cart). Those
-    /// lines are granted by the shared completion, never by the plan block.</summary>
+    /// <summary>True when the saved quote carries any add-on line (an AI package or any other add-on of a cart) or a second
+    /// course package. Those lines are granted by the shared completion, never by the ordinary plan approval, which only
+    /// knows the order's first plan.</summary>
     private static bool CarriesAddOnLines(BillingQuote? quote)
-        => quote is not null && AiPackageOrderPolicy.AddOnCodes(quote.AddOnCodesJson).Count > 0;
+        => quote is not null
+            && (AiPackageOrderPolicy.AddOnCodes(quote.AddOnCodesJson).Count > 0
+                || AiPackageOrderPolicy.PlanLineCount(quote.SnapshotJson) > 1);
 
     /// <summary>The locked order a proof row belongs to (its quote), or the row's own single line when it has none.</summary>
     private async Task<ManualPaymentOrderSummary> LoadOrderAsync(ManualPaymentRequest row, CancellationToken ct)
@@ -876,7 +879,7 @@ public sealed class ManualPaymentService : IManualPaymentService
                 || string.Equals(existingTxn?.ProductType, "plan", StringComparison.OrdinalIgnoreCase));
         if (isPlanOrder && subscription.Status == SubscriptionStatus.Active)
         {
-            await CancelReplacedSubscriptionsAsync(subscription, now, ct);
+            await CancelReplacedSubscriptionsAsync(subscription, quote?.Id, now, ct);
         }
 
         // Deferred Flow-A grants the webhook skipped while the order was Pending
@@ -1000,6 +1003,16 @@ public sealed class ManualPaymentService : IManualPaymentService
             $"manual:{row.Id}:{planVersion?.Code ?? plan!.Code}",
             adminGrant: false,
             ct);
+
+        // A multi-package order (owner brief 14 Nov 2026): this approval is the verification for EVERY course package in it,
+        // so the further packages the checkout completion parked at Pending Verification are released now, exactly once.
+        if (quote is not null && AiPackageOrderPolicy.PlanLineCount(quote.SnapshotJson) > 1)
+        {
+            var extraPlanFulfilment = _services?.GetService<IOfflineOrderFulfilment>()
+                ?? throw new InvalidOperationException(
+                    "The package fulfilment service is not available, so the other packages of this order cannot be released yet. Nothing was granted.");
+            await extraPlanFulfilment.ActivateOrderExtraPlansAsync(quote, ct);
+        }
 
         if (quote is not null)
         {
@@ -1379,6 +1392,7 @@ public sealed class ManualPaymentService : IManualPaymentService
 
     private async Task CancelReplacedSubscriptionsAsync(
         Subscription activatedSubscription,
+        string? orderQuoteId,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -1387,7 +1401,8 @@ public sealed class ManualPaymentService : IManualPaymentService
                 && subscription.Id != activatedSubscription.Id
                 && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(subscription.Status))
             .ToListAsync(ct);
-        foreach (var subscription in replaced)
+        // The other packages bought in the same order are not "replaced" by it.
+        foreach (var subscription in replaced.Where(row => orderQuoteId is null || !CartPlanOrder.IsExtraOf(row.Id, orderQuoteId)))
         {
             SubscriptionStateMachine.Transition(
                 subscription,

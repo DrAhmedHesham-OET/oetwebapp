@@ -128,6 +128,17 @@ public partial class LearnerService
                 && DeliveryMethods.RequiresManualFulfilment(
                     await ResolvePlanDeliveryMethodAsync(quote.PlanVersionId, quote.PlanCode, cancellationToken)));
 
+        // A manual-delivery package among a cart's further packages makes the whole order a hand-over order.
+        foreach (var extraPlan in DeserializeQuoteCatalogSnapshot(quote)?.ExtraPlans ?? [])
+        {
+            if (!manualDeliveryRequired
+                && DeliveryMethods.RequiresManualFulfilment(
+                    await ResolvePlanDeliveryMethodAsync(extraPlan.VersionId, extraPlan.Code, cancellationToken)))
+            {
+                manualDeliveryRequired = true;
+            }
+        }
+
         // Master Catalogue Flow A: a completed gateway payment for a regular
         // package (Products 1-29) still needs admin verification before the
         // package unlocks. Surface that state so the learner return page shows
@@ -156,7 +167,7 @@ public partial class LearnerService
             var digits = string.Concat((configuredNumber ?? fallbackNumber).Where(char.IsDigit));
             if (digits.Length == 0) digits = fallbackNumber;
             var proofMessage = Uri.EscapeDataString(
-                $"Hello OET with Dr. Hesham, I have paid for {quote.PlanCode ?? "my package"} (order {quote.Id}). Here is my payment receipt.");
+                $"Hello OET with Dr. Hesham, I have paid for {(quoteResponse.Items.Count > 1 ? string.Join(", ", quoteResponse.Items.Select(item => item.Name)) : quote.PlanCode ?? "my package")} (order {quote.Id}). Here is my payment receipt.");
             whatsAppLink = $"https://wa.me/{digits}?text={proofMessage}";
         }
 
@@ -669,10 +680,12 @@ public partial class LearnerService
                     [new ApiFieldError("couponCode", "mismatch", "Refresh your quote before checking out.")]);
             }
 
+            // A multi-package cart sends its further course packages in the same list as its add-ons.
+            var quoteExtraPlans = DeserializeQuoteCatalogSnapshot(quoteEntity)?.ExtraPlans ?? [];
             if (normalizedAddOnCodes.Count > 0)
             {
                 var requested = normalizedAddOnCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var saved = new HashSet<string>(quoteAddOnCodes, StringComparer.OrdinalIgnoreCase);
+                var saved = new HashSet<string>(quoteAddOnCodes.Concat(quoteExtraPlans.Select(extra => extra.Code)), StringComparer.OrdinalIgnoreCase);
                 if (!requested.SetEquals(saved))
                 {
                     throw ApiException.Validation(
@@ -693,6 +706,15 @@ public partial class LearnerService
                 if (quotedPlan is not null)
                 {
                     await EnsurePlanMatchesLearnerProfessionAsync(checkoutUser, quotedPlan, cancellationToken);
+                }
+
+                foreach (var extra in quoteExtraPlans)
+                {
+                    var extraPlan = await FindBillingPlanAsync(extra.Code, cancellationToken);
+                    if (extraPlan is not null)
+                    {
+                        await EnsurePlanMatchesLearnerProfessionAsync(checkoutUser, extraPlan, cancellationToken);
+                    }
                 }
             }
 

@@ -62,9 +62,8 @@ Cart (`lib/cart/*`, `components/cart/*`):
 - **Loop fix.** The drawer flag was global and stayed `true` when an item was added on a page without a drawer, so the next catalogue page opened
   the cart by itself. Adding no longer sets it, and `CartNavButton` closes the drawer on every route change and on mount (mobile back, refresh).
   The drawer's checkout button no longer stays on its spinner after coming back.
-- **No silent replacement.** Items are kept (1, 2, 3+; duplicate code = "Already in your cart"). The checkout quote holds one course package plus
-  add-ons, so a second package is NOT swapped in: the cart is unchanged, the toast explains the rule and offers **Replace package** (an explicit
-  learner choice) and **View cart**.
+- **No silent replacement.** Items are kept (1, 2, 3+; duplicate code = "Already in your cart"). Since 14 Nov 2026 a cart may hold several independent
+  course packages (`docs/MULTI-PACKAGE-CART-2026-11-14.md`); the old "one course package per order" rule and its **Replace package** toast are gone.
 
 Checkout (`app/checkout/review/page.tsx`):
 

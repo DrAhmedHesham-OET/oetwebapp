@@ -163,6 +163,20 @@ public partial class LearnerService
         }
 
         EnsureQuoteSnapshotMatchesCatalog(quote, livePlanVersion, liveAddOnVersions, liveCouponVersion);
+
+        // Every further course package of a multi-package cart is bound to the version it was quoted on, like the primary plan.
+        foreach (var extra in DeserializeQuoteCatalogSnapshot(quote)?.ExtraPlans ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(extra.VersionId)) continue;
+            var extraPlan = await db.BillingPlans.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.Code == extra.Code, cancellationToken);
+            if (extraPlan is null || !string.Equals(extraPlan.ActiveVersionId, extra.VersionId, StringComparison.Ordinal))
+            {
+                throw ApiException.Conflict(
+                    "billing_quote_snapshot_drift",
+                    $"Quote plan '{extra.Code}' version '{extra.VersionId}' is no longer the active catalog version. Re-quote required.");
+            }
+        }
     }
 
     /// <summary>

@@ -520,6 +520,8 @@ public partial class LearnerService
         public int SchemaVersion { get; set; } = 2;
         public DateTimeOffset CapturedAt { get; set; }
         public BillingQuotePlanSnapshot? Plan { get; set; }
+        /// <summary>The cart's further course packages (the order's first plan is <see cref="Plan"/>). Each becomes its own subscription at completion.</summary>
+        public List<BillingQuotePlanSnapshot> ExtraPlans { get; set; } = [];
         public List<BillingQuoteAddOnSnapshot> AddOns { get; set; } = [];
         public BillingQuoteCouponSnapshot? Coupon { get; set; }
     }
@@ -600,11 +602,25 @@ public partial class LearnerService
         BillingCatalogVersionRef? couponVersion,
         decimal discountAmount,
         CouponPriceResult? couponPricing = null,
-        decimal? payableTotal = null)
+        decimal? payableTotal = null,
+        IReadOnlyList<(BillingPlan Plan, BillingCatalogVersionRef? Version)>? extraPlans = null)
         => new()
         {
             SchemaVersion = 2,
             CapturedAt = capturedAt,
+            ExtraPlans = (extraPlans ?? []).Select(extra => new BillingQuotePlanSnapshot
+            {
+                Code = extra.Plan.Code,
+                VersionId = extra.Version?.Id,
+                VersionNumber = extra.Version?.VersionNumber,
+                Name = extra.Plan.Name,
+                Price = extra.Plan.Price,
+                Currency = extra.Plan.Currency,
+                Interval = extra.Plan.Interval,
+                DurationMonths = extra.Plan.DurationMonths,
+                IncludedCredits = extra.Plan.IncludedCredits,
+                BundledAiCredits = extra.Plan.BundledAiCredits
+            }).ToList(),
             Plan = plan is null
                 ? null
                 : new BillingQuotePlanSnapshot
@@ -837,6 +853,7 @@ public partial class LearnerService
         var items = new List<BillingQuoteLineItem>();
         BillingPlan? snapshotPlan = null;
         var snapshotAddOns = new List<BillingAddOn>();
+        var extraPlans = new List<BillingPlan>();
         decimal subtotal;
         string? planCode = null;
         string summary;
@@ -958,16 +975,19 @@ public partial class LearnerService
                 Math.Max(1, request.Quantity),
                 targetPlan.Description));
 
-            // Cart (multi-item) checkout: a plan bought together with add-ons/AI packages.
-            // Compose the AddOnCodes as one-each add-on line items in the same quote so the
-            // whole cart is one payment, fulfilled by the ApplyCheckoutCompletionAsync loop
-            // (plan block + add-on items). Only for a fresh plan purchase — upgrades and
-            // downgrades price on a plan-price delta and never carry cart add-ons.
+            // Cart (multi-item) checkout: a plan bought together with further course packages and/or
+            // add-ons/AI packages. Every code after the primary arrives in AddOnCodes: a code that is a plan
+            // becomes another plan line (owner brief 14 Nov 2026: several independent packages in one order,
+            // each with its own subscription at completion), the rest become one-each add-on lines. The whole
+            // cart is one payment, fulfilled by the ApplyCheckoutCompletionAsync loop. Only for a fresh plan
+            // purchase — upgrades and downgrades price on a plan-price delta and never carry cart items.
             if (normalizedProductType == "plan_purchase")
             {
-                subtotal += await AppendCartAddOnItemsAsync(request.AddOnCodes, planCode, currentPlan, items, snapshotAddOns, cancellationToken);
+                var (extraPlanCodes, cartAddOnCodes) = await SplitCartPlanCodesAsync(request.AddOnCodes, targetPlan.Code, cancellationToken);
+                subtotal += await AppendCartPlanItemsAsync(userId, targetPlan, extraPlanCodes, items, extraPlans, cancellationToken);
+                subtotal += await AppendCartAddOnItemsAsync(cartAddOnCodes, planCode, currentPlan, items, snapshotAddOns, cancellationToken);
                 addOnCodes = NormalizeCodes(items.Where(line => line.Kind == "addon").Select(line => line.Code).ToList());
-                if (items.Count(line => line.Kind == "addon") > 0)
+                if (items.Count > 1)
                 {
                     summary = $"{items.Count} items in your cart.";
                 }
@@ -1195,9 +1215,30 @@ public partial class LearnerService
         // against its eligible parent course but never unlocks a platform module.
         var hasManualTutorBookAddon = snapshotAddOns.Any(addOn =>
             string.Equals(addOn.Code, "tutor-book-addon", StringComparison.OrdinalIgnoreCase));
-        validation["deliveryMethod"] = snapshotPlan is null
+        var extraPlanVersions = new List<(BillingPlan Plan, BillingCatalogVersionRef? Version)>();
+        foreach (var extraPlan in extraPlans)
+        {
+            extraPlanVersions.Add((extraPlan, await ResolvePlanVersionRefAsync(extraPlan, cancellationToken)));
+        }
+
+        var quotedDeliveryMethod = snapshotPlan is null
             ? hasManualTutorBookAddon ? DeliveryMethods.ManualMaterial : DeliveryMethods.AutomaticWeb
             : await ResolvePlanDeliveryMethodAsync(planVersion?.Id, snapshotPlan.Code, cancellationToken);
+        // One manual-delivery package in the cart makes the whole order a hand-over order for the learner's message.
+        foreach (var (extraPlan, extraVersion) in extraPlanVersions)
+        {
+            var extraDelivery = await ResolvePlanDeliveryMethodAsync(extraVersion?.Id, extraPlan.Code, cancellationToken);
+            if (DeliveryMethods.RequiresManualFulfilment(extraDelivery) && !DeliveryMethods.RequiresManualFulfilment(quotedDeliveryMethod))
+            {
+                quotedDeliveryMethod = extraDelivery;
+            }
+        }
+
+        validation["deliveryMethod"] = quotedDeliveryMethod;
+        if (extraPlans.Count > 0)
+        {
+            validation["extraPlanCodes"] = extraPlans.Select(extra => extra.Code).ToList();
+        }
         validation["manualDeliveryRequired"] = hasManualTutorBookAddon
             || string.Equals(validation["deliveryMethod"]?.ToString(), DeliveryMethods.ManualMaterial, StringComparison.OrdinalIgnoreCase);
         if ((bool)validation["manualDeliveryRequired"])
@@ -1248,7 +1289,7 @@ public partial class LearnerService
             SnapshotJson = JsonSupport.Serialize(new
             {
                 items,
-                catalog = BuildQuoteCatalogSnapshot(now, snapshotPlan, planVersion, snapshotAddOns, addOnVersions, coupon, couponVersion, discount, couponPricing, total),
+                catalog = BuildQuoteCatalogSnapshot(now, snapshotPlan, planVersion, snapshotAddOns, addOnVersions, coupon, couponVersion, discount, couponPricing, total, extraPlanVersions),
                 validation,
                 summary,
                 subtotal,
@@ -1430,6 +1471,116 @@ public partial class LearnerService
                 extraAddOn.Currency,
                 1,
                 extraAddOn.Description));
+        }
+
+        return appendedTotal;
+    }
+
+    /// <summary>
+    /// Splits the cart's extra codes into further course packages (a code that is a billing plan and not an add-on) and the
+    /// rest (add-ons / AI packages). The primary plan's own code is dropped. Existence decides the split; whether a plan can be
+    /// bought is enforced by <see cref="AppendCartPlanItemsAsync"/>.
+    /// </summary>
+    private async Task<(List<string> Plans, List<string> Others)> SplitCartPlanCodesAsync(
+        List<string>? cartCodes,
+        string primaryPlanCode,
+        CancellationToken cancellationToken)
+    {
+        var plans = new List<string>();
+        var others = new List<string>();
+        foreach (var code in NormalizeCodes(cartCodes))
+        {
+            if (string.Equals(code, primaryPlanCode, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (await FindBillingAddOnAsync(code, cancellationToken) is null
+                && await FindBillingPlanAsync(code, cancellationToken) is not null)
+            {
+                plans.Add(code);
+            }
+            else
+            {
+                others.Add(code);
+            }
+        }
+
+        return (plans, others);
+    }
+
+    /// <summary>
+    /// Adds each further course package of the cart as its own plan line (one each), applying to it the same refusals a single
+    /// plan purchase gets (published, profession, bundle already owned / upgrade, Tutor Book already owned), then refuses the
+    /// cart when two of its packages genuinely overlap (<see cref="CartPlanOrder.FindConflict"/>). Nothing is replaced or dropped
+    /// silently: a refusal names the packages and the quote is not created. Returns the summed price of the added lines.
+    /// </summary>
+    private async Task<decimal> AppendCartPlanItemsAsync(
+        string userId,
+        BillingPlan primaryPlan,
+        List<string> extraPlanCodes,
+        List<BillingQuoteLineItem> items,
+        List<BillingPlan> extraPlans,
+        CancellationToken cancellationToken)
+    {
+        if (extraPlanCodes.Count == 0)
+        {
+            return 0m;
+        }
+
+        var user = await EnsureUserAsync(userId, cancellationToken);
+        var planRefs = new List<CartPlanOrder.PlanRef> { new(primaryPlan.Code, primaryPlan.Name, primaryPlan.BundledTutorBook) };
+        var appendedTotal = 0m;
+        foreach (var code in extraPlanCodes)
+        {
+            var plan = await FindPurchasableBillingPlanAsync(code, cancellationToken)
+                ?? throw ApiException.Validation(
+                    "unknown_plan",
+                    $"Unknown billing plan '{code}'.",
+                    [new ApiFieldError("addOnCodes", "unknown", "Remove the unavailable package from your cart.")]);
+
+            AdminService.EnsurePlanCanStartNewSubscription(plan);
+            await EnsurePlanMatchesLearnerProfessionAsync(user, plan, cancellationToken);
+
+            if (!string.Equals(plan.Currency, primaryPlan.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                throw ApiException.Validation(
+                    "cart_currency_mismatch",
+                    $"{plan.Name} is priced in {plan.Currency} and {primaryPlan.Name} in {primaryPlan.Currency}, so they cannot be paid for together.",
+                    [new ApiFieldError("addOnCodes", "currency_mismatch", "Check these packages out separately.")]);
+            }
+
+            // Refuses a bundle already held / a lower tier / a plain purchase of a higher tier ("use Upgrade"); an upgrade that would
+            // pay only the difference is priced on its own, never inside a cart.
+            if (await ResolveBundleUpgradeReferenceAsync(userId, plan, "plan_purchase", cancellationToken) is not null)
+            {
+                throw ApiException.Validation(
+                    "cart_item_requires_own_checkout",
+                    $"{plan.Name} upgrades a course you already hold, so you pay only the difference. Check it out on its own.",
+                    [new ApiFieldError("addOnCodes", "requires_own_checkout", "Remove it from this cart and use Upgrade on your current package.")]);
+            }
+
+            if (plan.BundledTutorBook && await UserOwnsTutorBookAsync(userId, cancellationToken))
+            {
+                throw ApiException.Validation(
+                    "tutor_book_already_owned",
+                    "Your account already has Tutor Book access.",
+                    [new ApiFieldError("addOnCodes", "already_owned", "Choose the course-only option or contact support.")]);
+            }
+
+            planRefs.Add(new CartPlanOrder.PlanRef(plan.Code, plan.Name, plan.BundledTutorBook));
+            extraPlans.Add(plan);
+            var lineAmount = Math.Round(plan.Price, 2, MidpointRounding.AwayFromZero);
+            appendedTotal += lineAmount;
+            items.Add(new BillingQuoteLineItem("plan", plan.Code, plan.Name, lineAmount, plan.Currency, 1, plan.Description));
+        }
+
+        if (CartPlanOrder.FindConflict(planRefs) is { } conflict)
+        {
+            throw ApiException.Validation(
+                "cart_plans_incompatible",
+                conflict,
+                [new ApiFieldError("addOnCodes", "incompatible", "Remove one of these packages from your cart.")]);
         }
 
         return appendedTotal;

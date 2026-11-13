@@ -6,12 +6,13 @@ import { registerResettable } from '@/lib/stores/registry';
  * Client-side shopping cart (Zustand + localStorage persistence).
  *
  * Each line is a DISTINCT product; quantity is fixed at 1 (no steppers — add
- * the same code twice and it is a no-op). One order holds at most one `plan`
- * line (the checkout quote has one primary price plus add-ons): a second plan
- * is NEVER swapped in silently — `addItem` reports a `plan_conflict`, leaves
- * the cart as it was, and the caller explains it (owner handover 13 Nov 2026,
- * CART-UX-04). Checkout maps these lines onto the existing
- * `/v1/billing/checkout-sessions` contract in `lib/cart/checkout.ts`.
+ * the same code twice and it is a no-op). A cart holds ANY number of independent
+ * course packages (`plan`) and add-ons (owner brief 14 Nov 2026): nothing is ever
+ * swapped or dropped when another is added, and every line stays until the learner
+ * removes it. Whether two packages genuinely overlap is decided by the server when
+ * the quote is made (`cart_plans_incompatible`), which explains it. Checkout maps
+ * these lines onto the existing `/v1/billing/checkout-sessions` contract in
+ * `lib/cart/checkout.ts`.
  */
 export interface CartItem {
   code: string;
@@ -23,15 +24,12 @@ export interface CartItem {
 
 export type AddItemResult =
   | { status: 'added' }
-  | { status: 'duplicate' }
-  | { status: 'plan_conflict'; existing: CartItem };
+  | { status: 'duplicate' };
 
 interface CartState {
   items: CartItem[];
   drawerOpen: boolean;
   addItem: (item: CartItem) => AddItemResult;
-  /** Explicit, learner-confirmed swap of the one plan line. Never called implicitly. */
-  replacePlan: (item: CartItem) => void;
   removeItem: (code: string) => void;
   clear: () => void;
   openDrawer: () => void;
@@ -50,21 +48,9 @@ export const useCartStore = create<CartState>()(
         if (items.some((existing) => existing.code === item.code)) {
           return { status: 'duplicate' };
         }
-        if (item.kind === 'plan') {
-          const existingPlan = items.find((existing) => existing.kind === 'plan');
-          if (existingPlan) return { status: 'plan_conflict', existing: existingPlan };
-        }
         set({ items: [...items, item] });
         return { status: 'added' };
       },
-
-      replacePlan: (item) => set((state) => {
-        const index = state.items.findIndex((existing) => existing.kind === 'plan');
-        if (index === -1) return { items: [...state.items, item] };
-        const next = state.items.slice();
-        next[index] = item;
-        return { items: next };
-      }),
 
       removeItem: (code) => set((state) => ({
         items: state.items.filter((existing) => existing.code !== code),

@@ -985,9 +985,17 @@ function PlanBlockedScreen({
   let explanation: string;
   let help: string;
   let browseLabel = 'Browse packages for my profession';
+  let browseHref = '/catalog';
   const owned = block.kind === 'owned';
 
-  if (block.kind === 'owned') {
+  if (block.kind === 'cart') {
+    // Nothing was charged and nothing was removed: the cart is exactly as the learner left it.
+    title = "These items can't be bought together";
+    explanation = 'Nothing was charged and your cart has not changed. Remove one of them from your cart and check out again, or message us and we will help you pick the right combination.';
+    help = 'Ask us which to keep';
+    browseLabel = 'Back to my cart';
+    browseHref = '/cart';
+  } else if (block.kind === 'owned') {
     title = block.code === 'tutor_book_already_owned'
       ? 'You already have Tutor Book access'
       : 'You already have this on your account';
@@ -1040,7 +1048,7 @@ function PlanBlockedScreen({
 
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild>
-              <Link href="/catalog">{browseLabel}</Link>
+              <Link href={browseHref}>{browseLabel}</Link>
             </Button>
             <ContactSupportWhatsAppButton
               variant="outline"

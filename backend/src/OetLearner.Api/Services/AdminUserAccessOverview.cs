@@ -92,6 +92,22 @@ public static class AdminUserAccessOverview
                 .ToListAsync(ct);
             purchasedSubscriptionIds.UnionWith(quoted);
 
+            // A further package of a multi-package order has no quote of its own: its id names the order it came from.
+            var extraOrderQuoteIds = subscriptionIds
+                .Select(id => (SubscriptionId: id, QuoteId: OetLearner.Api.Services.Billing.CartPlanOrder.QuoteIdOfExtra(id)))
+                .Where(pair => pair.QuoteId is not null)
+                .ToList();
+            if (extraOrderQuoteIds.Count > 0)
+            {
+                var quoteIds = extraOrderQuoteIds.Select(pair => pair.QuoteId!).ToList();
+                var completedOrders = await db.BillingQuotes.AsNoTracking()
+                    .Where(q => q.UserId == userId && q.Status == BillingQuoteStatus.Completed && quoteIds.Contains(q.Id))
+                    .Select(q => q.Id)
+                    .ToListAsync(ct);
+                purchasedSubscriptionIds.UnionWith(
+                    extraOrderQuoteIds.Where(pair => completedOrders.Contains(pair.QuoteId!)).Select(pair => pair.SubscriptionId));
+            }
+
             var proofs = await db.ManualPaymentRequests.AsNoTracking()
                 .Where(r => r.UserId == userId
                     && r.AccessGrantedSubscriptionId != null

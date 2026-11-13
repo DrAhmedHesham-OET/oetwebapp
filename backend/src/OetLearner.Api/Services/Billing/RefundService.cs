@@ -329,7 +329,7 @@ public sealed class RefundService
             .Where(w => w.Amount > 0
                         && ((w.ReferenceType == "payment" && w.ReferenceId == transaction.GatewayTransactionId)
                             || (transaction.QuoteId != null
-                                && ((w.ReferenceType == "subscription" && w.ReferenceId == transaction.QuoteId)
+                                && ((w.ReferenceType == "subscription" && w.ReferenceId != null && (w.ReferenceId == transaction.QuoteId || w.ReferenceId.StartsWith(transaction.QuoteId + ":")))
                                     || (w.ReferenceType == "addon" && w.ReferenceId != null && w.ReferenceId.StartsWith(transaction.QuoteId + ":"))))))
             .ToListAsync(ct);
         if (entries.Count == 0) return false;
@@ -369,7 +369,7 @@ public sealed class RefundService
             .Where(w => w.Amount > 0
                         && ((w.ReferenceType == "payment" && w.ReferenceId == transaction.GatewayTransactionId)
                             || (transaction.QuoteId != null
-                                && ((w.ReferenceType == "subscription" && w.ReferenceId == transaction.QuoteId)
+                                && ((w.ReferenceType == "subscription" && w.ReferenceId != null && (w.ReferenceId == transaction.QuoteId || w.ReferenceId.StartsWith(transaction.QuoteId + ":")))
                                     || (w.ReferenceType == "addon" && w.ReferenceId != null && w.ReferenceId.StartsWith(transaction.QuoteId + ":"))))))
             .ToListAsync(ct);
         if (entries.Count == 0)
@@ -419,6 +419,12 @@ public sealed class RefundService
             if (!string.IsNullOrWhiteSpace(quote?.SubscriptionId))
             {
                 subscriptionIds.Add(quote.SubscriptionId);
+            }
+
+            // A multi-package order: every further package it bought is refunded with it.
+            if (!string.IsNullOrWhiteSpace(transaction.QuoteId))
+            {
+                subscriptionIds.UnionWith(await CartPlanOrder.ExtraSubscriptionIdsAsync(_db, transaction.LearnerUserId, transaction.QuoteId, ct));
             }
 
             List<Subscription> subscriptions;
@@ -484,6 +490,11 @@ public sealed class RefundService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Cast<string>()
             .ToList();
+        if (!string.IsNullOrWhiteSpace(transaction.QuoteId))
+        {
+            // A multi-package order: the further packages it bought, with their gift credits and practice lots, go with it.
+            subscriptionIds.AddRange(await CartPlanOrder.ExtraSubscriptionIdsAsync(_db, transaction.LearnerUserId, transaction.QuoteId, ct));
+        }
 
         List<Subscription> subscriptions;
         if (subscriptionIds.Count > 0)

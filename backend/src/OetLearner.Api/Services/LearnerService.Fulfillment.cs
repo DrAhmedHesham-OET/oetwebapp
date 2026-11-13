@@ -29,6 +29,49 @@ public partial class LearnerService : IOfflineOrderFulfilment
     public Task FulfillApprovedOfflineOrderAsync(PaymentTransaction completedManualTransaction, CancellationToken ct)
         => ApplyCheckoutCompletionAsync(completedManualTransaction, ct, webhookEvent: null, offlineApproval: true);
 
+    /// <summary>
+    /// Releases the further course packages of a multi-package order once an admin has verified the payment: each one parked at
+    /// Pending Verification by the completion runs the plan logic again as verified (deferred credits, practice lots, Active).
+    /// A hand-over package stays Pending for "Mark as Fulfilled". No-op for an order without extra packages.
+    /// </summary>
+    public async Task ActivateOrderExtraPlansAsync(BillingQuote quote, CancellationToken ct)
+    {
+        var extraPlanLines = DeserializeQuoteCatalogSnapshot(quote)?.ExtraPlans ?? [];
+        if (extraPlanLines.Count == 0)
+        {
+            return;
+        }
+
+        var user = await EnsureUserAsync(quote.UserId, ct);
+        var now = DateTimeOffset.UtcNow;
+        for (var position = 0; position < extraPlanLines.Count; position++)
+        {
+            var extra = extraPlanLines[position];
+            var extraSubscriptionId = CartPlanOrder.ExtraSubscriptionId(quote.Id, position + 1);
+            // The checkout completion that created it may not have been saved yet in this unit of work, so tracked rows come first.
+            var extraSubscription = db.Subscriptions.Local.FirstOrDefault(x => x.Id == extraSubscriptionId && x.UserId == quote.UserId)
+                ?? await db.Subscriptions.FirstOrDefaultAsync(x => x.Id == extraSubscriptionId && x.UserId == quote.UserId, ct);
+            if (extraSubscription is null
+                || (extraSubscription.Status != SubscriptionStatus.Pending && extraSubscription.Status != SubscriptionStatus.Cancelled)
+                || string.Equals(extraSubscription.FulfilmentStatus, FulfilmentStatuses.PendingManual, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (extraSubscription.Status == SubscriptionStatus.Cancelled)
+            {
+                // Another order's approval may have replaced this package while its own payment waited for verification; the
+                // payment is verified now, so the package is released again (the first plan of an approval does the same).
+                extraSubscription.Status = SubscriptionStatus.Pending;
+                extraSubscription.ChangedAt = now;
+            }
+
+            await ApplyPlanLineAsync(
+                quote.UserId, quote, user, extraSubscription, extra,
+                extra.Code, extra.VersionId, now, isPrimary: false, verified: true, ct);
+        }
+    }
+
     private async Task ApplyWalletTopUpCompletionAsync(PaymentTransaction transaction, CancellationToken ct)
     {
         var metadata = ReadObject(JsonSupport.Deserialize<object?>(transaction.MetadataJson ?? "{}", null));
@@ -203,7 +246,6 @@ public partial class LearnerService : IOfflineOrderFulfilment
         var catalogSnapshot = DeserializeQuoteCatalogSnapshot(quote);
         var addOnVersionIds = DeserializeAddOnVersionIds(quote);
         var now = DateTimeOffset.UtcNow;
-        var planPendingVerification = false;
         // Post-payment: both callers of this method are gated on a verified
         // "completed" gateway status, so the charge already stands. The quote's
         // expiry window must not void it — see EnsureQuoteIsFulfillable.
@@ -218,206 +260,41 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         if (!string.IsNullOrWhiteSpace(quote.PlanCode) && string.Equals(transaction.TransactionType, "subscription_payment", StringComparison.OrdinalIgnoreCase))
         {
-            var targetPlan = catalogSnapshot?.Plan;
-            if (targetPlan is null)
+            await ApplyPlanLineAsync(
+                transaction.LearnerUserId, quote, user, subscription, catalogSnapshot?.Plan,
+                quote.PlanCode, quote.PlanVersionId, now, isPrimary: true, verified: false, ct);
+
+            // Further course packages of a multi-package cart (owner brief 14 Nov 2026): each is its own subscription, created
+            // under an id derived from the quote (so a replay finds it) and put through the same plan logic as the first plan.
+            var extraPlanLines = catalogSnapshot?.ExtraPlans ?? [];
+            for (var position = 0; position < extraPlanLines.Count; position++)
             {
-                var livePlan = await FindBillingPlanAsync(quote.PlanCode, ct);
-                if (livePlan is not null)
+                var extra = extraPlanLines[position];
+                var extraSubscriptionId = CartPlanOrder.ExtraSubscriptionId(quote.Id, position + 1);
+                var extraSubscription = await db.Subscriptions.FirstOrDefaultAsync(
+                    x => x.Id == extraSubscriptionId && x.UserId == transaction.LearnerUserId, ct);
+                if (extraSubscription is null)
                 {
-                    targetPlan = new BillingQuotePlanSnapshot
+                    extraSubscription = new Subscription
                     {
-                        Code = livePlan.Code,
-                        Name = livePlan.Name,
-                        Price = livePlan.Price,
-                        Currency = livePlan.Currency,
-                        Interval = livePlan.Interval,
-                        DurationMonths = livePlan.DurationMonths,
-                        IncludedCredits = livePlan.IncludedCredits,
-                        BundledAiCredits = livePlan.BundledAiCredits
+                        Id = extraSubscriptionId,
+                        UserId = transaction.LearnerUserId,
+                        PlanId = extra.Code,
+                        PlanVersionId = extra.VersionId,
+                        Status = SubscriptionStatus.Draft,
+                        StartedAt = now,
+                        ChangedAt = now,
+                        NextRenewalAt = now.AddMonths(Math.Max(1, extra.DurationMonths)),
+                        PriceAmount = extra.Price,
+                        Currency = extra.Currency,
+                        Interval = extra.Interval,
                     };
-                }
-            }
-
-            if (targetPlan is not null)
-            {
-                subscription.PlanId = targetPlan.Code;
-                subscription.PlanVersionId = quote.PlanVersionId;
-
-                // Master Catalogue §6 Flow A: regular packages (Products 1-29)
-                // use a verification flow. Payment alone never releases access:
-                // the order parks at Pending Verification and a gateway-receipt
-                // proof row (written below via TryWriteGatewayReceiptAsync) waits
-                // in Admin > Billing > Orders & Payments for Approve/Accept.
-                // Only plans explicitly configured for Telegram/manual delivery
-                // take the older pending_manual hand-over path instead.
-                // EXCEPTION — standalone Listening Recalls (code
-                // "listening-recalls" ONLY): verified successful payment grants
-                // immediately with no admin step. Bound to the stable plan code,
-                // never price/label, and never triggered by bundles that merely
-                // contain recalls content (their plan code differs).
-                var isStandaloneListeningRecalls = ListeningRecallsPolicy.IsStandaloneListeningRecalls(quote.PlanCode)
-                    || ListeningRecallsPolicy.IsStandaloneListeningRecalls(targetPlan.Code);
-                var deliveryMethod = await ResolvePlanDeliveryMethodAsync(quote.PlanVersionId, quote.PlanCode, ct);
-                if (isStandaloneListeningRecalls)
-                {
-                    subscription.FulfilmentStatus = FulfilmentStatuses.Auto;
-                }
-                else if (DeliveryMethods.RequiresManualFulfilment(deliveryMethod))
-                {
-                    // WhatsApp / manual-web / manual-material: the learner has paid, but an
-                    // admin still has to hand the package over. Park it at pending_manual and
-                    // leave Status alone — a scaffold subscription stays Pending (which the
-                    // entitlement resolver treats as FREE, so this grants nothing), and an
-                    // existing Active subscription is never downgraded out from under a
-                    // learner who already has access. Admin "Mark Fulfilled" flips both.
-                    subscription.FulfilmentStatus = FulfilmentStatuses.PendingManual;
-                }
-                else
-                {
-                    subscription.FulfilmentStatus = FulfilmentStatuses.PendingVerification;
+                    db.Subscriptions.Add(extraSubscription);
                 }
 
-                planPendingVerification = string.Equals(
-                    subscription.FulfilmentStatus,
-                    FulfilmentStatuses.PendingVerification,
-                    StringComparison.OrdinalIgnoreCase);
-
-                subscription.PriceAmount = targetPlan.Price;
-                subscription.Currency = targetPlan.Currency;
-                subscription.Interval = targetPlan.Interval;
-                subscription.ChangedAt = now;
-                if (subscription.StartedAt == default)
-                {
-                    subscription.StartedAt = now;
-                }
-
-                if (subscription.NextRenewalAt <= now)
-                {
-                    subscription.NextRenewalAt = now.AddMonths(Math.Max(1, targetPlan.DurationMonths));
-                }
-
-                if (!planPendingVerification)
-                {
-                    user.CurrentPlanId = targetPlan.Code;
-                    user.AdoptPrimaryPlanWhenNone(targetPlan.Code);
-
-                    if (targetPlan.IncludedCredits > 0)
-                    {
-                        await CreditWalletForPaymentAsync(
-                            transaction.LearnerUserId,
-                            targetPlan.IncludedCredits,
-                            "plan_grant",
-                            "subscription",
-                            quote.Id,
-                            $"Included credits for {targetPlan.Name}",
-                            ct);
-                    }
-
-                    if (targetPlan.BundledAiCredits > 0)
-                    {
-                        var inserted = await CreditAiLedgerForPlanPaymentAsync(
-                            transaction.LearnerUserId,
-                            targetPlan,
-                            targetPlan.BundledAiCredits,
-                            quote.Id,
-                            now,
-                            ct);
-                        if (inserted)
-                        {
-                            subscription.AiCreditsRemaining = checked(subscription.AiCreditsRemaining + targetPlan.BundledAiCredits);
-                        }
-
-                        if (aiPackageCreditService is not null)
-                        {
-                            var giftExpiry = targetPlan.DurationMonths > 0
-                                ? now.AddMonths(targetPlan.DurationMonths)
-                                : now.AddDays(180);
-                            await aiPackageCreditService.GrantCourseGiftCreditsAsync(
-                                transaction.LearnerUserId,
-                                 targetPlan.Code,
-                                 targetPlan.Name,
-                                 targetPlan.BundledAiCredits,
-                                 $"plan:{quote.Id}:{targetPlan.Code}",
-                                 giftExpiry,
-                                 ct,
-                                 AiPackageCreditSources.Plan(subscription.Id, targetPlan.Code),
-                                 subscription.StartedAt);
-                        }
-                    }
-                }
-
-                // Provision the rest of the bundled entitlement template (writing
-                // assessments, speaking sessions, Tutor Book / Basic English
-                // unlocks, and the access-duration expiry). The plan snapshot the
-                // method already has (`targetPlan`) only carries AI credits, so we
-                // read these fields from the immutable BillingPlanVersion locked to
-                // this purchase (`quote.PlanVersionId`) and fall back to the live
-                // BillingPlan. AI credits are intentionally left untouched here —
-                // they are granted exactly once above via the AI-credit ledger, so
-                // ApplyPlanEntitlements must NOT re-touch AiCreditsRemaining. This
-                // runs once per completion (the whole method early-returns when the
-                // quote is already Completed), so replays never re-stamp.
-                var planVersion = string.IsNullOrWhiteSpace(quote.PlanVersionId)
-                    ? null
-                    : await db.BillingPlanVersions.AsNoTracking()
-                        .FirstOrDefaultAsync(v => v.Id == quote.PlanVersionId, ct);
-                if (planVersion is not null)
-                {
-                    SubscriptionBundleInitializer.ApplyPlanEntitlements(subscription, planVersion, now);
-                }
-                else
-                {
-                    var livePlanForBundle = await FindBillingPlanAsync(quote.PlanCode, ct);
-                    if (livePlanForBundle is not null)
-                    {
-                        SubscriptionBundleInitializer.ApplyPlanEntitlements(subscription, livePlanForBundle, now);
-                    }
-                }
-
-                // Full Course / Crash bundles (owner brief 28 Oct 2026): the website practice lot and, for an upgrade, the carried
-                // balances. Same helper as every other fulfilment path (approval, Mark as Fulfilled, admin grant), idempotent
-                // per order; it must run after the plan-entitlement assign above and, like the gifted credits, only once the
-                // order is verified.
-                if (!planPendingVerification)
-                {
-                    await CourseBundleFulfilment.ApplyAsync(
-                        db,
-                        aiPackageCreditService,
-                        subscription,
-                        $"plan:{quote.Id}:{targetPlan.Code}",
-                        adminGrant: false,
-                        ct);
-                }
-
-                // Owner rule (2 Nov 2026): ONE self-service freeze per account, ever. Buying a plan no longer
-                // renews the freeze (the old "once per subscription purchase" reset is gone); an administrator
-                // can still grant another freeze from the admin freeze page.
-
-                // Final rule: Before payment = Draft only. Successful payment +
-                // admin approval required = Pending; automatic = Active.
-                // Move it to Pending so the admin queue shows "payment succeeded, awaiting approval".
-                // This is the gateway from the pre-payment state to the paid Pending state.
-                if (planPendingVerification || DeliveryMethods.RequiresManualFulfilment(deliveryMethod))
-                {
-                    SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Pending, "checkout_pending_approval");
-                }
-                else
-                {
-                    SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Active, "checkout_completed");
-
-                    // Automatic activation grants the whole package like Mark Fulfilled does: an old per-user "off"
-                    // switch must not hide a module the package includes. Audited, idempotent.
-                    await UserModuleSwitches.ClearStaleDenialsAsync(
-                        db,
-                        subscription.UserId,
-                        planVersion?.DashboardModulesJson
-                            ?? (await FindBillingPlanAsync(quote.PlanCode, ct))?.DashboardModulesJson,
-                        "Automatic activation",
-                        null,
-                        null,
-                        now,
-                        ct);
-                }
+                await ApplyPlanLineAsync(
+                    transaction.LearnerUserId, quote, user, extraSubscription, extra,
+                    extra.Code, extra.VersionId, now, isPrimary: false, verified: false, ct);
             }
         }
 
@@ -447,7 +324,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     && row.Id != subscription.Id
                     && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(row.Status))
                 .ToListAsync(ct);
-            foreach (var replaced in replacedSubscriptions)
+            // The other packages bought in this same order are not "replaced" by it.
+            foreach (var replaced in replacedSubscriptions.Where(row => !CartPlanOrder.IsExtraOf(row.Id, quote.Id)))
             {
                 SubscriptionStateMachine.Transition(
                     replaced,
@@ -666,6 +544,16 @@ public partial class LearnerService : IOfflineOrderFulfilment
             if (variantCoupon is not null)
             {
                 couponVariantApplicator.Apply(variantCoupon, subscription);
+                // The same date shift applies to every further package of a multi-package order.
+                for (var position = 0; position < (catalogSnapshot?.ExtraPlans.Count ?? 0); position++)
+                {
+                    var extraId = CartPlanOrder.ExtraSubscriptionId(quote.Id, position + 1);
+                    var extraSubscription = db.Subscriptions.Local.FirstOrDefault(x => x.Id == extraId);
+                    if (extraSubscription is not null)
+                    {
+                        couponVariantApplicator.Apply(variantCoupon, extraSubscription);
+                    }
+                }
             }
         }
 
@@ -773,6 +661,14 @@ public partial class LearnerService : IOfflineOrderFulfilment
             totalAmount = quote.TotalAmount
         }, ct);
 
+        // A multi-package order is confirmed by naming EVERY purchased item, never only the first plan (owner brief 14 Nov 2026).
+        var orderItemNames = quoteResponse.Items.Select(item => item.Name).Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
+        var orderPlanNames = quoteResponse.Items
+            .Where(item => string.Equals(item.Kind, "plan", StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToList();
+
         await notifications.CreateForLearnerAsync(
             NotificationEventKey.LearnerPaymentSucceeded,
             transaction.LearnerUserId,
@@ -783,7 +679,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
             {
                 ["amount"] = quote.TotalAmount,
                 ["currency"] = quote.Currency,
-                ["planName"] = quote.PlanCode
+                ["planName"] = orderItemNames.Count > 1 ? string.Join(", ", orderItemNames) : quote.PlanCode
             },
             ct);
 
@@ -795,8 +691,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
             now.UtcDateTime.ToString("yyyy-MM-dd"),
             new Dictionary<string, object?>
             {
-                ["message"] = $"Your subscription to {quote.PlanCode} is now active.",
-                ["planName"] = quote.PlanCode,
+                ["message"] = $"Your subscription to {(orderPlanNames.Count > 1 ? string.Join(", ", orderPlanNames) : quote.PlanCode)} is now active.",
+                ["planName"] = orderPlanNames.Count > 1 ? string.Join(", ", orderPlanNames) : quote.PlanCode,
                 ["status"] = "active"
             },
             ct);
@@ -804,6 +700,239 @@ public partial class LearnerService : IOfflineOrderFulfilment
         // A purchase made while the account is frozen is paused too (plan, add-on, extension, credit pack): its validity
         // starts at the resume, never during the freeze. No-op without a running freeze.
         await new AccountFreezePauser(db, TimeProvider.System).ReconcileActiveFreezeAsync(transaction.LearnerUserId, ct);
+    }
+
+    /// <summary>
+    /// Applies ONE course package of a paid order to its subscription: delivery / verification state, wallet and AI credits,
+    /// the bundled entitlement template, bundle practice lots and the status transition. The order's first plan runs it as
+    /// <paramref name="isPrimary"/> at checkout completion; every further plan of a multi-package cart runs it on its own
+    /// subscription (owner brief 14 Nov 2026), and again with <paramref name="verified"/> when the payment is approved, which
+    /// releases whatever the unverified pass deferred. Idempotent per order: every grant it makes is keyed on the order.
+    /// </summary>
+    private async Task ApplyPlanLineAsync(
+        string learnerUserId,
+        BillingQuote quote,
+        LearnerUser user,
+        Subscription subscription,
+        BillingQuotePlanSnapshot? planSnapshot,
+        string planCode,
+        string? planVersionId,
+        DateTimeOffset now,
+        bool isPrimary,
+        bool verified,
+        CancellationToken ct)
+    {
+        var planPendingVerification = false;
+        var targetPlan = planSnapshot;
+        if (targetPlan is null)
+        {
+            var livePlan = await FindBillingPlanAsync(planCode, ct);
+            if (livePlan is not null)
+            {
+                targetPlan = new BillingQuotePlanSnapshot
+                {
+                    Code = livePlan.Code,
+                    Name = livePlan.Name,
+                    Price = livePlan.Price,
+                    Currency = livePlan.Currency,
+                    Interval = livePlan.Interval,
+                    DurationMonths = livePlan.DurationMonths,
+                    IncludedCredits = livePlan.IncludedCredits,
+                    BundledAiCredits = livePlan.BundledAiCredits
+                };
+            }
+        }
+
+        if (targetPlan is not null)
+        {
+            subscription.PlanId = targetPlan.Code;
+            subscription.PlanVersionId = planVersionId;
+
+            // Master Catalogue §6 Flow A: regular packages (Products 1-29)
+            // use a verification flow. Payment alone never releases access:
+            // the order parks at Pending Verification and a gateway-receipt
+            // proof row (written below via TryWriteGatewayReceiptAsync) waits
+            // in Admin > Billing > Orders & Payments for Approve/Accept.
+            // Only plans explicitly configured for Telegram/manual delivery
+            // take the older pending_manual hand-over path instead.
+            // EXCEPTION — standalone Listening Recalls (code
+            // "listening-recalls" ONLY): verified successful payment grants
+            // immediately with no admin step. Bound to the stable plan code,
+            // never price/label, and never triggered by bundles that merely
+            // contain recalls content (their plan code differs).
+            var isStandaloneListeningRecalls = ListeningRecallsPolicy.IsStandaloneListeningRecalls(planCode)
+                || ListeningRecallsPolicy.IsStandaloneListeningRecalls(targetPlan.Code);
+            var deliveryMethod = await ResolvePlanDeliveryMethodAsync(planVersionId, planCode, ct);
+            if (isStandaloneListeningRecalls)
+            {
+                subscription.FulfilmentStatus = FulfilmentStatuses.Auto;
+            }
+            else if (DeliveryMethods.RequiresManualFulfilment(deliveryMethod))
+            {
+                // WhatsApp / manual-web / manual-material: the learner has paid, but an
+                // admin still has to hand the package over. Park it at pending_manual and
+                // leave Status alone — a scaffold subscription stays Pending (which the
+                // entitlement resolver treats as FREE, so this grants nothing), and an
+                // existing Active subscription is never downgraded out from under a
+                // learner who already has access. Admin "Mark Fulfilled" flips both.
+                subscription.FulfilmentStatus = FulfilmentStatuses.PendingManual;
+            }
+            else
+            {
+                // An order the admin has already verified (a manual-payment approval) activates straight away.
+                subscription.FulfilmentStatus = verified ? FulfilmentStatuses.Auto : FulfilmentStatuses.PendingVerification;
+            }
+
+            planPendingVerification = string.Equals(
+                subscription.FulfilmentStatus,
+                FulfilmentStatuses.PendingVerification,
+                StringComparison.OrdinalIgnoreCase);
+
+            subscription.PriceAmount = targetPlan.Price;
+            subscription.Currency = targetPlan.Currency;
+            subscription.Interval = targetPlan.Interval;
+            subscription.ChangedAt = now;
+            if (subscription.StartedAt == default)
+            {
+                subscription.StartedAt = now;
+            }
+
+            if (subscription.NextRenewalAt <= now)
+            {
+                subscription.NextRenewalAt = now.AddMonths(Math.Max(1, targetPlan.DurationMonths));
+            }
+
+            if (!planPendingVerification)
+            {
+                // Only the order's first plan is the account's representative package; the others never overwrite it.
+                if (isPrimary)
+                {
+                    user.CurrentPlanId = targetPlan.Code;
+                }
+
+                user.AdoptPrimaryPlanWhenNone(targetPlan.Code);
+
+                if (targetPlan.IncludedCredits > 0)
+                {
+                    await CreditWalletForPaymentAsync(
+                        learnerUserId,
+                        targetPlan.IncludedCredits,
+                        "plan_grant",
+                        "subscription",
+                        isPrimary ? quote.Id : $"{quote.Id}:{planCode}",
+                        $"Included credits for {targetPlan.Name}",
+                        ct);
+                }
+
+                if (targetPlan.BundledAiCredits > 0)
+                {
+                    var inserted = await CreditAiLedgerForPlanPaymentAsync(
+                        learnerUserId,
+                        targetPlan,
+                        targetPlan.BundledAiCredits,
+                        quote.Id,
+                        now,
+                        ct);
+                    if (inserted)
+                    {
+                        subscription.AiCreditsRemaining = checked(subscription.AiCreditsRemaining + targetPlan.BundledAiCredits);
+                    }
+
+                    if (aiPackageCreditService is not null)
+                    {
+                        var giftExpiry = targetPlan.DurationMonths > 0
+                            ? now.AddMonths(targetPlan.DurationMonths)
+                            : now.AddDays(180);
+                        await aiPackageCreditService.GrantCourseGiftCreditsAsync(
+                            learnerUserId,
+                             targetPlan.Code,
+                             targetPlan.Name,
+                             targetPlan.BundledAiCredits,
+                             $"plan:{quote.Id}:{targetPlan.Code}",
+                             giftExpiry,
+                             ct,
+                             AiPackageCreditSources.Plan(subscription.Id, targetPlan.Code),
+                             subscription.StartedAt);
+                    }
+                }
+            }
+
+            // Provision the rest of the bundled entitlement template (writing
+            // assessments, speaking sessions, Tutor Book / Basic English
+            // unlocks, and the access-duration expiry). The plan snapshot the
+            // method already has (`targetPlan`) only carries AI credits, so we
+            // read these fields from the immutable BillingPlanVersion locked to
+            // this purchase (`planVersionId`) and fall back to the live
+            // BillingPlan. AI credits are intentionally left untouched here —
+            // they are granted exactly once above via the AI-credit ledger, so
+            // ApplyPlanEntitlements must NOT re-touch AiCreditsRemaining. This
+            // runs once per completion (the whole method early-returns when the
+            // quote is already Completed), so replays never re-stamp.
+            var planVersion = string.IsNullOrWhiteSpace(planVersionId)
+                ? null
+                : await db.BillingPlanVersions.AsNoTracking()
+                    .FirstOrDefaultAsync(v => v.Id == planVersionId, ct);
+            if (planVersion is not null)
+            {
+                SubscriptionBundleInitializer.ApplyPlanEntitlements(subscription, planVersion, now);
+            }
+            else
+            {
+                var livePlanForBundle = await FindBillingPlanAsync(planCode, ct);
+                if (livePlanForBundle is not null)
+                {
+                    SubscriptionBundleInitializer.ApplyPlanEntitlements(subscription, livePlanForBundle, now);
+                }
+            }
+
+            // Full Course / Crash bundles (owner brief 28 Oct 2026): the website practice lot and, for an upgrade, the carried
+            // balances. Same helper as every other fulfilment path (approval, Mark as Fulfilled, admin grant), idempotent
+            // per order; it must run after the plan-entitlement assign above and, like the gifted credits, only once the
+            // order is verified.
+            if (!planPendingVerification)
+            {
+                await CourseBundleFulfilment.ApplyAsync(
+                    db,
+                    aiPackageCreditService,
+                    subscription,
+                    $"plan:{quote.Id}:{targetPlan.Code}",
+                    adminGrant: false,
+                    ct);
+            }
+
+            // Owner rule (2 Nov 2026): ONE self-service freeze per account, ever. Buying a plan no longer
+            // renews the freeze (the old "once per subscription purchase" reset is gone); an administrator
+            // can still grant another freeze from the admin freeze page.
+
+            // Final rule: Before payment = Draft only. Successful payment +
+            // admin approval required = Pending; automatic = Active.
+            // Move it to Pending so the admin queue shows "payment succeeded, awaiting approval".
+            // This is the gateway from the pre-payment state to the paid Pending state.
+            if (planPendingVerification || DeliveryMethods.RequiresManualFulfilment(deliveryMethod))
+            {
+                if (subscription.Status != SubscriptionStatus.Pending)
+                {
+                    SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Pending, "checkout_pending_approval");
+                }
+            }
+            else
+            {
+                SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Active, "checkout_completed");
+
+                // Automatic activation grants the whole package like Mark Fulfilled does: an old per-user "off"
+                // switch must not hide a module the package includes. Audited, idempotent.
+                await UserModuleSwitches.ClearStaleDenialsAsync(
+                    db,
+                    subscription.UserId,
+                    planVersion?.DashboardModulesJson
+                        ?? (await FindBillingPlanAsync(planCode, ct))?.DashboardModulesJson,
+                    "Automatic activation",
+                    null,
+                    null,
+                    now,
+                    ct);
+            }
+        }
     }
 
     private async Task MarkCheckoutFailedAsync(PaymentTransaction transaction, CancellationToken ct)
@@ -1077,7 +1206,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
             .Where(w => w.Amount > 0
                         && ((w.ReferenceType == "payment" && w.ReferenceId == transaction.GatewayTransactionId)
                             || (transaction.QuoteId != null
-                                && ((w.ReferenceType == "subscription" && w.ReferenceId == transaction.QuoteId)
+                                && ((w.ReferenceType == "subscription" && w.ReferenceId != null && (w.ReferenceId == transaction.QuoteId || w.ReferenceId.StartsWith(transaction.QuoteId + ":")))
                                     || (w.ReferenceType == "addon" && w.ReferenceId != null && w.ReferenceId.StartsWith(transaction.QuoteId + ":"))))))
             .ToListAsync(ct);
         if (entries.Count == 0) return false;
@@ -1169,6 +1298,25 @@ public partial class LearnerService : IOfflineOrderFulfilment
             {
                 SubscriptionStateMachine.Transition(sub, SubscriptionStatus.Cancelled, "payment_refund_full");
                 changed = true;
+            }
+
+            // A fully refunded multi-package order takes back every package it bought, not only the first one.
+            if (!string.IsNullOrWhiteSpace(transaction.QuoteId))
+            {
+                var extraSuffix = "-" + transaction.QuoteId;
+                var extraSubscriptions = await db.Subscriptions
+                    .Where(s => s.UserId == transaction.LearnerUserId && s.Id.StartsWith("subx") && s.Id.EndsWith(extraSuffix))
+                    .ToListAsync(ct);
+                foreach (var extraSubscription in extraSubscriptions)
+                {
+                    if (CartPlanOrder.IsExtraOf(extraSubscription.Id, transaction.QuoteId)
+                        && SubscriptionStateMachine.IsLegal(extraSubscription.Status, SubscriptionStatus.Cancelled)
+                        && extraSubscription.Status != SubscriptionStatus.Cancelled)
+                    {
+                        SubscriptionStateMachine.Transition(extraSubscription, SubscriptionStatus.Cancelled, "payment_refund_full");
+                        changed = true;
+                    }
+                }
             }
         }
 

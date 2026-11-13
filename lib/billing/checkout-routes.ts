@@ -68,7 +68,7 @@ export function routeSubtitle(gatewayTitles: readonly string[], offline: string 
  * Checkout blocks the backend raises for a restriction on THIS buyer, none of which a retry, a coupon or another
  * payment route can fix. They replace the payment options with an explanation instead of a generic failure.
  */
-export type CheckoutRestrictionKind = 'profession' | 'owned' | 'ineligible';
+export type CheckoutRestrictionKind = 'profession' | 'owned' | 'ineligible' | 'cart';
 
 const RESTRICTION_CODES: Record<string, CheckoutRestrictionKind> = {
   profession_mismatch: 'profession',
@@ -78,6 +78,10 @@ const RESTRICTION_CODES: Record<string, CheckoutRestrictionKind> = {
   no_eligible_parent: 'ineligible',
   addon_ineligible: 'ineligible',
   addon_incompatible: 'ineligible',
+  // A multi-package cart whose items genuinely overlap, or one that must be checked out on its own (owner brief 14 Nov 2026).
+  cart_plans_incompatible: 'cart',
+  cart_item_requires_own_checkout: 'cart',
+  cart_currency_mismatch: 'cart',
 };
 
 export function classifyCheckoutRestriction(code: string | null | undefined): CheckoutRestrictionKind | null {

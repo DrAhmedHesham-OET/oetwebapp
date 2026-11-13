@@ -21,6 +21,12 @@ public interface IOfflineOrderFulfilment
     /// double-grants. The caller owns the surrounding database transaction and the final SaveChanges.
     /// </summary>
     Task FulfillApprovedOfflineOrderAsync(PaymentTransaction completedManualTransaction, CancellationToken ct);
+
+    /// <summary>
+    /// Releases the further course packages of a multi-package order after an admin verified the payment (each was parked at
+    /// Pending Verification by the checkout completion). A no-op when the order has none. The caller owns the transaction.
+    /// </summary>
+    Task ActivateOrderExtraPlansAsync(BillingQuote quote, CancellationToken ct);
 }
 
 /// <summary>
@@ -61,19 +67,23 @@ public static class AiPackageOrderPolicy
     /// True when the saved quote has a plan line. The quote's own PlanCode cannot answer this: an
     /// add-on-only purchase records the learner's CURRENT plan there, so the line items are the truth.
     /// </summary>
-    public static bool HasPlanLine(string? snapshotJson)
+    public static bool HasPlanLine(string? snapshotJson) => PlanLineCount(snapshotJson) > 0;
+
+    /// <summary>How many plan lines the saved quote has: 1 for an ordinary course purchase, more for a multi-package cart.</summary>
+    public static int PlanLineCount(string? snapshotJson)
     {
         if (string.IsNullOrWhiteSpace(snapshotJson))
         {
-            return false;
+            return 0;
         }
 
+        var count = 0;
         try
         {
             using var document = JsonDocument.Parse(snapshotJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return false;
+                return 0;
             }
 
             foreach (var property in document.RootElement.EnumerateObject())
@@ -97,7 +107,7 @@ public static class AiPackageOrderPolicy
                             && field.Value.ValueKind == JsonValueKind.String
                             && string.Equals(field.Value.GetString(), "plan", StringComparison.OrdinalIgnoreCase))
                         {
-                            return true;
+                            count++;
                         }
                     }
                 }
@@ -106,8 +116,9 @@ public static class AiPackageOrderPolicy
         catch (JsonException)
         {
             // An unreadable snapshot is treated as "no plan line": the caller then fails closed on the quote.
+            return 0;
         }
 
-        return false;
+        return count;
     }
 }

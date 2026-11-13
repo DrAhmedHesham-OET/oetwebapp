@@ -659,7 +659,9 @@ public static class BillingExpansionEndpoints
                         && row.Id != subscription.Id
                         && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(row.Status))
                     .ToListAsync(ct);
-                foreach (var replaced in replacedSubscriptions)
+                // The other packages bought in the same order (a multi-package cart) are not "replaced" by it.
+                var sameOrderIds = await CartPlanOrder.OrderSubscriptionIdsAsync(db, subscription, ct);
+                foreach (var replaced in replacedSubscriptions.Where(row => !sameOrderIds.Contains(row.Id)))
                 {
                     SubscriptionStateMachine.Transition(
                         replaced,

@@ -20,8 +20,9 @@ const TOAST_MS = 8000;
  * to checkout. The learner stays on the page they are shopping on, sees a small
  * confirmation with "Continue shopping" / "View cart", and the cart badge
  * updates. The cart opens only when they choose to open it, and checkout starts
- * only from "Proceed to checkout". An item is never replaced silently: a second
- * course package is explained (and swapped only if the learner says so).
+ * only from "Proceed to checkout". Several independent course packages can be in
+ * the cart at once (owner brief 14 Nov 2026); nothing is ever replaced or removed
+ * when another item is added.
  */
 export function useAddToCart() {
   const router = useRouter();
@@ -61,31 +62,12 @@ export function useAddToCart() {
             action: { label: 'View cart', onClick: openCart },
             cancel: continueShopping,
           });
-        } else if (result.status === 'duplicate') {
+        } else {
           toast.info('Already in your cart', {
             description: item.name,
             duration: TOAST_MS,
             action: { label: 'View cart', onClick: openCart },
             cancel: continueShopping,
-          });
-        } else {
-          // One order holds one course package plus any add-ons: say so, keep the cart as it is, and let the
-          // learner choose to swap instead of swapping behind their back.
-          toast.warning(`${result.existing.name} is already in your cart`, {
-            description: `One order holds one course package plus any add-ons, so ${item.name} was not added and nothing was removed.`,
-            duration: TOAST_MS + 4000,
-            action: {
-              label: 'Replace package',
-              onClick: () => {
-                useCartStore.getState().replacePlan(item);
-                toast.success(`Switched to ${item.name}`, {
-                  duration: TOAST_MS,
-                  action: { label: 'View cart', onClick: openCart },
-                  cancel: continueShopping,
-                });
-              },
-            },
-            cancel: { label: 'View cart', onClick: openCart },
           });
         }
       } finally {
