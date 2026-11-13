@@ -1,0 +1,212 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
+
+namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
+
+// "Test this card" (AT-S4). The live runtime must not be modified or called, so the test here is a TEXT conversation: an admin plays the candidate against
+// the patient model composed from the exact scenario version, with a live hidden-fact disclosure trace, plus an audible preview of the opening line in Voice
+// Studio. The real-audio live test (assigned voice, latency, speaking assessment output, no candidate credits) is NOT built: it needs staging acceptance and
+// the owner's explicit approval (decisions D-02 and D-04), and the screens say so. A passing text test of the exact content hash gates publication.
+
+public sealed record AiccSpCardTestBody(
+    string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
+    string Mode, string? Provider, string? Model, decimal CostUsd, List<AiccSpTurn> Turns, List<AiccSpTraceRow> Trace, List<AiccSpFactSummary> Facts,
+    List<int> CoachingTurns, bool Passed, string? Notes, bool? AdminSaysPass, List<string> Blockers);
+
+public interface IAiccSpCardTestService
+{
+    Task<AiccSpDocView> StartAsync(string versionId, AiccActor actor, CancellationToken ct);
+    Task<AiccSpDocView> TurnAsync(string testId, string candidateLine, AiccActor actor, CancellationToken ct);
+    Task<AiccSpDocView> FinishAsync(string testId, bool passed, string? notes, AiccActor actor, CancellationToken ct);
+    Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
+    Task<AiccSpDocView> GetAsync(string testId, CancellationToken ct);
+}
+
+public sealed class AiccSpCardTestService(
+    LearnerDbContext db, IAiccSpDialogue dialogue, IAiccSpendGuard spendGuard, IAiccTransaction tx, IAiccAuditService audit) : IAiccSpCardTestService
+{
+    private const int MaxLineChars = 1000;
+
+    private static readonly HashSet<string> TestableStatuses = new(StringComparer.Ordinal)
+    {
+        AiccAssetStatuses.Pass, AiccAssetStatuses.PassWithMinorFindings, AiccAssetStatuses.Approved, AiccAssetStatuses.Staged,
+        AiccAssetStatuses.Published, AiccAssetStatuses.Unpublished,
+    };
+
+    private static AiccSpCardTestBody Read(AiccDocument doc)
+        => JsonSerializer.Deserialize<AiccSpCardTestBody>(doc.BodyJson, JsonSupport.Options)
+           ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That card test record cannot be read.");
+
+    public async Task<AiccSpDocView> StartAsync(string versionId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
+        var (asset, version, scenario) = await AiccSpDocs.LoadScenarioAsync(db, versionId, ct);
+        if (!TestableStatuses.Contains(version.Status))
+            throw ApiException.Conflict("aicc_sp_test_state", $"Only a reviewed version can be tested; this one is {version.Status}. Run the review first.");
+        // Tell the admin now, not on their first line, when a switch or the daily limit would refuse the paid calls.
+        await spendGuard.EnsureCanSpendAsync(AiccSkills.Speaking, AiccPurposes.Simulation, ct);
+        _ = await AiccSpDocs.ResolveGenerationBundleAsync(db, version, ct);
+
+        var running = await db.AiccDocuments.FirstOrDefaultAsync(
+            d => d.Kind == AiccSp.DocCardTest && d.RefId == version.Id && d.Status == AiccSp.StatusInProgress && d.CreatedBy == actor.Id, ct);
+        if (running is not null) return AiccSpDocs.View(running);
+
+        var body = new AiccSpCardTestBody(
+            version.Id, asset.Id, version.ContentHash, actor.Id, actor.Name, DateTimeOffset.UtcNow, null, "exam", null, null, 0m,
+            [], [], [], [], false, null, null, []);
+        var doc = AiccSpDocs.NewDoc(AiccSp.DocCardTest, version.Id, AiccSp.StatusInProgress, body, actor.Id);
+        await tx.RunAsync(async () =>
+        {
+            db.AiccDocuments.Add(doc);
+            await audit.AppendAsync(actor, "speaking.card_test_started", "asset_version", version.Id, null, new { testId = doc.Id, version.ContentHash, scenario = scenario.Title }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return AiccSpDocs.View(doc);
+    }
+
+    public async Task<AiccSpDocView> TurnAsync(string testId, string candidateLine, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
+        var line = (candidateLine ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (line.Length == 0) throw ApiException.Validation("aicc_sp_line_required", "Type what the candidate says.");
+        if (line.Length > MaxLineChars) throw ApiException.Validation("aicc_sp_line_long", $"A line may be at most {MaxLineChars} characters.");
+
+        var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSp.DocCardTest, ct)
+                  ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That card test does not exist.");
+        if (doc.Status != AiccSp.StatusInProgress) throw ApiException.Conflict("aicc_sp_test_finished", "That card test is finished. Start a new one.");
+        if (doc.CreatedBy != actor.Id) throw ApiException.Forbidden("aicc_forbidden", "Only the person who started a card test can continue it.");
+
+        var body = Read(doc);
+        var (asset, version, scenario) = await AiccSpDocs.LoadScenarioAsync(db, body.VersionId, ct);
+        if (version.ContentHash != body.ContentHash)
+            throw ApiException.Conflict("aicc_sp_test_hash", "The version content no longer matches this test. Start a new test.");
+        var turns = body.Turns.ToList();
+        var number = turns.Count(t => t.Speaker == "candidate") + 1;
+        var cap = Tunables.AiccSpCardTestMaxTurns.Value;
+        if (number > cap)
+            throw ApiException.Conflict("aicc_sp_test_turns", $"This test has reached its {cap} turns. Finish it (Tunables: Turns in one text card test).");
+
+        var (bundle, route) = await AiccSpDocs.ResolveGenerationBundleAsync(db, version, ct);
+        var scope = new AiccSpCallScope(bundle.AgentId, AiccSpDocs.ProfessionOf(asset, scenario), scenario.CardType, actor.Id, $"cardtest:{doc.Id}", version.Id);
+        turns.Add(new AiccSpTurn(number, "candidate", line));
+        var reply = await dialogue.PatientReplyAsync(route, scope, scenario, turns, number, ct);
+        turns.Add(new AiccSpTurn(number, "patient", reply.Text));
+
+        var trace = AiccSpDisclosureTracer.Trace(scenario, turns, expectVolunteered: false);
+        var next = body with
+        {
+            Turns = turns, Trace = trace.Rows.ToList(), Facts = trace.Facts.ToList(), CoachingTurns = trace.CoachingTurns.ToList(),
+            Provider = reply.Provider, Model = reply.Model, CostUsd = body.CostUsd + reply.CostUsd,
+        };
+        doc.BodyJson = JsonSupport.Serialize(next);
+        doc.UpdatedAt = AiccHash.NowMicros();
+        await db.SaveChangesAsync(ct);
+        return AiccSpDocs.View(doc);
+    }
+
+    public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, string? notes, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
+        if ((notes?.Length ?? 0) > 1000) throw ApiException.Validation("aicc_sp_notes_long", "Notes may be at most 1000 characters.");
+
+        return await tx.RunAsync(async () =>
+        {
+            var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSp.DocCardTest, ct)
+                      ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That card test does not exist.");
+            if (doc.Status != AiccSp.StatusInProgress) throw ApiException.Conflict("aicc_sp_test_finished", "That card test is already finished.");
+            if (doc.CreatedBy != actor.Id) throw ApiException.Forbidden("aicc_forbidden", "Only the person who started a card test can finish it.");
+
+            var body = Read(doc);
+            var scenario = (await AiccSpDocs.LoadScenarioAsync(db, body.VersionId, ct)).Scenario;
+            var turnCount = body.Turns.Count(t => t.Speaker == "candidate");
+            var trace = AiccSpDisclosureTracer.Trace(scenario, body.Turns, expectVolunteered: false);
+
+            // The software decides what a person cannot overrule: a test with a premature disclosure, coaching, a missing triggered disclosure or too few turns is a fail.
+            var blockers = new List<string>();
+            var minTurns = Tunables.AiccSpCardTestMinTurns.Value;
+            if (turnCount < minTurns) blockers.Add($"The test has {turnCount} turn(s); at least {minTurns} are needed before it can pass.");
+            foreach (var fact in trace.Facts.Where(f => f.Premature))
+                blockers.Add($"Hidden fact '{fact.FactId}' was disclosed before its rule allowed it.");
+            foreach (var fact in trace.Facts.Where(f => f.MissingTriggered))
+                blockers.Add($"Hidden fact '{fact.FactId}' was not disclosed when its condition was met.");
+            if (trace.CoachingTurns.Count > 0)
+                blockers.Add($"The patient coached the candidate in Exam Mode (turn {string.Join(", ", trace.CoachingTurns)}).");
+
+            var result = passed && blockers.Count == 0;
+            var finished = body with
+            {
+                FinishedAt = DateTimeOffset.UtcNow, Passed = result, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers,
+                Trace = trace.Rows.ToList(), Facts = trace.Facts.ToList(), CoachingTurns = trace.CoachingTurns.ToList(),
+            };
+            doc.BodyJson = JsonSupport.Serialize(finished);
+            doc.Status = result ? AiccSp.StatusPassed : AiccSp.StatusFailed;
+            doc.UpdatedAt = AiccHash.NowMicros();
+            await audit.AppendAsync(actor, "speaking.card_test_finished", "asset_version", body.VersionId,
+                null, new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, turns = turnCount }, notes, ct);
+            await db.SaveChangesAsync(ct);
+            return AiccSpDocs.View(doc);
+        }, ct);
+    }
+
+    public async Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct)
+    {
+        var rows = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccSp.DocCardTest && d.RefId == versionId)
+            .OrderByDescending(d => d.CreatedAt).Take(50).ToListAsync(ct);
+        return rows.Select(AiccSpDocs.View).ToList();
+    }
+
+    public async Task<AiccSpDocView> GetAsync(string testId, CancellationToken ct)
+    {
+        var doc = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSp.DocCardTest, ct)
+                  ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That card test does not exist.");
+        return AiccSpDocs.View(doc);
+    }
+}
+
+/// <summary>Refuses to publish a Speaking scenario version without a PASSING card test of that exact content hash and, when its voice preset names an
+/// ElevenLabs voice, an approved and current licence (and consent where the voice is cloned or recorded). Provider-native live voices need no licence.</summary>
+public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
+{
+    public async Task<string?> CheckAsync(AiccAsset asset, AiccAssetVersion version, CancellationToken ct)
+    {
+        if (asset.Skill != AiccSkills.Speaking || asset.AssetType != AiccSp.AssetType) return null;
+
+        var tests = await db.AiccDocuments.AsNoTracking()
+            .Where(d => d.Kind == AiccSp.DocCardTest && d.RefId == version.Id && d.Status == AiccSp.StatusPassed)
+            .OrderByDescending(d => d.CreatedAt).ToListAsync(ct);
+        var passing = false;
+        foreach (var test in tests)
+        {
+            try
+            {
+                var body = JsonSerializer.Deserialize<AiccSpCardTestBody>(test.BodyJson, JsonSupport.Options);
+                if (body is not null && body.Passed && string.Equals(body.ContentHash, version.ContentHash, StringComparison.Ordinal))
+                {
+                    passing = true;
+                    break;
+                }
+            }
+            catch (JsonException)
+            {
+                // An unreadable test record never counts as a pass.
+            }
+        }
+
+        if (!passing)
+            return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again. "
+                   + "(The real-audio live test is not built yet: it needs staging acceptance and the owner's explicit approval.)";
+
+        var parsed = AiccSpParser.Parse(version.ContentJson);
+        if (parsed.Scenario is null) return "The scenario cannot be read, so its voice cannot be checked.";
+        if (parsed.Scenario.VoicePresetId.Length > 0)
+        {
+            var permission = await AiccSpVoicePermissions.CheckAsync(db, parsed.Scenario.VoicePresetId, ct);
+            if (!permission.Permitted) return $"The scenario's voice cannot be published: {permission.Reason}";
+        }
+
+        return null;
+    }
+}

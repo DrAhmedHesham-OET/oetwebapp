@@ -65,6 +65,9 @@ public static class AiccJobStatuses
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
     public const string Blocked = "blocked";
+
+    /// <summary>An admin asked for the job to run; the ai-worker picks it up. Long model calls never run inside a web request.</summary>
+    public const string RunRequested = "run_requested";
 }
 
 public static class AiccStepStatuses

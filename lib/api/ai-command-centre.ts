@@ -92,7 +92,7 @@ export interface AccJob {
   agentId: string;
   bundleId: string;
   kind: string;
-  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'blocked';
+  status: 'queued' | 'run_requested' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'blocked';
   errorCode: string | null;
   errorMessage: string | null;
   estimatedCostUsd: number;
@@ -341,6 +341,31 @@ const q = (params: Record<string, string | number | undefined | null>) => {
   return s ? `?${s}` : '';
 };
 
+const requestJobRun = (jobId: string) => apiClient.post<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}/run`);
+const requestJobResume = (jobId: string) => apiClient.post<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}/resume`);
+
+const jobInFlight = (status: AccJob['status']) => status === 'run_requested' || status === 'running';
+
+/** Polls a job every few seconds until it is no longer waiting for the worker or running. A job that is still going after `maxMs` is returned as it stands. */
+async function waitForJob(jobId: string, first?: AccJobDetail, opts: { everyMs?: number; maxMs?: number } = {}): Promise<AccJobDetail> {
+  const everyMs = opts.everyMs ?? 3000;
+  const deadline = Date.now() + (opts.maxMs ?? 30 * 60 * 1000);
+  let detail = first ?? (await apiClient.get<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}`));
+  let failures = 0;
+  while (jobInFlight(detail.job.status) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, everyMs));
+    try {
+      detail = await apiClient.get<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}`);
+      failures = 0;
+    } catch (error) {
+      // A dropped poll is not a failed job: keep waiting, but give up when the connection stays broken.
+      failures += 1;
+      if (failures >= 5) throw error;
+    }
+  }
+  return detail;
+}
+
 export const aiCommandCentreApi = {
   overview: () => apiClient.get<AccOverview>(`${base}/overview`),
   agents: () => apiClient.get<{ items: AccAgent[] }>(`${base}/agents`),
@@ -353,6 +378,8 @@ export const aiCommandCentreApi = {
     apiClient.post<AccBundle>(`${base}/agents/${encodeURIComponent(agentId)}/bundles`, input),
   promote: (agentId: string, bundleId: string, environment: 'staging' | 'production', reason: string) =>
     apiClient.post<AccPointer>(`${base}/agents/${encodeURIComponent(agentId)}/promote`, { bundleId, environment, reason }),
+  setActivation: (agentId: string, activation: AccActivation, reason: string) =>
+    apiClient.post<AccAgent>(`${base}/agents/${encodeURIComponent(agentId)}/activation`, { activation, reason }),
   rollbackPointer: (agentId: string, environment: 'staging' | 'production', reason: string) =>
     apiClient.post<AccPointer>(`${base}/agents/${encodeURIComponent(agentId)}/rollback`, { environment, reason }),
 
@@ -369,8 +396,13 @@ export const aiCommandCentreApi = {
     estimatedCostUsd?: number;
     spendCapUsd?: number;
   }) => apiClient.post<AccJobDetail>(`${base}/jobs`, input),
-  runJob: (jobId: string) => apiClient.post<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}/run`),
-  resumeJob: (jobId: string) => apiClient.post<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}/resume`),
+  /** Asks the ai-worker to run the job and returns at once with the job in `run_requested`. Follow it with `waitForJob`, or let the screen poll. */
+  requestJobRun,
+  requestJobResume,
+  /** Requests a run, then waits (polling) until the job stops running. Resolves with the finished job; a long job simply takes longer. */
+  runJob: async (jobId: string): Promise<AccJobDetail> => waitForJob(jobId, await requestJobRun(jobId)),
+  resumeJob: async (jobId: string): Promise<AccJobDetail> => waitForJob(jobId, await requestJobResume(jobId)),
+  waitForJob,
   cancelJob: (jobId: string) => apiClient.post<AccJobDetail>(`${base}/jobs/${encodeURIComponent(jobId)}/cancel`),
 
   ledger: (params: { groupBy?: string; since?: string; until?: string } = {}) =>

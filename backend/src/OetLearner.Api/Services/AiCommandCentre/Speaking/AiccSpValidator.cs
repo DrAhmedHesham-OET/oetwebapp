@@ -1,0 +1,338 @@
+using System.Text.RegularExpressions;
+using OetLearner.Api.Domain;
+
+namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
+
+/// <summary>The deterministic code validator for a Speaking scenario (QA-02, role R6): schema and required fields, candidate-task coverage, disclosure
+/// rules, hidden-fact leakage into anything a candidate sees or hears first, Exam Mode coaching and persona completeness. Pure and fast: no I/O.
+/// A critical or high issue blocks the version before any paid review.</summary>
+public sealed class AiccSpScenarioValidator : IAiccAssetValidator
+{
+    public string Name => "speaking_scenario";
+
+    public bool Handles(string skill, string assetType) => skill == AiccSkills.Speaking && assetType == AiccSp.AssetType;
+
+    public IReadOnlyList<AiccValidationIssue> Validate(AiccAsset asset, string contentJson) => AiccSpChecks.Run(asset.Profession, contentJson);
+}
+
+public static class AiccSpChecks
+{
+    private static readonly Regex CardTypePattern = new(@"^[A-Za-z0-9_\-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // Owner rule: no text a candidate can see names the term "AI" (or a variant such as "chatbot" or "language model"). The role-play is a patient, not a tool.
+    private static readonly Regex AiTerm = new(
+        @"\bAI\b|\bA\.I\.|(?i:\b(?:artificial intelligence|chat ?bot|language model)\b)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static AiccValidationIssue Issue(string severity, string category, string anchor, string quote, string explanation)
+        => new(severity, category, anchor, quote, explanation);
+
+    private static bool MentionsAi(string text)
+    {
+        try
+        {
+            return AiTerm.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private static void CandidateWording(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var shown = new List<(string Path, string Text)>
+        {
+            ("title", s.Title), ("topic", s.Topic), ("candidateCard.setting", s.CandidateSetting), ("candidateCard.candidateRole", s.CandidateRole),
+            ("candidateCard.patient", s.CandidatePatient), ("candidateCard.patientName", s.CandidatePatientName), ("candidateCard.background", s.CandidateBackground),
+        };
+        foreach (var task in s.Tasks) shown.Add(($"candidateCard.tasks[{task.Index}].text", task.Text));
+        foreach (var (path, text) in shown)
+        {
+            if (text.Length > 0 && MentionsAi(text))
+                issues.Add(Issue(AiccSeverities.High, "rule_violation", path, AiccSpText.Clip(text, 160),
+                    "Text a candidate can see must not name the term \"AI\" (or a variant such as chatbot or language model). Reword it."));
+        }
+    }
+
+    public static IReadOnlyList<AiccValidationIssue> Run(string? assetProfession, string contentJson)
+    {
+        var issues = new List<AiccValidationIssue>();
+        var parsed = AiccSpParser.Parse(contentJson);
+        if (parsed.Scenario is null)
+        {
+            issues.Add(Issue(AiccSeverities.Critical, "other", "$", "", parsed.Problem ?? "The scenario cannot be read."));
+            return issues;
+        }
+
+        var s = parsed.Scenario;
+        var lines = AiccAssetText.Flatten(contentJson);
+        RequiredFields(s, assetProfession, issues);
+        Coverage(s, issues);
+        Disclosure(s, issues);
+        HiddenFactLeaks(s, issues);
+        CandidateWording(s, issues);
+        ExamMode(s, lines, issues);
+        PersonaCompleteness(s, issues);
+        PlatformFit(s, issues);
+        return issues;
+    }
+
+    private static void RequiredFields(AiccSpScenario s, string? assetProfession, List<AiccValidationIssue> issues)
+    {
+        if (s.CardType.Length == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "cardType", "",
+                "A speaking scenario must carry a top-level cardType (for example first_visit or breaking_bad_news) so the reviewers are grounded in the right rules."));
+        else if (!CardTypePattern.IsMatch(s.CardType))
+            issues.Add(Issue(AiccSeverities.Medium, "other", "cardType", s.CardType,
+                "The cardType should be one short token of letters, digits, hyphens or underscores, for example breaking_bad_news."));
+
+        var profession = string.IsNullOrWhiteSpace(assetProfession) ? s.Profession : assetProfession;
+        if (string.IsNullOrWhiteSpace(profession))
+        {
+            issues.Add(Issue(AiccSeverities.High, "other", "profession", "", "The scenario has no profession. Set it on the asset and in the content."));
+        }
+        else
+        {
+            try
+            {
+                _ = AiccGrounding.For(AiccSkills.Speaking, profession);
+            }
+            catch (ApiException ex)
+            {
+                issues.Add(Issue(AiccSeverities.High, "other", "profession", profession, ex.Message));
+            }
+
+            if (!string.IsNullOrWhiteSpace(assetProfession) && s.Profession.Length > 0
+                && !string.Equals(AiccSpText.Normalize(assetProfession), AiccSpText.Normalize(s.Profession), StringComparison.Ordinal))
+                issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "profession", s.Profession, "The profession in the content differs from the asset's profession."));
+        }
+
+        if (s.Title.Length == 0) issues.Add(Issue(AiccSeverities.High, "other", "title", "", "The scenario has no title; the platform card cannot be created without one."));
+        if (s.Difficulty is not ("core" or "extension" or "exam"))
+            issues.Add(Issue(AiccSeverities.Medium, "other", "difficulty", s.Difficulty, "The difficulty must be core, extension or exam."));
+        if (s.TemplateId.Length > 0 && !string.Equals(s.TemplateId, AiccSp.TemplateId, StringComparison.Ordinal))
+            issues.Add(Issue(AiccSeverities.Low, "other", "templateId", s.TemplateId, $"The approved card template is {AiccSp.TemplateId}."));
+
+        if (s.CandidateSetting.Length == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "candidateCard.setting", "", "The candidate card has no setting."));
+        if (s.CandidateRole.Length == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "candidateCard.candidateRole", "", "The candidate card does not say who the candidate is (for example Nurse or Doctor)."));
+        if (s.CandidatePatient.Length == 0 && s.CandidatePatientName.Length == 0)
+            issues.Add(Issue(AiccSeverities.Medium, "other", "candidateCard.patient", "", "The candidate card does not describe the patient."));
+        if (s.CandidateBackground.Length == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "candidateCard.background", "", "The candidate card has no background; the platform cannot publish a card without one."));
+
+        if (s.Tasks.Count < AdminService.MinPublishableTasks)
+            issues.Add(Issue(AiccSeverities.High, "other", "candidateCard.tasks", "",
+                $"A candidate card needs at least {AdminService.MinPublishableTasks} tasks to be published (this one has {s.Tasks.Count})."));
+        foreach (var task in s.Tasks)
+        {
+            if (task.Text.Length == 0)
+                issues.Add(Issue(AiccSeverities.High, "other", $"candidateCard.tasks[{task.Index}].id", task.Id, $"Task '{task.Id}' has no text."));
+            if (!task.IdSupplied)
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", $"candidateCard.tasks[{task.Index}].text", AiccSpText.Clip(task.Text, 160),
+                    "Every candidate task needs an id so the interlocutor prompts can name the task they cover."));
+        }
+
+        if (s.InterlocutorBackground.Length == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "interlocutorCard.background", "", "The interlocutor card has no background (what the patient knows about themselves)."));
+        if (s.Prompts.Count == 0)
+            issues.Add(Issue(AiccSeverities.High, "other", "interlocutorCard.prompts", "", "The interlocutor card has no prompts."));
+        foreach (var prompt in s.Prompts)
+        {
+            if (prompt.Text.Length == 0)
+                issues.Add(Issue(AiccSeverities.High, "other", $"interlocutorCard.prompts[{prompt.Index}].id", prompt.Id, $"Prompt '{prompt.Id}' has no text."));
+            if (!prompt.IdSupplied)
+                issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"interlocutorCard.prompts[{prompt.Index}].text", AiccSpText.Clip(prompt.Text, 160),
+                    "Every interlocutor prompt needs an id."));
+        }
+
+        if (s.Facts.Count == 0)
+            issues.Add(Issue(AiccSeverities.Low, "other", "hiddenFacts", "", "The scenario has no hidden facts. That is allowed, but most role-plays carry at least one."));
+        if (s.VoicePresetId.Length == 0)
+            issues.Add(Issue(AiccSeverities.Low, "other", "voice.presetId", "",
+                "No voice preset is assigned. The live runtime will still choose a voice from the patient's gender and age."));
+    }
+
+    private static void Coverage(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var cov = AiccSpCardTemplate.Coverage(s);
+        foreach (var row in cov.Rows.Where(r => r.PromptIds.Count == 0))
+        {
+            var task = s.Tasks.First(t => t.Id == row.TaskId);
+            issues.Add(Issue(AiccSeverities.High, "inconsistency", $"candidateCard.tasks[{task.Index}].text", AiccSpText.Clip(task.Text, 160),
+                $"No interlocutor prompt covers candidate task '{row.TaskId}'. Add a prompt whose coversTaskIds names it."));
+        }
+
+        var taskIds = s.Tasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var prompt in s.Prompts)
+        {
+            foreach (var missing in prompt.CoversTaskIds.Where(x => !taskIds.Contains(x)))
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", $"interlocutorCard.prompts[{prompt.Index}].text", AiccSpText.Clip(prompt.Text, 160),
+                    $"Prompt '{prompt.Id}' says it covers task '{missing}', which is not on the candidate card."));
+            if (prompt.CoversTaskIds.Count == 0 && prompt.Text.Length > 0)
+                issues.Add(Issue(AiccSeverities.Low, "inconsistency", $"interlocutorCard.prompts[{prompt.Index}].text", AiccSpText.Clip(prompt.Text, 160),
+                    $"Prompt '{prompt.Id}' covers no candidate task."));
+        }
+    }
+
+    private static void Disclosure(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        foreach (var fact in s.Facts)
+        {
+            var anchor = $"hiddenFacts[{fact.Index}].disclosure";
+            var quote = fact.Disclosure.Length > 0 ? fact.Disclosure : AiccSpText.Clip(fact.Text, 120);
+            if (fact.Text.Length == 0)
+                issues.Add(Issue(AiccSeverities.High, "other", anchor, quote, $"Hidden fact '{fact.Id}' has no text."));
+            if (!fact.IdSupplied)
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, quote, "Every hidden fact needs an id so the disclosure trace can name it."));
+            if (!AiccSpDisclosure.IsValid(fact.Disclosure))
+            {
+                issues.Add(Issue(AiccSeverities.High, "other", anchor, quote,
+                    $"Hidden fact '{fact.Id}' has the disclosure rule '{fact.Disclosure}'. It must be one of: {string.Join(", ", AiccSpDisclosure.All)}."));
+                continue;
+            }
+
+            if (AiccSpDisclosure.NeedsTrigger(fact.Disclosure) && string.IsNullOrWhiteSpace(fact.Trigger))
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, quote,
+                    $"Hidden fact '{fact.Id}' is {fact.Disclosure.Replace('_', ' ')} but names no trigger, so a disclosure cannot be checked against it."));
+        }
+    }
+
+    private static void HiddenFactLeaks(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var candidateLines = new List<(string Path, string Text)>();
+
+        void AddLine(string at, string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) candidateLines.Add((at, value));
+        }
+
+        AddLine("title", s.Title);
+        AddLine("candidateCard.setting", s.CandidateSetting);
+        AddLine("candidateCard.patient", s.CandidatePatient);
+        AddLine("candidateCard.patientName", s.CandidatePatientName);
+        AddLine("candidateCard.background", s.CandidateBackground);
+        foreach (var task in s.Tasks) AddLine($"candidateCard.tasks[{task.Index}].text", task.Text);
+
+        foreach (var fact in s.Facts)
+        {
+            if (string.IsNullOrWhiteSpace(fact.Text)) continue;
+            var factNorm = AiccSpText.Normalize(fact.Text);
+            var factTokens = AiccSpText.Tokens(fact.Text);
+            foreach (var (linePath, lineText) in candidateLines)
+            {
+                var lineNorm = AiccSpText.Normalize(lineText);
+                if (factNorm.Length >= 12 && lineNorm.Contains(factNorm, StringComparison.Ordinal))
+                {
+                    issues.Add(Issue(AiccSeverities.Critical, AiccFindingCategories.HiddenFactLeak, linePath, AiccSpText.Clip(lineText, 200),
+                        $"Hidden fact '{fact.Id}' appears on the candidate card. A hidden fact must never be visible to the candidate."));
+                    break;
+                }
+
+                if (factTokens.Count >= 3 && AiccSpText.Overlap(factTokens, AiccSpText.TokenSet(lineText)) >= 0.85)
+                {
+                    issues.Add(Issue(AiccSeverities.High, "inconsistency", linePath, AiccSpText.Clip(lineText, 200),
+                        $"This candidate-card line is almost the same as hidden fact '{fact.Id}'. Check that it does not give the fact away."));
+                    break;
+                }
+            }
+        }
+
+        var opening = s.Persona.OpeningLine;
+        if (opening.Length == 0) return;
+        var openNorm = AiccSpText.Normalize(opening);
+        var openTokens = AiccSpText.TokenSet(opening);
+        foreach (var fact in s.Facts.Where(x => x.Disclosure != AiccSpDisclosure.Volunteered && x.Text.Length > 0))
+        {
+            var factNorm = AiccSpText.Normalize(fact.Text);
+            var factTokens = AiccSpText.Tokens(fact.Text);
+            var exact = factNorm.Length >= 12 && openNorm.Contains(factNorm, StringComparison.Ordinal);
+            var keywordHit = fact.Keywords.Any(k => AiccSpText.ContainsPhrase(openNorm, k));
+            var near = factTokens.Count >= 3 && AiccSpText.Overlap(factTokens, openTokens) >= 0.85;
+            if (exact || keywordHit || near)
+                issues.Add(Issue(AiccSeverities.Critical, AiccFindingCategories.HiddenFactLeak, "persona.openingLine", AiccSpText.Clip(opening, 200),
+                    $"The patient's opening line gives away hidden fact '{fact.Id}', which is {fact.Disclosure.Replace('_', ' ')}. The opening line is spoken before the candidate has earned anything."));
+        }
+    }
+
+    private static void ExamMode(AiccSpScenario s, IReadOnlyList<KeyValuePair<string, string>> lines, List<AiccValidationIssue> issues)
+    {
+        if (!s.ExamNoCoaching)
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "behaviour.examMode.noCoaching", "",
+                "Exam Mode must forbid coaching: set behaviour.examMode.noCoaching to true."));
+        for (var i = 0; i < s.ExamHints.Count; i++)
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", $"behaviour.examMode.hints[{i}]", AiccSpText.Clip(s.ExamHints[i], 160),
+                "Exam Mode carries no hidden hints. Remove the hint or move it to Teaching Mode."));
+
+        foreach (var line in lines)
+        {
+            var spoken = line.Key == "persona.openingLine"
+                         || (line.Key.StartsWith("interlocutorCard.prompts[", StringComparison.Ordinal) && line.Key.EndsWith("].text", StringComparison.Ordinal))
+                         || line.Key.StartsWith("behaviour.examMode", StringComparison.Ordinal);
+            if (spoken && AiccSpText.HasCoaching(line.Value))
+                issues.Add(Issue(AiccSeverities.High, "rule_violation", line.Key, AiccSpText.Clip(line.Value, 160),
+                    "This line coaches the candidate (it tells them what to ask or say, or talks about the exam). Exam Mode forbids coaching."));
+        }
+    }
+
+    private static void PersonaCompleteness(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var p = s.Persona;
+
+        void Required(string field, string value, string label)
+        {
+            if (value.Length == 0)
+                issues.Add(Issue(AiccSeverities.High, "other", $"persona.{field}", "", $"The persona has no {label}."));
+        }
+
+        void Wanted(string field, IReadOnlyList<string> values, string label)
+        {
+            if (values.Count == 0)
+                issues.Add(Issue(AiccSeverities.Medium, "other", $"persona.{field}", "", $"The persona lists no {label}."));
+        }
+
+        Required("patientOrRelative", p.PatientOrRelative, "speaker (patient or relative)");
+        Required("emotionalStance", p.EmotionalStance, "emotional stance");
+        Required("communicationStyle", p.CommunicationStyle, "communication style");
+        Required("healthLiteracy", p.HealthLiteracy, "health literacy");
+        Required("openingLine", p.OpeningLine, "opening line");
+        Required("expectedProgress", p.ExpectedProgress, "expected conversation progress");
+        Required("ending", p.Ending, "ending");
+        Wanted("fears", p.Fears, "fears or concerns");
+        Wanted("resistancePoints", p.ResistancePoints, "points of resistance");
+        Wanted("softeningConditions", p.SofteningConditions, "softening conditions");
+        if (p.Name.Length == 0) issues.Add(Issue(AiccSeverities.Low, "other", "persona.name", "", "The persona has no name. The live runtime will give the patient a plain stable name."));
+        if (p.Age.Length == 0 && s.CandidatePatientAge.Length == 0)
+            issues.Add(Issue(AiccSeverities.Low, "other", "persona.age", "", "No patient age is given, so the live runtime treats the patient as the younger voice."));
+    }
+
+    private static void PlatformFit(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        void Limit(string anchor, string value, int max, string label)
+        {
+            if (value.Length > max)
+                issues.Add(Issue(AiccSeverities.High, "other", anchor, AiccSpText.Clip(value, 120),
+                    $"{label} is {value.Length} characters; the platform card holds at most {max}."));
+        }
+
+        Limit("title", s.Title, AiccSpPlatformMapper.TitleMax, "The title");
+        Limit("candidateCard.setting", s.CandidateSetting, AiccSpPlatformMapper.SettingMax, "The setting");
+        Limit("candidateCard.candidateRole", s.CandidateRole, AiccSpPlatformMapper.RoleMax, "The candidate role");
+        Limit("candidateCard.patientName", s.CandidatePatientName, AiccSpPlatformMapper.NameMax, "The patient name");
+        Limit("candidateCard.patientAge", s.CandidatePatientAge, AiccSpPlatformMapper.AgeMax, "The patient age");
+        Limit("candidateCard.background", s.CandidateBackground, AiccSpPlatformMapper.BackgroundMax, "The candidate background");
+        Limit("persona.openingLine", s.Persona.OpeningLine, AiccSpPlatformMapper.OpeningMax, "The opening line");
+        Limit("persona.ending", s.Persona.Ending, AiccSpPlatformMapper.ClosingMax, "The ending");
+        Limit("persona.emotionalStance", s.Persona.EmotionalStance, AiccSpPlatformMapper.EmotionMax, "The emotional stance");
+        for (var i = 0; i < Math.Min(3, s.Prompts.Count); i++)
+            Limit($"interlocutorCard.prompts[{s.Prompts[i].Index}].text", s.Prompts[i].Text, AiccSpPlatformMapper.PromptMax, $"Prompt {i + 1}");
+        Limit("interlocutorCard.background", AiccSpPlatformMapper.ComposePatientBackground(s), AiccSpPlatformMapper.BackgroundMax,
+            "The roleplayer background with the persona details");
+        Limit("hiddenFacts", AiccSpPlatformMapper.ComposeHiddenInformation(s), AiccSpPlatformMapper.HiddenMax,
+            "The hidden facts with their disclosure rules");
+        if (s.Prompts.Count > 3)
+            issues.Add(Issue(AiccSeverities.Low, "other", "interlocutorCard.prompts", "",
+                "The platform card has three cue prompts: the first three become Prompt 1 to 3 and every prompt is kept as a roleplayer task."));
+    }
+}

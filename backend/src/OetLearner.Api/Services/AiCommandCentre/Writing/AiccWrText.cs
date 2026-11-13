@@ -1,0 +1,251 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
+using OetLearner.Api.Services.Writing;
+
+namespace OetLearner.Api.Services.AiCommandCentre.Writing;
+
+public sealed record AiccWrWordCountReport(int BodyWords, int Min, int Max, bool WithinBand, int Delta, string Convention);
+
+/// <summary>The ONE word-count convention (owner decision, 13 Nov 2026): count the LETTER BODY ONLY (introduction to closure; not the date,
+/// address block, salutation, Re: line or sign-off) with the same whitespace-token rule candidate grading uses, so hyphenated words,
+/// apostrophe words, decimals, doses and units are handled exactly as a candidate's letter is counted. The token rule is the platform's own
+/// function, called here rather than copied, so the two can never drift apart.</summary>
+public static class AiccWrWordCount
+{
+    public const string ConventionText = "Letter body only, whitespace tokens (the rule candidate grading uses).";
+
+    /// <summary>Whitespace-delimited tokens of any text.</summary>
+    public static int Count(string? text)
+        => string.IsNullOrWhiteSpace(text) ? 0 : WritingSubmissionEvaluationPipeline.CountWords(text);
+
+    /// <summary>The body words of a structured letter: the sentences, in order.</summary>
+    public static int BodyWords(AiccWrLetter? letter)
+        => letter is null ? 0 : Count(string.Join(' ', letter.Sentences.Select(s => s.Text)));
+
+    /// <summary>The body words of a full letter given as plain text (an existing approved model answer): the text between the Re:/Dear line and the sign-off.</summary>
+    public static int BodyWordsOfLetterText(string? letterText)
+        => Count(WritingModelAnswerWordCounter.ExtractBody(letterText));
+
+    /// <summary>What the platform's earlier model-answer counter says (regex tokens). Kept only so the revalidation report can show the difference.</summary>
+    public static int LegacyBodyWords(string? letterText) => WritingModelAnswerWordCounter.CountBodyWords(letterText);
+
+    public static AiccWrWordCountReport Report(int words)
+    {
+        var min = Tunables.AiccWrWordMin.Value;
+        var max = Tunables.AiccWrWordMax.Value;
+        var delta = words < min ? words - min : words > max ? words - max : 0;
+        return new AiccWrWordCountReport(words, min, max, words >= min && words <= max, delta, ConventionText);
+    }
+
+    /// <summary>Severity of a count: null inside the band, medium outside it, high beyond the hard tolerance.</summary>
+    public static string? SeverityFor(int words)
+    {
+        var report = Report(words);
+        if (report.WithinBand) return null;
+        return Math.Abs(report.Delta) > Tunables.AiccWrWordHardTolerance.Value ? AiccSeverities.High : AiccSeverities.Medium;
+    }
+}
+
+public sealed record AiccWrDateRef(int Day, int Month, int? Year, string Raw);
+
+public sealed record AiccWrMeasure(string Value, string Unit, string Raw);
+
+/// <summary>Pulls dates, doses and measurements, and plain numbers out of free text so a model-answer sentence can be compared with the case
+/// notes it cites. Pure. Dates are read day first (the OET case-note convention); two-digit years follow the usual pivot.</summary>
+public static class AiccWrQuantities
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
+    private const RegexOptions Opts = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
+    private static readonly string[] MonthNames =
+        ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+    private static readonly Regex WrittenDate = new(
+        @"\b(?<d>\d{1,2})(?:st|nd|rd|th)?\s+(?<m>January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.?(?:\s*,?\s*(?<y>\d{4}))?\b",
+        Opts, Timeout);
+
+    private static readonly Regex NumericDate = new(@"(?<![\d/.])(?<d>\d{1,2})[/.](?<m>\d{1,2})[/.](?<y>\d{4}|\d{2})(?![\d/])", Opts, Timeout);
+
+    private static readonly Regex TimeOfDay = new(@"\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", Opts, Timeout);
+
+    private const string UnitPattern =
+        @"(?:mmol/l|mg/dl|g/l|mmhg|mcg|µg|μg|mg|ug|kg|ml|cm|mm|bpm|kpa|iu|units?|°\s?c|°\s?f|g|%)";
+
+    private static readonly Regex Measure = new(
+        @"(?<![\d.,])(?<v>\d+(?:\.\d+)?)\s*(?<u>" + UnitPattern + @")(?![A-Za-z])", Opts, Timeout);
+
+    private static readonly Regex Digits = new(@"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", Opts, Timeout);
+
+    private static readonly Regex Words = new(
+        @"\b(?:(?<t>twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\s](?<u>one|two|three|four|five|six|seven|eight|nine))?|(?<w>zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))\b",
+        Opts, Timeout);
+
+    private static readonly Dictionary<string, int> Small = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["zero"] = 0, ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7, ["eight"] = 8,
+        ["nine"] = 9, ["ten"] = 10, ["eleven"] = 11, ["twelve"] = 12, ["thirteen"] = 13, ["fourteen"] = 14, ["fifteen"] = 15,
+        ["sixteen"] = 16, ["seventeen"] = 17, ["eighteen"] = 18, ["nineteen"] = 19,
+    };
+
+    private static readonly Dictionary<string, int> Tens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["twenty"] = 20, ["thirty"] = 30, ["forty"] = 40, ["fifty"] = 50, ["sixty"] = 60, ["seventy"] = 70, ["eighty"] = 80, ["ninety"] = 90,
+    };
+
+    public static string NormaliseNumber(string raw)
+    {
+        var clean = raw.Replace(",", "");
+        return decimal.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
+            ? d.ToString("0.############################", CultureInfo.InvariantCulture)
+            : clean;
+    }
+
+    private static string NormaliseUnit(string raw)
+    {
+        var u = raw.Replace(" ", "").ToLowerInvariant();
+        return u switch
+        {
+            "µg" or "μg" or "ug" => "mcg",
+            "unit" => "units",
+            "°c" => "°c",
+            "°f" => "°f",
+            _ => u,
+        };
+    }
+
+    private static int FullYear(int raw) => raw >= 100 ? raw : raw <= 69 ? 2000 + raw : 1900 + raw;
+
+    private static int? MonthNumber(string raw)
+    {
+        var key = raw.Trim().TrimEnd('.').ToLowerInvariant();
+        for (var i = 0; i < MonthNames.Length; i++)
+            if (MonthNames[i] == key || (key.Length >= 3 && MonthNames[i].StartsWith(key, StringComparison.Ordinal))) return i + 1;
+        return null;
+    }
+
+    public static IReadOnlyList<AiccWrDateRef> Dates(string? text)
+    {
+        var list = new List<AiccWrDateRef>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        try
+        {
+            foreach (Match m in WrittenDate.Matches(text))
+            {
+                if (MonthNumber(m.Groups["m"].Value) is not { } month) continue;
+                int? year = m.Groups["y"].Success ? int.Parse(m.Groups["y"].Value, CultureInfo.InvariantCulture) : null;
+                list.Add(new AiccWrDateRef(int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture), month, year, m.Value));
+            }
+
+            foreach (Match m in NumericDate.Matches(text))
+            {
+                var day = int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture);
+                var month = int.Parse(m.Groups["m"].Value, CultureInfo.InvariantCulture);
+                if (day is < 1 or > 31 || month is < 1 or > 12) continue;
+                list.Add(new AiccWrDateRef(day, month, FullYear(int.Parse(m.Groups["y"].Value, CultureInfo.InvariantCulture)), m.Value));
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // A pathological text yields no dates; the other checks still run.
+        }
+
+        return list;
+    }
+
+    /// <summary>True when two date readings are the same day and month, and the same year when both state one.</summary>
+    public static bool SameDate(AiccWrDateRef a, AiccWrDateRef b)
+        => a.Day == b.Day && a.Month == b.Month && (a.Year is null || b.Year is null || a.Year == b.Year);
+
+    /// <summary>Doses and measurements: a number with a unit. Unit names are normalised (µg, ug and mcg are one unit).</summary>
+    public static IReadOnlyList<AiccWrMeasure> Measures(string? text)
+    {
+        var list = new List<AiccWrMeasure>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        try
+        {
+            foreach (Match m in Measure.Matches(text))
+                list.Add(new AiccWrMeasure(NormaliseNumber(m.Groups["v"].Value), NormaliseUnit(m.Groups["u"].Value), m.Value.Trim()));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // See Dates.
+        }
+
+        return list;
+    }
+
+    private static string StripDatesAndTimes(string text)
+    {
+        try
+        {
+            text = WrittenDate.Replace(text, " ");
+            text = NumericDate.Replace(text, " ");
+            return TimeOfDay.Replace(text, " ");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return text;
+        }
+    }
+
+    /// <summary>Plain numbers in a text, dates and clock times removed first. <paramref name="includeWords"/> adds numbers written as words
+    /// (a model answer spells descriptive numbers out; the notes keep digits). <paramref name="includeOne"/> keeps "one", which is also a
+    /// pronoun, so a sentence reading uses false and a case-note reading uses true.</summary>
+    public static IReadOnlySet<string> Numbers(string? text, bool includeWords, bool includeOne)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(text)) return set;
+        var stripped = StripDatesAndTimes(text);
+        try
+        {
+            foreach (Match m in Digits.Matches(stripped)) set.Add(NormaliseNumber(m.Value));
+            if (includeWords)
+            {
+                foreach (Match m in Words.Matches(stripped))
+                {
+                    if (m.Groups["t"].Success)
+                    {
+                        var value = Tens[m.Groups["t"].Value];
+                        if (m.Groups["u"].Success) value += Small[m.Groups["u"].Value];
+                        set.Add(value.ToString(CultureInfo.InvariantCulture));
+                    }
+                    else if (m.Groups["w"].Success)
+                    {
+                        var word = m.Groups["w"].Value;
+                        if (!includeOne && word.Equals("one", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!includeOne && word.Equals("zero", StringComparison.OrdinalIgnoreCase)) continue;
+                        set.Add(Small[word].ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // See Dates.
+        }
+
+        return set;
+    }
+
+    private static readonly Regex AgePhrase = new(@"\b(?<a>\d{1,3})[-\s]years?[-\s]old\b|\baged\s+(?<b>\d{1,3})\b", Opts, Timeout);
+
+    /// <summary>Ages a sentence states ("a 45-year-old", "aged 45"), as numbers: they may be computed from a date of birth rather than quoted.</summary>
+    public static IReadOnlySet<string> StatedAges(string? text)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(text)) return set;
+        try
+        {
+            foreach (Match m in AgePhrase.Matches(text))
+                set.Add(NormaliseNumber(m.Groups["a"].Success ? m.Groups["a"].Value : m.Groups["b"].Value));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // See Dates.
+        }
+
+        return set;
+    }
+}

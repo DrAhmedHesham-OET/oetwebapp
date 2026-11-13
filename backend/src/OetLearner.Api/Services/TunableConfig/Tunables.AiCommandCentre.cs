@@ -13,6 +13,16 @@ public static partial class Tunables
         "How many times one job step may be tried before the step and its job are marked failed. A failed job resumes from the failed step; steps already done are never repeated.",
         3, 1, 10, "attempts");
 
+    public static readonly Tunable<int> AiccJobPollSeconds = Int(
+        "aicc.job.poll_seconds", AreaAiCommandCentre, "How often the worker looks for requested jobs",
+        "The ai-worker checks for jobs an admin asked to run this often while it has nothing to do.",
+        10, 3, 300, "seconds");
+
+    public static readonly Tunable<int> AiccJobStaleMinutes = Int(
+        "aicc.job.stale_minutes", AreaAiCommandCentre, "Park a job left running after",
+        "A job still marked running after this long (for example because the worker restarted) is paused so an admin can resume it from the failed step.",
+        120, 10, 1440, "minutes");
+
     public static readonly Tunable<double> AiccJobDefaultSpendCapUsd = Decimal(
         "aicc.job.default_spend_cap_usd", AreaAiCommandCentre, "Default spend cap per job",
         "A job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. 0 = no cap. A cap set on one job when it is created wins.",
@@ -26,9 +36,19 @@ public static partial class Tunables
         false);
 
     public static readonly Tunable<IReadOnlyList<string>> AiccReviewAllowedProviders = Csv(
-        "aicc.review.allowed_providers", AreaAiCommandCentre, "Providers a review may call",
-        "Provider codes (comma separated, for example anthropic) that the review engine may pin a reviewer to. A bundle that names any other provider is refused. Empty (the shipped default) = no provider is allowed yet. Add a second provider from a different vendor for Standard and Deep reviews, which need at least two.",
+        "aicc.review.allowed_providers", AreaAiCommandCentre, "Providers the Command Centre may call",
+        "Provider codes (comma separated, for example anthropic) that the Command Centre may pin a reviewer, generator or simulator to. A bundle that names any other provider is refused. Empty (the shipped default) = no provider is allowed yet. Add a second provider from a different vendor for Standard and Deep reviews, which need at least two.",
         "");
+
+    public static readonly Tunable<bool> AiccGenerationEnabled = Bool(
+        "aicc.generation.enabled", AreaAiCommandCentre, "Run paid content generation",
+        "Master switch for the paid generation and simulation calls of the AI Command Centre (case notes, model answers, scenarios, simulated candidates). Off (the shipped default) = nothing is generated; imports, validators, human editing and approval still work. Reviews have their own switch.",
+        false);
+
+    public static readonly Tunable<double> AiccDailySpendCapUsd = Decimal(
+        "aicc.spend.daily_cap_usd", AreaAiCommandCentre, "Daily spend limit (US dollars)",
+        "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it. 0 = no limit. The ledger and the usage report show every call.",
+        25, 0, 100000, "USD");
 
     public static readonly Tunable<bool> AiccWritingPaidCallsAllowed = Bool(
         "aicc.writing.paid_calls_allowed", AreaAiCommandCentre, "Allow paid provider calls for Writing content",

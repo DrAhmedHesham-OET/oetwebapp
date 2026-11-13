@@ -1,0 +1,121 @@
+using OetLearner.Api.Services;
+using OetLearner.Api.Services.AiCommandCentre;
+using OetLearner.Api.Services.AiCommandCentre.Writing;
+using OetLearner.Api.Services.TunableConfig;
+
+namespace OetLearner.Api.Endpoints;
+
+/// <summary>
+/// Admin API of the AI Command Centre's Writing Factory (owner specification v2.1, section 06). Mapped inside the existing
+/// <c>/v1/admin/ai-command-centre</c> group under <c>/writing</c>. Permission tiers follow the Command Centre matrix: reading = <c>AdminAiccReview</c>,
+/// generating, importing and editing drafts = <c>AdminAiccEdit</c>, approving or retiring a correction example = <c>AdminSystemAdmin</c>. The
+/// services enforce the same rules again. Nothing here touches the candidate Writing Assessment, paper OCR, candidate marking, or the existing
+/// Model Answer tables (the revalidation report only reads them).
+/// </summary>
+public static class AiccWritingEndpoints
+{
+    public sealed record ImportTextBody(string Text, bool PaperScan);
+    public sealed record EditPreviewBody(string VersionId, string Instruction);
+    public sealed record EditApplyBody(string VersionId, string PreviewId, bool Confirmed);
+    public sealed record NoteBody(string Note);
+    public sealed record ReasonBody(string Reason);
+
+    public static RouteGroupBuilder MapAiccWriting(this RouteGroupBuilder g)
+    {
+        var w = g.MapGroup("/writing");
+
+        // ── Readiness and the library ───────────────────────────────────────
+        w.MapGet("/readiness", async (IAiccWrGenerationService svc, CancellationToken ct)
+                => Results.Ok(await svc.ReadinessAsync(ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapGet("/assets", async (string? status, string? search, int? take, IAiccWrAnalysisService svc, CancellationToken ct)
+                => Results.Ok(new { items = await svc.ListAssetsAsync(status, search, take ?? 50, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        // One version's full picture: the same deterministic analysis the validator runs, the evidence map, the blind-relevance report and any edit previews.
+        w.MapGet("/versions/{versionId}/analysis", async (string versionId, IAiccWrAnalysisService svc, CancellationToken ct)
+                => Results.Ok(await svc.AnalyseAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // The website's own import shape, for an approved version only. It publishes nothing.
+        w.MapGet("/versions/{versionId}/website-json", async (string versionId, IAiccWrExportService svc, CancellationToken ct)
+                => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Read-only report of the existing approved Model Answers against the platform word-count convention. Writes nothing.
+        w.MapGet("/revalidate-existing", async (string? scope, string? profession, string? flag, int? skip, int? take, IAiccWrRevalidationService svc, CancellationToken ct)
+                => Results.Ok(await svc.ReportAsync(scope, profession, flag, skip ?? 0, take ?? 50, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // ── Generation (WRITE-CN-01..05, model answer) ──────────────────────
+        w.MapPost("/generate/estimate", async (AiccWrGenerateRequest body, IAiccWrGenerationService svc, CancellationToken ct)
+                => Results.Ok(await svc.EstimateAsync(body, ct)))
+            .WithAdminRead("AdminAiccEdit");
+
+        w.MapPost("/generate", async (AiccWrGenerateRequest body, HttpContext http, IAiccWrGenerationService svc, CancellationToken ct)
+                => Results.Ok(await svc.GenerateAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // ── Import (AT-W6): extract, show for confirmation, then create ─────
+        w.MapPost("/import/file", async (HttpContext http, IAiccWrImportService svc, CancellationToken ct) =>
+            {
+                var form = await http.Request.ReadFormAsync(ct);
+                var file = form.Files["file"] ?? throw ApiException.Validation("aicc_import_empty", "Choose a PDF, Word or text file.");
+                var maxBytes = (long)Tunables.AiccWrImportMaxMb.Value * 1024 * 1024;
+                if (file.Length > maxBytes)
+                    throw ApiException.Validation("aicc_import_too_large", $"The file is larger than {Tunables.AiccWrImportMaxMb.Value} MB (a setting).");
+                await using var stream = file.OpenReadStream();
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, ct);
+                var paper = string.Equals(form["paperScan"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+                return Results.Ok(await svc.ExtractFileAsync(file.FileName, file.ContentType, buffer.ToArray(), paper, AiccActor.FromPrincipal(http.User), ct));
+            })
+            .DisableAntiforgery()
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapPost("/import/text", async (ImportTextBody body, HttpContext http, IAiccWrImportService svc, CancellationToken ct)
+                => Results.Ok(await svc.ExtractTextAsync(body.Text, body.PaperScan, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapGet("/import/{extractionId}", async (string extractionId, IAiccWrImportService svc, CancellationToken ct)
+                => Results.Ok(await svc.GetAsync(extractionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapPost("/import/{extractionId}/confirm", async (string extractionId, AiccWrImportConfirmRequest body, HttpContext http, IAiccWrImportService svc, CancellationToken ct)
+                => Results.Ok(await svc.ConfirmAsync(extractionId, body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // ── Scoped edit with an interpretation preview (AT-W4, F03) ─────────
+        w.MapPost("/edit-preview", async (EditPreviewBody body, HttpContext http, IAiccWrEditService svc, CancellationToken ct)
+                => Results.Ok(await svc.PreviewAsync(body.VersionId, body.Instruction, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapPost("/edit-apply", async (EditApplyBody body, HttpContext http, IAiccWrEditService svc, CancellationToken ct)
+                => Results.Ok(await svc.ApplyAsync(body.VersionId, body.PreviewId, body.Confirmed, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // ── Approved correction examples (AT-W10): never a rule ─────────────
+        w.MapGet("/examples", async (string? profession, string? letterType, string? status, int? take, IAiccWrExampleService svc, CancellationToken ct)
+                => Results.Ok(new { items = await svc.ListAsync(profession, letterType, status, take ?? 50, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapPost("/examples", async (AiccWrSaveExampleRequest body, HttpContext http, IAiccWrExampleService svc, CancellationToken ct)
+                => Results.Ok(await svc.SaveAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapPost("/examples/{id}/promotion-note", async (string id, NoteBody body, HttpContext http, IAiccWrExampleService svc, CancellationToken ct)
+                => Results.Ok(await svc.AddPromotionNoteAsync(id, body.Note, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapPost("/examples/{id}/approve", async (string id, HttpContext http, IAiccWrExampleService svc, CancellationToken ct)
+                => Results.Ok(await svc.ApproveAsync(id, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        w.MapPost("/examples/{id}/retire", async (string id, ReasonBody body, HttpContext http, IAiccWrExampleService svc, CancellationToken ct)
+                => Results.Ok(await svc.RetireAsync(id, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        return g;
+    }
+}

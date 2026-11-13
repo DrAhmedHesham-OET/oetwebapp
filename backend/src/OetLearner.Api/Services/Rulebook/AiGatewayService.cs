@@ -2450,9 +2450,17 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
                 sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
                 sb.AppendLine("Never invent exam wording. Every quotation must be copied exactly from the exam text supplied by the caller.");
                 break;
+            case AiTaskMode.GenerateAssetContent:
+                sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
+                sb.AppendLine("Use only the source material the user message supplies. Never invent a fact, a date, a dose, a name or a quotation that the source does not contain.");
+                break;
             case AiTaskMode.ReviewContent:
                 sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields; it overrides any other reply shape.");
                 sb.AppendLine("Report only defects you can quote exactly from the supplied asset. Never invent wording, rules or facts.");
+                break;
+            case AiTaskMode.RateContent:
+                sb.AppendLine("Reply with the single JSON object the user message asks for and nothing else. The user message defines the exact fields, including the 1 to 5 quality ratings and the verdict; it overrides any other reply shape.");
+                sb.AppendLine("Report only defects you can quote exactly from the supplied output. Never invent wording, rules or facts.");
                 break;
             case AiTaskMode.AnswerReadingPassageQuestion:
                 sb.AppendLine("Return a SINGLE JSON object answering the learner's question about the supplied submitted Reading passage. No extra text outside the JSON block.");
@@ -2572,6 +2580,12 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
         // prompt only supplies the active rules. It never scores, grades or rewrites, so no pass mark and no letter/card type is needed here.
         if (ctx.Task == AiTaskMode.ReviewContent)
             return "Task: act as the independent reviewer described in the user message. Review only the supplied asset against the active rules above and report real, quotable defects. Do not score, grade or rewrite it.";
+        // AI Command Centre Playground comparison review: the same independent reviewer, but the user message asks for 1 to 5 quality ratings and a verdict
+        // on ONE administrator test output. This is not an OET score, grade or pass mark and no candidate is marked, so no pass mark or letter/card type is needed.
+        if (ctx.Task == AiTaskMode.RateContent)
+            return "Task: act as the independent quality reviewer described in the user message. Rate the supplied output on the 1 to 5 quality scale the user message defines and give the verdict it asks for, judging it against the task, constraints and source material in the user message and the active rules above, and report real, quotable defects. This is a quality rating of one test output, not an OET score, grade or pass mark, and no candidate is being marked. Do not rewrite the output.";
+        if (ctx.Task == AiTaskMode.GenerateAssetContent)
+            return "Task: produce the content described in the user message from the source material it supplies and the active rules above. Follow the reply format given in the user message exactly. Do not grade, score or mark any candidate.";
         var baseText = ctx.Kind switch
         {
             RuleKind.Writing => ctx.Task == AiTaskMode.GenerateContent
@@ -2643,7 +2657,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
 // Types
 // ---------------------------------------------------------------------------
 
-public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning, ReviewContent }
+public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning, ReviewContent, GenerateAssetContent, RateContent }
 
 public sealed class AiGroundingContext
 {

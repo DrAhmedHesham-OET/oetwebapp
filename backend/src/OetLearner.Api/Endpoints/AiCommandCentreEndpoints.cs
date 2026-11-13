@@ -20,6 +20,7 @@ public static class AiCommandCentreEndpoints
 
     public sealed record PromoteRequest(string BundleId, string Environment, string Reason);
     public sealed record RollbackPointerRequest(string Environment, string Reason);
+    public sealed record ActivationRequest(string Activation, string Reason);
     public sealed record JobRequest(string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId, decimal? EstimatedCostUsd, decimal? SpendCapUsd);
     public sealed record AssetRequest(string Skill, string? Profession, string AssetType, string? Topic, string? Difficulty, string Title, string ContentJson, string? SourceBundleId, string? RulebookVersion, bool RequiresSecondApproval);
     public sealed record VersionRequest(string ContentJson, string? ParentVersionId, string? SourceBundleId, string? RulebookVersion);
@@ -45,6 +46,7 @@ public static class AiCommandCentreEndpoints
                 var recentDone = await db.AiccJobs.AsNoTracking().CountAsync(j => j.Status == AiccJobStatuses.Completed && j.CompletedAt >= since, ct);
                 var assetCounts = await (from a in db.AiccAssets.AsNoTracking()
                                          join v in db.AiccAssetVersions.AsNoTracking() on a.CurrentVersionId equals v.Id
+                                         where a.AssetType != "qa_case"
                                          group v by v.Status into grp
                                          select new { status = grp.Key, count = grp.Count() }).ToListAsync(ct);
                 var ledgerToday = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= since)
@@ -106,6 +108,10 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await registry.PromoteAsync(agentId, body.BundleId, body.Environment, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
+        g.MapPost("/agents/{agentId}/activation", async (string agentId, ActivationRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
+                => Results.Ok(await registry.SetActivationAsync(agentId, body.Activation, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
         g.MapPost("/agents/{agentId}/rollback", async (string agentId, RollbackPointerRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
                 => Results.Ok(await registry.RollbackAsync(agentId, body.Environment, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
@@ -125,12 +131,15 @@ public static class AiCommandCentreEndpoints
                     AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        g.MapPost("/jobs/{jobId}/run", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
-                => Results.Ok(await jobs.RunAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
+        // The screens request a run and the ai-worker performs it (model calls take minutes). wait=true runs inside the request: short jobs only.
+        g.MapPost("/jobs/{jobId}/run", async (string jobId, bool? wait, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(wait == true
+                    ? await jobs.RunAsync(jobId, AiccActor.FromPrincipal(http.User), ct)
+                    : await jobs.RequestRunAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        g.MapPost("/jobs/{jobId}/resume", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
-                => Results.Ok(await jobs.ResumeAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
+        g.MapPost("/jobs/{jobId}/resume", async (string jobId, bool? wait, HttpContext http, IAiccJobService jobs, CancellationToken ct)
+                => Results.Ok(await jobs.ResumeAsync(jobId, AiccActor.FromPrincipal(http.User), ct, wait == true)))
             .WithAdminWrite("AdminAiccEdit");
 
         g.MapPost("/jobs/{jobId}/cancel", async (string jobId, HttpContext http, IAiccJobService jobs, CancellationToken ct)
@@ -258,6 +267,15 @@ public static class AiCommandCentreEndpoints
         g.MapGet("/audit/verify", async (IAiccAuditService audit, CancellationToken ct)
                 => Results.Ok(await audit.VerifyChainAsync(ct)))
             .WithAdminRead("AdminSystemAdmin");
+
+        // ── Modules (each owns its routes and permission tiers) ─────────────
+        g.MapAiccQa();
+        g.MapAiccPlayground();
+        g.MapAiccLibrary();
+        g.MapAiccKnowledge();
+        g.MapAiccFoundations();
+        g.MapAiccWriting();
+        g.MapAiccSpeaking();
 
         return admin;
     }

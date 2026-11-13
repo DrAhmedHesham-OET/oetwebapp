@@ -49,7 +49,13 @@ public interface IAiccJobService
     Task<IReadOnlyList<AiccJobView>> ListAsync(string? status, string? agentId, int take, CancellationToken ct);
     Task<AiccJobDetail> GetAsync(string jobId, CancellationToken ct);
     Task<AiccJobDetail> RunAsync(string jobId, AiccActor actor, CancellationToken ct);
-    Task<AiccJobDetail> ResumeAsync(string jobId, AiccActor actor, CancellationToken ct);
+    Task<AiccJobDetail> ResumeAsync(string jobId, AiccActor actor, CancellationToken ct, bool wait = false);
+
+    /// <summary>Asks for a queued job to be run by the ai-worker and returns at once. This is how the admin screens run jobs.</summary>
+    Task<AiccJobDetail> RequestRunAsync(string jobId, AiccActor actor, CancellationToken ct);
+
+    /// <summary>Worker entry: stops jobs left running by a crashed worker, then runs the oldest requested job. True when one was handled.</summary>
+    Task<bool> ProcessNextRequestedAsync(CancellationToken ct);
     Task<AiccJobDetail> CancelAsync(string jobId, AiccActor actor, CancellationToken ct);
 }
 
@@ -156,8 +162,8 @@ public sealed class AiccJobService(
 
     public async Task<AiccJobDetail> RunAsync(string jobId, AiccActor actor, CancellationToken ct)
     {
-        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Running a job needs the Content Editor role.");
-        var job = await ClaimAsync(jobId, [AiccJobStatuses.Queued], actor, ct);
+        if (actor.IsHuman && !actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Running a job needs the Content Editor role.");
+        var job = await ClaimAsync(jobId, [AiccJobStatuses.Queued, AiccJobStatuses.RunRequested], actor, ct);
         try
         {
             await ExecuteStepsAsync(job, actor, ct);
@@ -282,7 +288,47 @@ public sealed class AiccJobService(
         }
     }
 
-    public async Task<AiccJobDetail> ResumeAsync(string jobId, AiccActor actor, CancellationToken ct)
+    public async Task<bool> ProcessNextRequestedAsync(CancellationToken ct)
+    {
+        var cutoff = AiccHash.NowMicros().AddMinutes(-Tunables.AiccJobStaleMinutes.Value);
+        var stale = await db.AiccJobs.AsNoTracking().Where(j => j.Status == AiccJobStatuses.Running && j.UpdatedAt < cutoff).Select(j => j.Id).Take(5).ToListAsync(ct);
+        foreach (var staleId in stale) await ParkAsync(staleId, AiccActor.System());
+
+        var id = await db.AiccJobs.AsNoTracking().Where(j => j.Status == AiccJobStatuses.RunRequested).OrderBy(j => j.UpdatedAt).Select(j => j.Id).FirstOrDefaultAsync(ct);
+        if (id is null) return false;
+        try
+        {
+            await RunAsync(id, AiccActor.System(), ct);
+        }
+        catch (ApiException)
+        {
+            // Another worker claimed it, or it is no longer runnable: nothing to do.
+        }
+
+        return true;
+    }
+
+    public async Task<AiccJobDetail> RequestRunAsync(string jobId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Running a job needs the Content Editor role.");
+        await tx.RunAsync(async () =>
+        {
+            var job = await db.AiccJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct)
+                      ?? throw ApiException.NotFound("aicc_job_not_found", "That job does not exist.");
+            if (job.Status == AiccJobStatuses.RunRequested || job.Status == AiccJobStatuses.Running) return;
+            if (job.Status != AiccJobStatuses.Queued)
+                throw ApiException.Conflict("aicc_job_not_runnable", $"A {job.Status} job cannot be started. Resume it if it failed or paused.");
+            var before = new { job.Status };
+            job.Status = AiccJobStatuses.RunRequested;
+            job.UpdatedAt = DateTimeOffset.UtcNow;
+            job.Version++;
+            await audit.AppendAsync(actor, "job.run_requested", "job", job.Id, before, new { job.Status }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await GetAsync(jobId, ct);
+    }
+
+    public async Task<AiccJobDetail> ResumeAsync(string jobId, AiccActor actor, CancellationToken ct, bool wait = false)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Resuming a job needs the Content Editor role.");
         await tx.RunAsync(async () =>
@@ -314,7 +360,7 @@ public sealed class AiccJobService(
             await db.SaveChangesAsync(ct);
         }, ct);
 
-        return await RunAsync(jobId, actor, ct);
+        return wait ? await RunAsync(jobId, actor, ct) : await RequestRunAsync(jobId, actor, ct);
     }
 
     public async Task<AiccJobDetail> CancelAsync(string jobId, AiccActor actor, CancellationToken ct)

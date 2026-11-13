@@ -192,6 +192,19 @@ export default function AgentsPanel() {
                         Roll back {env}
                       </Button>
                     ))}
+                    {(['active', 'planned', 'disabled'] as const)
+                      .filter((a) => a !== agent.activation)
+                      .map((a) => (
+                        <Button
+                          key={a}
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || reason.trim().length < 3}
+                          onClick={() => void act(`Setting ${a}`, () => aiCommandCentreApi.setActivation(agent.id, a, reason.trim()))}
+                        >
+                          Set {a}
+                        </Button>
+                      ))}
                   </div>
                 </div>
               ) : null}

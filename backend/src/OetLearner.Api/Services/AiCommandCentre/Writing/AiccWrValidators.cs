@@ -1,0 +1,429 @@
+using System.Text.RegularExpressions;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
+using OetLearner.Api.Services.Writing;
+
+namespace OetLearner.Api.Services.AiCommandCentre.Writing;
+
+public sealed record AiccWrIssueView(string Severity, string Category, string Anchor, string Quote, string Explanation, string RuleClass);
+
+public sealed record AiccWrAnalysis(AiccWrContent Content, AiccWrEvidenceReport Evidence, IReadOnlyList<AiccValidationIssue> Issues)
+{
+    public IReadOnlyList<AiccWrIssueView> IssueViews => Issues.Select(AiccWrAnalyser.ToView).ToList();
+}
+
+/// <summary>The Writing Factory's pure deterministic analysis of one <c>writing_task</c> version: structure, fact skeleton, case notes, the
+/// evidence map and the house-style checks, in one ordered list. The same function feeds the code validator (QA-02), the analysis endpoint and
+/// the generation steps, so what a person sees is exactly what the validator will say.
+/// Rule classes: OFFICIAL_CRITERION (accuracy and layout against the official criteria), HOUSE_STYLE (Dr Hesham's model-answer preferences:
+/// never a candidate penalty), AUTHORING_INTEGRITY (engine checks on generated data). A house-style finding never exceeds medium, except the
+/// platform word-count convention, which blocks only when far outside the band.
+/// Not reused: the platform's WritingRuleEngine lint needs the rulebook loader (file I/O) and an injected service, so it cannot run inside the
+/// pure validator contract. Its model-answer detectors remain the production gate for the existing Model Answer tables; this module documents
+/// that gap rather than calling it.</summary>
+public static class AiccWrAnalyser
+{
+    private static AiccValidationIssue Issue(string severity, string category, string anchor, string quote, string ruleClass, string message)
+        => new(severity, category, anchor, quote, AiccWrConstants.Tag(ruleClass, message));
+
+    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
+
+    public static AiccWrAnalysis Analyse(string? contentJson)
+    {
+        var content = AiccWrContentReader.Read(contentJson);
+        var evidence = AiccWrEvidenceMap.Build(content);
+        var issues = new List<AiccValidationIssue>();
+
+        var imported = content.Origin == AiccWrConstants.OriginImported;
+        foreach (var p in content.StructureProblems)
+        {
+            if (imported && p.Anchor == "factSkeleton") continue;
+            var optionalModelAnswer = p.Anchor is "modelAnswer" or "modelAnswer.sentences";
+            issues.Add(Issue(optionalModelAnswer ? AiccSeverities.Medium : AiccSeverities.High, "inconsistency", p.Anchor, "", AiccWrConstants.ClassIntegrity, p.Message));
+        }
+
+        CheckHeader(content, issues);
+        if (imported && content.Skeleton is null)
+            issues.Add(Issue(AiccSeverities.Low, "inconsistency", "factSkeleton", "", AiccWrConstants.ClassIntegrity,
+                "These case notes were imported, so there is no fact skeleton: dates, ages and doses cannot be machine-checked against a timeline. A person confirms them."));
+        else
+            issues.AddRange(AiccWrFactSkeletonValidator.Validate(content.Skeleton, content.LetterType, content.Profession, content.Task.WriterRole));
+        CheckNotes(content, issues);
+        CheckCandidateWording(content, issues);
+        issues.AddRange(evidence.Issues);
+        if (content.ModelAnswer is { Sentences.Count: > 0 } letter) CheckHouseStyle(content, letter, evidence, issues);
+
+        var ordered = issues
+            .Select((issue, index) => (issue, index))
+            .OrderBy(x => AiccAdjudicator.Rank(x.issue.Severity) * -1)
+            .ThenBy(x => x.index)
+            .Select(x => x.issue)
+            .ToList();
+        return new AiccWrAnalysis(content, evidence, ordered);
+    }
+
+    public static AiccWrIssueView ToView(AiccValidationIssue issue)
+    {
+        var ruleClass = "";
+        var explanation = issue.Explanation;
+        if (explanation.StartsWith('['))
+        {
+            var close = explanation.IndexOf(']');
+            if (close > 1)
+            {
+                ruleClass = explanation[1..close];
+                explanation = explanation[(close + 1)..].TrimStart();
+            }
+        }
+
+        return new AiccWrIssueView(issue.Severity, issue.Category, issue.Anchor, issue.Quote, explanation, ruleClass);
+    }
+
+    // ── Header: letter type, profession, setting, recipient and task ────────────────────────────
+
+    private static void CheckHeader(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        if (!WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(c.LetterType))
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "letterType", c.LetterType ?? "", AiccWrConstants.ClassOfficial,
+                "The letter type is not one the platform's letter-type catalogue accepts (LT-RR, LT-UR, LT-DG, LT-TR, LT-NM or LT-OT), so reviewers cannot be grounded in the right rules."));
+        if (AiccWrContentReader.CanonicalProfession(c.Profession) is null)
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "profession", c.Profession ?? "", AiccWrConstants.ClassOfficial,
+                "The profession is not one the platform rulebooks know."));
+        if (string.IsNullOrWhiteSpace(c.Setting))
+            issues.Add(Issue(AiccSeverities.Low, "inconsistency", "setting", "", AiccWrConstants.ClassIntegrity, "The clinical setting is not stated."));
+        if (string.IsNullOrWhiteSpace(c.Recipient.Name) && string.IsNullOrWhiteSpace(c.Recipient.Role))
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "recipient", "", AiccWrConstants.ClassOfficial, "The recipient has neither a name nor a role."));
+        if (c.Recipient.KnowsPatient is null)
+            issues.Add(Issue(AiccSeverities.Low, "inconsistency", "recipient.knowsPatient", "", AiccWrConstants.ClassHouseStyle,
+                "It is not stated whether the recipient already knows the patient; write for a reader who may not (known-reader rule)."));
+        if (string.IsNullOrWhiteSpace(c.Task.Instruction))
+            issues.Add(Issue(AiccSeverities.High, "inconsistency", "task.instruction", "", AiccWrConstants.ClassOfficial, "There is no writing task instruction for the candidate."));
+        if (string.IsNullOrWhiteSpace(c.Task.WriterRole))
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "task.writerRole", "", AiccWrConstants.ClassOfficial, "The task does not say who the candidate is writing as."));
+    }
+
+    // ── Case notes (WRITE-CN-03, WRITE-CN-05) ───────────────────────────────────────────────────
+
+    private static void CheckNotes(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        var notes = c.Notes;
+        var min = Tunables.AiccWrMinCaseNotes.Value;
+        var max = Tunables.AiccWrMaxCaseNotes.Value;
+        if (notes.Count > 0 && notes.Count < min)
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial,
+                $"There are {notes.Count} case-note lines; fewer than {min} is too thin to support a complete, realistic model answer."));
+        if (notes.Count > max)
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial, $"There are {notes.Count} case-note lines; more than {max}."));
+
+        var seen = new HashSet<int>();
+        var reportedOrder = false;
+        for (var i = 0; i < notes.Count; i++)
+        {
+            var note = notes[i];
+            var anchor = $"caseNotes[{i}].text";
+            if (!seen.Add(note.N))
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", $"caseNotes[{i}].n", note.N.ToString(), AiccWrConstants.ClassIntegrity, $"The line number {note.N} is used twice."));
+            else if (note.N != i + 1 && !reportedOrder)
+            {
+                reportedOrder = true;
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", $"caseNotes[{i}].n", note.N.ToString(), AiccWrConstants.ClassIntegrity,
+                    $"Case-note lines must be numbered 1, 2, 3 ... in order; line {i + 1} is numbered {note.N}."));
+            }
+
+            if (string.IsNullOrWhiteSpace(note.Text))
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, "", AiccWrConstants.ClassIntegrity, $"Case-note line {note.N} is empty."));
+            if (note.Relevance != AiccWrConstants.RelevanceUnlabelled && !AiccWrConstants.Relevances.Contains(note.Relevance))
+                issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"caseNotes[{i}].relevance", note.Relevance, AiccWrConstants.ClassIntegrity,
+                    $"The relevance label '{note.Relevance}' is not essential, supporting, background or irrelevant."));
+
+            var signals = AiccWrInjectionSignals.Scan(note.Text);
+            if (signals.Count > 0)
+                issues.Add(Issue(AiccSeverities.Medium, "other", anchor, Clip(note.Text, 160), AiccWrConstants.ClassIntegrity,
+                    $"Case-note line {note.N} contains instruction-like wording ({string.Join(", ", signals)}). It is kept as data and never obeyed; a person should check it."));
+        }
+
+        var unlabelled = notes.Count(n => n.Relevance == AiccWrConstants.RelevanceUnlabelled);
+        if (unlabelled > 0)
+            issues.Add(Issue(AiccSeverities.Low, "inconsistency", "caseNotes", "", AiccWrConstants.ClassIntegrity,
+                $"{unlabelled} case-note line(s) have no relevance label yet, so the evidence map cannot tell an omission from a deliberate exclusion for them."));
+
+        var labelled = notes.Where(n => AiccWrConstants.Relevances.Contains(n.Relevance)).ToList();
+        var minEssential = Tunables.AiccWrMinEssentialLines.Value;
+        if (labelled.Count == notes.Count && notes.Count > 0 && labelled.Count(n => n.Relevance == AiccWrConstants.RelevanceEssential) < minEssential)
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial,
+                $"Fewer than {minEssential} case-note lines are essential, so the notes may not carry enough clinical information for a complete model answer."));
+
+        CheckCoverage(c, issues);
+    }
+
+    /// <summary>WRITE-CN-05: what the fact skeleton records must be in the notes the candidate sees.</summary>
+    private static void CheckCoverage(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        if (c.Skeleton is null || c.Notes.Count == 0) return;
+        for (var i = 0; i < c.Skeleton.Medications.Count; i++)
+        {
+            var med = c.Skeleton.Medications[i];
+            if (string.IsNullOrWhiteSpace(med.Name)) continue;
+            var firstWord = med.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            var carrying = c.Notes.Where(n => n.Text.Contains(firstWord, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (carrying.Count == 0)
+            {
+                issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"factSkeleton.medications[{i}].name", med.Name, AiccWrConstants.ClassIntegrity,
+                    $"{med.Name} is in the fact skeleton but no case-note line mentions it."));
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(med.Dose)
+                && !carrying.Any(n => AiccWrQuantities.Numbers(n.Text, includeWords: true, includeOne: true).Contains(AiccWrQuantities.NormaliseNumber(med.Dose))))
+                issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"factSkeleton.medications[{i}].dose", med.Dose!, AiccWrConstants.ClassIntegrity,
+                    $"The dose {med.Dose} of {med.Name} is not in the case-note line(s) that mention it."));
+        }
+
+        var noteDates = c.Notes.SelectMany(n => AiccWrQuantities.Dates(n.Text)).ToList();
+        for (var i = 0; i < c.Skeleton.Events.Count; i++)
+        {
+            var e = c.Skeleton.Events[i];
+            if (!AiccWrFactSkeletonValidator.TryDate(e.Date, out var d) || noteDates.Count == 0) continue;
+            var reading = new AiccWrDateRef(d.Day, d.Month, d.Year, e.Date!);
+            if (!noteDates.Any(x => AiccWrQuantities.SameDate(reading, x)))
+                issues.Add(Issue(AiccSeverities.Low, "inconsistency", $"factSkeleton.events[{i}].date", e.Date!, AiccWrConstants.ClassIntegrity,
+                    $"The date of event {e.Id} ({e.Date}) is not written in any case-note line."));
+        }
+    }
+
+    // ── House style and layout of the model answer ──────────────────────────────────────────────
+
+    private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(2);
+
+    private static readonly Regex Contraction = new(
+        @"\b(?:\w+n['’]t|I['’](?:m|ve|ll|d)|(?:you|we|they)['’](?:re|ve|ll|d)|(?:it|that|there|let|he|she|what|who)['’]s)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly Regex Brackets = new(@"[()\[\]]", RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly Regex NamedSalutation = new(@"^\s*Dear\s+(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof|Professor|Sister|Nurse)\b\.?\s+\S", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    // Candidate-facing wording (owner brief 17 Oct 2026): no text a candidate can see may use the term AI or a variant. "AI" is matched case-sensitively so a name such as "Ai" is not flagged.
+    private static readonly Regex BareAi = new(@"\bA\.?I\b", RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly Regex AiPhrases = new(
+        @"\bartificial\s+intelligence\b|\bsecond\s+quality\s+review\b|\bgraded\s+by\s+AI\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static string? ForbiddenTerm(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try
+        {
+            var phrase = AiPhrases.Match(text);
+            if (phrase.Success) return phrase.Value;
+            var bare = BareAi.Match(text);
+            return bare.Success ? bare.Value : null;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The wording rule on everything a candidate can see: the task, the recipient, the case notes and the model answer. A hit is blocking: the text
+    /// is rewritten without the term (a clinical "AI" abbreviation is spelled out).</summary>
+    private static void CheckCandidateWording(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        void Check(string anchor, string? text)
+        {
+            var term = ForbiddenTerm(text);
+            if (term is null) return;
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", anchor, Clip(term, 160), AiccWrConstants.ClassIntegrity,
+                $"The text uses the term '{term}'. No candidate-facing Writing text may mention AI or automated assessment (owner wording rule): rewrite it without that term."));
+        }
+
+        Check("task.instruction", c.Task.Instruction);
+        Check("task.purpose", c.Task.Purpose);
+        Check("recipient.name", c.Recipient.Name);
+        Check("recipient.role", c.Recipient.Role);
+        for (var n = 0; n < c.Notes.Count; n++) Check($"caseNotes[{n}].text", c.Notes[n].Text);
+        if (c.ModelAnswer is { } answer)
+        {
+            Check("modelAnswer.salutation", answer.Salutation);
+            Check("modelAnswer.reLine", answer.ReLine);
+            Check("modelAnswer.closing", answer.Closing);
+            Check("modelAnswer.signOff", answer.SignOff);
+            for (var s = 0; s < answer.Sentences.Count; s++) Check($"modelAnswer.sentences[{s}].text", answer.Sentences[s].Text);
+        }
+    }
+
+    private static readonly object SpellingGate = new();
+    private static string _spellingKey = "";
+    private static IReadOnlyList<(Regex Pattern, string American, string British)> _spellingRules = [];
+
+    private static IReadOnlyList<(Regex Pattern, string American, string British)> SpellingRules()
+    {
+        var pairs = Tunables.AiccWrBritishSpellingPairs.Value;
+        var key = string.Join('|', pairs);
+        lock (SpellingGate)
+        {
+            if (key == _spellingKey) return _spellingRules;
+            var rules = new List<(Regex Pattern, string American, string British)>();
+            foreach (var pair in pairs)
+            {
+                var at = pair.IndexOf('=');
+                if (at <= 0 || at >= pair.Length - 1) continue;
+                var american = pair[..at].Trim();
+                var british = pair[(at + 1)..].Trim();
+                if (american.Length < 3 || british.Length < 3) continue;
+                rules.Add((new Regex(@"\b" + Regex.Escape(american) + @"(?:s|d|ed|ing)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout), american, british));
+            }
+
+            _spellingRules = rules;
+            _spellingKey = key;
+            return rules;
+        }
+    }
+
+    private static void CheckHouseStyle(AiccWrContent c, AiccWrLetter letter, AiccWrEvidenceReport evidence, List<AiccValidationIssue> issues)
+    {
+        const string House = AiccWrConstants.ClassHouseStyle;
+        var maxSentence = Tunables.AiccWrMaxSentenceWords.Value;
+        var spelling = SpellingRules();
+        var connectors = Tunables.AiccWrDiscouragedConnectors.Value;
+
+        for (var i = 0; i < letter.Sentences.Count; i++)
+        {
+            var s = letter.Sentences[i];
+            var anchor = $"modelAnswer.sentences[{i}].text";
+            var quote = Clip(s.Text, 160);
+            try
+            {
+                var contraction = Contraction.Match(s.Text);
+                if (contraction.Success)
+                    issues.Add(Issue(AiccSeverities.Medium, "house_style", anchor, contraction.Value, House,
+                        $"Sentence {s.Id} uses a contraction ('{contraction.Value}'). The house style writes model answers in full."));
+                if (Brackets.IsMatch(s.Text))
+                    issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"Sentence {s.Id} uses brackets; the house style avoids unnecessary brackets."));
+                foreach (var rule in spelling)
+                {
+                    var m = rule.Pattern.Match(s.Text);
+                    if (m.Success)
+                        issues.Add(Issue(AiccSeverities.Medium, "language", anchor, m.Value, House,
+                            $"'{m.Value}' is an American spelling; use the British form ({rule.British})."));
+                }
+
+                foreach (var word in connectors)
+                {
+                    var m = Regex.Match(s.Text, @"\b" + Regex.Escape(word) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+                    if (m.Success)
+                        issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, m.Value, House,
+                            $"Sentence {s.Id} uses '{m.Value}', a connector the house style avoids (a preference, not a candidate error)."));
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                issues.Add(Issue(AiccSeverities.Low, "other", anchor, quote, House, $"Sentence {s.Id} could not be scanned for style within the time limit."));
+            }
+
+            foreach (var abbreviation in ClinicalAbbreviationGlossary.FindFrequencies(s.Text).Where(f => f.Abbreviation))
+                issues.Add(Issue(AiccSeverities.Medium, "rule_violation", anchor, abbreviation.Raw, House,
+                    $"'{abbreviation.Raw}' is a frequency abbreviation. A model answer writes every frequency in full (QD and QOD are never abbreviated: QD is misread as QID)."));
+
+            var words = AiccWrWordCount.Count(s.Text);
+            if (words > maxSentence)
+                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"Sentence {s.Id} is {words} words; consider splitting it (the guide is {maxSentence})."));
+        }
+
+        // Paragraphs: length, and an introduction that is purpose-focused and concise.
+        var maxParagraph = Tunables.AiccWrMaxParagraphWords.Value;
+        var maxIntro = Tunables.AiccWrIntroMaxWords.Value;
+        foreach (var run in AiccWrContentReader.ParagraphRuns(letter))
+        {
+            var first = run[0];
+            var words = run.Sum(i => AiccWrWordCount.Count(letter.Sentences[i].Text));
+            var role = letter.Sentences[first].ParagraphRole;
+            var anchor = $"modelAnswer.sentences[{first}].text";
+            var quote = Clip(letter.Sentences[first].Text, 160);
+            if (role == AiccWrConstants.RoleIntroduction && words > maxIntro)
+                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"The introduction is {words} words; keep it purpose-focused and concise (the guide is {maxIntro})."));
+            else if (words > maxParagraph)
+                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"This paragraph is {words} words, which is overly long (the guide is {maxParagraph})."));
+        }
+
+        // Paragraph order: the introduction first, the contact offer last.
+        if (letter.Sentences[0].ParagraphRole != AiccWrConstants.RoleIntroduction)
+            issues.Add(Issue(AiccSeverities.Low, "house_style", "modelAnswer.sentences[0].paragraphRole", letter.Sentences[0].ParagraphRole, House, "The first paragraph is not the introduction."));
+        var lastIndex = letter.Sentences.Count - 1;
+        for (var i = 0; i < lastIndex; i++)
+        {
+            if (letter.Sentences[i].ParagraphRole == AiccWrConstants.RoleContact)
+                issues.Add(Issue(AiccSeverities.Low, "house_style", $"modelAnswer.sentences[{i}].paragraphRole", AiccWrConstants.RoleContact, House, "The contact offer is not the final paragraph."));
+        }
+
+        foreach (var s in letter.Sentences.Select((s, i) => (s, i)).Where(x => !AiccWrConstants.ParagraphRoles.Contains(x.s.ParagraphRole)))
+            issues.Add(Issue(AiccSeverities.Low, "inconsistency", $"modelAnswer.sentences[{s.i}].paragraphRole", s.s.ParagraphRole, AiccWrConstants.ClassIntegrity,
+                $"The paragraph role '{s.s.ParagraphRole}' is not one the studio knows."));
+
+        // Word count: the platform convention, shared with candidate grading.
+        var count = evidence.WordCount;
+        if (AiccWrWordCount.SeverityFor(count.BodyWords) is { } severity)
+        {
+            var far = severity == AiccSeverities.High;
+            issues.Add(Issue(severity, far ? "rule_violation" : "house_style", "modelAnswer.sentences[0].text", "", House,
+                $"The letter body is {count.BodyWords} words by the platform convention ({AiccWrWordCount.ConventionText}); the target is {count.Min} to {count.Max}."
+                + (far ? " That is far outside the band, so the version is blocked before any paid review." : "")));
+        }
+
+        CheckLayout(c, letter, issues);
+    }
+
+    private static void CheckLayout(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
+    {
+        if (letter.RecipientBlock.Count == 0)
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.recipientBlock", "", AiccWrConstants.ClassOfficial,
+                "The letter has no recipient block (each address component on its own line)."));
+        if (string.IsNullOrWhiteSpace(letter.Salutation))
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.salutation", "", AiccWrConstants.ClassOfficial, "The letter has no salutation."));
+        if (string.IsNullOrWhiteSpace(letter.ReLine))
+            issues.Add(Issue(AiccSeverities.Low, "rule_violation", "modelAnswer.reLine", "", AiccWrConstants.ClassOfficial, "The letter has no Re: line."));
+        if (string.IsNullOrWhiteSpace(letter.Closing))
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.closing", "", AiccWrConstants.ClassOfficial, "The letter has no closing (Yours sincerely or Yours faithfully)."));
+
+        if (!string.IsNullOrWhiteSpace(letter.Salutation) && !string.IsNullOrWhiteSpace(letter.Closing))
+        {
+            var expected = NamedSalutation.IsMatch(letter.Salutation) ? "sincerely" : "faithfully";
+            if (!letter.Closing.Contains(expected, StringComparison.OrdinalIgnoreCase))
+                issues.Add(Issue(AiccSeverities.Medium, "house_style", "modelAnswer.closing", letter.Closing, AiccWrConstants.ClassHouseStyle,
+                    $"The salutation '{letter.Salutation}' goes with 'Yours {expected}' (a role or anonymous salutation closes 'Yours faithfully', a named one 'Yours sincerely')."));
+        }
+
+        if (!string.IsNullOrWhiteSpace(letter.Date))
+        {
+            var written = AiccWrQuantities.Dates(letter.Date);
+            var allowed = new List<AiccWrDateRef>(AiccWrQuantities.Dates(c.Task.TodayDate));
+            if (AiccWrFactSkeletonValidator.TryDate(c.Skeleton?.LetterDate, out var ld))
+                allowed.Add(new AiccWrDateRef(ld.Day, ld.Month, ld.Year, ld.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+            if (written.Count > 0 && allowed.Count > 0 && !written.Any(w => allowed.Any(a => AiccWrQuantities.SameDate(w, a))))
+                issues.Add(Issue(AiccSeverities.Medium, "house_style", "modelAnswer.date", letter.Date, AiccWrConstants.ClassHouseStyle,
+                    "The letter date differs from the task's date; the letter is dated the day the notes were written (never later than the notes)."));
+        }
+
+        var surname = c.Skeleton?.Patient.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        if (!string.IsNullOrWhiteSpace(letter.ReLine) && !string.IsNullOrWhiteSpace(surname)
+            && !letter.ReLine.Contains(surname, StringComparison.OrdinalIgnoreCase))
+            issues.Add(Issue(AiccSeverities.Low, "rule_violation", "modelAnswer.reLine", letter.ReLine, AiccWrConstants.ClassOfficial,
+                "The Re: line does not carry the patient's name from the fact skeleton."));
+    }
+}
+
+/// <summary>The code validator of the Writing Factory (role R6, QA-02). It runs in the code-validation stage next to the generic validators and
+/// is the same analysis the studio shows, so a finding on screen is a finding in the version's review record. A high or critical issue blocks
+/// the version before any paid review.</summary>
+public sealed class AiccWrValidators : IAiccAssetValidator
+{
+    public string Name => "writing_factory";
+
+    public bool Handles(string skill, string assetType)
+        => string.Equals(skill, AiccSkills.Writing, StringComparison.Ordinal) && string.Equals(assetType, AiccWrConstants.AssetType, StringComparison.Ordinal);
+
+    public IReadOnlyList<AiccValidationIssue> Validate(AiccAsset asset, string contentJson)
+        => AiccWrAnalyser.Analyse(contentJson).Issues;
+}

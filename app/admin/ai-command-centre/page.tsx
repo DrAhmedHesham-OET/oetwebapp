@@ -16,6 +16,16 @@ const Review = dynamic(() => import('@/components/domain/admin/ai-command-centre
 const Jobs = dynamic(() => import('@/components/domain/admin/ai-command-centre/jobs-panel'), { loading });
 const Ledger = dynamic(() => import('@/components/domain/admin/ai-command-centre/ledger-panel'), { loading });
 const Audit = dynamic(() => import('@/components/domain/admin/ai-command-centre/audit-panel'), { loading });
+const WritingStudio = dynamic(() => import('@/components/domain/admin/ai-command-centre/writing-studio-panel'), { loading });
+const SpeakingStudio = dynamic(() => import('@/components/domain/admin/ai-command-centre/speaking-studio-panel'), { loading });
+const VoiceStudio = dynamic(() => import('@/components/domain/admin/ai-command-centre/voice-studio-panel'), { loading });
+const LibraryTools = dynamic(() => import('@/components/domain/admin/ai-command-centre/library-panel'), { loading });
+const TutorBook = dynamic(() => import('@/components/domain/admin/ai-command-centre/tutor-book-panel'), { loading });
+const Knowledge = dynamic(() => import('@/components/domain/admin/ai-command-centre/knowledge-panel'), { loading });
+const Foundations = dynamic(() => import('@/components/domain/admin/ai-command-centre/foundations-panel'), { loading });
+const Playground = dynamic(() => import('@/components/domain/admin/ai-command-centre/playground-panel'), { loading });
+const Operations = dynamic(() => import('@/components/domain/admin/ai-command-centre/operations-panel'), { loading });
+const QaLab = dynamic(() => import('@/components/domain/admin/ai-command-centre/qa-lab-panel'), { loading });
 
 const VIEW = [AdminPermission.AiccReview, AdminPermission.AiccEdit];
 
@@ -26,6 +36,16 @@ const TABS: HubTab[] = [
   { id: 'review', label: 'Review centre', permissions: VIEW, render: () => <Review /> },
   { id: 'jobs', label: 'Jobs', permissions: VIEW, render: () => <Jobs /> },
   { id: 'ledger', label: 'Usage ledger', permissions: VIEW, render: () => <Ledger /> },
+  { id: 'writing', label: 'Writing Factory', permissions: VIEW, render: () => <WritingStudio /> },
+  { id: 'speaking', label: 'Speaking Factory', permissions: VIEW, render: () => <SpeakingStudio /> },
+  { id: 'voice', label: 'Voice Studio', permissions: VIEW, render: () => <VoiceStudio /> },
+  { id: 'foundations', label: 'Reading and Listening', permissions: VIEW, render: () => <Foundations /> },
+  { id: 'knowledge', label: 'Knowledge centre', permissions: VIEW, render: () => <Knowledge /> },
+  { id: 'library-tools', label: 'Exports and library', permissions: VIEW, render: () => <LibraryTools /> },
+  { id: 'tutor-book', label: 'Tutor Book builder', permissions: VIEW, render: () => <TutorBook /> },
+  { id: 'playground', label: 'Playground', permissions: VIEW, render: () => <Playground /> },
+  { id: 'operations', label: 'Operations', permissions: VIEW, render: () => <Operations /> },
+  { id: 'qa', label: 'QA Lab', permissions: VIEW, render: () => <QaLab /> },
   { id: 'audit', label: 'Audit log', permissions: [AdminPermission.SystemAdmin], render: () => <Audit /> },
 ];
 

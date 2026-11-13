@@ -63,7 +63,8 @@ public sealed class AiccAssetService(
     LearnerDbContext db,
     IAiccTransaction tx,
     IAiccAuditService audit,
-    IEnumerable<IAiccPublishGate> gates) : IAiccAssetService
+    IEnumerable<IAiccPublishGate> gates,
+    IEnumerable<IAiccPublishTarget> targets) : IAiccAssetService
 {
     private const int MaxContentChars = 2_000_000;
     private const int OverrideReasonMin = 20;
@@ -143,7 +144,8 @@ public sealed class AiccAssetService(
 
     public async Task<IReadOnlyList<AiccAssetView>> ListAsync(string? skill, string? status, string? search, int take, CancellationToken ct)
     {
-        var query = db.AiccAssets.AsNoTracking().AsQueryable();
+        // QA Lab evaluation assets are test fixtures, not library content.
+        var query = db.AiccAssets.AsNoTracking().Where(a => a.AssetType != "qa_case");
         if (!string.IsNullOrWhiteSpace(skill)) query = query.Where(a => a.Skill == skill);
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(a => db.AiccAssetVersions.Any(v => v.Id == a.CurrentVersionId && v.Status == status));
@@ -339,6 +341,7 @@ public sealed class AiccAssetService(
                     var oldPubs = await db.AiccPublications.Where(p => p.AssetVersionId == previous.Id && p.Status == AiccPublicationStatuses.Published).ToListAsync(ct);
                     foreach (var pub in oldPubs)
                     {
+                        await ApplyTargetAsync(false, asset, previous, pub.TargetKind, pub.TargetRef, actor, ct);
                         pub.Status = AiccPublicationStatuses.Unpublished;
                         pub.UnpublishedAt = DateTimeOffset.UtcNow;
                         pub.UpdatedAt = pub.UnpublishedAt.Value;
@@ -348,6 +351,7 @@ public sealed class AiccAssetService(
 
             var now = DateTimeOffset.UtcNow;
             var whereUsed = JsonSupport.Serialize(cleanTargets);
+            foreach (var t in cleanTargets) await ApplyTargetAsync(true, asset, version, t.Kind, t.Ref, actor, ct);
             foreach (var target in cleanTargets)
             {
                 db.AiccPublications.Add(new AiccPublication
@@ -387,6 +391,7 @@ public sealed class AiccAssetService(
             var now = DateTimeOffset.UtcNow;
             foreach (var pub in live)
             {
+                await ApplyTargetAsync(false, asset, version, pub.TargetKind, pub.TargetRef, actor, ct);
                 pub.Status = AiccPublicationStatuses.Unpublished;
                 pub.UnpublishedAt = now;
                 pub.UpdatedAt = now;
@@ -434,6 +439,7 @@ public sealed class AiccAssetService(
                 await MoveAsync(current, AiccAssetStatuses.Unpublished, actor, $"Rolled back to version {target.VersionNumber}", ct);
                 foreach (var pub in live)
                 {
+                    await ApplyTargetAsync(false, asset, current, pub.TargetKind, pub.TargetRef, actor, ct);
                     pub.Status = AiccPublicationStatuses.RolledBack;
                     pub.UnpublishedAt = DateTimeOffset.UtcNow;
                     pub.UpdatedAt = pub.UnpublishedAt.Value;
@@ -446,6 +452,7 @@ public sealed class AiccAssetService(
             var view = await MoveAsync(target, AiccAssetStatuses.Published, actor, reason, ct);
             foreach (var t in lastTargets)
             {
+                await ApplyTargetAsync(true, asset, target, t.TargetKind, t.TargetRef, actor, ct);
                 db.AiccPublications.Add(new AiccPublication
                 {
                     Id = Guid.NewGuid().ToString("N"), AssetVersionId = target.Id, TargetKind = t.TargetKind, TargetRef = t.TargetRef,
@@ -473,6 +480,15 @@ public sealed class AiccAssetService(
     }
 
     // ── internals ───────────────────────────────────────────────────────────
+
+    /// <summary>Runs the registered destination adapter for a target kind (none registered = the publication is only recorded).</summary>
+    private async Task ApplyTargetAsync(bool publish, AiccAsset asset, AiccAssetVersion version, string kind, string reference, AiccActor actor, CancellationToken ct)
+    {
+        var adapter = targets.FirstOrDefault(a => string.Equals(a.Kind, kind, StringComparison.Ordinal));
+        if (adapter is null) return;
+        if (publish) await adapter.PublishAsync(asset, version, reference, actor, ct);
+        else await adapter.UnpublishAsync(asset, version, reference, actor, ct);
+    }
 
     /// <summary>The one place a status changes. Validates the machine, the authority and (for Approved) leaves the gates to the caller.</summary>
     private async Task<AiccAssetVersionView> MoveAsync(AiccAssetVersion version, string to, AiccActor actor, string? reason, CancellationToken ct)

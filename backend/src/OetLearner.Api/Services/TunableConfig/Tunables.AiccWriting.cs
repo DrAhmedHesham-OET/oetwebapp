@@ -1,0 +1,184 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>
+/// AI Command Centre, Writing Factory tunables (owner specification v2.1, 12 Nov 2026; owner directive 2026-10-23: every backend knob is
+/// editable from the admin panel). Behaviour-changing switches ship in their safe position; money limits are dollar limits only.
+/// The paid-call switches themselves (generation on/off, Writing paid calls, allowed providers, daily dollar limit) live in
+/// <c>Tunables.AiCommandCentre.cs</c> and are shared by every factory.
+/// </summary>
+public static partial class Tunables
+{
+    private const string AreaAiccWriting = "AI Command Centre: Writing Factory";
+
+    // ── Cost control ───────────────────────────────────────────────────────
+
+    public static readonly Tunable<double> AiccWrEstimatedCostPerItemUsd = Decimal(
+        "aicc.wr.estimated_cost_per_item_usd", AreaAiccWriting, "Estimated cost of one generated Writing item (US dollars)",
+        "Used for the pre-run cost estimate until at least three recent generated items give a real average from the usage ledger. One item is a fact skeleton, case notes, a model answer and a blind relevance check (four model calls, plus repairs).",
+        1.5, 0, 1000, "USD");
+
+    public static readonly Tunable<double> AiccWrItemSpendCapUsd = Decimal(
+        "aicc.wr.item_spend_cap_usd", AreaAiccWriting, "Spend cap for one generated Writing item (US dollars)",
+        "A generation job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. 0 = no cap. A cap typed on the generation form wins for that request.",
+        3, 0, 1000, "USD");
+
+    public static readonly Tunable<int> AiccWrMaxBatchSize = Int(
+        "aicc.wr.max_batch_size", AreaAiccWriting, "Largest batch of Writing items in one request",
+        "How many items one generation request may ask for (1, 5, 10 and larger controlled batches). Each item is its own job with its own asset, review and cost record.",
+        10, 1, 100, "items");
+
+    public static readonly Tunable<int> AiccWrEstimateHistoryDays = Int(
+        "aicc.wr.estimate_history_days", AreaAiccWriting, "Days of usage history used for the cost estimate",
+        "The estimate averages the cost of Writing generation jobs recorded in the Command Centre ledger over this many days.",
+        30, 1, 365, "days");
+
+    // ── Generation behaviour ───────────────────────────────────────────────
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccWrProfessions = Csv(
+        "aicc.wr.professions", AreaAiccWriting, "Professions the Writing Factory may generate for",
+        "Profession names (comma separated) the generation form offers. Each must be one the platform rulebooks know (for example Medicine, Nursing, Pharmacy, Physiotherapy, Dentistry). Add a profession here only after its approved rulebook and templates exist.",
+        "Medicine,Nursing,Pharmacy,Physiotherapy");
+
+    public static readonly Tunable<int> AiccWrMaxRepairCalls = Int(
+        "aicc.wr.max_repair_calls", AreaAiccWriting, "Repair calls per generation step",
+        "When a generation step returns something that is not valid JSON or fails the deterministic checks, the model is asked once to repair it. This is the most repair calls one step may make. 0 = never repair (the step fails instead). There is never an unbounded loop.",
+        1, 0, 2, "calls");
+
+    public static readonly Tunable<int> AiccWrExamplesPerGeneration = Int(
+        "aicc.wr.examples_per_generation", AreaAiccWriting, "Approved examples shown to the generator",
+        "How many approved before/after examples for the same profession and letter type are retrieved and shown to the model as style guidance. Their identifiers are recorded on the asset. An example is guidance only; it is never a rule. 0 = none.",
+        3, 0, 8, "examples");
+
+    public static readonly Tunable<bool> AiccWrBlindRelevanceEnabled = Bool(
+        "aicc.wr.blind_relevance_enabled", AreaAiccWriting, "Run the blind relevance check during generation",
+        "A second model call labels each case-note line essential, supporting, background or irrelevant without seeing the author's labels; disagreements are flagged for a person. On (the shipped default) = the check runs as part of generation and uses the model review switch. Off = it is skipped and the report says so.",
+        true);
+
+    public static readonly Tunable<bool> AiccWrRequireSecondApproval = Bool(
+        "aicc.wr.require_second_approval", AreaAiccWriting, "New Writing Factory assets need two approvals",
+        "On = every new asset the Writing Factory creates needs two different Super Admin approvals before it can be staged or published (spec feature F22). Off (the shipped default) = one approval.",
+        false);
+
+    // ── Word count convention (shared with candidate grading) ──────────────
+
+    public static readonly Tunable<int> AiccWrWordMin = Int(
+        "aicc.wr.word_min", AreaAiccWriting, "Model answer body: lowest word count",
+        "The platform convention counts the LETTER BODY only (introduction to closure; not the date, address, salutation, Re: line or sign-off) with the same whitespace rule candidate grading uses. A model answer body below this count is flagged.",
+        180, 100, 400, "words");
+
+    public static readonly Tunable<int> AiccWrWordMax = Int(
+        "aicc.wr.word_max", AreaAiccWriting, "Model answer body: highest word count",
+        "A model answer body above this count is flagged. The platform target is 180 to 200 words.",
+        200, 100, 400, "words");
+
+    public static readonly Tunable<int> AiccWrWordHardTolerance = Int(
+        "aicc.wr.word_hard_tolerance", AreaAiccWriting, "Word count: how far outside the band is a blocking problem",
+        "Outside the band by up to this many words is a medium finding. Further outside than this is a high finding, which blocks the version before any paid review.",
+        20, 0, 200, "words");
+
+    // ── House-style checks (generation guidance, never candidate penalties) ─
+
+    public static readonly Tunable<int> AiccWrMaxSentenceWords = Int(
+        "aicc.wr.max_sentence_words", AreaAiccWriting, "House style: longest sentence",
+        "A model-answer sentence longer than this many words is flagged for splitting (low priority). Counted with the platform word-count rule.",
+        30, 15, 100, "words");
+
+    public static readonly Tunable<int> AiccWrMaxParagraphWords = Int(
+        "aicc.wr.max_paragraph_words", AreaAiccWriting, "House style: longest paragraph",
+        "A model-answer paragraph longer than this many words is flagged as overly long (low priority).",
+        90, 30, 400, "words");
+
+    public static readonly Tunable<int> AiccWrIntroMaxWords = Int(
+        "aicc.wr.intro_max_words", AreaAiccWriting, "House style: longest introduction",
+        "An introduction longer than this many words is flagged: keep it purpose-focused and concise (low priority).",
+        45, 20, 150, "words");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccWrDiscouragedConnectors = Csv(
+        "aicc.wr.discouraged_connectors", AreaAiccWriting, "House style: connectors to avoid",
+        "Words the house style avoids in a model answer (comma separated). Each use is a low-priority house-style comment, never a candidate penalty. Empty = no check.",
+        "but,so,also,furthermore,moreover");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccWrBritishSpellingPairs = Csv(
+        "aicc.wr.british_spelling_pairs", AreaAiccWriting, "House style: American spellings to catch",
+        "American=British pairs (comma separated, for example anemia=anaemia). A model answer that contains the American form gets a medium house-style finding naming the British form. Add or remove pairs as the owner's list grows.",
+        "anemia=anaemia,anemic=anaemic,anesthesia=anaesthesia,anesthetic=anaesthetic,edema=oedema,esophagus=oesophagus,esophageal=oesophageal,estrogen=oestrogen,fetus=foetus,fetal=foetal,hemoglobin=haemoglobin,hemorrhage=haemorrhage,hematology=haematology,hematoma=haematoma,diarrhea=diarrhoea,gynecology=gynaecology,gynecologist=gynaecologist,leukemia=leukaemia,ischemia=ischaemia,ischemic=ischaemic,orthopedic=orthopaedic,pediatric=paediatric,pediatrician=paediatrician,tumor=tumour,color=colour,center=centre,behavior=behaviour,favor=favour,labor=labour,counseling=counselling,counselor=counsellor,fiber=fibre,liter=litre,meter=metre,defense=defence,recognize=recognise,organize=organise,stabilize=stabilise,hospitalize=hospitalise,immunization=immunisation,immunize=immunise,minimize=minimise,prioritize=prioritise,summarize=summarise,optimize=optimise,utilize=utilise,sulfa=sulpha,sulfate=sulphate,aluminum=aluminium,acetaminophen=paracetamol,albuterol=salbutamol,epinephrine=adrenaline,norepinephrine=noradrenaline");
+
+    // ── Case notes ─────────────────────────────────────────────────────────
+
+    public static readonly Tunable<int> AiccWrMinCaseNotes = Int(
+        "aicc.wr.min_case_notes", AreaAiccWriting, "Fewest case-note lines",
+        "A case-note set with fewer numbered lines than this is flagged: it is too thin to support a complete, realistic model answer.",
+        10, 3, 60, "lines");
+
+    public static readonly Tunable<int> AiccWrMaxCaseNotes = Int(
+        "aicc.wr.max_case_notes", AreaAiccWriting, "Most case-note lines",
+        "A case-note set with more numbered lines than this is flagged. Imported or generated notes above this are cut off by the importer.",
+        70, 10, 200, "lines");
+
+    public static readonly Tunable<int> AiccWrMinEssentialLines = Int(
+        "aicc.wr.min_essential_lines", AreaAiccWriting, "Fewest essential case-note lines",
+        "When every line is labelled, a case-note set with fewer essential lines than this is flagged: it may not carry enough clinical information for a complete model answer. The generator is also told to write at least this many.",
+        3, 1, 20, "lines");
+
+    public static readonly Tunable<double> AiccWrDuplicateRequestOverlap = Decimal(
+        "aicc.wr.duplicate_request_overlap", AreaAiccWriting, "House style: how alike two requests must be to be flagged",
+        "A closing request is flagged as a possible repeat of the introduction's request when they share one action (assess, manage, monitor ...) and at least this share of their content words (0.1 to 1), or when they share two actions. This is a review aid, never a candidate rule.",
+        0.35, 0.1, 1, "ratio");
+
+    // ── Import and editing ─────────────────────────────────────────────────
+
+    public static readonly Tunable<int> AiccWrImportMaxLineChars = Int(
+        "aicc.wr.import_max_line_chars", AreaAiccWriting, "Longest imported case-note line",
+        "An imported or confirmed case-note line longer than this many characters is cut off (the importer warns) or refused (the confirmation).",
+        600, 100, 2000, "characters");
+
+    public static readonly Tunable<int> AiccWrEditMaxTargets = Int(
+        "aicc.wr.edit_max_targets", AreaAiccWriting, "Most sentences one scoped edit may change",
+        "A scoped edit that targets more sentences than this is refused as unusable, so a vague instruction cannot rewrite the whole answer.",
+        10, 1, 30, "sentences");
+
+    public static readonly Tunable<int> AiccWrEditMaxNewSentences = Int(
+        "aicc.wr.edit_max_new_sentences", AreaAiccWriting, "Most sentences one scoped edit may add",
+        "An edit that inserts more new sentences than this is refused.",
+        3, 1, 10, "sentences");
+
+    public static readonly Tunable<int> AiccWrMaxSentenceChars = Int(
+        "aicc.wr.max_sentence_chars", AreaAiccWriting, "Longest sentence an edit may write",
+        "New or replacement wording in a scoped edit longer than this many characters is refused.",
+        600, 100, 2000, "characters");
+
+    public static readonly Tunable<int> AiccWrRequestFieldMaxChars = Int(
+        "aicc.wr.request_field_max_chars", AreaAiccWriting, "Longest free-text field of a generation request",
+        "Speciality, setting, patient profile, recipient, purpose and topic on the generation form are cut to this many characters before they reach a model.",
+        400, 50, 2000, "characters");
+
+    public static readonly Tunable<int> AiccWrBundleGuidanceMaxChars = Int(
+        "aicc.wr.bundle_guidance_max_chars", AreaAiccWriting, "Longest release-bundle guidance shown to the generator",
+        "The prompt text of the pinned release bundle is added to every generation prompt as owner guidance (preferences, never rules), cut to this many characters.",
+        4000, 500, 20000, "characters");
+
+    public static readonly Tunable<int> AiccWrEstimateMinSample = Int(
+        "aicc.wr.estimate_min_sample", AreaAiccWriting, "Recent jobs needed before the estimate is measured",
+        "The cost estimate uses the measured average only when at least this many recent Writing generation jobs are in the ledger; otherwise it uses the default estimate above.",
+        3, 1, 50, "jobs");
+
+    public static readonly Tunable<int> AiccWrExampleMaxChars = Int(
+        "aicc.wr.example_max_chars", AreaAiccWriting, "Longest before or after text of a correction example",
+        "A correction example whose before or after text is longer than this many characters is refused.",
+        4000, 200, 20000, "characters");
+
+    public static readonly Tunable<int> AiccWrImportMaxMb = Int(
+        "aicc.wr.import_max_mb", AreaAiccWriting, "Largest case-note file to import",
+        "A PDF, Word or text file larger than this is refused before it is read. The text is treated as untrusted data and is never obeyed.",
+        10, 1, 50, "MB");
+
+    public static readonly Tunable<int> AiccWrEditMaxInstructionChars = Int(
+        "aicc.wr.edit_max_instruction_chars", AreaAiccWriting, "Longest edit instruction",
+        "A scoped-edit instruction (Arabic or English) longer than this many characters is refused.",
+        1500, 100, 4000, "characters");
+
+    public static readonly Tunable<int> AiccWrRevalidateMaxRows = Int(
+        "aicc.wr.revalidate_max_rows", AreaAiccWriting, "Most existing model answers read by the revalidation report",
+        "The read-only revalidation report of existing approved model answers reads at most this many rows in one run and says so when it stopped early. It never changes or invalidates an answer.",
+        5000, 100, 20000, "rows");
+}

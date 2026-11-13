@@ -467,6 +467,11 @@ public static class AiFeatureCodes
     /// <summary>AI Command Centre independent reviewer call (admin-triggered, AdminBatch): one isolated reviewer role per call, provider-pinned by the release
     /// bundle's review policy. One usage row per real provider call.</summary>
     public const string AiccReview = "admin.aicc.review";
+    /// <summary>AI Command Centre content generation (case notes, model answers, scenarios ...). Admin-triggered, AdminBatch, behind its own
+    /// switch and daily dollar cap. One usage row per real provider call.</summary>
+    public const string AiccGenerate = "admin.aicc.generate";
+    /// <summary>AI Command Centre simulations (simulated candidates and test conversations for Speaking scenarios). Admin-triggered, AdminBatch.</summary>
+    public const string AiccSimulate = "admin.aicc.simulate";
 
     // ── General English Placement (GEPA) — direct rating calls ──────────────
     // Native placement engine (Services/Placement/Engine/PlacementRatingService). Placement is a

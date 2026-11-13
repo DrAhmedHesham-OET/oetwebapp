@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi, type AccJobDetail } from '@/lib/api/ai-command-centre';
@@ -18,12 +18,26 @@ export default function JobsPanel() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ agentId: '', kind: 'self_test', steps: 'noop', spendCapUsd: '' });
 
+  // A requested job runs in the ai-worker (model calls take minutes): refresh while one is waiting for it or running.
+  const inFlight = (s?: string) => s === 'run_requested' || s === 'running';
+  const watching = inFlight(detail.data?.job.status) || (list.data?.items ?? []).some((j) => inFlight(j.status));
+  const reloadList = list.reload;
+  const reloadDetail = detail.reload;
+  useEffect(() => {
+    if (!watching) return;
+    const t = setInterval(() => {
+      reloadList();
+      reloadDetail();
+    }, 5000);
+    return () => clearInterval(t);
+  }, [watching, reloadList, reloadDetail]);
+
   async function act(label: string, fn: () => Promise<unknown>) {
     setBusy(true);
     setMessage(null);
     try {
       await fn();
-      setMessage({ tone: 'ok', text: `${label} done.` });
+      setMessage({ tone: 'ok', text: label === 'Run' || label === 'Resume' ? `${label} requested. The ai-worker runs it; this page refreshes by itself.` : `${label} done.` });
       list.reload();
       detail.reload();
     } catch (e) {
@@ -48,7 +62,7 @@ export default function JobsPanel() {
         <CardContent className="space-y-3">
           <select aria-label="Status" className={`${fieldClass} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
-            {['queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'blocked'].map((s) => (
+            {['queued', 'run_requested', 'running', 'paused', 'completed', 'failed', 'cancelled', 'blocked'].map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -120,14 +134,14 @@ export default function JobsPanel() {
             </ol>
             {canEdit ? (
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={busy || detail.data.job.status !== 'queued'} onClick={() => void act('Run', () => aiCommandCentreApi.runJob(detail.data!.job.id))}>
+                <Button size="sm" disabled={busy || detail.data.job.status !== 'queued'} onClick={() => void act('Run', () => aiCommandCentreApi.requestJobRun(detail.data!.job.id))}>
                   Run
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={busy || !['failed', 'paused', 'blocked'].includes(detail.data.job.status)}
-                  onClick={() => void act('Resume', () => aiCommandCentreApi.resumeJob(detail.data!.job.id))}
+                  onClick={() => void act('Resume', () => aiCommandCentreApi.requestJobResume(detail.data!.job.id))}
                 >
                   Resume from failed step
                 </Button>

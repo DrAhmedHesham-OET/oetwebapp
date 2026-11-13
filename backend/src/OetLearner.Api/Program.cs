@@ -340,7 +340,8 @@ if (corsOrigins.Length > 0)
                 .WithMethods("GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS")
                 // GET /v1/papers returns a bare array and carries its continuation here; a
                 // cross-origin browser can only read these if they are exposed.
-                .WithExposedHeaders("X-Has-More", "X-Next-Cursor")
+                // The Command Centre export downloads also carry their file name and the fingerprint of the exact exported text.
+                .WithExposedHeaders("X-Has-More", "X-Next-Cursor", "Content-Disposition", "X-Aicc-Fingerprint", "X-Aicc-Build-Id")
                 .AllowCredentials();
         });
     });
@@ -2079,6 +2080,14 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiPipelineStore,
     OetLearner.Api.Services.AiPipeline.AiPipelineStore>();
 // AI Command Centre (owner specification v2.1, 12 Nov 2026): additive admin-only control plane; no worker, no boot task.
 OetLearner.Api.Services.AiCommandCentre.AiccServiceCollectionExtensions.AddAiCommandCentre(builder.Services);
+// Command Centre modules: QA Lab, Playground and Operations, Library and exports, Knowledge with the Reading/Listening foundations, Writing Factory and Speaking Factory.
+// Each adds only scoped, admin-only services (plus validators, publish adapters and review roles); the API and the ai-worker both register them.
+OetLearner.Api.Services.AiCommandCentre.Qa.AiccQaServiceCollectionExtensions.AddAiccQa(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.Playground.AiccPlaygroundServiceCollectionExtensions.AddAiccPlayground(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.Library.AiccLibraryServiceCollectionExtensions.AddAiccLibrary(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.Knowledge.AiccKnowledgeServiceCollectionExtensions.AddAiccKnowledge(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.Writing.AiccWrServiceCollectionExtensions.AddAiccWriting(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.Speaking.AiccSpeakingServiceCollectionExtensions.AddAiccSpeaking(builder.Services);
 // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API grading hop
 // while the operator-entered credit grant runs low, with the AI-budget alert ladder on the balance.
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,

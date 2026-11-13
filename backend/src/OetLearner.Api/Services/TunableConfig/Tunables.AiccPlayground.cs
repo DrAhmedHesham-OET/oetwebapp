@@ -1,0 +1,100 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>
+/// AI Command Centre Playground, operations and governance tunables (owner specification v2.1, 12 Nov 2026; owner directive 2026-10-23:
+/// every backend knob is editable from the admin panel). One file per area; see <see cref="Tunables"/>. There is no token quota here:
+/// the only money limit is the existing daily dollar limit (<c>aicc.spend.daily_cap_usd</c>).
+/// </summary>
+public static partial class Tunables
+{
+    private const string AreaAiccPlayground = "AI Command Centre: Playground and operations";
+
+    // ── Playground ──────────────────────────────────────────────────────────
+
+    public static readonly Tunable<int> AiccPgMaxInputChars = Int(
+        "aicc.playground.max_input_chars", AreaAiccPlayground, "Largest Playground input",
+        "The most characters the Playground accepts in the task, constraints and source material together. Longer input is refused before any provider is called.",
+        40000, 1000, 400000, "characters");
+
+    public static readonly Tunable<int> AiccPgCompareMaxConfigs = Int(
+        "aicc.playground.compare_max_configs", AreaAiccPlayground, "Models in one comparison",
+        "The most provider and model configurations one Compare run may put side by side. Every configuration is a separate paid call plus a separate independent review call. The screen stops at this number and so does the server, which counts the generations already recorded for the same comparison id (a caller who starts a new comparison id starts a new count: the daily spend limit is the real money limit).",
+        3, 2, 6, "models");
+
+    public static readonly Tunable<string> AiccPgCompareReviewer = Text(
+        "aicc.playground.compare_reviewer", AreaAiccPlayground, "Default reviewer for Compare mode",
+        "The model that independently reviews each compared output, written as provider|model|effort (for example anthropic|claude-opus-5-5|high; the effort is optional). Blank (the shipped default) = the administrator must name a reviewer on each comparison. The reviewer is never told which model wrote the output and sees one output at a time. The provider must be in the allowed list on 'Providers the Command Centre may call'.",
+        "");
+
+    public static readonly Tunable<bool> AiccPgReviewerOtherProvider = Bool(
+        "aicc.playground.compare_reviewer_other_provider", AreaAiccPlayground, "Compare reviewer must be from another provider",
+        "On = a comparison review is refused when the reviewer belongs to the same provider as the model that wrote the output. Off (the shipped default) = a different model of the same provider is accepted but the result is labelled as not provider-diverse. The same provider and model can never review its own output.",
+        false);
+
+    public static readonly Tunable<string> AiccPgSmartSimpleProfile = Text(
+        "aicc.playground.smart_simple_profile", AreaAiccPlayground, "Smart mode: cheap profile (simple tasks)",
+        "The provider, model and effort Smart mode uses for a simple task, written as provider|model|effort (the effort is optional). Blank (the shipped default) = not configured; Smart mode then uses the next profile that is configured. There is no benchmark-driven routing until representative evaluation data exists: this table is the whole routing rule.",
+        "");
+
+    public static readonly Tunable<string> AiccPgSmartStandardProfile = Text(
+        "aicc.playground.smart_standard_profile", AreaAiccPlayground, "Smart mode: standard profile",
+        "The provider, model and effort Smart mode uses for a standard task, written as provider|model|effort. Blank = not configured; Smart mode then uses the deep profile (never a cheaper one than you set).",
+        "");
+
+    public static readonly Tunable<string> AiccPgSmartComplexProfile = Text(
+        "aicc.playground.smart_complex_profile", AreaAiccPlayground, "Smart mode: deep profile (complex tasks)",
+        "The provider, model and effort Smart mode uses for a complex task, written as provider|model|effort. Blank = not configured; Smart mode then uses the standard profile and says so.",
+        "");
+
+    public static readonly Tunable<int> AiccPgSmartStandardMinChars = Int(
+        "aicc.playground.smart_standard_min_chars", AreaAiccPlayground, "Smart mode: standard task from this length",
+        "A task, constraints and source material of at least this many characters count as at least a standard task.",
+        1500, 100, 200000, "characters");
+
+    public static readonly Tunable<int> AiccPgSmartComplexMinChars = Int(
+        "aicc.playground.smart_complex_min_chars", AreaAiccPlayground, "Smart mode: complex task from this length",
+        "A task, constraints and source material of at least this many characters count as a complex task. If you set it at or below the standard length it is treated as one character above it.",
+        6000, 200, 400000, "characters");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccPgSmartComplexKeywords = Csv(
+        "aicc.playground.smart_complex_keywords", AreaAiccPlayground, "Smart mode: words that signal multi-step reasoning",
+        "Phrases (comma separated, not case sensitive) that make Smart mode treat a task as needing deeper reasoning when the task text contains one of them. A match adds two points to the task's complexity score (three points or more is a complex task).",
+        "differential,contradiction,reconcile,multi-step,clinical reasoning,adversarial,evaluate and compare");
+
+    public static readonly Tunable<int> AiccPgSmartConstraintLines = Int(
+        "aicc.playground.smart_constraint_lines", AreaAiccPlayground, "Smart mode: many constraints",
+        "A task with at least this many constraint lines adds one point to its complexity score.",
+        8, 1, 100, "lines");
+
+    public static readonly Tunable<int> AiccPgApprovalValidDays = Int(
+        "aicc.playground.approval_valid_days", AreaAiccPlayground, "Candidate-data approval stays valid for",
+        "A Super Admin approval to use anonymised candidate material in the Playground covers exactly one input (it is bound to the input's fingerprint) and expires after this many days.",
+        7, 1, 90, "days");
+
+    // ── Operations ──────────────────────────────────────────────────────────
+
+    public static readonly Tunable<int> AiccPgEstimateWindowCalls = Int(
+        "aicc.ops.estimate_window_calls", AreaAiccPlayground, "Calls behind a batch estimate",
+        "A pre-run batch estimate is the number of calls times the average cost of the most recent successful calls of the same kind (and provider or model, when you choose them) in the usage ledger. This is how many recent calls it averages. It is an estimate, never a quote.",
+        50, 5, 500, "calls");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccPgAlertLadderPct = Csv(
+        "aicc.ops.alert_ladder_pct", AreaAiccPlayground, "Spend alert thresholds (percent of the daily limit)",
+        "Percentages (comma separated, each from 1 to 1000) of the daily spend limit at which the Command Centre shows a spend alert. The shipped ladder is 50, 75, 90, 100. Alerts are shown only: they never stop a call (the daily limit itself does that).",
+        "50,75,90,100");
+
+    public static readonly Tunable<int> AiccPgAlertHistoryDays = Int(
+        "aicc.ops.alert_history_days", AreaAiccPlayground, "Days of spend alert history",
+        "How many past UTC days the spend alert list looks back over. Past days are compared against today's daily limit.",
+        14, 1, 90, "days");
+
+    public static readonly Tunable<double> AiccPgReconcileTolerancePct = Decimal(
+        "aicc.ops.reconcile_tolerance_pct", AreaAiccPlayground, "Provider reconciliation tolerance",
+        "A provider statement figure that differs from the Command Centre ledger by more than this percentage is flagged and needs a written explanation. The specification's acceptance gate (AT-G3) is 5 percent.",
+        5, 0.1, 100, "percent");
+
+    public static readonly Tunable<int> AiccPgErrorViewRows = Int(
+        "aicc.ops.error_view_rows", AreaAiccPlayground, "Rows in the error and trace view",
+        "How many of the most recent failed jobs and the most recent failed provider calls the error view lists.",
+        50, 10, 500, "rows");
+}

@@ -31,7 +31,7 @@ export default function OverviewPanel() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Waiting for approval" value={data.assets.awaitingApproval} hint="Reviewed versions with no sign-off yet" />
         <Stat label="Open critical or high findings" value={data.review.openCriticalOrHigh} hint="Each one blocks release" />
-        <Stat label="Jobs queued or running" value={job('queued') + job('running')} hint={`${job('failed')} failed, ${job('blocked')} blocked`} />
+        <Stat label="Jobs queued or running" value={job('queued') + job('run_requested') + job('running')} hint={`${job('failed')} failed, ${job('blocked')} blocked`} />
         <Stat
           label="Provider calls, last 24 h"
           value={data.ledgerLast24h.calls}

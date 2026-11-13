@@ -198,6 +198,8 @@ public static class AiFeaturePolicyDefaults
         [AiFeatureCodes.ListeningTtsSynthesize] = AiOperationClass.AdminBatch,
         // AI Command Centre reviewer calls: admin content review, mirrors AiBudgetClasses.IsAdminBatchFeature.
         [AiFeatureCodes.AiccReview] = AiOperationClass.AdminBatch,
+        [AiFeatureCodes.AiccGenerate] = AiOperationClass.AdminBatch,
+        [AiFeatureCodes.AiccSimulate] = AiOperationClass.AdminBatch,
     };
 
     private static readonly Dictionary<string, string> ModuleOverrides = new(StringComparer.OrdinalIgnoreCase)

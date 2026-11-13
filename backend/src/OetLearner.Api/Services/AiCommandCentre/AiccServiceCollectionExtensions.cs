@@ -14,6 +14,8 @@ public static class AiccServiceCollectionExtensions
         services.AddScoped<IAiccJobService, AiccJobService>();
         services.AddScoped<IAiccAssetService, AiccAssetService>();
         services.AddScoped<IAiccReviewService, AiccReviewService>();
+        services.AddScoped<IAiccSpendGuard, AiccSpendGuard>();
+        services.AddScoped<IAiccModelCaller, AiccModelCaller>();
         services.AddScoped<IAiccStepHandler, AiccNoopStepHandler>();
         return services;
     }

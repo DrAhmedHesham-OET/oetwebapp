@@ -34,6 +34,7 @@ public sealed record AiccBundleComparison(
 public interface IAiccRegistryService
 {
     Task EnsureSeededAsync(CancellationToken ct);
+    Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccAgentView>> ListAgentsAsync(CancellationToken ct);
     Task<AiccAgentDetail> GetAgentAsync(string agentId, CancellationToken ct);
     Task<AiccBundleDetail> GetBundleAsync(string agentId, string bundleId, CancellationToken ct);
@@ -60,14 +61,14 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
             ["owner: release approval before the live runtime adopts a pinned bundle", "owner: production prompt and validator export for reconciliation (DISC-02)"],
             "The existing candidate-facing Writing Assessment. Registered so its configuration can be versioned and compared; the live runtime keeps using its AI Pipelines order until you adopt a bundle."),
         new(AiccAgentTypes.WritingGenerator, AiccSkills.Writing, "Writing Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
-            ["build: Writing Factory studio (case notes and model answers, milestone M4)", "owner: decision to allow paid provider calls for Writing generation and review"],
-            "Generates original case notes and model answers, reviews them independently, and exports or publishes them."),
+            [],
+            "Generates original case notes and model answers, reviews them independently, and exports or publishes them. Paid provider calls for Writing here (generation and independent review) run only while the dedicated Writing paid-calls switch is on; it is off by default, spend is capped in dollars, and candidate grading is never touched."),
         new(AiccAgentTypes.SpeakingLive, AiccSkills.Speaking, "Speaking Live Virtual Patient (live)", AiccActivation.Active, AiccRuntimeBinding.ObserveOnly,
             ["owner: release approval before the live runtime adopts a pinned bundle"],
             "The existing Live Virtual Patient runtime. Registered for versioning; it still builds its own instructions per session."),
         new(AiccAgentTypes.SpeakingFactory, AiccSkills.Speaking, "Speaking Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
-            ["build: Speaking scenario studio, Voice Studio and Test This Card Live (milestone M5)"],
-            "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices and publishes to mocks and the Live Virtual Patient."),
+            [],
+            "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices from the current live voices (OpenAI GPT-Live primary, Gemini Live fallback) and publishes to mocks and the Live Virtual Patient. The real-audio Test This Card Live is not built: it needs staging acceptance and your approval. The live Speaking system is not modified."),
         new(AiccAgentTypes.ReadingFactory, AiccSkills.Reading, "Reading Exam Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
             ["owner: final approved Reading rulebook", "owner: Reading examination blueprint (Part A 20, Part B 6, Part C 16)",
              "owner: expert-authored source materials and Gold Standard exemplar exams", "owner: representative complete Reading sets with answer keys",
@@ -82,28 +83,85 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
 
     public async Task EnsureSeededAsync(CancellationToken ct)
     {
-        var existing = await db.AiccAgents.AsNoTracking().Select(a => a.Id).ToListAsync(ct);
-        if (Catalog.All(c => existing.Contains(c.Id, StringComparer.Ordinal))) return;
+        var rows = await db.AiccAgents.AsNoTracking().Select(a => new { a.Id, a.MissingDependenciesJson, a.Description, a.DisplayName }).ToListAsync(ct);
+        bool InSync(AgentSeed c)
+        {
+            var r = rows.FirstOrDefault(x => x.Id == c.Id);
+            return r is not null && r.MissingDependenciesJson == JsonSupport.Serialize(c.Missing) && r.Description == c.Description && r.DisplayName == c.Name;
+        }
+
+        if (Catalog.All(InSync)) return;
 
         await tx.RunAsync(async () =>
         {
-            var have = await db.AiccAgents.Select(a => a.Id).ToListAsync(ct);
+            var have = await db.AiccAgents.ToListAsync(ct);
             var now = DateTimeOffset.UtcNow;
-            foreach (var c in Catalog.Where(c => !have.Contains(c.Id, StringComparer.Ordinal)))
+            foreach (var c in Catalog)
             {
-                var agent = new AiccAgent
+                var row = have.FirstOrDefault(a => a.Id == c.Id);
+                var missingJson = JsonSupport.Serialize(c.Missing);
+                if (row is null)
                 {
-                    Id = c.Id, AgentType = c.Id, Skill = c.Skill, DisplayName = c.Name, Activation = c.Activation,
-                    RuntimeBinding = c.Binding, MissingDependenciesJson = JsonSupport.Serialize(c.Missing),
-                    Description = c.Description, CreatedAt = now, UpdatedAt = now, UpdatedBy = "system",
-                };
-                db.AiccAgents.Add(agent);
-                await audit.AppendAsync(AiccActor.System(), "agent.registered", "agent", c.Id, null,
-                    new { c.Id, c.Skill, c.Activation, binding = c.Binding }, "Seeded from the engineering specification v2.1.", ct);
+                    db.AiccAgents.Add(new AiccAgent
+                    {
+                        Id = c.Id, AgentType = c.Id, Skill = c.Skill, DisplayName = c.Name, Activation = c.Activation,
+                        RuntimeBinding = c.Binding, MissingDependenciesJson = missingJson,
+                        Description = c.Description, CreatedAt = now, UpdatedAt = now, UpdatedBy = "system",
+                    });
+                    await audit.AppendAsync(AiccActor.System(), "agent.registered", "agent", c.Id, null,
+                        new { c.Id, c.Skill, c.Activation, binding = c.Binding }, "Seeded from the engineering specification v2.1.", ct);
+                }
+                else if (row.MissingDependenciesJson != missingJson || row.Description != c.Description || row.DisplayName != c.Name)
+                {
+                    // The catalogue says what is still missing and how the agent is described. It never changes an agent's activation or runtime binding.
+                    row.MissingDependenciesJson = missingJson;
+                    row.Description = c.Description;
+                    row.DisplayName = c.Name;
+                    row.UpdatedAt = now;
+                    await audit.AppendAsync(AiccActor.System(), "agent.catalogue_updated", "agent", c.Id, null,
+                        new { c.Id, missing = c.Missing }, "Catalogue refreshed from the specification.", ct);
+                }
             }
 
             await db.SaveChangesAsync(ct);
         }, ct);
+    }
+
+    public async Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.IsSuperAdmin) throw ApiException.Forbidden("aicc_forbidden", "Only a Super Admin can activate or deactivate an agent.");
+        if (activation is not (AiccActivation.Active or AiccActivation.Planned or AiccActivation.Disabled))
+            throw ApiException.Validation("aicc_activation_invalid", "The activation must be active, planned or disabled.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+            throw ApiException.Validation("aicc_reason_required", "A reason is required to change an agent's activation.");
+        await EnsureSeededAsync(ct);
+
+        await tx.RunAsync(async () =>
+        {
+            var agent = await db.AiccAgents.FirstOrDefaultAsync(a => a.Id == agentId, ct)
+                        ?? throw ApiException.NotFound("aicc_agent_not_found", "That agent does not exist.");
+            if (activation == AiccActivation.Active && agent.Activation != AiccActivation.Active)
+            {
+                var missing = JsonSupport.Deserialize(agent.MissingDependenciesJson, new List<string>());
+                var owner = missing.Where(m => m.StartsWith("owner:", StringComparison.OrdinalIgnoreCase)).ToList();
+                var build = missing.Where(m => m.StartsWith("build:", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (owner.Count > 0)
+                    throw ApiException.Conflict("aicc_owner_dependencies_open",
+                        $"{agent.DisplayName} cannot be activated until you have supplied and approved: {string.Join("; ", owner)}.");
+                if (build.Count > 0)
+                    throw ApiException.Conflict("aicc_build_dependencies_open",
+                        $"{agent.DisplayName} still has unbuilt parts and cannot be activated: {string.Join("; ", build)}.");
+            }
+
+            var before = new { agent.Activation };
+            agent.Activation = activation;
+            agent.UpdatedBy = actor.Id;
+            agent.UpdatedAt = DateTimeOffset.UtcNow;
+            await audit.AppendAsync(actor, "agent.activation_changed", "agent", agent.Id, before, new { agent.Activation }, reason, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+
+        return (await GetAgentAsync(agentId, ct)).Agent;
     }
 
     public async Task<IReadOnlyList<AiccAgentView>> ListAgentsAsync(CancellationToken ct)

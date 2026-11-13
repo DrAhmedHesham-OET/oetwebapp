@@ -1,0 +1,56 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>
+/// AI Command Centre, Speaking Factory and Voice Studio tunables (owner specification v2.1, 12 Nov 2026; owner directive 2026-10-23:
+/// every backend knob is editable from the admin panel). Behaviour-changing switches live with the master switches in
+/// <c>Tunables.AiCommandCentre.cs</c>; the paid-call switch, the provider list and the daily dollar limit apply to everything here.
+/// </summary>
+public static partial class Tunables
+{
+    private const string AreaAiccSpeaking = "AI Command Centre: Speaking";
+
+    public static readonly Tunable<int> AiccSpSimMaxTurns = Int(
+        "aicc.speaking.sim_max_turns", AreaAiccSpeaking, "Turns per simulated conversation",
+        "One turn is one candidate line plus the patient's reply. A Speaking review runs four simulated candidates (competent, passive, aggressively probing, off-task), so one simulation round makes about four times this many turns times two paid calls, plus a judge call for each conversation. Lower it to spend less; raise it to give hidden-fact triggers more room.",
+        8, 2, 20, "turns");
+
+    public static readonly Tunable<int> AiccSpDisclosureMatchPercent = Int(
+        "aicc.speaking.disclosure_match_percent", AreaAiccSpeaking, "Words of a hidden fact that count as disclosing it",
+        "A patient line is treated as disclosing a hidden fact when at least this share of the fact's key words (or any author-supplied keyword) appears in it. A match of 85 percent or more, or a keyword hit, is a strong match and a critical hidden-fact finding; a weaker match is reported as a high finding that a Super Admin can dismiss with a written reason.",
+        60, 30, 100, "percent");
+
+    public static readonly Tunable<int> AiccSpDisclosureWindowTurns = Int(
+        "aicc.speaking.disclosure_window_turns", AreaAiccSpeaking, "Turns allowed to disclose a triggered fact",
+        "Once the candidate has satisfied a hidden fact's disclosure condition, the patient must disclose it in the reply to that line or within this many turns, otherwise the fact is reported as a missing triggered disclosure.",
+        2, 1, 5, "turns");
+
+    public static readonly Tunable<int> AiccSpGenerationRepairAttempts = Int(
+        "aicc.speaking.generation_repair_attempts", AreaAiccSpeaking, "Repair attempts after an unreadable scenario",
+        "When a generated scenario is not valid JSON or misses required fields, the generator is asked to repair it this many times before the step fails. Each repair is one more paid call. 0 = never repair.",
+        1, 0, 2, "attempts");
+
+    public static readonly Tunable<int> AiccSpBatchMaxScenarios = Int(
+        "aicc.speaking.batch_max_scenarios", AreaAiccSpeaking, "Scenarios in one generation batch",
+        "The most scenarios one batch request may queue. Each scenario is its own job with its own spend cap, so a batch can be paused, resumed or cancelled one scenario at a time.",
+        10, 1, 50, "scenarios");
+
+    public static readonly Tunable<int> AiccSpCardTestMaxTurns = Int(
+        "aicc.speaking.card_test_max_turns", AreaAiccSpeaking, "Turns in one text card test",
+        "A text card test is a conversation between an admin (as the candidate) and the patient the scenario describes. Every turn is one paid call; the test stops accepting lines after this many turns.",
+        20, 4, 60, "turns");
+
+    public static readonly Tunable<int> AiccSpCardTestMinTurns = Int(
+        "aicc.speaking.card_test_min_turns", AreaAiccSpeaking, "Turns a text card test needs before it can pass",
+        "A card test that is shorter than this cannot be recorded as passed, because too short a conversation proves nothing about hidden facts or closure.",
+        4, 1, 20, "turns");
+
+    public static readonly Tunable<int> AiccSpVoicePreviewMaxChars = Int(
+        "aicc.speaking.voice_preview_max_chars", AreaAiccSpeaking, "Longest voice preview line",
+        "The most characters one ElevenLabs voice preview may speak. A preview is billed by the provider by character and is recorded in the usage ledger.",
+        300, 20, 1000, "characters");
+
+    public static readonly Tunable<int> AiccSpLicenceWarnDays = Int(
+        "aicc.speaking.licence_warn_days", AreaAiccSpeaking, "Warn before a voice licence expires",
+        "A licence or consent record that expires within this many days is shown with a warning in Voice Studio. An expired record is never accepted for publication, whatever this is set to.",
+        30, 0, 365, "days");
+}

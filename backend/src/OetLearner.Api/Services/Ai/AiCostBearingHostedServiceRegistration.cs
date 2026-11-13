@@ -53,6 +53,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(WritingCaseNoteReadingWorker),
         typeof(WritingReReviewWorker),
         typeof(AiccReviewWorker),
+        typeof(AiccJobWorker),
     ];
 
     public static void Add(
@@ -104,6 +105,8 @@ public static class AiCostBearingHostedServiceRegistration
             // AI Command Centre independent reviews (owner specification 12 Nov 2026): paid provider calls, so ai-worker only. Idle while
             // the tunable aicc.review.enabled is off (the shipped default).
             services.AddHostedService<AiccReviewWorker>();
+            // AI Command Centre jobs (generation, simulation ...): requested by an admin, run here so long model calls never sit inside a web request.
+            services.AddHostedService<AiccJobWorker>();
         }
 
         if (isWorker)

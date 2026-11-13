@@ -45,7 +45,10 @@ public sealed class AiccReviewService(
     IAiccAuditService audit,
     IAiccAssetService assets,
     IAiccLedgerService ledger,
+    IAiccSpendGuard spend,
     IAiGatewayService gateway,
+    IEnumerable<IAiccDynamicRoleRunner> dynamicRunners,
+    IEnumerable<IAiccAssetValidator> validators,
     ILogger<AiccReviewService> logger) : IAiccReviewService
 {
     private const string ValidatorsProfile = "validators";
@@ -73,6 +76,7 @@ public sealed class AiccReviewService(
                 throw ApiException.Conflict("aicc_validate_state", $"Only a draft version can be validated; this one is {version.Status}.");
             if (AiccHash.Sha256Hex(version.ContentJson) != version.ContentHash)
                 throw ApiException.Conflict("aicc_content_tampered", "The version content no longer matches its recorded hash.");
+            var asset = await db.AiccAssets.AsNoTracking().FirstAsync(a => a.Id == version.AssetId, ct);
 
             var system = AiccActor.System();
             var why = $"Validation requested by {actor.Name}";
@@ -98,7 +102,9 @@ public sealed class AiccReviewService(
             else
             {
                 await assets.TransitionAsync(versionId, AiccAssetStatuses.SchemaValidated, system, why, ct);
-                var code = AiccCodeValidators.Code(version.ContentJson);
+                var code = new List<AiccValidationIssue>(AiccCodeValidators.Code(version.ContentJson));
+                foreach (var validator in validators.Where(v => v.Handles(asset.Skill, asset.AssetType)))
+                    code.AddRange(validator.Validate(asset, version.ContentJson));
                 issues.AddRange(code);
                 finalStatus = code.Any(i => IsBlocking(i.Severity)) ? AiccAssetStatuses.Blocked : AiccAssetStatuses.CodeValidated;
             }
@@ -120,7 +126,11 @@ public sealed class AiccReviewService(
             run.Status = "completed";
             run.Result = finalStatus;
             run.CompletedAt = now;
-            run.ReportJson = JsonSupport.Serialize(new { validators = new[] { "schema", "placeholder_text", "duplicate_ids" }, issues = issues.Count });
+            run.ReportJson = JsonSupport.Serialize(new
+            {
+                validators = new[] { "schema", "placeholder_text", "duplicate_ids" }.Concat(validators.Where(v => v.Handles(asset.Skill, asset.AssetType)).Select(v => v.Name)),
+                issues = issues.Count,
+            });
             await audit.AppendAsync(actor, "version.validated", "asset_version", versionId, null, new { finalStatus, issues = issues.Count }, null, ct);
             await db.SaveChangesAsync(ct);
             return new AiccValidationOutcome(finalStatus, issues.Count, findings.Select(ToFindingView).ToList());
@@ -147,9 +157,10 @@ public sealed class AiccReviewService(
                 throw ApiException.Conflict("aicc_review_state", $"Only a version that passed the validators can be reviewed; this one is {version.Status}.");
 
             var plan = AiccReviewPolicies.PlanFor(profile, asset.Skill);
-            if (plan.DynamicRoles.Count > 0)
+            var missingDynamic = plan.DynamicRoles.Where(r => !dynamicRunners.Any(x => x.Role == r && x.AppliesTo(asset.Skill))).ToList();
+            if (missingDynamic.Count > 0)
                 throw ApiException.Conflict("aicc_dynamic_roles_missing",
-                    $"A {profile} review of {asset.Skill} content also needs {string.Join(", ", plan.DynamicRoles.Select(AiccRoles.Label))}, which do not exist yet, so it could only end degraded. Use the Light profile until they are built.");
+                    $"A {profile} review of {asset.Skill} content also needs {string.Join(", ", missingDynamic.Select(AiccRoles.Label))}, which do not exist yet, so it could only end degraded. Use the Light profile until they are built.");
             RequireGroundingFields(asset.Skill, version.ContentJson);
             if (asset.Skill == AiccSkills.Writing && !Tunables.AiccWritingPaidCallsAllowed.Value)
                 throw ApiException.Conflict("aicc_writing_paid_off",
@@ -158,7 +169,8 @@ public sealed class AiccReviewService(
             var bundle = await ResolveBundleAsync(asset, version, bundleId, ct);
             var (reviewers, policyLoops) = ParsePolicy(bundle.ReviewPolicyJson);
             var allowed = AllowedProviders();
-            foreach (var role in plan.ModelRoles)
+            // Every role the plan runs (model reviewers and dynamic roles that call a model) needs its own provider and model in the policy.
+            foreach (var role in plan.AllRoles)
             {
                 if (!reviewers.TryGetValue(role, out var cfg))
                     throw ApiException.Conflict("aicc_no_reviewer", $"Bundle {bundle.Number}'s review policy has no reviewer for the role '{role}'. Add it to the policy in a new bundle.");
@@ -170,7 +182,7 @@ public sealed class AiccReviewService(
                 }
             }
 
-            if (plan.MinProviders > 1 && plan.ModelRoles.Select(modelRole => reviewers[modelRole].Provider.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Count() < plan.MinProviders)
+            if (plan.MinProviders > 1 && plan.AllRoles.Select(anyRole => reviewers[anyRole].Provider.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Count() < plan.MinProviders)
                 throw ApiException.Conflict("aicc_providers_not_diverse",
                     $"A {profile} review needs reviewers on at least {plan.MinProviders} different providers; this bundle's review policy uses fewer. Add a second provider to the policy in a new bundle.");
 
@@ -414,9 +426,35 @@ public sealed class AiccReviewService(
             outcomes.Add(await RunRoleAsync(run, version, bundle.AgentId, asset.Skill, role, cfg, lines, rendered, ground, () => ++callNo, ct));
         }
 
+        foreach (var dynamicRole in plan.DynamicRoles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var runner = dynamicRunners.FirstOrDefault(x => x.Role == dynamicRole && x.AppliesTo(asset.Skill));
+            if (runner is null)
+            {
+                outcomes.Add(new RoleOutcome(dynamicRole, null, null, false, [], "No runner exists for this role yet."));
+                continue;
+            }
+
+            try
+            {
+                var dyn = await runner.RunAsync(new AiccDynamicRoleContext(run, asset, version, bundle.AgentId, run.StartedBy), ct);
+                outcomes.Add(new RoleOutcome(dynamicRole, dyn.Provider, dyn.Model, dyn.Ok, dyn.Findings, dyn.Error));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "AI Command Centre dynamic role {Role} failed.", dynamicRole);
+                outcomes.Add(new RoleOutcome(dynamicRole, null, null, false, [], ex is ApiException api ? api.Message : $"{ex.GetType().Name}: {Clip(ex.Message, 200)}"));
+            }
+        }
+
         var ok = outcomes.Where(o => o.Ok).ToList();
         var missing = AiccReviewPolicies.MissingRoles(plan, ok.Select(o => o.Role).ToList());
-        var diversityLost = AiccReviewVerdicts.DiversityLost(plan, ok.Select(o => o.Provider!));
+        var diversityLost = AiccReviewVerdicts.DiversityLost(plan, ok.Where(o => o.Provider is not null).Select(o => o.Provider!));
         var degraded = missing.Count > 0 || diversityLost;
         var reasons = new List<string>();
         if (missing.Count > 0) reasons.Add($"Required reviewer(s) did not complete: {string.Join(", ", missing.Select(AiccRoles.Label))}.");
@@ -454,7 +492,7 @@ public sealed class AiccReviewService(
             rolesCompleted = ok.Select(o => new { o.Role, o.Provider, o.Model }),
             rolesFailed = outcomes.Where(o => !o.Ok).Select(o => new { o.Role, o.Error }),
             rolesMissing = missing,
-            providers = ok.Select(o => o.Provider).Distinct(),
+            providers = ok.Where(o => o.Provider is not null).Select(o => o.Provider).Distinct(),
             diversityLost,
             findings = drafts.Count,
             duplicatesMerged = merged.Count(m => m.DuplicateOfIndex is not null),
@@ -560,6 +598,8 @@ public sealed class AiccReviewService(
     private async Task<ProviderAnswer> CallProviderAsync(
         AiccReviewRun run, AiccAssetVersion version, string agentId, string role, ReviewerCfg cfg, Grounding ground, string userInput, int callNo, CancellationToken ct)
     {
+        // Switches and the daily dollar limit are checked before every single paid call, not only when the review starts.
+        await spend.EnsureCanSpendAsync(ground.Kind.ToString().ToLowerInvariant(), AiccPurposes.Review, ct);
         var grounded = gateway.BuildGroundedPrompt(new AiGroundingContext
         {
             Kind = ground.Kind, Profession = ground.Profession, LetterType = ground.LetterType, CardType = ground.CardType, Task = AiTaskMode.ReviewContent,
@@ -664,7 +704,7 @@ public sealed class AiccReviewService(
         };
         var rows = await (from a in db.AiccAssets.AsNoTracking()
                           join v in db.AiccAssetVersions.AsNoTracking() on a.CurrentVersionId equals v.Id
-                          where !a.IsArchived && inbox.Contains(v.Status)
+                          where !a.IsArchived && a.AssetType != "qa_case" && inbox.Contains(v.Status)
                           orderby v.UpdatedAt descending
                           select new { a.Id, a.Title, a.Skill, VersionId = v.Id, v.VersionNumber, v.Status }).Take(200).ToListAsync(ct);
         var versionIds = rows.Select(r => r.VersionId).ToList();

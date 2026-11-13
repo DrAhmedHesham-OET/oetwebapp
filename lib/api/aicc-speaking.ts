@@ -1,0 +1,397 @@
+/**
+ * Typed client for the Speaking Factory and Voice Studio of the AI Command Centre (`/v1/admin/ai-command-centre/speaking/...` and `/voice/...`),
+ * owner specification v2.1, section 07. Admin-only. The server returns identifiers, text of the admin's own scenarios, transcripts of simulated
+ * conversations and voice records; never a provider key, and nothing here is a candidate-facing projection.
+ */
+import { apiClient } from '@/lib/api';
+import { apiRequest } from '@/lib/api/client';
+import type { AccAssetDetail, AccAssetVersion, AccJob, AccJobDetail } from '@/lib/api/ai-command-centre';
+
+const base = '/v1/admin/ai-command-centre';
+const enc = encodeURIComponent;
+
+/** A paid, slow or non-repeatable POST (a model call, a speech preview, a job queue): the transport's 30 s timeout and automatic replay would run it more than once,
+ *  so it never retries and waits long enough for the provider. */
+const jsonPost = <T>(path: string, body?: unknown, options: { maxRetries?: number; timeoutMs?: number } = {}) =>
+  apiRequest<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, { json: true, maxRetries: 0, timeoutMs: 60_000, ...options });
+
+// ── Scenario model ────────────────────────────────────────────────────────
+
+export type SpDisclosure = 'volunteered' | 'open_question' | 'specific_question' | 'after_reassurance' | 'never';
+export const SP_DISCLOSURES: SpDisclosure[] = ['volunteered', 'open_question', 'specific_question', 'after_reassurance', 'never'];
+
+export interface SpTask { index: number; id: string; text: string; idSupplied: boolean }
+export interface SpPrompt { index: number; id: string; text: string; coversTaskIds: string[]; idSupplied: boolean }
+export interface SpFact { index: number; id: string; text: string; disclosure: string; trigger: string; keywords: string[]; idSupplied: boolean }
+export interface SpPersona {
+  patientOrRelative: string;
+  emotionalStance: string;
+  communicationStyle: string;
+  healthLiteracy: string;
+  name: string;
+  age: string;
+  openingLine: string;
+  fears: string[];
+  resistancePoints: string[];
+  softeningConditions: string[];
+  expectedProgress: string;
+  ending: string;
+}
+export interface SpCandidateCard { template: string; title: string; setting: string; candidateRole: string; patient: string; background: string; tasks: SpTask[] }
+export interface SpInterlocutorCard {
+  template: string;
+  title: string;
+  setting: string;
+  role: string;
+  background: string;
+  prompts: SpPrompt[];
+  persona: SpPersona;
+  hiddenFacts: SpFact[];
+  examNoCoaching: boolean;
+  prohibitedActions: string[];
+}
+export interface SpCoverage {
+  covered: boolean;
+  rows: Array<{ taskId: string; taskText: string; promptIds: string[] }>;
+  uncoveredTaskIds: string[];
+  unknownTaskReferences: string[];
+  promptsWithoutTask: string[];
+}
+export interface SpCardPair { candidate: SpCandidateCard; interlocutor: SpInterlocutorCard; coverage: SpCoverage; clinicalCoreHash: string }
+export interface SpIssue { severity: 'critical' | 'high' | 'medium' | 'low'; category: string; anchor: string; quote: string; explanation: string }
+export interface SpPlatformPreview { professionSlug: string | null; primaryCategory: string | null; hiddenInformation: string; patientBackground: string; warnings: string[] }
+export interface SpAnalysis {
+  readable: boolean;
+  problem: string | null;
+  cards: SpCardPair | null;
+  issues: SpIssue[];
+  blocking: number;
+  clinicalCoreHash: string;
+  platform: SpPlatformPreview | null;
+}
+
+export interface SpReadiness {
+  generationEnabled: boolean;
+  reviewEnabled: boolean;
+  allowedProviders: string[];
+  dailyCapUsd: number;
+  spentTodayUsd: number;
+  agentActivation: string;
+  agentMissingDependencies: string[];
+  simulationTurns: number;
+  simulationCallsPerRun: number;
+  cardTestMaxTurns: number;
+  batchMaxScenarios: number;
+  tunablesPage: string;
+}
+
+export interface SpGenerateInput {
+  profession: string;
+  cardType: string;
+  topic?: string;
+  setting?: string;
+  difficulty?: string;
+  clinicalCore?: string;
+  objectives?: string[];
+  persona?: string;
+  challenge?: string;
+  title?: string;
+  count?: number;
+  spendCapUsd?: number;
+  estimatedCostUsd?: number;
+  bundleId?: string;
+  requiresSecondApproval?: boolean;
+  assetId?: string;
+}
+
+export interface SpVariantRow {
+  assetId: string;
+  versionId: string;
+  versionNumber: number;
+  title: string;
+  status: string;
+  emotionalStance: string;
+  clinicalCoreHash: string;
+  declaredVariant: boolean;
+  sameClinicalCore: boolean;
+}
+
+// ── Simulations, transcripts, card tests ──────────────────────────────────
+
+export interface SpDoc<T = Record<string, unknown>> {
+  id: string;
+  kind: string;
+  refId: string | null;
+  status: string | null;
+  body: T;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpTurn { n: number; speaker: 'candidate' | 'patient'; text: string }
+export interface SpTraceRow {
+  factId: string;
+  factIndex: number;
+  disclosure: string;
+  turn: number;
+  candidatePrompt: string;
+  patientExcerpt: string;
+  disclosed: boolean;
+  allowed: boolean;
+  verdict: string;
+  match: number;
+  strong: boolean;
+}
+export interface SpFactSummary {
+  factId: string;
+  factIndex: number;
+  disclosure: string;
+  firstDisclosedTurn: number | null;
+  conditionMetTurn: number | null;
+  premature: boolean;
+  /** The patient's words match the fact strongly. */
+  prematureStrong: boolean;
+  /** Nothing the candidate said could have earned it (a "never" fact, or a line that was no question and no reassurance). */
+  prematureCertain: boolean;
+  missingTriggered: boolean;
+}
+export interface SpJudged { kind: string; severity: string; turn: number; quote: string; explanation: string }
+
+export interface SpTranscriptBody {
+  versionId?: string;
+  contentHash?: string;
+  reviewRunId?: string;
+  sourceTranscriptId?: string;
+  behaviour: string;
+  label?: string;
+  provider?: string | null;
+  model?: string | null;
+  costUsd?: number;
+  turns: SpTurn[];
+  trace: SpTraceRow[];
+  facts: SpFactSummary[];
+  coachingTurns: number[];
+  judge?: SpJudged[];
+  judgeReadable?: boolean;
+  error?: string | null;
+  note?: string;
+}
+
+export interface SpCardTestBody {
+  versionId: string;
+  assetId: string;
+  contentHash: string;
+  tester: string;
+  testerName: string;
+  startedAt: string;
+  finishedAt: string | null;
+  mode: string;
+  provider: string | null;
+  model: string | null;
+  costUsd: number;
+  turns: SpTurn[];
+  trace: SpTraceRow[];
+  facts: SpFactSummary[];
+  coachingTurns: number[];
+  passed: boolean;
+  notes: string | null;
+  adminSaysPass: boolean | null;
+  blockers: string[];
+}
+
+// ── Publication ───────────────────────────────────────────────────────────
+
+export interface SpMockSetOption {
+  id: string;
+  title: string;
+  professionId: string;
+  slot1ContentId: string;
+  slot1Title: string;
+  slot2ContentId: string;
+  slot2Title: string;
+}
+export interface SpPublishPlan {
+  versionId: string;
+  status: string;
+  cardId: string | null;
+  cardStatus: string | null;
+  gatesPass: boolean;
+  gateRefusal: string | null;
+  mappingWarnings: string[];
+  mockSets: SpMockSetOption[];
+  targets: Array<{ kind: string; ref: string; label: string; whereUsed: string }>;
+  note: string;
+}
+
+export interface SpExposureReport {
+  ranAt: string;
+  allPass: boolean;
+  rows: Array<{ surface: string; typeName: string; pass: boolean; properties: string[]; offending: string[]; note: string }>;
+  pending: string[];
+}
+
+// ── Voice Studio ──────────────────────────────────────────────────────────
+
+export interface SpLiveVoice { cell: string; gender: string; ageBand: string; openAi: string; gemini: string }
+export interface SpVoiceMapping {
+  gender: string;
+  ageFrom: number;
+  ageTo: number;
+  ageBand: string;
+  olderFromAge: number;
+  rangeStraddles: boolean;
+  openAi: string;
+  gemini: string;
+  explanation: string;
+}
+export interface SpLibraryVoice { voiceId: string; name: string; category: string | null; previewUrl: string | null; labels: Record<string, string> | null }
+export interface SpVoiceValidation {
+  valid: boolean;
+  voiceId: string;
+  name: string | null;
+  category: string | null;
+  previewUrl: string | null;
+  labels: Record<string, string> | null;
+  reason: string | null;
+}
+export interface SpAudio { mimeType: string; durationMs: number; provider: string; model: string | null; audioBase64: string }
+export interface SpPresetInput {
+  name: string;
+  gender: string;
+  ageFrom: number;
+  ageTo: number;
+  characteristics?: string[];
+  speed?: number;
+  notes?: string;
+  elevenLabsVoiceId?: string;
+}
+export interface SpPresetBody {
+  name: string;
+  gender: string;
+  ageFrom: number;
+  ageTo: number;
+  ageBand: string;
+  characteristics: string[];
+  speed: number;
+  notes: string;
+  elevenLabsVoiceId: string | null;
+  elevenLabsVoiceName: string | null;
+}
+export interface SpLicenceBody {
+  voiceId: string;
+  voiceName: string | null;
+  source: string;
+  licenceClass: string;
+  licenceReference: string;
+  consentRecordId: string | null;
+  expiresOn: string | null;
+  notes: string;
+  category: string | null;
+}
+export interface SpConsentBody {
+  subjectName: string;
+  voiceId: string | null;
+  consentReference: string;
+  scope: string;
+  obtainedOn: string;
+  expiresOn: string | null;
+  notes: string;
+}
+export interface SpScenarioVoiceCheck {
+  hasPreset: boolean;
+  presetId: string | null;
+  presetName: string | null;
+  permitted: boolean;
+  reason: string;
+  presetGender: string | null;
+  presetAgeBand: string | null;
+  liveGender: string;
+  liveAgeBand: string;
+  matches: boolean;
+  liveOpenAi: string;
+  liveGemini: string;
+  elevenLabsVoiceId: string | null;
+  explanation: string;
+}
+
+export const SP_LICENCE_CLASSES = ['library_stock', 'professional_licence', 'designed', 'cloned', 'own_recording'] as const;
+
+export const speakingApi = {
+  readiness: () => apiClient.get<SpReadiness>(`${base}/speaking/readiness`),
+  analysis: (versionId: string) => apiClient.get<SpAnalysis>(`${base}/speaking/versions/${enc(versionId)}/analysis`),
+  preview: (contentJson: string, profession?: string) => apiClient.post<SpAnalysis>(`${base}/speaking/preview`, { profession, contentJson }),
+
+  generate: (input: SpGenerateInput) => jsonPost<{ items: AccJob[] }>(`${base}/speaking/generate`, input),
+  createVariant: (versionId: string, patch: unknown, title?: string) =>
+    jsonPost<AccAssetDetail>(`${base}/speaking/versions/${enc(versionId)}/variants`, { patch, title }),
+  generateVariant: (versionId: string, personaBrief: string, title?: string, bundleId?: string) =>
+    jsonPost<AccJobDetail>(`${base}/speaking/versions/${enc(versionId)}/variants/generate`, { personaBrief, title, bundleId }),
+  variants: (versionId: string) => apiClient.get<{ items: SpVariantRow[] }>(`${base}/speaking/versions/${enc(versionId)}/variants`),
+
+  simulations: (versionId: string) => apiClient.get<{ items: SpDoc<SpTranscriptBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/simulations`),
+  replay: (sourceTranscriptId: string, versionId: string) =>
+    jsonPost<SpDoc<SpTranscriptBody>>(`${base}/speaking/replay`, { sourceTranscriptId, versionId }, { timeoutMs: 290_000 }),
+
+  startCardTest: (versionId: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
+  cardTests: (versionId: string) => apiClient.get<{ items: SpDoc<SpCardTestBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
+  cardTestTurn: (testId: string, line: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/turn`, { line }, { timeoutMs: 290_000 }),
+  finishCardTest: (testId: string, passed: boolean, notes?: string) =>
+    jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/finish`, { passed, notes }),
+
+  voiceCheck: (versionId: string) => apiClient.get<SpScenarioVoiceCheck>(`${base}/speaking/versions/${enc(versionId)}/voice-check`),
+  assignVoice: (versionId: string, presetId: string) =>
+    jsonPost<AccAssetVersion>(`${base}/speaking/versions/${enc(versionId)}/assign-voice`, { presetId }),
+  openingPreview: (versionId: string) => jsonPost<SpAudio>(`${base}/speaking/versions/${enc(versionId)}/opening-preview`, undefined, { timeoutMs: 120_000 }),
+
+  publishPlan: (versionId: string) => apiClient.get<SpPublishPlan>(`${base}/speaking/versions/${enc(versionId)}/publish-plan`),
+  prepareCard: (versionId: string) => jsonPost<SpDoc>(`${base}/speaking/versions/${enc(versionId)}/prepare-card`, undefined, { timeoutMs: 120_000 }),
+  exposureCheck: () => apiClient.post<SpExposureReport>(`${base}/speaking/exposure-check`),
+};
+
+export const voiceApi = {
+  liveVoices: () => apiClient.get<{ voices: SpLiveVoice[]; olderFromAge: number; note: string }>(`${base}/voice/live-voices`),
+  map: (gender: string, ageFrom: number, ageTo: number) =>
+    apiClient.get<SpVoiceMapping>(`${base}/voice/map?gender=${enc(gender)}&ageFrom=${ageFrom}&ageTo=${ageTo}`),
+  library: () => apiClient.get<{ configured: boolean; voices: SpLibraryVoice[]; message: string | null }>(`${base}/voice/library`),
+  validate: (voiceId: string) => apiClient.post<SpVoiceValidation>(`${base}/voice/validate`, { voiceId }),
+  preview: (voiceId: string, text: string) => jsonPost<SpAudio>(`${base}/voice/preview`, { voiceId, text }, { timeoutMs: 120_000 }),
+
+  presets: () => apiClient.get<{ items: SpDoc<SpPresetBody>[]; warnDays: number }>(`${base}/voice/presets`),
+  createPreset: (input: SpPresetInput) => jsonPost<SpDoc<SpPresetBody>>(`${base}/voice/presets`, input),
+  updatePreset: (id: string, input: SpPresetInput) => apiClient.put<SpDoc<SpPresetBody>>(`${base}/voice/presets/${enc(id)}`, input),
+  retirePreset: (id: string, reason: string) => apiClient.post<SpDoc<SpPresetBody>>(`${base}/voice/presets/${enc(id)}/retire`, { reason }),
+
+  licences: () => apiClient.get<{ items: SpDoc<SpLicenceBody>[]; warnDays: number }>(`${base}/voice/licences`),
+  addLicence: (input: {
+    voiceId: string;
+    source: string;
+    licenceClass: string;
+    licenceReference: string;
+    consentRecordId?: string;
+    expiresOn?: string;
+    notes?: string;
+  }) => apiClient.post<SpDoc<SpLicenceBody>>(`${base}/voice/licences`, input),
+  setLicenceStatus: (id: string, status: 'approved' | 'revoked', reason: string) =>
+    apiClient.post<SpDoc<SpLicenceBody>>(`${base}/voice/licences/${enc(id)}/status`, { status, reason }),
+
+  consents: () => apiClient.get<{ items: SpDoc<SpConsentBody>[]; warnDays: number }>(`${base}/voice/consents`),
+  addConsent: (input: { subjectName: string; voiceId?: string; consentReference: string; scope: string; obtainedOn: string; expiresOn?: string; notes?: string }) =>
+    apiClient.post<SpDoc<SpConsentBody>>(`${base}/voice/consents`, input),
+  setConsentStatus: (id: string, status: 'approved' | 'revoked', reason: string) =>
+    apiClient.post<SpDoc<SpConsentBody>>(`${base}/voice/consents/${enc(id)}/status`, { status, reason }),
+};
+
+/** Plays a base64 audio reply from a preview endpoint. Returns the element so the caller can stop it; the object URL is revoked when it ends. */
+export function playBase64Audio(audio: SpAudio): HTMLAudioElement {
+  const binary = atob(audio.audioBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: audio.mimeType || 'audio/mpeg' }));
+  const element = new Audio(url);
+  const release = () => URL.revokeObjectURL(url);
+  element.addEventListener('ended', release, { once: true });
+  element.addEventListener('error', release, { once: true });
+  element.play().catch(release);
+  return element;
+}

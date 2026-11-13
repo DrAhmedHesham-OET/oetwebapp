@@ -67,6 +67,7 @@ const TONES: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'muted' 
   retired: 'muted',
   // jobs
   queued: 'info',
+  run_requested: 'info',
   pending: 'muted',
   succeeded: 'success',
   // findings
@@ -122,9 +123,9 @@ export function Notice({ tone, children }: { tone: 'error' | 'ok' | 'info'; chil
         ? 'border-green-300 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100'
         : 'border-admin-border bg-admin-bg-surface text-admin-fg-default';
   return (
-    <p role={tone === 'error' ? 'alert' : 'status'} className={`rounded-admin-lg border px-3 py-2 text-sm ${color}`}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-admin-lg border px-3 py-2 text-sm ${color}`}>
       {children}
-    </p>
+    </div>
   );
 }
 

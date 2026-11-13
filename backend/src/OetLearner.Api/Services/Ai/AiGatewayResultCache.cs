@@ -29,6 +29,8 @@ internal static class AiGatewayResultCache
     [
         "writing", "speaking", "conversation", "ai_assistant", "jev", "ocr", "stt", "tts",
         "placement", "mock", "grading", "pronunciation", "score",
+        // AI Command Centre generation, simulation and review output is never stored in the shared result cache.
+        "aicc",
     ];
 
     // Only a reply the provider says it finished on its own is stored (never length, content filter, refusal or tool use).
