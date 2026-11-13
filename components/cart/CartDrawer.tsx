@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowRight, ShoppingBag, X } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ArrowRight, Plus, ShoppingBag, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/money';
 import { useCartItems, useCartStore } from '@/lib/cart/cart-store';
 import { buildCheckoutReviewHref } from '@/lib/cart/checkout';
+import { isStorefrontPath, useContinueShoppingHref } from '@/lib/cart/continue-shopping';
 
 /**
  * Slide-out cart drawer — lightweight peek into the cart from any page.
  * Reads items from the client cart store (source of truth); a Remove button
- * per line and a "Proceed to checkout" CTA (Stripe). Full management still
+ * per line, a "Continue shopping" action that keeps the cart and returns to
+ * the catalogue (owner handover 13 Nov 2026, CART-UX-04), and a "Proceed to
+ * checkout" CTA. Checkout starts only from that CTA. Full management still
  * goes to `/cart` (linked at the footer).
  */
 
@@ -25,6 +28,8 @@ export interface CartDrawerProps {
 
 export function CartDrawer({ open, onClose }: CartDrawerProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const continueHref = useContinueShoppingHref();
   const items = useCartItems();
   const removeItem = useCartStore((state) => state.removeItem);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -60,12 +65,26 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
     };
   }, [open, mounted]);
 
+  // Coming back (mobile back button, bfcache) must never find the checkout button stuck on its spinner.
+  useEffect(() => {
+    // Resetting the busy flag when the cart is (re)opened is a genuine sync-to-UI-state side effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (open) setCheckoutBusy(false);
+  }, [open]);
+
   const onCheckout = useCallback(() => {
     if (items.length === 0) return;
     setCheckoutBusy(true);
     onClose();
     router.push(buildCheckoutReviewHref(items));
   }, [items, onClose, router]);
+
+  // Close the cart and keep every line. Already on a shopping page: that is all there is to do (no navigation,
+  // so nothing can bounce back into the cart); anywhere else, go back to the page the learner was shopping on.
+  const onContinueShopping = useCallback(() => {
+    onClose();
+    if (!isStorefrontPath(pathname)) router.push(continueHref);
+  }, [continueHref, onClose, pathname, router]);
 
   if (!open || !mounted) return null;
 
@@ -99,7 +118,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
           {items.length === 0 ? (
             <div className="rounded-2xl border border-border bg-surface p-6 text-center">
               <ShoppingBag className="mx-auto h-8 w-8 text-muted" aria-hidden="true" />
-              <p className="mt-3 text-sm text-muted">Your cart is empty.</p>
+              <p className="mt-3 text-sm text-muted">Your cart is empty. Browse the packages and add what you need.</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -140,7 +159,15 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
             </span>
           </div>
           <Button
+            variant="outline"
             className="mt-3 w-full"
+            onClick={onContinueShopping}
+            data-testid="cart-continue-shopping"
+          >
+            <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping — add more items
+          </Button>
+          <Button
+            className="mt-2 w-full"
             disabled={items.length === 0 || checkoutBusy}
             loading={checkoutBusy}
             onClick={() => void onCheckout()}

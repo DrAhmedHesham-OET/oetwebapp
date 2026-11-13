@@ -25,7 +25,7 @@ import {
   type PayRoute,
 } from '@/lib/billing/checkout-routes';
 import { isWhopPlanId } from '@/lib/billing/whop-ids';
-import type { SupportHelpDetails } from '@/lib/billing/whatsapp';
+import { useContinueShoppingHref } from '@/lib/cart/continue-shopping';
 import { detectBillingRegion } from '@/lib/api/billing-region';
 import { fetchCampaignCoupon } from '@/lib/api/campaign-coupon';
 import { useAuth } from '@/contexts/auth-context';
@@ -197,18 +197,8 @@ function CheckoutReviewContent() {
     () => (quote?.items ?? []).map((item) => item.name).filter(Boolean).join(' + '),
     [quote],
   );
-  // What the neutral help message may say about the order: every item, the total and the order id.
-  const helpDetails = useMemo<SupportHelpDetails>(
-    () => (quote
-      ? {
-          items: quote.items.map((item) => ({ name: item.name, quantity: item.quantity, amount: item.amount })),
-          currency: quote.currency,
-          total: quote.totalAmount,
-          orderId: quote.quoteId,
-        }
-      : {}),
-    [quote],
-  );
+  // "Back to catalogue" returns to the page the learner was shopping on (never into the cart: no loop).
+  const shoppingHref = useContinueShoppingHref();
   // The server's plain description of the offer ("20% off", "GBP 15.00 off", "final price GBP 72.00") shown beside the applied code.
   const couponOffer = quote && typeof quote.validation?.couponOffer === 'string' ? String(quote.validation.couponOffer) : '';
 
@@ -617,7 +607,7 @@ function CheckoutReviewContent() {
     <main className="page-safe-frame bg-background-light text-navy">
       <section className="border-b border-border bg-surface">
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-          <Link href="/catalog" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
+          <Link href={shoppingHref} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
             <ArrowLeft className="h-4 w-4" /> Back to catalogue
           </Link>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -958,33 +948,11 @@ function CheckoutReviewContent() {
             </div>
           </div>
 
-          {/* Receipt upload + human help sit outside the payment categories so they are there whichever way
-              the learner pays, for every product. A payment claim exists only after a receipt is uploaded
-              and submitted on the proof page; the WhatsApp button here is a neutral help message. */}
-          <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-            <h2 className="text-sm font-bold text-navy">Already paid, or need a hand?</h2>
-            <p className="mt-1 text-xs leading-5 text-muted">
-              Paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt and choose how you paid. We verify
-              the funds before activating your access.
-            </p>
-            {quote ? (
-              <Link
-                href={manualPaymentHref}
-                className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-center text-sm font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-              >
-                Already paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt
-              </Link>
-            ) : (
-              <span
-                aria-disabled="true"
-                className="mt-3 inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center rounded-xl bg-primary/40 px-5 py-2.5 text-center text-sm font-semibold text-white"
-              >
-                Already paid by bank transfer, InstaPay or Vodafone Cash? Upload your receipt
-              </span>
-            )}
-            <ContactSupportWhatsAppButton className="mt-3 w-full" help={helpDetails} label="Need help? Message us on WhatsApp" />
-          </div>
-
+          {/* There is deliberately NO global "Already paid" / receipt-upload box here (owner handover 13 Nov 2026,
+              PAY-UX-05). A receipt is uploaded from exactly one place: the "I've paid / I've transferred - upload
+              my receipt" button inside the SELECTED manual method (UK bank transfer, InstaPay, Vodafone Cash,
+              Egyptian bank transfer), which opens /billing/manual-payment with that method already chosen.
+              Automatic gateways (Fawaterak, Whop, Stripe, PayPal) never show a manual-proof action. */}
           <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-muted">
             <ShieldCheck className="h-4 w-4 text-success-strong" /> Encrypted, secure checkout
           </div>

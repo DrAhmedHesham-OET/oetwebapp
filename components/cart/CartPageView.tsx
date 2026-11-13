@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ShoppingBag, Tag, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,11 +11,14 @@ import { InlineAlert } from '@/components/ui/alert';
 import { formatMoney } from '@/lib/money';
 import { useCartItems, useCartStore } from '@/lib/cart/cart-store';
 import { buildCheckoutReviewHref } from '@/lib/cart/checkout';
+import { useContinueShoppingHref } from '@/lib/cart/continue-shopping';
 
 /**
  * Full-page cart view used by `/cart`. Reads items from the client cart
  * store, renders line items with a remove button, a promo-code field, a
- * totals summary, and the "Proceed to checkout" CTA (Stripe).
+ * totals summary, and the "Proceed to checkout" CTA (Stripe). "Continue
+ * shopping" returns to the catalogue page the learner was on, with every
+ * cart line kept (owner handover 13 Nov 2026, CART-UX-04).
  *
  * TODO: embedded PayPal-for-cart is a follow-up — the server-cart PayPal
  * flow (`createCartPaypalOrder` / `PayPalExpandedCheckout`) does not yet
@@ -23,11 +26,14 @@ import { buildCheckoutReviewHref } from '@/lib/cart/checkout';
  */
 
 export interface CartPageViewProps {
+  /** Override where "Browse catalogue" / "Continue shopping" go. Defaults to the page the learner last shopped on. */
   emptyStateHref?: string;
 }
 
-export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps) {
+export function CartPageView({ emptyStateHref }: CartPageViewProps) {
   const router = useRouter();
+  const rememberedHref = useContinueShoppingHref();
+  const shoppingHref = emptyStateHref ?? rememberedHref;
   const items = useCartItems();
   const removeItem = useCartStore((state) => state.removeItem);
   const [promoInput, setPromoInput] = useState('');
@@ -48,6 +54,13 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:py-10">
       <header>
+        <Link
+          href={shoppingHref}
+          className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted hover:text-navy"
+          data-testid="cart-page-continue-shopping-link"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Continue shopping
+        </Link>
         <h1 className="text-2xl font-bold text-navy sm:text-3xl">Your cart</h1>
         <p className="mt-1 text-sm text-muted">
           Review your selections, apply a promo code, then continue to secure checkout.
@@ -68,7 +81,7 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
             Browse the OET 2026 catalogue to find a course, bundle, or add-on.
           </p>
           <Button asChild className="mt-6">
-            <Link href={emptyStateHref}>
+            <Link href={shoppingHref}>
               Browse catalogue <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
@@ -115,8 +128,13 @@ export function CartPageView({ emptyStateHref = '/catalog' }: CartPageViewProps)
                 </div>
               </dl>
 
+              <Button asChild variant="outline" className="mt-5 w-full" data-testid="cart-continue-shopping">
+                <Link href={shoppingHref}>
+                  <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping — add more items
+                </Link>
+              </Button>
               <Button
-                className="mt-5 w-full"
+                className="mt-2 w-full"
                 disabled={!hasItems || checkoutBusy}
                 loading={checkoutBusy}
                 onClick={() => void onCheckout()}

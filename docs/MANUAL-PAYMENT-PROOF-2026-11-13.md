@@ -48,6 +48,33 @@ optional reference / WhatsApp number -> "I have submitted my payment" enabled on
 - Proofs are private: the learner reads only their own (`GET /v1/billing/manual-payments/{id}/proof`), staff through the admin endpoint.
 - Gateways (Fawaterak, Whop, PayPal, ...) are untouched: verified callbacks grant access and need no screenshot.
 
+## CART-UX-04 / PAY-UX-05 - cart stays out of the way, one receipt button (handover 13 Nov 2026, "Continue Payment on Website")
+
+Cart (`lib/cart/*`, `components/cart/*`):
+
+- **Add to cart never opens the cart or goes to checkout.** `useAddToCart` shows a toast ("Added to cart", item name and count) with
+  **View cart** and **Continue shopping**; the badge (`CartIcon`) updates from the store. Checkout starts only from **Proceed to checkout**.
+- **View cart** opens the drawer on pages that mount a `CartNavButton` (they register through `registerCartDrawerHost`) and goes to `/cart` on
+  pages that do not (dashboard offers), so the click can never be a no-op.
+- **Continue shopping** is in the drawer (above Proceed to checkout) and on `/cart` (header link and beside the checkout button). The page the
+  learner last added from is remembered per browser session (`lib/cart/continue-shopping.ts`, never the cart or checkout; fallback
+  `/subscriptions`). From a storefront it just closes the drawer; from `/cart` it goes back to that page. The cart lines are never touched.
+- **Loop fix.** The drawer flag was global and stayed `true` when an item was added on a page without a drawer, so the next catalogue page opened
+  the cart by itself. Adding no longer sets it, and `CartNavButton` closes the drawer on every route change and on mount (mobile back, refresh).
+  The drawer's checkout button no longer stays on its spinner after coming back.
+- **No silent replacement.** Items are kept (1, 2, 3+; duplicate code = "Already in your cart"). The checkout quote holds one course package plus
+  add-ons, so a second package is NOT swapped in: the cart is unchanged, the toast explains the rule and offers **Replace package** (an explicit
+  learner choice) and **View cart**.
+
+Checkout (`app/checkout/review/page.tsx`):
+
+- The lower "Already paid, or need a hand?" box (its upload link, its wording and its WhatsApp button) is deleted for every route, method and
+  country. The receipt is uploaded from exactly one place: the "I've paid / I've transferred - upload my receipt" button inside the selected
+  manual method (UK bank transfer, InstaPay, Vodafone Cash / Fawry, QNB Egypt), which opens `/billing/manual-payment` with that method in
+  `?method=` already chosen. Automatic gateways (Fawaterak, Whop, Stripe, PayPal) show no manual-proof action. "Back to catalogue" now returns to
+  the remembered shopping page. Verification is untouched: saved quote, mandatory uploaded proof, selected method, Pending Verification,
+  admin approval.
+
 ## Owner checks (not tested by the agent)
 
 1. A 3-item cart paid by UK bank transfer: message and admin screen list all 3 items and the right total, the receipt is attached, nothing is active until Approve.
