@@ -11,7 +11,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { fetchMyAiPackageCredits, fetchSpeakingHome, type SpeakingHome } from '@/lib/api';
-import { queryKeys, useEntitlementSnapshot } from '@/lib/query/hooks';
+import { queryKeys } from '@/lib/query/hooks';
 import { CreditsGuideButton, LearnerPageHero, LearnerSurfaceCard, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
@@ -119,13 +119,8 @@ export default function SpeakingHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Live Tutor is entitlement-gated (FINAL 2026-09-06: eligible main course /
-  // package or the Speaking Crash Course = plan flag SpeakingAddonsEnabled).
-  // Fail OPEN while the snapshot is unknown so the card never flickers locked;
-  // the server still enforces the gate (403 live_tutor_not_eligible).
+  // Live Tutor booking needs no qualifying course (owner decision 14 Nov 2026): the card is always open.
   const identity = user?.userId ?? '';
-  const { data: entitlement } = useEntitlementSnapshot(identity, { enabled: Boolean(identity) });
-  const tutorEligible = entitlement ? entitlement.speakingAddonsEnabled === true : true;
 
   // A Speaking card is paid from the AI credit ledger (2 credits), not the tutor-review
   // wallet in home.reviewCredits. Same cache key as the dashboard, so it is shared.
@@ -193,20 +188,12 @@ export default function SpeakingHome() {
     eyebrow: 'Live Tutor',
     eyebrowIcon: Video,
     title: 'Book a tutor as your patient',
-    description: tutorEligible
-      ? 'Prefer a human examiner? Book a 1-on-1 live speaking session with an OET tutor who plays the patient and gives you personalised feedback.'
-      : 'Live 1-on-1 tutor sessions are included with eligible course packages. See which courses include a tutor to play your patient.',
+    description: 'Prefer a human examiner? Book a 1-on-1 live speaking session with an OET tutor who plays the patient and gives you personalised feedback.',
     metaItems: [
       { icon: Users, label: 'Live 1-on-1' },
       { icon: Clock, label: 'Scheduled session' },
     ],
-    ...(tutorEligible
-      ? { primaryAction: { label: 'Book a Tutor', href: '/private-speaking' } }
-      : {
-          statusLabel: 'Eligible packages only',
-          primaryAction: { label: 'View eligible courses', href: '/catalog' },
-          secondaryAction: { label: 'My bookings', href: '/private-speaking', variant: 'secondary' as const },
-        }),
+    primaryAction: { label: 'Book a Tutor', href: '/private-speaking' },
   };
 
   return (

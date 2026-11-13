@@ -26,7 +26,6 @@ public sealed partial class PrivateSpeakingService(
     ZoomMeetingService zoomService,
     PrivateSpeakingCalendarService calendarService,
     IEffectiveEntitlementResolver entitlementResolver,
-    IAddonEligibilityService addonEligibility,
     IStripeService stripeService,
     PaymentGatewayService paymentGateways,
     PlatformLinkService platformLinks,
@@ -294,20 +293,23 @@ public sealed partial class PrivateSpeakingService(
         DateTimeOffset now,
         CancellationToken ct)
     {
+        // A direct query, not the entitlement snapshot: sessions bought on their own sit on a hidden stand-alone
+        // container that is not a course subscription, so the snapshot never saw them (owner decision 14 Nov 2026).
+        // The snapshot is only asked whether the learner is frozen. The row expiring soonest is used first.
         var snapshot = await entitlementResolver.ResolveAsync(learnerUserId, ct);
-        if (!snapshot.HasEligibleSubscription
-            || snapshot.IsFrozen
-            || snapshot.SpeakingSessionsRemaining <= 0
-            || string.IsNullOrWhiteSpace(snapshot.SubscriptionId))
-        {
-            return null;
-        }
+        if (snapshot.IsFrozen) return null;
 
-        return await db.Subscriptions
-            .FirstOrDefaultAsync(subscription => subscription.Id == snapshot.SubscriptionId
-                && subscription.UserId == learnerUserId
-                && subscription.SpeakingSessionsRemaining > 0
-                && (subscription.ExpiresAt == null || subscription.ExpiresAt > now), ct);
+        var candidates = await db.Subscriptions
+            .Where(subscription => subscription.UserId == learnerUserId
+                && subscription.SpeakingSessionsRemaining > 0)
+            .ToListAsync(ct);
+
+        return candidates
+            .Where(subscription => subscription.Status is SubscriptionStatus.Active or SubscriptionStatus.Trial)
+            .Where(subscription => subscription.ExpiresAt is null || subscription.ExpiresAt > now)
+            .OrderBy(subscription => subscription.ExpiresAt == null)
+            .ThenBy(subscription => subscription.ExpiresAt)
+            .FirstOrDefault();
     }
 
     private async Task<bool> IsRequestedSlotAvailableAsync(

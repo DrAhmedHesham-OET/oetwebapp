@@ -47,21 +47,10 @@ public sealed partial class PrivateSpeakingService
             return BookingCheckoutResult.Fail("A valid booking idempotency key is required.");
         var autoAssignTutor = IsAnyTutor(tutorProfileId);
 
-        // FINAL 2026-09-06: Live Tutor ("Book a tutor as your patient") is NOT
-        // a general feature. Only candidates holding an eligible main
-        // course/package or the Speaking Crash Course may book — on EITHER
-        // payment path. The product entitlement flag
-        // (BillingPlan.SpeakingAddonsEnabled, resolved server-side here — never
-        // UI package-name matching) is the single source of truth, so a direct
-        // URL/API bypass cannot create a booking. AI-credit ownership alone
-        // never grants access.
-        var tutorEligibility = await addonEligibility.ResolveAsync(learnerUserId, "addon-speaking-1session", ct);
-        if (!tutorEligibility.Eligible)
-        {
-            throw ApiException.Forbidden(
-                "live_tutor_not_eligible",
-                "You are not eligible to book a session with a tutor.");
-        }
+        // Owner decision 14 Nov 2026 (unrestricted cart): booking needs NO qualifying course. The old
+        // FINAL 2026-09-06 gate (`live_tutor_not_eligible`, plan flag SpeakingAddonsEnabled) is gone, so a
+        // learner who bought sessions on their own can use them. What still gates a booking: the session
+        // credit on the learner's own subscription (below), or the PayPal payment on the other path.
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var idempotencyScope = BuildIdempotencyScopeKey("book", learnerUserId, idempotencyKey);

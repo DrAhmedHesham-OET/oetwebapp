@@ -291,10 +291,7 @@ export default function PrivateSpeakingPage() {
     }
     void queryClient.invalidateQueries({ queryKey: key });
   }
-  // FINAL 2026-09-06: Live Tutor booking is entitlement-gated. Only holders of
-  // an eligible main course/package or the Speaking Crash Course
-  // (plan flag SpeakingAddonsEnabled, resolved server-side) may book.
-  const liveTutorEligible: boolean | null = entitlement ? entitlement.speakingAddonsEnabled === true : null;
+  // Owner decision 14 Nov 2026: booking needs no qualifying course (a session credit or a payment is the only gate).
   // B9: LiveKit not configured → no slot browsing, booking or joining.
   const [roomsUnavailable, setRoomsUnavailable] = useState(false);
   const [joiningBookingId, setJoiningBookingId] = useState<string | null>(null);
@@ -332,12 +329,12 @@ export default function PrivateSpeakingPage() {
     if (entitlementQuery.isError) setError('Could not load private speaking sessions.');
   }, [entitlementQuery.isError]);
 
-  // Ineligible learners land on My Bookings (slot browsing is hidden for them).
+  // With no live rooms, slot browsing is hidden and the learner lands on My Bookings.
   useEffect(() => {
-    if (liveTutorEligible === false || roomsUnavailable) setViewMode('bookings');
-  }, [liveTutorEligible, roomsUnavailable]);
+    if (roomsUnavailable) setViewMode('bookings');
+  }, [roomsUnavailable]);
 
-  const canBrowse = liveTutorEligible !== false && !roomsUnavailable;
+  const canBrowse = !roomsUnavailable;
 
   // Load slots when week or tutor changes
   const loadSlots = useCallback(async () => {
@@ -835,22 +832,6 @@ export default function PrivateSpeakingPage() {
       />
 
       <Card padding="md">
-        {liveTutorEligible === false ? (
-          <div data-testid="live-tutor-ineligible">
-            <p className="text-sm font-semibold text-navy">You are not eligible to book a session with a tutor.</p>
-            <p className="mt-1 text-xs text-muted">
-              Live tutor sessions are available only with an eligible course or package, or the Speaking Crash Course.
-            </p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <Button asChild size="sm" className="w-fit">
-                <Link href="/catalog">View eligible courses</Link>
-              </Button>
-              <Button asChild size="sm" variant="outline" className="w-fit">
-                <Link href="/marketplace">Go to course catalogue</Link>
-              </Button>
-            </div>
-          </div>
-        ) : (
           <>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -876,7 +857,6 @@ export default function PrivateSpeakingPage() {
               </div>
             )}
           </>
-        )}
       </Card>
 
       {roomsUnavailable && (
@@ -894,8 +874,7 @@ export default function PrivateSpeakingPage() {
         </InlineAlert>
       )}
 
-      {/* View mode toggle: slot browsing is hidden while ineligible (the server
-          also blocks direct booking attempts), and a single view needs no
+      {/* View mode toggle: slot browsing is hidden while live rooms are unavailable, and a single view needs no
           switcher. Past bookings stay visible. */}
       {canBrowse ? (
         <>
