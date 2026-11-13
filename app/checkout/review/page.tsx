@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LazyPayPalExpandedCheckout } from '@/components/billing/lazy-paypal-expanded-checkout';
 import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
+import { BuyForAnotherCandidate } from '@/components/checkout/buy-for-another-candidate';
 import { CheckoutPayRegion } from '@/components/checkout/checkout-pay-region';
 import { LazyWhopEmbeddedCheckout } from '@/components/checkout/lazy-whop-embedded-checkout';
 import {
@@ -39,6 +40,7 @@ import {
   type PaymentMethodOption,
 } from '@/lib/api';
 import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
+import type { BillingBeneficiary } from '@/lib/api/billing-core';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { trackCheckoutStart, trackViewItemOnce } from '@/lib/marketing/tags';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
@@ -119,6 +121,8 @@ function CheckoutReviewContent() {
   }, [searchParams]);
 
   const [couponCode, setCouponCode] = useState(initialCoupon);
+  // The candidate this order is for when the buyer is not that candidate (held for admin assignment; owner brief 13 Nov 2026).
+  const [beneficiary, setBeneficiary] = useState<BillingBeneficiary | null>(null);
   const [quote, setQuote] = useState<BillingQuote | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -237,6 +241,7 @@ function CheckoutReviewContent() {
       couponCode: coupon.trim() || null,
       addOnCodes,
       parentSubscriptionId,
+      beneficiary,
     });
     if (mode === 'initial') {
       setLoading(true);
@@ -283,7 +288,7 @@ function CheckoutReviewContent() {
       setLoading(false);
       setCouponBusy(false);
     }
-  }, [addOnCodes, couponCode, parentSubscriptionId, priceId, productType, quantity]);
+  }, [addOnCodes, beneficiary, couponCode, parentSubscriptionId, priceId, productType, quantity]);
 
   // Reloads the quote whenever the cart's shape actually changes — not just on
   // first mount — so a cart edit or browser back/forward that changes the URL
@@ -296,7 +301,7 @@ function CheckoutReviewContent() {
       router.replace(`/sign-in?next=${encodeURIComponent(nextHref)}`);
       return;
     }
-    const key = JSON.stringify({ productType, priceId, quantity, addOnCodes, parentSubscriptionId });
+    const key = JSON.stringify({ productType, priceId, quantity, addOnCodes, parentSubscriptionId, beneficiary });
     if (quoteKeyRef.current === key) return;
     quoteKeyRef.current = key;
     // A code carried from a campaign email (the server remembered the click) is offered when the link itself carries none.
@@ -314,7 +319,7 @@ function CheckoutReviewContent() {
 
       await loadQuote(carriedCode);
     })();
-  }, [addOnCodes, authLoading, initialCoupon, isAuthenticated, loadQuote, nextHref, parentSubscriptionId, priceId, productType, quantity, router]);
+  }, [addOnCodes, authLoading, beneficiary, initialCoupon, isAuthenticated, loadQuote, nextHref, parentSubscriptionId, priceId, productType, quantity, router]);
 
   // Load the payment methods the backend can actually process in this environment so
   // the learner never picks an option that would fail. One list per payment region, each
@@ -494,6 +499,7 @@ function CheckoutReviewContent() {
           quoteId: activeQuote.quoteId,
           gateway: selectedGateway,
           idempotencyKey: newIdempotencyKey(),
+          beneficiary,
         });
       } catch (err) {
         // billing_quote_expired: the 15-minute quote window closed in the narrow race
@@ -517,6 +523,7 @@ function CheckoutReviewContent() {
           couponCode: couponCode.trim() || null,
           addOnCodes,
           parentSubscriptionId,
+          beneficiary,
         });
         setQuote(refreshed);
         // Never charge more than the buyer approved: if the re-quote came back higher (for example a price changed while they
@@ -538,6 +545,7 @@ function CheckoutReviewContent() {
           quoteId: refreshed.quoteId,
           gateway: selectedGateway,
           idempotencyKey: newIdempotencyKey(),
+          beneficiary,
         });
       }
       await applyCheckoutResult(checkout, activeQuote.quoteId);
@@ -568,10 +576,11 @@ function CheckoutReviewContent() {
       quoteId: quote.quoteId,
       gateway: selectedGateway || 'paypal',
       idempotencyKey: newIdempotencyKey(),
+      beneficiary,
     });
     trackCheckoutStart(quote.quoteId, quote);
     return checkout.checkoutSessionId;
-  }, [quote, productType, quantity, priceId, couponCode, addOnCodes, parentSubscriptionId, selectedGateway]);
+  }, [quote, productType, quantity, priceId, couponCode, addOnCodes, parentSubscriptionId, selectedGateway, beneficiary]);
 
   // Deliberately ignores the server's `redirectTo` (a hardcoded
   // '/dashboard?purchase=success'): that drops the learner on the dashboard with no
@@ -630,6 +639,8 @@ function CheckoutReviewContent() {
           {quoteRefreshed && !error ? (
             <InlineAlert variant="info">Your quote was refreshed with current pricing.</InlineAlert>
           ) : null}
+
+          <BuyForAnotherCandidate applied={beneficiary} busy={couponBusy || loading} onApply={setBeneficiary} />
 
           <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-semibold">

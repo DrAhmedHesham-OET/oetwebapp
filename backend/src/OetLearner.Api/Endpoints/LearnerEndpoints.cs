@@ -328,6 +328,9 @@ public static class LearnerEndpoints
             [FromQuery] string? couponCode,
             [FromQuery] string? addOnCodes,
             [FromQuery] string? parentSubscriptionId,
+            [FromQuery] string? beneficiaryName,
+            [FromQuery] string? beneficiaryEmail,
+            [FromQuery] string? beneficiaryNote,
             LearnerService service,
             CancellationToken ct)
             => Results.Ok(await service.GetBillingQuoteAsync(http.UserId(), new BillingQuoteRequest(
@@ -338,7 +341,13 @@ public static class LearnerEndpoints
                 string.IsNullOrWhiteSpace(addOnCodes)
                     ? null
                     : addOnCodes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
-                parentSubscriptionId), ct)));
+                parentSubscriptionId,
+                string.IsNullOrWhiteSpace(beneficiaryName) && string.IsNullOrWhiteSpace(beneficiaryEmail)
+                    ? null
+                    : new CartBeneficiaryInput(beneficiaryName, beneficiaryEmail, beneficiaryNote)), ct)));
+        // The same quote as a POST: an order for another candidate carries that person's name and e-mail, which never go in a URL.
+        billing.MapPost("/quote", async (HttpContext http, [FromBody] BillingQuoteRequest request, LearnerService service, CancellationToken ct)
+            => Results.Ok(await service.GetBillingQuoteAsync(http.UserId(), request, ct)));
         billing.MapGet("/payment-status", async (HttpContext http,
             [FromQuery] string? quoteId,
             [FromQuery] string? sessionId,

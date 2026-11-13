@@ -105,7 +105,8 @@ public record CheckoutSessionCreateRequest(
     string? QuoteId = null,
     string? IdempotencyKey = null,
     string? Gateway = null,
-    string? ParentSubscriptionId = null);
+    string? ParentSubscriptionId = null,
+    CartBeneficiaryInput? Beneficiary = null);
 
 public record StudyPlanRescheduleRequest(DateOnly? DueDate);
 

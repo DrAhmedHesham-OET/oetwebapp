@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowRight, Check, Loader2, ShoppingBag } from 'lucide-react';
+import { Check, Loader2, ShoppingBag } from 'lucide-react';
 import { quoteAddonEligibility } from '@/lib/api';
 import type { AddonQuoteResponse, AddonEligibleParent } from '@/lib/types/admin';
 import { Button } from '@/components/ui/button';
@@ -134,34 +134,35 @@ export function AddonPurchaseModal({
 
           {status === 'ineligible' && quote && !isTutorBook && (
             <div className="space-y-4">
-              <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning-strong">
-                <AlertCircle className="mt-0.5 h-4 w-4 flex-none" />
-                <div>
-                  <p className="font-medium text-navy">
-                    {quote.reason === 'addon_already_owned'
-                      ? 'You already have this on your account.'
-                      : 'This add-on needs a qualifying course.'}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {quote.reason === 'addon_already_owned'
-                      ? 'It is already active, so nothing needs to be bought. Nothing was charged.'
-                      : quote.addonKind === 'speaking_sessions'
-                        ? 'Private Speaking sessions can be added to an Ultimate, Full, Full Crash, Double Special or Mega Special course. They are not available with a Writing Crash course.'
-                        : 'It can be added on top of an Ultimate, Full, Full Crash, Double Special, Mega Special or Writing Crash course. Your current enrolment does not include one that is active.'}
-                  </p>
+              {quote.reason === 'addon_already_owned' ? (
+                <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/10 p-4 text-sm text-success-strong">
+                  <Check className="mt-0.5 h-4 w-4 flex-none" />
+                  <p className="font-medium text-navy">You already have this on your account. Nothing was charged.</p>
                 </div>
-              </div>
-              {quote.redirectSku && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push(`/marketplace/packages/${encodeURIComponent(quote.redirectSku!)}`);
-                    onClose();
-                  }}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gold px-4 py-2.5 text-sm font-bold text-oet-navy transition-colors hover:bg-gold-dark"
-                >
-                  View the eligible course <ArrowRight className="h-4 w-4" />
-                </button>
+              ) : (
+                <>
+                  {/* Owner brief 13 Nov 2026 ("Unrestricted cart"): a missing qualifying course never blocks buying an add-on. */}
+                  <div className="rounded-lg border border-border bg-background-light p-4 text-sm text-navy">
+                    You can buy this now, on its own or with anything else in your order.
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    className="font-bold"
+                    onClick={() => {
+                      const query = new URLSearchParams({
+                        productType: 'addon_purchase',
+                        priceId: addOnCode ?? '',
+                        quantity: '1',
+                      });
+                      router.push(`${checkoutPath}?${query.toString()}`);
+                      onClose();
+                    }}
+                  >
+                    <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Continue to checkout
+                  </Button>
+                </>
               )}
             </div>
           )}

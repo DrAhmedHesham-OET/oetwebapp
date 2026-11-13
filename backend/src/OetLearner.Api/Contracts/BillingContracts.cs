@@ -6,7 +6,15 @@ public record BillingQuoteRequest(
     string? PriceId,
     string? CouponCode = null,
     List<string>? AddOnCodes = null,
-    string? ParentSubscriptionId = null);
+    string? ParentSubscriptionId = null,
+    CartBeneficiaryInput? Beneficiary = null);
+
+/// <summary>
+/// The candidate an order is for when the buyer is not that candidate (owner brief 13 Nov 2026: "a buyer may also be purchasing
+/// for a friend"). The order is accepted and paid, but nothing is granted to the buyer: it is held for an explicit admin
+/// assignment to the right account.
+/// </summary>
+public record CartBeneficiaryInput(string? Name, string? Email, string? Note);
 
 // Amount is the line's price BEFORE any code. With a discount code, DiscountAmount is what the code takes off this line and
 // PayableAmount what is left to pay (both null on a line the code does not touch or when no code is applied).

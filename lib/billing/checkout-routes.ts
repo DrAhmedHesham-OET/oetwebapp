@@ -78,8 +78,7 @@ const RESTRICTION_CODES: Record<string, CheckoutRestrictionKind> = {
   no_eligible_parent: 'ineligible',
   addon_ineligible: 'ineligible',
   addon_incompatible: 'ineligible',
-  // A multi-package cart whose items genuinely overlap, or one that must be checked out on its own (owner brief 14 Nov 2026).
-  cart_plans_incompatible: 'cart',
+  // A bundle upgrade (pay only the difference) that cannot be priced inside a cart, or a cart mixing currencies.
   cart_item_requires_own_checkout: 'cart',
   cart_currency_mismatch: 'cart',
 };

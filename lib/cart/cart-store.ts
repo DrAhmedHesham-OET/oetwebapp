@@ -5,14 +5,13 @@ import { registerResettable } from '@/lib/stores/registry';
 /**
  * Client-side shopping cart (Zustand + localStorage persistence).
  *
- * Each line is a DISTINCT product; quantity is fixed at 1 (no steppers — add
- * the same code twice and it is a no-op). A cart holds ANY number of independent
- * course packages (`plan`) and add-ons (owner brief 14 Nov 2026): nothing is ever
- * swapped or dropped when another is added, and every line stays until the learner
- * removes it. Whether two packages genuinely overlap is decided by the server when
- * the quote is made (`cart_plans_incompatible`), which explains it. Checkout maps
- * these lines onto the existing `/v1/billing/checkout-sessions` contract in
- * `lib/cart/checkout.ts`.
+ * Each line is a DISTINCT product. A cart holds ANY number of independent course
+ * packages (`plan`, always one each) and add-ons (a quantity of 1 to 99 each)
+ * (owner briefs 13-14 Nov 2026, "Unrestricted cart"): nothing is ever swapped,
+ * blocked or dropped because another item is in the cart, and every line stays
+ * until the learner removes it. Adding an add-on that is already there is "one
+ * more". Checkout maps these lines onto the existing `/v1/billing/checkout-sessions`
+ * contract in `lib/cart/checkout.ts` (a code repeated N times is a quantity of N).
  */
 export interface CartItem {
   code: string;
@@ -20,16 +19,33 @@ export interface CartItem {
   name: string;
   price: number;
   currency: string;
+  /** Add-ons only: how many of this item the buyer wants (default 1). A course package is always one. */
+  quantity?: number;
+}
+
+export const MAX_ADDON_QUANTITY = 99;
+
+/** The number of units of a line (a course package is always 1). */
+export function cartItemQuantity(item: CartItem): number {
+  return item.kind === 'addon' ? Math.min(MAX_ADDON_QUANTITY, Math.max(1, Math.floor(item.quantity ?? 1))) : 1;
+}
+
+/** The line's price for its quantity. */
+export function cartItemTotal(item: CartItem): number {
+  return item.price * cartItemQuantity(item);
 }
 
 export type AddItemResult =
   | { status: 'added' }
-  | { status: 'duplicate' };
+  | { status: 'duplicate' }
+  | { status: 'quantity_increased'; quantity: number };
 
 interface CartState {
   items: CartItem[];
   drawerOpen: boolean;
   addItem: (item: CartItem) => AddItemResult;
+  /** Sets an add-on's quantity (1 to 99). Never removes the line: use removeItem for that. */
+  setQuantity: (code: string, quantity: number) => void;
   removeItem: (code: string) => void;
   clear: () => void;
   openDrawer: () => void;
@@ -45,12 +61,25 @@ export const useCartStore = create<CartState>()(
 
       addItem: (item) => {
         const { items } = get();
-        if (items.some((existing) => existing.code === item.code)) {
-          return { status: 'duplicate' };
+        const existing = items.find((line) => line.code === item.code);
+        if (existing) {
+          // Adding the same add-on again is "one more", never a refusal; a course package is always exactly one.
+          if (existing.kind !== 'addon') return { status: 'duplicate' };
+          const quantity = Math.min(MAX_ADDON_QUANTITY, cartItemQuantity(existing) + cartItemQuantity(item));
+          set({ items: items.map((line) => (line.code === item.code ? { ...line, quantity } : line)) });
+          return { status: 'quantity_increased', quantity };
         }
         set({ items: [...items, item] });
         return { status: 'added' };
       },
+
+      setQuantity: (code, quantity) => set((state) => ({
+        items: state.items.map((line) => (
+          line.code === code && line.kind === 'addon'
+            ? { ...line, quantity: Math.min(MAX_ADDON_QUANTITY, Math.max(1, Math.floor(quantity) || 1)) }
+            : line
+        )),
+      })),
 
       removeItem: (code) => set((state) => ({
         items: state.items.filter((existing) => existing.code !== code),
@@ -96,9 +125,9 @@ export function useCartItems(): CartItem[] {
 }
 
 export function useCartCount(): number {
-  return useCartStore((state) => state.items.length);
+  return useCartStore((state) => state.items.reduce((sum, item) => sum + cartItemQuantity(item), 0));
 }
 
 export function useCartSubtotal(): number {
-  return useCartStore((state) => state.items.reduce((sum, item) => sum + item.price, 0));
+  return useCartStore((state) => state.items.reduce((sum, item) => sum + cartItemTotal(item), 0));
 }

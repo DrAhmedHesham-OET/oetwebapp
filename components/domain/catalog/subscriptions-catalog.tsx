@@ -25,7 +25,7 @@ import { AppDownloadPromo } from '@/components/marketing/app-download-promo';
 import { useAuth } from '@/contexts/auth-context';
 import { fetchPublicCatalog, fetchAiPackages } from '@/lib/api';
 import { useEntitlementSnapshot } from '@/lib/query/hooks';
-import type { PublicCatalogPlanRow, PublicCatalogResponse } from '@/lib/types/admin';
+import type { PublicCatalogResponse } from '@/lib/types/admin';
 import type { AiPackagesResponse } from '@/lib/billing-types';
 import { formatPrice, type PublicCatalogResponseWithPresentation } from '@/lib/catalog-presentation';
 import {
@@ -127,14 +127,6 @@ function buildPriceMap(
     for (const x of flat) put(x.code, x.price, x.originalPrice ?? null, x.currency);
   }
   return map;
-}
-
-function isConditionalPackageVisible(pkg: WebsitePackage, ownedPlan: PublicCatalogPlanRow | null): boolean {
-  if (pkg.code === 'tutor-book-addon') return ownedPlan?.tutorBookDiscountEnabled === true;
-  if (pkg.code.startsWith('addon-') && pkg.code.endsWith('-letters')) {
-    return ownedPlan?.writingAddonsEnabled === true;
-  }
-  return true;
 }
 
 function SubscriptionPackageCard({
@@ -361,15 +353,6 @@ export function SubscriptionsCatalog() {
   const canonicalOwnedPlanCode = ownedPlanCode
     ? resolveWebsitePackageByCode(ownedPlanCode)?.code ?? ownedPlanCode
     : null;
-  const ownedPlan = useMemo(
-    () =>
-      catalog?.plans.find((plan) => {
-        const canonicalCode = resolveWebsitePackageByCode(plan.code)?.code ?? plan.code;
-        return canonicalOwnedPlanCode != null && canonicalCode === canonicalOwnedPlanCode;
-      }) ?? null,
-    [canonicalOwnedPlanCode, catalog?.plans],
-  );
-
   const packagesBySection = useMemo(() => {
     const grouped = new Map<WebsiteSectionKey, WebsitePackage[]>();
     for (const section of WEBSITE_SECTIONS) grouped.set(section.key, []);
@@ -380,7 +363,8 @@ export function SubscriptionsCatalog() {
       if (isFullCrashBundleCode(pkg.code)) continue;
       // Nursing is never sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier (Final Master brief, 30 Oct 2026).
       if (isPlanBlockedForCategory(pkg.code, activeProfession)) continue;
-      if (!priceMap.has(pkg.code) || !isConditionalPackageVisible(pkg, ownedPlan)) continue;
+      // Every package and add-on is on sale to everyone, whatever they already hold (owner brief 13 Nov 2026, "Unrestricted cart").
+      if (!priceMap.has(pkg.code)) continue;
       // Full Recorded courses follow the page's profession selector; every other
       // section is discipline-agnostic (all "All disciplines") and always shown.
       if (pkg.section === 'full-recorded') {
@@ -397,7 +381,7 @@ export function SubscriptionsCatalog() {
       grouped.get(pkg.section)?.push(merged);
     }
     return grouped;
-  }, [activeProfession, customPackages, ownedPlan, priceMap, websitePackages]);
+  }, [activeProfession, customPackages, priceMap, websitePackages]);
 
   // First visible section of the "Individual Skill Packages" group — the parent
   // group heading renders immediately before it.

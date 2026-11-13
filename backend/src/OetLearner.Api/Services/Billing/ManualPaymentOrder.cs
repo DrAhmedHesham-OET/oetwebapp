@@ -47,7 +47,10 @@ public sealed record ManualPaymentOrderSummary(
     decimal SubtotalAmount,
     decimal DiscountAmount,
     decimal TotalAmount,
-    string? CouponCode);
+    string? CouponCode,
+    string? BeneficiaryName = null,
+    string? BeneficiaryEmail = null,
+    string? BeneficiaryNote = null);
 
 /// <summary>Everything the shared message names about one submission.</summary>
 public sealed record ManualPaymentMessageInput(
@@ -89,6 +92,7 @@ public static class ManualPaymentOrder
                 quote.TotalAmount));
         }
 
+        var beneficiary = CartBeneficiary.FromQuote(quote);
         return new ManualPaymentOrderSummary(
             quote.Id,
             quote.Currency,
@@ -96,7 +100,10 @@ public static class ManualPaymentOrder
             quote.SubtotalAmount,
             quote.DiscountAmount,
             quote.TotalAmount,
-            string.IsNullOrWhiteSpace(quote.CouponCode) ? null : quote.CouponCode);
+            string.IsNullOrWhiteSpace(quote.CouponCode) ? null : quote.CouponCode,
+            beneficiary?.Name,
+            beneficiary?.Email,
+            beneficiary?.Note);
     }
 
     /// <summary>A proof with no saved quote: the only truth is what the proof row recorded.</summary>
@@ -155,7 +162,9 @@ public static class ManualPaymentOrder
             string.Empty,
             BuildDetailsBlock(input),
             string.Empty,
-            "Please verify receipt of the funds and activate all purchased items after approval.");
+            string.IsNullOrWhiteSpace(input.Order.BeneficiaryEmail)
+                ? "Please verify receipt of the funds and activate all purchased items after approval."
+                : "Please verify receipt of the funds and hold the purchased items for assignment to the candidate named above.");
     }
 
     /// <summary>Items, totals, method, reference, proof, order and learner lines (no greeting, no closing).</summary>
@@ -164,6 +173,15 @@ public static class ManualPaymentOrder
         var order = input.Order;
         var lines = new List<string> { "Purchased items" };
         lines.AddRange(BuildItemLines(order));
+        if (!string.IsNullOrWhiteSpace(order.BeneficiaryEmail))
+        {
+            // The buyer is not the candidate: nothing is granted to the buyer, an admin assigns the items to this person.
+            lines.Add($"FOR ANOTHER CANDIDATE: {order.BeneficiaryName} <{order.BeneficiaryEmail}> - hold for admin assignment");
+            if (!string.IsNullOrWhiteSpace(order.BeneficiaryNote))
+            {
+                lines.Add($"Buyer's note: {order.BeneficiaryNote}");
+            }
+        }
         if (order.DiscountAmount > 0m)
         {
             lines.Add($"Subtotal: {Money(order.SubtotalAmount, order.Currency)}");

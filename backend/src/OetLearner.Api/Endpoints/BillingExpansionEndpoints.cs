@@ -661,7 +661,9 @@ public static class BillingExpansionEndpoints
                     .ToListAsync(ct);
                 // The other packages bought in the same order (a multi-package cart) are not "replaced" by it.
                 var sameOrderIds = await CartPlanOrder.OrderSubscriptionIdsAsync(db, subscription, ct);
-                foreach (var replaced in replacedSubscriptions.Where(row => !sameOrderIds.Contains(row.Id)))
+                // Only a genuine upgrade replaces what the learner already holds (PlanReplacement).
+                foreach (var replaced in replacedSubscriptions.Where(row => !sameOrderIds.Contains(row.Id)
+                    && PlanReplacement.Replaces(subscription.PlanId, row.PlanId)))
                 {
                     SubscriptionStateMachine.Transition(
                         replaced,

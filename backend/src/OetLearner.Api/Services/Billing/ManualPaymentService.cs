@@ -596,7 +596,8 @@ public sealed class ManualPaymentService : IManualPaymentService
         ManualPaymentOrderSummary order,
         string methodLabel,
         string? receivingAccount,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? headline = null)
     {
         if (_notifications is null)
         {
@@ -613,7 +614,7 @@ public sealed class ManualPaymentService : IManualPaymentService
                 row.Id,
                 row.CandidateFullName,
                 row.CandidateEmail));
-            var message = "A learner submitted a payment proof. Verify that the funds arrived, then approve or reject it. No access has been granted yet.\n\n" + details;
+            var message = (headline ?? "A learner submitted a payment proof. Verify that the funds arrived, then approve or reject it. No access has been granted yet.") + "\n\n" + details;
             await _notifications.CreateForAdminsAsync(
                 NotificationEventKey.AdminManualPaymentProofSubmitted,
                 "manual_payment_request",
@@ -739,6 +740,31 @@ public sealed class ManualPaymentService : IManualPaymentService
         {
             throw new InvalidOperationException(
                 "This order was already paid and activated, so this proof cannot be approved again. Reject it instead.");
+        }
+
+        // An order for ANOTHER candidate (owner brief 13 Nov 2026): approving it confirms the FUNDS only. The shared completion
+        // records the payment, invoice and receipt but grants nothing to the buyer; an admin assigns the items to the right
+        // account. No "access granted" e-mail goes out because nothing was granted.
+        if (quote is not null && CartBeneficiary.IsForOther(quote))
+        {
+            if (!isVerifiedGatewayFulfilment)
+            {
+                await FulfillOfflineQuoteAsync(row, quote, hasPlanLine: AiPackageOrderPolicy.HasPlanLine(quote.SnapshotJson), now, ct);
+            }
+
+            row.Status = "paid";
+            row.ReviewedAt = now;
+            row.ReviewedByAdminId = adminId;
+            row.AdminNotes = TruncateNote(notes);
+            row.UpdatedAt = now;
+            await AddDecisionAuditAsync("manual_payment.approved", row, adminId, adminName, notes, now, ct);
+            await _db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            return row;
         }
 
         // Add-on lines (AI / practice / mock packages - owner directive 2026-10-25 - and every other add-on of a
@@ -1002,7 +1028,8 @@ public sealed class ManualPaymentService : IManualPaymentService
             subscription,
             $"manual:{row.Id}:{planVersion?.Code ?? plan!.Code}",
             adminGrant: false,
-            ct);
+            ct,
+            sameOrderQuoteId: quote?.Id);
 
         // A multi-package order (owner brief 14 Nov 2026): this approval is the verification for EVERY course package in it,
         // so the further packages the checkout completion parked at Pending Verification are released now, exactly once.
@@ -1268,10 +1295,17 @@ public sealed class ManualPaymentService : IManualPaymentService
         }
 
         var resolvedSubId = subscriptionId;
-        if (string.IsNullOrWhiteSpace(resolvedSubId) && !string.IsNullOrWhiteSpace(transaction.QuoteId))
+        BillingQuote? receiptQuote = null;
+        if (!string.IsNullOrWhiteSpace(transaction.QuoteId))
         {
-            var quote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == transaction.QuoteId, ct);
-            resolvedSubId = quote?.SubscriptionId;
+            receiptQuote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == transaction.QuoteId, ct);
+        }
+
+        // An order for ANOTHER candidate is not access the buyer received: never link the buyer's subscription to its receipt.
+        var heldForCandidate = CartBeneficiary.IsForOther(receiptQuote);
+        if (string.IsNullOrWhiteSpace(resolvedSubId) && !heldForCandidate)
+        {
+            resolvedSubId = receiptQuote?.SubscriptionId;
         }
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
@@ -1308,6 +1342,20 @@ public sealed class ManualPaymentService : IManualPaymentService
         };
 
         _db.ManualPaymentRequests.Add(row);
+
+        // A card / hosted-gateway payment for another candidate would otherwise leave no trace an admin sees: alert them that
+        // a PAID order is waiting to be assigned (a manual transfer already alerts through its proof submission).
+        if (heldForCandidate && receiptQuote is not null)
+        {
+            await NotifyAdminsSafeAsync(
+                row,
+                ManualPaymentOrder.FromQuote(receiptQuote),
+                Truncate(transaction.Gateway, 32),
+                receivingAccount: null,
+                ct,
+                headline: "A PAID order for ANOTHER candidate is waiting to be assigned. The payment cleared; nothing was added to the buyer's account. Assign the items below to the candidate named in the order (Admin > Users > Access).");
+        }
+
         return row;
     }
 
@@ -1402,7 +1450,9 @@ public sealed class ManualPaymentService : IManualPaymentService
                 && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(subscription.Status))
             .ToListAsync(ct);
         // The other packages bought in the same order are not "replaced" by it.
-        foreach (var subscription in replaced.Where(row => orderQuoteId is null || !CartPlanOrder.IsExtraOf(row.Id, orderQuoteId)))
+        // Only a genuine upgrade replaces what the learner already holds, never a package of the same order (PlanReplacement).
+        foreach (var subscription in replaced.Where(row => (orderQuoteId is null || !CartPlanOrder.IsExtraOf(row.Id, orderQuoteId))
+            && PlanReplacement.Replaces(activatedSubscription.PlanId, row.PlanId)))
         {
             SubscriptionStateMachine.Transition(
                 subscription,

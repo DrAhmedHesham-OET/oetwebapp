@@ -728,6 +728,23 @@ public partial class LearnerService
 
         var now = DateTimeOffset.UtcNow;
         var parentSubscriptionId = request.ParentSubscriptionId?.Trim();
+
+        // An order for ANOTHER candidate (owner brief 13 Nov 2026): the buyer's own holdings, profession and eligibility are not
+        // checked (they describe the buyer, not the friend), and nothing is ever granted to the buyer - see CartBeneficiary.
+        var beneficiary = CartBeneficiary.Validate(request.Beneficiary, (await EnsureUserAsync(userId, cancellationToken)).Email);
+        if (beneficiary is not null && (normalizedProductType is "plan_upgrade" or "plan_downgrade" or "review_credits"))
+        {
+            throw ApiException.Validation(
+                "beneficiary_not_supported",
+                "An upgrade or a credit top-up applies to your own account, so it cannot be bought for another candidate.",
+                [new ApiFieldError("beneficiaryEmail", "not_supported", "Remove the other candidate's details, or buy a package or add-on instead.")]);
+        }
+
+        if (beneficiary is not null)
+        {
+            parentSubscriptionId = null;
+        }
+
         BillingAddOn? quotedAddOn = null;
         if (normalizedProductType == "addon_purchase")
         {
@@ -747,30 +764,24 @@ public partial class LearnerService
 
             if (quotedAddOn.RequiresEligibleParent)
             {
+                // Owner final decision 13 Nov 2026 ("Unrestricted cart"): parent-course eligibility never blocks a purchase. A
+                // qualifying enrolment is still preferred as the one the add-on hangs off, a parent the buyer named is honoured
+                // as named, and with neither the add-on hangs off a live course or the hidden stand-alone container below.
+                // Only a Tutor Book the buyer already holds is still refused (a double charge for the same book).
                 var eligibility = addonEligibilityService ?? new AddonEligibilityService(db);
                 var eligibilityResult = await eligibility.ResolveAsync(userId, quotedAddOn.Code, cancellationToken);
-                if (!eligibilityResult.Eligible)
+                if (beneficiary is null && !eligibilityResult.Eligible && string.Equals(eligibilityResult.Reason, "addon_already_owned", StringComparison.Ordinal))
                 {
                     throw ApiException.Validation(
-                        eligibilityResult.Reason ?? "addon_ineligible",
-                        "The selected add-on requires an eligible parent enrolment.",
-                        [new ApiFieldError("priceId", "ineligible", "Choose an add-on that works with one of your active enrolments.")]);
+                        "addon_already_owned",
+                        "The selected add-on is already on your account.",
+                        [new ApiFieldError("priceId", "already_owned", "This add-on is already active, so nothing was charged.")]);
                 }
 
-                if (string.IsNullOrWhiteSpace(parentSubscriptionId))
+                if (eligibilityResult.Eligible && string.IsNullOrWhiteSpace(parentSubscriptionId))
                 {
-                    // One qualifying enrolment is enough (owner handover 2 Nov 2026). With several, the eligibility
-                    // service lists the longest-lived first, so a direct link or a native app that names no parent
-                    // is never refused for it. The checkout page still passes an explicit choice when the buyer made one.
+                    // One qualifying enrolment is enough (owner handover 2 Nov 2026); with several, the longest-lived is listed first.
                     parentSubscriptionId = eligibilityResult.EligibleParents[0].SubscriptionId;
-                }
-                else if (!eligibilityResult.EligibleParents.Any(parent =>
-                    string.Equals(parent.SubscriptionId, parentSubscriptionId, StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw ApiException.Validation(
-                        "parent_subscription_not_eligible",
-                        "The selected parent enrolment is not eligible for this add-on.",
-                        [new ApiFieldError("parentSubscriptionId", "ineligible", "Choose an eligible parent enrolment.")]);
                 }
             }
         }
@@ -781,12 +792,12 @@ public partial class LearnerService
         {
             subscription = await subscriptionQuery.FirstOrDefaultAsync(x => x.Id == parentSubscriptionId, cancellationToken);
         }
-        else if (quotedAddOn is not null && !quotedAddOn.RequiresEligibleParent)
+        else if (quotedAddOn is not null)
         {
             // Quick Check / Exam Prep Pro / OET Mastery / skill packs / mocks:
             // hang off a live course if one exists, otherwise the hidden
             // standalone-addon container. Never scaffold the cheapest Full Course.
-            subscription = await subscriptionQuery
+            subscription = beneficiary is not null ? null : await subscriptionQuery
                 .Where(s => s.PlanId != Subscription.StandaloneAddonPlanId
                     && (s.Status == SubscriptionStatus.Active
                         || s.Status == SubscriptionStatus.Trial
@@ -875,15 +886,19 @@ public partial class LearnerService
                     [new ApiFieldError("priceId", "unknown", "Choose a published billing plan.")]);
 
             AdminService.EnsurePlanCanStartNewSubscription(targetPlan);
-            await EnsurePlanMatchesLearnerProfessionAsync(
-                await EnsureUserAsync(userId, cancellationToken),
-                targetPlan,
-                cancellationToken);
+            if (beneficiary is null)
+            {
+                await EnsurePlanMatchesLearnerProfessionAsync(
+                    await EnsureUserAsync(userId, cancellationToken),
+                    targetPlan,
+                    cancellationToken);
+            }
 
             // Full Course / Crash bundles: refuse an owned / lower / must-upgrade purchase before any scaffold is touched,
             // and find the lower tier an upgrade pays the difference from.
-            var bundleUpgradeFrom = await ResolveBundleUpgradeReferenceAsync(
-                userId, targetPlan, normalizedProductType, cancellationToken);
+            var bundleUpgradeFrom = beneficiary is null
+                ? await ResolveBundleUpgradeReferenceAsync(userId, targetPlan, normalizedProductType, cancellationToken)
+                : null;
 
             // A pre-payment Draft scaffold may be REUSED for this quote unless one of
             // its earlier quotes still matters. Previously any quote at all — even a
@@ -927,7 +942,7 @@ public partial class LearnerService
 
             // The Tutor Book an upgrade starts from belongs to the very subscription this order replaces, so it never blocks
             // the upgrade (165 to 220 would otherwise be refused for already owning the TutorBook).
-            if (targetPlan.BundledTutorBook && bundleUpgradeFrom is null && await UserOwnsTutorBookAsync(userId, cancellationToken))
+            if (beneficiary is null && targetPlan.BundledTutorBook && bundleUpgradeFrom is null && await UserOwnsTutorBookAsync(userId, cancellationToken))
             {
                 throw ApiException.Validation(
                     "tutor_book_already_owned",
@@ -984,8 +999,8 @@ public partial class LearnerService
             if (normalizedProductType == "plan_purchase")
             {
                 var (extraPlanCodes, cartAddOnCodes) = await SplitCartPlanCodesAsync(request.AddOnCodes, targetPlan.Code, cancellationToken);
-                subtotal += await AppendCartPlanItemsAsync(userId, targetPlan, extraPlanCodes, items, extraPlans, cancellationToken);
-                subtotal += await AppendCartAddOnItemsAsync(cartAddOnCodes, planCode, currentPlan, items, snapshotAddOns, cancellationToken);
+                subtotal += await AppendCartPlanItemsAsync(userId, targetPlan, extraPlanCodes, items, extraPlans, beneficiary is not null, cancellationToken);
+                subtotal += await AppendCartAddOnItemsAsync(userId, cartAddOnCodes, planCode, currentPlan, items, snapshotAddOns, beneficiary is not null, cancellationToken);
                 addOnCodes = NormalizeCodes(items.Where(line => line.Kind == "addon").Select(line => line.Code).ToList());
                 if (items.Count > 1)
                 {
@@ -1008,14 +1023,6 @@ public partial class LearnerService
                     "unknown_addon",
                     $"Unknown billing add-on '{request.PriceId}'.",
                     [new ApiFieldError("priceId", "unknown", "Choose a published add-on.")]);
-
-            if (!IsAddOnCompatibleWithPlan(addOn, currentPlan))
-            {
-                throw ApiException.Validation(
-                    "addon_incompatible",
-                    "The selected add-on is not available for your current plan.",
-                    [new ApiFieldError("priceId", "incompatible", "Choose an add-on that works with your current plan.")]);
-            }
 
             if (addOn.MaxQuantity is not null && request.Quantity > addOn.MaxQuantity.Value)
             {
@@ -1043,7 +1050,7 @@ public partial class LearnerService
             // whole cart is charged in one payment and fulfilled by the existing
             // ApplyCheckoutCompletionAsync loop over the quote items. An empty AddOnCodes
             // list keeps the single add-on behaviour byte-for-byte.
-            subtotal += await AppendCartAddOnItemsAsync(request.AddOnCodes, addOn.Code, currentPlan, items, snapshotAddOns, cancellationToken);
+            subtotal += await AppendCartAddOnItemsAsync(userId, request.AddOnCodes, addOn.Code, currentPlan, items, snapshotAddOns, beneficiary is not null, cancellationToken);
             addOnCodes = NormalizeCodes(items.Select(line => line.Code).ToList());
             summary = items.Count == 1
                 ? $"{request.Quantity} x {addOn.Name}."
@@ -1128,6 +1135,19 @@ public partial class LearnerService
             ["planCode"] = planCode,
             ["addOnCodes"] = addOnCodes
         };
+
+        if (beneficiary is not null)
+        {
+            // Saved with the order so every later step (payment, receipt, approval, admin screens) sees the same beneficiary. No
+            // account is looked up or matched here: the admin finds the right account, and the buyer learns nothing about who is registered.
+            validation["forOtherCandidate"] = true;
+            validation["beneficiary"] = new Dictionary<string, object?>
+            {
+                ["name"] = beneficiary.Name,
+                ["email"] = beneficiary.Email,
+                ["note"] = beneficiary.Note,
+            };
+        }
 
         CouponPriceResult? couponPricing = null;
         if (!string.IsNullOrWhiteSpace(request.CouponCode))
@@ -1408,59 +1428,69 @@ public partial class LearnerService
     }
 
     /// <summary>
-    /// Composes the "extra" cart add-ons (every code in <paramref name="cartAddOnCodes"/>
-    /// except the primary <paramref name="primaryCode"/> and anything already staged in
-    /// <paramref name="snapshotAddOns"/>) into the shared quote as one-each add-on line
-    /// items, returning the summed price of the appended lines so the caller can fold it
-    /// into the quote subtotal. Standalone-only: an add-on that requires an eligible parent
-    /// is rejected here (must be purchased on its own) rather than silently attached to the
-    /// wrong enrolment. An empty/absent list is a no-op, preserving single-item behaviour.
+    /// Composes the cart's add-ons (every code in <paramref name="cartAddOnCodes"/> except the primary <paramref name="primaryCode"/>)
+    /// into the shared quote, returning the summed price of the appended lines so the caller can fold it into the subtotal. A code
+    /// that appears N times is ONE line of quantity N (owner brief 13 Nov 2026: "additional quantities of the same item").
+    /// Add-ons are never refused for the parent course the buyer holds or for the other items in the cart (the owner's "Unrestricted
+    /// cart" decision): they hang off the order's own course, a live course or the stand-alone container. Only an unknown add-on
+    /// and the add-on's own catalogue maximum quantity are refused. An empty list is a no-op, preserving single-item behaviour.
     /// </summary>
     private async Task<decimal> AppendCartAddOnItemsAsync(
+        string userId,
         List<string>? cartAddOnCodes,
         string? primaryCode,
         BillingPlan? currentPlan,
         List<BillingQuoteLineItem> items,
         List<BillingAddOn> snapshotAddOns,
+        bool forOtherCandidate,
         CancellationToken cancellationToken)
     {
+        _ = currentPlan;
         var appendedTotal = 0m;
-        foreach (var extraCode in NormalizeCodes(cartAddOnCodes))
+        var quantities = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var raw in cartAddOnCodes ?? [])
         {
-            if (!string.IsNullOrWhiteSpace(primaryCode)
-                && string.Equals(extraCode, primaryCode, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+            var code = raw?.Trim();
+            if (string.IsNullOrWhiteSpace(code)) continue;
+            if (!string.IsNullOrWhiteSpace(primaryCode) && string.Equals(code, primaryCode, StringComparison.OrdinalIgnoreCase)) continue;
+            if (snapshotAddOns.Any(existing => string.Equals(existing.Code, code, StringComparison.OrdinalIgnoreCase))) continue;
+            if (!quantities.TryAdd(code, 1)) quantities[code]++; else order.Add(code);
+        }
 
-            if (snapshotAddOns.Any(existing => string.Equals(existing.Code, extraCode, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
+        foreach (var extraCode in order)
+        {
+            var quantity = quantities[extraCode];
             var extraAddOn = await FindPurchasableBillingAddOnAsync(extraCode, cancellationToken)
                 ?? throw ApiException.Validation(
                     "unknown_addon",
                     $"Unknown billing add-on '{extraCode}'.",
                     [new ApiFieldError("addOnCodes", "unknown", "Remove the unavailable item from your cart.")]);
 
-            if (!IsAddOnCompatibleWithPlan(extraAddOn, currentPlan))
+            // A Tutor Book the buyer already holds is the one add-on refused as a double charge, wherever it sits in the cart.
+            if (!forOtherCandidate
+                && extraAddOn.RequiresEligibleParent
+                && string.Equals(extraAddOn.AddonKind, "tutor_book", StringComparison.OrdinalIgnoreCase))
             {
-                throw ApiException.Validation(
-                    "addon_incompatible",
-                    $"'{extraAddOn.Name}' is not available for your current plan.",
-                    [new ApiFieldError("addOnCodes", "incompatible", "Remove the incompatible item from your cart.")]);
+                var ownership = await (addonEligibilityService ?? new AddonEligibilityService(db)).ResolveAsync(userId, extraAddOn.Code, cancellationToken);
+                if (!ownership.Eligible && string.Equals(ownership.Reason, "addon_already_owned", StringComparison.Ordinal))
+                {
+                    throw ApiException.Validation(
+                        "addon_already_owned",
+                        $"'{extraAddOn.Name}' is already on your account.",
+                        [new ApiFieldError("addOnCodes", "already_owned", "Remove it from your cart: it is already active, so nothing would be gained.")]);
+                }
             }
 
-            if (extraAddOn.RequiresEligibleParent)
+            if (extraAddOn.MaxQuantity is not null && quantity > extraAddOn.MaxQuantity.Value)
             {
                 throw ApiException.Validation(
-                    "addon_requires_parent",
-                    $"'{extraAddOn.Name}' must be purchased on its own.",
-                    [new ApiFieldError("addOnCodes", "requires_parent", "Check this item out separately.")]);
+                    "addon_quantity_exceeded",
+                    $"'{extraAddOn.Name}' allows at most {extraAddOn.MaxQuantity.Value} per order.",
+                    [new ApiFieldError("addOnCodes", "max_exceeded", "Reduce the quantity of this item in your cart.")]);
             }
 
-            var lineAmount = Math.Round(extraAddOn.Price, 2, MidpointRounding.AwayFromZero);
+            var lineAmount = Math.Round(extraAddOn.Price * quantity, 2, MidpointRounding.AwayFromZero);
             appendedTotal += lineAmount;
             snapshotAddOns.Add(extraAddOn);
             items.Add(new BillingQuoteLineItem(
@@ -1469,7 +1499,7 @@ public partial class LearnerService
                 extraAddOn.Name,
                 lineAmount,
                 extraAddOn.Currency,
-                1,
+                quantity,
                 extraAddOn.Description));
         }
 
@@ -1488,20 +1518,30 @@ public partial class LearnerService
     {
         var plans = new List<string>();
         var others = new List<string>();
-        foreach (var code in NormalizeCodes(cartCodes))
+        var planCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in cartCodes ?? [])
         {
+            var code = raw?.Trim();
+            if (string.IsNullOrWhiteSpace(code)) continue;
             if (string.Equals(code, primaryPlanCode, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (await FindBillingAddOnAsync(code, cancellationToken) is null
-                && await FindBillingPlanAsync(code, cancellationToken) is not null)
+            if (!planCache.TryGetValue(code, out var isPlan))
             {
-                plans.Add(code);
+                isPlan = await FindBillingAddOnAsync(code, cancellationToken) is null
+                    && await FindBillingPlanAsync(code, cancellationToken) is not null;
+                planCache[code] = isPlan;
+            }
+
+            if (isPlan)
+            {
+                if (!plans.Contains(code, StringComparer.OrdinalIgnoreCase)) plans.Add(code);
             }
             else
             {
+                // A repeated add-on code is a quantity, never a duplicate to drop.
                 others.Add(code);
             }
         }
@@ -1510,10 +1550,10 @@ public partial class LearnerService
     }
 
     /// <summary>
-    /// Adds each further course package of the cart as its own plan line (one each), applying to it the same refusals a single
-    /// plan purchase gets (published, profession, bundle already owned / upgrade, Tutor Book already owned), then refuses the
-    /// cart when two of its packages genuinely overlap (<see cref="CartPlanOrder.FindConflict"/>). Nothing is replaced or dropped
-    /// silently: a refusal names the packages and the quote is not created. Returns the summed price of the added lines.
+    /// Adds each further course package of the cart as its own plan line (one each), applying to it the refusals a single plan
+    /// purchase gets about the BUYER's own account (published, profession, bundle already owned / upgrade, Tutor Book already owned,
+    /// one currency). No combination of packages is ever refused (owner brief 13 Nov 2026, "Unrestricted cart"): nothing in the cart
+    /// blocks, replaces or removes anything else. Returns the summed price of the added lines.
     /// </summary>
     private async Task<decimal> AppendCartPlanItemsAsync(
         string userId,
@@ -1521,6 +1561,7 @@ public partial class LearnerService
         List<string> extraPlanCodes,
         List<BillingQuoteLineItem> items,
         List<BillingPlan> extraPlans,
+        bool forOtherCandidate,
         CancellationToken cancellationToken)
     {
         if (extraPlanCodes.Count == 0)
@@ -1529,7 +1570,6 @@ public partial class LearnerService
         }
 
         var user = await EnsureUserAsync(userId, cancellationToken);
-        var planRefs = new List<CartPlanOrder.PlanRef> { new(primaryPlan.Code, primaryPlan.Name, primaryPlan.BundledTutorBook) };
         var appendedTotal = 0m;
         foreach (var code in extraPlanCodes)
         {
@@ -1540,7 +1580,10 @@ public partial class LearnerService
                     [new ApiFieldError("addOnCodes", "unknown", "Remove the unavailable package from your cart.")]);
 
             AdminService.EnsurePlanCanStartNewSubscription(plan);
-            await EnsurePlanMatchesLearnerProfessionAsync(user, plan, cancellationToken);
+            if (!forOtherCandidate)
+            {
+                await EnsurePlanMatchesLearnerProfessionAsync(user, plan, cancellationToken);
+            }
 
             if (!string.Equals(plan.Currency, primaryPlan.Currency, StringComparison.OrdinalIgnoreCase))
             {
@@ -1552,7 +1595,7 @@ public partial class LearnerService
 
             // Refuses a bundle already held / a lower tier / a plain purchase of a higher tier ("use Upgrade"); an upgrade that would
             // pay only the difference is priced on its own, never inside a cart.
-            if (await ResolveBundleUpgradeReferenceAsync(userId, plan, "plan_purchase", cancellationToken) is not null)
+            if (!forOtherCandidate && await ResolveBundleUpgradeReferenceAsync(userId, plan, "plan_purchase", cancellationToken) is not null)
             {
                 throw ApiException.Validation(
                     "cart_item_requires_own_checkout",
@@ -1560,7 +1603,7 @@ public partial class LearnerService
                     [new ApiFieldError("addOnCodes", "requires_own_checkout", "Remove it from this cart and use Upgrade on your current package.")]);
             }
 
-            if (plan.BundledTutorBook && await UserOwnsTutorBookAsync(userId, cancellationToken))
+            if (!forOtherCandidate && plan.BundledTutorBook && await UserOwnsTutorBookAsync(userId, cancellationToken))
             {
                 throw ApiException.Validation(
                     "tutor_book_already_owned",
@@ -1568,19 +1611,10 @@ public partial class LearnerService
                     [new ApiFieldError("addOnCodes", "already_owned", "Choose the course-only option or contact support.")]);
             }
 
-            planRefs.Add(new CartPlanOrder.PlanRef(plan.Code, plan.Name, plan.BundledTutorBook));
             extraPlans.Add(plan);
             var lineAmount = Math.Round(plan.Price, 2, MidpointRounding.AwayFromZero);
             appendedTotal += lineAmount;
             items.Add(new BillingQuoteLineItem("plan", plan.Code, plan.Name, lineAmount, plan.Currency, 1, plan.Description));
-        }
-
-        if (CartPlanOrder.FindConflict(planRefs) is { } conflict)
-        {
-            throw ApiException.Validation(
-                "cart_plans_incompatible",
-                conflict,
-                [new ApiFieldError("addOnCodes", "incompatible", "Remove one of these packages from your cart.")]);
         }
 
         return appendedTotal;

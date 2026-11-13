@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InlineAlert } from '@/components/ui/alert';
 import { formatMoney } from '@/lib/money';
-import { useCartItems, useCartStore } from '@/lib/cart/cart-store';
+import { cartItemTotal, useCartItems, useCartStore } from '@/lib/cart/cart-store';
+import { QuantityStepper } from '@/components/cart/QuantityStepper';
 import { buildCheckoutReviewHref } from '@/lib/cart/checkout';
 import { useContinueShoppingHref } from '@/lib/cart/continue-shopping';
 
@@ -49,7 +50,7 @@ export function CartPageView({ emptyStateHref }: CartPageViewProps) {
 
   const currency = items[0]?.currency ?? 'GBP';
   const hasItems = items.length > 0;
-  const subtotal = items.reduce((sum, item) => sum + item.price, 0);
+  const subtotal = items.reduce((sum, item) => sum + cartItemTotal(item), 0);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:py-10">
@@ -98,10 +99,11 @@ export function CartPageView({ emptyStateHref }: CartPageViewProps) {
                   <div className="flex-1">
                     <p className="font-semibold text-navy">{item.name}</p>
                     <p className="mt-2 text-xs uppercase tracking-wider text-muted">{item.kind}</p>
+                    <QuantityStepper item={item} />
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <p className="text-sm font-semibold text-navy">
-                      {formatMoney(item.price, { currency: item.currency })}
+                      {formatMoney(cartItemTotal(item), { currency: item.currency })}
                     </p>
                     <button
                       type="button"

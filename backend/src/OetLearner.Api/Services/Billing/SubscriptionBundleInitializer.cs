@@ -107,14 +107,19 @@ public static class SubscriptionBundleInitializer
     /// helper does not inspect history.</para>
     /// </summary>
     public static void ApplyAddOnEntitlements(Subscription subscription, BillingAddOn addon)
+        => ApplyAddOnEntitlements(subscription, addon, 1);
+
+    /// <summary>Same, for <paramref name="quantity"/> purchased units (a cart may buy the same add-on several times).</summary>
+    public static void ApplyAddOnEntitlements(Subscription subscription, BillingAddOn addon, int quantity)
     {
+        quantity = Math.Max(1, quantity);
         if (addon.LettersGranted > 0)
         {
-            subscription.WritingAssessmentsRemaining = checked(subscription.WritingAssessmentsRemaining + addon.LettersGranted);
+            subscription.WritingAssessmentsRemaining = checked(subscription.WritingAssessmentsRemaining + addon.LettersGranted * quantity);
         }
         if (addon.SessionsGranted > 0)
         {
-            subscription.SpeakingSessionsRemaining = checked(subscription.SpeakingSessionsRemaining + addon.SessionsGranted);
+            subscription.SpeakingSessionsRemaining = checked(subscription.SpeakingSessionsRemaining + addon.SessionsGranted * quantity);
         }
     }
 
@@ -124,14 +129,19 @@ public static class SubscriptionBundleInitializer
     /// locked <see cref="BillingAddOnVersion"/>. Does NOT touch
     /// <c>AiCreditsRemaining</c>.</summary>
     public static void ApplyAddOnEntitlements(Subscription subscription, BillingAddOnVersion version)
+        => ApplyAddOnEntitlements(subscription, version, 1);
+
+    /// <summary>Same, for <paramref name="quantity"/> purchased units.</summary>
+    public static void ApplyAddOnEntitlements(Subscription subscription, BillingAddOnVersion version, int quantity)
     {
+        quantity = Math.Max(1, quantity);
         if (version.LettersGranted > 0)
         {
-            subscription.WritingAssessmentsRemaining = checked(subscription.WritingAssessmentsRemaining + version.LettersGranted);
+            subscription.WritingAssessmentsRemaining = checked(subscription.WritingAssessmentsRemaining + version.LettersGranted * quantity);
         }
         if (version.SessionsGranted > 0)
         {
-            subscription.SpeakingSessionsRemaining = checked(subscription.SpeakingSessionsRemaining + version.SessionsGranted);
+            subscription.SpeakingSessionsRemaining = checked(subscription.SpeakingSessionsRemaining + version.SessionsGranted * quantity);
         }
     }
 

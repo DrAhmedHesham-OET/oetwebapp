@@ -93,7 +93,8 @@ internal static class CourseBundleFulfilment
         string orderReference,
         bool adminGrant,
         CancellationToken ct,
-        bool? computerBasedOverride = null)
+        bool? computerBasedOverride = null,
+        string? sameOrderQuoteId = null)
     {
         var counts = await LoadCountsAsync(db, subscription.PlanVersionId, subscription.PlanId, ct);
         // Every legacy plan (no website counts, not in a bundle chain) leaves here at the cost of one read.
@@ -104,7 +105,7 @@ internal static class CourseBundleFulfilment
             return;
         }
 
-        var replaced = adminGrant ? null : await FindReplacedBundleAsync(db, subscription, ct);
+        var replaced = adminGrant ? null : await FindReplacedBundleAsync(db, subscription, sameOrderQuoteId, ct);
         var replacedCounts = replaced is null
             ? null
             : await LoadCountsAsync(db, replaced.PlanVersionId, replaced.PlanId, ct);
@@ -160,7 +161,7 @@ internal static class CourseBundleFulfilment
     /// predecessor. A lapsed subscription is never one: it carries nothing forward.
     /// </summary>
     private static async Task<Subscription?> FindReplacedBundleAsync(
-        LearnerDbContext db, Subscription subscription, CancellationToken ct)
+        LearnerDbContext db, Subscription subscription, string? sameOrderQuoteId, CancellationToken ct)
     {
         if (CourseBundlePolicy.Family(subscription.PlanId) is null)
         {
@@ -168,6 +169,10 @@ internal static class CourseBundleFulfilment
         }
 
         var now = DateTimeOffset.UtcNow;
+        // Two packages of one cart are independent: neither is "the lower tier" the other upgrades.
+        var orderPrimaryId = string.IsNullOrWhiteSpace(sameOrderQuoteId)
+            ? null
+            : await db.BillingQuotes.AsNoTracking().Where(q => q.Id == sameOrderQuoteId).Select(q => q.SubscriptionId).FirstOrDefaultAsync(ct);
         var others = await db.Subscriptions.AsNoTracking()
             .Where(row => row.UserId == subscription.UserId
                 && row.Id != subscription.Id
@@ -175,6 +180,8 @@ internal static class CourseBundleFulfilment
                 && (row.ExpiresAt == null || row.ExpiresAt > now))
             .ToListAsync(ct);
         return others
+            .Where(row => sameOrderQuoteId is null
+                || (!CartPlanOrder.IsExtraOf(row.Id, sameOrderQuoteId) && !string.Equals(row.Id, orderPrimaryId, StringComparison.Ordinal)))
             .Where(row => CourseBundlePolicy.IsUpgrade(row.PlanId, subscription.PlanId)
                 && (SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(row.Status)
                     || (row.Status == SubscriptionStatus.Cancelled && row.ChangedAt >= subscription.StartedAt)))

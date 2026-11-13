@@ -203,7 +203,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
                 subscriptionId,
                 ct);
             if (string.IsNullOrWhiteSpace(receipt.AccessGrantedSubscriptionId)
-                && !string.IsNullOrWhiteSpace(quote.SubscriptionId))
+                && !string.IsNullOrWhiteSpace(quote.SubscriptionId)
+                && !CartBeneficiary.IsForOther(quote))
             {
                 receipt.AccessGrantedSubscriptionId = quote.SubscriptionId;
             }
@@ -256,6 +257,14 @@ public partial class LearnerService : IOfflineOrderFulfilment
         if (!offlineApproval)
         {
             await EnsureQuoteSnapshotMatchesCurrentCatalogAsync(quote, ct);
+        }
+
+        // An order for ANOTHER candidate (owner brief 13 Nov 2026): the payment is recorded and receipted, but nothing is granted
+        // to the buyer; an admin assigns the items to the right account. Never granted automatically to anyone.
+        if (CartBeneficiary.FromQuote(quote) is { } beneficiary)
+        {
+            await CompleteOrderHeldForBeneficiaryAsync(transaction, quote, quoteResponse, beneficiary, offlineApproval, now, ct);
+            return;
         }
 
         if (!string.IsNullOrWhiteSpace(quote.PlanCode) && string.Equals(transaction.TransactionType, "subscription_payment", StringComparison.OrdinalIgnoreCase))
@@ -324,8 +333,10 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     && row.Id != subscription.Id
                     && SubscriptionStateMachine.CurrentOwnershipStatuses.Contains(row.Status))
                 .ToListAsync(ct);
-            // The other packages bought in this same order are not "replaced" by it.
-            foreach (var replaced in replacedSubscriptions.Where(row => !CartPlanOrder.IsExtraOf(row.Id, quote.Id)))
+            // Only a genuine upgrade replaces what the learner already holds (PlanReplacement), and never a package bought in this
+            // same order: every other package stays active (owner brief 13 Nov 2026, "without overwriting existing access").
+            foreach (var replaced in replacedSubscriptions.Where(row => !CartPlanOrder.IsExtraOf(row.Id, quote.Id)
+                && PlanReplacement.Replaces(subscription.PlanId, row.PlanId)))
             {
                 SubscriptionStateMachine.Transition(
                     replaced,
@@ -436,7 +447,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     resolvedExtensionDays = addOnVersion.ExtensionDays;
                     if (!string.Equals(resolvedAddonKind, "tutor_book", StringComparison.OrdinalIgnoreCase))
                     {
-                        SubscriptionBundleInitializer.ApplyAddOnEntitlements(subscription, addOnVersion);
+                        SubscriptionBundleInitializer.ApplyAddOnEntitlements(subscription, addOnVersion, Math.Max(1, item.Quantity));
                     }
                 }
                 else
@@ -448,7 +459,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
                         resolvedExtensionDays = liveAddOnForEntitlements.ExtensionDays;
                         if (!string.Equals(resolvedAddonKind, "tutor_book", StringComparison.OrdinalIgnoreCase))
                         {
-                            SubscriptionBundleInitializer.ApplyAddOnEntitlements(subscription, liveAddOnForEntitlements);
+                            SubscriptionBundleInitializer.ApplyAddOnEntitlements(subscription, liveAddOnForEntitlements, Math.Max(1, item.Quantity));
                         }
                     }
                 }
@@ -703,6 +714,114 @@ public partial class LearnerService : IOfflineOrderFulfilment
     }
 
     /// <summary>
+    /// Completes a PAID order that is for another candidate: coupon, collected amount, invoice, receipt, audit trail and the
+    /// buyer's confirmation - and nothing else. No subscription is activated, no credit, balance or add-on is applied and the
+    /// buyer's own access is untouched. The audit row names the beneficiary and every item so an admin can assign them
+    /// (Admin &gt; Users &gt; Access) to the right account, never an assumed one.
+    /// </summary>
+    private async Task CompleteOrderHeldForBeneficiaryAsync(
+        PaymentTransaction transaction,
+        BillingQuote quote,
+        BillingQuoteResponse quoteResponse,
+        CartBeneficiary.Details beneficiary,
+        bool offlineApproval,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        await BillingCouponLedger.FinaliseAppliedAsync(db, quote, quote.SubscriptionId ?? string.Empty, transaction.GatewayTransactionId, now, ct);
+        BillingCouponLedger.RecordCollected(
+            quote,
+            transaction.Amount,
+            transaction.Currency,
+            transaction.Gateway,
+            transaction.GatewayTransactionId,
+            now,
+            matchesQuote: transaction.Amount == quote.TotalAmount
+                && string.Equals(transaction.Currency, quote.Currency, StringComparison.OrdinalIgnoreCase));
+
+        // The money has settled here (a verified gateway payment, or an admin who confirmed the funds), so the invoice is Paid.
+        var invoiceId = TruncateIdentifier($"inv-{quote.Id}");
+        if (await db.Invoices.FirstOrDefaultAsync(x => x.Id == invoiceId, ct) is null)
+        {
+            db.Invoices.Add(new Invoice
+            {
+                Id = invoiceId,
+                UserId = transaction.LearnerUserId,
+                Number = await AllocateInvoiceNumberAsync(transaction.LearnerUserId, invoiceId, ct),
+                IssuedAt = now,
+                Amount = quote.TotalAmount,
+                Currency = quote.Currency,
+                Status = "Paid",
+                Description = $"{quoteResponse.Summary} For {beneficiary.Name}.",
+                PlanVersionId = quote.PlanVersionId,
+                AddOnVersionIdsJson = quote.AddOnVersionIdsJson,
+                CouponVersionId = quote.CouponVersionId,
+                QuoteId = quote.Id,
+                CheckoutSessionId = transaction.GatewayTransactionId,
+                SubscriptionId = null,
+                Source = offlineApproval ? InvoiceSources.ManualProof : InvoiceSources.Gateway,
+                ReconciledAt = now
+            });
+        }
+
+        quote.Status = BillingQuoteStatus.Completed;
+        quote.CheckoutSessionId = transaction.GatewayTransactionId;
+
+        await TryWriteGatewayReceiptAsync(transaction, quote, quoteResponse.Summary, null, ct);
+
+        var itemNames = quoteResponse.Items.Select(item => item.Quantity > 1 ? $"{item.Name} x {item.Quantity}" : item.Name).ToList();
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = $"AUD-{Guid.NewGuid():N}",
+            OccurredAt = now,
+            ActorId = transaction.LearnerUserId,
+            ActorName = $"system:billing:{transaction.Gateway}",
+            Action = "order.held_for_beneficiary",
+            ResourceType = "BillingQuote",
+            ResourceId = quote.Id,
+            Details = JsonSupport.Serialize(new
+            {
+                quoteId = quote.Id,
+                buyerUserId = transaction.LearnerUserId,
+                beneficiaryName = beneficiary.Name,
+                beneficiaryEmail = beneficiary.Email,
+                note = beneficiary.Note,
+                items = quoteResponse.Items.Select(item => new { item.Kind, item.Code, item.Name, item.Quantity, item.Amount }),
+                total = quote.TotalAmount,
+                currency = quote.Currency,
+                gateway = transaction.Gateway,
+                status = "held_for_assignment"
+            })
+        });
+
+        await AddBillingEventIfMissingAsync(new BillingEvent
+        {
+            Id = $"bill-evt-{Guid.NewGuid():N}",
+            UserId = transaction.LearnerUserId,
+            QuoteId = quote.Id,
+            EventType = "checkout_completed_held_for_beneficiary",
+            EntityType = "PaymentTransaction",
+            EntityId = transaction.GatewayTransactionId,
+            PayloadJson = JsonSupport.Serialize(new { quoteId = quote.Id, items = quoteResponse.Items, totalAmount = quote.TotalAmount, currency = quote.Currency }),
+            OccurredAt = now
+        }, ct);
+
+        await notifications.CreateForLearnerAsync(
+            NotificationEventKey.LearnerPaymentSucceeded,
+            transaction.LearnerUserId,
+            "PaymentTransaction",
+            transaction.GatewayTransactionId,
+            now.UtcDateTime.ToString("yyyy-MM-dd"),
+            new Dictionary<string, object?>
+            {
+                ["amount"] = quote.TotalAmount,
+                ["currency"] = quote.Currency,
+                ["planName"] = $"{string.Join(", ", itemNames)} (for {beneficiary.Name}, held for assignment)"
+            },
+            ct);
+    }
+
+    /// <summary>
     /// Applies ONE course package of a paid order to its subscription: delivery / verification state, wallet and AI credits,
     /// the bundled entitlement template, bundle practice lots and the status transition. The order's first plan runs it as
     /// <paramref name="isPrimary"/> at checkout completion; every further plan of a multi-package cart runs it on its own
@@ -897,7 +1016,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     subscription,
                     $"plan:{quote.Id}:{targetPlan.Code}",
                     adminGrant: false,
-                    ct);
+                    ct,
+                    sameOrderQuoteId: quote.Id);
             }
 
             // Owner rule (2 Nov 2026): ONE self-service freeze per account, ever. Buying a plan no longer

@@ -1,4 +1,4 @@
-import type { CartItem } from './cart-store';
+import { cartItemQuantity, type CartItem } from './cart-store';
 
 /**
  * Builds the `/checkout/review` URL for the current cart.
@@ -13,24 +13,26 @@ import type { CartItem } from './cart-store';
  * Mapping onto the express checkout contract: the first plan (if any) is the
  * primary `priceId`; every other line - further course packages as well as
  * add-ons - is a repeated `addOnCodes` param (the server tells a plan code from
- * an add-on code). With no plan, the first add-on is the primary. The backend
- * quote builder composes them into one multi-item quote: one payment, and each
- * course package keeps its own subscription (owner brief 14 Nov 2026).
+ * an add-on code). A code repeated N times is a quantity of N. With no plan, the
+ * first add-on is the primary and its quantity is the `quantity` param. The
+ * backend quote builder composes them into one multi-item quote: one payment,
+ * and each course package keeps its own subscription (owner briefs 13-14 Nov 2026).
  */
 export function buildCheckoutReviewHref(
   items: CartItem[],
   couponCode?: string | null,
 ): string {
   const params = new URLSearchParams();
-  params.set('quantity', '1');
 
   const primary = items.find((item) => item.kind === 'plan') ?? items[0];
+  params.set('quantity', primary && primary.kind === 'addon' ? String(cartItemQuantity(primary)) : '1');
   if (primary) {
     params.set('productType', primary.kind === 'plan' ? 'plan_purchase' : 'addon_purchase');
     params.set('priceId', primary.code);
   }
   for (const item of items) {
-    if (item !== primary) params.append('addOnCodes', item.code);
+    if (item === primary) continue;
+    for (let unit = 0; unit < cartItemQuantity(item); unit += 1) params.append('addOnCodes', item.code);
   }
 
   const coupon = couponCode?.trim();

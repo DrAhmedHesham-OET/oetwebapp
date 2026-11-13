@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import { useAuth } from '@/contexts/auth-context';
 import { toast } from '@/components/ui/toaster';
-import { hasCartDrawerHost, useCartStore, type CartItem } from './cart-store';
+import { cartItemQuantity, hasCartDrawerHost, useCartStore, type CartItem } from './cart-store';
 import { rememberShoppingPage } from './continue-shopping';
 
 const TOAST_MS = 8000;
@@ -55,9 +55,16 @@ export function useAddToCart() {
         const result = store.addItem(item);
 
         if (result.status === 'added') {
-          const count = useCartStore.getState().items.length;
+          const count = useCartStore.getState().items.reduce((sum, line) => sum + cartItemQuantity(line), 0);
           toast.success('Added to cart', {
             description: `${item.name} · ${count} ${count === 1 ? 'item' : 'items'} in your cart`,
+            duration: TOAST_MS,
+            action: { label: 'View cart', onClick: openCart },
+            cancel: continueShopping,
+          });
+        } else if (result.status === 'quantity_increased') {
+          toast.success('Quantity updated', {
+            description: `${item.name} × ${result.quantity}`,
             duration: TOAST_MS,
             action: { label: 'View cart', onClick: openCart },
             cancel: continueShopping,

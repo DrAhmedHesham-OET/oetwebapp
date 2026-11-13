@@ -155,6 +155,13 @@ public partial class LearnerService
                 && purchasedSubscription?.Status != SubscriptionStatus.Active;
         }
 
+        // An order for another candidate holds nothing for the buyer: say so instead of "your account has been updated".
+        var heldForCandidate = status == "completed" ? CartBeneficiary.FromQuote(quote) : null;
+        if (heldForCandidate is not null)
+        {
+            verificationRequired = true;
+        }
+
         // Runtime-configurable support number (Admin > Settings > Support);
         // never hard-code the wa.me link here.
         string? whatsAppLink = null;
@@ -190,9 +197,11 @@ public partial class LearnerService
             manualDeliveryRequired ? whatsAppLink : null,
             verificationRequired,
             verificationRequired ? whatsAppLink : null,
-            verificationRequired
-                ? "Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp."
-                : null);
+            heldForCandidate is not null
+                ? $"Payment received. This order is for {heldForCandidate.Name}, so nothing was added to your account. We will assign it to them and confirm by e-mail."
+                : verificationRequired
+                    ? "Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp."
+                    : null);
     }
 
     public async Task<object> GetBillingExtrasAsync()
@@ -602,6 +611,8 @@ public partial class LearnerService
             : request.Gateway.Trim().ToLowerInvariant();
 
         var normalizedAddOnCodes = NormalizeCodes(request.AddOnCodes);
+        // A code repeated N times is a quantity of N (owner brief 13 Nov 2026): the order itself and its idempotency hash keep every repeat.
+        var cartCodesWithQuantity = (request.AddOnCodes ?? []).Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code.Trim()).ToList();
         var idempotencyKey = NormalizeIdempotencyKey(request.IdempotencyKey);
         var idempotencyRequestHash = idempotencyKey is null
             ? null
@@ -612,10 +623,11 @@ public partial class LearnerService
                 request.Quantity,
                 priceId = request.PriceId?.Trim(),
                 couponCode = request.CouponCode?.Trim().ToUpperInvariant(),
-                addOnCodes = normalizedAddOnCodes.OrderBy(code => code, StringComparer.OrdinalIgnoreCase).ToArray(),
+                addOnCodes = cartCodesWithQuantity.OrderBy(code => code, StringComparer.OrdinalIgnoreCase).ToArray(),
                 gateway = gatewayLabel,
                 quoteId = request.QuoteId?.Trim(),
-                parentSubscriptionId = request.ParentSubscriptionId?.Trim()
+                parentSubscriptionId = request.ParentSubscriptionId?.Trim(),
+                beneficiaryEmail = request.Beneficiary?.Email?.Trim().ToLowerInvariant()
             });
         if (idempotencyKey is not null && idempotencyRequestHash is not null)
         {
@@ -682,10 +694,28 @@ public partial class LearnerService
 
             // A multi-package cart sends its further course packages in the same list as its add-ons.
             var quoteExtraPlans = DeserializeQuoteCatalogSnapshot(quoteEntity)?.ExtraPlans ?? [];
+
+            // The saved order decides who it is for. A client that names a different beneficiary than the one priced is stale
+            // (it would otherwise be granted to the buyer while the screen says it is for a friend).
+            var savedBeneficiary = CartBeneficiary.FromQuote(quoteEntity);
+            var requestedBeneficiaryEmail = request.Beneficiary?.Email?.Trim();
+            if (!string.IsNullOrWhiteSpace(requestedBeneficiaryEmail)
+                && !string.Equals(savedBeneficiary?.Email, requestedBeneficiaryEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                throw ApiException.Validation(
+                    "quote_mismatch",
+                    "The candidate named for this order does not match the saved quote.",
+                    [new ApiFieldError("beneficiary", "mismatch", "Refresh your quote before checking out.")]);
+            }
             if (normalizedAddOnCodes.Count > 0)
             {
                 var requested = normalizedAddOnCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var saved = new HashSet<string>(quoteAddOnCodes.Concat(quoteExtraPlans.Select(extra => extra.Code)), StringComparer.OrdinalIgnoreCase);
+                // An add-on-only cart carries its primary add-on in priceId, never in the extra codes the client sends.
+                if (normalizedProductType == "addon_purchase" && !string.IsNullOrWhiteSpace(request.PriceId))
+                {
+                    saved.Remove(request.PriceId.Trim());
+                }
                 if (!requested.SetEquals(saved))
                 {
                     throw ApiException.Validation(
@@ -699,8 +729,10 @@ public partial class LearnerService
             // saved quote locked in. BuildBillingQuoteAsync already gates the fresh-quote
             // path below, but a stored quote skips it entirely — and the learner's
             // profession may have changed since the quote was built.
+            // The profession gate describes the BUYER, so it does not apply to an order for another candidate.
             if (normalizedProductType is "plan_purchase" or "plan_upgrade" or "plan_downgrade"
-                && !string.IsNullOrWhiteSpace(quoteEntity.PlanCode))
+                && !string.IsNullOrWhiteSpace(quoteEntity.PlanCode)
+                && savedBeneficiary is null)
             {
                 var quotedPlan = await FindBillingPlanAsync(quoteEntity.PlanCode, cancellationToken);
                 if (quotedPlan is not null)
@@ -727,8 +759,9 @@ public partial class LearnerService
                 request.Quantity,
                 request.PriceId,
                 request.CouponCode,
-                normalizedAddOnCodes,
-                request.ParentSubscriptionId), cancellationToken, persistQuote: true);
+                cartCodesWithQuantity,
+                request.ParentSubscriptionId,
+                request.Beneficiary), cancellationToken, persistQuote: true);
             quoteEntity = await db.BillingQuotes.FirstAsync(x => x.Id == quoteResponse.QuoteId && x.UserId == userId, cancellationToken);
         }
 

@@ -8,7 +8,8 @@ import { ArrowRight, Plus, ShoppingBag, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/money';
-import { useCartItems, useCartStore } from '@/lib/cart/cart-store';
+import { cartItemTotal, useCartItems, useCartStore } from '@/lib/cart/cart-store';
+import { QuantityStepper } from '@/components/cart/QuantityStepper';
 import { buildCheckoutReviewHref } from '@/lib/cart/checkout';
 import { isStorefrontPath, useContinueShoppingHref } from '@/lib/cart/continue-shopping';
 
@@ -89,7 +90,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
   if (!open || !mounted) return null;
 
   const currency = items[0]?.currency ?? 'GBP';
-  const subtotal = items.reduce((sum, item) => sum + item.price, 0);
+  const subtotal = items.reduce((sum, item) => sum + cartItemTotal(item), 0);
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title">
@@ -133,10 +134,11 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                       <p className="mt-0.5 text-xs uppercase tracking-wide text-muted">{item.kind}</p>
                     </div>
                     <p className="text-sm font-semibold text-navy">
-                      {formatMoney(item.price, { currency: item.currency })}
+                      {formatMoney(cartItemTotal(item), { currency: item.currency })}
                     </p>
                   </div>
                   <div className="mt-2 flex items-center gap-2">
+                    <QuantityStepper item={item} />
                     <button
                       type="button"
                       onClick={() => removeItem(item.code)}

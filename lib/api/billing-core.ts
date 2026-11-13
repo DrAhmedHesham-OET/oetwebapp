@@ -132,6 +132,13 @@ export async function fetchBilling(): Promise<BillingData> {
   };
 }
 
+/** The candidate an order is for when the buyer is not that candidate (the order is held for admin assignment). */
+export interface BillingBeneficiary {
+  name: string;
+  email: string;
+  note?: string | null;
+}
+
 export async function fetchBillingQuote(input: {
   productType: BillingProductType;
   quantity: number;
@@ -139,6 +146,7 @@ export async function fetchBillingQuote(input: {
   couponCode?: string | null;
   addOnCodes?: string[];
   parentSubscriptionId?: string | null;
+  beneficiary?: BillingBeneficiary | null;
 }): Promise<BillingQuote> {
   const params = new URLSearchParams();
   params.set('productType', input.productType);
@@ -147,7 +155,21 @@ export async function fetchBillingQuote(input: {
   if (input.couponCode) params.set('couponCode', input.couponCode);
   if (input.addOnCodes && input.addOnCodes.length > 0) params.set('addOnCodes', input.addOnCodes.join(','));
   if (input.parentSubscriptionId) params.set('parentSubscriptionId', input.parentSubscriptionId);
-  const quote = await apiRequest<ApiRecord>(`/v1/billing/quote?${params.toString()}`);
+  // An order for another candidate carries that person's name and e-mail: sent as a POST body, never in a URL.
+  const quote = input.beneficiary
+    ? await apiRequest<ApiRecord>('/v1/billing/quote', {
+        method: 'POST',
+        body: JSON.stringify({
+          productType: input.productType,
+          quantity: input.quantity,
+          priceId: input.priceId ?? null,
+          couponCode: input.couponCode ?? null,
+          addOnCodes: input.addOnCodes ?? null,
+          parentSubscriptionId: input.parentSubscriptionId ?? null,
+          beneficiary: input.beneficiary,
+        }),
+      })
+    : await apiRequest<ApiRecord>(`/v1/billing/quote?${params.toString()}`);
   // The backend reports the plan's delivery method inside the quote's `validation`
   // bag rather than as a top-level field. Prefer a top-level value if one ever
   // appears, so promoting it server-side does not need a change here.
@@ -221,6 +243,7 @@ export async function createBillingCheckoutSession(input: {
   quoteId?: string | null;
   gateway?: string;
   idempotencyKey?: string;
+  beneficiary?: BillingBeneficiary | null;
 }): Promise<{ checkoutUrl: string; checkoutSessionId: string; quoteId?: string | null; totalAmount?: number; currency?: string; clientSecret?: string | null; gateway?: string }> {
   const response = await apiRequest<ApiRecord>('/v1/billing/checkout-sessions', {
     method: 'POST',
@@ -233,6 +256,7 @@ export async function createBillingCheckoutSession(input: {
       parentSubscriptionId: input.parentSubscriptionId ?? null,
       quoteId: input.quoteId ?? null,
       gateway: input.gateway ?? null,
+      beneficiary: input.beneficiary ?? null,
       idempotencyKey: input.idempotencyKey ?? crypto.randomUUID?.() ?? String(Date.now()),
     }),
   });
