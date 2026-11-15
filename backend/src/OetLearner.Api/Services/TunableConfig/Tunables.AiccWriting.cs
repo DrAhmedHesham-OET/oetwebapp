@@ -147,6 +147,11 @@ public static partial class Tunables
         "New or replacement wording in a scoped edit longer than this many characters is refused.",
         600, 100, 2000, "characters");
 
+    public static readonly Tunable<int> AiccWrBriefMaxChars = Int(
+        "aicc.wr.brief_max_chars", AreaAiccWriting, "Longest plain-words case idea",
+        "The 'Your idea in plain words' box on the generation form (for example: an advanced Medicine referral for a 55-year-old with worsening breathlessness) is cut to this many characters before it reaches a model. It guides which case is written; it never changes the output format or the rules.",
+        1500, 100, 4000, "characters");
+
     public static readonly Tunable<int> AiccWrRequestFieldMaxChars = Int(
         "aicc.wr.request_field_max_chars", AreaAiccWriting, "Longest free-text field of a generation request",
         "Speciality, setting, patient profile, recipient, purpose and topic on the generation form are cut to this many characters before they reach a model.",

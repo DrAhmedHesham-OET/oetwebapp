@@ -32,7 +32,7 @@ const COUNTS = [1, 5, 10];
 export default function WritingGeneratePanel({ readiness, canEdit, answerFor, onClearAnswerFor, onOpenVersion }: Props) {
   const [form, setForm] = useState({
     profession: '', letterType: 'LT-RR', speciality: '', setting: '', patientProfile: '', recipient: '', complexity: 'moderate', difficulty: 'standard',
-    purpose: '', topic: '', count: 1, cap: '',
+    purpose: '', topic: '', brief: '', count: 1, cap: '',
   });
   const [batchKey, setBatchKey] = useState(() => newKey());
   const [estimate, setEstimate] = useState<WrEstimate | null>(null);
@@ -69,6 +69,7 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
       difficulty: form.difficulty,
       purpose: text(form.purpose),
       topic: text(form.topic),
+      brief: text(form.brief),
       count: form.count,
       batchKey,
       itemSpendCapUsd: cap,
@@ -194,6 +195,13 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
                 </span>
                 <span className="mt-1 block font-normal">{`1, 5, 10 or another number up to ${maxBatch}. Each is its own job and asset.`}</span>
               </div>
+              <Field
+                className="md:col-span-3"
+                label="Your idea in plain words (optional)"
+                hint="Describe the case in a sentence or two. For example: an advanced Medicine referral for a 55-year-old with worsening breathlessness, with investigations, treatment history, social history and a clear referral purpose. It decides which case is written. It never changes the format or the rules."
+              >
+                <textarea className={fieldClass} rows={3} value={form.brief} maxLength={1500} onChange={(e) => update({ brief: e.target.value })} />
+              </Field>
               <Field label="Speciality">
                 <input className={fieldClass} value={form.speciality} maxLength={400} onChange={(e) => update({ speciality: e.target.value })} placeholder="for example respiratory medicine" />
               </Field>

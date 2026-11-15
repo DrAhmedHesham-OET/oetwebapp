@@ -68,7 +68,7 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
             "The existing Live Virtual Patient runtime. Registered for versioning; it still builds its own instructions per session."),
         new(AiccAgentTypes.SpeakingFactory, AiccSkills.Speaking, "Speaking Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
             [],
-            "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices from the current live voices (OpenAI GPT-Live primary, Gemini Live fallback) and publishes to mocks and the Live Virtual Patient. The real-audio Test This Card Live is not built: it needs staging acceptance and your approval. The live Speaking system is not modified."),
+            "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices from the current live voices (OpenAI GPT-Live primary, Gemini Live fallback) and publishes to mocks and the Live Virtual Patient. Test this card live is a real spoken conversation with the patient on the live voice provider; it does not touch the live Speaking system or any candidate record."),
         new(AiccAgentTypes.ReadingFactory, AiccSkills.Reading, "Reading Exam Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
             ["owner: final approved Reading rulebook", "owner: Reading examination blueprint (Part A 20, Part B 6, Part C 16)",
              "owner: expert-authored source materials and Gold Standard exemplar exams", "owner: representative complete Reading sets with answer keys",

@@ -67,6 +67,8 @@ export interface WrGenerateRequest {
   difficulty?: string;
   purpose?: string;
   topic?: string;
+  /** The case in plain words (for example "an advanced Medicine referral for a 55-year-old with worsening breathlessness"). */
+  brief?: string;
   count: number;
   batchKey?: string;
   itemSpendCapUsd?: number;

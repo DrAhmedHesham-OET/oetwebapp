@@ -10,7 +10,7 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 public sealed record AiccWrGenerateRequest(
     string Profession, string LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
     string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Count, string? BatchKey, decimal? ItemSpendCapUsd,
-    string? Mode, string? SourceVersionId);
+    string? Mode, string? SourceVersionId, string? Brief = null);
 
 public sealed record AiccWrOption(string Code, string Label);
 
@@ -200,7 +200,7 @@ public sealed class AiccWrGenerationService(
                 mode = resolved.Mode, profession = resolved.Profession, letterType = resolved.LetterType,
                 speciality = Clean(request.Speciality), setting = Clean(request.Setting), patientProfile = Clean(request.PatientProfile),
                 recipient = Clean(request.Recipient), complexity = Clean(request.Complexity), difficulty = Clean(request.Difficulty),
-                purpose = Clean(request.Purpose), topic = Clean(request.Topic), index, count = resolved.Count,
+                purpose = Clean(request.Purpose), topic = Clean(request.Topic), brief = AiccWrPrompts.ClipBrief(request.Brief), index, count = resolved.Count,
                 sourceVersionId = resolved.SourceVersionId, assetId = resolved.AssetId,
             });
             // The same batch key and index always name the same job, so a repeated request never creates a second one.

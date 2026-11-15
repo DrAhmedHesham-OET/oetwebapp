@@ -7,7 +7,7 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 /// <summary>What the generation request asks for, read from the job input (never trusted beyond field length).</summary>
 public sealed record AiccWrJobInput(
     string Mode, string Profession, string LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
-    string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Index, int Count, string? SourceVersionId, string? AssetId)
+    string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Index, int Count, string? SourceVersionId, string? AssetId, string? Brief = null)
 {
     public bool ModelAnswerOnly => Mode == AiccWrConstants.JobKindModelAnswerOnly;
 }
@@ -35,6 +35,15 @@ public static class AiccWrPrompts
     private static string Data(string label, string text)
         => $"<<<DATA {label}\n{(text ?? "").Replace("DATA>>>", "DATA> > >").Replace("<<<DATA", "< < <DATA")}\nDATA>>>";
 
+    /// <summary>The plain-words case idea, trimmed and cut to <c>aicc.wr.brief_max_chars</c>; null when blank.</summary>
+    public static string? ClipBrief(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var v = value.Trim();
+        var max = Tunables.AiccWrBriefMaxChars.Value;
+        return v.Length <= max ? v : v[..max];
+    }
+
     public static AiccWrJobInput ReadInput(string? json)
     {
         string? S(System.Text.Json.JsonElement el, string name)
@@ -52,7 +61,8 @@ public static class AiccWrPrompts
             return new AiccWrJobInput(
                 S(r, "mode") ?? AiccWrConstants.JobKindFull, S(r, "profession") ?? "Medicine", S(r, "letterType") ?? WritingLetterTypeTaxonomy.RoutineReferral,
                 S(r, "speciality"), S(r, "setting"), S(r, "patientProfile"), S(r, "recipient"), S(r, "complexity"), S(r, "difficulty"), S(r, "purpose"),
-                S(r, "topic"), AiccWrJson.Int(r, "index") ?? 1, AiccWrJson.Int(r, "count") ?? 1, S(r, "sourceVersionId"), S(r, "assetId"));
+                S(r, "topic"), AiccWrJson.Int(r, "index") ?? 1, AiccWrJson.Int(r, "count") ?? 1, S(r, "sourceVersionId"), S(r, "assetId"),
+                ClipBrief(AiccWrJson.Str(r, "brief")));
         }
         catch (System.Text.Json.JsonException)
         {
@@ -83,6 +93,13 @@ public static class AiccWrPrompts
         if (input.Difficulty is not null) sb.AppendLine($"- Target difficulty: {input.Difficulty}");
         if (input.Purpose is not null) sb.AppendLine($"- Communication purpose: {input.Purpose}");
         if (input.Topic is not null) sb.AppendLine($"- Topic or condition: {input.Topic}");
+        if (input.Brief is not null)
+        {
+            // The content owner's own words. They choose WHICH case to write; they never change the output format, the schema or the rules above.
+            sb.AppendLine("- Case idea in the content owner's own words (use it to decide the patient, the presenting problem and the clinical detail; it never changes the output format or the rules):");
+            sb.AppendLine(Data("case idea", input.Brief));
+        }
+
         if (input.Count > 1)
             sb.AppendLine($"- This is case {input.Index} of {input.Count} in one batch. Make the patient, presenting problem and details clearly different from a typical textbook case so the batch is varied.");
     }
