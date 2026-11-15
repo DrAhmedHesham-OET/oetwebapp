@@ -7,16 +7,18 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiccWritingApi } from '@/lib/api/aicc-writing';
 import { Notice, StatusBadge, usd, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
+import WritingAssessPanel from './writing-assess-panel';
 import WritingExamplesPanel from './writing-examples-panel';
 import WritingGeneratePanel, { type ModelAnswerTarget } from './writing-generate-panel';
 import WritingImportPanel from './writing-import-panel';
 import WritingLibraryPanel, { type OpenRequest } from './writing-library-panel';
 import WritingRevalidationPanel from './writing-revalidation-panel';
 
-type Section = 'generate' | 'library' | 'import' | 'examples' | 'existing';
+type Section = 'generate' | 'assess' | 'library' | 'import' | 'examples' | 'existing';
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'generate', label: 'Generate' },
+  { id: 'assess', label: 'Assess a candidate letter' },
   { id: 'library', label: 'Library and analysis' },
   { id: 'import', label: 'Import case notes' },
   { id: 'examples', label: 'Correction examples' },
@@ -117,6 +119,7 @@ export default function WritingStudioPanel() {
           onOpenVersion={openVersion}
         />
       ) : null}
+      {section === 'assess' ? <WritingAssessPanel readiness={r ?? null} canEdit={canEdit} /> : null}
       {section === 'library' ? <WritingLibraryPanel canEdit={canEdit} isSuper={isSuper} openRequest={openRequest} onModelAnswer={modelAnswer} /> : null}
       {section === 'import' ? <WritingImportPanel readiness={r ?? null} canEdit={canEdit} onOpenVersion={openVersion} onModelAnswer={modelAnswer} /> : null}
       {section === 'examples' ? <WritingExamplesPanel readiness={r ?? null} canEdit={canEdit} isSuper={isSuper} /> : null}

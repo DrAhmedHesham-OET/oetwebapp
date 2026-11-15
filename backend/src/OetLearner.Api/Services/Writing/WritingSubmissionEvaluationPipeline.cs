@@ -90,6 +90,13 @@ public interface IWritingSubmissionEvaluationPipeline
     Task<WritingReReviewOutcome> ReReviewAsync(Guid submissionId, string actorId, string reason, CancellationToken ct);
 
     /// <summary>
+    /// Admin letter test (AI Command Centre): grades an admin-supplied task, case notes and letter with the SAME grader, rulebook, rule
+    /// engine and secondary reviewer as candidate grading, and writes nothing about a candidate: no submission, grade, report, credit,
+    /// notification, readiness or streak row. See <c>WritingSubmissionEvaluationPipeline.AdminAssess.cs</c>.
+    /// </summary>
+    Task<WritingLetterAssessmentResult> AssessLetterAsync(WritingLetterAssessmentRequest request, string adminUserId, CancellationToken ct);
+
+    /// <summary>
     /// SubmitGrading seam: resolve-or-create exactly one submission for a
     /// logical submit action. Repeats of the same key or the same content
     /// within the race window resolve to the existing row; genuinely new
@@ -123,7 +130,7 @@ public interface IWritingSubmissionEvaluationPipeline
 /// hash already exists within the TTL window, the cached grade is reused and
 /// no new AI call is made.
 /// </summary>
-public sealed class WritingSubmissionEvaluationPipeline(
+public sealed partial class WritingSubmissionEvaluationPipeline(
     LearnerDbContext db,
     IAiGatewayService aiGateway,
     IWritingCanonEngine canonEngine,

@@ -181,4 +181,21 @@ public static partial class Tunables
         "aicc.wr.revalidate_max_rows", AreaAiccWriting, "Most existing model answers read by the revalidation report",
         "The read-only revalidation report of existing approved model answers reads at most this many rows in one run and says so when it stopped early. It never changes or invalidates an answer.",
         5000, 100, 20000, "rows");
+
+    // ── Assess a candidate letter (admin letter test) ───────────────────────
+
+    public static readonly Tunable<int> AiccWrAssessPollSeconds = Int(
+        "aicc.wr.assess_poll_seconds", AreaAiccWriting, "How often the letter-assessment worker looks for a queued test",
+        "An administrator's letter test is queued and run by the background worker, which checks for new tests this often. A smaller number starts a test sooner and costs one tiny database read per check.",
+        10, 2, 300, "seconds");
+
+    public static readonly Tunable<int> AiccWrAssessMaxInputChars = Int(
+        "aicc.wr.assess_max_input_chars", AreaAiccWriting, "Largest letter test (task, case notes and letter together)",
+        "A letter test whose task, case notes and letter together are longer than this many characters is refused before anything is queued. The letter itself is also limited to the 400-word OET ceiling.",
+        20000, 2000, 100000, "characters");
+
+    public static readonly Tunable<int> AiccWrAssessKeepDays = Int(
+        "aicc.wr.assess_keep_days", AreaAiccWriting, "How long a finished letter test is kept",
+        "A finished letter test (the pasted letter, the case notes and the result) is deleted automatically after this many days. An administrator can also delete one at any time. Nothing about it is ever stored on a candidate's record.",
+        30, 1, 365, "days");
 }

@@ -284,6 +284,109 @@ export interface WrImportConfirm {
   confirmed: boolean;
 }
 
+/** Assess a candidate letter (admin letter test): the platform's own grader on a pasted letter. Saves nothing about any candidate. */
+export interface WrAssessInput {
+  profession: string;
+  letterType: string;
+  taskText: string;
+  caseNotes: string;
+  letterText: string;
+  todayDate?: string | null;
+  label?: string | null;
+}
+
+export interface WrAssessRow {
+  id: string;
+  /** queued | running | completed | failed */
+  status: string;
+  label: string | null;
+  profession: string;
+  letterType: string;
+  score: number | null;
+  grade: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface WrAssessCriterion {
+  code: string;
+  label: string;
+  score: number;
+  maxScore: number;
+  strength: string;
+  limitation: string;
+  improvement: string;
+}
+
+export interface WrAssessFinding {
+  criterion: string;
+  severity: string;
+  category: string;
+  quote: string | null;
+  message: string;
+  correction: string | null;
+  ruleSource: string | null;
+  origin: string;
+  startOffset: number | null;
+  endOffset: number | null;
+  isGroupedDuplicate: boolean;
+}
+
+export interface WrAssessFact {
+  classification: string;
+  factText: string;
+  sourceReference: string;
+  candidateStatus: string;
+  candidateExcerpt: string | null;
+  explanation: string | null;
+}
+
+export interface WrAssessResult {
+  assessedAt: string;
+  profession: string;
+  letterType: string;
+  criteria: WrAssessCriterion[];
+  rawTotal: number;
+  rawMax: number;
+  estimatedScaledScore: number;
+  gradeLetter: string;
+  meetsPassAnchor: boolean;
+  /** reviewed | skipped | unavailable | not_run */
+  reviewStatus: string;
+  reviewNote: string;
+  findings: WrAssessFinding[];
+  facts: WrAssessFact[];
+  priorities: string[];
+  strengths: string[];
+  words: { totalWords: number; bodyWords: number; guideMin: number; guideMax: number; bodyWithinGuide: boolean; convention: string };
+  versions: {
+    gradingModel: string;
+    reviewProvider: string | null;
+    reviewModel: string | null;
+    reviewerVersion: string | null;
+    rulebookVersion: string;
+    rulebookRulesApplied: number;
+    rulePackVersion: string;
+    canonVersion: string | null;
+    method: string;
+  };
+  notes: string[];
+}
+
+export interface WrAssessView {
+  id: string;
+  status: string;
+  label: string | null;
+  input: WrAssessInput;
+  result: WrAssessResult | null;
+  error: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WrAssessFormat = 'pdf' | 'docx' | 'json';
+
 export interface WrExample {
   id: string;
   /** proposed | approved | retired */
@@ -388,6 +491,12 @@ export const aiccWritingApi = {
   },
   importExtraction: (id: string) => apiClient.get<WrImportExtraction>(`${w}/import/${enc(id)}`),
   confirmImport: (id: string, body: WrImportConfirm) => jsonPost<AccAssetDetail>(`${w}/import/${enc(id)}/confirm`, body, { maxRetries: 0, timeoutMs: 60_000 }),
+
+  assessStart: (body: WrAssessInput) => jsonPost<WrAssessRow>(`${w}/assess`, body, { maxRetries: 0, timeoutMs: 60_000 }),
+  assessList: () => apiClient.get<{ items: WrAssessRow[] }>(`${w}/assess${q({ take: 30 })}`),
+  assessGet: (id: string) => apiClient.get<WrAssessView>(`${w}/assess/${enc(id)}`),
+  assessReport: (id: string, format: WrAssessFormat) => fetchAuthorizedBlob(`${w}/assess/${enc(id)}/report${q({ format })}`),
+  assessDelete: (id: string) => apiRequest<void>(`${w}/assess/${enc(id)}`, { method: 'DELETE' }, { maxRetries: 0 }),
 
   editPreview: (versionId: string, instruction: string) => jsonPost<WrEditPreview>(`${w}/edit-preview`, { versionId, instruction }, LONG),
   editApply: (versionId: string, previewId: string) => jsonPost<WrEditApplyResult>(`${w}/edit-apply`, { versionId, previewId, confirmed: true }, { maxRetries: 0, timeoutMs: 60_000 }),

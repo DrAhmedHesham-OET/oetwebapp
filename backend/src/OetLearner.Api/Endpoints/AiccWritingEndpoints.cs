@@ -95,6 +95,33 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.ApplyAsync(body.VersionId, body.PreviewId, body.Confirmed, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // ── Assess a candidate letter: the platform's own grader on an admin's pasted letter. Saves nothing about any candidate. ──
+        w.MapPost("/assess", async (AiccWrAssessInput body, HttpContext http, IAiccWrAssessService svc, CancellationToken ct)
+                => Results.Ok(await svc.StartAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        w.MapGet("/assess", async (int? take, IAiccWrAssessService svc, CancellationToken ct)
+                => Results.Ok(new { items = await svc.ListAsync(take ?? 30, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapGet("/assess/{id}", async (string id, IAiccWrAssessService svc, CancellationToken ct)
+                => Results.Ok(await svc.GetAsync(id, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapGet("/assess/{id}/report", async (string id, string? format, IAiccWrAssessService svc, CancellationToken ct) =>
+            {
+                var file = await svc.ReportAsync(id, format ?? "pdf", ct);
+                return Results.File(file.Bytes, file.ContentType, file.FileName);
+            })
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapDelete("/assess/{id}", async (string id, HttpContext http, IAiccWrAssessService svc, CancellationToken ct) =>
+            {
+                await svc.DeleteAsync(id, AiccActor.FromPrincipal(http.User), ct);
+                return Results.NoContent();
+            })
+            .WithAdminWrite("AdminAiccEdit");
+
         // ── Approved correction examples (AT-W10): never a rule ─────────────
         w.MapGet("/examples", async (string? profession, string? letterType, string? status, int? take, IAiccWrExampleService svc, CancellationToken ct)
                 => Results.Ok(new { items = await svc.ListAsync(profession, letterType, status, take ?? 50, ct) }))

@@ -24,6 +24,7 @@ public static class AiccWrServiceCollectionExtensions
         services.AddScoped<IAiccWrAnalysisService, AiccWrAnalysisService>();
         services.AddScoped<IAiccWrRevalidationService, AiccWrRevalidationService>();
         services.AddScoped<IAiccWrExportService, AiccWrExportService>();
+        services.AddScoped<IAiccWrAssessService, AiccWrAssessService>();
         return services;
     }
 }

@@ -24,6 +24,11 @@ public sealed record WritingAssessmentPreflightResult(
 public interface IWritingAssessmentPreflightService
 {
     Task<WritingAssessmentPreflightResult> ValidateAsync(WritingSubmission submission, CancellationToken ct);
+
+    /// <summary>The same gate on inputs the caller already holds (admin letter assessment). Reads only.</summary>
+    Task<WritingAssessmentPreflightResult> ValidateInputsAsync(
+        Guid submissionId, Guid scenarioId, string? rawProfession, string? rawLetterType, string taskSnapshot,
+        string caseNotesSnapshot, string? todayDate, bool hasStimulusPdf, CancellationToken ct);
 }
 
 /// <summary>
@@ -89,12 +94,33 @@ public sealed class WritingAssessmentPreflightService(
         // The grader reads the original case notes only: a leaked model-answer letter is not part of them.
         var caseNotesSnapshot = string.Join("\n", WritingCaseNoteAnswerGuard.WithoutLeakedLetter(facts, x => x.SentenceText)
             .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
-        var profession = Normalize(scenario.Profession);
+        return await ValidateInputsAsync(
+            submission.Id, submission.ScenarioId, scenario.Profession, scenario.LetterType, taskSnapshot, caseNotesSnapshot,
+            scenario.TodayDate, !string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId), ct);
+    }
+
+    /// <summary>
+    /// The input and release gate on already-resolved task inputs. Candidate grading reaches it through <see cref="ValidateAsync"/>
+    /// (inputs read from the scenario); the admin letter assessment (Command Centre) calls it with the admin's own task and case notes,
+    /// so both apply the SAME checks and resolve the SAME released rule pack. It reads, and never writes.
+    /// </summary>
+    public async Task<WritingAssessmentPreflightResult> ValidateInputsAsync(
+        Guid submissionId,
+        Guid scenarioId,
+        string? rawProfession,
+        string? rawLetterType,
+        string taskSnapshot,
+        string caseNotesSnapshot,
+        string? todayDate,
+        bool hasStimulusPdf,
+        CancellationToken ct)
+    {
+        var profession = Normalize(rawProfession);
         // Single vocabulary bridge (WritingLetterTypeTaxonomy.ToPackLetterType):
         // modern LT-* catalogue codes resolve to the same legacy pack/rule
         // tokens as their legacy-token equivalents, so an LT-RR task matches a
         // routine_referral pack instead of release-blocking on "lt_rr".
-        var letterType = WritingLetterTypeTaxonomy.ToPackLetterType(scenario.LetterType);
+        var letterType = WritingLetterTypeTaxonomy.ToPackLetterType(rawLetterType);
         var missing = new List<string>();
         // NOTE: InternalCode (test_id) is provenance metadata, not a grading
         // input — it is intentionally NOT a scoring gate. Tasks published
@@ -109,7 +135,7 @@ public sealed class WritingAssessmentPreflightService(
             missing.Add("profession_unsupported");
         if (string.IsNullOrWhiteSpace(caseNotesSnapshot))
         {
-            missing.Add(string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId)
+            missing.Add(!hasStimulusPdf
                 ? "case_note_pages"
                 : "case_note_pages_unreadable");
         }
@@ -118,7 +144,7 @@ public sealed class WritingAssessmentPreflightService(
         {
             logger?.LogWarning(
                 "Writing preflight blocked submission {SubmissionId} scenario {ScenarioId}: {Missing}",
-                submission.Id, submission.ScenarioId, string.Join(",", missing));
+                submissionId, scenarioId, string.Join(",", missing));
             return BlockedMissing(profession, letterType, missing, taskSnapshot, caseNotesSnapshot);
         }
 
@@ -134,7 +160,7 @@ public sealed class WritingAssessmentPreflightService(
             // type and keep the conflict as telemetry for content review.
             logger?.LogWarning(
                 "Writing preflight task-classification conflict on submission {SubmissionId} scenario {ScenarioId}: configured letterType {LetterType} kept; evidence {Evidence}",
-                submission.Id, submission.ScenarioId, letterType, string.Join(";", understanding.EvidencePhrases));
+                submissionId, scenarioId, letterType, string.Join(";", understanding.EvidencePhrases));
         }
 
         // Recipient / diagnosis uncertainty is a content-authoring concern,
@@ -145,14 +171,14 @@ public sealed class WritingAssessmentPreflightService(
         {
             logger?.LogWarning(
                 "Writing preflight recipient unresolved on submission {SubmissionId} scenario {ScenarioId}; grading proceeds with best-effort interpretation.",
-                submission.Id, submission.ScenarioId);
+                submissionId, scenarioId);
         }
 
         if (string.IsNullOrWhiteSpace(understanding.DiagnosisOrPlanEvidence))
         {
             logger?.LogWarning(
                 "Writing preflight diagnosis/request evidence thin on submission {SubmissionId} scenario {ScenarioId}; grading proceeds with best-effort interpretation.",
-                submission.Id, submission.ScenarioId);
+                submissionId, scenarioId);
         }
 
         var pack = await ResolvePackAsync(db, profession, letterType, ct);
@@ -170,7 +196,7 @@ public sealed class WritingAssessmentPreflightService(
         {
             logger?.LogWarning(
                 "Writing preflight release-blocked submission {SubmissionId} scenario {ScenarioId} profession {Profession} letterType {LetterType}: {Blocks}",
-                submission.Id, submission.ScenarioId, profession, letterType, string.Join(",", releaseBlocks));
+                submissionId, scenarioId, profession, letterType, string.Join(",", releaseBlocks));
             return new WritingAssessmentPreflightResult(
                 false,
                 WritingAssessmentV11Status.BlockedReleaseGate,
@@ -183,7 +209,7 @@ public sealed class WritingAssessmentPreflightService(
                 taskSnapshot,
                 caseNotesSnapshot,
                 understanding,
-                scenario.TodayDate);
+                todayDate);
         }
 
         return new WritingAssessmentPreflightResult(
@@ -198,7 +224,7 @@ public sealed class WritingAssessmentPreflightService(
             taskSnapshot,
             caseNotesSnapshot,
             understanding,
-            scenario.TodayDate);
+            todayDate);
     }
 
     /// <summary>
