@@ -7,7 +7,7 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 public sealed record AiccWrVersionAnalysis(
     string VersionId, string AssetId, string AssetTitle, string? Profession, int VersionNumber, string Status, string ContentHash, bool HashVerified,
     string Origin, string ContentJson, AiccWrEvidenceReport Evidence, IReadOnlyList<AiccWrIssueView> Issues, IReadOnlyDictionary<string, int> IssueCounts,
-    AiccWrRelevanceReport? Relevance, IReadOnlyList<AiccWrEditPreview> Previews, string RuleClassNote);
+    AiccWrRelevanceReport? Relevance, IReadOnlyList<AiccWrEditPreview> Previews, string RuleClassNote, AiccWrEngineCheckInfo EngineCheck);
 
 public sealed record AiccWrAssetRow(
     string Id, string Title, string? Profession, string? Topic, string? Difficulty, string? CurrentVersionId, int? CurrentVersionNumber, string? CurrentStatus,
@@ -21,7 +21,7 @@ public interface IAiccWrAnalysisService
     Task<AiccWrVersionAnalysis> AnalyseAsync(string versionId, CancellationToken ct);
 }
 
-public sealed class AiccWrAnalysisService(LearnerDbContext db, IAiccWrEditService edits) : IAiccWrAnalysisService
+public sealed class AiccWrAnalysisService(LearnerDbContext db, IAiccWrEditService edits, AiccWrRulebookCheck rulebook) : IAiccWrAnalysisService
 {
     public const string RuleClassNote =
         "OFFICIAL_CRITERION findings check accuracy and layout against the official criteria. HOUSE_STYLE findings are Dr Hesham's model-answer preferences: they guide generation and review and are never a penalty for a candidate. AUTHORING_INTEGRITY findings are engine checks on the generated data.";
@@ -58,7 +58,8 @@ public sealed class AiccWrAnalysisService(LearnerDbContext db, IAiccWrEditServic
             throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Writing task.");
 
         var analysis = AiccWrAnalyser.Analyse(version.ContentJson);
-        var views = analysis.IssueViews;
+        var engineIssues = rulebook.Check(analysis.Content);
+        var views = AiccWrRulebookCheck.Merge(analysis.Issues, engineIssues).Select(AiccWrAnalyser.ToView).ToList();
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var severity in AiccSeverities.All) counts[severity] = views.Count(v => v.Severity == severity);
 
@@ -71,6 +72,6 @@ public sealed class AiccWrAnalysisService(LearnerDbContext db, IAiccWrEditServic
         return new AiccWrVersionAnalysis(
             version.Id, asset.Id, asset.Title, asset.Profession, version.VersionNumber, version.Status, version.ContentHash,
             AiccHash.Sha256Hex(version.ContentJson) == version.ContentHash, analysis.Content.Origin, version.ContentJson, analysis.Evidence, views, counts,
-            relevance, previews, RuleClassNote);
+            relevance, previews, RuleClassNote, rulebook.Info(analysis.Content, engineIssues.Count));
     }
 }

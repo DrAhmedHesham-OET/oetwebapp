@@ -26,6 +26,7 @@ public static class AiccSpeakingServiceCollectionExtensions
         services.AddScoped<IAiccSpScenarioService, AiccSpScenarioService>();
         services.AddScoped<IAiccSpVoiceService, AiccSpVoiceService>();
         services.AddScoped<IAiccSpCardTestService, AiccSpCardTestService>();
+        services.AddScoped<IAiccSpLiveTestService, AiccSpLiveTestService>();
         services.AddScoped<IAiccSpPublishService, AiccSpPublishService>();
         return services;
     }

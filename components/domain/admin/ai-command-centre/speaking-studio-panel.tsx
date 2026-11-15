@@ -10,6 +10,7 @@ import { speakingApi, voiceApi, type SpAnalysis, type SpExposureReport, type SpG
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin, usd } from './shared';
 import SpeakingAnalysisView from './speaking-analysis';
 import SpeakingCardTest from './speaking-card-test';
+import SpeakingLiveTest from './speaking-live-test';
 import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
 import { CARD_TYPES, PROFESSIONS, toLines } from './speaking-shared';
@@ -443,7 +444,12 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
 
           {tab === 'simulations' ? <SpeakingSimulationsView versionId={current} versions={versions.map((v) => ({ id: v.id, versionNumber: v.versionNumber }))} canEdit={canEdit} /> : null}
           {tab === 'variants' ? <SpeakingVariants versionId={current} canEdit={canEdit} onOpen={onOpenAsset} /> : null}
-          {tab === 'test' ? <SpeakingCardTest versionId={current} versionStatus={ver.status} maxTurns={readiness?.cardTestMaxTurns ?? 20} canEdit={canEdit} /> : null}
+          {tab === 'test' ? (
+            <div className="space-y-4">
+              <SpeakingCardTest versionId={current} versionStatus={ver.status} maxTurns={readiness?.cardTestMaxTurns ?? 20} canEdit={canEdit} />
+              <SpeakingLiveTest versionId={current} versionStatus={ver.status} canEdit={canEdit} />
+            </div>
+          ) : null}
           {tab === 'publish' ? <SpeakingPublish assetId={assetId} versionId={current} versionStatus={ver.status} isSuper={isSuper} onChanged={() => detail.reload()} /> : null}
         </>
       ) : null}

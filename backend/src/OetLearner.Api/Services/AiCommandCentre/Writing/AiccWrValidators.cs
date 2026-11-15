@@ -19,9 +19,9 @@ public sealed record AiccWrAnalysis(AiccWrContent Content, AiccWrEvidenceReport 
 /// Rule classes: OFFICIAL_CRITERION (accuracy and layout against the official criteria), HOUSE_STYLE (Dr Hesham's model-answer preferences:
 /// never a candidate penalty), AUTHORING_INTEGRITY (engine checks on generated data). A house-style finding never exceeds medium, except the
 /// platform word-count convention, which blocks only when far outside the band.
-/// Not reused: the platform's WritingRuleEngine lint needs the rulebook loader (file I/O) and an injected service, so it cannot run inside the
-/// pure validator contract. Its model-answer detectors remain the production gate for the existing Model Answer tables; this module documents
-/// that gap rather than calling it.</summary>
+/// This analyser is the pure half. The platform's own WritingRuleEngine Model Answer gate runs beside it in <see cref="AiccWrRulebookCheck"/> (the
+/// engine is an injected service, so it cannot live in this static class); the validator, the analysis screen and the model-answer repair loop all
+/// merge the two, so a factory answer is held to the same detectors as the platform's stored answers.</summary>
 public static class AiccWrAnalyser
 {
     private static AiccValidationIssue Issue(string severity, string category, string anchor, string quote, string ruleClass, string message)
@@ -417,13 +417,17 @@ public static class AiccWrAnalyser
 /// <summary>The code validator of the Writing Factory (role R6, QA-02). It runs in the code-validation stage next to the generic validators and
 /// is the same analysis the studio shows, so a finding on screen is a finding in the version's review record. A high or critical issue blocks
 /// the version before any paid review.</summary>
-public sealed class AiccWrValidators : IAiccAssetValidator
+public sealed class AiccWrValidators(AiccWrRulebookCheck rulebook) : IAiccAssetValidator
 {
     public string Name => "writing_factory";
 
     public bool Handles(string skill, string assetType)
         => string.Equals(skill, AiccSkills.Writing, StringComparison.Ordinal) && string.Equals(assetType, AiccWrConstants.AssetType, StringComparison.Ordinal);
 
+    /// <summary>The factory's own analysis plus the platform Model Answer rulebook gate (<see cref="AiccWrRulebookCheck"/>): one list, so what the studio shows is what the review record holds.</summary>
     public IReadOnlyList<AiccValidationIssue> Validate(AiccAsset asset, string contentJson)
-        => AiccWrAnalyser.Analyse(contentJson).Issues;
+    {
+        var analysis = AiccWrAnalyser.Analyse(contentJson);
+        return AiccWrRulebookCheck.Merge(analysis.Issues, rulebook.Check(analysis.Content));
+    }
 }

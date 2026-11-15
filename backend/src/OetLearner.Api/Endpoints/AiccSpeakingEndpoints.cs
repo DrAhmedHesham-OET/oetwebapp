@@ -1,6 +1,7 @@
 using System.Text.Json;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre;
+using OetLearner.Api.Services.AiCommandCentre.Library;
 using OetLearner.Api.Services.AiCommandCentre.Speaking;
 using OetLearner.Api.Services.TunableConfig;
 
@@ -21,6 +22,8 @@ public static class AiccSpeakingEndpoints
     public sealed record AssignVoiceRequest(string PresetId);
     public sealed record LineRequest(string Line);
     public sealed record FinishRequest(bool Passed, string? Notes);
+    public sealed record LiveStartRequest(string Sdp);
+    public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes);
     public sealed record ReplayRequest(string SourceTranscriptId, string VersionId);
     public sealed record VoiceIdRequest(string VoiceId);
     public sealed record PreviewRequest(string VoiceId, string Text);
@@ -41,6 +44,15 @@ public static class AiccSpeakingEndpoints
 
         g.MapGet("/speaking/versions/{versionId}/analysis", async (string versionId, IAiccSpScenarioService scenarios, CancellationToken ct)
                 => Results.Ok(await scenarios.AnalyseAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Exam-style PDFs of an APPROVED scenario: kind = candidate | interlocutor | pack. A draft is refused, like every export. The interlocutor card
+        // carries the hidden information: it is an admin and tutor document and these are admin routes only.
+        g.MapGet("/speaking/versions/{versionId}/pdf", async (string versionId, string? kind, HttpContext http, IAiccOetPdfService pdf, CancellationToken ct) =>
+            {
+                var file = await pdf.SpeakingAsync(versionId, kind ?? "candidate", AiccActor.FromPrincipal(http.User), ct);
+                return Results.File(file.Bytes, "application/pdf", file.FileName);
+            })
             .WithAdminRead("AdminAiccReview");
 
         // Previews the paired cards, the coverage report and every validator issue for content that is being edited. Pure: stores nothing and calls no provider.
@@ -97,6 +109,19 @@ public static class AiccSpeakingEndpoints
 
         g.MapPost("/speaking/card-tests/{testId}/finish", async (string testId, FinishRequest body, HttpContext http, IAiccSpCardTestService tests, CancellationToken ct)
                 => Results.Ok(await tests.FinishAsync(testId, body.Passed, body.Notes, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // ── Test this card live: a real spoken conversation with the patient on the live voice provider (admin only, no candidate record or credit) ──
+        g.MapPost("/speaking/versions/{versionId}/live-tests", async (string versionId, LiveStartRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
+                => Results.Ok(await live.StartAsync(versionId, body.Sdp, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapGet("/speaking/versions/{versionId}/live-tests", async (string versionId, IAiccSpLiveTestService live, CancellationToken ct)
+                => Results.Ok(new { items = await live.ListAsync(versionId, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
+                => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
         // ── Voice assignment and the opening-line preview of a version ─────

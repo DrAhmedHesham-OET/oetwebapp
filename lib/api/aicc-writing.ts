@@ -229,6 +229,8 @@ export interface WrAnalysis {
   relevance: WrRelevanceReport | null;
   previews: WrEditPreview[];
   ruleClassNote: string;
+  /** The platform Model Answer rulebook gate (the same detectors the stored Model Answers use) run on this version's model answer. */
+  engineCheck: { ran: boolean; validatorVersion: string | null; rulebookVersion: string | null; rulePack: string | null; findings: number; note: string };
 }
 
 /** The parts of an asset's content JSON the studio draws. Parsed on the client from `WrAnalysis.contentJson`; every field may be missing. */

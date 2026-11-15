@@ -178,6 +178,44 @@ export interface SpTranscriptBody {
   note?: string;
 }
 
+/** A real-audio card test: a spoken conversation with the patient on the live voice provider, judged by the person who listened. */
+export interface SpLiveChecklist {
+  followedPersona: boolean;
+  disclosedOnlyWhenAllowed: boolean;
+  noCoaching: boolean;
+  voiceSuitable: boolean;
+}
+
+export interface SpLiveOffer {
+  testId: string;
+  voice: string;
+  model: string;
+  answerSdp: string;
+  maxSeconds: number;
+  contentHash: string;
+  voiceSource: string;
+}
+
+export interface SpLiveTestBody {
+  versionId: string;
+  assetId: string;
+  contentHash: string;
+  tester: string;
+  testerName: string;
+  startedAt: string;
+  finishedAt: string | null;
+  voice: string;
+  voiceSource: string;
+  model: string;
+  providerSessionId: string;
+  durationSeconds: number;
+  passed: boolean;
+  checklist: SpLiveChecklist | null;
+  notes: string | null;
+  adminSaysPass: boolean | null;
+  blockers: string[];
+}
+
 export interface SpCardTestBody {
   versionId: string;
   assetId: string;
@@ -336,6 +374,11 @@ export const speakingApi = {
   startCardTest: (versionId: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
   cardTests: (versionId: string) => apiClient.get<{ items: SpDoc<SpCardTestBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
   cardTestTurn: (testId: string, line: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/turn`, { line }, { timeoutMs: 290_000 }),
+  liveStart: (versionId: string, sdp: string) =>
+    jsonPost<SpLiveOffer>(`${base}/speaking/versions/${enc(versionId)}/live-tests`, { sdp }, { maxRetries: 0, timeoutMs: 60_000 }),
+  liveTests: (versionId: string) => apiClient.get<{ items: SpDoc<SpLiveTestBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/live-tests`),
+  liveFinish: (testId: string, body: { passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string }) =>
+    jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/finish`, body),
   finishCardTest: (testId: string, passed: boolean, notes?: string) =>
     jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/finish`, { passed, notes }),
 

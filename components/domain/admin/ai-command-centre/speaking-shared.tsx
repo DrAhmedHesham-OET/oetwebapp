@@ -224,9 +224,9 @@ export function JudgedList({ judged }: { judged: SpJudged[] }) {
 export function LiveTestPending() {
   return (
     <p className="rounded-admin-lg border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-muted">
-      The real-audio live test (the assigned voice speaking in a live Virtual Patient call, with latency and the speaking assessment output) is <strong>not built</strong>. It needs
-      staging acceptance and the owner&apos;s explicit approval (decisions D-02 and D-04), because the live runtime must not be changed or called from here. The text test and the
-      audible opening-line preview below are what exists today.
+      Two tests exist. The <strong>text test</strong> below checks the hidden-fact rules turn by turn and is the publish gate. The <strong>real-audio test</strong> (under it) is a
+      spoken conversation with the patient on the live voice provider, in the voice the live runtime would pick for this card. It does not use the live runtime, a candidate record,
+      a credit or an assessment, and it gives no speaking score: you listen, tick what you heard and record the verdict.
     </p>
   );
 }

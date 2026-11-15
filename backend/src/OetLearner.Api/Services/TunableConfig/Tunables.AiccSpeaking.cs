@@ -53,4 +53,21 @@ public static partial class Tunables
         "aicc.speaking.licence_warn_days", AreaAiccSpeaking, "Warn before a voice licence expires",
         "A licence or consent record that expires within this many days is shown with a warning in Voice Studio. An expired record is never accepted for publication, whatever this is set to.",
         30, 0, 365, "days");
+
+    // ── Real-audio card test (live voice) ───────────────────────────────────
+
+    public static readonly Tunable<int> AiccSpLiveTestMaxSeconds = Int(
+        "aicc.speaking.live_test_max_seconds", AreaAiccSpeaking, "Longest real-audio card test",
+        "A real-audio card test is a spoken conversation between an administrator and the patient the card describes, on the live voice provider. The browser ends the call after this many seconds. The provider bills the audio by the minute.",
+        420, 60, 1800, "seconds");
+
+    public static readonly Tunable<int> AiccSpLiveTestMinSeconds = Int(
+        "aicc.speaking.live_test_min_seconds", AreaAiccSpeaking, "Shortest real-audio card test that can pass",
+        "A real-audio test shorter than this cannot be recorded as passed: too short a conversation proves nothing about disclosure rules or closure.",
+        90, 10, 600, "seconds");
+
+    public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
+        "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require a passing real-audio test before a card is published",
+        "Off (the shipped default) = the passing text card test is the publish gate and the real-audio test is recorded as extra evidence. On = a Speaking scenario version also needs a passing real-audio test of that exact content before it can be published.",
+        false);
 }

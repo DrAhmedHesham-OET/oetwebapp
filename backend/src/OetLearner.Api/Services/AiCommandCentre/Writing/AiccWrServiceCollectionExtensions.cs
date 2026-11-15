@@ -16,6 +16,8 @@ public static class AiccWrServiceCollectionExtensions
         services.AddScoped<IAiccAssetValidator, AiccWrValidators>();
         services.AddScoped<IAiccPrintMapper, AiccWrPrintMapper>();
 
+        // The factory's link to the platform's own Model Answer rulebook gate (WritingRuleEngine, registered by the platform).
+        services.AddScoped<AiccWrRulebookCheck>();
         services.AddScoped<AiccWrStepSupport>();
         services.AddScoped<IAiccWrExampleService, AiccWrExampleService>();
         services.AddScoped<IAiccWrGenerationService, AiccWrGenerationService>();

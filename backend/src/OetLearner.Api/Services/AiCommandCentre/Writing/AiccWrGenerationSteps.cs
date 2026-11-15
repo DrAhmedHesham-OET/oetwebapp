@@ -153,7 +153,7 @@ public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support) : AiccWrStepH
 
 // ── wr.model_answer: the model answer with sentence ids, roles and source references ───────────────
 
-public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbContext db) : AiccWrStepHandlerBase
+public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbContext db, AiccWrRulebookCheck rulebook) : AiccWrStepHandlerBase
 {
     public override string StepName => AiccWrConstants.StepModelAnswer;
 
@@ -211,12 +211,13 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
         state.Set("base", version.ContentJson);
     }
 
-    private static IReadOnlyList<string> Check(JsonElement root, AiccWrJobInput input, AiccWrState state)
+    private IReadOnlyList<string> Check(JsonElement root, AiccWrJobInput input, AiccWrState state)
     {
         var answer = Prop(root, "modelAnswer");
         if (answer is null) return ["The reply has no 'modelAnswer' object."];
         var analysis = AiccWrAnalyser.Analyse(Assemble(input, state, modelAnswerRaw: answer));
-        var relevant = analysis.Issues.Where(i =>
+        // The platform Model Answer rulebook gate joins the repair loop, so the model is told about an engine violation and can fix it inside the bounded repair.
+        var relevant = AiccWrRulebookCheck.Merge(analysis.Issues, rulebook.Check(analysis.Content)).Where(i =>
             i.Severity is AiccSeverities.Critical or AiccSeverities.High or AiccSeverities.Medium
             && (i.Anchor.StartsWith("modelAnswer", StringComparison.Ordinal)
                 || (i.Anchor.StartsWith("caseNotes", StringComparison.Ordinal) && i.Explanation.Contains("not used by the model answer", StringComparison.Ordinal))));

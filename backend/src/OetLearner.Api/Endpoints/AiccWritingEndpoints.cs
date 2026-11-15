@@ -1,5 +1,6 @@
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.AiCommandCentre;
+using OetLearner.Api.Services.AiCommandCentre.Library;
 using OetLearner.Api.Services.AiCommandCentre.Writing;
 using OetLearner.Api.Services.TunableConfig;
 
@@ -41,6 +42,14 @@ public static class AiccWritingEndpoints
         // The website's own import shape, for an approved version only. It publishes nothing.
         w.MapGet("/versions/{versionId}/website-json", async (string versionId, IAiccWrExportService svc, CancellationToken ct)
                 => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Exam-style teaching PDFs of an APPROVED task: kind = case-notes | model-answer | pack. A draft is refused, like every export.
+        w.MapGet("/versions/{versionId}/pdf", async (string versionId, string? kind, HttpContext http, IAiccOetPdfService svc, CancellationToken ct) =>
+            {
+                var file = await svc.WritingAsync(versionId, kind ?? "case-notes", AiccActor.FromPrincipal(http.User), ct);
+                return Results.File(file.Bytes, "application/pdf", file.FileName);
+            })
             .WithAdminRead("AdminAiccReview");
 
         // Read-only report of the existing approved Model Answers against the platform word-count convention. Writes nothing.

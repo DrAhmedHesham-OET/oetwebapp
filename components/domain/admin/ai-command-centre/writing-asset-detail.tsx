@@ -251,6 +251,12 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
               <CardDescription>{a.ruleClassNote}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              <p className="text-xs text-admin-fg-muted">
+                Platform rulebook check: {a.engineCheck.note}
+                {a.engineCheck.ran
+                  ? ` Validator ${a.engineCheck.validatorVersion}, rulebook ${a.engineCheck.rulebookVersion}, rule pack ${a.engineCheck.rulePack}. ${a.engineCheck.findings} finding(s).`
+                  : ''}
+              </p>
               <div className="flex flex-wrap gap-2">
                 <select aria-label="Rule class" className={`${fieldClass} w-auto`} value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
                   <option value="">All rule classes</option>

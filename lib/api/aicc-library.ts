@@ -469,6 +469,9 @@ export const aiccLibraryApi = {
   // Export and fidelity (F04)
   downloadExport: (versionId: string, format: LibExportFormat) =>
     download(`${base}/export/${enc(versionId)}${q({ format })}`, { method: 'GET' }, `export.${format === 'markdown' ? 'md' : format}`),
+  // Exam-style teaching PDFs of an approved Writing task or Speaking scenario (one file per purpose, or a pack). A draft is refused, like every export.
+  downloadTeachingPdf: (skill: 'writing' | 'speaking', versionId: string, kind: string) =>
+    download(`${base}/${skill}/versions/${enc(versionId)}/pdf${q({ kind })}`, { method: 'GET' }, `${skill}-${kind}.pdf`),
   // A POST (editor tier): the check records its result and renders all four formats on the server.
   fidelity: (versionId: string) => apiClient.post<LibFidelityReport>(`${base}/export/${enc(versionId)}/fidelity`),
   lastFidelity: (versionId: string) => apiClient.get<{ record: LibFidelityRecord | null }>(`${base}/export/${enc(versionId)}/fidelity/last`),

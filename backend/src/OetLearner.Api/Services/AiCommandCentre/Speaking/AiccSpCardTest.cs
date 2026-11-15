@@ -30,7 +30,7 @@ public sealed class AiccSpCardTestService(
 {
     private const int MaxLineChars = 1000;
 
-    private static readonly HashSet<string> TestableStatuses = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> TestableStatuses = new(StringComparer.Ordinal)
     {
         AiccAssetStatuses.Pass, AiccAssetStatuses.PassWithMinorFindings, AiccAssetStatuses.Approved, AiccAssetStatuses.Staged,
         AiccAssetStatuses.Published, AiccAssetStatuses.Unpublished,
@@ -196,8 +196,34 @@ public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
         }
 
         if (!passing)
-            return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again. "
-                   + "(The real-audio live test is not built yet: it needs staging acceptance and the owner's explicit approval.)";
+            return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again.";
+
+        // The real-audio test is extra evidence unless the owner switches the requirement on (aicc.speaking.live_test_required).
+        if (Tunables.AiccSpLiveTestRequired.Value)
+        {
+            var live = await db.AiccDocuments.AsNoTracking()
+                .Where(d => d.Kind == AiccSpLive.DocKind && d.RefId == version.Id && d.Status == AiccSp.StatusPassed).ToListAsync(ct);
+            var livePassing = false;
+            foreach (var test in live)
+            {
+                try
+                {
+                    var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(test.BodyJson, JsonSupport.Options);
+                    if (body is not null && body.Passed && string.Equals(body.ContentHash, version.ContentHash, StringComparison.Ordinal))
+                    {
+                        livePassing = true;
+                        break;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // An unreadable record never counts as a pass.
+                }
+            }
+
+            if (!livePassing)
+                return "A Speaking scenario cannot be published without a passing real-audio test of this exact version (the setting 'Require a passing real-audio test' is on). Run 'Test this card live' and finish it as passed.";
+        }
 
         var parsed = AiccSpParser.Parse(version.ContentJson);
         if (parsed.Scenario is null) return "The scenario cannot be read, so its voice cannot be checked.";

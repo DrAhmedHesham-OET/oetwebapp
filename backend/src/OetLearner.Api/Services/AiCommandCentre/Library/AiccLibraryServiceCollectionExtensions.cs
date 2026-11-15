@@ -11,6 +11,7 @@ public static class AiccLibraryServiceCollectionExtensions
         services.AddScoped<AiccLibExportService>();
         services.AddScoped<IAiccLibExporter>(sp => sp.GetRequiredService<AiccLibExportService>());
         services.AddScoped<IAiccExportService>(sp => sp.GetRequiredService<AiccLibExportService>());
+        services.AddScoped<IAiccOetPdfService, AiccOetPdfService>();
         services.AddScoped<IAiccLibTutorBook, AiccLibTutorBookService>();
         services.AddScoped<IAiccLibDuplicateGuard, AiccLibDuplicateGuard>();
         services.AddScoped<IAiccPublishGate, AiccLibDuplicatePublishGate>();

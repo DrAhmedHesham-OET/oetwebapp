@@ -194,7 +194,7 @@ public sealed class LiveVoicePreviewService(
         _ => string.Empty,
     };
 
-    private static bool TryReadAnswer(string body, out string providerSessionId, out string answerSdp)
+    internal static bool TryReadAnswer(string body, out string providerSessionId, out string answerSdp)
     {
         providerSessionId = string.Empty;
         answerSdp = string.Empty;
