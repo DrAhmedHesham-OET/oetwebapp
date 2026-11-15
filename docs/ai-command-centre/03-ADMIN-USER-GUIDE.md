@@ -9,6 +9,8 @@ requirements register `02-REQUIREMENTS-REGISTER.md` is the authority: nothing is
 screen or feature marked *not built* is deliberately absent (the Reading and Listening generators). **No screenshots are included**:
 they need a running staging copy and are owed at the owner demonstration (handover checklist, `05-HANDOVER-CHECKLIST.md`).
 
+For the step-by-step walkthroughs see `06-WRITING-SPEAKING-HANDBOOK.html`; for the honest status see `07-STATUS-REPORT-2026-11-16.md`.
+
 The Command Centre is one hub page: **Admin > AI > AI Command Centre** (`/admin/ai-command-centre`). Every tab has a deep link of the form
 `/admin/ai-command-centre?view=<tab>`.
 
@@ -307,7 +309,7 @@ Tunables allow. `aicc_pg_self_approval_reason`: a self-approval needs a fuller w
 | Journey | Steps | Today |
 | --- | --- | --- |
 | Writing | Choose profession, letter type and topic; create notes and answer; reviewers; inspect source mapping; Arabic scoped edit; re-review; approve; export or stage and publish | Reviewers, re-review rules, approval, staging and publication are built (reviews ship OFF; Writing paid calls need your D-01 decision). The Writing Factory tab (creation, source mapping, Arabic scoped edit, import, re-validation, export) is built but not yet demonstrated. An asset can also be imported or saved as a draft (the Playground can do it) and then validated, reviewed and approved |
-| Speaking | Create scenario; render paired cards; multi-review and four simulations; choose and preview voice; Test This Card Live; approve; publish to selected mocks and the Live Virtual Patient | Multi-review, approval and publication records are built, and so are the Speaking Factory and Voice Studio tabs (scenarios, simulations, voice presets, the live card test, publish records); none of it has been demonstrated, and the real-audio live card test is pending |
+| Speaking | Create scenario; render paired cards; multi-review and four simulations; choose and preview voice; Test This Card Live; approve; publish to selected mocks and the Live Virtual Patient | Multi-review, approval and publication records are built, and so are the Speaking Factory and Voice Studio tabs (scenarios, simulations, voice presets, the live card test, publish records); none of it has been demonstrated, and the real-audio live card test is built on 16 Nov 2026 and has never been run |
 | Reading (after rulebook activation) | Select an approved blueprint; generate passages and 42 items; validators; blind, question-only and adversarial review; manual QA; PDF and online preview; approve and publish | Not built. The agent is PLANNED until you supply and approve the rulebook, blueprint (20/6/16) and source package |
 | Listening (after rulebook activation) | Select blueprint; script and items; text QA; voice mapping; segment audio; alignment and audio QA; human listening sign-off; approve and publish | Not built. The agent is PLANNED until you supply and approve the rulebook, blueprint (24/6/12), sources and voices |
 

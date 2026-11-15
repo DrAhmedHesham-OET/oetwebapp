@@ -178,7 +178,7 @@ public sealed class AiccReviewService(
                 {
                     if (!allowed.Contains(c.Provider.ToLowerInvariant()))
                         throw ApiException.Conflict("aicc_provider_not_allowed",
-                            $"The provider '{c.Provider}' for role '{role}' is not in the allowed list (Tunables: Providers a review may call).");
+                            $"The provider '{c.Provider}' for role '{role}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
                 }
             }
 

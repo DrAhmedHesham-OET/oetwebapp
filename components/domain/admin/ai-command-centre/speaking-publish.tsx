@@ -187,7 +187,7 @@ export default function SpeakingPublish({
 
           <li className="space-y-2">
             <p className="font-medium text-admin-fg-default">3. Publish (Super Admin)</p>
-            {versionStatus !== 'staged' ? <p className="text-xs text-admin-fg-muted">The version must be staged first. Approve and stage it on the Content library tab.</p> : null}
+            {versionStatus !== 'staged' ? <p className="text-xs text-admin-fg-muted">The version must be staged first. Approve and stage it on the Library and publishing tab.</p> : null}
             <label className="flex items-start gap-2 text-xs">
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-0.5" />
               <span>I confirm that this goes live for candidates: the platform card and the places chosen above. It is one audited action and can be undone by unpublishing or rolling back.</span>
@@ -205,7 +205,7 @@ export default function SpeakingPublish({
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Where this version is used now</p>
           {liveHere.length === 0 ? (
-            <p className="text-xs text-admin-fg-muted">Nowhere. Unpublish and rollback are on the Content library tab, each one audited and confirmed against this list.</p>
+            <p className="text-xs text-admin-fg-muted">Nowhere. Unpublish and rollback are on the Library and publishing tab, each one audited and confirmed against this list.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className={tableClass}>
