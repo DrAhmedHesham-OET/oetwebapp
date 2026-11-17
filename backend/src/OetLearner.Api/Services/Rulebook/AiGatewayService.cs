@@ -576,6 +576,7 @@ public sealed class AiGatewayService(
         }
 
         var shouldDebitLearnerCredit = ShouldDebitAiCredit(featureCode)
+            && !request.AdminLetterTest // an admin letter test is not a learner's graded letter: it never touches a credit wallet
             && string.IsNullOrWhiteSpace(request.CreditReservationId)
             && !string.IsNullOrWhiteSpace(request.UserId)
             && prospectiveKeySource != AiKeySource.Byok
@@ -2811,6 +2812,13 @@ public sealed record AiGatewayRequest
     /// bound from a request DTO.
     /// </summary>
     public bool FreeSampleGrant { get; init; }
+
+    /// <summary>
+    /// AI Command Centre admin letter test — SERVER-ONLY. Set solely by <c>AssessLetterAsync</c>, which grades an administrator's pasted letter
+    /// and writes nothing about a candidate. It skips the learner credit debit (the admin account holds no learner credits); every other
+    /// gate, the usage record and the cost ledger are unchanged. Never bound from a request DTO.
+    /// </summary>
+    public bool AdminLetterTest { get; init; }
 
     /// <summary>
     /// Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026) — SERVER-ONLY. Set solely by the Writing

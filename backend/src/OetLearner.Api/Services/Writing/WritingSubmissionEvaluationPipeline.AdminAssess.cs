@@ -84,7 +84,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline
 
         // No credit reservation: an admin test never touches a candidate's credits. freeSampleGrant only lifts the plan feature list
         // for this admin's own call, exactly as the admin re-review does; the kill switch, kill list and platform budget still apply.
-        var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct, freeSampleGrant: true);
+        var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct, freeSampleGrant: true, adminLetterTest: true);
 
         var candidateFindings = MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings);
 

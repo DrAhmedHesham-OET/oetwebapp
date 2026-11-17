@@ -2658,7 +2658,8 @@ private async Task AttachTaskModelAnswerAsync(
         string? creditReservationId,
         int? resourceVersion,
         CancellationToken ct,
-        bool freeSampleGrant = false)
+        bool freeSampleGrant = false,
+        bool adminLetterTest = false)
     {
         AiGroundedPrompt prompt;
         try
@@ -2671,7 +2672,8 @@ private async Task AttachTaskModelAnswerAsync(
             throw ApiException.ServiceUnavailable("writing_rubric_unavailable", "Writing grading prompt is misconfigured.", retryable: true);
         }
 
-        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant, _lanePriority, _paperNote);
+        var template = BuildRubricRequest(submission, scenario, caseNotesSnapshot, creditReservationId, prompt, freeSampleGrant, _lanePriority, _paperNote)
+            with { AdminLetterTest = adminLetterTest };
         // A row is only ever written to the failure state by RecordFailureAsync,
         // after the whole run: no intermediate "failed" that a Retry could race.
         try

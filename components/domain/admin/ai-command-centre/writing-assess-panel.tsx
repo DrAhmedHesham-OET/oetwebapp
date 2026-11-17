@@ -128,6 +128,11 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
     };
   }, [activeId, reloadRecent]);
 
+  // A "no text could be read" or "queued" notice describes the pages that were just read or sent; once the pages are removed or replaced it is stale.
+  useEffect(() => {
+    setMessage((m) => (m && (m.text.startsWith('No text could be read') || m.text.startsWith('Queued.')) ? null : m));
+  }, [letter.changes, notes.changes]);
+
   function reportProblems(problems: string[]) {
     if (problems.length > 0) setMessage({ tone: 'error', text: problems.join(' ') });
   }
