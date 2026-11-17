@@ -9,6 +9,7 @@ import { aiccWritingApi, parseWrContent, type WrAnalysis, type WrContent, type W
 import { Notice, StatusBadge, errorText, fieldClass, tableClass, tdClass, thClass, useAccData } from './shared';
 import WritingEditPanel from './writing-edit-panel';
 import WritingExportPanel from './writing-export-panel';
+import WritingPartsEditor from './writing-parts-editor';
 import { EvidenceChip, RelevanceChip, RuleClassBadge, SeverityBadge, WordBand, clip } from './writing-ui';
 
 interface Props {
@@ -370,6 +371,8 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
             </CardContent>
           </Card>
 
+          {/* Keyed by version so the four editors start from the version on screen. */}
+          <WritingPartsEditor key={a.versionId} analysis={a} content={content} canEdit={canEdit} onOpenVersion={onSelectVersion} onChanged={() => analysis.reload()} />
           <WritingEditPanel analysis={a} content={content} canEdit={canEdit} onOpenVersion={onSelectVersion} onChanged={() => analysis.reload()} />
           <WritingExportPanel analysis={a} isSuper={isSuper} />
         </>

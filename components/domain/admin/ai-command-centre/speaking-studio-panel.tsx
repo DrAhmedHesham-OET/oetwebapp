@@ -1,19 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi, type AccAssetDetail } from '@/lib/api/ai-command-centre';
-import { speakingApi, voiceApi, type SpAnalysis, type SpExposureReport, type SpGenerateInput, type SpReadiness } from '@/lib/api/aicc-speaking';
-import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin, usd } from './shared';
+import { speakingApi, voiceApi, type SpAnalysis, type SpExposureReport, type SpReadiness } from '@/lib/api/aicc-speaking';
+import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 import SpeakingAnalysisView from './speaking-analysis';
+import SetupChecklist from './setup-checklist';
 import SpeakingCardTest from './speaking-card-test';
+import SpeakingGenerateCard from './speaking-generate-card';
 import SpeakingLiveTest from './speaking-live-test';
 import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
-import { CARD_TYPES, PROFESSIONS, toLines } from './speaking-shared';
 import SpeakingSimulationsView from './speaking-simulations';
 import SpeakingVariants from './speaking-variants';
 
@@ -27,215 +27,6 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'test', label: 'Test this card' },
   { id: 'publish', label: 'Publish' },
 ];
-
-function ReadinessCard({ r }: { r: SpReadiness }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Speaking Factory readiness</CardTitle>
-        <CardDescription>
-          Nothing paid runs until you switch it on. Generation, simulations, persona variants and card tests need the paid-generation switch; reviews need the review switch; both need an
-          allowed provider and stay inside the daily dollar limit. The live Virtual Patient is never changed from here: it keeps its own providers, prompts and voices.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={r.generationEnabled ? 'success' : 'warning'}>{r.generationEnabled ? 'paid generation ON' : 'paid generation OFF'}</Badge>
-          <Badge variant={r.reviewEnabled ? 'success' : 'warning'}>{r.reviewEnabled ? 'model reviews ON' : 'model reviews OFF'}</Badge>
-          <Badge variant={r.allowedProviders.length > 0 ? 'info' : 'warning'}>providers: {r.allowedProviders.length > 0 ? r.allowedProviders.join(', ') : 'none allowed yet'}</Badge>
-          <Badge variant="muted">
-            today {usd(r.spentTodayUsd)} of {r.dailyCapUsd > 0 ? usd(r.dailyCapUsd) : 'no limit'}
-          </Badge>
-          <Badge variant={r.agentActivation === 'active' ? 'success' : 'warning'}>Speaking Factory {r.agentActivation.toUpperCase()}</Badge>
-        </div>
-        {r.agentActivation !== 'active' ? (
-          <p className="text-xs text-admin-fg-muted">
-            Jobs need an active agent. A Super Admin activates the Speaking Factory on the Agents tab once its dependencies are met
-            {r.agentMissingDependencies.length > 0 ? `: ${r.agentMissingDependencies.join('; ')}` : ''}. Editing, validating, the deterministic checks and the Voice Studio work now.
-          </p>
-        ) : null}
-        <p className="text-xs text-admin-fg-muted">
-          One simulation round is about {r.simulationCallsPerRun} paid calls ({r.simulationTurns} turns for each of four simulated candidates, plus a judge call each). A text card test allows up to{' '}
-          {r.cardTestMaxTurns} turns. Change these on the{' '}
-          <Link className="underline" href={r.tunablesPage}>
-            Tunables page
-          </Link>
-          .
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function GenerateCard({ r, onDone }: { r: SpReadiness | null; onDone: () => void }) {
-  const [form, setForm] = useState({
-    profession: 'Medicine',
-    cardType: 'first_visit',
-    topic: '',
-    setting: '',
-    difficulty: 'core',
-    clinicalCore: '',
-    objectives: '',
-    persona: '',
-    challenge: '',
-    title: '',
-    count: '1',
-    spendCapUsd: '',
-    secondApproval: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Array<{ id: string; status: string; error: string | null }>>([]);
-  const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
-  const max = r?.batchMaxScenarios ?? 10;
-
-  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
-    setForm((cur) => ({ ...cur, [key]: value }));
-  }
-
-  async function submit() {
-    setBusy(true);
-    setMessage(null);
-    setOutcome([]);
-    try {
-      const input: SpGenerateInput = {
-        profession: form.profession,
-        cardType: form.cardType,
-        topic: form.topic || undefined,
-        setting: form.setting || undefined,
-        difficulty: form.difficulty,
-        clinicalCore: form.clinicalCore || undefined,
-        objectives: toLines(form.objectives),
-        persona: form.persona || undefined,
-        challenge: form.challenge || undefined,
-        title: form.title || undefined,
-        count: Math.max(1, Math.min(max, Number.parseInt(form.count, 10) || 1)),
-        spendCapUsd: form.spendCapUsd ? Number(form.spendCapUsd) : undefined,
-        requiresSecondApproval: form.secondApproval,
-      };
-      const queued = await speakingApi.generate(input);
-      // One scenario per job, run one after the other: a failed one can be resumed from the Jobs tab and never blocks the rest.
-      const results: Array<{ id: string; status: string; error: string | null }> = [];
-      for (const job of queued.items) {
-        try {
-          const done = await aiCommandCentreApi.runJob(job.id);
-          results.push({ id: job.id, status: done.job.status, error: done.job.errorMessage });
-        } catch (e) {
-          results.push({ id: job.id, status: 'failed', error: errorText(e) });
-        }
-
-        setOutcome([...results]);
-      }
-
-      const ok = results.filter((x) => x.status === 'completed').length;
-      setMessage({ tone: ok === results.length ? 'ok' : 'error', text: `${ok} of ${results.length} scenario(s) were generated as draft assets.` });
-      onDone();
-    } catch (e) {
-      setMessage({ tone: 'error', text: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Generate scenarios</CardTitle>
-        <CardDescription>
-          Each scenario is its own job with its own spend cap. Parameters are treated as data. The result is a draft that must pass validation, independent review, simulation, a card test and
-          your approval before it can be published.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
-        <div className="grid gap-2 md:grid-cols-4">
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Profession
-            <select className={`${fieldClass} mt-1`} value={form.profession} onChange={(e) => set('profession', e.target.value)}>
-              {PROFESSIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Card type
-            <input className={`${fieldClass} mt-1`} list="sp-gen-card-types" value={form.cardType} onChange={(e) => set('cardType', e.target.value)} />
-            <datalist id="sp-gen-card-types">
-              {CARD_TYPES.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Difficulty
-            <select className={`${fieldClass} mt-1`} value={form.difficulty} onChange={(e) => set('difficulty', e.target.value)}>
-              {['core', 'extension', 'exam'].map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            How many (1 to {max})
-            <input className={`${fieldClass} mt-1`} type="number" min={1} max={max} value={form.count} onChange={(e) => set('count', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Topic
-            <input className={`${fieldClass} mt-1`} value={form.topic} maxLength={256} onChange={(e) => set('topic', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Setting
-            <input className={`${fieldClass} mt-1`} value={form.setting} maxLength={256} onChange={(e) => set('setting', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Title (only when making one)
-            <input className={`${fieldClass} mt-1`} value={form.title} maxLength={256} onChange={(e) => set('title', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Spend cap per scenario (USD, 0 = the default)
-            <input className={`${fieldClass} mt-1`} inputMode="decimal" value={form.spendCapUsd} onChange={(e) => set('spendCapUsd', e.target.value)} />
-          </label>
-        </div>
-        <div className="grid gap-2 md:grid-cols-2">
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Clinical core (the clinical picture)
-            <textarea className={`${fieldClass} mt-1`} rows={3} maxLength={6000} value={form.clinicalCore} onChange={(e) => set('clinicalCore', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Objectives (one per line)
-            <textarea className={`${fieldClass} mt-1`} rows={3} value={form.objectives} onChange={(e) => set('objectives', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Patient or relative persona
-            <textarea className={`${fieldClass} mt-1`} rows={2} maxLength={1000} value={form.persona} onChange={(e) => set('persona', e.target.value)} />
-          </label>
-          <label className="text-xs font-medium text-admin-fg-muted">
-            Communication challenge
-            <textarea className={`${fieldClass} mt-1`} rows={2} maxLength={1000} value={form.challenge} onChange={(e) => set('challenge', e.target.value)} />
-          </label>
-        </div>
-        <label className="flex items-center gap-2 text-xs text-admin-fg-muted">
-          <input type="checkbox" checked={form.secondApproval} onChange={(e) => set('secondApproval', e.target.checked)} />
-          Needs two different Super Admin approvals
-        </label>
-        <Button disabled={busy || form.cardType.trim().length === 0} onClick={() => void submit()}>
-          {busy ? 'Generating...' : 'Queue and run'}
-        </Button>
-        {outcome.length > 0 ? (
-          <ul className="space-y-1 text-xs">
-            {outcome.map((o) => (
-              <li key={o.id}>
-                <code>{o.id.slice(0, 8)}</code> <StatusBadge status={o.status} /> {o.error ?? ''}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}
 
 function VoiceAssign({ versionId, status, canEdit, onAssigned }: { versionId: string; status: string; canEdit: boolean; onAssigned: (versionId: string) => void }) {
   const presets = useAccData(() => voiceApi.presets(), 'presets');
@@ -539,6 +330,10 @@ export default function SpeakingStudioPanel() {
   const list = useAccData(() => aiCommandCentreApi.assets({ skill: 'speaking', status: status || undefined, take: 100 }), status);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [mode, setMode] = useState<'none' | 'new' | 'generate'>('none');
+  // Bumped when a generation is refused, so the checklist at the top reads the fresh state.
+  const [checklistKey, setChecklistKey] = useState(0);
+  // The generate card is mounted the first time it is opened and then kept (hidden), so the typed description and a running generation survive opening a scenario.
+  const [generateOpened, setGenerateOpened] = useState(false);
 
   const scenarios = (list.data?.items ?? []).filter((a) => a.assetType === 'speaking_scenario');
   const r = readiness.data ?? null;
@@ -546,7 +341,13 @@ export default function SpeakingStudioPanel() {
   return (
     <div className="space-y-4">
       {readiness.error ? <Notice tone="error">{readiness.error}</Notice> : null}
-      {r ? <ReadinessCard r={r} /> : null}
+      <SetupChecklist key={checklistKey} factory="speaking" onChanged={() => readiness.reload()} />
+      {r ? (
+        <p className="text-xs text-admin-fg-muted">
+          One simulation round is about {r.simulationCallsPerRun} paid calls ({r.simulationTurns} turns for each of four simulated candidates, plus a judge call each). A text card test allows up to{' '}
+          {r.cardTestMaxTurns} turns. The live Virtual Patient is never changed from here: it keeps its own providers, prompts and voices.
+        </p>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -564,8 +365,15 @@ export default function SpeakingStudioPanel() {
                 <Button size="sm" variant={mode === 'new' ? 'primary' : 'outline'} onClick={() => setMode(mode === 'new' ? 'none' : 'new')}>
                   New scenario
                 </Button>
-                <Button size="sm" variant={mode === 'generate' ? 'primary' : 'outline'} onClick={() => setMode(mode === 'generate' ? 'none' : 'generate')}>
-                  Generate scenarios
+                <Button
+                  size="sm"
+                  variant={mode === 'generate' ? 'primary' : 'outline'}
+                  onClick={() => {
+                    if (mode !== 'generate') setGenerateOpened(true);
+                    setMode(mode === 'generate' ? 'none' : 'generate');
+                  }}
+                >
+                  Generate cards from an idea
                 </Button>
               </>
             ) : null}
@@ -609,7 +417,19 @@ export default function SpeakingStudioPanel() {
         </CardContent>
       </Card>
 
-      {mode === 'generate' && canEdit ? <GenerateCard r={r} onDone={() => list.reload()} /> : null}
+      {generateOpened && canEdit ? (
+        <div hidden={mode !== 'generate'}>
+          <SpeakingGenerateCard
+            readiness={r}
+            onOpenAsset={(id) => {
+              setAssetId(id);
+              setMode('none');
+            }}
+            onDone={() => list.reload()}
+            onRefused={() => setChecklistKey((k) => k + 1)}
+          />
+        </div>
+      ) : null}
       {mode === 'new' && canEdit ? (
         <SpeakingScenarioEditor
           key="new"

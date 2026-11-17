@@ -45,6 +45,12 @@ existing AI providers page by whoever holds that permission.
 
 ## 2. Switching on model reviews and paid generation, step by step
 
+**Shortcut (since 17 Nov 2026): Fix setup.** Every factory screen (Writing Factory, Speaking Factory, Assess a candidate letter) starts with a **Readiness**
+checklist that names the exact reason each item is blocked. After the provider keys are stored (step 1 below), a **Super Admin** can press **Fix setup**:
+it shows what it will use, asks for a reason, then switches on generation, reviews and Writing paid calls, allows the providers that already hold a key,
+sets a protective daily limit when none is set, creates the factory bundle (with a reviewer policy on two providers when two keys exist) and activates the
+agent. It never calls a paid provider and never touches candidate marking. The manual steps below remain the way to do any of it by hand.
+
 Everything ships **off**. Deploying the Command Centre changes nothing until you do the steps below. All switches are on the Tunables page
 (**Admin > Settings > All backend tunables**, areas "AI Command Centre" and "AI Command Centre: Playground and operations"); a change applies within
 about 20 seconds in every process.
@@ -150,12 +156,23 @@ are merged without voting: one supported critical or high finding stays critical
 the rules through the real code and calls no provider.
 
 ### Writing Factory (built; not yet demonstrated)
+**Simplified 17 Nov 2026.** Generate: describe the case in one sentence and press **Generate Case Notes** (profession, letter type, specialist, care setting,
+difficulty and recipient are optional; letter type defaults to Auto-detect; the job is created, run and retried for you). Edit each of the four parts
+(writing task, recipient block, case notes, model answer) directly. **Assess a candidate letter** takes photos (JPG, PNG, HEIC, WEBP), PDF, Word or text, many
+pages, with thumbnails, reorder, rotate and preview; reads them one page at a time; lets you correct the text; auto-detects the letter type; and assesses
+either in full (with case notes) or letter-only (language, organisation and genre, no overall score). See `09-OWNER-FIXES-STATUS-2026-11-17.md` and the flow
+`08-FACTORIES-SIMPLIFIED-FLOW-2026-11-17.html`.
+
 Generates case notes and model answers from a fact skeleton, shows source mapping, takes Arabic scoped edit instructions with a preview, and reuses the existing
 Model Answer validator and booklet-text filter. It also imports existing Writing assets as drafts, re-validates them and exports. Every paid call it makes is
 behind the same switches, the allowed providers, the daily dollar limit and the ledger; Writing paid calls stay refused until `aicc.writing.paid_calls_allowed` is switched on (the owner lifted the $0 Writing rule for the Command Centre only, D-01).
 None of it has been demonstrated to you yet.
 
 ### Speaking Factory (built; not yet demonstrated)
+**Simplified 17 Nov 2026.** Generate cards from an idea: describe the patient problem in a sentence and press **Generate Candidate and Interlocutor cards**
+(profession defaults, card type and setting default to Auto, advanced options are collapsed). Both cards, the persona, the facts that may be disclosed and the
+conditional response rules are created in one click; then review, assign a voice, run the spoken test, approve and publish.
+
 Structured scenarios, paired cards, simulated-candidate runs, a validator and exposure check, the live card test and publication records. The real-audio live
 card test has not been run by this build.
 

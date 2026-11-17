@@ -18,6 +18,7 @@ public static class AiccWritingEndpoints
     public sealed record ImportTextBody(string Text, bool PaperScan);
     public sealed record EditPreviewBody(string VersionId, string Instruction);
     public sealed record EditApplyBody(string VersionId, string PreviewId, bool Confirmed);
+    public sealed record DetectBody(string? TaskText, string? CaseNotes, string? LetterText);
     public sealed record NoteBody(string Note);
     public sealed record ReasonBody(string Reason);
 
@@ -66,6 +67,11 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.GenerateAsync(body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // One click (owner brief 17 Nov 2026): the idea in plain words in, the job(s) created AND asked to run. Refused with the exact reasons when the factory is not set up.
+        w.MapPost("/generate-now", async (AiccWrGenerateRequest body, HttpContext http, IAiccWrGenerationService svc, CancellationToken ct)
+                => Results.Ok(await svc.GenerateNowAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         // ── Import (AT-W6): extract, show for confirmation, then create ─────
         w.MapPost("/import/file", async (HttpContext http, IAiccWrImportService svc, CancellationToken ct) =>
             {
@@ -104,7 +110,30 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.ApplyAsync(body.VersionId, body.PreviewId, body.Confirmed, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Assess a candidate letter: the platform's own grader on an admin's pasted letter. Saves nothing about any candidate. ──
+        // ── Assess a candidate letter: the platform's own grader on an admin's pasted or uploaded letter. Saves nothing about any candidate. ──
+
+        // Reads ONE uploaded file (photo, PDF, Word, text) for the letter uploader. Validation is this workflow's own; a paid read follows the Command Centre's spend guard.
+        w.MapPost("/assess/read-page", async (HttpContext http, IAiccWrLetterReader reader, CancellationToken ct) =>
+            {
+                var form = await http.Request.ReadFormAsync(ct);
+                var file = form.Files["file"] ?? throw ApiException.Validation("aicc_letter_empty", "Choose a photo, PDF, Word or text file.");
+                var maxMb = Tunables.AiccWrLetterMaxFileMb.Value;
+                if (file.Length > (long)maxMb * 1024 * 1024)
+                    throw ApiException.Validation("aicc_letter_too_large", $"The file is larger than {maxMb} MB (Tunables: Largest single letter or case-note file).");
+                await using var stream = file.OpenReadStream();
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, ct);
+                var paperScan = !string.Equals(form["paperScan"].ToString(), "false", StringComparison.OrdinalIgnoreCase);
+                return Results.Ok(await reader.ReadAsync(file.FileName, file.ContentType, buffer.ToArray(), form["kind"].ToString(), paperScan, AiccActor.FromPrincipal(http.User), ct));
+            })
+            .DisableAntiforgery()
+            .WithAdminWrite("AdminAiccEdit");
+
+        // The letter type and profession the platform would choose for this text. Pure and free: no model call, nothing stored.
+        w.MapPost("/assess/detect", (DetectBody body, IAiccWrAssessService svc)
+                => Results.Ok(svc.Detect(body.TaskText, body.CaseNotes, body.LetterText)))
+            .WithAdminWrite("AdminAiccEdit");
+
         w.MapPost("/assess", async (AiccWrAssessInput body, HttpContext http, IAiccWrAssessService svc, CancellationToken ct)
                 => Results.Ok(await svc.StartAsync(body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");

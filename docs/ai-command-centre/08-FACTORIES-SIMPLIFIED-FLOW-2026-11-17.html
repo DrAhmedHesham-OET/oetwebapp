@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing and Speaking Factories: click-by-click admin flow</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6674; --line:#c9d1dc; --bg:#ffffff; --a:#1d5fd1; --b:#0f7b5f; --c:#a3541b; --s:#6b3fb5; --warn:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 10px; }
+  .lane { border: 1.5px solid var(--lane, var(--line)); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .lane h2 { font-size: 13px; margin: 0 0 6px; color: var(--lane, var(--ink)); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 4px; }
+  .box { border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; flex: 1 1 150px; min-width: 130px; max-width: 220px; background: #fafbfd; }
+  .box b { display: block; margin-bottom: 1px; }
+  .box small { color: var(--muted); display: block; }
+  .arrow { align-self: center; color: var(--muted); font-size: 16px; flex: 0 0 auto; }
+  .gate { border-color: var(--warn); background: #fff6f5; }
+  .a { --lane: var(--a); } .b { --lane: var(--b); } .c { --lane: var(--c); } .s { --lane: var(--s); }
+  .legend { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  @media print { @page { size: A4 landscape; margin: 8mm; } body { padding: 0; font-size: 10.5px; } .lane { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Writing and Speaking Factories: click-by-click admin flow</h1>
+<p class="sub">AI Command Centre (Admin &gt; AI Command Centre). Owner testing notes of 17 November 2026. Every paid step is behind the switches, the allowed providers and the daily limit. No candidate credit is ever used by an admin test.</p>
+
+<section class="lane s">
+  <h2>0. Set up once (Super Admin)</h2>
+  <div class="flow">
+    <div class="box"><b>1. Add provider keys</b>Admin &gt; AI Providers. At least one of anthropic, openai, gemini-text; two different ones allow Standard and Deep reviews.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>2. Open a factory tab</b>Writing Factory, Speaking Factory or Assess a candidate letter. Read the <b>Readiness</b> checklist: every blocked item says exactly why.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>3. Press Fix setup</b>Confirm the box that lists what changes. It switches on generation, reviews and paid Writing calls, allows the keyed providers, sets a daily limit, creates the bundle with reviewers, activates the agent. Audited.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>4. Probe the model (once)</b>AI Providers &gt; run the capability probe (a few cents). The checklist turns green.</div>
+  </div>
+</section>
+
+<section class="lane a">
+  <h2>A. Assess a letter (Writing Factory &gt; Assess a candidate letter)</h2>
+  <div class="flow">
+    <div class="box"><b>1. Upload Candidate Letter</b>JPG, PNG, HEIC, WEBP, PDF, DOCX or TXT. Many photos at once, or Take photo on a phone. Paste text works too.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>2. Arrange the pages</b>Thumbnails: move, drag, rotate, remove, preview.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>3. (Optional) Upload Case Notes / Writing Task</b>The task and the note lines fill in below for you to check.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>4. Read the letter</b>One page at a time. Printed booklet lines are removed and listed. Correct any misread word in the text box.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>5. Check the suggestion</b>Letter type and profession are on Auto: see the confidence and reasons; change them if wrong.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>6. Assess this letter</b><b>No notes</b> = Letter-only (levels, Content not assessed, no /500). <b>Notes</b> = full assessment with the website grader.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>7. Download correction PDF</b>Letter with numbered corrections, criteria, evidence, OCR text.</div>
+  </div>
+</section>
+
+<section class="lane b">
+  <h2>B. Generate Writing (Writing Factory &gt; Generate)</h2>
+  <div class="flow">
+    <div class="box"><b>1. Describe the case</b>One sentence, for example: a patient with eczema being referred to a dermatologist. Nothing else is required.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>2. (Optional) More options</b>Profession, Letter type (Auto-detect), Specialist, Care setting, Difficulty, Recipient.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>3. Generate Case Notes</b>One click. Stages show progress; a failed step retries itself twice, then shows the exact error and Try again.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>4. Open the draft</b>Case notes, task, recipient block and model answer. Edit each part directly, or use the scoped AI edit.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>5. Validate, then review</b>Independent reviewers; revise and re-review; findings listed.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>6. Approve (Super Admin), export</b>Library &gt; Case Notes PDF and Model Answer PDF (approved versions only).</div>
+  </div>
+</section>
+
+<section class="lane c">
+  <h2>C. Generate Speaking (Speaking Factory &gt; Generate cards from an idea)</h2>
+  <div class="flow">
+    <div class="box"><b>1. Describe the patient problem</b>For example: Medicine, outpatient clinic. An anxious patient with shortness of breath is reluctant to undergo investigations.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>2. (Optional) Card type and setting</b>Auto, or choose. Advanced options stay collapsed.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>3. Generate Candidate and Interlocutor cards</b>One click. Persona, facts that may be disclosed and response rules are created.</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>4. Open the scenario</b>Edit the card text; assign a live voice (Cards and checks).</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>5. Validate, review, simulate</b>Review centre; four simulated candidates (Standard review).</div><span class="arrow">&rarr;</span>
+    <div class="box"><b>6. Test this card</b>Text test, then the real spoken test (microphone) with the patient voice.</div><span class="arrow">&rarr;</span>
+    <div class="box gate"><b>7. Approve, export, publish</b>Candidate card PDF and Interlocutor card PDF; publish to mocks and the Live Virtual Patient.</div>
+  </div>
+</section>
+
+<p class="legend">Red-edged boxes are the steps that spend money or change something permanent. Status of every step: implemented, not yet tested (owner QA). Detail and the six acceptance tests: 09-OWNER-FIXES-STATUS-2026-11-17.md.</p>
+</body>
+</html>

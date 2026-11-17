@@ -66,6 +66,23 @@ public static partial class Tunables
         "A real-audio test shorter than this cannot be recorded as passed: too short a conversation proves nothing about disclosure rules or closure.",
         90, 10, 600, "seconds");
 
+    // ── One-click card generation form ──────────────────────────────────────
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccSpProfessions = Csv(
+        "aicc.speaking.professions", AreaAiccSpeaking, "Professions the Speaking generation form offers",
+        "Profession names (comma separated) the one-click generation form offers; the first is the default. Each must be one the platform rulebooks know.",
+        "Medicine,Nursing,Dentistry,Pharmacy,Physiotherapy,Dietetics,OccupationalTherapy,Optometry,Podiatry,Radiography,SpeechPathology,Veterinary");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccSpSettingOptions = Csv(
+        "aicc.speaking.setting_options", AreaAiccSpeaking, "Easy setting choices on the Speaking generation form",
+        "Where the role-play takes place (comma separated), offered as quick choices next to a free-text 'Other'. The setting is optional: when it is left on Auto it is taken from the description of the patient problem.",
+        "GP practice,Outpatient clinic,Emergency department,Hospital ward,Community or home visit,Pharmacy,Dental surgery,Rehabilitation unit");
+
+    public static readonly Tunable<int> AiccSpIdeaMaxChars = Int(
+        "aicc.speaking.idea_max_chars", AreaAiccSpeaking, "Longest patient-problem description",
+        "The short description of the patient problem on the one-click generation form is cut to this many characters before it reaches a model. It guides which scenario is written; it never changes the format or the rules.",
+        1500, 100, 4000, "characters");
+
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
         "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require a passing real-audio test before a card is published",
         "Off (the shipped default) = the passing text card test is the publish gate and the real-audio test is recorded as extra evidence. On = a Speaking scenario version also needs a passing real-audio test of that exact content before it can be published.",

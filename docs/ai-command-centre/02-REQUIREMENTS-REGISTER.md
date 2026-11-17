@@ -279,3 +279,21 @@ A test is **PENDING** until you or a witnessed screen share run it. This build r
 | SIGN-15 | BUILT | Planned factories remain planned with named dependencies; activation is refused while an owner or build dependency is open |
 
 Documents that lag the code and need correcting before handover (the register is the authority until then): `03-ADMIN-USER-GUIDE.md` says the Writing Factory reuses the existing Model Answer validator (only the booklet-text filter is reused, at import), describes the Voice Studio per-card voice as undecided (decided, D-04), and describes the $0 Writing rule as undecided (decided, D-01); `05-HANDOVER-CHECKLIST.md` limitation 17 says `AGENTS.md` has no recorded carve-out for these on-demand features (the working tree adds one) and its section D still lists register updates that are made here.
+
+## Owner testing notes of 17 November 2026 (Factories: fix + simplify)
+
+Authority for status: `09-OWNER-FIXES-STATUS-2026-11-17.md`. Every row is BUILT (working tree), not yet compiled by CI, deployed or demonstrated; nothing is tested.
+
+| ID | Status | Notes |
+| --- | --- | --- |
+| FX-A01 | BUILT (working tree) | Letter uploader accepts JPG/JPEG, PNG, HEIC/HEIF, WEBP, PDF, DOCX, TXT with its own validation by real bytes (`AiccWrLetterReader`); the Knowledge centre's file-type list is no longer used by the Writing import of a letter |
+| FX-A02 | BUILT (working tree) | Many pages, no small cap (setting `aicc.wr.letter_max_pages`, default 60); read one page at a time; thumbnails, reorder, rotate, remove and preview before reading |
+| FX-A03 | BUILT (working tree) | Printed booklet text removed by provenance (vision read labels handwritten/printed) plus the platform booklet filter; removed lines listed; OCR text kept beside the corrected text in the report |
+| FX-A04 | BUILT (working tree) | Letter type and profession auto-detect with confidence, reasons and an editable suggestion (`AiccWrLetterTypeDetector`, pure, free) |
+| FX-A05 | BUILT (working tree) | Letter-only assessment (no case notes): genre, organisation, language judged; purpose and conciseness provisional; content not assessed; quality levels, no OET score, no /500 (`AiccWrLetterOnly`) |
+| FX-A06 | BUILT (working tree) | Case-notes file read and split into task and note lines (`AiccWrCaseNoteSplitter`); full assessment unchanged; correction PDF with numbered [n] marks in place |
+| FX-B01 | BUILT (working tree) | One-field Writing generation, one Generate Case Notes button (create + run + status + automatic retries), Setting optional with the clarified label, letter type default Auto-detect |
+| FX-B02 | BUILT (working tree) | Four independently editable parts (task, recipient, case notes, model answer), each saved as a new draft version |
+| FX-C01 | BUILT (working tree) | One-field Speaking generation (`idea`), card type Auto-suggest, setting Auto or quick choices, advanced options collapsed, one Generate button for both cards |
+| FX-D01 | BUILT (working tree) | Readiness / Fix setup checklist per factory with exact reasons (`AiccSetupService`); Fix setup is Super Admin only, audited, never calls a paid provider |
+| FX-D02 | OWNER | Provider keys, the capability probe, the Fix setup click, tests 01 to 06, the screen recording and the real example PDFs are yours to do; spending is never switched on for you |

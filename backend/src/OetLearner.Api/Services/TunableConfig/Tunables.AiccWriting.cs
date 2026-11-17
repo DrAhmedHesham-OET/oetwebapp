@@ -203,4 +203,41 @@ public static partial class Tunables
         "aicc.wr.assess_keep_days", AreaAiccWriting, "How long a finished letter test is kept",
         "A finished letter test (the pasted letter, the case notes and the result) is deleted automatically after this many days. An administrator can also delete one at any time. Nothing about it is ever stored on a candidate's record.",
         30, 1, 365, "days");
+
+    // ── Letter upload (photos, PDF, Word, text) and letter-type auto-detect ─
+
+    public static readonly Tunable<int> AiccWrLetterMaxPages = Int(
+        "aicc.wr.letter_max_pages", AreaAiccWriting, "Most pages in one uploaded letter or case-note set",
+        "The letter uploader reads one page (one photo, or one PDF page) at a time, so a long handwritten letter is not cut short. This is the most pages one upload may hold; it exists only to stop a runaway upload, not to limit a real letter.",
+        60, 1, 300, "pages");
+
+    public static readonly Tunable<int> AiccWrLetterMaxFileMb = Int(
+        "aicc.wr.letter_max_file_mb", AreaAiccWriting, "Largest single letter or case-note file",
+        "A photo, PDF, Word or text file larger than this is refused before it is read. Photos are shrunk in the browser first, so a normal phone photo is far below it.",
+        25, 1, 100, "MB");
+
+    public static readonly Tunable<int> AiccWrLetterReadTimeoutSeconds = Int(
+        "aicc.wr.letter_read_timeout_seconds", AreaAiccWriting, "Time one page read may take",
+        "A handwriting or OCR read of one page that has not answered after this long is cancelled and reported as failed for that page only, so it can be retried without redoing the other pages.",
+        180, 30, 600, "seconds");
+
+    public static readonly Tunable<double> AiccWrLetterReadEstimatedUsdPerPage = Decimal(
+        "aicc.wr.letter_read_estimated_usd_per_page", AreaAiccWriting, "Estimated cost of reading one letter page (US dollars)",
+        "Each handwriting or OCR read of one page is a paid provider call and is written to the Command Centre usage ledger with this estimated cost, so the daily dollar limit sees it. The provider's own bill is the truth: check it against the ledger and adjust this figure.",
+        0.01, 0, 10, "USD");
+
+    public static readonly Tunable<double> AiccWrDetectHighConfidence = Decimal(
+        "aicc.wr.detect_high_confidence", AreaAiccWriting, "Letter-type detection: confidence called high",
+        "The auto-detected letter type (and profession) is labelled high confidence at or above this score (0 to 1) and medium between this and the medium threshold. A low-confidence suggestion is shown with a warning to check it.",
+        0.75, 0.5, 1, "score");
+
+    public static readonly Tunable<double> AiccWrDetectMediumConfidence = Decimal(
+        "aicc.wr.detect_medium_confidence", AreaAiccWriting, "Letter-type detection: confidence called medium",
+        "At or above this score (0 to 1) a detected letter type or profession is called medium confidence; below it, low.",
+        0.5, 0.1, 0.9, "score");
+
+    public static readonly Tunable<int> AiccWrLetterOnlyMaxFindings = Int(
+        "aicc.wr.letter_only_max_findings", AreaAiccWriting, "Most corrections in a letter-only assessment",
+        "A letter-only assessment (no case notes) lists at most this many corrections, most serious first. The rest are counted but not listed.",
+        40, 5, 200, "corrections");
 }

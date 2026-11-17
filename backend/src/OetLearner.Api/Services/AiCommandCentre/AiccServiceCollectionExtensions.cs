@@ -15,6 +15,8 @@ public static class AiccServiceCollectionExtensions
         services.AddScoped<IAiccAssetService, AiccAssetService>();
         services.AddScoped<IAiccReviewService, AiccReviewService>();
         services.AddScoped<IAiccSpendGuard, AiccSpendGuard>();
+        // The Readiness / Fix setup checklist (owner brief 17 Nov 2026). Reading is open to every Command Centre role; applying a fix is Super Admin only.
+        services.AddScoped<IAiccSetupService, AiccSetupService>();
         services.AddScoped<IAiccModelCaller, AiccModelCaller>();
         services.AddScoped<IAiccStepHandler, AiccNoopStepHandler>();
         return services;

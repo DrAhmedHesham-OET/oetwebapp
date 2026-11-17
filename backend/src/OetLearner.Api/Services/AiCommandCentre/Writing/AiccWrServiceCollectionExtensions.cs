@@ -27,6 +27,9 @@ public static class AiccWrServiceCollectionExtensions
         services.AddScoped<IAiccWrRevalidationService, AiccWrRevalidationService>();
         services.AddScoped<IAiccWrExportService, AiccWrExportService>();
         services.AddScoped<IAiccWrAssessService, AiccWrAssessService>();
+        // Letter upload (photos, PDF, Word, text) and the letter-only assessment. Both are admin-only, make no paid call by themselves and store nothing about a candidate.
+        services.AddScoped<IAiccWrLetterReader, AiccWrLetterReader>();
+        services.AddScoped<IAiccWrLetterOnlyAssessor, AiccWrLetterOnlyAssessor>();
         return services;
     }
 }

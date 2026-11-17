@@ -54,11 +54,19 @@ export interface WrReadiness {
   professions: string[];
   letterTypes: WrOption[];
   tunablesPage: string;
+  /** The most pages one candidate letter (or case-note set) may have; photos are read one page at a time. */
+  letterMaxPages: number;
+  /** The largest single file, in megabytes. */
+  letterMaxFileMb: number;
+  /** File types the letter uploader accepts, as extensions without the dot. */
+  letterFormats: string[];
 }
 
 export interface WrGenerateRequest {
-  profession: string;
-  letterType: string;
+  /** Optional: blank or 'auto' lets the platform suggest it from the idea (Medicine when the idea gives no clue). */
+  profession?: string;
+  /** Optional: blank or 'auto' (the default) lets the platform pick from the idea. Otherwise a catalogue code such as LT-RR. */
+  letterType?: string;
   speciality?: string;
   setting?: string;
   patientProfile?: string;
@@ -93,6 +101,26 @@ export interface WrEstimate {
 
 export interface WrGenerateResult {
   batchKey: string;
+  estimate: WrEstimate;
+  jobs: AccJobDetail[];
+}
+
+/** What the platform decided for the fields the owner left on Auto, and why. */
+export interface WrResolvedRequest {
+  profession: string;
+  professionAuto: boolean;
+  letterType: string;
+  letterTypeLabel: string;
+  letterTypeAuto: boolean;
+  /** 0 to 1. Low when the idea gave no clear signal. */
+  letterTypeConfidence: number;
+  reasons: string[];
+}
+
+/** One click: the jobs are created AND already asked to run (the ai-worker performs them). Poll each job until it is no longer in flight. */
+export interface WrGenerateNowResult {
+  batchKey: string;
+  resolved: WrResolvedRequest;
   estimate: WrEstimate;
   jobs: AccJobDetail[];
 }
@@ -288,7 +316,71 @@ export interface WrImportConfirm {
   confirmed: boolean;
 }
 
-/** Assess a candidate letter (admin letter test): the platform's own grader on a pasted letter. Saves nothing about any candidate. */
+export type WrConfidenceLevel = 'high' | 'medium' | 'low';
+
+export interface WrLetterTypeGuess {
+  code: string;
+  label: string;
+  /** 0 to 1. */
+  confidence: number;
+  level: WrConfidenceLevel;
+  reasons: string[];
+  alternatives: Array<{ code: string; label: string; score: number }>;
+}
+
+export interface WrProfessionGuess {
+  value: string | null;
+  confidence: number;
+  level: WrConfidenceLevel | 'none';
+  reasons: string[];
+}
+
+/** What the platform infers from the task, the case notes and the letter. Always editable: it is a suggestion, never a decision. */
+export interface WrDetection {
+  letterType: WrLetterTypeGuess;
+  profession: WrProfessionGuess;
+  hasTask: boolean;
+  hasCaseNotes: boolean;
+  /** full = the platform grader and rulebook, against case notes. letter_only = no case notes, so language, organisation and genre only. */
+  mode: WrAssessMode;
+}
+
+export type WrAssessMode = 'full' | 'letter_only';
+
+export interface WrReadPage {
+  page: number;
+  text: string;
+  /** vision = a handwriting read of a photo, ocr = a printed-text read, the others are read straight from the file. */
+  source: 'vision' | 'ocr' | 'pdf_text' | 'docx' | 'text';
+  legibility: 'good' | 'fair' | 'poor' | null;
+  warnings: string[];
+}
+
+/** One uploaded file, read. A photo is one page; a PDF is one entry per page. Case-note files also come back split into task and note lines. */
+export interface WrReadFile {
+  fileName: string;
+  format: 'image' | 'pdf' | 'docx' | 'text';
+  kind: 'letter' | 'notes';
+  pages: WrReadPage[];
+  /** The pages joined in order, after printed answer-booklet lines were removed. */
+  text: string;
+  removedBookletLines: Array<{ line: string; family: string; reason: string }>;
+  warnings: string[];
+  injectionSignals: string[];
+  split: { taskText: string; noteLines: string[] } | null;
+}
+
+/** Where the letter text came from, kept so the report can show the OCR text next to the corrected text. */
+export interface WrAssessSource {
+  files: string[];
+  pages: number;
+  /** The text exactly as read from the pages, before any correction. */
+  ocrText?: string | null;
+  ocrEdited: boolean;
+}
+
+/** Assess a candidate letter (admin letter test): the platform's own grader on a pasted or uploaded letter. Saves nothing about any candidate.
+ *  Leave letterType or profession as 'auto' to let the platform infer it. Leave the case notes empty for a letter-only assessment. */
 export interface WrAssessInput {
   profession: string;
   letterType: string;
@@ -297,12 +389,14 @@ export interface WrAssessInput {
   letterText: string;
   todayDate?: string | null;
   label?: string | null;
+  source?: WrAssessSource | null;
 }
 
 export interface WrAssessRow {
   id: string;
   /** queued | running | completed | failed */
   status: string;
+  mode: WrAssessMode;
   label: string | null;
   profession: string;
   letterType: string;
@@ -377,12 +471,64 @@ export interface WrAssessResult {
   notes: string[];
 }
 
+/** One of the six OET criteria in a letter-only assessment. Without the case notes some cannot be judged. */
+export interface WrLetterOnlyCriterion {
+  code: string;
+  label: string;
+  /** assessed = judged from the letter alone. provisional = judged from the letter alone but depends on the task, so treat it as an estimate. unavailable = cannot be judged without the case notes. */
+  status: 'assessed' | 'provisional' | 'unavailable';
+  /** A quality level for a criterion that could be judged from the letter. It is NOT an OET score; null when the criterion is not assessed. */
+  level: 'strong' | 'secure' | 'developing' | 'weak' | null;
+  /** Always null in a letter-only assessment: no OET score is given without the case notes. */
+  score: number | null;
+  maxScore: number;
+  strength: string;
+  limitation: string;
+  improvement: string;
+  /** Why it is provisional or unavailable. */
+  note: string;
+}
+
+export interface WrLetterOnlyFinding {
+  category: string;
+  severity: string;
+  quote: string | null;
+  correction: string | null;
+  why: string;
+}
+
+export interface WrLetterOnlyResult {
+  assessedAt: string;
+  profession: string;
+  letterType: string;
+  detection: WrLetterTypeGuess | null;
+  /** The purpose the letter appears to serve, as far as the letter itself shows. */
+  identifiedPurpose: string;
+  criteria: WrLetterOnlyCriterion[];
+  /** The sum over the criteria that were judged. Never a /500 score. Null when nothing could be judged. */
+  assessedSubtotal: { score: number; max: number; criteria: number } | null;
+  /** Plain statement of why there is no overall Writing Assessment Score. */
+  scoreStatement: string;
+  findings: WrLetterOnlyFinding[];
+  layout: Array<{ check: string; ok: boolean; detail: string }>;
+  organisation: string[];
+  genre: string[];
+  words: { totalWords: number; bodyWords: number; guideMin: number; guideMax: number; bodyWithinGuide: boolean; convention: string };
+  model: { provider: string; model: string; costUsd: number; ledgerEntryIds: string[] };
+  notes: string[];
+}
+
 export interface WrAssessView {
   id: string;
   status: string;
+  mode: WrAssessMode;
   label: string | null;
   input: WrAssessInput;
+  /** Set for a full assessment (case notes given). */
   result: WrAssessResult | null;
+  /** Set for a letter-only assessment (no case notes). */
+  letterOnly: WrLetterOnlyResult | null;
+  detection: WrDetection | null;
   error: string | null;
   createdBy: string;
   createdAt: string;
@@ -479,6 +625,8 @@ export const aiccWritingApi = {
 
   estimate: (body: WrGenerateRequest) => jsonPost<WrEstimate>(`${w}/generate/estimate`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   generate: (body: WrGenerateRequest) => jsonPost<WrGenerateResult>(`${w}/generate`, body, { maxRetries: 0, timeoutMs: 120_000 }),
+  /** One click: creates the job(s) and asks the ai-worker to run them. Refused with the exact reason when the factory is not set up (nothing is created). */
+  generateNow: (body: WrGenerateRequest) => jsonPost<WrGenerateNowResult>(`${w}/generate-now`, body, { maxRetries: 0, timeoutMs: 120_000 }),
   job: (jobId: string) => apiClient.get<AccJobDetail>(`${base}/jobs/${enc(jobId)}`),
   // A run is requested and performed by the ai-worker; these wait (polling) until the job stops running.
   runJob: async (jobId: string) => aiCommandCentreApi.waitForJob(jobId, await jsonPost<AccJobDetail>(`${base}/jobs/${enc(jobId)}/run`, {})),
@@ -496,6 +644,18 @@ export const aiccWritingApi = {
   importExtraction: (id: string) => apiClient.get<WrImportExtraction>(`${w}/import/${enc(id)}`),
   confirmImport: (id: string, body: WrImportConfirm) => jsonPost<AccAssetDetail>(`${w}/import/${enc(id)}/confirm`, body, { maxRetries: 0, timeoutMs: 60_000 }),
 
+  /** Reads ONE uploaded file (a photo, a PDF, a Word file or text) for the letter uploader. Call it once per file, in page order. */
+  readPage: (file: File, kind: 'letter' | 'notes', paperScan: boolean) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('kind', kind);
+    form.append('paperScan', paperScan ? 'true' : 'false');
+    // `json: false` is load-bearing: the default Content-Type: application/json would overwrite the multipart boundary. A handwriting read can take a minute.
+    return apiRequest<WrReadFile>(`${w}/assess/read-page`, { method: 'POST', body: form }, { json: false, timeoutMs: 280_000, maxRetries: 0 });
+  },
+  /** Suggests the letter type and profession from the text. Free: no model call, nothing stored. */
+  detect: (body: { taskText?: string; caseNotes?: string; letterText?: string }) =>
+    jsonPost<WrDetection>(`${w}/assess/detect`, body, { maxRetries: 0, timeoutMs: 30_000 }),
   assessStart: (body: WrAssessInput) => jsonPost<WrAssessRow>(`${w}/assess`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   assessList: () => apiClient.get<{ items: WrAssessRow[] }>(`${w}/assess${q({ take: 30 })}`),
   assessGet: (id: string) => apiClient.get<WrAssessView>(`${w}/assess/${enc(id)}`),

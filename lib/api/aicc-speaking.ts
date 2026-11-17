@@ -83,11 +83,23 @@ export interface SpReadiness {
   cardTestMaxTurns: number;
   batchMaxScenarios: number;
   tunablesPage: string;
+  /** Professions the generation form offers; the first is the default. */
+  professions: string[];
+  /** Easy choices for where the role-play takes place (an admin setting). */
+  settingOptions: string[];
+  /** Card types the form offers, besides Auto. */
+  cardTypes: Array<{ code: string; label: string }>;
 }
 
 export interface SpGenerateInput {
-  profession: string;
-  cardType: string;
+  /** Optional: blank uses the default profession. */
+  profession?: string;
+  /** Optional: blank or 'auto' lets the platform suggest it from the description. */
+  cardType?: string;
+  /** The short description of the patient problem. Required by the one-click generate. */
+  idea?: string;
+  /** Letters, digits, - and _ (at most 48). The same key always names the same jobs, so a repeated click never queues a second paid generation. */
+  batchKey?: string;
   topic?: string;
   setting?: string;
   difficulty?: string;
@@ -102,6 +114,24 @@ export interface SpGenerateInput {
   bundleId?: string;
   requiresSecondApproval?: boolean;
   assetId?: string;
+}
+
+/** What the platform decided for the fields left on Auto, and why. */
+export interface SpResolvedRequest {
+  profession: string;
+  cardType: string;
+  cardTypeLabel: string;
+  cardTypeAuto: boolean;
+  setting: string | null;
+  settingAuto: boolean;
+  reasons: string[];
+}
+
+/** One click: the jobs are created and already asked to run. Poll each job until it is no longer in flight. */
+export interface SpGenerateNowResult {
+  batchKey: string;
+  resolved: SpResolvedRequest;
+  items: AccJobDetail[];
 }
 
 export interface SpVariantRow {
@@ -361,6 +391,8 @@ export const speakingApi = {
   preview: (contentJson: string, profession?: string) => apiClient.post<SpAnalysis>(`${base}/speaking/preview`, { profession, contentJson }),
 
   generate: (input: SpGenerateInput) => jsonPost<{ items: AccJob[] }>(`${base}/speaking/generate`, input),
+  /** One click: creates the card job(s) AND asks the ai-worker to run them. Refused with the exact reason when the factory is not set up (nothing is created). */
+  generateNow: (input: SpGenerateInput) => jsonPost<SpGenerateNowResult>(`${base}/speaking/generate-now`, input, { timeoutMs: 120_000 }),
   createVariant: (versionId: string, patch: unknown, title?: string) =>
     jsonPost<AccAssetDetail>(`${base}/speaking/versions/${enc(versionId)}/variants`, { patch, title }),
   generateVariant: (versionId: string, personaBrief: string, title?: string, bundleId?: string) =>

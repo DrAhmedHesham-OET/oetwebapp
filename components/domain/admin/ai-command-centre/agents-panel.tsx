@@ -150,7 +150,7 @@ export default function AgentsPanel() {
               <CardTitle>{agent.displayName}</CardTitle>
               <CardDescription>
                 {agent.activation === 'planned'
-                  ? 'PLANNED: a bundle can be drafted but nothing can be promoted, run or published until the dependencies below are met and the agent is activated.'
+                  ? 'PLANNED: a bundle can be drafted but nothing can be promoted, run or published until the dependencies below are met and the agent is activated. Use Fix setup on the Writing Factory or Speaking Factory tab to see exactly what is missing.'
                   : agent.runtimeBinding === 'observe_only'
                     ? 'Registered for versioning. The live runtime does not read a pinned bundle yet; adopting one needs your release approval.'
                     : 'Active.'}

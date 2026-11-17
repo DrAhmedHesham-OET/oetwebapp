@@ -246,6 +246,17 @@ public static class AiCommandCentreEndpoints
             }))
             .WithAdminRead("AdminAiccReview");
 
+        // The single Readiness / Fix setup checklist: exact reasons per factory (writing | speaking | assess). Writes nothing and calls no provider.
+        g.MapGet("/setup", async (string? factory, IAiccSetupService setup, CancellationToken ct)
+                => Results.Ok(await setup.ReportAsync(factory ?? AiccSetupFactories.Writing, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Applies the safe fixes (switches, allowed providers, protective daily limit, bundle with reviewer policy, activation). Super Admin only; audited with a reason.
+        // It never calls a paid provider and never touches candidate marking.
+        g.MapPost("/setup/apply", async (AiccSetupApplyRequest body, HttpContext http, IAiccSetupService setup, CancellationToken ct)
+                => Results.Ok(await setup.ApplyAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
         // On-demand proof of the engine's own rules through the real pure functions. Writes nothing, calls no provider, never runs in CI.
         g.MapPost("/self-check", () => Results.Ok(AiccSelfCheck.Run()))
             .WithAdminWrite("AdminAiccReview");

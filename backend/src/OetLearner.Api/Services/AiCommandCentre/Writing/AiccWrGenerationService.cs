@@ -7,10 +7,18 @@ using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
+/// <summary>A generation request. Profession and letter type are optional: blank or <c>auto</c> means "work it out from the case idea in <c>Brief</c>". Setting is never required.</summary>
 public sealed record AiccWrGenerateRequest(
-    string Profession, string LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
+    string? Profession, string? LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
     string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Count, string? BatchKey, decimal? ItemSpendCapUsd,
     string? Mode, string? SourceVersionId, string? Brief = null);
+
+/// <summary>What the platform decided for the fields the owner left on Auto, and why.</summary>
+public sealed record AiccWrResolvedRequest(
+    string Profession, bool ProfessionAuto, string LetterType, string LetterTypeLabel, bool LetterTypeAuto, double LetterTypeConfidence, IReadOnlyList<string> Reasons);
+
+/// <summary>The jobs of one click of Generate Case Notes: they are created AND already asked to run (the ai-worker performs them).</summary>
+public sealed record AiccWrGenerateNowResult(string BatchKey, AiccWrResolvedRequest Resolved, AiccWrEstimate Estimate, IReadOnlyList<AiccJobDetail> Jobs);
 
 public sealed record AiccWrOption(string Code, string Label);
 
@@ -23,7 +31,8 @@ public sealed record AiccWrReadiness(
     IReadOnlyList<string> AllowedProviders, decimal DailyCapUsd, decimal SpentTodayUsd, string AgentActivation, IReadOnlyList<string> MissingDependencies,
     int? BundleNumber, string? BundleEnvironment, string? Provider, string? Model, string? ReasoningEffort, bool ImporterAvailable,
     bool BlindRelevanceEnabled, int MaxBatchSize, decimal EstimatedCostPerItemUsd, decimal ItemSpendCapUsd,
-    IReadOnlyList<string> Professions, IReadOnlyList<AiccWrOption> LetterTypes, string TunablesPage);
+    IReadOnlyList<string> Professions, IReadOnlyList<AiccWrOption> LetterTypes, string TunablesPage,
+    int LetterMaxPages, int LetterMaxFileMb, IReadOnlyList<string> LetterFormats);
 
 public sealed record AiccWrGenerateResult(string BatchKey, AiccWrEstimate Estimate, IReadOnlyList<AiccJobDetail> Jobs);
 
@@ -35,6 +44,9 @@ public interface IAiccWrGenerationService
     Task<AiccWrReadiness> ReadinessAsync(CancellationToken ct);
     Task<AiccWrEstimate> EstimateAsync(AiccWrGenerateRequest request, CancellationToken ct);
     Task<AiccWrGenerateResult> GenerateAsync(AiccWrGenerateRequest request, AiccActor actor, CancellationToken ct);
+
+    /// <summary>One click: checks the factory is set up (refusing with the exact reasons, creating nothing), creates the job(s) and asks the ai-worker to run them.</summary>
+    Task<AiccWrGenerateNowResult> GenerateNowAsync(AiccWrGenerateRequest request, AiccActor actor, CancellationToken ct);
 }
 
 public sealed class AiccWrGenerationService(
@@ -90,7 +102,8 @@ public sealed class AiccWrGenerationService(
             allowed, dailyCap, spent, agent.Activation, agent.MissingDependencies, bundle?.Number, environment, cfg?.Provider, cfg?.Model, cfg?.Effort,
             importers.Any(), Tunables.AiccWrBlindRelevanceEnabled.Value, Tunables.AiccWrMaxBatchSize.Value,
             (decimal)Tunables.AiccWrEstimatedCostPerItemUsd.Value, (decimal)Tunables.AiccWrItemSpendCapUsd.Value,
-            Tunables.AiccWrProfessions.Value, LetterTypeOptions, "/admin/settings/tunables");
+            Tunables.AiccWrProfessions.Value, LetterTypeOptions, "/admin/settings/tunables",
+            Tunables.AiccWrLetterMaxPages.Value, Tunables.AiccWrLetterMaxFileMb.Value, AiccWrLetterReader.Formats);
     }
 
     private string? CanonicalProfession(string? value)
@@ -108,7 +121,7 @@ public sealed class AiccWrGenerationService(
     }
 
     private sealed record Resolved(
-        string Mode, string Profession, string LetterType, int Count, string? AssetId, string? SourceVersionId);
+        string Mode, string Profession, string LetterType, int Count, string? AssetId, string? SourceVersionId, AiccWrResolvedRequest Info);
 
     private async Task<Resolved> ResolveAsync(AiccWrGenerateRequest r, CancellationToken ct)
     {
@@ -134,14 +147,57 @@ public sealed class AiccWrGenerationService(
             var letterType = WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(content.LetterType)
                 ? WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(content.LetterType)
                 : throw ApiException.Conflict("aicc_letter_type_invalid", "The asset's letter type is not a catalogue code.");
-            return new Resolved(mode, profession, letterType, 1, asset.Id, version.Id);
+            return new Resolved(mode, profession, letterType, 1, asset.Id, version.Id,
+                new AiccWrResolvedRequest(profession, false, letterType, AiccWrLetterTypeDetector.LabelOf(letterType), false, 1.0,
+                    ["The profession and letter type come from the existing case notes."]));
         }
 
-        var canonical = CanonicalProfession(r.Profession)
-                        ?? throw ApiException.Validation("aicc_profession_invalid", $"Choose one of: {string.Join(", ", Tunables.AiccWrProfessions.Value)}.");
-        if (!WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(r.LetterType))
-            throw ApiException.Validation("aicc_letter_type_invalid", "Choose a letter type: LT-RR, LT-UR, LT-DG, LT-TR, LT-NM or LT-OT.");
-        return new Resolved(mode, canonical, WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(r.LetterType), r.Count, null, null);
+        // Blank or "auto" = work it out from the owner's idea (and any optional hints). The choice and its reasons are returned, so the screen can show them.
+        var allowedProfessions = Tunables.AiccWrProfessions.Value;
+        var ideaText = string.Join(' ', new[] { r.Brief, r.Topic, r.Purpose, r.Recipient, r.Speciality, r.PatientProfile, r.Setting }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var detection = AiccWrLetterTypeDetector.Detect(ideaText, null, null, allowedProfessions, WritingLetterTypeTaxonomy.RoutineReferral);
+        var reasons = new List<string>();
+
+        var professionAuto = AiccWrAssess.IsAuto(r.Profession);
+        string canonical;
+        if (professionAuto)
+        {
+            var guess = detection.Profession.Value;
+            var pick = guess ?? allowedProfessions.FirstOrDefault() ?? "Medicine";
+            canonical = CanonicalProfession(pick)
+                        ?? throw ApiException.Validation("aicc_profession_invalid", $"Choose one of: {string.Join(", ", allowedProfessions)}.");
+            reasons.Add(guess is not null
+                ? $"Profession chosen automatically: {canonical} ({detection.Profession.Level} confidence). " + string.Join(' ', detection.Profession.Reasons)
+                : $"No profession was named in your idea, so {canonical} (the first on the list) was used.");
+        }
+        else
+        {
+            canonical = CanonicalProfession(r.Profession)
+                        ?? throw ApiException.Validation("aicc_profession_invalid", $"Choose one of: {string.Join(", ", allowedProfessions)}.");
+        }
+
+        var typeAuto = AiccWrAssess.IsAuto(r.LetterType);
+        string code;
+        var confidence = 1.0;
+        if (typeAuto)
+        {
+            code = detection.LetterType.Code;
+            confidence = detection.LetterType.Confidence;
+            reasons.AddRange(detection.LetterType.Reasons);
+            if (detection.LetterType.Level == "low")
+                reasons.Add($"Your idea gave no clear signal, so {detection.LetterType.Label} was used. Choose the letter type yourself if that is not what you want.");
+        }
+        else if (WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(r.LetterType))
+        {
+            code = WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(r.LetterType);
+        }
+        else
+        {
+            throw ApiException.Validation("aicc_letter_type_invalid", "Choose a letter type: LT-RR, LT-UR, LT-DG, LT-TR, LT-NM or LT-OT, or leave it on Auto.");
+        }
+
+        return new Resolved(mode, canonical, code, r.Count, null, null,
+            new AiccWrResolvedRequest(canonical, professionAuto, code, AiccWrLetterTypeDetector.LabelOf(code), typeAuto, confidence, reasons));
     }
 
     public async Task<AiccWrEstimate> EstimateAsync(AiccWrGenerateRequest request, CancellationToken ct)
@@ -182,6 +238,33 @@ public sealed class AiccWrGenerationService(
     }
 
     public async Task<AiccWrGenerateResult> GenerateAsync(AiccWrGenerateRequest request, AiccActor actor, CancellationToken ct)
+        => (await CreateJobsAsync(request, actor, ct)).Result;
+
+    public async Task<AiccWrGenerateNowResult> GenerateNowAsync(AiccWrGenerateRequest request, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Generating content needs the Content Editor role.");
+        var isModelAnswer = string.Equals(request.Mode, AiccWrConstants.JobKindModelAnswerOnly, StringComparison.Ordinal);
+        if (!isModelAnswer && (request.Brief ?? string.Empty).Trim().Length < 10)
+            throw ApiException.Validation("aicc_idea_required", "Describe the case or patient problem in a sentence or two (for example: a patient with eczema being referred to a dermatologist).");
+
+        // Nothing is created while the factory cannot run: the owner gets the exact reasons at once, not a queued job that can never start.
+        var readiness = await ReadinessAsync(ct);
+        if (!readiness.CanGenerate)
+            throw ApiException.Conflict("aicc_factory_not_ready",
+                "The Writing Factory cannot generate yet. " + string.Join(" ", readiness.Blockers) + " A Super Admin can fix this with Fix setup in the readiness checklist.");
+
+        var (created, resolved) = await CreateJobsAsync(request, actor, ct);
+        var running = new List<AiccJobDetail>();
+        foreach (var job in created.Jobs)
+        {
+            // A repeated click with the same batch key returns the jobs that already exist: only a job still waiting is asked to run.
+            running.Add(job.Job.Status == AiccJobStatuses.Queued ? await jobs.RequestRunAsync(job.Job.Id, actor, ct) : job);
+        }
+
+        return new AiccWrGenerateNowResult(created.BatchKey, resolved.Info, created.Estimate, running);
+    }
+
+    private async Task<(AiccWrGenerateResult Result, Resolved Resolved)> CreateJobsAsync(AiccWrGenerateRequest request, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Generating content needs the Content Editor role.");
         var resolved = await ResolveAsync(request, ct);
@@ -215,6 +298,6 @@ public sealed class AiccWrGenerationService(
                 new { resolved.Mode, resolved.Profession, resolved.LetterType, resolved.Count, estimate.PerItemUsd, estimate.TotalUsd, estimate.ItemCapUsd, jobIds = results.Select(j => j.Job.Id).ToArray() }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        return new AiccWrGenerateResult(batchKey, estimate, results);
+        return (new AiccWrGenerateResult(batchKey, estimate, results), resolved);
     }
 }

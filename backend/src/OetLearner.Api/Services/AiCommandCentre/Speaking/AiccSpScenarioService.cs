@@ -16,9 +16,12 @@ public sealed record AiccSpPlatformPreview(string? ProfessionSlug, string? Prima
 public sealed record AiccSpAnalysis(
     bool Readable, string? Problem, AiccSpCardPair? Cards, IReadOnlyList<AiccSpIssueView> Issues, int Blocking, string ClinicalCoreHash, AiccSpPlatformPreview? Platform);
 
+/// <summary>A Speaking generation request. Profession and card type are optional: blank (or <c>auto</c> for the card type) means "use the default" and "work it out from the idea".
+/// <c>Idea</c> is the owner's short description of the patient problem and is required by the one-click Generate.</summary>
 public sealed record AiccSpGenerateRequest(
-    string Profession, string CardType, string? Topic, string? Setting, string? Difficulty, string? ClinicalCore, string[]? Objectives, string? Persona,
-    string? Challenge, string? Title, int? Count, decimal? SpendCapUsd, decimal? EstimatedCostUsd, string? BundleId, bool? RequiresSecondApproval, string? AssetId);
+    string? Profession, string? CardType, string? Topic, string? Setting, string? Difficulty, string? ClinicalCore, string[]? Objectives, string? Persona,
+    string? Challenge, string? Title, int? Count, decimal? SpendCapUsd, decimal? EstimatedCostUsd, string? BundleId, bool? RequiresSecondApproval, string? AssetId,
+    string? Idea = null, string? BatchKey = null);
 
 public sealed record AiccSpVariantRow(
     string AssetId, string VersionId, int VersionNumber, string Title, string Status, string EmotionalStance, string ClinicalCoreHash, bool DeclaredVariant, bool SameClinicalCore);
@@ -26,7 +29,7 @@ public sealed record AiccSpVariantRow(
 public sealed record AiccSpReadiness(
     bool GenerationEnabled, bool ReviewEnabled, IReadOnlyList<string> AllowedProviders, double DailyCapUsd, decimal SpentTodayUsd,
     string AgentActivation, IReadOnlyList<string> AgentMissingDependencies, int SimulationTurns, int SimulationCallsPerRun, int CardTestMaxTurns,
-    int BatchMaxScenarios, string TunablesPage);
+    int BatchMaxScenarios, string TunablesPage, IReadOnlyList<string> Professions, IReadOnlyList<string> SettingOptions, IReadOnlyList<AiccSpCardTypeOption> CardTypes);
 
 public interface IAiccSpVariantService
 {
@@ -97,15 +100,19 @@ public interface IAiccSpScenarioService
     Task<AiccSpAnalysis> AnalyseAsync(string versionId, CancellationToken ct);
     AiccSpAnalysis AnalyseContent(string? assetProfession, string contentJson);
     Task<IReadOnlyList<AiccJobView>> QueueGenerationAsync(AiccSpGenerateRequest request, AiccActor actor, CancellationToken ct);
+
+    /// <summary>One click: checks the Speaking Factory is set up (refusing with the exact reasons, creating nothing), queues the card job(s) and asks the ai-worker to run them.</summary>
+    Task<AiccSpGenerateNowResult> GenerateNowAsync(AiccSpGenerateRequest request, AiccActor actor, CancellationToken ct);
     Task<AiccJobDetail> QueueVariantJobAsync(string sourceVersionId, string personaBrief, string? title, string? bundleId, AiccActor actor, CancellationToken ct);
     Task<AiccAssetVersionView> AssignVoiceAsync(string versionId, string presetId, AiccActor actor, CancellationToken ct);
     Task<AiccSpReadiness> ReadinessAsync(CancellationToken ct);
 }
 
 public sealed class AiccSpScenarioService(
-    LearnerDbContext db, IAiccJobService jobs, IAiccAssetService assets, IAiccSpVoiceService voices, IAiccSpendGuard spendGuard) : IAiccSpScenarioService
+    LearnerDbContext db, IAiccJobService jobs, IAiccAssetService assets, IAiccSpVoiceService voices, IAiccSpendGuard spendGuard, IAiccSetupService setup) : IAiccSpScenarioService
 {
     private static readonly Regex CardTypePattern = new(@"^[a-z0-9_\-]{1,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex BatchKeyPattern = new(@"^[A-Za-z0-9_\-]{1,48}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public async Task<AiccSpAnalysis> AnalyseAsync(string versionId, CancellationToken ct)
     {
@@ -143,26 +150,83 @@ public sealed class AiccSpScenarioService(
     }
 
     public async Task<IReadOnlyList<AiccJobView>> QueueGenerationAsync(AiccSpGenerateRequest r, AiccActor actor, CancellationToken ct)
+        => (await QueueAsync(r, actor, ct)).Views;
+
+    public async Task<AiccSpGenerateNowResult> GenerateNowAsync(AiccSpGenerateRequest r, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Generating scenarios needs the Content Editor role.");
+        if ((r.Idea ?? string.Empty).Trim().Length < 10)
+            throw ApiException.Validation("aicc_idea_required", "Describe the patient problem in a sentence or two (for example: an anxious patient with shortness of breath is reluctant to undergo investigations).");
+
+        // Nothing is created while the factory cannot run: the owner gets the exact reasons at once, not a queued job that can never start.
+        await setup.EnsureReadyAsync(AiccSetupFactories.Speaking, ct);
+
+        var queued = await QueueAsync(r, actor, ct);
+        var items = new List<AiccJobDetail>();
+        foreach (var view in queued.Views)
+        {
+            // Only a job still waiting is asked to run; a repeated click never starts one twice.
+            items.Add(view.Status == AiccJobStatuses.Queued ? await jobs.RequestRunAsync(view.Id, actor, ct) : await jobs.GetAsync(view.Id, ct));
+        }
+
+        return new AiccSpGenerateNowResult(queued.Batch, queued.Info, items);
+    }
+
+    private sealed record Queued(string Batch, IReadOnlyList<AiccJobView> Views, AiccSpResolvedRequest Info);
+
+    private async Task<Queued> QueueAsync(AiccSpGenerateRequest r, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Generating scenarios needs the Content Editor role.");
         var problems = new List<ApiFieldError>();
         var count = r.Count ?? 1;
         var max = Tunables.AiccSpBatchMaxScenarios.Value;
         if (count < 1 || count > max) problems.Add(new ApiFieldError("count", "invalid", $"A batch holds 1 to {max} scenarios (Tunables: Scenarios in one generation batch)."));
-        if (string.IsNullOrWhiteSpace(r.Profession)) problems.Add(new ApiFieldError("profession", "required", "A profession is required."));
+
+        // Blank means "use the default" (profession) or "work it out from the description" (card type and setting). The choice and its reasons are returned.
+        var reasons = new List<string>();
+        var idea = (r.Idea ?? string.Empty).Trim();
+        var ideaMax = Tunables.AiccSpIdeaMaxChars.Value;
+        if (idea.Length > ideaMax) idea = idea[..ideaMax];
+        var ideaAndHints = string.Join(' ', new[] { idea, r.Topic, r.ClinicalCore, r.Persona, r.Challenge }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        string profession;
+        if (string.IsNullOrWhiteSpace(r.Profession) || string.Equals(r.Profession.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            // The profession is worked out from the description when it names one; otherwise the first profession on the list is the default.
+            var professions = Tunables.AiccSpProfessions.Value;
+            var found = AiccSpAutoFill.FindProfession(ideaAndHints, professions);
+            profession = found.Profession ?? professions.FirstOrDefault() ?? "Medicine";
+            reasons.Add(found.Profession is not null ? found.Reason : $"No profession was named, so {profession} (the default) was used.");
+        }
         else
         {
-            try
-            {
-                _ = AiccGrounding.For(AiccSkills.Speaking, r.Profession);
-            }
-            catch (ApiException ex)
-            {
-                problems.Add(new ApiFieldError("profession", "unknown", ex.Message));
-            }
+            profession = r.Profession.Trim();
         }
 
-        var cardType = AiccSpText.Normalize(r.CardType).Replace(' ', '_');
+        try
+        {
+            _ = AiccGrounding.For(AiccSkills.Speaking, profession);
+        }
+        catch (ApiException ex)
+        {
+            problems.Add(new ApiFieldError("profession", "unknown", ex.Message));
+        }
+
+        var cardTypeAuto = string.IsNullOrWhiteSpace(r.CardType) || string.Equals(r.CardType.Trim(), "auto", StringComparison.OrdinalIgnoreCase);
+        string cardType;
+        if (cardTypeAuto)
+        {
+            var guess = AiccSpAutoFill.SuggestCardType(ideaAndHints);
+            cardType = guess.Code;
+            reasons.AddRange(guess.Reasons);
+        }
+        else
+        {
+            cardType = AiccSpText.Normalize(r.CardType).Replace(' ', '_');
+        }
+
+        var settingAuto = string.IsNullOrWhiteSpace(r.Setting);
+        var setting = settingAuto ? AiccSpAutoFill.FindSetting(ideaAndHints) : r.Setting!.Trim();
+        if (settingAuto) reasons.Add(setting is not null ? $"The setting \"{setting}\" was taken from your description." : "No setting was named, so it will be chosen to fit your description.");
         if (!CardTypePattern.IsMatch(cardType)) problems.Add(new ApiFieldError("cardType", "invalid", "A card type is one short token, for example first_visit or breaking_bad_news."));
         var difficulty = (r.Difficulty ?? "core").Trim().ToLowerInvariant();
         if (difficulty is not ("core" or "extension" or "exam")) problems.Add(new ApiFieldError("difficulty", "invalid", "The difficulty must be core, extension or exam."));
@@ -172,13 +236,15 @@ public sealed class AiccSpScenarioService(
             problems.Add(new ApiFieldError("parameters", "too_long", "A parameter is too long (topic, setting and title 256 characters; persona and challenge 1000; clinical core 6000)."));
         if (problems.Count > 0) throw ApiException.Validation("aicc_sp_generate_invalid", "The generation request is not valid.", problems);
 
-        var batch = Guid.NewGuid().ToString("N")[..12];
+        // The same batch key always names the same jobs, so a repeated request (a double click, a retry after a timeout) never queues a second paid generation.
+        var batch = string.IsNullOrWhiteSpace(r.BatchKey) ? Guid.NewGuid().ToString("N")[..12] : r.BatchKey.Trim();
+        if (!BatchKeyPattern.IsMatch(batch)) throw ApiException.Validation("aicc_batch_key_invalid", "The batch key may use letters, digits, - and _ only (at most 48 characters).");
         var views = new List<AiccJobView>();
         for (var index = 1; index <= count; index++)
         {
             var input = JsonSupport.Serialize(new
             {
-                profession = r.Profession.Trim(), cardType, topic = r.Topic?.Trim(), setting = r.Setting?.Trim(), difficulty, clinicalCore = r.ClinicalCore?.Trim(),
+                profession, cardType, idea = idea.Length == 0 ? null : idea, topic = r.Topic?.Trim(), setting, difficulty, clinicalCore = r.ClinicalCore?.Trim(),
                 objectives = r.Objectives ?? Array.Empty<string>(), persona = r.Persona?.Trim(), challenge = r.Challenge?.Trim(), title = count == 1 ? r.Title?.Trim() : null,
                 assetId = string.IsNullOrWhiteSpace(r.AssetId) ? null : r.AssetId.Trim(), requiresSecondApproval = r.RequiresSecondApproval ?? false, batch, index,
             });
@@ -187,7 +253,8 @@ public sealed class AiccSpScenarioService(
             views.Add(detail.Job);
         }
 
-        return views;
+        var info = new AiccSpResolvedRequest(profession, cardType, AiccSpAutoFill.LabelOf(cardType), cardTypeAuto, setting, settingAuto, reasons);
+        return new Queued(batch, views, info);
     }
 
     public async Task<AiccJobDetail> QueueVariantJobAsync(string sourceVersionId, string personaBrief, string? title, string? bundleId, AiccActor actor, CancellationToken ct)
@@ -230,6 +297,7 @@ public sealed class AiccSpScenarioService(
         return new AiccSpReadiness(
             Tunables.AiccGenerationEnabled.Value, Tunables.AiccReviewEnabled.Value, Tunables.AiccReviewAllowedProviders.Value, Tunables.AiccDailySpendCapUsd.Value,
             await spendGuard.SpentTodayAsync(ct), agent?.Activation ?? AiccActivation.Planned, missing, turns, AiccSpBehaviours.All.Length * (turns * 2 + 1),
-            Tunables.AiccSpCardTestMaxTurns.Value, Tunables.AiccSpBatchMaxScenarios.Value, "/admin/settings/tunables");
+            Tunables.AiccSpCardTestMaxTurns.Value, Tunables.AiccSpBatchMaxScenarios.Value, "/admin/settings/tunables",
+            Tunables.AiccSpProfessions.Value, Tunables.AiccSpSettingOptions.Value, AiccSpAutoFill.CardTypes);
     }
 }

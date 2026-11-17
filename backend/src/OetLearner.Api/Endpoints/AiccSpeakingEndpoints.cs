@@ -65,6 +65,11 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(new { items = await scenarios.QueueGenerationAsync(body, AiccActor.FromPrincipal(http.User), ct) }))
             .WithAdminWrite("AdminAiccEdit");
 
+        // One click (owner brief 17 Nov 2026): the patient problem in plain words in, the card job(s) created AND asked to run. Refused with the exact reasons when the factory is not set up.
+        g.MapPost("/speaking/generate-now", async (AiccSpGenerateRequest body, HttpContext http, IAiccSpScenarioService scenarios, CancellationToken ct)
+                => Results.Ok(await scenarios.GenerateNowAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         g.MapPost("/speaking/versions/{versionId}/variants", async (string versionId, VariantRequest body, HttpContext http, IAiccSpVariantService variants, CancellationToken ct)
                 => Results.Ok(await variants.CreateVariantAsync(versionId, body.Patch.GetRawText(), body.Title, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
