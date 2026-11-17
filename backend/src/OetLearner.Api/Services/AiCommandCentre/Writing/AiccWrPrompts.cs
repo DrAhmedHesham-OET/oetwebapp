@@ -198,6 +198,8 @@ public static class AiccWrPrompts
         sb.AppendLine("- Never add a diagnosis, test, treatment, date or request that the notes do not hold. A pending action in the notes (for example \"notify\") is never written as done.");
         sb.AppendLine("- The body (introduction to closure, not the date, address, salutation, Re: line or sign-off) must be between " + min + " and " + max + " words, counting whitespace-separated words.");
         sb.AppendLine("- If recipient.knowsPatient is true, do not retell history, habits or unchanged medicines the recipient already holds unless it is new, changed or needed for the request.");
+        sb.AppendLine("- The Re: line carries the patient's identity from the identity lines of the notes (name, date of birth, age). Cite those line numbers in the sourceRefs of the first sentence, so the identity lines count as used and are never reported as left out.");
+        sb.AppendLine("- Never use a semicolon in the letter: write two sentences, or join the clauses with \"and\". The sign-off (signOff) is the professional designation only (for example Doctor), never a name that the notes do not give.");
         sb.AppendLine("Preferences (house style: guidance for how to write, not rules, and never a standard for candidates):");
         sb.AppendLine("- Open with a concise introduction that states the purpose and the request at once. Then the current problem, findings and treatment, then one background paragraph if needed, then one closing request, then the contact offer as its own final paragraph.");
         sb.AppendLine("- The closing request is one different, documented next step; do not repeat the introduction's request.");

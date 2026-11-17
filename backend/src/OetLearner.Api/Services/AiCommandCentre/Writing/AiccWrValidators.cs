@@ -90,7 +90,8 @@ public static class AiccWrAnalyser
         if (AiccWrContentReader.CanonicalProfession(c.Profession) is null)
             issues.Add(Issue(AiccSeverities.High, "rule_violation", "profession", c.Profession ?? "", AiccWrConstants.ClassOfficial,
                 "The profession is not one the platform rulebooks know."));
-        if (string.IsNullOrWhiteSpace(c.Setting))
+        // The care setting is optional on the generation form (owner brief 17 Nov 2026): a task whose writer role already names the workplace ("the GP at Ashford Lane Medical Centre") is complete without it.
+        if (string.IsNullOrWhiteSpace(c.Setting) && string.IsNullOrWhiteSpace(c.Task.WriterRole))
             issues.Add(Issue(AiccSeverities.Low, "inconsistency", "setting", "", AiccWrConstants.ClassIntegrity, "The clinical setting is not stated."));
         if (string.IsNullOrWhiteSpace(c.Recipient.Name) && string.IsNullOrWhiteSpace(c.Recipient.Role))
             issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "recipient", "", AiccWrConstants.ClassOfficial, "The recipient has neither a name nor a role."));
