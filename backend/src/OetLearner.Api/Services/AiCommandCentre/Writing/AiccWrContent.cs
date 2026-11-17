@@ -353,23 +353,24 @@ public static class AiccWrContentReader
         return runs;
     }
 
-    /// <summary>The whole letter as plain text in the order a reader sees it: date, recipient block, salutation, Re: line, paragraphs, closing, sign-off.</summary>
+    /// <summary>The whole letter as plain text in the order a reader sees it: recipient block, date, salutation, Re: line, paragraphs, closing, sign-off.</summary>
     public static string LetterText(AiccWrLetter? letter)
     {
         if (letter is null) return "";
-        // The layout the platform's Model Answer rulebook expects (the same text a stored Model Answer has): the date stands alone with one blank line below it, the address
-        // block is followed by a blank line, the salutation and the Re: line stay consecutive, one blank line follows the Re: line and separates every paragraph and the closing,
-        // and one blank line separates the closing phrase from the professional designation. Without these blank lines every generated letter would fail the layout rules.
+        // The layout the platform's Model Answer rulebook expects (the same text a stored Model Answer has): the address block comes first and is followed by one blank line,
+        // the date stands alone with one blank line below it, the salutation and the Re: line stay consecutive, one blank line follows the Re: line and separates every
+        // paragraph and the closing, and one blank line separates the closing phrase from the professional designation. Without these blank lines every generated letter
+        // would fail the layout rules.
         var lines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(letter.Date))
-        {
-            lines.Add(letter.Date!);
-            lines.Add("");
-        }
-
         if (letter.RecipientBlock.Count > 0)
         {
             lines.AddRange(letter.RecipientBlock);
+            lines.Add("");
+        }
+
+        if (!string.IsNullOrWhiteSpace(letter.Date))
+        {
+            lines.Add(letter.Date!);
             lines.Add("");
         }
 

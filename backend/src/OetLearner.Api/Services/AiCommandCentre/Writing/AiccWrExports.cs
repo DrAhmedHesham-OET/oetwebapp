@@ -36,8 +36,9 @@ public sealed class AiccWrPrintMapper : IAiccPrintMapper
         if (c.ModelAnswer is { } letter)
         {
             blocks.Add(new AiccPrintBlock("heading", "Model answer"));
-            if (!string.IsNullOrWhiteSpace(letter.Date)) blocks.Add(new AiccPrintBlock("paragraph", letter.Date!, null, "date"));
+            // The platform layout: the address block first, then the date (the same order as the Model Answer PDF and the stored Model Answer text).
             if (letter.RecipientBlock.Count > 0) blocks.Add(new AiccPrintBlock("paragraph", string.Join('\n', letter.RecipientBlock), null, "recipient"));
+            if (!string.IsNullOrWhiteSpace(letter.Date)) blocks.Add(new AiccPrintBlock("paragraph", letter.Date!, null, "date"));
             if (!string.IsNullOrWhiteSpace(letter.Salutation)) blocks.Add(new AiccPrintBlock("paragraph", letter.Salutation!, null, "salutation"));
             if (!string.IsNullOrWhiteSpace(letter.ReLine)) blocks.Add(new AiccPrintBlock("paragraph", letter.ReLine!, null, "re-line"));
             foreach (var run in AiccWrContentReader.ParagraphRuns(letter))
