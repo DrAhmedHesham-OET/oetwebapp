@@ -1,8 +1,9 @@
 # Writing and Speaking Factories: owner testing notes of 17 November 2026, status
 
 For Dr Ahmed Hesham. This answers the brief "Factories: fix + simplify" (`OET_AI_Writing_Speaking_Factory_Fixes_English_17Nov2026.pdf`) point by point.
-Nothing below is "tested". The repository has no test runner by your directive of 6 October 2026, nothing was compiled on the workstation, and no paid
-provider call has been made by the Command Centre. Every status is therefore **IMPLEMENTED, NOT YET TESTED** until you (or a Super Admin) run it once.
+The repository has no test runner by your directive of 6 October 2026, so the only evidence is a hand run on the live site. On **17-18 November 2026** the
+setup was activated (Fix setup, as you asked) and the demonstration tests were run by hand on production as the admin account; section 3 gives the result of each
+one honestly (PASS, PASS after a fix, or NOT TESTED with the reason). Total real spend of the run: about 3.9 USD (limit 25 USD per day), every call in the ledger.
 The one-page click-by-click flow is `08-FACTORIES-SIMPLIFIED-FLOW-2026-11-17.html` (open it in a browser, print it to PDF).
 
 ## 1. The short answer
@@ -13,7 +14,8 @@ The three blockers in your screenshots were two different things:
    real bytes of the file and accepts JPG/JPEG, PNG, HEIC/HEIF, WEBP, PDF, DOCX and TXT.
 2. **"PLANNED" and "generation OFF"** are activation, not unfinished development. They are the safe shipped state (generation off, Writing paid calls off,
    model reviews off, no provider allowed, both agents PLANNED, no bundle). A new **Readiness / Fix setup** checklist on every factory screen now names the exact
-   reason for every blocked item, and a Super Admin can apply the safe fixes in one click. Activation spends money, so it was not done for you.
+   reason for every blocked item, and a Super Admin can apply the safe fixes in one click. On 17 November 2026 it was pressed for the Writing and Speaking
+   Factories on your instruction (daily limit 25 USD, providers anthropic and gemini-text allowed, the three switches on).
 3. **Too many choices.** Both factories now start from one sentence.
 
 ## 2. Point by point
@@ -64,16 +66,19 @@ The three blockers in your screenshots were two different things:
 
 ## 3. The six mandatory demonstration tests
 
-All six are **NOT YET TESTED**. What to do, and what to look for:
+Run by hand on production on 17-18 November 2026 (admin account, built-in browser). The test files were generated for the run: two JPG pages of a handwriting-style
+referral letter (with two planted grammar errors), and the same letter and its case notes as .txt files. Nothing was saved on any candidate record.
 
-| # | Test | How | Status |
+| # | Test | Result | What was seen |
 | --- | --- | --- | --- |
-| 01 | Multi-image paper letter | Letter assessment > Upload Candidate Letter > choose 3 JPG/PNG photos > reorder, rotate, preview > Read the letter. Look for: no file-type refusal, every page read, printed booklet lines listed as removed, text correctable | NOT YET TESTED |
-| 02 | Letter alone, auto-detect | Upload the letter only, leave Auto. Look for: a suggested letter type with confidence, the "Letter-only" banner, levels (no /500), Content "not assessed" | NOT YET TESTED |
-| 03 | Letter with notes | Upload the case-notes file too (task and notes fill in), Assess. Look for: the full result, six criteria, evidence, the correction PDF with [n] marks | NOT YET TESTED |
-| 04 | One-line Writing generation | Writing Factory > Generate: type the eczema sentence, **Generate Case Notes**, no Setting. Look for: progress stages, a draft with case notes, task, recipient and model answer; validate, review, approve, export both PDFs | NOT YET TESTED |
-| 05 | One-line Speaking generation | Speaking Factory > Generate: type the anxious-patient sentence, **Generate**. Look for: both cards, persona, facts; review, approve, export both PDFs, then Test this card with real voice | NOT YET TESTED |
-| 06 | Review, publishing and mobile | Run a Standard review (needs two providers), see the findings, revise, re-review, approve, publish; repeat the upload from a phone. Look for: no candidate credit used | NOT YET TESTED |
+| 01 | Multi-image paper letter | **PASS with limits** | Two JPG pages were accepted (the file-type refusal is gone); thumbnails, move, rotate, remove and preview controls showed; the pages were read one at a time (86 and 76 words). A first attempt with a **typed-looking** image had every line removed as printed booklet text, which is the booklet filter working as designed (typed text looks printed); the handwriting-style image read correctly. Words clipped by the edge of my test image were reported "cut_off" instead of being invented. NOT TESTED: real handwriting photos, HEIC, a 3+ page letter, drag reorder |
+| 02 | Letter alone, auto-detect | **PASS** | Suggested "Routine referral, high confidence (78%)", correct; the "Letter-only assessment" banner; levels only, Content "Not assessed", **no /500 score**; both planted errors ("He have tried", "No signs of infection was noted") found with exact quotes and corrections; Word, PDF and JSON reports download |
+| 03 | Letter with notes | **PASS after a fix** | The first run **failed**: the admin account was asked for learner credits ("Not enough credits ... 2 credits"). Fixed in `47feae24b` (a server-only flag skips only the learner credit debit for an admin test). Re-run: 460 / 500 (grade A), six criteria, secondary review "reviewed", case-note coverage listed, six numbered corrections; PDF (92 KB), Word and JSON downloaded. The report was checked as Word text, not as a printed PDF page |
+| 04 | One-line Writing generation | **PASS after fixes** | First run produced a draft **blocked** by layout false positives (every generated letter failed the layout rules): fixed in `3444ba1fc`. Re-run on a different idea (discharge after atrial fibrillation, no Setting): letter type auto-chosen (Discharge, 67%), profession auto-chosen (Medicine), all five stages done for about 1.05 USD, a draft with 42 case notes, task, recipient block and 198-word model answer, validators 0 critical / 0 high / 0 medium / 0 low, evidence map with no missing essential line. An independent Light review then returned a real finding set (0 critical, 1 high, 4 medium, 5 low; for example the rhythm at discharge was left out) |
+| 05 | One-line Speaking generation | **PASS** | Idea typed, everything else Auto: profession, card type (Reluctant patient) and setting (Outpatient clinic) chosen with the reasons shown; both cards, persona, four hidden facts with triggers and six conditional response rules for about 0.15 USD; validators "no blocking issues", every task has a prompt. A Light review returned 0 critical, 0 high, 4 medium, 6 low (for example one response rule had no trigger). **NOT TESTED: the real-voice card test** (it needs a microphone and a live session) |
+| 06 | Review, publishing and mobile | **PARTLY DONE** | Review: run twice (Light, one provider) and findings shown. Mobile: 375 px wide, no sideways scroll on the Generate and Assess screens. **Not done on purpose:** approve, staging, publication and PDF export of an approved version, because approval is your clinical sign-off and nothing here may be published without it. Standard review (two providers) was not run: only one provider holds a key |
+
+Another fix made during the run (`53a968e2b`): the platform rulebook puts the **address block first, then the date**; generated letters and their Word export put the date first. Two small interface fixes in `47feae24b`: a stale "No text could be read" or "Queued" notice no longer stays after the pages change.
 
 Before any of them: open the factory screen and, as a Super Admin, press **Fix setup** (after adding the provider keys on AI Providers).
 
@@ -81,17 +86,17 @@ Before any of them: open the factory screen and, as a Super Admin, press **Fix s
 
 | Item | Status |
 | --- | --- |
-| Short screen-recorded demo | NOT DONE. It needs your provider keys and a live session; nothing paid has been run. Record it during tests 01 to 06 |
+| Short screen-recorded demo | NOT DONE. A screen recording cannot be made from the tools used for the run; the steps are in section 3 and the flow page |
 | One-page click-by-click admin flowchart | DONE: `08-FACTORIES-SIMPLIFIED-FLOW-2026-11-17.html` |
-| Real example PDFs (case notes, model answer, assessment report, candidate card, interlocutor card) | NOT DONE. They are produced from real generations, which spend money; the exports exist and work only on approved versions |
-| Written test status per item | This document: every item NOT YET TESTED, none FAIL |
+| Real example PDFs (case notes, model answer, assessment report, candidate card, interlocutor card) | PARTLY DONE. A real assessment report (Word, PDF, JSON) was produced and downloaded, but not saved into the repository. The case-notes, model-answer and card PDFs exist only for an approved version, and nothing was approved |
+| Written test status per item | This document, section 3 |
 
 ## 5. What only you can do
 
-1. Add the API keys (AI Providers) for at least one preferred provider; two different providers let Standard and Deep reviews run.
-2. As a Super Admin press **Fix setup** on each factory screen (it asks for a reason and shows what it will use first).
+1. Read the Writing draft ("Discharge after first episode of atrial fibrillation") and the Speaking scenario ("Breathlessness on exertion"), resolve or dismiss their review findings, and approve or reject them (approval is your clinical sign-off; Super Admin only). Then the PDFs can be exported.
+2. Add a second provider key (for example Gemini) so a Standard review (three reviewers, two providers) can run.
 3. Run the live capability probe once on AI Providers (it costs a few cents).
-4. Run tests 01 to 06 and tell me the first failure, with its screenshot.
+4. Try one **real handwriting photo** and one **real-voice card test**; neither can be done from here.
 
 ## 6. Decisions I made, for you to overrule
 
