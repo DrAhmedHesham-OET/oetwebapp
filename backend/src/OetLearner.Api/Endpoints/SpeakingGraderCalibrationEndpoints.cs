@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using OetLearner.Api.Contracts;
+using OetLearner.Api.Services;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Speaking;
 
 namespace OetLearner.Api.Endpoints;
@@ -196,6 +198,55 @@ public static class SpeakingGraderCalibrationEndpoints
                 => Results.Ok(await service.FinalizeAsync(id, AdminId(http), AdminName(http), ct)))
             .WithName("SpeakingGraderCalibrationRunFinalize")
             .WithSummary("Freeze the report and close the run.")
+            .WithAdminWrite("AdminContentWrite");
+
+        // Owner handover 19 Nov 2026 ("Speaking AI critical scoring fixes"): on-demand golden regression T01-T16 on the server. It runs
+        // written-out cards, transcripts and feedback through the REAL scenario derivation, the REAL auditor on every profession's ACTIVE
+        // rulebook (a published database version where there is one), the REAL feedback guard, the grounded grading prompt and the
+        // reviewer instructions. No database write, no AI call, never in CI; it cannot prove what a model scores (that stays a human check).
+        app.MapPost("/v1/admin/speaking/scoring-alignment/self-check", (
+                SpeakingRuleEngine engine,
+                IRulebookLoader loader,
+                IAiGatewayService gateway,
+                TimeProvider clock)
+                => Results.Ok(SpeakingScoringAlignmentSelfCheck.Run(engine, loader, gateway.BuildGroundedPrompt, clock.GetUtcNow())))
+            .RequireAuthorization("AdminOnly")
+            .RequireRateLimiting("PerUser")
+            .WithTags("Speaking grader calibration")
+            .WithName("SpeakingScoringAlignmentSelfCheck")
+            .WithSummary("Golden regression T01-T16 of the Speaking scoring-alignment handover. Calls no AI provider and writes nothing.")
+            .WithAdminRead("AdminContentRead");
+
+        // Owner handover 19 Nov 2026: the admin-controlled, opt-in re-grade of old Speaking attempts. Never silent (a new assessment is
+        // added, stamped "reassessed", the old one is kept), never charged, one session per call, every one audited.
+        app.MapGet("/v1/admin/speaking/reassessment/candidates", async (int? take, SpeakingAiAssessmentService service, CancellationToken ct)
+                => Results.Ok(await service.ListReassessmentCandidatesAsync(take ?? 50, ct)))
+            .RequireAuthorization("AdminOnly")
+            .RequireRateLimiting("PerUser")
+            .WithTags("Speaking grader calibration")
+            .WithName("SpeakingReassessmentCandidates")
+            .WithSummary("Recent single-card Speaking grades, those whose stored feedback claims a reported false finding first.")
+            .WithAdminRead("AdminContentRead");
+
+        app.MapPost("/v1/admin/speaking/reassessment/{sessionId}", async (
+                string sessionId,
+                SpeakingReassessmentRequest request,
+                HttpContext http,
+                SpeakingAiAssessmentService service,
+                CancellationToken ct) =>
+            {
+                if (string.IsNullOrWhiteSpace(request.Reason))
+                {
+                    throw ApiException.Validation("SPEAKING_REASSESS_REASON_REQUIRED", "Give a reason for the re-grade.");
+                }
+
+                return Results.Ok(await service.ReassessAsync(sessionId, AdminId(http), AdminName(http), request.Reason, ct));
+            })
+            .RequireAuthorization("AdminOnly")
+            .RequireRateLimiting("PerUser")
+            .WithTags("Speaking grader calibration")
+            .WithName("SpeakingReassessmentRun")
+            .WithSummary("Re-grade one session with the current prompt: adds a new assessment labelled reassessed, keeps the old one, charges nothing.")
             .WithAdminWrite("AdminContentWrite");
 
         return app;

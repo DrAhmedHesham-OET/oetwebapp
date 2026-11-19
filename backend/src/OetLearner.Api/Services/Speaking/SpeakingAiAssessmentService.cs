@@ -67,7 +67,13 @@ public sealed partial class SpeakingAiAssessmentService(
     // prompt is a different grader: the version starts uncalibrated again.
     // v6 (19 Oct 2026, second pass after the v5 pilot): the Full Mock grader now gets the fluency counts of both role-plays (the combine
     // step dropped them), and the realism principles are bounded for range (restricted vocabulary and grammar stay a 4).
-    internal const string PromptTemplateId = "speaking.score.v6";
+    // v7 (19 Nov 2026, owner handover "Speaking AI critical scoring fixes"): scenario-aware marking. The user message now carries a
+    // server-derived SCENARIO CONTEXT (completed examination, known or returning patient, routine vs sensitive results), the
+    // system prompt gains principles 15 to 21 (recognised empathy, openings that follow the card, routine results, either order
+    // of concerns and recap, "immunisation", timing, scoring vs coaching) and a weakness the transcript does not support is
+    // removed before it is stored (SpeakingFeedbackGuard). The nine criteria, the mapping and the audio stage are unchanged. A
+    // different prompt is a different grader: the version starts uncalibrated again, and an existing grade is never rewritten.
+    internal const string PromptTemplateId = "speaking.score.v7";
 
     /// <summary>Version of the audio stage that fed Intelligibility; "audio-none" = transcript only.</summary>
     internal const string AudioStageVersion = "audio-none";
@@ -178,8 +184,18 @@ Scoring rules:
     speaking."
 """;
 
-    public async Task<SpeakingAiAssessmentProjection> RunAssessmentAsync(
+    /// <summary>The user-message template plus the coaching rule that bars the reported false weaknesses (one wording, shared with the reviewer).</summary>
+    internal static readonly string PromptTemplate = PROMPT_TEMPLATE_V4 + "\n" + SpeakingScoringGuardrails.CoachingRule;
+
+    public Task<SpeakingAiAssessmentProjection> RunAssessmentAsync(string sessionId, CancellationToken ct)
+        => RunAssessmentAsync(sessionId, null, ct);
+
+    /// <param name="reassessment">Set only by an admin re-grade (<see cref="ReassessAsync"/>): the stored audio verdict is reused instead of
+    /// a new audio call, no plan or credit gate applies, the grade is stamped <c>_reassessed</c> and an audit event is written. The old
+    /// assessment row is never changed: this adds a new one, which the learner then sees as the latest.</param>
+    internal async Task<SpeakingAiAssessmentProjection> RunAssessmentAsync(
         string sessionId,
+        SpeakingReassessment? reassessment,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
@@ -294,7 +310,8 @@ Scoring rules:
         var freeSample = await FreeSamples.FreeSampleService.IsFreeSpeakingSessionAsync(db, session, ct);
         // Free sample OR paid with AI credits: both skip the plan feature gate / token counters (kill switches
         // still win). The audio stage below uses the same grant, so a funded session is never refused there.
-        var gradeGrant = freeSample || await SpeakingCreditSettlement.IsCreditFundedAsync(db, session, ct);
+        // An admin re-grade never charges the candidate and never waits on a plan gate (the kill switches still win).
+        var gradeGrant = reassessment is not null || freeSample || await SpeakingCreditSettlement.IsCreditFundedAsync(db, session, ct);
         // ONLY a genuine mock (curated Mock Set / full mock bundle: MockSetId/MockSessionId set) is Mock context;
         // a plain ExamSessionId does NOT make a session a mock (every two-card exam card has one).
         var assessmentContext =
@@ -306,7 +323,12 @@ Scoring rules:
         // null = the audio stage did not run for this grade (flag off, or no service): grading is exactly as
         // before. When it runs it never throws for an audio problem: the result says "unavailable" and why.
         SpeakingAudioEvidence? audio = null;
-        if (audioEvidence is not null && await audioEvidence.IsEnabledAsync(ct))
+        if (reassessment is not null)
+        {
+            // A re-grade judges the same recording evidence the first grade stored (no second audio call, and the audio may have expired).
+            audio = reassessment.StoredAudio;
+        }
+        else if (audioEvidence is not null && await audioEvidence.IsEnabledAsync(ct))
         {
             audio = await audioEvidence.AssessAsync(new SpeakingAudioAssessRequest(
                 sessionId,
@@ -353,7 +375,8 @@ Scoring rules:
             FreeSampleGrant: gradeGrant,
             Context: assessmentContext,
             Audio: audio,
-            UserCachePrefixChars: stableHeadChars), ct);
+            UserCachePrefixChars: stableHeadChars,
+            Scenarios: [SpeakingScenarioContext.Derive(card)]), ct);
         var rubricScores = outcome.Scores;
         var scaled = outcome.ReportedScaled;
         var readinessBand = outcome.ReadinessBand;
@@ -391,6 +414,18 @@ Scoring rules:
         var rationalesPayload = outcome.RationalesPayload;
         var jevPayload = JevSpeakingAdvisor.AdvisoryPayload(jevReadiness, jevCrosscheck);
         if (jevPayload is not null) rationalesPayload[JevSpeakingAdvisor.AdvisoryKey] = jevPayload;
+        // The "reassessed" label (handover 19 Nov 2026): when, by whom, why, and which grade it follows. Reserved key, no migration.
+        if (reassessment is not null)
+        {
+            rationalesPayload[ReassessedKey] = new
+            {
+                at = now,
+                by = reassessment.AdminName,
+                reason = reassessment.Reason,
+                previousAssessmentId = reassessment.PreviousAssessmentId,
+                previousGraderVersion = reassessment.PreviousGraderVersion,
+            };
+        }
 
         var row = new SpeakingAiAssessment
         {
@@ -433,6 +468,29 @@ Scoring rules:
             return ProjectAssessment(existingCanonical, RehydrateCriterionScores(existingCanonical));
 
         db.SpeakingAiAssessments.Add(row);
+        AuditEvent? reassessAudit = null;
+        if (reassessment is not null)
+        {
+            reassessAudit = new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = now,
+                ActorId = reassessment.AdminId,
+                ActorName = reassessment.AdminName,
+                Action = "speaking.assessment.reassessed",
+                ResourceType = "SpeakingSession",
+                ResourceId = sessionId,
+                Details = JsonSerializer.Serialize(new
+                {
+                    reason = reassessment.Reason,
+                    previousAssessmentId = reassessment.PreviousAssessmentId,
+                    previousGraderVersion = reassessment.PreviousGraderVersion,
+                    newAssessmentId = assessmentId,
+                    newGraderVersion = outcome.GraderVersion,
+                }),
+            };
+            db.AuditEvents.Add(reassessAudit);
+        }
 
         // Tutor review hand-off: the review queue itself is derived (finished non-AI-exam sessions
         // without a final tutor assessment), so a flag adds no queue row. The audit event is the
@@ -456,6 +514,7 @@ Scoring rules:
         {
             db.Entry(row).State = EntityState.Detached;
             if (jevReviewAudit is not null) db.Entry(jevReviewAudit).State = EntityState.Detached;
+            if (reassessAudit is not null) db.Entry(reassessAudit).State = EntityState.Detached;
             var raced = await db.SpeakingAiAssessments.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.IdentityHash == identityHash, ct);
             if (raced is not null)
@@ -498,7 +557,8 @@ Scoring rules:
         bool FreeSampleGrant,
         AiAssessmentContext Context,
         SpeakingAudioEvidence? Audio,
-        int? UserCachePrefixChars = null);
+        int? UserCachePrefixChars = null,
+        IReadOnlyList<SpeakingScenarioContext>? Scenarios = null);
 
     /// <summary>A graded performance, ready to persist or to report. <c>RationalesPayload</c> is the JSON object a
     /// card row stores in <c>PerCriterionRationalesJson</c>: the criterion rationales, the acoustic evidence and the
@@ -700,7 +760,20 @@ Scoring rules:
 
         // The coaching report (strengths, priority weaknesses, drills) rides in the same JSON under a
         // reserved key, exactly as stored here; it is scrubbed of internal IDs only when a candidate reads it.
-        var report = parsed.Report;
+        // A weakness or drill that claims one of the reported false findings (valid empathy called robotic, a first-visit
+        // introduction demanded after an examination, an order of concerns and recap, "immunisation" as jargon, an unfinished
+        // task list when time ran out ...) is removed before it is stored; scores and rationales are never touched here.
+        var droppedClaims = 0;
+        var report = OetLearner.Api.Services.TunableConfig.Tunables.SpeakingFeedbackGuardEnabled.Value
+            ? SpeakingFeedbackGuard.Apply(parsed.Report, input.Scenarios, out droppedClaims)
+            : parsed.Report;
+        if (droppedClaims > 0)
+        {
+            logger.LogInformation(
+                "Speaking feedback guard removed {Dropped} unsupported weakness/drill entr(ies) for {LogKey}.",
+                droppedClaims, input.LogKey);
+        }
+
         if (report.Strengths.Count > 0 || report.PriorityWeaknesses.Count > 0 || report.Drills.Count > 0)
         {
             rationalesPayload[ReportKey] = JsonSerializer.SerializeToElement(
@@ -742,6 +815,9 @@ Scoring rules:
 
         if (Is(card.PrimaryCategory, "Breaking Bad News") || HasSecondaryTag(card.SecondaryTagsJson, "Breaking Bad News"))
             return "breaking_bad_news";
+        // Owner handover 19 Nov 2026: a card that says the examination is already complete is its own scenario, never inferred
+        // from the word "examination" alone (SpeakingScenarioContext needs an explicit completed-examination cue).
+        if (SpeakingScenarioContext.Derive(card).Opening == SpeakingScenarioContext.PostExamination) return "post_examination";
         if (Is(card.PrimaryCategory, "Second Visit / Follow-up")) return "follow_up";
         if (Is(card.PrimaryCategory, "Already Known Patient")) return "already_known_patient";
         return "role_play";
@@ -805,7 +881,8 @@ Scoring rules:
             // a legacy row has no version and is always provisional.
             ScoreLabel: OetScoring.SpeakingScoreLabel(row.GraderVersion, row.ModelId),
             Report: ReadStoredReport(row.PerCriterionRationalesJson),
-            IntelligibilityEvidence: ReadIntelligibilityEvidence(row.PerCriterionRationalesJson));
+            IntelligibilityEvidence: ReadIntelligibilityEvidence(row.PerCriterionRationalesJson),
+            ReassessedAt: ReadReassessedAt(row.PerCriterionRationalesJson));
     }
 
     internal static IDictionary<string, CriterionScore> RehydrateCriterionScores(SpeakingAiAssessment row)
@@ -897,7 +974,7 @@ Scoring rules:
         out int stableHeadChars)
     {
         var sb = new StringBuilder();
-        sb.AppendLine(PROMPT_TEMPLATE_V4);
+        sb.AppendLine(PromptTemplate);
         sb.AppendLine();
         AppendCardSections(sb, card, script, cardType);
         stableHeadChars = sb.Length;
@@ -925,6 +1002,9 @@ Scoring rules:
             {
                 name = cardType.Name,
                 description = cardType.Description,
+                // The stored description is admin-editable and may predate the 19 Nov 2026 scenario rules (an examination type
+                // that always expects an introduction or consent): the card-derived context below is the authority.
+                note = "Where this description and the SCENARIO CONTEXT below differ, the SCENARIO CONTEXT wins.",
             }));
             sb.AppendLine();
         }
@@ -945,6 +1025,10 @@ Scoring rules:
             communicationGoal = card.CommunicationGoal,
             clinicalTopic = card.ClinicalTopic,
         }));
+        sb.AppendLine();
+        // What the card says about the opening and any results visit: the grader reads it before applying any opening,
+        // results or closing expectation (identical for every candidate on the card, so it stays inside the cached head).
+        sb.AppendLine(SpeakingScenarioContext.Derive(card).ToPromptBlock());
         sb.AppendLine();
         sb.AppendLine("---- INTERLOCUTOR SCRIPT (hidden patient persona) ----");
         sb.AppendLine(script is null
@@ -1075,6 +1159,31 @@ Scoring rules:
 
     /// <summary>Reserved key (same pattern) holding what the secondary review did to the grade. Never shown to a candidate.</summary>
     private const string ReviewKey = "_review";
+
+    /// <summary>Reserved key (same pattern) marking a grade made by an admin re-grade: when, by whom, why and which grade it follows.
+    /// The learner sees only that it was reassessed and when; the rest is the audit record.</summary>
+    private const string ReassessedKey = "_reassessed";
+
+    /// <summary>When this grade was made by an admin re-grade (the "reassessed" label); null for a first grade.</summary>
+    internal static DateTimeOffset? ReadReassessedAt(string? rationalesJson)
+    {
+        if (string.IsNullOrWhiteSpace(rationalesJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rationalesJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(ReassessedKey, out var stored)
+                && stored.ValueKind == JsonValueKind.Object
+                && TryReadString(stored, "at") is { } at
+                && DateTimeOffset.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
+                    ? parsed
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>The acoustic evidence as the grader sees it. Authoritative for Intelligibility; the fluency
     /// observations inform, but never replace, the grader's own Fluency judgement.</summary>

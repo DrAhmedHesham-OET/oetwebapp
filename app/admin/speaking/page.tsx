@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import { AdminCatalogLayout } from '@/components/admin/layout/admin-catalog-layout';
 import { AdminHubSection, type AdminHubLink } from '@/components/admin/ui/hub-card';
+import { SpeakingReassessmentPanel } from '@/components/domain/admin/speaking-reassessment-panel';
+import { SpeakingScoringAlignmentSelfCheck } from '@/components/domain/admin/speaking-scoring-alignment-self-check';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import {
   AdminManagedTable,
@@ -433,6 +435,9 @@ export default function AdminSpeakingPage() {
           columns="three"
         />
       ) : null}
+
+      <SpeakingScoringAlignmentSelfCheck />
+      {canWrite ? <SpeakingReassessmentPanel /> : null}
     </AdminCatalogLayout>
   );
 }

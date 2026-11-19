@@ -231,6 +231,8 @@ export interface AiAssessment {
   intelligibilityEvidence?: SpeakingIntelligibilityEvidence | null;
   /** Optional: recommended remedial drills (slugs/ids); the learner page renders them on a tab. */
   recommendedDrills?: string[];
+  /** Set when an admin re-grade produced this result (handover 19 Nov 2026): the date of the "reassessed" label. Missing = first grade. */
+  reassessedAt?: string | null;
 }
 
 export interface TutorAssessment {

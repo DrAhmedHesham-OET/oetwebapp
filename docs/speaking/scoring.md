@@ -30,7 +30,21 @@ explanation is penalised only through the communication criterion it affects (In
 Appropriateness), never as a separate deduction. Rulebook rules guide how evidence is read; they never
 create a second penalty on top of a criterion score.
 
-## How the grader is told to score (`speaking.score.v6`)
+## How the grader is told to score (`speaking.score.v7`)
+
+> **v7 (19 Nov 2026, owner handover "Speaking AI critical scoring fixes", `docs/speaking/SCORING-ALIGNMENT-2026-11-19.md`).** Candidate feedback had penalised valid
+> empathy phrases as "robotic", demanded a first-visit introduction after a completed examination, objected to "I can see from my notes" for a known patient, treated
+> "immunisation" as severe jargon, demanded irrelevant questions before routine results and forced one order for concerns and recap. v7 fixes the cause, not only the
+> wording: (1) the user message carries a server-derived **SCENARIO CONTEXT** (`SpeakingScenarioContext`: post-examination, examination planned, known patient,
+> follow-up, first encounter; routine results vs sensitive news), taken from the card and never from the word "examination" alone, and `RulebookCardToken` gains a
+> `post_examination` token; (2) the system prompt gains **principles 15 to 21** (`SpeakingScoringGuardrails.Principles`: recognised empathy, openings that follow the
+> card, routine results, either order of concerns and recap, "immunisation", timing, scoring vs coaching) that win over any rule wording, including a stale
+> admin-published rulebook; (3) the rulebooks (all seven professions, version 1.1.0) are rewritten for RULE_06/13/15/20/21/36/37/52; (4) a weakness or drill that claims
+> one of the false findings is removed before it is stored (`SpeakingFeedbackGuard`, admin switch `speaking.feedback_guard_enabled`; scores and rationales are never
+> touched, a stored report is never rewritten); (5) the supplementary auditor no longer raises a finding for the absence of an empathy, recap or closing keyword, and never
+> treats "immunisation" or "vaccination" as jargon. The reviewer is `speaking.grade.review.v5` with the same guardrails (they only change a grade when
+> `speaking.review_mode` is `apply`). The nine criteria, the mapping and the audio stage are unchanged. Golden regression T01 to T16: Admin > Speaking > Scoring
+> alignment self-check (on demand, no AI call, never CI). A different prompt is a different grader: it starts uncalibrated again.
 
 > **Reviewer advisory mode (23 Oct 2026, owner decision).** On the Mock 2 re-run (`docs/speaking/calibration-reports/2026-10-23/`) Claude's own criteria agreed with the reference 90% of the time and the reviewer-adjusted ones 80%. Until human-rated evidence supports its moves, the secondary reviewer is **advisory**: admin tunable `speaking.review_mode` (`advisory` default, `apply` = the old one-band moves). It still reviews every grade; the assessment's `_review` block records the mode, template, the reviewer's scores and, for every proposed move, its rationale and quotes (never shown to a candidate; calibration diagnostics keep the scores only). With the review plan's API step switched off (harness `--review-api-off`), a grade no Codex account could review is recorded `unavailable` / `independent_review_unavailable` and keeps Claude's scores; it is never reported as independently reviewed and never blocks.
 
@@ -156,7 +170,7 @@ both "the stage was off" and "the stage ran but was unavailable", which `_acoust
 
 ### The secondary review is recorded
 
-After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v4`, bounded to ±1 band per criterion; any
+After Claude (Max) grades, GPT-6.1 Sol reviews the grade (`speaking.grade.review.v5`, bounded to ±1 band per criterion; any
 failure keeps Claude's grade). What it did is stored beside the rationales under `_review` (numbers and codes only, never
 shown to a candidate): the review `status` (`ran` / `unchanged` / `failed` / `skipped`), the model, **Claude's own nine scores
 before the review**, the reviewer's proposed scores and every change. `GraderVersion` does not carry the reviewer, so a
@@ -225,7 +239,7 @@ the whole test, one reported score out of 500, one grade. It is **never** the av
    transcript only (limited evidence)" with low confidence, never half an audio judgement presented as audio.
 4. The result is stored on `SpeakingExamSessions.CombinedAssessmentJson` in the shape of a card's assessment row, so one
    projection reads both; `CombinedScaledSnapshot` / `ReadinessBandSnapshot` hold the reported number and band for History.
-   Its grader version is `speaking.score.v6-combined|…`: a different prompt is a different grader, so the combined judgement
+   Its grader version is `speaking.score.v7-combined|…`: a different prompt is a different grader, so the combined judgement
    stays "provisional" until it has been calibrated on its own.
 
 `GET /v1/speaking/exams/{id}/results` returns `combinedAssessment` (the same projection a card has: nine criteria with

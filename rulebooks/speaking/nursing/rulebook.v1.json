@@ -1,8 +1,8 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "speaking",
   "profession": "nursing",
-  "publishedAt": "2026-04-21T00:00:00Z",
+  "publishedAt": "2026-11-19T00:00:00Z",
   "authoritySource": "Dr. Ahmed Hesham - OET Speaking Nursing Rulebook (AI Training Edition)",
   "sections": [
     {
@@ -45,7 +45,7 @@
       "section": "02",
       "severity": "critical",
       "title": "Use plain English with patients and carers",
-      "body": "Avoid unexplained clinical jargon, abbreviations, and ward shorthand when speaking to patients or carers. In clinician-to-clinician handover, expand safety-critical abbreviations the first time they appear.",
+      "body": "Avoid unexplained clinical jargon, abbreviations, and ward shorthand when speaking to patients or carers. In clinician-to-clinician handover, expand safety-critical abbreviations the first time they appear. Common public-health words such as 'immunisation' and 'vaccination' are not jargon by themselves: judge whether this particular patient understood the word and, if needed, explain it. For a lay patient 'vaccination' is a helpful neutral alternative, and 'jabs' may suit informal British-English conversation; at most this is a minor style suggestion, never a blanket deduction.",
       "appliesTo": "all",
       "checkId": "speaking_jargon_detector"
     },
@@ -53,28 +53,31 @@
       "id": "RULE_13",
       "section": "03",
       "severity": "major",
-      "title": "Professional opening and role clarity",
-      "body": "Open with a calm greeting, identify yourself as the nurse, confirm the listener or patient context, and explain the purpose of the conversation before giving details.",
+      "title": "Opening — as the scenario requires",
+      "body": "Match the opening to the scenario; no single opening is mandatory. First meeting: greet calmly, identify yourself as the nurse and explain the purpose of the conversation before giving details; for a handover, name the patient and the purpose. A patient already known to you or returning: a warm greeting is enough, repeating your name is also fine, and 'I can see from my notes that you have come back for a review. Is that right?' is a valid way to establish the visit, followed by an open progress question. If the card says the assessment or examination has already been completed, no greeting or self-introduction is required: a direct transition such as 'Thank you for letting me examine you. Before we go any further, may I ask you a couple of questions about how you are feeling?' followed by an open question or the first task is a complete opening. Example wording is a model, never a required script.",
       "appliesTo": "all",
       "turnStage": "greeting",
       "exemplarPhrases": [
         "Hello, my name is Nurse Smith. I will be looking after you today.",
-        "Hello, I am handing over Mr Wheeler before the next shift begins."
+        "Hello, I am handing over Mr Wheeler before the next shift begins.",
+        "Hello, nice to see you again. I can see from my notes that you have come back for a review. Is that right?",
+        "Thank you for letting me examine you. Before we go any further, may I ask you a couple of questions about how you are feeling?"
       ],
       "enforcement": "ai-grounded"
     },
     {
       "id": "RULE_15",
       "section": "02",
-      "severity": "critical",
-      "title": "Empathy before instruction",
-      "body": "When a patient or carer expresses worry, pain, embarrassment, or reluctance, acknowledge the feeling before giving instructions or advice.",
+      "severity": "major",
+      "title": "Empathy that fits the patient's cue",
+      "body": "When a patient or carer expresses worry, pain, embarrassment, reluctance, fear, sadness or frustration, acknowledging the feeling before giving instructions or advice is valid verbal empathy, for example 'I'm really sorry to hear that', 'That must have been very difficult for you', 'I understand your concern', 'I really appreciate your concern', 'I can see where you are coming from', 'It must be difficult for you', 'I totally understand your concern' or 'I am really sorry about that'. A familiar or formulaic phrase is never 'robotic' or a deduction just because it is familiar. Judge its relevance to the patient's cue, the sincerity of the response and how the conversation continues, under Relationship Building and Understanding and Incorporating the Patient's Perspective. If the patient shows no worry or emotion, no empathy statement is required. Only mechanically repeated empathy that ignores what the patient actually said may justify specific coaching, quoting the candidate's own words.",
       "appliesTo": "all",
       "turnStage": "empathy",
       "checkId": "speaking_stage_coverage",
       "exemplarPhrases": [
         "I am sorry you have been uncomfortable.",
-        "That sounds worrying, and I can understand why you would feel concerned."
+        "That sounds worrying, and I can understand why you would feel concerned.",
+        "I understand your concern, and I appreciate you telling me about it."
       ]
     },
     {
@@ -94,22 +97,23 @@
     {
       "id": "RULE_20",
       "section": "03",
-      "severity": "critical",
-      "title": "Summarise the key plan",
-      "body": "Before closing, give a short summary of the current condition, immediate safety priorities, and next actions.",
+      "severity": "major",
+      "title": "Summarise the key plan — either order",
+      "body": "A short summary of the current condition, safety priorities and next actions can help check shared understanding, but no OET criterion requires one literal order. Asking for questions or concerns and then summarising, or summarising first and then asking for questions, are both sound when the conversation is logical; the course-preferred order is questions, then summary, then a purposeful close. Never label either order a defect. If the patient or colleague raises a new concern, address it rather than ignoring it to deliver a memorised summary. A missing summary is not a deduction by itself: judge Providing Structure from the whole consultation.",
       "appliesTo": "all",
       "turnStage": "recap",
       "checkId": "speaking_stage_coverage",
       "exemplarPhrases": [
+        "Before we finish, do you have any other questions or concerns? ... To recap, the main priorities are pain control, safe mobility, and monitoring for any new symptoms.",
         "To recap, the main priorities are pain control, safe mobility, and monitoring for any new symptoms."
       ]
     },
     {
       "id": "RULE_21",
       "section": "03",
-      "severity": "critical",
-      "title": "Close with support and escalation",
-      "body": "Close warmly and make the next contact or escalation point clear. Patients should know who to call; clinicians should know what still needs action.",
+      "severity": "major",
+      "title": "Close with support — no fixed phrase",
+      "body": "Closing warmly and making the next contact or escalation point clear is good practice (patients should know who to call; clinicians should know what still needs action), but no closing phrase is required. The five-minute discussion often ends before every task is covered: when time expires naturally, do not penalise an unfinished task list or a missing scripted farewell; judge the language and communication that were demonstrated. Give closing or timing advice only when the performance shows a genuine problem with structure or timing.",
       "appliesTo": "all",
       "turnStage": "closure",
       "checkId": "speaking_stage_coverage",

@@ -25,9 +25,12 @@ public static class SpeakingGradeReviewer
     // 19 Oct 2026 pilot the reviewer (Claude again, the Codex route being unavailable) changed 1 of 81 criterion scores across 9
     // grades, because it was only asked to find scores the transcript does not support.
     // v4 (19 Oct 2026, second pass): the same range guard as the grader.
-    public const string TemplateId = "speaking.grade.review.v4";
+    // v5 (19 Nov 2026, owner handover "Speaking AI critical scoring fixes"): the reviewer applies the same "do not penalise valid
+    // communication" guardrails as the grader (recognised empathy, scenario-appropriate openings, routine results, either order of
+    // concerns and recap, "immunisation", timing) and corrects a score or rationale lowered on those grounds.
+    public const string TemplateId = "speaking.grade.review.v5";
 
-    private const string Instructions = """
+    internal const string Instructions = """
 
         ── SECONDARY REVIEW ──
         You are the second assessor. The grade above was produced by a first assessor. Re-read the transcript and the rubric,
@@ -57,7 +60,7 @@ public static class SpeakingGradeReviewer
             minor lapses (3, Adept). Do not award a higher band without transcript evidence, and do not lower one for imperfection alone.
             The realistic standard is about hesitation, accent and technique, not range: do not raise Appropriateness of language or
             Resources of grammar and expression to 5 unless the range is wide and used flexibly; restricted range lacking complexity is a 4.
-        """;
+        """ + "\n" + SpeakingScoringGuardrails.ReviewerBlock;
 
     /// <summary>
     /// Reviews one primary Speaking grade through the shared reviewer pipeline. <paramref name="assessmentId"/> is the

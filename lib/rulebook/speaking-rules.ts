@@ -31,6 +31,10 @@ function combinedCandidateText(transcript: SpeakingTurn[]): string {
 
 type Detector = (rule: Rule, input: SpeakingAuditInput) => LintFinding[];
 
+const NEVER_JARGON: ReadonlySet<string> = new Set([
+  'immunisation', 'immunization', 'immunise', 'immunize', 'vaccination', 'vaccinate', 'vaccine', 'vaccines', 'jab', 'jabs',
+]);
+
 const DETECTORS: Record<string, Detector> = {
   // RULE_06 / 07 / 08 / 09 / 10 — jargon detector
   speaking_jargon_detector(rule, input) {
@@ -43,6 +47,9 @@ const DETECTORS: Record<string, Detector> = {
 
     for (const turn of candidateTurns(input.transcript)) {
       for (const token of tokens) {
+        // "Immunisation" / "vaccination" are common public-health words, never jargon by themselves (owner handover 19 Nov 2026),
+        // whatever a published rulebook lists. Mirrors SpeakingScoringGuardrails.IsNeverJargon.
+        if (NEVER_JARGON.has(token.trim().toLowerCase())) continue;
         const re = new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
         if (re.test(turn.text)) {
           // Look-ahead: was the token followed by a plain-English explanation within the next 60 chars?
@@ -64,24 +71,14 @@ const DETECTORS: Record<string, Detector> = {
     return findings;
   },
 
-  // RULE_15 / RULE_20 / RULE_21 — stage coverage (empathy, recap, closure)
-  speaking_stage_coverage(rule, input) {
-    const text = combinedCandidateText(input.transcript).toLowerCase();
-    const empathyMarkers = /(sorry to hear|must have been|i can imagine|that sounds)/i;
-    const recapMarkers = /(to recap|to summari[sz]e|let me summari[sz]e|so to recap)/i;
-    const closureMarkers = /(don't hesitate|please come back|take care|all the best|wish you well)/i;
-
-    const findings: LintFinding[] = [];
-    if (rule.id === 'RULE_15' && !empathyMarkers.test(text)) {
-      findings.push(finding(rule, 'No empathy statement detected before moving to questions (RULE 15).'));
-    }
-    if (rule.id === 'RULE_20' && !recapMarkers.test(text)) {
-      findings.push(finding(rule, 'No recap/summary detected before closing (RULE 20).'));
-    }
-    if (rule.id === 'RULE_21' && !closureMarkers.test(text)) {
-      findings.push(finding(rule, 'No warm closure detected at the end of the consultation (RULE 21).'));
-    }
-    return findings;
+  // RULE_15 / RULE_20 / RULE_21 — stage coverage (empathy, recap, closure): RETIRED as a keyword check (owner handover 19 Nov 2026).
+  // The old detector flagged a missing keyword as a critical finding, so "I understand your concern", "I appreciate", "I can see where you are
+  // coming from" and every recap-then-questions order read as errors, and a card with no emotional cue read as missing empathy. The absence of a
+  // phrase is not evidence of a missing skill: no OET criterion requires an empathy line, a recap or a farewell phrase, and the graders judge all
+  // three from the whole transcript under the nine official criteria. The check id stays supported (a published rulebook may still name it) but
+  // raises nothing. Mirrors SpeakingRuleEngine.DetectStageCoverage.
+  speaking_stage_coverage() {
+    return [];
   },
 
   // RULE_22 — monologue detector

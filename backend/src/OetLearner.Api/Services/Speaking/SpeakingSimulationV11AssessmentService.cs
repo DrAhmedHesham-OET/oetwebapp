@@ -1343,6 +1343,9 @@ Rules:
             tasks = card.Tasks.ToArray(),
             communicationGoal = card.CommunicationGoal, clinicalTopic = card.ClinicalTopic,
         }));
+        // The card payload above omits the background; the server-derived scenario tells the assessor whether the examination is
+        // already complete, the patient is known and the visit is a routine results visit (owner handover 19 Nov 2026).
+        sb.AppendLine(SpeakingScenarioContext.Derive(card).ToPromptBlock());
         sb.AppendLine("---- RELEASED RUBRIC ----");
         sb.AppendLine(JsonSerializer.Serialize(rubricCriteria.Select(x => new
         {
@@ -1396,6 +1399,7 @@ Rules:
             communicationGoal = x.Card.CommunicationGoal,
             clinicalTopic = x.Card.ClinicalTopic,
         })));
+        foreach (var x in cards) sb.AppendLine(SpeakingScenarioContext.Derive(x.Card).ToPromptBlock($" OF CARD {x.CardSlot}"));
         sb.AppendLine("---- RELEASED NON-ACOUSTIC RUBRIC ----");
         sb.AppendLine(JsonSerializer.Serialize(rubricCriteria.Select(x => new
         {

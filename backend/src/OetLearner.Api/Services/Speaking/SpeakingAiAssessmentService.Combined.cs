@@ -111,7 +111,8 @@ public sealed partial class SpeakingAiAssessmentService
                 cards.Select(c => ExtractTranscriptText(SpeakingTranscriptEvidence.StripConnectivityChatter(c.Transcript.SegmentsJson)))),
             FreeSampleGrant: grant,
             Context: context,
-            Audio: audio), ct);
+            Audio: audio,
+            Scenarios: cards.Select(c => SpeakingScenarioContext.Derive(c.Card)).ToList()), ct);
 
         var now = DateTimeOffset.UtcNow;
         var row = new SpeakingAiAssessment
@@ -197,7 +198,7 @@ public sealed partial class SpeakingAiAssessmentService
     private static string BuildCombinedUserInput(IReadOnlyList<CombinedCardInput> cards, SpeakingAudioEvidence? audio)
     {
         var sb = new StringBuilder();
-        sb.AppendLine(PROMPT_TEMPLATE_V4);
+        sb.AppendLine(PromptTemplate);
         sb.AppendLine();
         sb.AppendLine("---- THIS IS ONE COMPLETE OET SPEAKING TEST: TWO ROLE-PLAYS BY THE SAME CANDIDATE ----");
         sb.AppendLine("Score each of the nine criteria ONCE, for the candidate's performance across BOTH role-plays together, against the band descriptors. Do not score the role-plays separately and do not average: weigh the whole test and score each criterion at the level the candidate typically showed across it. Sustained, intelligible interaction through both role-plays earns credit; a weaker stretch in one role-play lowers a criterion only when it is typical of the candidate, never automatically to the weaker role-play's level. Evidence quotes may come from either role-play. `strengths`, `priorityWeaknesses` and `drills` may refer to either role-play; say which (for example \"in the first role-play\"). Never mention a separate score for a role-play.");

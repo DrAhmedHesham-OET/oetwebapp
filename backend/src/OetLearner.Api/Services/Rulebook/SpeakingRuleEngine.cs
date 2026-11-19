@@ -6,7 +6,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// <summary>
 /// .NET mirror of lib/rulebook/speaking-rules.ts. Mirrors the jargon,
 /// monologue, weight-sensitivity, smoking-ladder, over-diagnosis,
-/// stage-coverage, and Breaking Bad News detectors.
+/// stage-coverage (retired: raises nothing, see <c>DetectStageCoverage</c>), and Breaking Bad News detectors.
 /// </summary>
 public sealed class SpeakingRuleEngine(IRulebookLoader loader)
 {
@@ -81,6 +81,9 @@ public sealed class SpeakingRuleEngine(IRulebookLoader loader)
             {
                 var token = tEl.GetString();
                 if (string.IsNullOrEmpty(token)) continue;
+                // "Immunisation" / "vaccination" are common public-health words, never jargon by themselves (owner handover 19 Nov 2026),
+                // whatever an admin-published rulebook lists.
+                if (OetLearner.Api.Services.Speaking.SpeakingScoringGuardrails.IsNeverJargon(token)) continue;
                 var re = new Regex($@"\b{Regex.Escape(token)}\b", RegexOptions.IgnoreCase);
                 var m = re.Match(turn.Text);
                 if (!m.Success) continue;
@@ -97,23 +100,14 @@ public sealed class SpeakingRuleEngine(IRulebookLoader loader)
         }
     }
 
+    // Empathy (RULE_15), recap (RULE_20) and closure (RULE_21) coverage are retired as keyword checks (owner handover 19 Nov 2026).
+    // The old detector flagged a missing keyword as a critical finding, so "I understand your concern", "I appreciate", "I can see where you
+    // are coming from" and every recap-then-questions order read as errors, and a card with no emotional cue read as missing empathy. The absence of
+    // a phrase is not evidence of a missing skill: no OET criterion requires an empathy line, a recap or a farewell phrase, and the graders judge
+    // all three from the whole transcript under the nine official criteria. The check id stays supported so a published rulebook that names it
+    // keeps loading; it simply raises nothing. (A published rulebook still tagging a rule with it is therefore harmless.)
     private static IEnumerable<LintFinding> DetectStageCoverage(OetRule rule, SpeakingAuditInput input, OetRulebook book)
-    {
-        var combined = string.Join("\n", input.Transcript
-            .Where(t => string.Equals(t.Speaker, "candidate", StringComparison.OrdinalIgnoreCase))
-            .Select(t => t.Text));
-
-        var empathy = new Regex(@"(sorry to hear|must have been|i can imagine|that sounds)", RegexOptions.IgnoreCase);
-        var recap = new Regex(@"(to recap|to summari[sz]e|let me summari[sz]e|so to recap)", RegexOptions.IgnoreCase);
-        var closure = new Regex(@"(don'?t hesitate|please come back|take care|all the best|wish you well)", RegexOptions.IgnoreCase);
-
-        if (rule.Id == "RULE_15" && !empathy.IsMatch(combined))
-            yield return new LintFinding(rule.Id, rule.Severity, "No empathy statement detected before moving to questions (RULE 15).");
-        if (rule.Id == "RULE_20" && !recap.IsMatch(combined))
-            yield return new LintFinding(rule.Id, rule.Severity, "No recap/summary detected before closing (RULE 20).");
-        if (rule.Id == "RULE_21" && !closure.IsMatch(combined))
-            yield return new LintFinding(rule.Id, rule.Severity, "No warm closure detected at the end of the consultation (RULE 21).");
-    }
+        => Enumerable.Empty<LintFinding>();
 
     private static IEnumerable<LintFinding> DetectMonologue(OetRule rule, SpeakingAuditInput input, OetRulebook book)
     {

@@ -70,7 +70,9 @@ export function deriveWritingCaseNotesMarkers(caseNotes: string | null | undefin
 export function inferSpeakingCardType(source: string | null | undefined): SpeakingCardType {
   const text = normalize(source);
   if (/cancer|bad news|serious diagnosis|malignanc|terminal/.test(text)) return 'breaking_bad_news';
-  if (/examination|physical exam|examination card/.test(text)) return 'examination';
+  // Only an explicit "examination card" label: the bare word "examination" or "physical exam" in a title does not say whether the
+  // examination is planned or already done, so it is never inferred as a card type (owner handover 19 Nov 2026).
+  if (/examination card/.test(text)) return 'examination';
   if (/follow[- ]?up|review visit|return visit|test result/.test(text)) return 'follow_up';
   if (/already known|known patient|see you again|nice to see you again/.test(text)) return 'already_known_patient';
   if (/emergency|acute|er\b|ed\b|a&e|collapse|ambulance/.test(text)) return 'first_visit_emergency';

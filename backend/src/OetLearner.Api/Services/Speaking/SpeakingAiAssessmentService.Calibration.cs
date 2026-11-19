@@ -57,7 +57,8 @@ public sealed partial class SpeakingAiAssessmentService
             TranscriptText: ExtractTranscriptText(gradedSegments),
             FreeSampleGrant: false,
             Context: AiAssessmentContext.Practice,
-            Audio: audio), ct);
+            Audio: audio,
+            Scenarios: [SpeakingScenarioContext.Derive(card)]), ct);
 
         return (outcome with { CardAudio = [audio] }, audio);
     }
@@ -139,7 +140,8 @@ public sealed partial class SpeakingAiAssessmentService
                 ExtractTranscriptText(SpeakingTranscriptEvidence.StripConnectivityChatter(c.Transcript.SegmentsJson)))),
             FreeSampleGrant: false,
             Context: AiAssessmentContext.Practice,
-            Audio: audio), ct);
+            Audio: audio,
+            Scenarios: cards.Select(c => SpeakingScenarioContext.Derive(c.Card)).ToList()), ct);
 
         // Each card's own audio verdict travels with the outcome: the combined one alone cannot say which card was heard.
         return (outcome with { CardAudio = perCard }, audio);

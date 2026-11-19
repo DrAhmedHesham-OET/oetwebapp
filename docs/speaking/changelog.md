@@ -10,6 +10,17 @@ Module-scoped change log. The repo-wide `CHANGELOG.md` references this file.
 
 ---
 
+## 2026-11-19 — Scoring alignment (owner handover "Speaking AI critical scoring fixes")
+
+- Grader `speaking.score.v7`, reviewer `speaking.grade.review.v5`, Speaking rulebooks 1.1.0 (all seven professions). Detail, item-by-item mapping to the handover and the
+  steps that stay with the owner and the developer team: `docs/speaking/SCORING-ALIGNMENT-2026-11-19.md`.
+- New: server-derived scenario context for the grader, principles 15 to 21, `SpeakingFeedbackGuard` (admin switch `speaking.feedback_guard_enabled`, default on), retired
+  keyword-absence findings in the supplementary auditor (C# and TS), "immunisation"/"vaccination" never jargon, on-demand self-check T01-T16 on Admin > Speaking.
+- Also: opt-in admin re-grade of old single-card attempts (Admin > Speaking), labelled "reassessed", never charged, old result kept.
+- Rollback: `gh workflow run production-deploy.yml -f sha=<previous-sha>`; the feedback guard also switches off from Admin > Settings. Existing reports are not rewritten.
+
+---
+
 ## 2026-05-21 — Plan finalized + fleet executed
 
 - Plan file: `~/.claude/plans/1-oet-speaking-module-sequential-candy.md`.

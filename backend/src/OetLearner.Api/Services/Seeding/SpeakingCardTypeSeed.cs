@@ -58,8 +58,11 @@ public static class SpeakingCardTypeSeed
             + "checks progress since the last visit, responds to what has changed, and adjusts the plan. "
             + "Look for 'coming back for', 'returning for', 'follow-up', 'review of' (see RULE_35)."),
         ("examination", "Examination card",
-            "The card requires the candidate to explain, seek consent for, or act on a physical "
-            + "examination — describing what will happen, why it is needed, and what was found."),
+            "The card involves a physical examination, in one of two ways. Examination still to come: the candidate "
+            + "explains it, seeks consent and describes what will happen. Examination already completed (the card says "
+            + "the candidate has just examined the patient): the role-play begins after it, no greeting or "
+            + "self-introduction is required, and the candidate moves straight to the findings, an open question or the "
+            + "first task. The card background says which; never assume from the word \"examination\" alone."),
         ("already-known-patient", "Already known patient",
             "The candidate already knows this patient or has their notes to hand, so no full history is "
             + "needed. The task centres on addressing specific questions, concerns or new information."),

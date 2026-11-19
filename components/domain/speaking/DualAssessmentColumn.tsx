@@ -339,6 +339,11 @@ export function DualAssessmentColumn({
                   {PROVISIONAL_SCORE_TITLE}
                 </p>
               ) : null}
+              {kind === 'ai' && isAiAssessment(assessment) && assessment.reassessedAt ? (
+                <p className="text-xs font-semibold text-navy" data-testid="speaking-score-reassessed">
+                  Reassessed with our updated marking standards{formatTimestamp(assessment.reassessedAt, timeZone) ? ` on ${formatTimestamp(assessment.reassessedAt, timeZone)}` : ''}
+                </p>
+              ) : null}
               {showReadinessBand ? (
                 <Badge variant={kind === 'ai' ? 'info' : 'success'}>
                   {readinessBandLabel(assessment.readinessBand)}

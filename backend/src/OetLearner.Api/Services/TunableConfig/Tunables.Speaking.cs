@@ -57,6 +57,12 @@ public static partial class Tunables
         "advisory (default): the second assessor still reviews every grade and its proposed scores and reasons are recorded for audit, but the candidate keeps the first assessor's scores. apply: the reviewer moves a criterion by at most one band, as before 23 Oct 2026. Keep advisory until human-rated evidence supports the reviewer's changes.",
         "advisory", ["advisory", "apply"]);
 
+    // Owner handover 19 Nov 2026 ("Speaking AI critical scoring fixes"): the last line of defence against a false weakness.
+    public static readonly Tunable<bool> SpeakingFeedbackGuardEnabled = Bool(
+        "speaking.feedback_guard_enabled", AreaSpeaking, "Remove unsupported Speaking weaknesses",
+        "On (default): before a Speaking grade is stored, a coaching weakness or drill that claims one of the reported false findings (valid empathy called robotic, a first-visit introduction demanded after an examination or for a known patient, the order of concerns and recap, \"immunisation\" as jargon, a routine-results question the visit does not need, an unfinished task list when time ran out) is removed. Scores and rationales are never changed, and a stored report is never rewritten. Off: the grader's own feedback is stored as written.",
+        true);
+
     // ── Audio assessment (SP-02) ──────────────────────────────────────────────
 
     public static readonly Tunable<string> SpeakingAudioModel = Text(

@@ -1,8 +1,8 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "speaking",
   "profession": "medicine",
-  "publishedAt": "2026-04-18T00:00:00Z",
+  "publishedAt": "2026-11-19T00:00:00Z",
   "authoritySource": "Dr. Ahmed Hesham — The Tutor Book — OET Speaking Comprehensive Rulebook (AI Training Edition)",
   "sections": [
     {
@@ -97,7 +97,7 @@
       "section": "02",
       "severity": "critical",
       "title": "Core language rule — no jargon",
-      "body": "Never use medical jargon or abbreviations with patients. Replace every technical term with its plain English equivalent. Two approaches: (a) layman's term only, or (b) medical term + ask for feedback + explain.",
+      "body": "Never use medical jargon or abbreviations with patients. Replace every technical term with its plain English equivalent. Two approaches: (a) layman's term only, or (b) medical term + ask for feedback + explain. Common public-health words such as 'immunisation' and 'vaccination' are not jargon by themselves: judge whether this particular patient understood the word and, if needed, explain it. For a lay patient 'vaccination' is a helpful neutral alternative, and 'jabs' may suit informal British-English conversation; at most this is a minor style suggestion, never a blanket deduction.",
       "appliesTo": "all",
       "checkId": "speaking_jargon_detector"
     },
@@ -160,13 +160,15 @@
       "id": "RULE_13",
       "section": "03",
       "severity": "major",
-      "title": "Opening — greeting and introduction",
-      "body": "Begin with a professional greeting. State your name and role, invite the patient to sit. Ask an open-ended opening question.",
+      "title": "Opening — as the scenario requires",
+      "body": "Match the opening to the card background; no single opening is mandatory. First meeting: a professional greeting and who you are (name and role), then an open question. Patient already known to you or returning: a warm greeting is enough, repeating your name ('As a reminder, I am Dr Smith') is also fine, and 'I can see from my notes that you have come back for a review. Is that right?' is a valid way to establish the visit, followed by an open progress question such as 'How have you been since we last met?' or 'How are you doing now?'. Examination already completed (the card says you have just examined the patient): no greeting or self-introduction is required (OET Clinical Communication guide); a direct transition such as 'Thank you for letting me examine you. Before we go any further, may I ask you a couple of questions about your condition?' followed by an open question or the first task is a complete opening. Example wording is a model, never a required script. Credit a start that suits the scenario under Relationship Building and Providing Structure; a missing introduction is relevant only on a true first encounter, and then only if it is meaningful in context.",
       "appliesTo": "all",
       "turnStage": "greeting",
       "exemplarPhrases": [
         "Hello, Mr Jones. I'm Dr Smith. Nice to meet you. Please take a seat. How can I help you today?",
-        "Hello, nice to see you again. As a reminder, I'm Dr Smith — I looked after you for {condition}."
+        "Hello, nice to see you again. As a reminder, I'm Dr Smith — I looked after you for {condition}.",
+        "Hello, nice to see you again. I can see from my notes that you have come back for a review. Is that right?",
+        "Thank you for letting me examine you. Before we go any further, may I ask you a couple of questions about your condition?"
       ],
       "enforcement": "ai-grounded"
     },
@@ -183,14 +185,15 @@
     {
       "id": "RULE_15",
       "section": "03",
-      "severity": "critical",
+      "severity": "major",
       "title": "Empathy after patient story",
-      "body": "After the patient finishes, ALWAYS express empathy before moving forward. Acknowledge what the patient has been through.",
+      "body": "Empathy is credited when it is relevant to what the patient has said or shown. When the patient expresses worry, fear, pain, sadness or frustration, an appropriate acknowledgement is valid verbal empathy, for example 'I'm really sorry to hear that', 'That must have been very difficult for you', 'I understand your concern', 'I really appreciate your concern', 'I can see where you are coming from', 'It must be difficult for you', 'I totally understand your concern' or 'I am really sorry about that'. A familiar or formulaic phrase is never 'robotic' or a deduction just because it is familiar. Judge its relevance to the patient's cue, the sincerity of the response and how the conversation continues, under Relationship Building and Understanding and Incorporating the Patient's Perspective. If the patient shows no worry or emotion, no empathy statement is required. Only mechanically repeated empathy that ignores what the patient actually said may justify specific coaching, quoting the candidate's own words.",
       "appliesTo": "all",
       "turnStage": "empathy",
       "checkId": "speaking_stage_coverage",
       "exemplarPhrases": [
-        "I'm really sorry to hear that. That must have been very difficult for you."
+        "I'm really sorry to hear that. That must have been very difficult for you.",
+        "I understand your concern, and I appreciate you telling me about it."
       ]
     },
     {
@@ -245,22 +248,23 @@
     {
       "id": "RULE_20",
       "section": "03",
-      "severity": "critical",
-      "title": "Recap / summarising",
-      "body": "Briefly recap everything discussed at the end of the card. Keep it to approximately 30 seconds.",
+      "severity": "major",
+      "title": "Recap / summarising — either order",
+      "body": "A brief recap (about 30 seconds) can be a helpful way to check shared understanding, but no OET criterion requires one literal order. Asking 'Do you have any other questions or concerns?' and then recapping ('Let me recap what we discussed today'), or recapping first and then asking for questions, are both sound when the conversation is logical; the course-preferred order is questions, then recap, then a purposeful close. Never label either order a defect. If the patient raises a new concern, address it rather than ignoring it to deliver a memorised recap. A missing recap is not a deduction by itself: judge Providing Structure from the whole consultation.",
       "appliesTo": "all",
       "turnStage": "recap",
       "checkId": "speaking_stage_coverage",
       "exemplarPhrases": [
+        "Before we finish, do you have any other questions or concerns? ... Let me recap what we discussed today: you have {condition}, we've talked about {changes}, and I've prescribed {medication}.",
         "So, to recap: you have {condition}, we've talked about {changes}, and I've prescribed {medication}. Any questions?"
       ]
     },
     {
       "id": "RULE_21",
       "section": "03",
-      "severity": "critical",
-      "title": "Closing the card",
-      "body": "End with a standard, professional closing phrase. Offer ongoing support and wish the patient well.",
+      "severity": "major",
+      "title": "Closing the card — no fixed phrase",
+      "body": "A warm, professional close that offers ongoing support is good practice, but no closing phrase is required. The five-minute discussion often ends before every task is covered: when time expires naturally, do not penalise an unfinished task list or a missing scripted farewell; judge the language and communication that were demonstrated. Give closing or timing advice only when the performance shows a genuine problem with structure or timing.",
       "appliesTo": "all",
       "turnStage": "closure",
       "checkId": "speaking_stage_coverage",
@@ -436,14 +440,15 @@
       "section": "05",
       "severity": "major",
       "title": "Second-visit greeting",
-      "body": "Use a modified greeting acknowledging the previous encounter. A brief reminder of who you are is sufficient.",
+      "body": "Acknowledge the previous encounter in whatever way suits you. For a patient already known to you, a greeting alone is enough, repeating your name ('As a reminder, I am Dr Smith') is also fine, and 'I can see from my notes that you have come back for ...' is a valid way to establish the visit. Do not require a re-introduction or a restart of the full first-visit history; move to an open progress question such as 'How have you been since we last met?'.",
       "appliesTo": [
         "follow_up",
         "already_known_patient"
       ],
       "exemplarPhrases": [
         "Hello, it's lovely to see you again, Mr Jones.",
-        "Hello, good to have you back. As a reminder, I'm Dr Smith — I treated you for {condition}."
+        "Hello, good to have you back. As a reminder, I'm Dr Smith — I treated you for {condition}.",
+        "Hello, nice to see you again. I can see from my notes that you have come back for a review. Is that right?"
       ],
       "enforcement": "ai-grounded"
     },
@@ -451,8 +456,8 @@
       "id": "RULE_37",
       "section": "05",
       "severity": "minor",
-      "title": "Test result cards",
-      "body": "Most common second-visit card: patient returns to hear investigation results. Before revealing results, check the support system.",
+      "title": "Test result cards — routine vs sensitive",
+      "body": "A common second-visit card: the patient returns for investigation results. For routine results an efficient opening is valid: 'I can see from my notes that you are here for the results of your blood tests. Is that right?', then 'I have the results with me, and they show ...', explained in accessible language, with understanding checked and concerns addressed. Asking what the patient already knows can help when relevant, but it is not a compulsory fixed question, and you do not have to ask why the test was done before giving routine results. Checking for a support person belongs to breaking bad news and emotionally sensitive results (see the Breaking Bad News rules); do not require it for routine results.",
       "appliesTo": [
         "follow_up"
       ]
@@ -650,7 +655,7 @@
       "section": "07",
       "severity": "info",
       "title": "Quality over quantity",
-      "body": "You do NOT need to complete all tasks to pass. A fluent, empathetic 3-task conversation scores better than a rushed 5-task performance. If you run out of time, close professionally.",
+      "body": "You do NOT need to complete all tasks to pass; the tasks are guides. A fluent, empathetic 3-task conversation scores better than a rushed 5-task performance. When the five minutes end mid-conversation, judge the language and communication demonstrated: there is no automatic deduction for an unfinished task list or a missing farewell.",
       "appliesTo": "all"
     },
     {

@@ -126,7 +126,9 @@ public record SpeakingAiAssessmentProjection(
     string? Grade = null,
     string? ScoreLabel = null,
     SpeakingFeedbackReport? Report = null,
-    SpeakingIntelligibilityEvidence? IntelligibilityEvidence = null);
+    SpeakingIntelligibilityEvidence? IntelligibilityEvidence = null,
+    // Set when an admin re-grade produced this assessment (handover 19 Nov 2026): the "reassessed" label's date. Null for a first grade.
+    DateTimeOffset? ReassessedAt = null);
 
 /// <summary>POST /v1/speaking/sessions/{id}/consent body. The learner
 /// confirms a specific consent version which the session and any

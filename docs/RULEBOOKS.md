@@ -56,7 +56,7 @@ The .NET runtime ships the deterministic detectors (single runtime since R-a ret
 |---|---|
 | `types.ts` | Canonical types (Rule, Rulebook, LintFinding, SpeakingTurn, AiGroundingContext, AiGroundedPrompt). Mirror of the JSON schema. |
 | `loader.ts` | Static import of JSON rulebooks. `loadRulebook(kind, profession)` / `findRule(...)` / `rulesApplicableTo(...)`. Throws `RulebookNotFoundError` for unregistered professions. |
-| `speaking-rules.ts` | `auditSpeakingTranscript(input)` — jargon, monologue, weight-sensitivity, smoking-ladder order, over-diagnosis, stage coverage, and Breaking Bad News 7-step protocol detectors. |
+| `speaking-rules.ts` | `auditSpeakingTranscript(input)` — jargon, monologue, weight-sensitivity, smoking-ladder order, over-diagnosis, stage coverage (retired 19 Nov 2026: absence of an empathy, recap or closing keyword is no longer a finding), and Breaking Bad News 7-step protocol detectors. "Immunisation"/"vaccination" are never jargon. |
 | `check-ids.ts` | Frozen writing check-id registry (59 ids) + live speaking/listening/reading sets. |
 | `index.ts` | Barrel: `import { ... } from '@/lib/rulebook'`. |
 

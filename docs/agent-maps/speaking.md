@@ -27,6 +27,11 @@ Rulebook loading and the provider-order rules are in [scoring-and-grounding.md](
   runs the saved `speaking.grade` plan (built-in: paid API, Max pool, Gemini; `AiPipelineModels.cs`). The "L1 pinned
   Max, L2 default route" chain that `docs/speaking/scoring.md` and `docs/speaking/ai-providers.md` describe runs only
   when no pipeline store is wired; `backend/src/OetLearner.Api/Configuration/SpeakingGradingOptions.cs` is that fallback pin.
+- **Valid communication is never penalised automatically (handover 19 Nov 2026, `docs/speaking/SCORING-ALIGNMENT-2026-11-19.md`).** The wording lives once in
+  `backend/src/OetLearner.Api/Services/Speaking/SpeakingScoringGuardrails.cs` (grader principles 15 to 21, reviewer block, coaching rule, the never-jargon words), the card-derived opening and
+  results context in `SpeakingScenarioContext.cs`, and the last-line weakness filter in `SpeakingFeedbackGuard.cs`. The supplementary auditor (`SpeakingRuleEngine.cs`, `lib/rulebook/speaking-rules.ts`) raises
+  no keyword-absence finding. Change the C# and TS auditors together; the on-demand self-check is `SpeakingScoringAlignmentSelfCheck.cs`. The opt-in admin re-grade of old attempts is
+  `SpeakingAiAssessmentService.Reassessment.cs` (adds a `_reassessed` assessment, never rewrites the old one, never charges).
 - `backend/src/OetLearner.Api/Hubs/ConversationHub.SpeakingRoleplay.cs` is legacy compatibility; live voice runs through
   `backend/src/OetLearner.Api/Services/Speaking/LiveVoiceService.cs`.
 

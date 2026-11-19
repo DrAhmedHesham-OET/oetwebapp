@@ -619,7 +619,9 @@ public sealed class SpeakingSimulationV11EvidenceCaptureService(
             .Count(x => x.EndsWith("-", StringComparison.Ordinal));
 
     private static int CountJargon(string text, IReadOnlyCollection<string> jargonTerms)
-        => jargonTerms.Count(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+        // "Immunisation" / "vaccination" are never counted as jargon, even when an authored lay-language list names them
+        // (owner handover 19 Nov 2026, item 05): the effect on this patient's understanding is judged, not the isolated word.
+        => jargonTerms.Count(term => !SpeakingScoringGuardrails.IsNeverJargon(term) && text.Contains(term, StringComparison.OrdinalIgnoreCase));
 
     private static string[] ParseStringArray(string? json)
     {

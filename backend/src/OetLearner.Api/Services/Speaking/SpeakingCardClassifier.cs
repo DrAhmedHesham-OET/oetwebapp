@@ -68,6 +68,37 @@ public static class SpeakingCardClassifier
         @"thank you for letting me examine you",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // Owner handover 19 Nov 2026 (post-examination openings): the other natural ways a card says the candidate has already
+    // examined the patient. Used only by SpeakingScenarioContext, never by Classify (so the stored categories and
+    // ClassifierVersion are untouched). Deliberately NOT "after the examination" and not "had completed": those describe a
+    // past examination in a follow-up, not a role-play that begins right after one.
+    private static readonly Regex ExamCompletedPattern = new(
+        @"\b(?:have|has)\s+(?:just\s+|now\s+|already\s+)?(?:finished|completed|done|performed|carried out|conducted)\s+(?:\w+\s+){0,4}?examin|examination\s+(?:is|was|has been)\s+(?:now\s+|just\s+)?(?:finished|complete|completed|done)|having\s+(?:just\s+)?examined|\bjust\s+examined",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ExamPlannedPattern = new(
+        @"about to examine|going to examine|will (?:now )?examine|need(?:s)? to examine|before (?:the|your|an?) (?:\w+\s+)?examination|(?:seek|obtain|ask for|get)\w*\s+(?:the patient'?s\s+)?consent",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex ResultsVisitPattern = new(
+        @"test results?|results? (?:of|from)|(?:blood|urine|scan|x-?ray|biopsy|lab(?:oratory)?|investigation) results?|results? of (?:the |your )?(?:blood|urine|scan|x-?ray|biopsy|test)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>True when the card text says the examination has already been completed (the role-play begins after it).</summary>
+    internal static bool ExaminationCompleted(string text)
+        => FindActiveSignal(ExamStartPattern, text) is not null
+           || FindActiveSignal(ExamOpeningPattern, text) is not null
+           || FindActiveSignal(ExamCompletedPattern, text) is not null;
+
+    /// <summary>True when the card text says an examination is still to come (consent, explanation) rather than done.</summary>
+    internal static bool ExaminationPlanned(string text) => FindActiveSignal(ExamPlannedPattern, text) is not null;
+
+    /// <summary>True when the card text is about returning for investigation results.</summary>
+    internal static bool ReturnsForResults(string text) => FindActiveSignal(ResultsVisitPattern, text) is not null;
+
+    /// <summary>True when the card text describes a return visit or follow-up (the same cues as the Q5 follow-up question).</summary>
+    internal static bool ReturnVisit(string text) => FindActiveSignal(FollowUpPattern, text) is not null;
+
     private static readonly Regex EmergencySettingPattern = new(
         @"emergency department|\bED\b|emergency room|\bA&E\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
