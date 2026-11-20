@@ -256,6 +256,18 @@ public partial class LearnerService
             .ToListAsync(ct);
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows) map[row.Key] = row.Value;
+
+        // The checkout copy button must never offer a code that checkout would refuse: drop it from the public copy unless the
+        // discount code exists and is active right now (so it disappears by itself when the campaign ends, pauses or runs out).
+        const string promoKey = "billing.checkout.promoCode"; // mirrors CHECKOUT_PROMO_CODE_KEY in the web app
+        if (map.TryGetValue(promoKey, out var promoCode))
+        {
+            var coupon = string.IsNullOrWhiteSpace(promoCode) ? null : await FindBillingCouponAsync(promoCode, ct);
+            var live = coupon is not null
+                && CouponRules.EffectiveStatus(CouponTerms.From(coupon), coupon.RedemptionCount, DateTimeOffset.UtcNow) == CouponStatusNames.Active;
+            if (!live) map.Remove(promoKey);
+        }
+
         return map;
     }
 

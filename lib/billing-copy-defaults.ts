@@ -37,14 +37,15 @@ export const CHECKOUT_PROMO_CODE_KEY = 'billing.checkout.promoCode';
 
 export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   // ── Checkout ─────────────────────────────────────────────────
-  // Blank (the default) hides the button. The code is copied exactly as typed here; it is not validated against
-  // Billing > Discount codes, so it must be a live code or learners will paste one that is rejected.
+  // Blank (the default) hides the button. The code is copied exactly as typed here. The server only saves a code that
+  // exists in Billing > Discount codes and is active or scheduled, and the public copy endpoint hides it again whenever
+  // that discount is not active (ended, paused, used up), so learners are never offered a code checkout would refuse.
   {
     key: CHECKOUT_PROMO_CODE_KEY,
     section: 'Checkout',
     label: 'Checkout promo code (copy button)',
     default: '',
-    hint: 'The exact code shown on the one-tap copy button next to the Coupon code field, e.g. BLACK15. Leave blank to hide the button. It must match a live discount code (no spaces, max 64 characters).',
+    hint: 'The exact code shown on the one-tap copy button next to the Coupon code field, e.g. BLACK15. It must already exist in Billing > Discount codes and be active or scheduled. The button hides itself automatically while the discount is not active. Leave blank to hide the button.',
   },
 
   // ── Page & hero ──────────────────────────────────────────────

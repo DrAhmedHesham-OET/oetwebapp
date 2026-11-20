@@ -269,6 +269,28 @@ public partial class AdminService
     /// <summary>Billing copy key of the promo code on the checkout one-tap copy button (mirrors <c>CHECKOUT_PROMO_CODE_KEY</c> in the web app).</summary>
     private const string BillingCheckoutPromoCodeKey = "billing.checkout.promoCode";
 
+    /// <summary>
+    /// The checkout copy button may only advertise a real discount code that is live now or scheduled to start (an admin can set
+    /// it ahead of a campaign; the public copy endpoint keeps the button hidden until it is active). Same rules as checkout.
+    /// </summary>
+    private async Task EnsurePromoCodeIsUsableAsync(string code, CancellationToken ct)
+    {
+        var normalized = BillingCouponLedger.Normalise(code);
+        var coupon = await db.BillingCoupons.AsNoTracking().FirstOrDefaultAsync(c => c.Code.ToLower() == normalized, ct);
+        if (coupon is null)
+        {
+            throw ApiException.Validation("billing_promo_code_unknown",
+                $"No discount code '{code}' exists. Create it in Billing > Discount codes first, then enter it here exactly as written.");
+        }
+
+        var status = CouponRules.EffectiveStatus(CouponTerms.From(coupon), coupon.RedemptionCount, DateTimeOffset.UtcNow);
+        if (status is not (CouponStatusNames.Active or CouponStatusNames.Scheduled))
+        {
+            throw ApiException.Validation("billing_promo_code_not_live",
+                $"The discount code '{coupon.Code}' is {status}, so learners could not use it. Activate it in Billing > Discount codes or choose another code.");
+        }
+    }
+
     /// <summary>Keys must look like <c>billing.section.name</c> — lowercase-rooted, dotted, alnum + . _ - only.</summary>
     private static bool IsValidBillingContentKey(string key)
     {
@@ -327,6 +349,10 @@ public partial class AdminService
                 if (value.Length > 64 || value.Any(char.IsWhiteSpace))
                 {
                     throw ApiException.Validation("billing_promo_code_invalid", "The checkout promo code must be 64 characters or fewer and contain no spaces.");
+                }
+                if (value.Length > 0)
+                {
+                    await EnsurePromoCodeIsUsableAsync(value, ct);
                 }
             }
             if (value.Length > 4000) value = value[..4000];
