@@ -16,9 +16,12 @@ export interface BillingCopyField {
   default: string;
   /** Render as a multi-line textarea in the editor (long copy). */
   multiline?: boolean;
+  /** Helper text shown under the field in the admin editor. */
+  hint?: string;
 }
 
 export type BillingCopySection =
+  | 'Checkout'
   | 'Page & hero'
   | 'Tabs'
   | 'Overview'
@@ -29,7 +32,21 @@ export type BillingCopySection =
   | 'AI packages'
   | 'Invoices';
 
+/** Stored key of the promo code shown on the checkout one-tap copy button. */
+export const CHECKOUT_PROMO_CODE_KEY = 'billing.checkout.promoCode';
+
 export const BILLING_COPY_FIELDS: BillingCopyField[] = [
+  // ── Checkout ─────────────────────────────────────────────────
+  // Blank (the default) hides the button. The code is copied exactly as typed here; it is not validated against
+  // Billing > Discount codes, so it must be a live code or learners will paste one that is rejected.
+  {
+    key: CHECKOUT_PROMO_CODE_KEY,
+    section: 'Checkout',
+    label: 'Checkout promo code (copy button)',
+    default: '',
+    hint: 'The exact code shown on the one-tap copy button next to the Coupon code field, e.g. BLACK15. Leave blank to hide the button. It must match a live discount code (no spaces, max 64 characters).',
+  },
+
   // ── Page & hero ──────────────────────────────────────────────
   { key: 'billing.page.title', section: 'Page & hero', label: 'Page title', default: 'Billing & subscriptions' },
   { key: 'billing.page.subtitle', section: 'Page & hero', label: 'Page subtitle', default: 'Manage your plan, credits, invoices, and entitlements in one place.', multiline: true },
@@ -161,6 +178,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
 
 /** Ordered list of sections for the admin editor (grouping order). */
 export const BILLING_COPY_SECTIONS: BillingCopySection[] = [
+  'Checkout',
   'Page & hero',
   'Tabs',
   'Overview',

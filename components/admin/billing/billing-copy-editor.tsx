@@ -205,6 +205,7 @@ export function BillingCopyEditor({ canWrite = true }: BillingCopyEditorProps) {
                   const control = field.multiline ? (
                     <Textarea
                       label={field.label}
+                      hint={field.hint}
                       value={current}
                       onChange={(e) => setValue(field.key, e.target.value)}
                       disabled={!canWrite}
@@ -212,6 +213,7 @@ export function BillingCopyEditor({ canWrite = true }: BillingCopyEditorProps) {
                   ) : (
                     <Input
                       label={field.label}
+                      hint={field.hint}
                       value={current}
                       onChange={(e) => setValue(field.key, e.target.value)}
                       disabled={!canWrite}

@@ -11,6 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LazyPayPalExpandedCheckout } from '@/components/billing/lazy-paypal-expanded-checkout';
 import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import { BuyForAnotherCandidate } from '@/components/checkout/buy-for-another-candidate';
+import { PromoCodeCopyButton } from '@/components/checkout/promo-code-copy-button';
+import { CHECKOUT_PROMO_CODE_KEY } from '@/lib/billing-copy-defaults';
 import { CheckoutPayRegion } from '@/components/checkout/checkout-pay-region';
 import { LazyWhopEmbeddedCheckout } from '@/components/checkout/lazy-whop-embedded-checkout';
 import {
@@ -34,6 +36,7 @@ import {
   ApiError,
   createBillingCheckoutSession,
   fetchAvailablePaymentGateways,
+  fetchBillingContent,
   fetchBillingQuote,
   type PaymentCaptureResult,
   type PaymentMethodMode,
@@ -121,6 +124,8 @@ function CheckoutReviewContent() {
   }, [searchParams]);
 
   const [couponCode, setCouponCode] = useState(initialCoupon);
+  // The code the admin chose for the one-tap copy button (Admin > Billing > Pricing > Copy > Checkout). Blank hides the button.
+  const [promoCode, setPromoCode] = useState('');
   // The candidate this order is for when the buyer is not that candidate (held for admin assignment; owner brief 13 Nov 2026).
   const [beneficiary, setBeneficiary] = useState<BillingBeneficiary | null>(null);
   const [quote, setQuote] = useState<BillingQuote | null>(null);
@@ -224,6 +229,20 @@ function CheckoutReviewContent() {
 
   // The Egypt panel uploads through the same proof page (it adds the method the learner is looking at).
   const egyptHref = manualPaymentHref;
+
+  // Public, anonymous read of the admin-chosen promo code on every checkout load, so a change in the Admin Panel shows
+  // here without a deploy. A failed read just leaves the button hidden: it must never affect the order or payment.
+  useEffect(() => {
+    let cancelled = false;
+    fetchBillingContent()
+      .then((content) => {
+        if (!cancelled) setPromoCode((content?.[CHECKOUT_PROMO_CODE_KEY] ?? '').trim());
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // `initial` is the first load for this cart (full-page skeleton, any failure leaves no quote); `coupon` is the
   // Apply button and `refresh` the automatic expiry refresh - both keep the order that is already prepared when
@@ -921,31 +940,35 @@ function CheckoutReviewContent() {
             ) : null}
 
             <div className="mt-4 border-t border-border pt-4">
-              <label className="block text-sm font-medium text-navy">
-                Coupon code
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background-light px-3 py-2 text-base text-navy outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 sm:text-sm"
-                    value={couponCode}
-                    onChange={(event) => setCouponCode(event.target.value)}
-                    placeholder="Optional"
-                  />
-                  <Button
-                    variant="outline"
-                    disabled={busy || !priceId}
-                    loading={couponBusy}
-                    onClick={() => {
-                      setQuoteRefreshed(false);
-                      void loadQuote(couponCode, 'coupon');
-                    }}
-                  >
-                    Apply
-                  </Button>
-                </div>
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="checkout-coupon-code" className="text-sm font-medium text-navy">
+                  Coupon code
+                </label>
+                {promoCode ? <PromoCodeCopyButton key={promoCode} code={promoCode} /> : null}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="checkout-coupon-code"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background-light px-3 py-2 text-base text-navy outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 sm:text-sm"
+                  value={couponCode}
+                  onChange={(event) => setCouponCode(event.target.value)}
+                  placeholder="Optional"
+                />
+                <Button
+                  variant="outline"
+                  disabled={busy || !priceId}
+                  loading={couponBusy}
+                  onClick={() => {
+                    setQuoteRefreshed(false);
+                    void loadQuote(couponCode, 'coupon');
+                  }}
+                >
+                  Apply
+                </Button>
+              </div>
               {couponError ? (
                 <p role="alert" className="mt-2 text-xs text-danger-strong">{couponError}</p>
               ) : null}

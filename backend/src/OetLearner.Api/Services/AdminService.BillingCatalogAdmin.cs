@@ -266,6 +266,9 @@ public partial class AdminService
             ReadAddOnManagedCopy(overlayByCode, addOn.Code)?.IsManaged == true));
     }
 
+    /// <summary>Billing copy key of the promo code on the checkout one-tap copy button (mirrors <c>CHECKOUT_PROMO_CODE_KEY</c> in the web app).</summary>
+    private const string BillingCheckoutPromoCodeKey = "billing.checkout.promoCode";
+
     /// <summary>Keys must look like <c>billing.section.name</c> — lowercase-rooted, dotted, alnum + . _ - only.</summary>
     private static bool IsValidBillingContentKey(string key)
     {
@@ -317,6 +320,15 @@ public partial class AdminService
             }
             if (!seen.Add(key)) continue;
             var value = entry.Value ?? string.Empty;
+            if (key == BillingCheckoutPromoCodeKey)
+            {
+                // The checkout copy button puts this on the learner's clipboard verbatim, so it must be pasteable as a coupon code.
+                value = value.Trim();
+                if (value.Length > 64 || value.Any(char.IsWhiteSpace))
+                {
+                    throw ApiException.Validation("billing_promo_code_invalid", "The checkout promo code must be 64 characters or fewer and contain no spaces.");
+                }
+            }
             if (value.Length > 4000) value = value[..4000];
             var section = (entry.Section ?? string.Empty).Trim();
             if (section.Length > 64) section = section[..64];
