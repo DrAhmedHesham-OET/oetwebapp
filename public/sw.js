@@ -32,9 +32,11 @@
  * v12 purges the cached /icon-192.png and /manifest.json (the browser-tab favicon became the emblem only, 9 Nov 2026).
  * v13 purges cached /v1/billing/manual-payments responses (a learner's own receipt image, order and claim status): they are now
  * never cached, because the Cache API ignores the server's `private, no-store` (manual-payment proof brief, 13 Nov 2026).
+ * v14 purges cached /v1/billing/content bodies: that public copy map carries the admin-chosen checkout promo code, and an
+ * offline-fallback copy could offer a code the admin already changed or ended (one-tap promo copy button, 21 Nov 2026).
  */
 
-const CACHE_VERSION = 'oet-v13';
+const CACHE_VERSION = 'oet-v14';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];
@@ -95,10 +97,11 @@ const SIGNALR_HUB = /\/hubs?(\/|$)/i;
 const CATALOG_API = /\/v1\/(catalog\/(pricing|bundles)|billing\/ai-packages)/i;
 
 // Checkout configuration: the admin-ordered gateway lists per region, the offline payment-method details (bank,
-// InstaPay, Vodafone numbers) and the order quote. A copy served from Cache Storage - even for the 24 hours an
-// offline fallback allows - could show a gateway the admin switched off, hide one just switched on, or show old
-// account details, so these always come from the server. Unanchored for the /api/backend proxy reason above.
-const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions|manual-payments)/i;
+// InstaPay, Vodafone numbers), the order quote and the billing copy map (it carries the admin-chosen promo code on the
+// checkout copy button). A copy served from Cache Storage - even for the 24 hours an offline fallback allows - could show
+// a gateway the admin switched off, hide one just switched on, show old account details or offer a promo code the admin
+// already changed or ended, so these always come from the server. Unanchored for the /api/backend proxy reason above.
+const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions|manual-payments|content)/i;
 
 // ---------- Install ----------
 self.addEventListener('install', (event) => {
