@@ -944,7 +944,7 @@ function CheckoutReviewContent() {
                 <label htmlFor="checkout-coupon-code" className="text-sm font-medium text-navy">
                   Coupon code
                 </label>
-                {promoCode ? <PromoCodeCopyButton key={promoCode} code={promoCode} /> : null}
+                {promoCode ? <PromoCodeCopyButton key={promoCode} code={promoCode} onFill={setCouponCode} /> : null}
               </div>
               <div className="mt-2 flex gap-2">
                 <input

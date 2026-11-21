@@ -34,9 +34,11 @@ async function copyText(text: string): Promise<boolean> {
 /**
  * One-tap promo-code button for the checkout Coupon code field. It shows the admin-chosen code and copies that exact
  * text, so the candidate can paste it into the field and tap Apply. The code is passed in, never hard-coded here.
+ * The same tap also puts the code into the field (`onFill`), because a clipboard write can report success and still
+ * leave nothing to paste (embedded webviews, blocked clipboard permission): the candidate then only taps Apply.
  * Render with `key={code}` so a changed code starts from a fresh (not "Copied") state.
  */
-export function PromoCodeCopyButton({ code, className }: { code: string; className?: string }) {
+export function PromoCodeCopyButton({ code, onFill, className }: { code: string; onFill: (code: string) => void; className?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -45,6 +47,7 @@ export function PromoCodeCopyButton({ code, className }: { code: string; classNa
   }, []);
 
   async function copy() {
+    onFill(code);
     const ok = await copyText(code);
     setState(ok ? 'copied' : 'failed');
     if (timer.current) clearTimeout(timer.current);
@@ -71,10 +74,10 @@ export function PromoCodeCopyButton({ code, className }: { code: string; classNa
         <span className="truncate font-mono tracking-tight">{state === 'copied' ? 'Copied' : code}</span>
       </button>
       <span role="status" aria-live="polite" className="sr-only">
-        {state === 'copied' ? `Promo code ${code} copied` : state === 'failed' ? 'Could not copy the code. Select it and copy it manually.' : ''}
+        {state === 'copied' ? `Promo code ${code} copied and added to the Coupon code field` : state === 'failed' ? `Could not copy the code, but ${code} was added to the Coupon code field.` : ''}
       </span>
       {state === 'failed' ? (
-        <span className="basis-full text-xs text-danger-strong">Could not copy automatically. The code is {code}.</span>
+        <span className="basis-full text-xs text-danger-strong">Could not copy automatically, but {code} was added to the Coupon code field. Tap Apply.</span>
       ) : null}
     </>
   );
