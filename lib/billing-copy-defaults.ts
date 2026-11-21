@@ -21,7 +21,6 @@ export interface BillingCopyField {
 }
 
 export type BillingCopySection =
-  | 'Checkout'
   | 'Page & hero'
   | 'Tabs'
   | 'Overview'
@@ -32,22 +31,15 @@ export type BillingCopySection =
   | 'AI packages'
   | 'Invoices';
 
-/** Stored key of the promo code shown on the checkout one-tap copy button. */
+/**
+ * Public wire keys of the checkout promo box. They are NOT editable copy: the server fills them in from the promo-box
+ * settings (Admin > Billing > Pricing > Checkout promo) with the featured campaign's code and text, only while that
+ * discount is live. Absent = no box.
+ */
 export const CHECKOUT_PROMO_CODE_KEY = 'billing.checkout.promoCode';
+export const CHECKOUT_PROMO_LABEL_KEY = 'billing.checkout.promoLabel';
 
 export const BILLING_COPY_FIELDS: BillingCopyField[] = [
-  // ── Checkout ─────────────────────────────────────────────────
-  // Blank (the default) hides the button. The code is copied exactly as typed here. The server only saves a code that
-  // exists in Billing > Discount codes and is active or scheduled, and the public copy endpoint hides it again whenever
-  // that discount is not active (ended, paused, used up), so learners are never offered a code checkout would refuse.
-  {
-    key: CHECKOUT_PROMO_CODE_KEY,
-    section: 'Checkout',
-    label: 'Checkout promo code (copy button)',
-    default: '',
-    hint: 'The exact code shown on the one-tap copy button next to the Coupon code field, e.g. BLACK15. It must already exist in Billing > Discount codes and be active or scheduled. The button hides itself automatically while the discount is not active. Leave blank to hide the button.',
-  },
-
   // ── Page & hero ──────────────────────────────────────────────
   { key: 'billing.page.title', section: 'Page & hero', label: 'Page title', default: 'Billing & subscriptions' },
   { key: 'billing.page.subtitle', section: 'Page & hero', label: 'Page subtitle', default: 'Manage your plan, credits, invoices, and entitlements in one place.', multiline: true },
@@ -179,7 +171,6 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
 
 /** Ordered list of sections for the admin editor (grouping order). */
 export const BILLING_COPY_SECTIONS: BillingCopySection[] = [
-  'Checkout',
   'Page & hero',
   'Tabs',
   'Overview',

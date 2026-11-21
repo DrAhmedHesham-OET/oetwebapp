@@ -188,6 +188,15 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await service.DeleteBillingContentAsync(http.AdminId(), http.AdminName(), key, ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");
 
+        // Checkout promo box (owner brief 21 Nov 2026): campaigns, featured campaign, on/off and displayed text, all managed here.
+        admin.MapGet("/billing/checkout-promo", async (AdminService service, CancellationToken ct)
+            => Results.Ok(await service.GetCheckoutPromoAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPut("/billing/checkout-promo", async (HttpContext http, AdminCheckoutPromoRequest request, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.SaveCheckoutPromoAsync(http.AdminId(), http.AdminName(), request, ct)))
+            .WithAdminWrite("AdminBillingCatalogWrite");
+
         admin.MapGet("/billing/coupons", async (AdminService service, CancellationToken ct, string? status)
             => Results.Ok(await service.GetBillingCouponsAsync(status, ct)))
             .WithAdminRead("AdminBillingRead");

@@ -489,6 +489,12 @@ public record AdminBillingContentEntry(
 public record AdminBillingContentReplaceRequest(
     IReadOnlyList<AdminBillingContentEntry> Entries);
 
+/// <summary>One campaign of the checkout promo box (owner brief 21 Nov 2026). <c>Id</c> is made by the editor so a new campaign can already be the featured one.</summary>
+public record AdminCheckoutPromoCampaignInput(string? Id, string? Name, string? Code, string? Label);
+
+/// <summary>The whole checkout promo box in one atomic save: the switch, the featured campaign and every campaign.</summary>
+public record AdminCheckoutPromoRequest(bool Enabled, string? FeaturedId, IReadOnlyList<AdminCheckoutPromoCampaignInput>? Campaigns);
+
 // Owner handover 2 Nov 2026, Part C. DiscountType is percentage | fixed | final_price. IsStackable is accepted for older clients
 // but ignored: one code applies at a time, never stacked. ScopeMode is "all" | "selected" (null = infer from the code lists);
 // Purpose and OwnerName are the campaign's tracking fields.

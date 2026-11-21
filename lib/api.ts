@@ -1508,12 +1508,14 @@ export {
 // back to archive (PUT status=archived) in that case.
 
 // ── Billing page copy (admin-editable learner-page strings) ──────────────
-export type { AdminBillingContentEntry } from './api/billing-content';
+export type { AdminBillingContentEntry, AdminCheckoutPromo, AdminCheckoutPromoCampaign } from './api/billing-content';
 export {
   deleteAdminBillingContentEntry,
   fetchAdminBillingContent,
+  fetchAdminCheckoutPromo,
   fetchBillingContent,
   replaceAdminBillingContent,
+  saveAdminCheckoutPromo,
 } from './api/billing-content';
 
 // ── OET 2026 catalog API ─────────────────────────────────────────────────

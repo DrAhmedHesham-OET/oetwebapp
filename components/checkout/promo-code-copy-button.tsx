@@ -32,13 +32,13 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /**
- * One-tap promo-code button for the checkout Coupon code field. It shows the admin-chosen code and copies that exact
- * text, so the candidate can paste it into the field and tap Apply. The code is passed in, never hard-coded here.
+ * One-tap promo-code button for the checkout Coupon code field. It shows the admin-chosen text (`label`, optional) and
+ * code and copies that exact code, so the candidate can paste it into the field and tap Apply. Both are passed in, never hard-coded here.
  * The same tap also puts the code into the field (`onFill`), because a clipboard write can report success and still
  * leave nothing to paste (embedded webviews, blocked clipboard permission): the candidate then only taps Apply.
  * Render with `key={code}` so a changed code starts from a fresh (not "Copied") state.
  */
-export function PromoCodeCopyButton({ code, onFill, className }: { code: string; onFill: (code: string) => void; className?: string }) {
+export function PromoCodeCopyButton({ code, label, onFill, className }: { code: string; label?: string; onFill: (code: string) => void; className?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,11 +59,11 @@ export function PromoCodeCopyButton({ code, onFill, className }: { code: string;
       <button
         type="button"
         onClick={() => void copy()}
-        aria-label={`Copy promo code ${code}`}
+        aria-label={`Copy promo code ${code}${label ? `, ${label}` : ''}`}
         title="Tap to copy this code"
         data-testid="checkout-promo-code-copy"
         className={cn(
-          'inline-flex min-h-10 max-w-[60%] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+          'inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-lg border px-3 py-1.5 text-start text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:max-w-[75%]',
           state === 'copied'
             ? 'border-success/40 bg-success/10 text-success-strong'
             : 'border-primary/40 bg-primary/5 text-primary hover:border-primary hover:bg-primary/10',
@@ -71,7 +71,10 @@ export function PromoCodeCopyButton({ code, onFill, className }: { code: string;
         )}
       >
         {state === 'copied' ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />}
-        <span className="truncate font-mono tracking-tight">{state === 'copied' ? 'Copied' : code}</span>
+        <span className="flex min-w-0 flex-col leading-tight">
+          {label ? <span className="text-xs font-medium opacity-80">{label}</span> : null}
+          <span className="truncate font-mono tracking-tight">{state === 'copied' ? 'Copied' : code}</span>
+        </span>
       </button>
       <span role="status" aria-live="polite" className="sr-only">
         {state === 'copied' ? `Promo code ${code} copied and added to the Coupon code field` : state === 'failed' ? `Could not copy the code, but ${code} was added to the Coupon code field.` : ''}

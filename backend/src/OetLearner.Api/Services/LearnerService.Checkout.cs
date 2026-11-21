@@ -257,15 +257,17 @@ public partial class LearnerService
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows) map[row.Key] = row.Value;
 
-        // The checkout copy button must never offer a code that checkout would refuse: drop it from the public copy unless the
-        // discount code exists and is active right now (so it disappears by itself when the campaign ends, pauses or runs out).
-        const string promoKey = "billing.checkout.promoCode"; // mirrors CHECKOUT_PROMO_CODE_KEY in the web app
-        if (map.TryGetValue(promoKey, out var promoCode))
+        // The checkout promo box (admin-managed, owner brief 21 Nov 2026): publish only the LIVE featured campaign's code and text,
+        // never the stored config, and only while its discount code is Active (so it disappears by itself when it ends or runs out).
+        map.Remove(CheckoutPromoBox.Key);
+        map.Remove(CheckoutPromoBox.LegacyKey);
+        map.Remove(CheckoutPromoBox.LabelKey);
+        var (settings, _, _) = await CheckoutPromoBox.LoadAsync(db, ct);
+        var (live, _) = await CheckoutPromoBox.ResolveAsync(db, settings, ct);
+        if (live is not null)
         {
-            var coupon = string.IsNullOrWhiteSpace(promoCode) ? null : await FindBillingCouponAsync(promoCode, ct);
-            var live = coupon is not null
-                && CouponRules.EffectiveStatus(CouponTerms.From(coupon), coupon.RedemptionCount, DateTimeOffset.UtcNow) == CouponStatusNames.Active;
-            if (!live) map.Remove(promoKey);
+            map[CheckoutPromoBox.LegacyKey] = live.Code;
+            map[CheckoutPromoBox.LabelKey] = live.Label;
         }
 
         return map;

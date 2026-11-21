@@ -12,7 +12,7 @@ import { LazyPayPalExpandedCheckout } from '@/components/billing/lazy-paypal-exp
 import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import { BuyForAnotherCandidate } from '@/components/checkout/buy-for-another-candidate';
 import { PromoCodeCopyButton } from '@/components/checkout/promo-code-copy-button';
-import { CHECKOUT_PROMO_CODE_KEY } from '@/lib/billing-copy-defaults';
+import { CHECKOUT_PROMO_CODE_KEY, CHECKOUT_PROMO_LABEL_KEY } from '@/lib/billing-copy-defaults';
 import { CheckoutPayRegion } from '@/components/checkout/checkout-pay-region';
 import { LazyWhopEmbeddedCheckout } from '@/components/checkout/lazy-whop-embedded-checkout';
 import {
@@ -124,8 +124,9 @@ function CheckoutReviewContent() {
   }, [searchParams]);
 
   const [couponCode, setCouponCode] = useState(initialCoupon);
-  // The code the admin chose for the one-tap copy button (Admin > Billing > Pricing > Copy > Checkout). Blank hides the button.
-  const [promoCode, setPromoCode] = useState('');
+  // The featured promo campaign's code and text (Admin > Billing > Pricing > Checkout promo). The server sends them only while
+  // the box is on and the discount is live; null hides the box.
+  const [promo, setPromo] = useState<{ code: string; label: string } | null>(null);
   // The candidate this order is for when the buyer is not that candidate (held for admin assignment; owner brief 13 Nov 2026).
   const [beneficiary, setBeneficiary] = useState<BillingBeneficiary | null>(null);
   const [quote, setQuote] = useState<BillingQuote | null>(null);
@@ -230,13 +231,14 @@ function CheckoutReviewContent() {
   // The Egypt panel uploads through the same proof page (it adds the method the learner is looking at).
   const egyptHref = manualPaymentHref;
 
-  // Public, anonymous read of the admin-chosen promo code on every checkout load, so a change in the Admin Panel shows
-  // here without a deploy. A failed read just leaves the button hidden: it must never affect the order or payment.
+  // Public, anonymous read of the admin-chosen promo box on every checkout load, so a change in the Admin Panel shows
+  // here without a deploy. A failed read just leaves the box hidden: it must never affect the order or payment.
   useEffect(() => {
     let cancelled = false;
     fetchBillingContent()
       .then((content) => {
-        if (!cancelled) setPromoCode((content?.[CHECKOUT_PROMO_CODE_KEY] ?? '').trim());
+        const code = (content?.[CHECKOUT_PROMO_CODE_KEY] ?? '').trim();
+        if (!cancelled) setPromo(code ? { code, label: (content?.[CHECKOUT_PROMO_LABEL_KEY] ?? '').trim() } : null);
       })
       .catch(() => {});
     return () => {
@@ -944,7 +946,7 @@ function CheckoutReviewContent() {
                 <label htmlFor="checkout-coupon-code" className="text-sm font-medium text-navy">
                   Coupon code
                 </label>
-                {promoCode ? <PromoCodeCopyButton key={promoCode} code={promoCode} onFill={setCouponCode} /> : null}
+                {promo ? <PromoCodeCopyButton key={promo.code} code={promo.code} label={promo.label} onFill={setCouponCode} /> : null}
               </div>
               <div className="mt-2 flex gap-2">
                 <input

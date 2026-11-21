@@ -14,6 +14,7 @@ import { NoBillingPermission } from '@/components/admin/billing/no-billing-permi
 import { WalletTiersEditor } from '@/components/admin/billing/wallet-tiers-editor';
 import { AiPackageEditor } from '@/components/admin/billing/ai-package-editor';
 import { BillingCopyEditor } from '@/components/admin/billing/billing-copy-editor';
+import { CheckoutPromoEditor } from '@/components/admin/billing/checkout-promo-editor';
 import { PlanCatalogEditor } from '@/components/admin/billing/plan-catalog-editor';
 import { AddOnCatalogEditor } from '@/components/admin/billing/addon-catalog-editor';
 import {
@@ -99,6 +100,7 @@ function PricingHubInner() {
       { id: 'storefront', label: 'Storefront', render: () => <StorefrontEditor canWrite={canWriteCatalog} /> },
       { id: 'wallet', label: 'Wallet', render: () => <WalletTab canWrite={canWriteCatalog} /> },
       { id: 'coupons', label: 'Coupons', render: () => <CouponsPanel /> },
+      { id: 'promo', label: 'Checkout promo', render: () => <CheckoutPromoEditor canWrite={canWriteCatalog} /> },
       { id: 'copy', label: 'Copy', render: () => <BillingCopyEditor canWrite={canWriteCatalog} /> },
     ],
     [canWriteCatalog],
@@ -116,7 +118,7 @@ function PricingHubInner() {
     <AdminPageShell>
       <PageHeader
         title="Pricing"
-        description="Plans, add-ons, packages, storefront, wallet tiers, coupons and copy."
+        description="Plans, add-ons, packages, storefront, wallet tiers, coupons, the checkout promo box and copy."
         actions={
           <Button asChild variant="ghost">
             <Link href="/admin/audit-logs?search=billing">
