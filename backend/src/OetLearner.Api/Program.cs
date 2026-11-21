@@ -1154,6 +1154,16 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminNotifications", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "notifications", "system_admin")));
+    // Webinars: managing events vs. seeing registrants' personal data are separate permissions.
+    options.AddPolicy("AdminWebinarsRead", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "webinars:manage", "webinars:registrants", "system_admin")));
+    options.AddPolicy("AdminWebinarsManage", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "webinars:manage", "system_admin")));
+    options.AddPolicy("AdminWebinarsRegistrants", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "webinars:registrants", "system_admin")));
     options.AddPolicy("AdminAuditLogs", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "audit_logs", "system_admin")));
@@ -1740,6 +1750,9 @@ builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignA
 builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignService>();
 builder.Services.AddScoped<OetLearner.Api.Services.EmailCampaigns.EmailCampaignDnsCheck>();
 builder.Services.AddHostedService<OetLearner.Api.Services.EmailCampaigns.EmailCampaignSendWorker>();
+// Webinars Management System (owner brief 21 Nov 2026, docs/WEBINARS.md).
+builder.Services.AddScoped<OetLearner.Api.Services.Webinars.WebinarService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Webinars.WebinarWorker>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
@@ -3532,6 +3545,7 @@ app.MapAdminMarketingAnalyticsEndpoints();
 app.MapCandidateEndpoints();
 app.MapMarketingTrackingEndpoints();
 app.MapEmailCampaignEndpoints();
+app.MapWebinarEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();
 app.MapAiAnalyticsEndpoints();

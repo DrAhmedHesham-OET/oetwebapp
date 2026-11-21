@@ -22,6 +22,7 @@ export default function robots(): MetadataRoute.Robots {
           '/support',
           '/get-app',
           '/exam-guide',
+          '/webinars',
         ],
         disallow: [
           '/admin',
@@ -57,6 +58,7 @@ export default function robots(): MetadataRoute.Robots {
           '/auth/callback/',
           '/mfa/',
           '/device/',
+          '/my-webinars',
         ],
       },
     ],

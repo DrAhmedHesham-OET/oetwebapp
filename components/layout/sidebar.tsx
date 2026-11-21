@@ -30,6 +30,7 @@ import {
   HelpCircle,
   Brain,
   Video,
+  Presentation,
   Lightbulb,
   BookMarked,
   MessageSquare,
@@ -144,6 +145,8 @@ export const learnerMainNavItems: NavItem[] = [
   { href: '/recalls', label: 'Recalls', icon: <Brain className="w-5 h-5" />, matchPrefix: '/recalls' },
   { href: '/materials', label: 'Materials', sidebarLabel: 'Course Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
   { href: '/videos', label: 'Videos', icon: <Video className="w-5 h-5" />, matchPrefix: '/videos' },
+  // Webinars (owner brief 21 Nov 2026): upcoming and past webinars plus the candidate's own registrations and Join button.
+  { href: '/my-webinars', label: 'Webinars', icon: <Presentation className="w-5 h-5" />, matchPrefix: '/my-webinars' },
   { href: '/progress', label: 'Progress', icon: <TrendingUp className="w-5 h-5" />, matchPrefix: '/progress' },
   { href: '/submissions', label: 'History', icon: <History className="w-5 h-5" />, matchPrefix: '/submissions' },
   { href: '/subscriptions', label: 'Subscriptions & Packages', icon: <Sparkles className="w-5 h-5" />, matchPrefix: '/subscriptions' },

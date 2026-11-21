@@ -32,7 +32,9 @@ public sealed record EmailMessage(
     // Extra message headers (the campaign tool's List-Unsubscribe pair). Names are fixed by our own code, never by user input.
     IReadOnlyDictionary<string, string>? Headers = null,
     // Where a reply goes, when it should not go to the sending address.
-    string? ReplyTo = null);
+    string? ReplyTo = null,
+    // Display name shown on the sending address (the verified address itself never changes). Null = the lane default.
+    string? FromName = null);
 
 public interface IEmailSender
 {
@@ -75,6 +77,7 @@ public sealed class SmtpEmailSender(
 
         var lane = EmailLanes.Resolve(message);
         var (fromAddress, fromName) = EmailLanes.ResolveSender(emailSettings.ToSnapshot(), lane);
+        if (!string.IsNullOrWhiteSpace(message.FromName)) fromName = message.FromName.Trim();
         if (string.IsNullOrWhiteSpace(fromAddress))
         {
             throw new InvalidOperationException("SMTP:FromEmail must be configured when SMTP is enabled.");

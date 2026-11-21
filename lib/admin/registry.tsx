@@ -230,6 +230,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('people', '/admin/marketing/free-practice', 'Marketing: Free practice campaign', 'black friday free practice campaign promotion promo pause resume end schedule audience new registrations existing learners both wave activation cooldown allowance credits weighted ledger account audit export listening reading writing speaking'),
   more('people', '/admin/community', 'Community'),
   more('people', '/admin/live-classes', 'Live classes'),
+  more('people', '/admin/webinars', 'Webinars', 'webinar webinars zoom meeting registration register registrants attendance attended no-show unverified invitation reminder publish reschedule cancel export csv report'),
   page('people', '/admin/billing/affiliates', 'Affiliates'),
   page('people', '/admin/billing/catalog', 'Catalog seeder'),
   page('people', '/admin/billing/dunning', 'Dunning'),

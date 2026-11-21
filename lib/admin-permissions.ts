@@ -45,6 +45,10 @@ export const AdminPermission = {
   AiccEdit: 'aicc:edit',
   /** AI Command Centre, Reviewer tier: run reviews and comment only. */
   AiccReview: 'aicc:review',
+  /** Webinars: events, Zoom and email templates (no registrant personal data). */
+  WebinarsManage: 'webinars:manage',
+  /** Webinars: registrants' personal data, CSV export, resend, cancel and attendance corrections. */
+  WebinarsRegistrants: 'webinars:registrants',
 } as const;
 
 /**
@@ -206,6 +210,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/launch-readiness': [AdminPermission.SystemAdmin],
   '/admin/marketplace-review': [AdminPermission.ContentPublish],
   '/admin/live-classes': [AdminPermission.ReviewOps],
+  // Webinars: either permission opens the hub; the API gates personal data (registrants, exports) by webinars:registrants.
+  '/admin/webinars': [AdminPermission.WebinarsManage, AdminPermission.WebinarsRegistrants],
   '/admin/notifications': [AdminPermission.Notifications],
   '/admin/onboarding/interlocutor': [AdminPermission.ReviewOps],
   '/admin/pending-review': [

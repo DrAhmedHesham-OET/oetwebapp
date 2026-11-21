@@ -49,6 +49,16 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
         if (pendingFreezes > 0)
             alerts.Add(new AdminAlertItemResponse("pending_freezes", "info", "Pending Freezes", $"{pendingFreezes} subscription freeze requests", "/admin/freeze", now));
 
+        // Webinars (owner brief 21 Nov 2026): invitations that failed or are unconfirmed, and registrations Zoom refused.
+        var webinarEmailIssues = await db.WebinarMessages.AsNoTracking()
+            .CountAsync(m => (m.Status == WebinarMessageStatuses.Failed || m.Status == WebinarMessageStatuses.Unconfirmed)
+                             && m.Kind != WebinarMessageKinds.Test && m.Kind != "alert" && m.CreatedAt >= now.AddDays(-14), ct);
+        var webinarZoomIssues = await db.WebinarRegistrations.AsNoTracking()
+            .CountAsync(r => r.Status == WebinarRegistrationStatuses.Failed && r.CreatedAt >= now.AddDays(-14), ct);
+        if (webinarEmailIssues + webinarZoomIssues > 0)
+            alerts.Add(new AdminAlertItemResponse("webinar_delivery", "warning", "Webinar invitations",
+                $"{webinarEmailIssues} email(s) failed or unconfirmed, {webinarZoomIssues} Zoom registration(s) failed in the last 14 days", "/admin/webinars", now));
+
         // Publish request backlog
         var pendingPublish = await db.ContentItems
             .AsNoTracking()

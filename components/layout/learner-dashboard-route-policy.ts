@@ -46,6 +46,7 @@ const LEARNER_WORKSPACE_ROUTE_ROOTS = [
   '/goals',
   '/grammar',
   '/videos',
+  '/my-webinars',
   '/listening',
   '/materials',
   '/mocks',

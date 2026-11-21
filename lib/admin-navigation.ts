@@ -130,6 +130,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/escalations', title: 'Escalations' },
   { prefix: '/admin/marketplace-review', title: 'Marketplace Review' },
   { prefix: '/admin/live-classes', title: 'Live Classes' },
+  { prefix: '/admin/webinars', title: 'Webinars' },
   { prefix: '/admin/private-speaking', title: 'Private Speaking' },
   { prefix: '/admin/users', title: 'User Management' },
   { prefix: '/admin/experts', title: 'User Management' },

@@ -246,6 +246,19 @@ public static class LiveClassEndpoints
             }
 
             var response = await service.HandleZoomWebhookAsync(rawBody, http.Request.Headers, ct);
+
+            // Zoom sends every event to this one URL. The signature was verified above (an invalid one throws), so the webinar
+            // module may react too: approvals, and an early attendance sync when a session ends. Best effort, never fails the hook.
+            try
+            {
+                await http.RequestServices.GetRequiredService<OetLearner.Api.Services.Webinars.WebinarService>().HandleZoomWebhookAsync(rawBody, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("WebinarZoomWebhook")
+                    .LogWarning(ex, "Webinar handling of a Zoom webhook failed");
+            }
+
             return Results.Ok(response ?? new { ok = true });
         }).WithTags("Zoom Webhooks").AllowAnonymous();
 

@@ -324,6 +324,12 @@ public static class AdminPermissions
     /// <summary>Marketing candidate export: only contacts with current consent for the chosen channel, contact columns only.</summary>
     public const string UsersExportMarketing = "users:export_marketing";
 
+    /// <summary>Webinars: create, edit, publish, reschedule, cancel and archive events, Zoom and email templates (no registrant personal data).</summary>
+    public const string WebinarsManage = "webinars:manage";
+
+    /// <summary>Webinars: see and act on registrants' personal data (roster, CSV export, resend, cancel, attendance corrections).</summary>
+    public const string WebinarsRegistrants = "webinars:registrants";
+
     /// <summary>Full permission set granted to system administrators.</summary>
     public static readonly string[] All =
     [
@@ -342,7 +348,8 @@ public static class AdminPermissions
         CustomerSupportRead, CustomerSupportWrite,
         MarketingAnalyticsRead, MarketingAnalyticsExport,
         UsersExport, UsersExportMarketing,
-        AiccEdit, AiccReview
+        AiccEdit, AiccReview,
+        WebinarsManage, WebinarsRegistrants
     ];
 }
 

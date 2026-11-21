@@ -59,6 +59,7 @@ public sealed class BrevoEmailSender(
 
         var lane = EmailLanes.Resolve(message);
         var (fromAddress, fromName) = EmailLanes.ResolveSender(emailSettings.ToSnapshot(), lane);
+        if (!string.IsNullOrWhiteSpace(message.FromName)) fromName = message.FromName.Trim();
         if (string.IsNullOrWhiteSpace(fromAddress))
         {
             throw new InvalidOperationException("Brevo:FromEmail must be configured when Brevo is enabled.");

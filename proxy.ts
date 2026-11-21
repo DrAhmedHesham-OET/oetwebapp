@@ -231,11 +231,17 @@ const PUBLIC_PATHS = new Set([
   '/.well-known/apple-developer-merchantid-domain-association',
 ]);
 
+function isWebinarsPath(pathname: string): boolean {
+  return pathname === '/webinars' || pathname.startsWith('/webinars/');
+}
+
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith('/auth/callback/')) return true;
   // Paper-Based Writing phone handoff: opened from a QR code on a phone with no session; the URL token is the credential.
   if (pathname.startsWith('/paper-upload/')) return true;
+  // Webinars (owner brief 21 Nov 2026): the directory, event pages, registration and the personal join hand-off are public.
+  if (isWebinarsPath(pathname)) return true;
   // External payment gateway webhooks (Whop, Stripe, PayPal, Fawaterak, etc.) are server-to-server callbacks
   if (pathname.startsWith('/v1/payment/webhooks/') || pathname === '/v1/payment/webhooks') return true;
   return false;
@@ -299,7 +305,8 @@ export function proxy(request: NextRequest) {
     return withCsp(NextResponse.redirect(new URL('/support', request.url)));
   }
 
-  if (isPublicPath(pathname)) {
+  // A signed-in visitor on a public webinar page still gets the CSRF cookie (issued below), so registering from it works.
+  if (isPublicPath(pathname) && !(isWebinarsPath(pathname) && request.cookies.get(AUTH_COOKIE))) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 
