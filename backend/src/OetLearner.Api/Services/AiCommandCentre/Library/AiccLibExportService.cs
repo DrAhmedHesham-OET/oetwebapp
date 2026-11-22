@@ -36,6 +36,11 @@ public interface IAiccLibExporter : IAiccExportService
     /// matching its hash; every required human approval recorded.</summary>
     Task<AiccLibVersionContext> LoadApprovedContextAsync(string versionId, CancellationToken ct);
 
+    /// <summary>The same context for ANY status, used only to print a watermarked REVIEW COPY of an unapproved draft for the owner's checking (owner brief
+    /// 17 Nov 2026, tests 04 and 05). The content-hash check still applies; the approval rules are deliberately not enforced here, and the caller must mark the
+    /// output as a draft on every page. A review copy is never an export of an approved version.</summary>
+    Task<AiccLibVersionContext> LoadReviewContextAsync(string versionId, CancellationToken ct);
+
     Task<AiccLibFidelityRecord?> GetFidelityAsync(string versionId, CancellationToken ct);
 }
 
@@ -182,11 +187,17 @@ public sealed class AiccLibExportService(
 
     // ── Loading and rendering ───────────────────────────────────────────────
 
-    public async Task<AiccLibVersionContext> LoadApprovedContextAsync(string versionId, CancellationToken ct)
+    public Task<AiccLibVersionContext> LoadApprovedContextAsync(string versionId, CancellationToken ct)
+        => LoadContextAsync(versionId, enforceApproval: true, ct);
+
+    public Task<AiccLibVersionContext> LoadReviewContextAsync(string versionId, CancellationToken ct)
+        => LoadContextAsync(versionId, enforceApproval: false, ct);
+
+    private async Task<AiccLibVersionContext> LoadContextAsync(string versionId, bool enforceApproval, CancellationToken ct)
     {
         var version = await db.AiccAssetVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct)
                       ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
-        if (!AiccLibStatuses.IsExportable(version.Status))
+        if (enforceApproval && !AiccLibStatuses.IsExportable(version.Status))
             throw ApiException.Conflict("aicc_export_not_approved",
                 $"Only an approved, staged or published version can be exported; this one is {version.Status}. Draft and unreviewed content never leaves the Command Centre.");
         if (AiccHash.Sha256Hex(version.ContentJson) != version.ContentHash)
@@ -199,7 +210,7 @@ public sealed class AiccLibExportService(
             .Where(p => p.AssetVersionId == versionId).OrderBy(p => p.Ordinal).ThenBy(p => p.CreatedAt).ToListAsync(ct);
         var required = asset.RequiresSecondApproval ? 2 : 1;
         var signers = approvals.Where(p => p.Decision != "rejected").Select(p => p.Approver).Distinct().Count();
-        if (signers < required)
+        if (enforceApproval && signers < required)
             throw ApiException.Conflict("aicc_approvals_missing", $"This version has {signers} of the {required} required human approval(s), so it cannot be exported.");
 
         AiccLibBundleInfo? bundle = null;

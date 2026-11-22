@@ -39,6 +39,7 @@ import {
   useCanEdit,
   useIsSuperAdmin,
 } from './shared';
+import TeachingPdfButtons from './teaching-pdf-buttons';
 
 type Msg = { tone: 'error' | 'ok'; text: string } | null;
 
@@ -50,20 +51,6 @@ const FORMATS: Array<{ id: LibExportFormat; label: string }> = [
   { id: 'json', label: 'JSON with metadata' },
   { id: 'markdown', label: 'Markdown' },
 ];
-
-/** Exam-style PDFs for printing and teaching: one file per purpose, plus a combined pack. Original practice layouts, never copies of an official paper. */
-const TEACHING_PDFS: Record<'writing' | 'speaking', Array<{ kind: string; label: string }>> = {
-  writing: [
-    { kind: 'case-notes', label: 'Case notes sheet (PDF)' },
-    { kind: 'model-answer', label: 'Model answer (PDF)' },
-    { kind: 'pack', label: 'Practice pack (PDF)' },
-  ],
-  speaking: [
-    { kind: 'candidate', label: 'Candidate card (PDF)' },
-    { kind: 'interlocutor', label: 'Interlocutor card (PDF)' },
-    { kind: 'pack', label: 'Practice pack (PDF)' },
-  ],
-};
 
 /** One place that runs an action, shows its outcome and never swallows an error. */
 function useAct() {
@@ -571,7 +558,7 @@ function SearchSection() {
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">Export</p>
               {!canExport ? (
-                <p className="text-admin-fg-muted">Only an approved, staged or published version can be exported. A draft never leaves the Command Centre.</p>
+                <p className="text-admin-fg-muted">Only an approved, staged or published version can be exported in these formats. A Writing or Speaking draft can still be printed as a watermarked review copy (below).</p>
               ) : null}
               <div className="flex flex-wrap gap-2">
                 {FORMATS.map((f) => (
@@ -601,23 +588,9 @@ function SearchSection() {
                   Check export fidelity
                 </Button>
               </div>
-              {focus.skill === 'writing' || focus.skill === 'speaking' ? (
-                <div className="space-y-1 pt-2">
-                  <p className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">Exam-style PDFs for printing and teaching</p>
-                  <div className="flex flex-wrap gap-2">
-                    {TEACHING_PDFS[focus.skill].map((f) => (
-                      <Button
-                        key={f.kind}
-                        variant="outline"
-                        size="sm"
-                        disabled={tools.busy || !canExport}
-                        onClick={() => void tools.act(f.label, () => aiccLibraryApi.downloadTeachingPdf(focus.skill as 'writing' | 'speaking', versionId, f.kind), (r) => `Downloaded ${r.fileName}.`)}
-                      >
-                        {f.label}
-                      </Button>
-                    ))}
-                  </div>
-                  {focus.skill === 'speaking' ? <p className="text-xs text-admin-fg-muted">The interlocutor card holds the hidden information: keep it for tutors and role-players.</p> : null}
+              {(focus.skill === 'writing' || focus.skill === 'speaking') && chosenVersion ? (
+                <div className="pt-2">
+                  <TeachingPdfButtons key={`pdf-${versionId}`} skill={focus.skill} versionId={versionId} status={chosenVersion.status} />
                 </div>
               ) : null}
               {fidelity && fidelity.versionId === versionId ? (

@@ -17,25 +17,30 @@ public sealed record AiccOetPdfFile(byte[] Bytes, string FileName);
 /// Exam-style teaching PDFs of an APPROVED Writing task or Speaking scenario, one file per purpose: the case-notes task sheet, the model answer, the
 /// candidate role-play card, the interlocutor card, and a combined pack of each. They are ORIGINAL practice layouts of the platform's own content, never
 /// copies of an official test paper, and every page says so. Only an approved, staged or published version whose content still matches its hash can be
-/// rendered (the same rule as every other export): a draft never leaves the Command Centre. Text is copied verbatim from the approved version.
+/// rendered as the clean file (the same rule as every other export). Owner brief 17 Nov 2026 (tests 04 and 05: "review and export both PDFs"): the owner may
+/// also print a REVIEW COPY of an unapproved draft to check it on paper. That file carries a diagonal DRAFT - NOT APPROVED mark and a red banner on every
+/// page and says in its footer that it is not approved, so it can never pass for the real thing; it is audited like every other export. Text is copied
+/// verbatim from the version.
 /// </summary>
 public interface IAiccOetPdfService
 {
     /// <param name="kind">case-notes, model-answer or pack.</param>
-    Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, AiccActor actor, CancellationToken ct);
+    /// <param name="reviewCopy">True to allow an unapproved version, printed as a watermarked review copy. An approved version always gives the clean file.</param>
+    Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct);
 
     /// <param name="kind">candidate, interlocutor or pack.</param>
-    Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, AiccActor actor, CancellationToken ct);
+    /// <param name="reviewCopy">True to allow an unapproved version, printed as a watermarked review copy. An approved version always gives the clean file.</param>
+    Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct);
 }
 
 public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit) : IAiccOetPdfService
 {
-    public async Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, AiccActor actor, CancellationToken ct)
+    public async Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct)
     {
         var k = (kind ?? string.Empty).Trim().ToLowerInvariant();
         if (k is not ("case-notes" or "model-answer" or "pack"))
             throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose case-notes, model-answer or pack.");
-        var ctx = await exporter.LoadApprovedContextAsync(versionId, ct);
+        var ctx = reviewCopy ? await exporter.LoadReviewContextAsync(versionId, ct) : await exporter.LoadApprovedContextAsync(versionId, ct);
         if (ctx.Asset.Skill != AiccSkills.Writing || ctx.Asset.AssetType != AiccWrConstants.AssetType)
             throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Writing task.");
         var content = AiccWrContentReader.Read(ctx.Version.ContentJson);
@@ -49,16 +54,16 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
             "model-answer" => AiccOetPdf.WritingModelAnswer(content, ctx),
             _ => AiccOetPdf.WritingPack(content, ctx),
         };
-        await RecordAsync(actor, versionId, "writing", k, ct);
+        await RecordAsync(actor, versionId, "writing", k, AiccOetPdf.IsDraft(ctx), ct);
         return new AiccOetPdfFile(bytes, FileName(ctx, k));
     }
 
-    public async Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, AiccActor actor, CancellationToken ct)
+    public async Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct)
     {
         var k = (kind ?? string.Empty).Trim().ToLowerInvariant();
         if (k is not ("candidate" or "interlocutor" or "pack"))
             throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose candidate, interlocutor or pack.");
-        var ctx = await exporter.LoadApprovedContextAsync(versionId, ct);
+        var ctx = reviewCopy ? await exporter.LoadReviewContextAsync(versionId, ct) : await exporter.LoadApprovedContextAsync(versionId, ct);
         if (ctx.Asset.Skill != AiccSkills.Speaking || ctx.Asset.AssetType != AiccSp.AssetType)
             throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Speaking scenario.");
         var parsed = AiccSpParser.Parse(ctx.Version.ContentJson);
@@ -71,14 +76,14 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
             "interlocutor" => AiccOetPdf.SpeakingInterlocutor(scenario, pair.Interlocutor, ctx),
             _ => AiccOetPdf.SpeakingPack(scenario, pair, ctx),
         };
-        await RecordAsync(actor, versionId, "speaking", k, ct);
+        await RecordAsync(actor, versionId, "speaking", k, AiccOetPdf.IsDraft(ctx), ct);
         return new AiccOetPdfFile(bytes, FileName(ctx, k));
     }
 
-    private Task RecordAsync(AiccActor actor, string versionId, string skill, string kind, CancellationToken ct)
+    private Task RecordAsync(AiccActor actor, string versionId, string skill, string kind, bool reviewCopy, CancellationToken ct)
         => tx.RunAsync(async () =>
         {
-            await audit.AppendAsync(actor, "export.teaching_pdf", "asset_version", versionId, null, new { skill, kind }, null, ct);
+            await audit.AppendAsync(actor, reviewCopy ? "export.teaching_pdf_review_copy" : "export.teaching_pdf", "asset_version", versionId, null, new { skill, kind, reviewCopy }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
 
@@ -87,7 +92,7 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
         var slug = Regex.Replace(ctx.Asset.Title.ToLowerInvariant(), "[^a-z0-9]+", "-", RegexOptions.None, TimeSpan.FromSeconds(1)).Trim('-');
         if (slug.Length > 60) slug = slug[..60].Trim('-');
         if (slug.Length == 0) slug = "oet-practice";
-        return $"{slug}-v{ctx.Version.VersionNumber}-{kind}.pdf";
+        return $"{slug}-v{ctx.Version.VersionNumber}-{kind}{(AiccOetPdf.IsDraft(ctx) ? "-REVIEW-COPY-NOT-APPROVED" : string.Empty)}.pdf";
     }
 }
 
@@ -107,6 +112,9 @@ internal static class AiccOetPdf
     {
         QuestPDF.Settings.License = LicenseType.Community;
     }
+
+    /// <summary>True for a version that is not approved, staged or published: only the review-copy path can load one, so the file is marked as a draft.</summary>
+    internal static bool IsDraft(AiccLibVersionContext ctx) => !AiccLibStatuses.IsExportable(ctx.Version.Status);
 
     // ── Writing ─────────────────────────────────────────────────────────────
 
@@ -168,7 +176,8 @@ internal static class AiccOetPdf
         {
             col.Spacing(0);
             col.Item().PaddingBottom(8).Text("Write your answer on the lines below.").Italic().FontColor(Grey);
-            for (var i = 0; i < 31; i++) col.Item().Height(22).BorderBottom(0.5f).BorderColor(Edge);
+            // A review copy carries a banner, so it has fewer lines and still fits one page.
+            for (var i = 0; i < (IsDraft(ctx) ? 28 : 31); i++) col.Item().Height(22).BorderBottom(0.5f).BorderColor(Edge);
         });
 
     private static void AddModelAnswer(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx)
@@ -375,7 +384,7 @@ internal static class AiccOetPdf
     private static Document Build(AiccLibVersionContext ctx, string title, Action<IDocumentContainer> pages)
         => Document.Create(pages).WithMetadata(new DocumentMetadata
         {
-            Title = $"{ctx.Asset.Title} - {title}",
+            Title = $"{ctx.Asset.Title} - {title}{(IsDraft(ctx) ? " (DRAFT FOR REVIEW - NOT APPROVED)" : string.Empty)}",
             Author = Brand,
             Subject = title,
             Keywords = "OET practice material",
@@ -393,12 +402,22 @@ internal static class AiccOetPdf
         page.Margin(34);
         // Ligatures off, exactly as the other exports do, so the PDF text layer reads back cleanly.
         page.DefaultTextStyle(t => t.FontSize(10.5f).FontFamily("Lato").FontColor(Ink).DisableFontFeature("clig").DisableFontFeature("liga"));
+        var draft = IsDraft(ctx);
+        // A review copy of an unapproved draft: a diagonal mark behind the text (as the learner PDFs do) plus a red banner at the top of every page.
+        if (draft)
+            page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
         page.Header().Background(Deep).PaddingVertical(9).PaddingHorizontal(12).Row(r =>
         {
             r.RelativeItem().Text(area.ToUpperInvariant()).FontSize(15).Bold().FontColor(Colors.White);
             r.AutoItem().AlignRight().Text($"{profession}  |  {label}").FontSize(10).FontColor(Colors.White);
         });
-        page.Content().PaddingTop(14).Column(content);
+        page.Content().PaddingTop(14).Column(col =>
+        {
+            if (draft)
+                col.Item().PaddingBottom(10).Background(AlertBg).Border(1).BorderColor(Alert).Padding(6)
+                    .Text("DRAFT FOR REVIEW. Not approved. For checking on paper only: do not give it to a candidate or publish it.").Bold().FontColor(Alert);
+            content(col);
+        });
         page.Footer().Column(f =>
         {
             f.Item().LineHorizontal(0.5f).LineColor(Edge);
@@ -423,6 +442,12 @@ internal static class AiccOetPdf
 
     private static string Provenance(AiccLibVersionContext ctx)
     {
+        if (IsDraft(ctx))
+        {
+            var draftHash = ctx.Version.ContentHash.Length >= 10 ? ctx.Version.ContentHash[..10] : ctx.Version.ContentHash;
+            return string.Create(CultureInfo.InvariantCulture, $"DRAFT FOR REVIEW, NOT APPROVED. Version {ctx.Version.VersionNumber} (ref {draftHash}), status {ctx.Version.Status.Replace('_', ' ')}.");
+        }
+
         var approved = ctx.Approvals.Where(a => a.Decision is "approved" or "override").OrderBy(a => a.Ordinal).ToList();
         var by = approved.Count == 0
             ? string.Empty

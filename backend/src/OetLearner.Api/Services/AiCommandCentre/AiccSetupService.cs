@@ -170,9 +170,29 @@ public sealed class AiccSetupService(
             var provider = c.BundleModel?.Provider ?? c.Plan.Provider!;
             var model = c.BundleModel?.Model ?? c.Plan.Model!;
             var cap = await providers.FindCapabilityAsync(provider, model, ct);
-            items.Add(cap is not null && string.Equals(cap.ProbeStatus, "ok", StringComparison.OrdinalIgnoreCase)
-                ? Ok("capability_probe", "Model capability probe", $"{provider} / {model} was live-probed on {cap.ProbedAtUtc?.ToString("d MMM yyyy", CultureInfo.InvariantCulture) ?? "an earlier date"}.")
-                : Warn("capability_probe", "Model capability probe", $"{provider} / {model} has not been live-probed (status: {cap?.ProbeStatus ?? "never run"}). Run the probe on AI Providers once; it costs a few cents and proves what the model supports.", AiccSetupFix.Link("Open AI Providers", ProvidersPage)));
+            // The probe says "ok" only when streaming, tools, JSON mode AND images all work; any gap is "partial". The Command Centre never asks the Anthropic API
+            // for JSON mode (see AiccModelCaller), so a partial answer from it is the normal, proven result: the model answered the live call. A provider that is
+            // asked for JSON mode (Gemini and the others) must have shown it. "partial" with nothing shown, a failure or no probe at all is still a warning.
+            var probedOk = cap is not null && string.Equals(cap.ProbeStatus, "ok", StringComparison.OrdinalIgnoreCase);
+            var probedPartial = cap is not null && cap.ProbedAtUtc is not null && string.Equals(cap.ProbeStatus, "partial", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(provider, "anthropic", StringComparison.OrdinalIgnoreCase)
+                    ? cap.SupportsStreaming || cap.SupportsTools || cap.SupportsVision || cap.SupportsJsonMode
+                    : cap.SupportsJsonMode);
+            if (cap is not null && probedOk)
+                items.Add(Ok("capability_probe", "Model capability probe", $"{provider} / {model} was live-probed on {cap.ProbedAtUtc?.ToString("d MMM yyyy", CultureInfo.InvariantCulture) ?? "an earlier date"}."));
+            else if (cap is not null && probedPartial)
+            {
+                var notShown = new List<string>();
+                if (!cap.SupportsStreaming) notShown.Add("streaming");
+                if (!cap.SupportsTools) notShown.Add("tools");
+                if (!cap.SupportsJsonMode) notShown.Add("JSON mode");
+                if (!cap.SupportsVision) notShown.Add("images");
+                items.Add(Ok("capability_probe", "Model capability probe",
+                    $"{provider} / {model} was live-probed on {cap.ProbedAtUtc?.ToString("d MMM yyyy", CultureInfo.InvariantCulture) ?? "an earlier date"} and answered the live call. "
+                    + (notShown.Count == 0 ? string.Empty : $"Abilities it did not show: {string.Join(", ", notShown)}. The Command Centre does not rely on them for this model.")));
+            }
+            else
+                items.Add(Warn("capability_probe", "Model capability probe", $"{provider} / {model} has not been live-probed (status: {cap?.ProbeStatus ?? "never run"}). Run the probe on AI Providers once; it costs a few cents and proves what the model supports.", AiccSetupFix.Link("Open AI Providers", ProvidersPage)));
         }
 
         // 7. Factory-specific.

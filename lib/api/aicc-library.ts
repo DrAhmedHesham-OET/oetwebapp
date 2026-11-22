@@ -469,9 +469,10 @@ export const aiccLibraryApi = {
   // Export and fidelity (F04)
   downloadExport: (versionId: string, format: LibExportFormat) =>
     download(`${base}/export/${enc(versionId)}${q({ format })}`, { method: 'GET' }, `export.${format === 'markdown' ? 'md' : format}`),
-  // Exam-style teaching PDFs of an approved Writing task or Speaking scenario (one file per purpose, or a pack). A draft is refused, like every export.
-  downloadTeachingPdf: (skill: 'writing' | 'speaking', versionId: string, kind: string) =>
-    download(`${base}/${skill}/versions/${enc(versionId)}/pdf${q({ kind })}`, { method: 'GET' }, `${skill}-${kind}.pdf`),
+  // Exam-style teaching PDFs of a Writing task or Speaking scenario (one file per purpose, or a pack). An approved version gives the clean file. With
+  // reviewCopy the server also accepts an unapproved draft and prints it watermarked DRAFT - NOT APPROVED (never the clean file).
+  downloadTeachingPdf: (skill: 'writing' | 'speaking', versionId: string, kind: string, reviewCopy = false) =>
+    download(`${base}/${skill}/versions/${enc(versionId)}/pdf${q({ kind, reviewCopy: reviewCopy ? true : undefined })}`, { method: 'GET' }, `${skill}-${kind}.pdf`),
   // A POST (editor tier): the check records its result and renders all four formats on the server.
   fidelity: (versionId: string) => apiClient.post<LibFidelityReport>(`${base}/export/${enc(versionId)}/fidelity`),
   lastFidelity: (versionId: string) => apiClient.get<{ record: LibFidelityRecord | null }>(`${base}/export/${enc(versionId)}/fidelity/last`),

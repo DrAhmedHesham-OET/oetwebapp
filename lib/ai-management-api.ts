@@ -197,7 +197,8 @@ export interface AiProviderModelCapabilityRow {
   supportsThinking: boolean;
   /** False when the model is forced-on and cannot be turned off (Z.AI GLM-5.3 / 5.3-FLASH). */
   thinkingCanBeDisabled: boolean;
-  allowedReasoningEffortsCsv: string;
+  /** Null or absent when the accepted levels were not observed. */
+  allowedReasoningEffortsCsv?: string | null;
   maxTokensCeiling: number;
   contextTokens: number;
   /** ok | partial | auth | rate_limited | network | rejected | unknown */
@@ -585,15 +586,30 @@ export const discoverAiProviderModels = (code: string) =>
  *
  * Omit `models` to probe the row's default model plus every allow-listed model.
  */
-export const probeAiProviderCapabilities = (code: string, models?: string[]) =>
-  aiApi<{
-    providerCode: string;
-    probedAt: string;
-    results: AiProviderModelCapabilityRow[];
-  }>(`/v1/admin/ai/providers/${encodeURIComponent(code)}/probe-capabilities`, {
-    method: 'POST',
-    body: JSON.stringify({ models: models ?? null }),
-  });
+export const probeAiProviderCapabilities = async (code: string, models?: string[]) => {
+  // The probe's answer uses its own field names (status, detail, an effort ARRAY); the stored-row shape the screen renders uses probeStatus, probeDetail and a
+  // CSV. Mapping it here fixes a crash on every successful probe ("Cannot read properties of undefined (reading 'split')", found 22 Nov 2026).
+  type ProbeWireRow = Omit<AiProviderModelCapabilityRow, 'allowedReasoningEffortsCsv' | 'probeStatus' | 'probeDetail' | 'probedAtUtc'> & {
+    allowedReasoningEfforts?: string[] | null;
+    status?: string | null;
+    detail?: string | null;
+  };
+  const wire = await aiApi<{ providerCode: string; probedAt: string; results?: ProbeWireRow[] | null }>(
+    `/v1/admin/ai/providers/${encodeURIComponent(code)}/probe-capabilities`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ models: models ?? null }),
+    },
+  );
+  const results: AiProviderModelCapabilityRow[] = (wire.results ?? []).map(({ allowedReasoningEfforts, status, detail, ...rest }) => ({
+    ...rest,
+    allowedReasoningEffortsCsv: (allowedReasoningEfforts ?? []).join(','),
+    probeStatus: status ?? 'unknown',
+    probeDetail: detail ?? null,
+    probedAtUtc: wire.probedAt ?? null,
+  }));
+  return { providerCode: wire.providerCode, probedAt: wire.probedAt, results };
+};
 
 /** Read stored probe results without re-probing. */
 export const fetchAiProviderCapabilities = (code: string) =>

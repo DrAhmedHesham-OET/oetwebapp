@@ -146,7 +146,9 @@ export function AiProviderAutoSelectionPanel() {
  */
 function reasoningOptionsFor(row: AiProviderModelCapabilityRow): { value: string; label: string }[] {
   if (!row.supportsThinking) return [];
-  const ladder = row.allowedReasoningEffortsCsv
+  // The server sends no list for a model whose accepted levels were not observed (for example the Anthropic API's thinking models): that is an empty
+  // ladder, not an error. Reading it unguarded crashed the whole AI Providers page right after a successful probe (found 22 Nov 2026).
+  const ladder = (row.allowedReasoningEffortsCsv ?? '')
     .split(',')
     .map(v => v.trim())
     .filter(Boolean);
@@ -199,13 +201,14 @@ export function AiProviderCapabilityPanel() {
     setProbing(true);
     try {
       const res = await probeAiProviderCapabilities(selected);
-      setResults(res.results ?? []);
-      const failed = (res.results ?? []).filter((r) => r.probeStatus !== 'ok' && r.probeStatus !== 'partial');
+      const list = res.results ?? [];
+      setResults(list);
+      const failed = list.filter((r) => r.probeStatus !== 'ok' && r.probeStatus !== 'partial');
       setToast({
         variant: failed.length === 0 ? 'success' : 'error',
         message: failed.length === 0
-          ? `Probed ${res.results.length} model(s); results saved.`
-          : `Probed ${res.results.length} model(s), but ${failed.length} did not respond normally: ${failed.map((f) => f.model).join(', ')}.`,
+          ? `Probed ${list.length} model(s); results saved.`
+          : `Probed ${list.length} model(s), but ${failed.length} did not respond normally: ${failed.map((f) => f.model).join(', ')}.`,
       });
     } catch (e) {
       setToast({ variant: 'error', message: `Probe failed: ${(e as Error).message}` });

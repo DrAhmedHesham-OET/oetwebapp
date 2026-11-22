@@ -112,6 +112,18 @@ Before any of them: open the factory screen and, as a Super Admin, press **Fix s
 `aicc.wr.detect_high_confidence`, `aicc.wr.detect_medium_confidence`, `aicc.wr.letter_only_max_findings`, `aicc.speaking.professions`,
 `aicc.speaking.setting_options`, `aicc.speaking.idea_max_chars`, `aicc.setup.preferred_providers`, `aicc.setup.default_effort`, `aicc.setup.protective_daily_cap_usd`.
 
+## 7A. Follow-up of 22 November 2026 (brief sent again: "implement 100%, leave nothing behind")
+
+Nothing in sections 1 to 7 was undone. The gaps that were still open, and what was done about each:
+
+| Gap | What was done |
+| --- | --- |
+| Tests 04 and 05 say "review and export both PDFs", but a draft could not be printed until you approved it, so you could not see the PDFs before signing off | **Review copy.** The Case Notes PDF and Model Answer PDF buttons now sit on the Writing draft itself (Writing Factory > open the task > Export), and the Candidate Card PDF and Interlocutor Card PDF buttons on the Speaking scenario (Speaking Factory > Cards and checks); the Library tab uses the same buttons. For a version that is not approved the file is a **review copy**: a diagonal DRAFT - NOT APPROVED mark, a red banner on every page, a footer that says it is not approved, and a file name ending `-REVIEW-COPY-NOT-APPROVED`. Once a Super Admin approves, the same buttons give the clean print-ready file with the approval printed in the footer. Staging, publication and every other export format (Word, JSON, Markdown, website data) still need a recorded approval, and each download is audited (`export.teaching_pdf_review_copy`). This reverses decision 4 of section 6 for the two exam-style PDFs only; you may overrule it |
+| "Verify provider keys and live model capability probes" | The probe was run on the Anthropic API on 22 Nov (a few cents). It exposed **two defects**, both fixed: the AI Providers page crashed after every successful probe (the probe answers `status`, `detail` and a list of effort levels while the screen read `probeStatus`, `probeDetail` and a comma list), and the Readiness checklist treated a `partial` probe as "never probed" although the Anthropic API cannot show JSON mode by design (the Command Centre never asks it for JSON mode). A partial result now counts when the model answered |
+| Real example PDFs for the handover | They can now be produced from the two drafts in the library without approving anything; see the demonstration results below |
+
+Not done, because they cannot be done from here: the screen recording, one real handwriting photo, the real-voice card test, approving the drafts (your clinical sign-off), and a second reviewer provider key.
+
 ## 8. Known limits
 
 - Reordering pages after reading does not re-read them; press Read to rebuild the text in the new order. A rotate discards that page's reading.

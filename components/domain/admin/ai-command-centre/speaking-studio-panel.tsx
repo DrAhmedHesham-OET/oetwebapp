@@ -16,6 +16,7 @@ import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
 import SpeakingSimulationsView from './speaking-simulations';
 import SpeakingVariants from './speaking-variants';
+import TeachingPdfButtons from './teaching-pdf-buttons';
 
 type Tab = 'cards' | 'edit' | 'simulations' | 'variants' | 'test' | 'publish';
 
@@ -208,6 +209,7 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
               <CardContent className="space-y-4">
                 {analysis.error ? <Notice tone="error">{analysis.error}</Notice> : null}
                 {shownAnalysis ? <SpeakingAnalysisView analysis={shownAnalysis} /> : analysis.loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
+                <TeachingPdfButtons key={`pdf-${current}`} skill="speaking" versionId={current} status={ver.status} />
                 <VoiceAssign key={current} versionId={current} status={ver.status} canEdit={canEdit} onAssigned={(v) => { setPickedVersion(v); detail.reload(); }} />
               </CardContent>
             </Card>

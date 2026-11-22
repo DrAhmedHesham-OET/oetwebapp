@@ -46,11 +46,12 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await scenarios.AnalyseAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // Exam-style PDFs of an APPROVED scenario: kind = candidate | interlocutor | pack. A draft is refused, like every export. The interlocutor card
-        // carries the hidden information: it is an admin and tutor document and these are admin routes only.
-        g.MapGet("/speaking/versions/{versionId}/pdf", async (string versionId, string? kind, HttpContext http, IAiccOetPdfService pdf, CancellationToken ct) =>
+        // Exam-style PDFs: kind = candidate | interlocutor | pack. An approved scenario gives the clean file; a draft is refused unless reviewCopy=true, which prints
+        // a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026). The interlocutor card carries the hidden information:
+        // it is an admin and tutor document and these are admin routes only.
+        g.MapGet("/speaking/versions/{versionId}/pdf", async (string versionId, string? kind, bool? reviewCopy, HttpContext http, IAiccOetPdfService pdf, CancellationToken ct) =>
             {
-                var file = await pdf.SpeakingAsync(versionId, kind ?? "candidate", AiccActor.FromPrincipal(http.User), ct);
+                var file = await pdf.SpeakingAsync(versionId, kind ?? "candidate", reviewCopy ?? false, AiccActor.FromPrincipal(http.User), ct);
                 return Results.File(file.Bytes, "application/pdf", file.FileName);
             })
             .WithAdminRead("AdminAiccReview");

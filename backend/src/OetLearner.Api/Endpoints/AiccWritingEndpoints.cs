@@ -45,10 +45,11 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // Exam-style teaching PDFs of an APPROVED task: kind = case-notes | model-answer | pack. A draft is refused, like every export.
-        w.MapGet("/versions/{versionId}/pdf", async (string versionId, string? kind, HttpContext http, IAiccOetPdfService svc, CancellationToken ct) =>
+        // Exam-style teaching PDFs: kind = case-notes | model-answer | pack. An approved task gives the clean file; a draft is refused unless reviewCopy=true, which
+        // prints a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026).
+        w.MapGet("/versions/{versionId}/pdf", async (string versionId, string? kind, bool? reviewCopy, HttpContext http, IAiccOetPdfService svc, CancellationToken ct) =>
             {
-                var file = await svc.WritingAsync(versionId, kind ?? "case-notes", AiccActor.FromPrincipal(http.User), ct);
+                var file = await svc.WritingAsync(versionId, kind ?? "case-notes", reviewCopy ?? false, AiccActor.FromPrincipal(http.User), ct);
                 return Results.File(file.Bytes, "application/pdf", file.FileName);
             })
             .WithAdminRead("AdminAiccReview");
