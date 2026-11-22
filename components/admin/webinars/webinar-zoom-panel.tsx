@@ -146,6 +146,31 @@ export function WebinarZoomPanel({ webinar, readiness, canManage, onSaved }: {
         ) : null}
       </div>
 
+      {webinar.zoomMode !== 'none' ? (
+        <div className="space-y-2 rounded-lg border border-admin-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-admin-fg-default">Public join link (no registration)</p>
+              <p className="text-xs text-admin-fg-muted">
+                Share this on WhatsApp, Facebook or Telegram. Anyone who clicks it goes straight into the Zoom meeting: no form, no passcode, no waiting room.
+                It works from 12 hours before the start until the webinar ends (change that in Admin &gt; Settings &gt; All backend tunables, area Webinars).
+                People who register on the website still get their own personal link by email.
+              </p>
+            </div>
+            <Button size="sm" variant="secondary" disabled={webinar.status !== 'published'} onClick={() => {
+              void navigator.clipboard.writeText(`${window.location.origin}/webinars/${webinar.slug}/join`).then(
+                () => toast.success('Public join link copied.', { id: 'webinar-join-copy' }),
+                () => toast.error('Could not copy. Select the link and copy it by hand.', { id: 'webinar-join-copy' }),
+              );
+            }}>
+              Copy public join link
+            </Button>
+          </div>
+          <p className="break-all rounded bg-admin-bg-subtle px-2 py-1 font-mono text-xs">{typeof window === 'undefined' ? '' : `${window.location.origin}/webinars/${webinar.slug}/join`}</p>
+          {webinar.status !== 'published' ? <p className="text-xs text-admin-fg-muted">Publish the webinar first: the link only works for a published webinar.</p> : null}
+        </div>
+      ) : null}
+
       <fieldset className="space-y-3" disabled={locked}>
         <legend className="text-sm font-semibold text-admin-fg-default">How registrants join</legend>
         <div className="grid gap-3 sm:grid-cols-2">

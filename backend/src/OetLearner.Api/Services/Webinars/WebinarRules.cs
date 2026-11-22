@@ -11,6 +11,12 @@ namespace OetLearner.Api.Services.Webinars;
 /// <summary>Pure rules of the webinar module: phases, registration state, times and time-zone labels, validation helpers.</summary>
 public static partial class WebinarRules
 {
+    /// <summary>
+    /// Registration source of a guest who joined through the public join link (no form). Such a row exists only so Zoom
+    /// attendance can be matched; it never gets an email and does not use a website seat.
+    /// </summary>
+    public const string PublicJoinSource = "public_join";
+
     public static class Phases
     {
         public const string Draft = "draft";

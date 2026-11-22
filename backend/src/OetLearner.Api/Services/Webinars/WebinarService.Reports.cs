@@ -163,8 +163,11 @@ public sealed partial class WebinarService
     /// Brief section 5.1. Every count is unique registrants; cancelled registrations are reported separately and never counted
     /// as registered, confirmed, absent or unverified. The show-up rate uses only registrants whose attendance is determinable.
     /// </summary>
-    private static WebinarReport BuildReport(Webinar w, List<WebinarRegistration> all, DateTimeOffset now)
+    private static WebinarReport BuildReport(Webinar w, List<WebinarRegistration> everyone, DateTimeOffset now)
     {
+        // Public-link guests (no form, no real email) are reported on their own line, never as website registrants.
+        var guests = everyone.Where(r => r.Source == WebinarRules.PublicJoinSource && r.Status != WebinarRegistrationStatuses.Cancelled).ToList();
+        var all = everyone.Where(r => r.Source != WebinarRules.PublicJoinSource).ToList();
         var active = all.Where(r => r.Status != WebinarRegistrationStatuses.Cancelled).ToList();
         var confirmed = active.Count(r => r.Status == WebinarRegistrationStatuses.Confirmed);
         var attended = active.Count(r => r.AttendanceStatus == WebinarAttendanceStatuses.Attended);
@@ -193,7 +196,8 @@ public sealed partial class WebinarService
             Funnel(active.Count, confirmed, invited, attended),
             Breakdown(active, r => r.Profession),
             Breakdown(active, r => r.Country),
-            Breakdown(active, r => r.Source));
+            Breakdown(active, r => r.Source),
+            guests.Count, guests.Count(r => r.AttendanceStatus == WebinarAttendanceStatuses.Attended));
     }
 
     private static double? Rate(int part, int whole) => whole == 0 ? null : Math.Round(100.0 * part / whole, 1);

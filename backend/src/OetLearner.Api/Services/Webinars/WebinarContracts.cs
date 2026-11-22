@@ -327,7 +327,9 @@ public sealed record WebinarReport(
     IReadOnlyList<WebinarFunnelStep> Funnel,
     IReadOnlyList<WebinarBreakdownRow> ByProfession,
     IReadOnlyList<WebinarBreakdownRow> ByCountry,
-    IReadOnlyList<WebinarBreakdownRow> BySource);
+    IReadOnlyList<WebinarBreakdownRow> BySource,
+    int PublicLinkOpened = 0,
+    int PublicLinkAttended = 0);
 
 public sealed record WebinarFunnelStep(string Label, int Count, double? PercentOfRegistrations);
 

@@ -111,6 +111,12 @@ export function WebinarReportPanel({ webinarId, canSync, onSynced }: { webinarId
         <KpiTile label="Email health" value={`${report.emailSent} sent`} tone={report.emailFailed > 0 ? 'danger' : 'default'}
           hint={`${report.emailFailed} failed · ${report.emailPending} pending${report.lastDeliveryAttemptAt ? ` · last ${formatLondon(report.lastDeliveryAttemptAt)}` : ''}`} />
       </div>
+      {(report.publicLinkOpened ?? 0) > 0 ? (
+        <InlineAlert variant="info">
+          Public join link (no registration): {report.publicLinkOpened} opened the link and {report.publicLinkAttended ?? 0} are confirmed in the Zoom attendance report.
+          They are not counted as registrations above. They appear in the registrant list and CSV with the source &quot;public_join&quot; and a made-up address, so there is no email or name for them.
+        </InlineAlert>
+      ) : null}
       <FunnelBars steps={report.funnel} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Breakdown title="By profession" rows={report.byProfession} />

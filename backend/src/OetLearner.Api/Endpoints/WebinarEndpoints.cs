@@ -142,6 +142,12 @@ public static class WebinarEndpoints
         });
         pub.MapPost("/{slug}/register", async (string slug, HttpContext http, WebinarRegisterRequest request, WebinarService service, CancellationToken ct)
             => Results.Ok(await service.RegisterAsync(slug, request, WebinarViewer.From(http.User), http.Connection.RemoteIpAddress?.ToString(), ct)));
+        // The one-click public join link: POST (never GET) so link-preview crawlers from WhatsApp, Facebook or Telegram never register as guests.
+        pub.MapPost("/{slug}/public-join", async (string slug, WebinarPublicJoinRequest? request, HttpContext http, WebinarService service, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(await service.PublicJoinAsync(slug, request?.GuestKey, http.Connection.RemoteIpAddress?.ToString(), ct));
+        });
         pub.MapPost("/{slug}/resend", async (string slug, WebinarResendRequest request, WebinarService service, CancellationToken ct)
             => Results.Ok(new { message = await service.ResendAsync(slug, request, ct) }));
 

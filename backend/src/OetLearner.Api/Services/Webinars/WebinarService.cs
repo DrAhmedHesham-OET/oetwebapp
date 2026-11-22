@@ -462,7 +462,8 @@ public sealed partial class WebinarService(
         if (request.NotifyRegistrants && webinar.Status == WebinarStatuses.Published)
         {
             var registrations = await db.WebinarRegistrations
-                .Where(r => r.WebinarId == id && r.Status == WebinarRegistrationStatuses.Confirmed && r.AnonymisedAt == null)
+                .Where(r => r.WebinarId == id && r.Status == WebinarRegistrationStatuses.Confirmed && r.AnonymisedAt == null
+                            && (r.Source == null || r.Source != WebinarRules.PublicJoinSource))
                 .ToListAsync(ct);
             foreach (var registration in registrations)
             {
@@ -508,7 +509,8 @@ public sealed partial class WebinarService(
         if (request.NotifyRegistrants && wasPublished)
         {
             var registrations = await db.WebinarRegistrations
-                .Where(r => r.WebinarId == id && r.Status != WebinarRegistrationStatuses.Cancelled && r.Status != WebinarRegistrationStatuses.Failed && r.AnonymisedAt == null)
+                .Where(r => r.WebinarId == id && r.Status != WebinarRegistrationStatuses.Cancelled && r.Status != WebinarRegistrationStatuses.Failed && r.AnonymisedAt == null
+                            && (r.Source == null || r.Source != WebinarRules.PublicJoinSource))
                 .ToListAsync(ct);
             foreach (var registration in registrations)
             {
@@ -946,7 +948,7 @@ public sealed partial class WebinarService(
         if (ids.Count == 0) return new Dictionary<string, WebinarCounts>();
         var idList = ids.ToList();
         var rows = await db.WebinarRegistrations.AsNoTracking()
-            .Where(r => idList.Contains(r.WebinarId))
+            .Where(r => idList.Contains(r.WebinarId) && (r.Source == null || r.Source != WebinarRules.PublicJoinSource))
             .Select(r => new { r.WebinarId, r.Status, r.AttendanceStatus, r.EmailStatus, r.TotalDurationSeconds })
             .ToListAsync(ct);
         return rows.GroupBy(r => r.WebinarId).ToDictionary(g => g.Key, g =>

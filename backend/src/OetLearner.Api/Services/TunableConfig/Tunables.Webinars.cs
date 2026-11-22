@@ -58,6 +58,26 @@ public static partial class Tunables
         "How many minutes after the scheduled end the Join button stays available (overruns).",
         30, 0, 600, "minutes");
 
+    public static readonly Tunable<bool> WebinarPublicJoinEnabled = Bool(
+        "webinars.public_join_enabled", AreaWebinars, "Public join link (no registration)",
+        "On (default): the public join link of a webinar (shown on its Zoom tab) lets anyone who clicks it into the Zoom meeting without registering or filling in any form. Off: the link shows 'not available' and only the personal links from website registrations work.",
+        true);
+
+    public static readonly Tunable<int> WebinarPublicJoinHoursBefore = Int(
+        "webinars.public_join_hours_before", AreaWebinars, "Public join link opens before the start",
+        "How many hours before the start the public join link starts working. It stays open until the scheduled end plus the 'Join button stays after the scheduled end' minutes.",
+        12, 1, 168, "hours");
+
+    public static readonly Tunable<int> WebinarPublicJoinPerIpPerHour = Int(
+        "webinars.public_join_per_ip_per_hour", AreaWebinars, "Public join clicks per network per hour",
+        "The most new guest joins one network address may make in an hour (bot protection). A guest who comes back from the same browser is not counted again. Raise it if many people on one shared network join together.",
+        60, 1, 5000, "joins");
+
+    public static readonly Tunable<string> WebinarPublicJoinEmailDomain = Text(
+        "webinars.public_join_email_domain", AreaWebinars, "Placeholder email domain for public-link guests",
+        "Zoom needs an email for every joiner. Public-link guests get a made-up address on this domain (for example ab12cd34@public-join.oetwithdrhesham.co.uk). Nothing is ever sent to it. Change it only if Zoom refuses the default.",
+        "public-join.oetwithdrhesham.co.uk");
+
     public static readonly Tunable<int> WebinarResendMaxPerDay = Int(
         "webinars.resend_max_per_day", AreaWebinars, "Self-service resends per registration per day",
         "How many times a registrant may ask for the invitation to be sent again within 24 hours (abuse protection). Admin resends are not limited.",

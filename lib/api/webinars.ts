@@ -112,6 +112,14 @@ export function registerForWebinar(slug: string, body: WebinarRegisterRequest) {
   }, { maxRetries: 0 });
 }
 
+/** The one-click public join link: returns the visitor's own Zoom link (no form). POST so link-preview crawlers never trigger it. */
+export function joinWebinarFromPublicLink(slug: string, guestKey?: string | null) {
+  return apiRequest<{ url: string; guestKey: string }>(`/v1/public/webinars/${encodeURIComponent(slug)}/public-join`, {
+    method: 'POST',
+    body: JSON.stringify({ guestKey: guestKey || null }),
+  }, { maxRetries: 0, timeoutMs: 45_000 });
+}
+
 export function resendWebinarInvitation(slug: string, email: string, formToken: string, website?: string) {
   return apiRequest<{ message: string }>(`/v1/public/webinars/${encodeURIComponent(slug)}/resend`, {
     method: 'POST',
@@ -434,6 +442,9 @@ export interface WebinarReport {
   byProfession: WebinarBreakdownRow[];
   byCountry: WebinarBreakdownRow[];
   bySource: WebinarBreakdownRow[];
+  /** People who came in through the public join link (no form). Not counted as registrations. */
+  publicLinkOpened?: number;
+  publicLinkAttended?: number;
 }
 
 export interface WebinarReportsSummary {

@@ -131,7 +131,8 @@ public sealed partial class WebinarService
         if (ids.Count == 0) return new Dictionary<string, int>();
         var idList = ids.ToList();
         return await db.WebinarRegistrations.AsNoTracking()
-            .Where(r => idList.Contains(r.WebinarId) && r.Status != WebinarRegistrationStatuses.Cancelled)
+            .Where(r => idList.Contains(r.WebinarId) && r.Status != WebinarRegistrationStatuses.Cancelled
+                        && (r.Source == null || r.Source != WebinarRules.PublicJoinSource))
             .GroupBy(r => r.WebinarId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
@@ -182,7 +183,8 @@ public sealed partial class WebinarService
         if (ipHash.Length > 0)
         {
             var since = now.AddHours(-1);
-            var recent = await db.WebinarRegistrations.CountAsync(r => r.IpHash == ipHash && r.CreatedAt >= since, ct);
+            var recent = await db.WebinarRegistrations.CountAsync(r => r.IpHash == ipHash && r.CreatedAt >= since
+                                                                       && (r.Source == null || r.Source != WebinarRules.PublicJoinSource), ct);
             if (recent >= Tunables.WebinarRegistrationsPerIpPerHour.Value)
             {
                 throw ApiException.TooManyRequests("registration_rate_limited", "Too many registrations from this network. Please try again in an hour.");
@@ -218,7 +220,8 @@ public sealed partial class WebinarService
                     "You are already registered for this webinar with this email address. Your invitation was sent to that address; you can ask for it to be sent again below.");
             }
 
-            var activeCount = await db.WebinarRegistrations.CountAsync(r => r.WebinarId == webinar.Id && r.Status != WebinarRegistrationStatuses.Cancelled, ct);
+            var activeCount = await db.WebinarRegistrations.CountAsync(r => r.WebinarId == webinar.Id && r.Status != WebinarRegistrationStatuses.Cancelled
+                                                                            && (r.Source == null || r.Source != WebinarRules.PublicJoinSource), ct);
             var state = WebinarRules.RegistrationState(current, activeCount, now);
             if (state != WebinarRules.RegistrationStates.Open) throw ClosedFor(state, current);
 

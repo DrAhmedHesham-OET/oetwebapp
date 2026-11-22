@@ -221,7 +221,7 @@ export function WebinarRegistrationForm({ slug, form, calendarUrl, title }: {
         </p>
       </div>
       <Button type="submit" fullWidth loading={submitting} disabled={submitting}>
-        Register for this webinar
+        Register for Free
       </Button>
     </form>
   );

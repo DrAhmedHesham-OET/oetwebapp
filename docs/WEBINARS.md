@@ -78,6 +78,20 @@ Migration `20270315090000_Webinars` adds only these four tables.
   email alone never reveals anything. The **Join on Zoom** button appears 15 minutes before the start until 30 minutes
   after the end (tunable) and returns only the candidate's own link.
 
+## Public join link (owner brief 22 Nov 2026)
+
+Zoom cannot give one meeting both a plain link that admits strangers and per-person registration links: with registration on,
+`zoom.us/j/{id}` redirects every stranger to Zoom's registration form (checked 22 Nov). So each webinar has a **public join link**
+`/webinars/{slug}/join` (Admin > Webinars > Zoom tab > Copy public join link). The page POSTs `/v1/public/webinars/{slug}/public-join`
+(never a GET: WhatsApp/Facebook/Telegram link previews must not register guests), which creates a Zoom registrant behind the scenes
+(first name "Guest", a made-up address `<key>@webinars.public_join_email_domain`, source `public_join`) and sends the visitor straight
+to that personal link: no form, no passcode, no waiting room. The browser keeps a guest key, so a refresh reuses the same Zoom link.
+Rules: published webinars only; opens `webinars.public_join_hours_before` (12) before the start and closes at the end plus
+`webinars.join_minutes_after_end`; `webinars.public_join_per_ip_per_hour` (60) new guests per network; `webinars.public_join_enabled`
+switches it off. Guest rows never get an email (`Applicability`, reminders, reschedule, cancel), do not use website seats or the
+registration rate limit, and are reported on their own line (`PublicLinkOpened/Attended`), never as registrations. Website
+registrants' personal links and attendance matching are unchanged.
+
 ## Attendance rules (brief section 4.3)
 
 | Status | Rule |

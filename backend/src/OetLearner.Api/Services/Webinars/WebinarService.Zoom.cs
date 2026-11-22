@@ -141,6 +141,7 @@ public sealed partial class WebinarService
     private void QueueInvitationAfterProvisioning(Webinar webinar, WebinarRegistration registration, string? reprovisionFlag)
     {
         if (reprovisionFlag == ReprovisionSilent) return;
+        if (registration.Source == WebinarRules.PublicJoinSource) return; // public-link guests never get an email
         if (reprovisionFlag == ReprovisionNotify)
         {
             Enqueue(webinar, registration, WebinarMessageKinds.Updated, $"{registration.Id}:updated:{registration.ZoomEventIdProvisioned ?? "manual"}:{clock.GetUtcNow().UtcTicks}", null, "system");

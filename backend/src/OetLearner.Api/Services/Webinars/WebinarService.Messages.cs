@@ -343,6 +343,7 @@ public sealed partial class WebinarService
         var kind = message.Kind;
         if (kind is AlertKind or WebinarMessageKinds.Test) return (null, kind);
         if (registration is null) return ("The registration no longer exists.", kind);
+        if (registration.Source == WebinarRules.PublicJoinSource) return ("Joined through the public link: there is no real email address.", kind);
         if (registration.AnonymisedAt is not null) return ("The registrant's personal data was erased.", kind);
         if (registration.Status == WebinarRegistrationStatuses.Cancelled) return ("The registration was cancelled.", kind);
         if (webinar.Status == WebinarStatuses.Cancelled && kind != WebinarMessageKinds.Cancelled) return ("The webinar was cancelled.", kind);
@@ -719,7 +720,8 @@ public sealed partial class WebinarService
 
             if (targets.Count == 0) continue;
             var registrations = await db.WebinarRegistrations
-                .Where(r => r.WebinarId == webinar.Id && r.Status == WebinarRegistrationStatuses.Confirmed && r.AnonymisedAt == null)
+                .Where(r => r.WebinarId == webinar.Id && r.Status == WebinarRegistrationStatuses.Confirmed && r.AnonymisedAt == null
+                            && (r.Source == null || r.Source != WebinarRules.PublicJoinSource))
                 .ToListAsync(ct);
             if (registrations.Count == 0) continue;
             var keys = registrations.SelectMany(r => targets.Select(t => $"{r.Id}:{t.Suffix}")).ToList();
