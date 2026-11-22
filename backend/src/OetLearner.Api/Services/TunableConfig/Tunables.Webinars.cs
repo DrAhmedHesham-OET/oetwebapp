@@ -68,6 +68,11 @@ public static partial class Tunables
         "How many hours before the start the public join link starts working. It stays open until the scheduled end plus the 'Join button stays after the scheduled end' minutes.",
         12, 1, 168, "hours");
 
+    public static readonly Tunable<int> WebinarZoomCallTimeoutSeconds = Int(
+        "webinars.zoom_call_timeout_seconds", AreaWebinars, "Zoom registrant call time limit",
+        "How long one request to Zoom to create a registrant may take before it is stopped and tried once more on a fresh connection. A stuck call otherwise holds a visitor on the public join link for minutes.",
+        15, 5, 60, "seconds");
+
     public static readonly Tunable<int> WebinarPublicJoinPerIpPerHour = Int(
         "webinars.public_join_per_ip_per_hour", AreaWebinars, "Public join clicks per network per hour",
         "The most new guest joins one network address may make in an hour (bot protection). A guest who comes back from the same browser is not counted again. Raise it if many people on one shared network join together.",

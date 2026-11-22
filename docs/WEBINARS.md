@@ -111,6 +111,8 @@ the right occurrence. Manual corrections need a reason, are audited, are labelle
 - Every email is an outbox row claimed before sending (no duplicate invitations across servers). Temporary failures retry;
   a provider that stops answering mid-send is marked **Unconfirmed** and never re-sent automatically; failures raise an
   admin alert email and show in Overview, Registrants and Send log with **Send again**.
+- Each Zoom registrant call is time-boxed (`webinars.zoom_call_timeout_seconds`, default 15) and retried once on a fresh connection,
+  so one stuck call to Zoom cannot hold a visitor on the public join link or a registration lease for minutes (seen 22 Nov 2026).
 - Reschedules bump a schedule version: reminders queued for the old time are skipped; new reminders follow the new time.
 - Replacing the Zoom session re-creates every registrant's personal link and (optionally) emails it.
 

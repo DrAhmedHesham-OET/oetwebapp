@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -201,8 +202,27 @@ public sealed partial class ZoomMeetingService
 
         var url = $"{settings.ApiBaseUrl}/{ZoomPath(eventType)}/{Uri.EscapeDataString(eventId)}/registrants";
         if (!string.IsNullOrWhiteSpace(occurrenceId)) url += $"?occurrence_ids={Uri.EscapeDataString(occurrenceId)}";
-        using var response = await client.PostAsync(url, new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json"), ct);
-        var json = await ReadOrThrowAsync(response, "register the attendee in Zoom", ct);
+        // One stuck connection to Zoom must not hold a person (or the registration lease) for minutes: each try is time-boxed and
+        // retried once; the registrant call is safe to repeat because Zoom returns the existing registrant for the same email.
+        var payload = JsonSerializer.Serialize(body, JsonOpts);
+        var callLimit = TimeSpan.FromSeconds(Tunables.WebinarZoomCallTimeoutSeconds.Value);
+        HttpResponseMessage? response = null;
+        for (var attempt = 1; response is null; attempt++)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(callLimit);
+            try
+            {
+                response = await client.PostAsync(url, new StringContent(payload, Encoding.UTF8, "application/json"), limit.Token);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException)
+            {
+                if (attempt >= 2) throw new ZoomApiException(0, null, "Zoom did not answer the registration in time.", transient: true);
+            }
+        }
+
+        using var registrantResponse = response!;
+        var json = await ReadOrThrowAsync(registrantResponse, "register the attendee in Zoom", ct);
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var registrantId = ReadString(root, "registrant_id") ?? ReadString(root, "id");
