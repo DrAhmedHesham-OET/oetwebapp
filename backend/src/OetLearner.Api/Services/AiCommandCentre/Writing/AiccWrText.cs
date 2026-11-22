@@ -46,6 +46,39 @@ public static class AiccWrWordCount
         if (report.WithinBand) return null;
         return Math.Abs(report.Delta) > Tunables.AiccWrWordHardTolerance.Value ? AiccSeverities.High : AiccSeverities.Medium;
     }
+
+    /// <summary>The body length by BOTH counters (the plain whitespace count and the platform gate's own count, which counts a hyphenated word more strictly) and how
+    /// many words it is outside the band by the stricter of the two (0 when it is inside by both). A model cannot count its own words, and a live draft was blocked
+    /// at 201 words by one counter while the other said 200.</summary>
+    public static (int Plain, int Platform, int Outside) Measure(AiccWrLetter? letter)
+    {
+        if (letter is null) return (0, 0, 0);
+        var min = Tunables.AiccWrWordMin.Value;
+        var max = Tunables.AiccWrWordMax.Value;
+        var plain = BodyWords(letter);
+        var platform = LegacyBodyWords(AiccWrContentReader.LetterText(letter));
+        var high = Math.Max(plain, platform);
+        var low = Math.Min(plain, platform);
+        var outside = high > max ? high - max : low < min ? min - low : 0;
+        return (plain, platform, outside);
+    }
+
+    /// <summary>The repair instruction for a letter that is outside the band by either counter: both exact counts, the middle of the band to aim for, how many words to
+    /// change and every sentence's length. <paramref name="scopeNote"/> is added when the change must stay inside what an edit was asked to touch. Null when the
+    /// letter is inside the band by both counters.</summary>
+    public static string? RepairHint(AiccWrLetter letter, string? scopeNote = null)
+    {
+        var (plain, platform, outside) = Measure(letter);
+        if (outside == 0) return null;
+        var min = Tunables.AiccWrWordMin.Value;
+        var max = Tunables.AiccWrWordMax.Value;
+        var high = Math.Max(plain, platform);
+        var mid = (min + max) / 2;
+        var action = high > max ? $"Remove at least {high - max + 3} words" : $"Add at least {min - Math.Min(plain, platform) + 3} words";
+        var perSentence = string.Join(", ", letter.Sentences.Select(s => $"{s.Id}={Count(s.Text)}"));
+        return $"modelAnswer: word count. The platform's counter reads {platform} words and the plain whitespace count reads {plain}; BOTH must be {min} to {max}. Aim for about {mid} words so a small miscount cannot push it outside. {action}, changing as few sentences as possible and keeping every fact and source reference. Words per sentence now: {perSentence}."
+               + (string.IsNullOrWhiteSpace(scopeNote) ? string.Empty : " " + scopeNote);
+    }
 }
 
 public sealed record AiccWrDateRef(int Day, int Month, int? Year, string Raw);

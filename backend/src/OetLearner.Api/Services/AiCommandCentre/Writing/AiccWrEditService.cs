@@ -97,6 +97,12 @@ public sealed class AiccWrEditService(
         string provider = cfg.Provider;
         string model = cfg.Model;
         var callNumber = 0;
+        // The best valid plan so far and how far outside the word band it leaves the letter. A valid plan that leaves the body outside the band (by either counter)
+        // gets ONE repair that is told the exact counts; a repair that comes back invalid, or worse, never throws the earlier valid plan away.
+        AiccWrEditPlan? validPlan = null;
+        var validOutside = int.MaxValue;
+        var outsideBefore = AiccWrWordCount.Measure(letter).Outside;
+        const string ScopeNote = "Change only sentences you already target: never widen the edit to other sentences just to fix the count, and keep the instruction's meaning. If the band cannot be reached that way, keep your plan as it is.";
         for (var attempt = 0; ; attempt++)
         {
             callNumber++;
@@ -118,8 +124,32 @@ public sealed class AiccWrEditService(
                 problems = AiccWrEditApplier.Validate(content, plan);
             }
 
-            if (problems.Count == 0 || attempt >= maxRepairs) break;
+            if (problems.Count == 0 && plan is not null)
+            {
+                var afterLetter = AiccWrContentReader.Read(AiccWrEditApplier.Apply(version.ContentJson, plan).NewContentJson).ModelAnswer;
+                var outside = AiccWrWordCount.Measure(afterLetter).Outside;
+                if (outside < validOutside)
+                {
+                    validPlan = plan;
+                    validOutside = outside;
+                }
+
+                // Inside the band, or the edit made it better, or no repair is left: this plan stands.
+                if (outside == 0 || outside < outsideBefore || attempt >= maxRepairs || afterLetter is null) break;
+                var hint = AiccWrWordCount.RepairHint(afterLetter, ScopeNote);
+                if (hint is null) break;
+                userInput = AiccWrPrompts.Repair(prompt, json, [hint]);
+                continue;
+            }
+
+            if (attempt >= maxRepairs) break;
             userInput = AiccWrPrompts.Repair(prompt, json ?? call.Completion, problems);
+        }
+
+        if (validPlan is not null)
+        {
+            plan = validPlan;
+            problems = [];
         }
 
         var spans = new List<AiccWrEditSpan>();
