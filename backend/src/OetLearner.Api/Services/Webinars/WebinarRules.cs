@@ -81,6 +81,7 @@ public static partial class WebinarRules
         ["Europe/Dublin"] = "Ireland time",
         ["Australia/Sydney"] = "Sydney time",
         ["America/New_York"] = "US Eastern time",
+        ["America/Chicago"] = "US Central time",
         ["Etc/UTC"] = "UTC",
         ["UTC"] = "UTC",
     };
@@ -119,6 +120,7 @@ public static partial class WebinarRules
             "Europe/London" => dst ? "BST" : "GMT",
             "Europe/Dublin" => dst ? "IST" : "GMT",
             "Africa/Cairo" => dst ? "EEST" : "EET",
+            "America/Chicago" => dst ? "CDT" : "CST",
             _ => Offset(offset),
         };
         return friendly == "UTC" ? "UTC" : $"{friendly} ({abbreviation})";
