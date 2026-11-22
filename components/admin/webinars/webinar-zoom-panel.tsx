@@ -11,7 +11,7 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { Textarea } from '@/components/admin/ui/textarea';
 import { InlineAlert } from '@/components/ui/alert';
 import { toast } from '@/components/ui/toaster';
-import { adminWebinars, type WebinarAdminView, type WebinarReadiness, type WebinarZoomEventType, type WebinarZoomMode } from '@/lib/api/webinars';
+import { adminWebinars, type WebinarAdminView, type WebinarReadiness, type WebinarZoomEventType, type WebinarZoomMode, type ZoomHostAccount } from '@/lib/api/webinars';
 import { errorMessage, formatLondon } from './shared';
 
 export function WebinarZoomPanel({ webinar, readiness, canManage, onSaved }: {
@@ -30,7 +30,22 @@ export function WebinarZoomPanel({ webinar, readiness, canManage, onSaved }: {
   const [adminMessage, setAdminMessage] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | (() => Promise<void>)>(null);
+  const [account, setAccount] = useState<ZoomHostAccount | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const hasRegistrants = webinar.counts.registered > 0;
+
+  async function checkAccount() {
+    setBusy('account');
+    setAccountError(null);
+    try {
+      setAccount(await adminWebinars.zoomAccount(hostUserId.trim() || undefined));
+    } catch (err) {
+      setAccount(null);
+      setAccountError(errorMessage(err, 'The Zoom account could not be read.'));
+    } finally {
+      setBusy(null);
+    }
+  }
   const locked = !canManage || webinar.status === 'cancelled' || webinar.status === 'archived';
 
   async function act(name: string, action: () => Promise<WebinarAdminView>, success: string) {
@@ -97,6 +112,39 @@ export function WebinarZoomPanel({ webinar, readiness, canManage, onSaved }: {
       {readiness && !readiness.zoomReady ? (
         <InlineAlert variant="warning" title="Zoom API not connected">{readiness.zoomMessage} Until it is, only the manual link mode works.</InlineAlert>
       ) : null}
+
+      <div className="space-y-3 rounded-lg border border-admin-border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-admin-fg-default">Zoom connection</p>
+            <p className="text-xs text-admin-fg-muted">Asks Zoom which account the website is connected to. Nothing is created or changed.</p>
+          </div>
+          <Button size="sm" variant="secondary" startIcon={<RefreshCw className="h-3.5 w-3.5" />} loading={busy === 'account'} disabled={!readiness?.zoomReady} onClick={() => void checkAccount()}>
+            Check Zoom connection
+          </Button>
+        </div>
+        {accountError ? <InlineAlert variant="error" title="Zoom said">{accountError}</InlineAlert> : null}
+        {account ? (
+          <div className="space-y-2 text-sm">
+            <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              <div><dt className="inline text-admin-fg-muted">Host: </dt><dd className="inline font-medium">{account.email ?? account.host}</dd></div>
+              <div><dt className="inline text-admin-fg-muted">Name: </dt><dd className="inline">{account.displayName ?? 'Not shown by Zoom'}</dd></div>
+              <div><dt className="inline text-admin-fg-muted">Licence: </dt><dd className="inline">{account.userType === 2 ? 'Licensed (paid Zoom plan)' : account.userType === 1 ? 'Basic (free)' : account.userType === null ? 'Not shown by Zoom' : 'Unassigned'}</dd></div>
+              <div><dt className="inline text-admin-fg-muted">Meeting capacity: </dt><dd className="inline">{account.meetingCapacity ? `up to ${account.meetingCapacity} participants` : 'Not shown by Zoom'}</dd></div>
+              <div><dt className="inline text-admin-fg-muted">Status: </dt><dd className="inline">{account.status ?? 'Not shown by Zoom'}{account.role ? ` · ${account.role}` : ''}</dd></div>
+              <div><dt className="inline text-admin-fg-muted">Zoom account: </dt><dd className="inline">{account.accountIdTail ?? 'Not shown by Zoom'}</dd></div>
+            </dl>
+            {account.profileError ? <InlineAlert variant="warning" title="Host profile not readable">{account.profileError}</InlineAlert> : null}
+            {account.settingsError ? <InlineAlert variant="warning" title="Meeting capacity not readable">{account.settingsError}</InlineAlert> : null}
+            {account.userType !== null && account.userType !== 2 ? (
+              <InlineAlert variant="warning">This Zoom user is not on a paid licence, so meetings are limited to Zoom&apos;s free plan. Assign a licence in Zoom.</InlineAlert>
+            ) : null}
+            {account.meetingCapacity && webinar.capacity && webinar.capacity > account.meetingCapacity ? (
+              <InlineAlert variant="warning">This webinar allows {webinar.capacity} registrations but the Zoom host can seat {account.meetingCapacity} people at once.</InlineAlert>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <fieldset className="space-y-3" disabled={locked}>
         <legend className="text-sm font-semibold text-admin-fg-default">How registrants join</legend>

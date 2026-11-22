@@ -612,7 +612,8 @@ public sealed partial class WebinarService
             var email = new EmailMessage(
                 To: to!, Subject: rendered.Subject, TextBody: rendered.Text, HtmlBody: rendered.Html,
                 Attachments: ics is null ? null : [new EmailAttachment(icsCancel ? "webinar-cancelled.ics" : "webinar.ics", "text/calendar", ics)],
-                Lane: EmailLane.Product, Category: "webinar", EventKey: "WebinarTest", CorrelationId: message.Id, FromName: webinar.SenderDisplayName);
+                Lane: EmailLane.Product, Category: "webinar", EventKey: "WebinarTest", CorrelationId: message.Id, FromName: webinar.SenderDisplayName,
+                ReplyTo: WebinarRules.IsEmail(Tunables.WebinarReplyTo.Value) ? Tunables.WebinarReplyTo.Value.Trim() : null);
             string? providerId = null;
             if (sender is IEmailReceiptSender receiptSender) providerId = (await receiptSender.SendWithReceiptAsync(email, ct)).MessageId;
             else await sender.SendAsync(email, ct);

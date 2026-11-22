@@ -33,6 +33,54 @@ public sealed partial class ZoomMeetingService
 
     public async Task<string?> GetDefaultHostUserIdAsync(CancellationToken ct) => (await GetSettingsAsync(ct)).HostUserId;
 
+    /// <summary>
+    /// Reads the Zoom host's own profile and meeting settings (account email, licence type, meeting capacity) so an admin can see
+    /// which Zoom account the website is really connected to. Two read-only calls; each part fails on its own (for example when the
+    /// Zoom app lacks the user:read scope) and says so, so one missing scope never hides the rest.
+    /// </summary>
+    public async Task<ZoomHostAccount> GetHostAccountAsync(string hostUserId, CancellationToken ct)
+    {
+        var (client, settings, sandbox) = await WebinarClientAsync(ct);
+        if (sandbox) return new ZoomHostAccount(hostUserId, null, null, null, null, null, null, null, "Zoom sandbox mode: no real Zoom account is connected.", null);
+
+        var id = Uri.EscapeDataString(hostUserId);
+        string? email = null, name = null, status = null, role = null, userError = null;
+        int? userType = null;
+        string? accountId = null;
+        try
+        {
+            using var response = await client.GetAsync($"{settings.ApiBaseUrl}/users/{id}", ct);
+            using var document = JsonDocument.Parse(await ReadOrThrowAsync(response, "read the Zoom host account", ct));
+            var root = document.RootElement;
+            email = ReadString(root, "email");
+            name = string.Join(' ', new[] { ReadString(root, "first_name"), ReadString(root, "last_name") }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            status = ReadString(root, "status");
+            role = ReadString(root, "role_name");
+            accountId = ReadString(root, "account_id");
+            userType = int.TryParse(ReadString(root, "type"), out var t) ? t : null;
+        }
+        catch (ZoomApiException ex)
+        {
+            userError = ex.Message;
+        }
+
+        int? capacity = null;
+        string? settingsError = null;
+        try
+        {
+            using var response = await client.GetAsync($"{settings.ApiBaseUrl}/users/{id}/settings", ct);
+            using var document = JsonDocument.Parse(await ReadOrThrowAsync(response, "read the Zoom host's meeting settings", ct));
+            if (document.RootElement.TryGetProperty("feature", out var feature) && int.TryParse(ReadString(feature, "meeting_capacity"), out var c)) capacity = c;
+        }
+        catch (ZoomApiException ex)
+        {
+            settingsError = ex.Message;
+        }
+
+        return new ZoomHostAccount(hostUserId, email, string.IsNullOrWhiteSpace(name) ? null : name, status, role, userType, capacity,
+            string.IsNullOrWhiteSpace(accountId) || accountId.Length < 4 ? null : "..." + accountId[^4..], userError, settingsError);
+    }
+
     public async Task<ZoomEventInfo> CreateWebinarEventAsync(
         string eventType, string? hostUserId, string topic, DateTimeOffset startUtc, int durationMinutes, string timeZoneId, string? agenda, CancellationToken ct)
     {
@@ -414,6 +462,19 @@ public sealed class ZoomApiException(int statusCode, int? zoomCode, string messa
     public int? ZoomCode { get; } = zoomCode;
     public bool Transient { get; } = transient;
 }
+
+/// <summary>The Zoom host as Zoom reports it. <c>UserType</c>: 1 Basic, 2 Licensed, 4 Unassigned (on-prem 99). Errors name what Zoom refused.</summary>
+public sealed record ZoomHostAccount(
+    string Host,
+    string? Email,
+    string? DisplayName,
+    string? Status,
+    string? Role,
+    int? UserType,
+    int? MeetingCapacity,
+    string? AccountIdTail,
+    string? ProfileError,
+    string? SettingsError);
 
 public sealed record ZoomOccurrence(string OccurrenceId, DateTimeOffset StartTime, string? Status);
 

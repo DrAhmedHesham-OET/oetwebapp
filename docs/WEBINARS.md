@@ -44,7 +44,9 @@ Migration `20270315090000_Webinars` adds only these four tables.
 3. **Schedule & registration**: date, exact start time and **event time zone** (stored in UTC; the preview shows UK, Egypt,
    Saudi and UTC times, with daylight saving), duration, optional registration open/close times, capacity, public or
    unlisted, featured, form fields (WhatsApp/mobile, profession, country: hidden / optional / required).
-4. **Zoom**: *Create in Zoom* (recommended: registration on, automatic approval, Zoom's own emails off), or link an existing
+4. **Zoom**: first press **Check Zoom connection** (Zoom tab; `GET /v1/admin/webinars/zoom-account`) to see the host email, licence type
+   and meeting capacity exactly as Zoom reports them (needs the Zoom app scope `user:read:admin`; without it the panel says so and the
+   rest still works). Then *Create in Zoom* (recommended: registration on, automatic approval, Zoom's own emails off), or link an existing
    meeting/webinar ID (recurring: the occurrence at this start is picked automatically), or the **manual link** fallback
    (marked "attendance tracking limited").
 5. **Emails**: edit the confirmation subject, preview text, message (must contain `{{join_url}}`), button label and optional

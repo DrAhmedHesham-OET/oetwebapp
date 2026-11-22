@@ -38,6 +38,22 @@ public sealed partial class WebinarService(
             Tunables.WebinarProfessions.Value, DefaultZoneId(), Tunables.WebinarDefaultDurationMinutes.Value, WebinarEmail.Variables);
     }
 
+    /// <summary>The Zoom account the website is connected to, as Zoom itself reports it (host email, licence type, meeting capacity).</summary>
+    public async Task<ZoomHostAccount> ZoomAccountAsync(string? host, CancellationToken ct)
+    {
+        var hostUser = string.IsNullOrWhiteSpace(host) ? await zoom.GetDefaultHostUserIdAsync(ct) : host.Trim();
+        if (string.IsNullOrWhiteSpace(hostUser))
+            throw ApiException.ServiceUnavailable("zoom_host_missing", "No Zoom host is set. Set the default host in Admin > Settings > Zoom.");
+        try
+        {
+            return await zoom.GetHostAccountAsync(hostUser, ct);
+        }
+        catch (ZoomApiException ex)
+        {
+            throw ApiException.ServiceUnavailable("zoom_account_unavailable", ex.Message);
+        }
+    }
+
     public async Task<WebinarOverview> OverviewAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();

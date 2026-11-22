@@ -30,6 +30,8 @@ public static class WebinarEndpoints
             => Results.Ok(await service.OverviewAsync(ct))).WithAdminRead(Read);
         admin.MapGet("/readiness", async (WebinarService service, CancellationToken ct)
             => Results.Ok(await service.ReadinessAsync(ct))).WithAdminRead(Read);
+        admin.MapGet("/zoom-account", async (string? host, WebinarService service, CancellationToken ct)
+            => Results.Ok(await service.ZoomAccountAsync(host, ct))).WithAdminRead(Read);
         admin.MapGet("/reports", async (HttpRequest request, WebinarService service, CancellationToken ct)
             => Results.Ok(await service.ReportsAsync(Filter(request), ct))).WithAdminRead(Read);
         admin.MapGet("/export", async (HttpContext http, WebinarService service, CancellationToken ct) =>

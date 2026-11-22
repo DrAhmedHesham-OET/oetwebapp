@@ -204,6 +204,20 @@ export interface WebinarReadiness {
   templateVariables: string[];
 }
 
+/** The Zoom host as Zoom reports it. userType: 1 Basic, 2 Licensed, 4 Unassigned. */
+export interface ZoomHostAccount {
+  host: string;
+  email: string | null;
+  displayName: string | null;
+  status: string | null;
+  role: string | null;
+  userType: number | null;
+  meetingCapacity: number | null;
+  accountIdTail: string | null;
+  profileError: string | null;
+  settingsError: string | null;
+}
+
 export interface WebinarOverview {
   totalWebinars: number;
   drafts: number;
@@ -469,6 +483,7 @@ function body(value: unknown): RequestInit {
 export const adminWebinars = {
   overview: () => apiRequest<WebinarOverview>(`${ADMIN}/overview`),
   readiness: () => apiRequest<WebinarReadiness>(`${ADMIN}/readiness`),
+  zoomAccount: (host?: string) => apiRequest<ZoomHostAccount>(`${ADMIN}/zoom-account${query({ host })}`, undefined, { maxRetries: 0, timeoutMs: 30_000 }),
   list: (tab: string, q?: string) => apiRequest<WebinarListItem[]>(`${ADMIN}${query({ tab, q })}`),
   create: (title: string) => apiRequest<WebinarAdminView>(ADMIN, body({ title }), noRetry),
   get: (id: string) => apiRequest<WebinarAdminView>(`${ADMIN}/${encodeURIComponent(id)}`),
