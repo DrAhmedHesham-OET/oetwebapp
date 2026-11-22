@@ -37,6 +37,10 @@ public static class AiccSelfCheck
         Check("Authority", "No person can force a review outcome (PASS is system-only)",
             !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.Pass), SuperAdmin)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.Pass), Platform), "even a Super Admin is refused; the platform is allowed");
+        Check("Authority", "A stopped review returns to CODE VALIDATED only as the platform",
+            AiccStateMachine.CanTransition(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated)
+            && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated), SuperAdmin)
+            && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated), Platform), "a person cannot force it; the stop action does it and records who stopped the review");
         Check("Authority", "A Content Editor cannot approve; a Super Admin can",
             !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), Editor)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), SuperAdmin), "approval is Super Admin only");

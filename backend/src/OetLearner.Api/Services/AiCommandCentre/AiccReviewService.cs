@@ -31,6 +31,12 @@ public interface IAiccReviewService
 {
     Task<AiccValidationOutcome> ValidateAsync(string versionId, AiccActor actor, CancellationToken ct);
     Task<AiccReviewRunView> StartReviewAsync(string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct);
+
+    /// <summary>Stops the queued or running review of a version that is IN REVIEW (for example one orphaned by a restart of the worker) and returns the version to
+    /// CODE VALIDATED, so a review can be started again at once. The stopped run is kept, marked as stopped by the person and the reason; nothing it might still
+    /// produce is saved. Needs the Content Editor role.</summary>
+    Task<AiccReviewRunView> StopReviewAsync(string versionId, string? reason, AiccActor actor, CancellationToken ct);
+
     Task<AiccReviewDetail> GetReviewsAsync(string versionId, bool includeSnapshots, CancellationToken ct);
     Task<AiccFindingView> AdjudicateAsync(string findingId, string decision, string reason, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccInboxItem>> InboxAsync(CancellationToken ct);
@@ -213,6 +219,39 @@ public sealed class AiccReviewService(
         }, ct);
     }
 
+    // ── Stop a review (22 Nov 2026) ─────────────────────────────────────────
+
+    public async Task<AiccReviewRunView> StopReviewAsync(string versionId, string? reason, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.IsHuman || !actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Stopping a review needs the Content Editor role.");
+
+        return await tx.RunAsync(async () =>
+        {
+            var version = await db.AiccAssetVersions.FirstOrDefaultAsync(v => v.Id == versionId, ct)
+                          ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
+            if (version.Status != AiccAssetStatuses.InReview)
+                throw ApiException.Conflict("aicc_stop_state", $"Only a version that is in review can have its review stopped; this one is {version.Status}.");
+            var run = await db.AiccReviewRuns
+                          .Where(r => r.AssetVersionId == versionId && r.Profile != ValidatorsProfile && (r.Status == "queued" || r.Status == "running"))
+                          .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct)
+                      ?? throw ApiException.Conflict("aicc_stop_no_run", "No queued or running review was found for this version, so there is nothing to stop.");
+
+            var why = string.IsNullOrWhiteSpace(reason) ? "no reason given" : Clip(reason.Trim(), 200);
+            var previous = run.Status;
+            // A run a person stopped is "failed" with NO result (a run the reaper or an error ended carries the BLOCKED result), so the review rounds can leave it
+            // out: a review that never produced anything does not use up a correction loop.
+            run.Status = "failed";
+            run.Result = null;
+            run.Degraded = true;
+            run.DegradedReason = Clip($"Stopped by {actor.Name}: {why}", 512);
+            run.CompletedAt = AiccHash.NowMicros();
+            await assets.TransitionAsync(versionId, AiccAssetStatuses.CodeValidated, AiccActor.System(), $"Review stopped by {actor.Name}: {why}", ct);
+            await audit.AppendAsync(actor, "review.stopped", "review_run", run.Id, new { status = previous }, new { status = run.Status, versionStatus = AiccAssetStatuses.CodeValidated }, why, ct);
+            await db.SaveChangesAsync(ct);
+            return ToRunView(run);
+        }, ct);
+    }
+
     private static HashSet<string> AllowedProviders()
         => Tunables.AiccReviewAllowedProviders.Value.Select(p => p.Trim().ToLowerInvariant()).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal);
 
@@ -296,7 +335,9 @@ public sealed class AiccReviewService(
             parent = await db.AiccAssetVersions.AsNoTracking().Where(v => v.Id == p).Select(v => v.ParentVersionId).FirstOrDefaultAsync(ct);
         }
 
-        var reviewed = await db.AiccReviewRuns.AsNoTracking().CountAsync(r => ids.Contains(r.AssetVersionId) && r.Profile != ValidatorsProfile, ct);
+        // A review a person stopped before it produced anything (failed, no result) does not use up a correction loop.
+        var reviewed = await db.AiccReviewRuns.AsNoTracking()
+            .CountAsync(r => ids.Contains(r.AssetVersionId) && r.Profile != ValidatorsProfile && !(r.Status == "failed" && r.Result == null), ct);
         return reviewed + 1;
     }
 
@@ -451,6 +492,10 @@ public sealed class AiccReviewService(
                 outcomes.Add(new RoleOutcome(dynamicRole, null, null, false, [], ex is ApiException api ? api.Message : $"{ex.GetType().Name}: {Clip(ex.Message, 200)}"));
             }
         }
+
+        // A person (or the reaper) may have stopped this run while the reviewers were busy: then nothing from it, not even its findings, may be saved.
+        await db.Entry(run).ReloadAsync(ct);
+        if (run.Status != "running") return;
 
         var ok = outcomes.Where(o => o.Ok).ToList();
         var missing = AiccReviewPolicies.MissingRoles(plan, ok.Select(o => o.Role).ToList());

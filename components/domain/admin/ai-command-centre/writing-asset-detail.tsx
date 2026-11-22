@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { aiCommandCentreApi, type AccAssetVersion } from '@/lib/api/ai-command-centre';
 import { aiccWritingApi, parseWrContent, type WrAnalysis, type WrContent, type WrNoteEvidence, type WrSentenceEvidence } from '@/lib/api/aicc-writing';
 import { Notice, StatusBadge, errorText, fieldClass, tableClass, tdClass, thClass, useAccData } from './shared';
+import StopReviewButton from './stop-review-button';
 import WritingEditPanel from './writing-edit-panel';
 import WritingExportPanel from './writing-export-panel';
 import WritingPartsEditor from './writing-parts-editor';
@@ -125,6 +126,7 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
                     Run the validators
                   </Button>
                 ) : null}
+                {canEdit && a.status === 'in_review' ? <StopReviewButton versionId={versionId} onStopped={() => analysis.reload()} /> : null}
                 {canEdit && !hasAnswer ? (
                   <Button size="sm" variant="outline" onClick={() => onModelAnswer({ versionId, title: a.assetTitle })}>
                     Create a model answer for these notes

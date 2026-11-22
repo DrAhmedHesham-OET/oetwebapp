@@ -30,6 +30,7 @@ public static class AiCommandCentreEndpoints
     public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
     public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
     public sealed record ReviewRequest(string? Profile, string? BundleId);
+    public sealed record StopReviewRequest(string? Reason);
     public sealed record AdjudicateRequest(string Decision, string Reason);
 
     public static IEndpointRouteBuilder MapAiCommandCentre(this IEndpointRouteBuilder admin)
@@ -216,6 +217,11 @@ public static class AiCommandCentreEndpoints
         g.MapPost("/versions/{versionId}/review", async (string versionId, ReviewRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccReview");
+
+        // Stops a queued or running review (for example one orphaned by a restart) and returns the version to code-validated so a review can start again.
+        g.MapPost("/versions/{versionId}/review/stop", async (string versionId, StopReviewRequest? body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
+                => Results.Ok(await reviews.StopReviewAsync(versionId, body?.Reason, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
 
         g.MapGet("/versions/{versionId}/reviews", async (string versionId, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.GetReviewsAsync(versionId, includeSnapshots: false, ct)))

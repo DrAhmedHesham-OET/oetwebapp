@@ -28,8 +28,11 @@ public static class AiccStateMachine
         [AiccAssetStatuses.Generated] = [AiccAssetStatuses.SchemaValidated, AiccAssetStatuses.Blocked, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.SchemaValidated] = [AiccAssetStatuses.CodeValidated, AiccAssetStatuses.Blocked, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.CodeValidated] = [AiccAssetStatuses.InReview, AiccAssetStatuses.Blocked, AiccAssetStatuses.Archived],
+        // CodeValidated is the way back for a review that a person stopped before it produced any result (owner brief 17 Nov 2026, follow-up of 22 Nov: a review
+        // orphaned by a release restart). It is a platform-only move (RequiredAuthority is System): only the stop action of the review service makes it, never a
+        // person's generic transition, and it can never reach Approved or any review outcome.
         [AiccAssetStatuses.InReview] =
-            [AiccAssetStatuses.Pass, AiccAssetStatuses.PassWithMinorFindings, AiccAssetStatuses.NeedsRevision, AiccAssetStatuses.Blocked],
+            [AiccAssetStatuses.Pass, AiccAssetStatuses.PassWithMinorFindings, AiccAssetStatuses.NeedsRevision, AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated],
         // NeedsRevision and Blocked can reach Approved only through a labelled Super Admin override (never for a never-overridable finding).
         [AiccAssetStatuses.NeedsRevision] = [AiccAssetStatuses.Revising, AiccAssetStatuses.Approved, AiccAssetStatuses.Blocked, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.Revising] = [AiccAssetStatuses.ReReview, AiccAssetStatuses.Blocked],

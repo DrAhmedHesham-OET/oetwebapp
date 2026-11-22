@@ -16,6 +16,7 @@ import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
 import SpeakingSimulationsView from './speaking-simulations';
 import SpeakingVariants from './speaking-variants';
+import StopReviewButton from './stop-review-button';
 import TeachingPdfButtons from './teaching-pdf-buttons';
 
 type Tab = 'cards' | 'edit' | 'simulations' | 'variants' | 'test' | 'publish';
@@ -148,6 +149,16 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
                 </select>
               </label>
               {ver ? <StatusBadge status={ver.status} /> : null}
+              {ver && canEdit && ver.status === 'in_review' ? (
+                <StopReviewButton
+                  versionId={ver.id}
+                  onStopped={() => {
+                    detail.reload();
+                    analysis.reload();
+                    content.reload();
+                  }}
+                />
+              ) : null}
               {ver && canEdit && ver.status === 'draft' ? (
                 <Button
                   size="sm"

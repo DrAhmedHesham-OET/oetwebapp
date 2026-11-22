@@ -165,6 +165,23 @@ export default function ReviewPanel() {
                             Validate
                           </Button>
                         ) : null}
+                        {canEdit && i.status === 'in_review' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            title="Use this when a review shows 'in review' but nothing is happening (for example after a release restarted the worker)."
+                            onClick={() => {
+                              if (!window.confirm('Stop this review? The version goes back to "code validated" so you can start a review again. Nothing the stopped review might still produce is saved.')) return;
+                              void act('Stopping the review', async () => {
+                                await aiCommandCentreApi.stopReview(i.versionId, 'Stopped from the Review inbox');
+                                return 'The review was stopped. The version is code validated again: press Start review to run it again.';
+                              });
+                            }}
+                          >
+                            Stop review
+                          </Button>
+                        ) : null}
                         {i.status === 'code_validated' ? (
                           <Button
                             size="sm"

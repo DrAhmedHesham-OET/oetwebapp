@@ -448,6 +448,9 @@ export const aiCommandCentreApi = {
     apiClient.post<{ status: string; issues: number; findings: AccFinding[] }>(`${base}/versions/${encodeURIComponent(versionId)}/validate`),
   startReview: (versionId: string, profile: 'light' | 'standard' | 'deep', bundleId?: string) =>
     apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review`, { profile, bundleId }),
+  /** Stops a queued or running review (for example one lost when the worker restarted) and returns the version to code-validated so a review can start again. */
+  stopReview: (versionId: string, reason?: string) =>
+    apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review/stop`, { reason }),
   reviews: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews`),
   reviewSnapshots: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews/snapshots`),
   adjudicate: (findingId: string, decision: 'upheld' | 'dismissed' | 'resolved', reason: string) =>
