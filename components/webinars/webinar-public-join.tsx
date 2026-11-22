@@ -37,7 +37,14 @@ export function WebinarPublicJoin({ slug }: { slug: string }) {
   const go = useCallback(async () => {
     setState({ kind: 'working' });
     try {
-      const result = await joinWebinarFromPublicLink(slug, readKey(slug));
+      // The key is saved BEFORE the call, so two near-simultaneous calls (a remount, a double click) reach the server with the
+      // same key and get the same Zoom link instead of creating two guests.
+      let key = readKey(slug);
+      if (!key) {
+        key = crypto.randomUUID().replace(/-/g, '');
+        saveKey(slug, key);
+      }
+      const result = await joinWebinarFromPublicLink(slug, key);
       if (result.guestKey) saveKey(slug, result.guestKey);
       setState({ kind: 'ready', url: result.url });
       window.location.assign(result.url);
