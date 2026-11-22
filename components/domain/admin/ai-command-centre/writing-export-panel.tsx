@@ -91,7 +91,7 @@ export default function WritingExportPanel({ analysis }: Props) {
         <CardDescription>
           {approved
             ? 'Every export is rendered from this exact approved version, and the fidelity check compares the visible text of each format with it.'
-            : `The other formats and the website data are produced only for an approved version; this one is ${analysis.status.replace(/_/g, ' ')}. The Case Notes and Model Answer PDFs below can still be printed as a review copy.`}{' '}
+            : `The other formats and the website data are produced only for an approved version; this version's status is "${analysis.status.replace(/_/g, ' ')}". The Case Notes and Model Answer PDFs below can still be printed as a review copy.`}{' '}
           Publication to the live website is not automated here: approved assets publish inside the Command Centre library, and the website JSON feeds the website&apos;s
           existing admin import.
         </CardDescription>

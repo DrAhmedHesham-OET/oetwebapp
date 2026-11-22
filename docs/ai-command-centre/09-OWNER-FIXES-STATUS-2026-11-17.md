@@ -122,7 +122,9 @@ Nothing in sections 1 to 7 was undone. The gaps that were still open, and what w
 | "Verify provider keys and live model capability probes" | The probe was run on the Anthropic API on 22 Nov (a few cents). It exposed **two defects**, both fixed: the AI Providers page crashed after every successful probe (the probe answers `status`, `detail` and a list of effort levels while the screen read `probeStatus`, `probeDetail` and a comma list), and the Readiness checklist treated a `partial` probe as "never probed" although the Anthropic API cannot show JSON mode by design (the Command Centre never asks it for JSON mode). A partial result now counts when the model answered |
 | Real example PDFs for the handover | They can now be produced from the two drafts in the library without approving anything; see the demonstration results below |
 
-Not done, because they cannot be done from here: the screen recording, one real handwriting photo, the real-voice card test, approving the drafts (your clinical sign-off), and a second reviewer provider key.
+**Test 01 repeated on 22 Nov with three pages: PASS with limits.** Two JPEG pages and one PNG that was stored sideways (as a phone often saves it) were chosen out of order (3, 1, 2), put in reading order with the arrows, and the sideways page was turned with Rotate left; the thumbnails then showed all three upright. Read: 55, 73 and 46 words, in the right order, and 8 printed answer-booklet lines (the header lines of my test pages) were recognised, removed and listed. No file-type refusal. The text stayed in one editable box. Cost about 3 cents. The test images were drawn in the browser with a handwriting-style font, and some words at the right edge were cut by my own image (they were read as far as they showed). NOT TESTED: a real handwriting photo, HEIC, drag-and-drop reorder.
+
+Not done, because they cannot be done from here: the screen recording, one real handwriting photo, the real-voice card test and approving the drafts (your clinical sign-off).
 
 ## 8. Known limits
 

@@ -221,7 +221,27 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
             i.Severity is AiccSeverities.Critical or AiccSeverities.High or AiccSeverities.Medium
             && (i.Anchor.StartsWith("modelAnswer", StringComparison.Ordinal)
                 || (i.Anchor.StartsWith("caseNotes", StringComparison.Ordinal) && i.Explanation.Contains("not used by the model answer", StringComparison.Ordinal))));
-        return ProblemLines(relevant);
+        var lines = ProblemLines(relevant).ToList();
+        if (analysis.Content.ModelAnswer is { Sentences.Count: > 0 } letter) AddWordCountHint(lines, letter);
+        return lines;
+    }
+
+    /// <summary>A model cannot count its own words, and the platform gate counts a hyphenated word more strictly than the plain whitespace count (a live eczema
+    /// draft came out at 200 by one counter and 201 by the other, and was blocked). When either count is outside the band, the repair is told BOTH exact counts, the
+    /// middle of the band to aim for, how many words to change and how long each sentence is, so one repair call can land inside the band.</summary>
+    private static void AddWordCountHint(List<string> lines, AiccWrLetter letter)
+    {
+        var min = Tunables.AiccWrWordMin.Value;
+        var max = Tunables.AiccWrWordMax.Value;
+        var plain = AiccWrWordCount.BodyWords(letter);
+        var platform = AiccWrWordCount.LegacyBodyWords(AiccWrContentReader.LetterText(letter));
+        var high = Math.Max(plain, platform);
+        var low = Math.Min(plain, platform);
+        if (high <= max && low >= min) return;
+        var mid = (min + max) / 2;
+        var action = high > max ? $"Remove at least {high - max + 3} words" : $"Add at least {min - low + 3} words";
+        var perSentence = string.Join(", ", letter.Sentences.Select(s => $"{s.Id}={AiccWrWordCount.Count(s.Text)}"));
+        lines.Add($"modelAnswer: word count. The platform's counter reads {platform} words and the plain whitespace count reads {plain}; BOTH must be {min} to {max}. Aim for about {mid} words so a small miscount cannot push it outside. {action}, changing as few sentences as possible and keeping every fact and source reference. Words per sentence now: {perSentence}.");
     }
 }
 

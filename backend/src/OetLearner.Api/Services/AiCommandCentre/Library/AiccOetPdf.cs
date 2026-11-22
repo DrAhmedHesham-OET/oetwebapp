@@ -187,7 +187,9 @@ internal static class AiccOetPdf
         Frame(page, "Writing", Profession(c, ctx), "Model answer", ctx, col =>
         {
             col.Spacing(10);
-            col.Item().Text($"{AiccWrPrompts.LetterTypeLabel(c.LetterType)} - {bodyWords} words in the body of the letter").FontColor(Grey);
+            var typeLabel = AiccWrPrompts.LetterTypeLabel(c.LetterType);
+            if (typeLabel.Length > 0) typeLabel = char.ToUpperInvariant(typeLabel[0]) + typeLabel[1..];
+            col.Item().Text($"{typeLabel} - {bodyWords} words in the body of the letter").FontColor(Grey);
             col.Item().Border(1).BorderColor(Edge).Padding(18).Column(paper =>
             {
                 paper.Spacing(8);
@@ -406,18 +408,19 @@ internal static class AiccOetPdf
         // A review copy of an unapproved draft: a diagonal mark behind the text (as the learner PDFs do) plus a red banner at the top of every page.
         if (draft)
             page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
-        page.Header().Background(Deep).PaddingVertical(9).PaddingHorizontal(12).Row(r =>
+        // The banner sits in the page header, so a review copy carries it on every page, not only the first.
+        page.Header().Column(head =>
         {
-            r.RelativeItem().Text(area.ToUpperInvariant()).FontSize(15).Bold().FontColor(Colors.White);
-            r.AutoItem().AlignRight().Text($"{profession}  |  {label}").FontSize(10).FontColor(Colors.White);
-        });
-        page.Content().PaddingTop(14).Column(col =>
-        {
+            head.Item().Background(Deep).PaddingVertical(9).PaddingHorizontal(12).Row(r =>
+            {
+                r.RelativeItem().Text(area.ToUpperInvariant()).FontSize(15).Bold().FontColor(Colors.White);
+                r.AutoItem().AlignRight().Text($"{profession}  |  {label}").FontSize(10).FontColor(Colors.White);
+            });
             if (draft)
-                col.Item().PaddingBottom(10).Background(AlertBg).Border(1).BorderColor(Alert).Padding(6)
+                head.Item().PaddingTop(6).Background(AlertBg).Border(1).BorderColor(Alert).Padding(6)
                     .Text("DRAFT FOR REVIEW. Not approved. For checking on paper only: do not give it to a candidate or publish it.").Bold().FontColor(Alert);
-            content(col);
         });
+        page.Content().PaddingTop(14).Column(content);
         page.Footer().Column(f =>
         {
             f.Item().LineHorizontal(0.5f).LineColor(Edge);
