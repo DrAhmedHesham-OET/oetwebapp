@@ -84,6 +84,10 @@ Acceptance matrix for the owner:
 
 Known limits (stated, not hidden): in a plain browser the hand-off path shows progress in the browser's own downloads list, not inside the page (a browser cannot report that transfer to a web page). The phone apps use the Capacitor `Filesystem.downloadFile` API, which is marked deprecated in plugin 7.1 but is present in the installed 7.x binaries; moving to `@capacitor/file-transfer` needs a new store release.
 
+### Follow-up, 23 Nov 2026 evening: Android app still failed (proved from the edge log)
+
+The owner's phone (Android 17, native app) showed "Download failed" on every file after the first release. The edge log for that session had one native request (`Dalvik/2.1.0` user agent) per tap that sent 7-10 MB and then stopped, and a second ticket minted about a second after the first. Cause: `Filesystem.downloadFile` was given `path: material-downloads/<name>` with `recursive: true`, but the Capacitor 7.1.8 Android implementation (`LegacyFilesystemImplementation.kt`) never creates parent folders: it opens the connection, then `FileOutputStream` throws "No such file or directory" a second later, and the half-open connection lingers for 10-40 s. Fix: write straight into the cache root (no sub-folder, no `recursive`). The failure panel now also prints the raw device error in small text for any unrecognised failure, so a screenshot names the real cause. Web-only change: the app loads the live site, so no store release is needed.
+
 ## 5. Invoice company identity
 
 - **Where the old name came from:** one place only, `InvoicePdfService` footer line "OET with Dr Ahmed Hesham - Tutor Commerce Academy". No other source file, email template, notification text, seed or document contained "Tutor Commerce Academy" (repository-wide search).

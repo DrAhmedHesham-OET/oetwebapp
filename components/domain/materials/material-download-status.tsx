@@ -187,6 +187,7 @@ export function MaterialDownloadStatus({
         </button>
       </div>
       <p className="text-navy">{failure?.message ?? 'The download could not be completed. Please try again.'}</p>
+      {failure?.detail ? <p className="break-words text-[11px] text-muted">Details: {failure.detail}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         {failure?.retryable !== false ? (
           <button type="button" onClick={onRetry} className={cn(ACTION, 'bg-primary/10 text-primary-dark hover:bg-primary/20')}>

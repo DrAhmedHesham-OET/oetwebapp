@@ -35,6 +35,8 @@ export interface DownloadFailure {
   code: string;
   message: string;
   retryable: boolean;
+  /** The raw device or network error behind an unrecognised failure, shown small so a screenshot names the real cause. */
+  detail?: string;
 }
 
 export interface PrepareProgress {
@@ -255,6 +257,7 @@ export function toDownloadFailure(error: unknown): DownloadFailure {
     code: 'unknown',
     message: 'The download could not be completed. Check your connection, then tap Retry.',
     retryable: true,
+    detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
   };
 }
 
@@ -585,7 +588,9 @@ async function transferNative(initial: DownloadTicket, ctx: Context): Promise<vo
   const ticket = initial;
   const url = absoluteDirectUrl(ticket);
   const safeName = ticket.fileName.replace(/[/\\]/g, '-').trim() || 'download';
-  const path = `material-downloads/${safeName}`;
+  // Straight into the cache root: the Android plugin ignores `recursive`, so a sub-folder that does not exist yet made every
+  // download fail with "No such file or directory" a second after the connection opened.
+  const path = safeName;
   const total = ticket.sizeBytes > 0 ? ticket.sizeBytes : null;
   const meter = new SpeedMeter();
 
@@ -609,7 +614,7 @@ async function transferNative(initial: DownloadTicket, ctx: Context): Promise<vo
 
   try {
     if (ctx.signal.aborted) throw abortError();
-    await Filesystem.downloadFile({ url, path, directory: Directory.Cache, progress: true, recursive: true });
+    await Filesystem.downloadFile({ url, path, directory: Directory.Cache, progress: true });
 
     // The OS cannot be told to stop mid-transfer, but a learner who tapped Cancel must not get a Save sheet afterwards.
     if (ctx.signal.aborted) throw abortError();
