@@ -6,12 +6,13 @@ import {
   Download, Play, Loader2, ChevronRight,
 } from 'lucide-react';
 import { cardClassName } from '@/components/ui/card';
-import { fetchAuthorizedBlob, fetchAuthorizedObjectUrl } from '@/lib/api';
+import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
-import { isNativeDownloadPlatform, saveBlobNative } from '@/lib/mobile/file-download';
 import { buildDownloadFilename, formatBytes } from '@/lib/materials-tree';
 import type { LearnerMaterialFileDto } from '@/lib/materials-api';
+import { MaterialDownloadStatus } from './material-download-status';
+import { useMaterialDownload } from './use-material-download';
 
 const KIND_ICON = {
   audio: { Icon: Music, tone: 'text-info bg-info/10' },
@@ -68,42 +69,26 @@ export function MaterialFileRow({
   /** Ancestor folder names, shown only in search results for context. */
   path?: string[];
 }) {
-  const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState(false);
   const audio = useAuthorizedMedia(file.downloadUrl);
+  const download = useMaterialDownload();
 
   const { Icon, tone } = KIND_ICON[file.kind] ?? KIND_ICON.pdf;
 
+  // A signed-link download with real progress, not a blob held in memory (owner brief 23 Nov 2026).
   const handleDownload = useCallback(async () => {
-    if (downloading) return;
-    setDownloading(true);
-    setError(false);
-    let objectUrl: string | null = null;
-    try {
-      if (isNativeDownloadPlatform()) {
-        // The browser `<a download>` convention is a no-op in Capacitor's
-        // native WebView — there's no download manager for blob: URLs there.
-        const blob = await fetchAuthorizedBlob(file.downloadUrl);
-        await saveBlobNative(blob, buildDownloadFilename(file));
-      } else {
-        objectUrl = await fetchAuthorizedObjectUrl(file.downloadUrl);
-        const a = document.createElement('a');
-        a.href = objectUrl;
-        a.download = buildDownloadFilename(file);
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
+    if (download.active) return;
+    const outcome = await download.start({
+      kind: 'file',
+      fileId: file.id,
+      fileName: buildDownloadFilename(file),
+      sizeBytes: file.sizeBytes ?? null,
+    });
+    if (outcome === 'completed' || outcome === 'handed_off') {
       analytics.track('material_file_downloaded', {
         fileId: file.id, kind: file.kind, subtest: file.subtestCode,
       });
-    } catch {
-      setError(true);
-    } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setDownloading(false);
     }
-  }, [downloading, file]);
+  }, [download, file]);
 
   // A row of actions, not one link: it highlights on hover but does not lift.
   return (
@@ -139,7 +124,6 @@ export function MaterialFileRow({
             {file.sizeBytes ? (
               <span className="text-3xs tabular-nums text-muted">{formatBytes(file.sizeBytes)}</span>
             ) : null}
-            {error && <span className="text-3xs font-semibold text-danger-strong">Download failed — try again</span>}
           </div>
         </div>
 
@@ -160,15 +144,22 @@ export function MaterialFileRow({
           <button
             type="button"
             onClick={handleDownload}
-            disabled={downloading}
+            disabled={download.active}
             className={cn(ROW_ACTION, 'bg-primary/10 text-primary-dark hover:bg-primary/20')}
             aria-label={`Download ${file.title}`}
           >
-            {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
-            <span className="hidden sm:inline">{downloading ? 'Saving…' : 'Download'}</span>
+            {download.active ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span className="hidden sm:inline">{download.active ? 'Downloading…' : 'Download'}</span>
           </button>
         </div>
       </div>
+
+      <MaterialDownloadStatus
+        state={download.state}
+        onRetry={handleDownload}
+        onCancel={download.cancel}
+        onDismiss={download.dismiss}
+      />
 
       {audio.src && (
         <audio src={audio.src} controls autoPlay className="mt-2.5 h-9 w-full" preload="none" />

@@ -72,6 +72,12 @@ const MEDIA_CDN_HOST = /\.b-cdn\.net$/i;
 // Unanchored: the browser reaches the API through the /api/backend proxy, so the path never starts with /v1/.
 const EXAM_MEDIA_API = /\/v1\/(media\/[^/]+\/content|listening\/audio\/)/i;
 
+// Course Materials download byte streams (signed link, HTTP Range resume): never intercepted or cached. A file body of
+// up to hundreds of MB in Cache Storage is pure quota cost, and a 206 partial response cannot be cached at all, so
+// intercepting it would break resume. Unanchored for the /api/backend proxy reason above.
+// The archive status poll is bypassed too: a cached "preparing" copy served offline would keep a progress bar alive forever.
+const MATERIAL_DOWNLOAD_API = /\/v1\/materials\/(downloads|archives)\//i;
+
 // Writing drafts must always come from the server: a cached GET (up to 24 h
 // old) could restore older text and a stale version over newer work. Unanchored
 // because the browser reaches the API through the /api/backend proxy.
@@ -149,6 +155,7 @@ self.addEventListener('fetch', (event) => {
     STREAMING_MEDIA.test(url.pathname) ||
     VIDEO_PLAYBACK_API.test(url.pathname) ||
     EXAM_MEDIA_API.test(url.pathname) ||
+    MATERIAL_DOWNLOAD_API.test(url.pathname) ||
     WRITING_DRAFT_API.test(url.pathname) ||
     WRITING_RELEASE_API.test(url.pathname) ||
     SIGNALR_HUB.test(url.pathname) ||

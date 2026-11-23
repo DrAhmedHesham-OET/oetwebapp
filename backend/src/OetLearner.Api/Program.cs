@@ -1378,6 +1378,11 @@ builder.Services.AddScoped<AdminWalletTierService>();
 builder.Services.AddScoped<NativeIapService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Content.MediaAssetAccessService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Content.MaterialAccessService>();
+// Course Materials downloads (owner brief 23 Nov 2026): signed links, server-built folder ZIPs and their clean-up, and the admin audit.
+builder.Services.AddSingleton<OetLearner.Api.Services.Content.MaterialDownloadTicketService>();
+builder.Services.AddSingleton<OetLearner.Api.Services.Content.MaterialArchiveService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.Content.MaterialArchiveCleanupWorker>();
+builder.Services.AddScoped<OetLearner.Api.Services.Content.MaterialDownloadAuditService>();
 builder.Services.AddScoped<IMockEntitlementService, MockEntitlementService>();
 builder.Services.AddScoped<MockItemAnalysisService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallsService>();

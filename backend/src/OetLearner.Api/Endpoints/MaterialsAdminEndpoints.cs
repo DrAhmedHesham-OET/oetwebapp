@@ -67,6 +67,14 @@ public static class MaterialsAdminEndpoints
             return Results.Ok(new { plans, cohorts, institutions });
         });
 
+        // ── Download audit ───────────────────────────────────────────────────
+        // On-demand inventory (owner brief 23 Nov 2026, download QA gate): every published file resolves to a stored
+        // object of the recorded size; `deep=true` also re-hashes files that have a recorded SHA-256. Read only.
+        admin.MapGet("/download-audit", async (
+            bool? deep,
+            MaterialDownloadAuditService audit,
+            CancellationToken ct) => Results.Ok(await audit.RunAsync(deep ?? false, ct)));
+
         // ── Folder CRUD ──────────────────────────────────────────────────────
 
         admin.MapGet("/folders", async (LearnerDbContext db, CancellationToken ct) =>

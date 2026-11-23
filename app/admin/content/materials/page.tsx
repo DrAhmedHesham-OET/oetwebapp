@@ -53,6 +53,7 @@ import {
 } from '@/lib/materials-api';
 import { uploadFileChunked, type PaperAssetRole } from '@/lib/content-upload-api';
 import { CourseMaterialsMap } from '@/components/domain/materials/course-materials-map';
+import { MaterialsDownloadAudit } from '@/components/domain/materials/admin/materials-download-audit';
 import { titleFromFilename } from '@/lib/filename-utils';
 import { useProfessions } from '@/lib/hooks/use-professions';
 
@@ -1113,6 +1114,7 @@ function AdminMaterialsPageInner() {
   const tabs: HubTab[] = [
     { id: 'course', label: 'Course', render: renderCourse },
     { id: 'folders', label: 'Folders', render: renderFolders },
+    { id: 'downloads', label: 'Download audit', render: () => <MaterialsDownloadAudit /> },
   ];
 
   return (

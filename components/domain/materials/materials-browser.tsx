@@ -10,49 +10,13 @@ import { EmptyState } from '@/components/ui/empty-error';
 import { MotionItem } from '@/components/ui/motion-primitives';
 import { cn } from '@/lib/utils';
 import { analytics } from '@/lib/analytics';
-import { fetchAuthorizedBlob } from '@/lib/api';
-import { isNativeDownloadPlatform, saveBlobNative } from '@/lib/mobile/file-download';
 import {
-  flattenFiles, searchFiles, folderStats, resolveTrail, formatBytes, collectFolderFiles,
+  flattenFiles, searchFiles, folderStats, resolveTrail, formatBytes,
 } from '@/lib/materials-tree';
 import type { LearnerMaterialFolderDto } from '@/lib/materials-api';
 import { MaterialFileRow } from './material-file-row';
-
-/**
- * Zip every file beneath a folder (preserving sub-folder structure) and hand the
- * learner a single archive — the "download the whole folder at once" option.
- * Files are fetched sequentially so a large section doesn't open dozens of
- * parallel authorised requests.
- */
-async function downloadFolderAsZip(folder: LearnerMaterialFolderDto): Promise<void> {
-  const entries = collectFolderFiles(folder);
-  if (entries.length === 0) return;
-  const { default: JSZip } = await import('jszip');
-  const zip = new JSZip();
-  for (const { file, relativePath } of entries) {
-    const blob = await fetchAuthorizedBlob(file.downloadUrl);
-    zip.file(relativePath, blob);
-  }
-  const archive = await zip.generateAsync({ type: 'blob' });
-  const safeName = folder.name.replace(/[/\\:*?"<>|]/g, '-').trim() || 'materials';
-  if (isNativeDownloadPlatform()) {
-    // Same blob:-URL dead end as single-file downloads — write the archive
-    // to disk and hand it to the native share sheet instead.
-    await saveBlobNative(archive, `${safeName}.zip`);
-    return;
-  }
-  const url = URL.createObjectURL(archive);
-  try {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeName}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+import { MaterialDownloadStatus } from './material-download-status';
+import { useMaterialDownload } from './use-material-download';
 
 const SUBTESTS = ['listening', 'reading', 'writing', 'speaking'] as const;
 export type Subtest = (typeof SUBTESTS)[number];
@@ -146,22 +110,21 @@ function FolderCard({
 }) {
   const stats = useMemo(() => folderStats(folder), [folder]);
   const skin = useMemo(() => skinFor(folder.name), [folder.name]);
-  const [zipping, setZipping] = useState(false);
-  const [error, setError] = useState(false);
+  const download = useMaterialDownload();
 
+  // The ZIP is prepared on the server (its own "Preparing" state), then downloaded with real progress.
   const handleDownload = useCallback(async () => {
-    if (zipping || stats.files === 0) return;
-    setZipping(true);
-    setError(false);
-    try {
-      await downloadFolderAsZip(folder);
+    if (download.active || stats.files === 0) return;
+    const outcome = await download.start({
+      kind: 'folder',
+      folderId: folder.id,
+      fileName: `${folder.name}.zip`,
+      sizeBytes: stats.bytes > 0 ? stats.bytes : null,
+    });
+    if (outcome === 'completed' || outcome === 'handed_off') {
       analytics.track('material_folder_downloaded', { folderId: folder.id, files: stats.files });
-    } catch {
-      setError(true);
-    } finally {
-      setZipping(false);
     }
-  }, [folder, stats.files, zipping]);
+  }, [download, folder.id, folder.name, stats.bytes, stats.files]);
 
   const { Icon } = skin;
 
@@ -169,10 +132,11 @@ function FolderCard({
     <div
       className={cn(
         cardClassName({ hoverable: true, padding: 'none' }),
-        'group relative flex h-full items-center gap-3 overflow-hidden py-3.5 ps-4 pe-3',
+        'group relative flex h-full flex-col overflow-hidden',
         skin.ring, skin.glow,
       )}
     >
+      <div className="flex items-center gap-3 py-3.5 ps-4 pe-3">
       {/* Signature accent bar — the section's colour spine */}
       <span
         aria-hidden
@@ -205,7 +169,6 @@ function FolderCard({
             )}
             <MetaChip icon={FileText}>{stats.files} file{stats.files === 1 ? '' : 's'}</MetaChip>
             {stats.bytes > 0 && <MetaChip icon={HardDrive}>{formatBytes(stats.bytes)}</MetaChip>}
-            {error && <span className="text-2xs font-semibold text-danger-strong">· download failed</span>}
           </span>
         </span>
       </button>
@@ -214,17 +177,26 @@ function FolderCard({
         <button
           type="button"
           onClick={handleDownload}
-          disabled={zipping}
-          title={zipping ? 'Preparing zip…' : `Download all ${stats.files} files as a zip`}
+          disabled={download.active}
+          title={download.active ? 'Download in progress' : `Download all ${stats.files} files as a zip`}
           aria-label={`Download folder ${folder.name} as a zip`}
           className="pressable flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary-dark transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 lg:size-9"
         >
-          {zipping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+          {download.active ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
         </button>
       )}
       <ChevronRight
         className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-hover:text-navy group-hoverable:translate-x-0.5 rtl:rotate-180 rtl:group-hoverable:-translate-x-0.5"
         aria-hidden="true"
+      />
+      </div>
+
+      <MaterialDownloadStatus
+        state={download.state}
+        onRetry={handleDownload}
+        onCancel={download.cancel}
+        onDismiss={download.dismiss}
+        className="mx-3 mb-3 mt-0"
       />
     </div>
   );

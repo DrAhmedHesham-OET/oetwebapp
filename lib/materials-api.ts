@@ -127,6 +127,35 @@ export function fetchMaterialsTree(): Promise<LearnerMaterialsTreeDto> {
 
 // ── Admin API ─────────────────────────────────────────────────────────────────
 
+/** On-demand inventory of every published material file (owner brief 23 Nov 2026, download QA gate). Read only. */
+export interface MaterialDownloadAuditReport {
+  ranAt: string;
+  deepHashCheck: boolean;
+  totalFiles: number;
+  publishedFiles: number;
+  passed: number;
+  failed: number;
+  publishedBytes: number;
+  categories: { subtest: string; files: number; passed: number; failed: number; bytes: number }[];
+  formats: { format: string; files: number; bytes: number }[];
+  largestFolders: { folderId: string; path: string; files: number; bytes: number; needsZip64: boolean; overArchiveLimit: boolean }[];
+  largestFiles: { fileId: string; title: string; folder: string; format: string; bytes: number }[];
+  issues: { fileId: string; title: string; folder: string; code: string; detail: string }[];
+  issuesNotListed: number;
+  archiveLimitGb: number;
+  inPageLimitMb: number;
+  linkMinutes: number;
+}
+
+export function adminRunMaterialDownloadAudit(deep: boolean): Promise<MaterialDownloadAuditReport> {
+  // A deep check re-reads and hashes every file, which can take a few minutes on a large library.
+  return apiClient.request<MaterialDownloadAuditReport>(
+    `/v1/admin/materials/download-audit?deep=${deep ? 'true' : 'false'}`,
+    undefined,
+    { timeoutMs: 600_000, maxRetries: 0 },
+  );
+}
+
 export function adminGetAudienceOptions(): Promise<AudienceOptions> {
   return request<AudienceOptions>('/v1/admin/materials/audience-options');
 }

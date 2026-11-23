@@ -30,8 +30,7 @@ public interface IInvoicePdfService
 }
 
 /// <summary>
-/// Renders the branded invoice/receipt PDF for OET with Dr Ahmed Hesham (The Tutor
-/// Academy). Purple brand identity: logo header, PAID pill, Qty/Price/Total line-item
+/// Renders the branded invoice/receipt PDF for OET with Dr Ahmed Hesham. Purple brand identity: logo header, PAID pill, Qty/Price/Total line-item
 /// table, and a full-bleed footer wave. Pure managed output (QuestPDF, Community
 /// licence) — no native dependencies, no persistence.
 /// </summary>
@@ -221,12 +220,11 @@ public sealed partial class InvoicePdfService : IInvoicePdfService
                         t.Span(PlatformDomain).FontSize(10.5f).Bold().FontColor(BrandPurple);
                         t.Span(".").FontSize(10.5f).Bold().FontColor(InkDark);
                     });
-                    col.Item().PaddingTop(3).AlignCenter().Text(t =>
-                    {
-                        t.Span("OET with Dr Ahmed Hesham").FontSize(9).SemiBold().FontColor(BrandPurpleDeep);
-                        t.Span("  •  ").FontSize(9).FontColor(InkGrey);
-                        t.Span("Tutor Commerce Academy").FontSize(9).SemiBold().FontColor(BrandPurpleDeep);
-                    });
+                    // One source of truth for the platform line: the admin tunable (default = the public website footer).
+                    // Invoices are rendered from the stored Invoice row on every download, so this line is the only
+                    // brand text and a change reaches new and historical invoices alike without touching transaction facts.
+                    col.Item().PaddingTop(3).AlignCenter().Text(FooterLine())
+                        .FontSize(9).SemiBold().FontColor(BrandPurpleDeep);
                     col.Item().PaddingTop(3).AlignCenter()
                         .Text("This receipt was generated electronically and is valid without a signature.")
                         .FontSize(8).FontColor(InkGrey);
@@ -286,6 +284,14 @@ public sealed partial class InvoicePdfService : IInvoicePdfService
 
     [GeneratedRegex(@"^(\d+)\s*[x×]\s+(.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex QuantityPrefixRegex();
+
+    private static string FooterLine()
+    {
+        var line = OetLearner.Api.Services.TunableConfig.Tunables.BillingInvoiceFooterLine.Value;
+        return string.IsNullOrWhiteSpace(line)
+            ? OetLearner.Api.Services.TunableConfig.Tunables.InvoiceFooterLineDefault
+            : line.Trim();
+    }
 
     private static string NormalizeCurrency(string? currency)
         => string.IsNullOrWhiteSpace(currency) ? "GBP" : currency.Trim().ToUpperInvariant();

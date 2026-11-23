@@ -29,6 +29,134 @@ public sealed class MaterialAccessService(
     /// </summary>
     public async Task<IReadOnlyList<object>> GetVisibleTreeAsync(ClaimsPrincipal principal, CancellationToken ct)
     {
+        var visible = await LoadVisibleAsync(principal, ct);
+        if (visible is null) return Array.Empty<object>();
+
+        return visible.AllFolders
+            .Where(f => f.ParentFolderId == null && visible.VisibleFolderIds.Contains(f.Id))
+            .Select(f => BuildFolderNode(f, visible.AllFolders, visible.VisibleFiles, visible.VisibleFolderIds))
+            .Cast<object>()
+            .ToList();
+    }
+
+    /// <summary>Everything the candidate's visible tree is built from, so the tree, a single-file download ticket and a
+    /// folder archive can never disagree about what the candidate may have.</summary>
+    private sealed record VisibleMaterials(
+        List<MaterialFolder> AllFolders,
+        List<MaterialFile> VisibleFiles,
+        HashSet<string> VisibleFolderIds);
+
+    /// <summary>One visible file, with the storage facts a download needs.</summary>
+    public sealed record VisibleMaterialFile(
+        string FileId,
+        string Title,
+        string MediaAssetId,
+        string StoragePath,
+        string? OriginalFilename,
+        string? MimeType,
+        string? Format,
+        string? Sha256,
+        long SizeBytes);
+
+    /// <summary>One file of a folder archive: where it goes inside the ZIP.</summary>
+    public sealed record VisibleArchiveEntry(string RelativePath, VisibleMaterialFile File);
+
+    private static VisibleMaterialFile ToDownloadFile(MaterialFile file)
+        => new(
+            file.Id,
+            file.Title,
+            file.MediaAssetId,
+            file.MediaAsset?.StoragePath ?? string.Empty,
+            file.MediaAsset?.OriginalFilename,
+            file.MediaAsset?.MimeType,
+            file.MediaAsset?.Format,
+            file.MediaAsset?.Sha256,
+            file.MediaAsset?.SizeBytes ?? 0);
+
+    /// <summary>The file when it is in the candidate's visible tree (same gates as the tree), else null.</summary>
+    public async Task<VisibleMaterialFile?> GetVisibleFileAsync(ClaimsPrincipal principal, string fileId, CancellationToken ct)
+    {
+        var visible = await LoadVisibleAsync(principal, ct);
+        var file = visible?.VisibleFiles.FirstOrDefault(f => string.Equals(f.Id, fileId, StringComparison.Ordinal));
+        return file is null || file.MediaAsset is null ? null : ToDownloadFile(file);
+    }
+
+    /// <summary>Every visible file beneath <paramref name="folderId"/> (any depth) with its path inside the archive, or null
+    /// when the folder is not in the candidate's visible tree.</summary>
+    public async Task<(string FolderName, IReadOnlyList<VisibleArchiveEntry> Entries)?> GetVisibleFolderEntriesAsync(
+        ClaimsPrincipal principal, string folderId, CancellationToken ct)
+    {
+        var visible = await LoadVisibleAsync(principal, ct);
+        if (visible is null || !visible.VisibleFolderIds.Contains(folderId)) return null;
+        var root = visible.AllFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (root is null) return null;
+
+        var entries = new List<VisibleArchiveEntry>();
+        CollectEntries(root, string.Empty, visible, entries, depth: 0);
+        return (root.Name, (IReadOnlyList<VisibleArchiveEntry>)entries);
+    }
+
+    private static void CollectEntries(MaterialFolder folder, string prefix, VisibleMaterials visible, List<VisibleArchiveEntry> entries, int depth)
+    {
+        if (depth > MaxFolderDepth + 2) return; // the tree is validated to MaxFolderDepth; this only stops a corrupt cycle.
+
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in visible.VisibleFiles.Where(f => f.FolderId == folder.Id && f.MediaAsset is not null))
+        {
+            var name = SafeEntrySegment(BuildDownloadFileName(file.Title, file.MediaAsset!.OriginalFilename, file.MediaAsset.Format), "file");
+            if (!used.Add(name))
+            {
+                var dot = name.LastIndexOf('.');
+                var stem = dot > 0 ? name[..dot] : name;
+                var ext = dot > 0 ? name[dot..] : string.Empty;
+                var n = 2;
+                while (!used.Add($"{stem} ({n}){ext}")) n++;
+                name = $"{stem} ({n}){ext}";
+            }
+            entries.Add(new VisibleArchiveEntry(prefix.Length == 0 ? name : $"{prefix}/{name}", ToDownloadFile(file)));
+        }
+
+        var usedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var child in visible.AllFolders
+                     .Where(f => f.ParentFolderId == folder.Id && visible.VisibleFolderIds.Contains(f.Id))
+                     .OrderBy(f => f.SortOrder).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var segment = SafeEntrySegment(child.Name, "folder");
+            if (!usedFolders.Add(segment))
+            {
+                // Sibling folders whose names clean up to the same text must not share a path inside the ZIP.
+                var n = 2;
+                while (!usedFolders.Add($"{segment} ({n})")) n++;
+                segment = $"{segment} ({n})";
+            }
+
+            CollectEntries(child, prefix.Length == 0 ? segment : $"{prefix}/{segment}", visible, entries, depth + 1);
+        }
+    }
+
+    /// <summary>The name a learner's device saves the file under: the title plus the original file's extension (same rule as the web app).</summary>
+    public static string BuildDownloadFileName(string title, string? originalFilename, string? format)
+    {
+        var baseName = (title ?? string.Empty).Trim();
+        if (baseName.Length == 0) baseName = "download";
+        var ext = Path.GetExtension(originalFilename ?? string.Empty);
+        if (string.IsNullOrEmpty(ext) && !string.IsNullOrWhiteSpace(format)) ext = "." + format!.Trim().TrimStart('.');
+        if (string.IsNullOrEmpty(ext)) return baseName;
+        return baseName.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? baseName : baseName + ext;
+    }
+
+    /// <summary>One path segment that is safe inside a ZIP and on every device: no separators, control characters, or reserved names.</summary>
+    public static string SafeEntrySegment(string? value, string fallback)
+    {
+        var chars = (value ?? string.Empty).Trim()
+            .Select(c => c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) ? '-' : c)
+            .ToArray();
+        var cleaned = new string(chars).Trim().Trim('.');
+        return cleaned.Length == 0 ? fallback : (cleaned.Length > 150 ? cleaned[..150].TrimEnd() : cleaned);
+    }
+
+    private async Task<VisibleMaterials?> LoadVisibleAsync(ClaimsPrincipal principal, CancellationToken ct)
+    {
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
         // Admin-togglable module gate (owner directive 2026-07-11). Materials is gated like the
@@ -40,7 +168,7 @@ public sealed class MaterialAccessService(
         if (!IsAdmin(principal)
             && (!entitlement.HasEligibleSubscription || !entitlement.IsModuleEnabled(ModuleKeys.MaterialsLibrary)))
         {
-            return Array.Empty<object>();
+            return null;
         }
 
         var allFolders = await db.MaterialFolders
@@ -135,13 +263,7 @@ public sealed class MaterialAccessService(
             .Where(f => IsMaterialFileSubtestInScope(f, folderDict, scopeEntitlement))
             .ToList();
 
-        var rootFolders = allFolders
-            .Where(f => f.ParentFolderId == null && visibleFolderIds.Contains(f.Id))
-            .Select(f => BuildFolderNode(f, allFolders, visibleFiles, visibleFolderIds))
-            .Cast<object>()
-            .ToList();
-
-        return rootFolders;
+        return new VisibleMaterials(allFolders, visibleFiles, visibleFolderIds);
     }
 
     /// <summary>

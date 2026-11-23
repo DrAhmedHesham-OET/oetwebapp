@@ -11,12 +11,25 @@ import { MaterialsBrowser } from '@/components/domain/materials/materials-browse
 import { fetchMaterialsTree, type LearnerMaterialFolderDto } from '@/lib/materials-api';
 import { folderStats, formatBytes } from '@/lib/materials-tree';
 import { analytics } from '@/lib/analytics';
+import { describeDownloadErrorCode } from '@/lib/materials-download';
 import { useRefreshWhenVisible } from '@/hooks/use-refresh-when-visible';
 
 export default function MaterialsPage() {
   const [folders, setFolders] = useState<LearnerMaterialFolderDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+
+  // A browser sent straight to an expired / invalid download link is returned here with a reason (see the API's download endpoint).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const notice = describeDownloadErrorCode(params.get('downloadError'));
+    if (!notice) return;
+    setDownloadNotice(notice);
+    params.delete('downloadError');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+  }, []);
 
   useEffect(() => {
     analytics.track('materials_page_viewed');
@@ -63,6 +76,12 @@ export default function MaterialsPage() {
       />
 
       <MotionSection className="space-y-5">
+        {downloadNotice && (
+          <InlineAlert variant="warning" dismissible onDismiss={() => setDownloadNotice(null)}>
+            {downloadNotice}
+          </InlineAlert>
+        )}
+
         <LearnerSurfaceSectionHeader
           title="Your Course Materials"
           description="Listening and Reading are shared across professions. Writing and Speaking are specific to yours."
