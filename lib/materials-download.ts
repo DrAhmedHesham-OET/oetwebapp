@@ -18,6 +18,7 @@
 import { apiClient, isApiError } from '@/lib/api';
 import { resolveApiUrl } from '@/lib/api/client';
 import { isNativeDownloadPlatform } from '@/lib/mobile/file-download';
+import { getAppRuntimeKind } from '@/lib/runtime-signals';
 
 // ── Public types ─────────────────────────────────────────────────────────────
 
@@ -63,6 +64,8 @@ export interface DownloadState {
   fallbackUrl: string | null;
   /** In-page resume attempt currently running (1-based), or 0. */
   attempt: number;
+  /** Phone / tablet app only: where the finished file sits, so the Save / Share sheet can be opened again without downloading twice. */
+  savedUri: string | null;
 }
 
 export type DownloadRequest =
@@ -82,6 +85,7 @@ export const IDLE_DOWNLOAD: DownloadState = {
   failure: null,
   fallbackUrl: null,
   attempt: 0,
+  savedUri: null,
 };
 
 // ── Server contracts ─────────────────────────────────────────────────────────
@@ -210,6 +214,14 @@ function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+/** The message of an Error, a plain `{ message }` object (how the native plugins reject) or a string. */
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message);
+  return '';
+}
+
 function looksOffline(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   return error instanceof TypeError && /fetch|network|load failed|failed to load/i.test(error.message);
@@ -217,13 +229,13 @@ function looksOffline(error: unknown): boolean {
 
 function looksOutOfSpace(error: unknown): boolean {
   if (error instanceof DOMException && error.name === 'QuotaExceededError') return true;
-  const text = error instanceof Error ? error.message : String(error);
+  const text = errorText(error);
   return /ENOSPC|no space|not enough (storage|space)|disk full|insufficient storage|quota/i.test(text);
 }
 
 function looksOutOfMemory(error: unknown): boolean {
   if (error instanceof RangeError) return true;
-  const text = error instanceof Error ? error.message : String(error);
+  const text = errorText(error);
   return /allocation failed|out of memory|array buffer/i.test(text);
 }
 
@@ -255,10 +267,32 @@ export function toDownloadFailure(error: unknown): DownloadFailure {
 
   return {
     code: 'unknown',
-    message: 'The download could not be completed. Check your connection, then tap Retry.',
+    message: 'The download could not be completed on this device. Tap Retry, or download it in your browser instead.',
     retryable: true,
-    detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+    detail: describeRawError(error),
   };
+}
+
+/** The raw error text for the small "Details" line and the failure report: a signed download link is never part of it. */
+export function describeRawError(error: unknown): string {
+  return errorText(error).replace(/https?:\/\/\S+/gi, '[link]').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/**
+ * A file name every phone file system and the share sheet accept. The server only trims a title, and two real titles carry `#` or
+ * `+`; a `%`, `#` or `?` in a path is read as part of a URL by the native file plugins, so it is replaced like a path separator.
+ */
+export function toSafeFileName(name: string): string {
+  const cleaned = name
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|#%]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s-]+/, '')
+    .trim();
+  if (cleaned.length === 0) return 'download';
+  if (cleaned.length <= 120) return cleaned;
+  const dot = cleaned.lastIndexOf('.');
+  const extension = dot > 0 && cleaned.length - dot <= 8 ? cleaned.slice(dot) : '';
+  return `${cleaned.slice(0, 120 - extension.length).trimEnd()}${extension}`;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -558,8 +592,13 @@ async function transferInPage(initial: DownloadTicket, ctx: Context): Promise<vo
   });
 }
 
-/** Hand the transfer to the browser's own download manager: streams to disk, shows its own progress and resumes by itself. */
-function handOffToBrowser(ticket: DownloadTicket, ctx: Context): void {
+/**
+ * Hand the transfer to a real browser's download manager: it streams to disk, shows its own progress and resumes by itself.
+ * `desktop_app`: the Windows / macOS app window cannot be relied on to save a file (the shell registers no download handler, and
+ * wry then cancels in-window downloads on macOS), but its navigation guard opens any link outside the OET site in the computer's
+ * default browser, so the signed link on the API address goes there.
+ */
+function handOffToBrowser(ticket: DownloadTicket, ctx: Context, reason: 'too_big' | 'desktop_app' = 'too_big'): void {
   const href = absoluteDirectUrl(ticket);
   const a = document.createElement('a');
   a.href = href;
@@ -569,25 +608,80 @@ function handOffToBrowser(ticket: DownloadTicket, ctx: Context): void {
   a.click();
   a.remove();
 
+  const where =
+    reason === 'desktop_app'
+      ? `Your computer's web browser is saving ${ticket.fileName} straight to disk. `
+      : `${formatTransferBytes(ticket.sizeBytes)} is too big to hold in the page, so your browser is saving ${ticket.fileName} straight to disk. `;
   ctx.emit({
     phase: 'handed_off',
     totalBytes: ticket.sizeBytes > 0 ? ticket.sizeBytes : null,
     fallbackUrl: href,
     notice:
-      `${formatTransferBytes(ticket.sizeBytes)} is too big to hold in the page, so your browser is saving ${ticket.fileName} straight to disk. ` +
-      'Follow its progress in your browser’s downloads list (the download icon in Chrome, Edge and Firefox; the arrow in Safari). ' +
+      where +
+      'Follow its progress in the browser’s downloads list (the download icon in Chrome, Edge and Firefox; the arrow in Safari). ' +
       'It resumes by itself if your connection drops.',
   });
+}
+
+/** True when this link would open in the app window itself (same site), which the desktop shell cannot turn into a saved file. */
+function isSameSite(href: string): boolean {
+  try {
+    return new URL(href, window.location.origin).origin === window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
+const LAST_NATIVE_FILE_KEY = 'oet.materials.lastNativeFile';
+
+/** Best effort: the previous download sits in the app's cache folder, so it is removed before the next one lands beside it. */
+async function removePreviousNativeFile(deleteFile: (path: string) => Promise<unknown>, keep: string): Promise<void> {
+  try {
+    const previous = window.localStorage.getItem(LAST_NATIVE_FILE_KEY);
+    window.localStorage.setItem(LAST_NATIVE_FILE_KEY, keep);
+    if (previous && previous !== keep) await deleteFile(previous);
+  } catch {
+    // Nothing to clean up, or storage is unavailable: neither may stop a download.
+  }
+}
+
+/** Opens the Save / Share sheet. A dismissed sheet is not an error; anything else is reported with its reason. */
+async function openSaveSheet(uri: string, fileName: string): Promise<{ ok: boolean; notice: string }> {
+  try {
+    const { Share } = await import('@capacitor/share');
+    await Share.share({ files: [uri], dialogTitle: `Save ${fileName}` });
+    return { ok: true, notice: 'Downloaded. Choose where to keep it (Files, Drive, WhatsApp...) in the sheet that opened.' };
+  } catch (error) {
+    const reason = describeRawError(error);
+    if (/cancel|dismiss/i.test(reason)) {
+      return { ok: false, notice: 'Downloaded. Tap “Save or open again” whenever you want to choose where to keep it.' };
+    }
+    return {
+      ok: false,
+      notice: `Downloaded, but the Save sheet could not open${reason ? ` (${reason})` : ''}. Tap “Save or open again”, or use the browser download instead.`,
+    };
+  }
+}
+
+/** Phone / tablet app: opens the Save / Share sheet again for a file that is already on the device (no second download). */
+export async function reshareSavedFile(uri: string, fileName: string): Promise<string> {
+  try {
+    const { Filesystem } = await import('@capacitor/filesystem');
+    await Filesystem.stat({ path: uri });
+  } catch {
+    // Removed when a newer download took its place, or cleared by the system to free space.
+    return 'This file is no longer on the device. Tap Download to get it again.';
+  }
+  return (await openSaveSheet(uri, fileName)).notice;
 }
 
 /** Phone / tablet app: the operating system streams the file to disk with byte progress, then offers Save / Share. */
 async function transferNative(initial: DownloadTicket, ctx: Context): Promise<void> {
   const { Filesystem, Directory } = await import('@capacitor/filesystem');
-  const { Share } = await import('@capacitor/share');
 
   const ticket = initial;
   const url = absoluteDirectUrl(ticket);
-  const safeName = ticket.fileName.replace(/[/\\]/g, '-').trim() || 'download';
+  const safeName = toSafeFileName(ticket.fileName);
   // Straight into the cache root: the Android plugin ignores `recursive`, so a sub-folder that does not exist yet made every
   // download fail with "No such file or directory" a second after the connection opened.
   const path = safeName;
@@ -595,6 +689,7 @@ async function transferNative(initial: DownloadTicket, ctx: Context): Promise<vo
   const meter = new SpeedMeter();
 
   ctx.emit({ phase: 'downloading', totalBytes: total, receivedBytes: 0, percent: total ? 0 : null });
+  await removePreviousNativeFile((previous) => Filesystem.deleteFile({ path: previous, directory: Directory.Cache }), path);
 
   const listener = await Filesystem.addListener('progress', (progress) => {
     if (progress.url !== url) return;
@@ -629,20 +724,18 @@ async function transferNative(initial: DownloadTicket, ctx: Context): Promise<vo
     const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
     ctx.emit({
       phase: 'completed',
+      fileName: safeName,
       percent: 100,
       receivedBytes: total ?? 0,
       totalBytes: total,
       bytesPerSecond: null,
       etaSeconds: null,
-      notice: 'Downloaded. Choose where to keep it (Files, Drive, WhatsApp...) in the sheet that opens.',
+      savedUri: uri,
+      notice: 'Downloaded. Opening the Save sheet so you can choose where to keep it…',
     });
 
-    try {
-      await Share.share({ files: [uri], dialogTitle: `Save ${safeName}` });
-    } catch {
-      // The sheet was dismissed: the file stays in the app's download area and the learner can tap Download again.
-      ctx.emit({ notice: 'Downloaded. Tap Download again if you want to choose where to keep it.' });
-    }
+    const sheet = await openSaveSheet(uri, safeName);
+    ctx.emit({ notice: sheet.notice });
   } finally {
     await listener.remove();
   }
@@ -686,6 +779,13 @@ export async function runMaterialDownload(
     if (isNativeDownloadPlatform()) {
       await transferNative(ticket, ctx);
       return 'completed';
+    }
+
+    // Windows / macOS app: no in-window download (see handOffToBrowser), so the default browser takes the signed link, exactly as
+    // it already does for every other link that leaves the OET site.
+    if (getAppRuntimeKind() === 'desktop' && !isSameSite(absoluteDirectUrl(ticket))) {
+      handOffToBrowser(ticket, ctx, 'desktop_app');
+      return 'handed_off';
     }
 
     const fitsInPage = ticket.sizeBytes > 0 && ticket.sizeBytes <= ticket.inPageMaxBytes && typeof ReadableStream !== 'undefined';

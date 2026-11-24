@@ -196,6 +196,7 @@ function FolderCard({
         onRetry={handleDownload}
         onCancel={download.cancel}
         onDismiss={download.dismiss}
+        onShareAgain={download.shareAgain}
         className="mx-3 mb-3 mt-0"
       />
     </div>

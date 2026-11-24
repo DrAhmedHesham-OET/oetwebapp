@@ -328,6 +328,8 @@ const TRACKED_EVENTS = [
   'materials_searched',
   'material_file_downloaded',
   'material_folder_downloaded',
+  // A download that failed on a real device: reason code, raw device error (no link), runtime and size. Read on the admin side.
+  'material_download_failed',
   // Free Practice Campaign limit state (owner brief 11 Nov 2026): shown, and its packages button pressed. Aggregated on the admin page.
   'free_practice_cta_impression',
   'free_practice_cta_click',

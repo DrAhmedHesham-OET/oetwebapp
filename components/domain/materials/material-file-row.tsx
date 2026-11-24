@@ -159,6 +159,7 @@ export function MaterialFileRow({
         onRetry={handleDownload}
         onCancel={download.cancel}
         onDismiss={download.dismiss}
+        onShareAgain={download.shareAgain}
       />
 
       {audio.src && (

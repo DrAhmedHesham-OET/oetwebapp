@@ -88,6 +88,42 @@ Known limits (stated, not hidden): in a plain browser the hand-off path shows pr
 
 The owner's phone (Android 17, native app) showed "Download failed" on every file after the first release. The edge log for that session had one native request (`Dalvik/2.1.0` user agent) per tap that sent 7-10 MB and then stopped, and a second ticket minted about a second after the first. Cause: `Filesystem.downloadFile` was given `path: material-downloads/<name>` with `recursive: true`, but the Capacitor 7.1.8 Android implementation (`LegacyFilesystemImplementation.kt`) never creates parent folders: it opens the connection, then `FileOutputStream` throws "No such file or directory" a second later, and the half-open connection lingers for 10-40 s. Fix: write straight into the cache root (no sub-folder, no `recursive`). The failure panel now also prints the raw device error in small text for any unrecognised failure, so a screenshot names the real cause. Web-only change: the app loads the live site, so no store release is needed.
 
+### Follow-up 2, 24 Nov 2026: "App Materials Download Critical Bug" brief (Part C 18.6 MB and Jahshan Collection 60.7 MB "Download failed")
+
+Brief: `OET_App_Materials_Download_Critical_Bug_23Nov2026.pdf`. Its two screenshots (Samsung SM-S928B, Android 17, native app) show the failure panel of the FIRST release (generic "could not be completed. Check your connection", no "Details" line).
+
+**Root cause, per platform (evidence in the edge log `proxy-host-26_access.log`, plugin and wry sources read from the installed packages):**
+
+| Platform | State on 23-24 Nov | Evidence |
+| --- | --- | --- |
+| Android app | Failed until 21:17 UTC 23 Nov; fixed by `c0fd0d4b3` (follow-up above); not yet re-tested on a phone | The screenshots are timed 22:57-22:58 Cairo = 20:57-20:58 UTC, the same minute as the four `Dalvik/2.1.0 ... Android 17` requests that each stopped at 7.3-10.5 MB whatever the file size (a connection opened, then dropped). `LegacyFilesystemImplementation.kt` (7.1.8) opens the connection first and only then `FileOutputStream(file, false)`; it never creates a parent folder, and the old code wrote to `material-downloads/<name>`. After 21:17 UTC the log has no further Android download attempt |
+| iOS app (build 17) | Transfers complete on the server side | `App/17 CFNetwork` requests from three accounts: full 60.7 MB Jahshan file (63,603,062 B), 19.8 MB, 24.8 MB, 34.9 MB, 39.7 MB, 102.5 MB and eight 1.08 GB folder ZIPs, all status 200 with the full length. Whether the Save sheet then opened is not visible server side |
+| Desktop app (Windows / macOS, published 0.7.14) | macOS: in-window downloads are cancelled. Windows: unproven | The shell registers no `on_download` handler; wry (`wkwebview/navigation.rs`, read in 0.57.1; the app pins 0.55.1, not re-read) then answers every WebKit download with `Cancel`, and the page's `blob:` link is also refused by the shell's `is_allowed_origin` guard. The in-page route would still have said "Saved to your browser's download location" with nothing saved. Read from source, never run on a Mac The same guard already hands every link that leaves `app.oetwithdrhesham.co.uk` to the computer's default browser (since the June 2026 Tauri migration, so 0.7.14 has it) |
+| Browsers | Working | Chrome Android (parallel ranges), Mac Safari (1.08 GB, then the expired-link redirect `302`) all served in full |
+
+**What changed (web only; the apps load the live site, so no store or installer release is needed):**
+
+- Desktop app: every material and folder ZIP goes to the default browser through the signed API link (`runMaterialDownload`, reason `desktop_app`), with a plain notice. Skipped only if the link would open inside the app window itself (same site).
+- Phone / tablet app: file names are cleaned for the native file plugins (`toSafeFileName`: `# % ? : * " < > |` and control characters become `-`; two live titles carry `#` or `+`); the previous download in the app's cache folder is removed before the next; a Save sheet that fails is reported with its reason (a dismissed sheet is not an error); the finished panel has "Save or open again" (no second download; says so if the file is gone); the generic failure line no longer claims "check your connection" and always shows the raw device error under it (links stripped).
+- Failure reports from real devices: every failed download now records the analytics event `material_download_failed` (code, raw error, runtime `app-android` / `app-ios` / `app-desktop` / `browser`, folder or file, size in MB). Read it on the production database:
+  `select "OccurredAt","UserId","PayloadJson" from "AnalyticsEvents" where "EventName"='material_download_failed' order by "OccurredAt" desc limit 50;`
+- Not changed on purpose: the server (tickets, Range, ZIP), the in-page limit tunable (`materials.in_page_max_mb`, lower it in Admin > Settings if an iPhone browser runs out of memory on files near 200 MB), the Capacitor plugin versions.
+
+**Regression test:** none is added. The repo directive of 6 Oct 2026 forbids automated QA anywhere; the protection is the failure event above plus the Download audit and the owner matrix below. "Not tested - owner QA".
+
+**Builds the owner can quote:** web = the commit that carries this section; Android app feed 1.4.22 (`/api/download/android`), iOS app build 17 (the `App/17` user agent), desktop 0.7.14 (`/desktop/updates/latest.json`, Windows x64 NSIS and macOS DMG / app.tar.gz). No native rebuild was required, so none was cut.
+
+**Owner QA for this follow-up (on real devices):**
+
+| Scenario | Pass |
+| --- | --- |
+| Android app: "Listening Part C" (18.6 MB audio) and "Listening Jahshan OET Collection" (60.7 MB PDF) | Progress bar with MB, speed and time left; "Download complete"; the Save sheet opens; the saved PDF opens and the audio plays; "Save or open again" reopens the sheet without downloading |
+| Android app: a file whose title has `#` or `+` ("#oet medicine writing case notes 099 ...", "Old Recalls + Most common words in OET") | Downloads and the Save sheet opens |
+| iOS app: the same two files | Same as Android; the sheet offers Save to Files |
+| Windows app and macOS app: any file, and a folder ZIP | The default browser opens, saves the file and shows it in its downloads list; the panel in the app says so; "Nothing happened? Tap to start it again" works |
+| Chrome / Edge / Safari on desktop and Chrome / Safari on a phone | Files up to 200 MB download in the page with progress; larger files and ZIPs go to the browser's download manager |
+| After any failure | The panel shows the specific reason and a small "Details" line; the row above in the database query appears within a minute |
+
 ## 5. Invoice company identity
 
 - **Where the old name came from:** one place only, `InvoicePdfService` footer line "OET with Dr Ahmed Hesham - Tutor Commerce Academy". No other source file, email template, notification text, seed or document contained "Tutor Commerce Academy" (repository-wide search).

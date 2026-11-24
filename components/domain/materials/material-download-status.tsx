@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, RotateCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, RotateCw, Share2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   MAX_IN_PAGE_ATTEMPTS,
@@ -41,12 +41,15 @@ export function MaterialDownloadStatus({
   onRetry,
   onCancel,
   onDismiss,
+  onShareAgain,
   className,
 }: {
   state: DownloadState;
   onRetry: () => void;
   onCancel: () => void;
   onDismiss: () => void;
+  /** Phone / tablet app: open the Save / Share sheet again for the file already on the device. */
+  onShareAgain?: () => void;
   className?: string;
 }) {
   if (state.phase === 'idle') return null;
@@ -169,6 +172,12 @@ export function MaterialDownloadStatus({
           </button>
         </div>
         {state.notice ? <p className="text-muted">{state.notice}</p> : null}
+        {state.savedUri && onShareAgain ? (
+          <button type="button" onClick={onShareAgain} className={cn(ACTION, 'bg-success/10 text-success-strong hover:bg-success/20')}>
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Save or open again
+          </button>
+        ) : null}
       </div>
     );
   }
