@@ -39,7 +39,8 @@ Brief: `OET_Logo_Clarity_Enhancement_Developer_Brief_23Nov2026.pdf` (sign-in, si
   from the master's white box (up to 6/255, removed), the Play/desktop icons' transparent corners around a white box (now one white
   square), and the Android adaptive icon, whose tagline was cut by round launchers (it now fits the 66 dp safe circle). Below 128 px
   the desktop icons use the emblem only, like the web favicon, because the tagline cannot be read there. Web/PWA icons were already
-  clean and are unchanged. Phones and desktops only get the new icon with the next app release.
+  clean and are unchanged. Released 24 Nov 2026: Android 1.4.23/18, desktop 0.7.15, iOS build uploaded to App Store
+  Connect (App Review submission is manual); the Play listing icon is live (release `R-2026-11-24-ICONS`).
 
 ## Not done / needs the owner
 
