@@ -33,7 +33,7 @@ Brief: `OET_Logo_Clarity_Enhancement_Developer_Brief_23Nov2026.pdf` (sign-in, si
 ## Not done / needs the owner
 
 - **Vector SVG (brief item 1, check A1):** no vector master exists in this repository, the website repository or this workstation
-  (searched for .svg/.ai/.eps/.pdf logo files). The brief allows the PNG fallback (item 4) when SVG is unavailable; that is what
-  shipped. When the designer supplies the true vector SVG, swap it in at the same placements (`src` + `unoptimized`).
+  (searched for .svg/.ai/.eps/.pdf logo files). **Owner decision (24 Nov 2026): no SVG exists; the 1200 x 600 PNG is the final
+  asset** (brief item 4 fallback). Do not trace or redraw the logo into an SVG.
 - The invoice PDF keeps its own 400 x 200 copy (`backend/src/OetLearner.Api/Assets/`); it is print, not screen, and out of this brief.
 - Browser coverage beyond Chrome (Edge, Safari, a phone browser) and the 100% sign-off are owner QA.
