@@ -1,0 +1,39 @@
+# Logo clarity fix (owner brief 23 Nov 2026)
+
+Brief: `OET_Logo_Clarity_Enhancement_Developer_Brief_23Nov2026.pdf` (sign-in, sign-up, admin sidebar and every shared brand placement).
+
+## Root cause (measured on production, 24 Nov 2026)
+
+1. **Low-resolution source.** Every placement used `public/brand/oet-with-dr-hesham-logo.png` at **400 x 200 px**; the artwork itself
+   fills only about 385 x 99 px of it. The sign-in page shows it at up to 380 CSS px wide, the learner/admin sidebar at 240 CSS px,
+   the top bar at 176 CSS px. On a 2x screen the browser had to enlarge it about 2x: the soft emblem edges and the blurred
+   "with DR AHMED HESHAM" line in the brief's screenshots.
+2. **Lossy re-encode.** `next/image` served it through `/_next/image?...&q=75` (WebP at quality 75), which adds ringing to the thin
+   lettering and gradient edges.
+3. **Wrong intrinsic size.** The sign-in shell and the sidebar declared it as 400 x 140 (the file is 2:1).
+4. **Transform on the link.** The sidebar and top-bar logo links had `pressable`, which moves the logo by 1 px on hover; at 125%/150%
+   zoom that is a fractional device-pixel offset that resamples the logo.
+
+## Correction
+
+- **Asset:** `public/brand/oet-with-dr-hesham-logo.png` (same path, served at `/brand/oet-with-dr-hesham-logo.png`), now a
+  **1200 x 600 transparent PNG = 3.16x the largest display size (380 CSS px)**, built by downscaling from the 2000 x 2000 brand
+  master `public/brand/oet-square-logo.png` (the master every app icon is generated from). Emblem, "OET" and the tagline are each
+  placed in exactly the box they occupy in the approved 400 x 200 lock-up, with their own aspect ratio kept (no stretching).
+  Nothing was upscaled, sharpened, traced or redrawn. Check: downscaled back to 400 x 200 the new file differs from the approved
+  logo by about 2 of 255 per channel on average (over white and over the sign-in lavender).
+- **Rendering:** all six placements (`components/auth/auth-screen-shell.tsx` = sign-in/sign-up/password screens,
+  `components/layout/sidebar.tsx` = learner and admin sidebar, `components/layout/top-nav.tsx`, `components/auth/auth-guard.tsx`,
+  `app/catalog/page.tsx`, `components/webinars/webinar-ui.tsx`) declare the true 1200 x 600 size and use `unoptimized`, so the
+  browser receives the PNG unchanged and only downscales it. Existing CSS heights/widths, `w-auto`/`h-auto` and `object-fit: contain`
+  are unchanged, so layout, alignment and spacing stay the same.
+- **No stale copy:** the server sends `Cache-Control: public, max-age=0` and the service worker is network-first for images, so the
+  next page load fetches the new file.
+
+## Not done / needs the owner
+
+- **Vector SVG (brief item 1, check A1):** no vector master exists in this repository, the website repository or this workstation
+  (searched for .svg/.ai/.eps/.pdf logo files). The brief allows the PNG fallback (item 4) when SVG is unavailable; that is what
+  shipped. When the designer supplies the true vector SVG, swap it in at the same placements (`src` + `unoptimized`).
+- The invoice PDF keeps its own 400 x 200 copy (`backend/src/OetLearner.Api/Assets/`); it is print, not screen, and out of this brief.
+- Browser coverage beyond Chrome (Edge, Safari, a phone browser) and the 100% sign-off are owner QA.

@@ -410,15 +410,16 @@ export function Sidebar({
           <Link
             href="/"
             prefetch={false}
-            className="pressable flex items-center justify-center text-navy transition-opacity hover:opacity-90"
+            className="flex items-center justify-center text-navy transition-opacity hover:opacity-90"
             aria-label="OET with Dr Ahmed Hesham home"
             onClick={() => { void triggerImpactHaptic('LIGHT'); }}
           >
             <Image
               src="/brand/oet-with-dr-hesham-logo.png"
               alt="OET with Dr Ahmed Hesham"
-              width={400}
-              height={140}
+              width={1200}
+              height={600}
+              unoptimized
               priority
               className="h-auto w-full max-w-[240px] object-contain"
             />

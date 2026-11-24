@@ -278,15 +278,16 @@ export function TopNav({
               <Link
                 href="/"
                 prefetch={false}
-                className="pressable flex items-center transition-opacity hover:opacity-90"
+                className="flex items-center transition-opacity hover:opacity-90"
                 aria-label="OET with Dr Ahmed Hesham home"
                 onClick={() => { void triggerImpactHaptic('LIGHT'); }}
               >
                 <Image
                   src="/brand/oet-with-dr-hesham-logo.png"
                   alt="OET with Dr Ahmed Hesham"
-                  width={400}
-                  height={200}
+                  width={1200}
+                  height={600}
+                  unoptimized
                   priority
                   className="h-[3.25rem] w-auto object-contain lg:h-[5.5rem]"
                 />

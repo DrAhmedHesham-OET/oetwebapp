@@ -172,8 +172,9 @@ export function PublicWebinarShell({ children }: { children: ReactNode }) {
             <Image
               src="/brand/oet-with-dr-hesham-logo.png"
               alt="OET with Dr. Ahmed Hesham"
-              width={400}
-              height={200}
+              width={1200}
+              height={600}
+              unoptimized
               priority
               className="h-10 w-auto object-contain sm:h-12"
             />

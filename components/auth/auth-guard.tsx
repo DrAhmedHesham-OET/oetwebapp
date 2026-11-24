@@ -72,8 +72,9 @@ function LearnerSessionLoadingState() {
             <Image
               src="/brand/oet-with-dr-hesham-logo.png"
               alt=""
-              width={400}
-              height={200}
+              width={1200}
+              height={600}
+              unoptimized
               priority
               className="h-[3.25rem] w-auto object-contain lg:h-[5.5rem]"
             />

@@ -68,8 +68,9 @@ export function AuthScreenShell({
             <Image
               src="/brand/oet-with-dr-hesham-logo.png"
               alt="OET with Dr Ahmed Hesham"
-              width={400}
-              height={140}
+              width={1200}
+              height={600}
+              unoptimized
               priority
               className={styles.brandLogo}
             />
