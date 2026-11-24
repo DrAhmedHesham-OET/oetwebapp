@@ -1,142 +1,96 @@
+"""App and store icons from the brand master (owner request 24 Nov 2026).
+
+Source: public/brand/oet-square-logo.png (2000 x 2000, the only master; no vector exists).
+The master's white box carries faint grey noise (up to 6/255) that showed as smudges in the
+old icons; it is removed by turning near-white into transparency, then every icon is drawn
+on a clean background with one LANCZOS downscale. Nothing is upscaled, traced or redrawn.
+
+- Full lock-up (emblem + OET + tagline) for icons 128 px and larger.
+- Emblem only below 128 px, where the tagline cannot be read (same as the web favicon).
+- Android adaptive foreground keeps the lock-up inside the 66 dp safe circle so round
+  launchers never cut the tagline.
+
+Web/PWA icons (public/icon-*.png, favicon) are not touched: they are emblem-only already.
+Run from the repo root: python scripts/generate-all-app-icons.py
+"""
 import os
-import struct
-import io
-from PIL import Image, ImageDraw
+import numpy as np
+from PIL import Image
 
-def main():
-    print("Starting pixel-perfect app icon generation...")
+MASTER = "public/brand/oet-square-logo.png"
+WHITE = (255, 255, 255, 255)
 
-    # Load master logo
-    master_path = "public/brand/oet-square-logo.png"
-    if not os.path.exists(master_path):
-        raise FileNotFoundError(f"Master logo not found at {master_path}")
-    
-    logo = Image.open(master_path).convert("RGBA")
-    
-    # Crop to exact emblem bounding box
-    alpha = logo.split()[3]
-    bbox = alpha.getbbox()
-    emblem = logo.crop(bbox)
-    print(f"Emblem original crop size: {emblem.size}")
 
-    def make_square_icon(emblem_img, size, padding_ratio=0.08, bg_color=None, is_round=False):
-        if bg_color:
-            canvas = Image.new("RGBA", (size, size), bg_color)
-        else:
-            canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        
-        # Calculate available dimension for emblem
-        target_dim = int(size * (1.0 - 2 * padding_ratio))
-        ew, eh = emblem_img.size
-        scale = target_dim / max(ew, eh)
-        nw, nh = max(1, int(ew * scale)), max(1, int(eh * scale))
-        
-        resized = emblem_img.resize((nw, nh), Image.Resampling.LANCZOS)
-        ox = (size - nw) // 2
-        oy = (size - nh) // 2
-        
-        if is_round:
-            # Create a rounded/circular mask
-            mask = Image.new("L", (size, size), 0)
-            draw = ImageDraw.Draw(mask)
-            draw.ellipse((0, 0, size - 1, size - 1), fill=255)
-            
-            temp = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-            if not bg_color:
-                # White or transparent circle background
-                temp_bg = Image.new("RGBA", (size, size), (255, 255, 255, 255))
-                temp.paste(temp_bg, (0,0))
-            temp.alpha_composite(resized, (ox, oy))
-            
-            canvas.paste(temp, (0, 0), mask)
-        else:
-            canvas.alpha_composite(resized, (ox, oy))
-            
-        return canvas
+def unwhite(a, t0=8.0, t1=60.0):
+    rgb = a[..., :3]
+    d = (255 - rgb).max(-1)
+    al = np.clip((d - t0) / (t1 - t0), 0, 1) * (a[..., 3] / 255)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        c = np.where(al[..., None] > 0, (rgb - (1 - al[..., None]) * 255) / np.maximum(al[..., None], 1e-6), 0)
+    return np.dstack([np.clip(c, 0, 255), al * 255])
 
-    def save_multi_res_ico(emblem_img, output_path, sizes=[16, 24, 32, 48, 64, 128, 256]):
-        png_data_list = []
-        for s in sizes:
-            ic = make_square_icon(emblem_img, s, padding_ratio=0.08)
-            buf = io.BytesIO()
-            ic.save(buf, format="PNG")
-            png_data_list.append((s, s, buf.getvalue()))
-        
-        num_images = len(png_data_list)
-        header = struct.pack("<HHH", 0, 1, num_images)
-        offset = 6 + (num_images * 16)
-        dir_entries = bytearray()
-        image_bytes = bytearray()
-        
-        for w, h, data in png_data_list:
-            bw = 0 if w >= 256 else w
-            bh = 0 if h >= 256 else h
-            size_data = len(data)
-            entry = struct.pack("<BBBBHHII", bw, bh, 0, 0, 1, 32, size_data, offset)
-            dir_entries.extend(entry)
-            image_bytes.extend(data)
-            offset += size_data
-            
-        with open(output_path, "wb") as f:
-            f.write(header)
-            f.write(dir_entries)
-            f.write(image_bytes)
-        print(f"Generated multi-resolution ICO at {output_path} ({num_images} sizes)")
 
-    # 1. Generate Web / PWA / Next.js icons
-    print("\n--- Generating Web & PWA Icons ---")
-    make_square_icon(emblem, 512, padding_ratio=0.08).save("public/icon-512.png")
-    make_square_icon(emblem, 192, padding_ratio=0.08).save("public/icon-192.png")
-    make_square_icon(emblem, 512, padding_ratio=0.15, bg_color=(255, 255, 255, 255)).save("public/icon-maskable-512.png")
-    make_square_icon(emblem, 32, padding_ratio=0.05).save("app/icon.png")
-    make_square_icon(emblem, 180, padding_ratio=0.10, bg_color=(255, 255, 255, 255)).convert("RGB").save("app/apple-icon.png")
-    save_multi_res_ico(emblem, "public/favicon.ico")
+def crop(arr):
+    p = np.argwhere(arr[..., 3] > 8)
+    (r0, c0), (r1, c1) = p.min(0), p.max(0)
+    return Image.fromarray(arr[r0:r1 + 1, c0:c1 + 1].round().astype(np.uint8), "RGBA")
 
-    # 2. Generate Desktop Icons (src-tauri/icons)
-    print("\n--- Generating Desktop (Tauri) Icons ---")
-    os.makedirs("src-tauri/icons", exist_ok=True)
-    make_square_icon(emblem, 512, padding_ratio=0.08).save("src-tauri/icons/icon.png")
-    make_square_icon(emblem, 128, padding_ratio=0.08).save("src-tauri/icons/128x128.png")
-    make_square_icon(emblem, 256, padding_ratio=0.08).save("src-tauri/icons/128x128@2x.png")
-    make_square_icon(emblem, 64, padding_ratio=0.08).save("src-tauri/icons/64x64.png")
-    make_square_icon(emblem, 32, padding_ratio=0.08).save("src-tauri/icons/32x32.png")
-    save_multi_res_ico(emblem, "src-tauri/icons/icon.ico")
 
-    # 3. Generate Android Mobile Icons
-    print("\n--- Generating Android Mobile Icons ---")
-    android_densities = [
-        ("mipmap-mdpi", 48, 108),
-        ("mipmap-hdpi", 72, 162),
-        ("mipmap-xhdpi", 96, 216),
-        ("mipmap-xxhdpi", 144, 324),
-        ("mipmap-xxxhdpi", 192, 432),
-    ]
+src = np.array(Image.open(MASTER).convert("RGBA")).astype(np.float64)
+LOCKUP = crop(unwhite(src))
+EMBLEM = crop(unwhite(src[:1400]))
 
-    for dir_name, legacy_sz, fg_sz in android_densities:
-        target_dir = os.path.join("android/app/src/main/res", dir_name)
-        os.makedirs(target_dir, exist_ok=True)
-        
-        # ic_launcher.png (legacy standard launcher icon, transparent background with emblem)
-        make_square_icon(emblem, legacy_sz, padding_ratio=0.08).save(os.path.join(target_dir, "ic_launcher.png"))
-        
-        # ic_launcher_round.png (legacy round launcher icon)
-        make_square_icon(emblem, legacy_sz, padding_ratio=0.10, is_round=True).save(os.path.join(target_dir, "ic_launcher_round.png"))
-        
-        # ic_launcher_foreground.png (Android Adaptive Icon foreground layer: 108dp canvas, safe zone 72dp -> padding 16.6%)
-        make_square_icon(emblem, fg_sz, padding_ratio=0.20).save(os.path.join(target_dir, "ic_launcher_foreground.png"))
-        
-        print(f"Updated Android {dir_name}: legacy={legacy_sz}x{legacy_sz}, fg={fg_sz}x{fg_sz}")
 
-    # 4. Generate iOS Mobile Icons
-    print("\n--- Generating iOS Mobile Icons ---")
-    ios_dir = "ios/App/App/Assets.xcassets/AppIcon.appiconset"
-    os.makedirs(ios_dir, exist_ok=True)
-    # iOS icons must be 100% opaque PNGs
-    ios_app_icon = make_square_icon(emblem, 1024, padding_ratio=0.10, bg_color=(255, 255, 255, 255)).convert("RGB")
-    ios_app_icon.save(os.path.join(ios_dir, "AppIcon-512@2x.png"))
-    print(f"Updated iOS AppIcon-512@2x.png (1024x1024 opaque RGB)")
+def icon(size, padding, bg=WHITE, art=None, circle=False):
+    art = art or (LOCKUP if size >= 128 else EMBLEM)
+    box = size * (1 - 2 * padding)
+    scale = box / max(art.size)
+    w, h = max(1, round(art.width * scale)), max(1, round(art.height * scale))
+    res = art.resize((w, h), Image.LANCZOS, reducing_gap=3.0)
+    canvas = Image.new("RGBA", (size, size), bg or (0, 0, 0, 0))
+    canvas.alpha_composite(res, ((size - w) // 2, (size - h) // 2))
+    if circle:
+        big = Image.new("L", (size * 4, size * 4), 0)
+        from PIL import ImageDraw
+        ImageDraw.Draw(big).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+        out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        out.paste(canvas, (0, 0), big.resize((size, size), Image.LANCZOS))
+        return out
+    return canvas
 
-    print("\nAll desktop, mobile, and web icons successfully generated!")
 
-if __name__ == "__main__":
-    main()
+def save(img, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, optimize=True)
+    print(f"{path} {img.size[0]}x{img.size[1]}")
+
+
+# Play Store listing icon: 512 x 512, full square (Play adds the rounded mask itself).
+save(icon(512, 0.08), "public/brand/play-store/play-store-icon-512.png")
+
+# iOS App Store / home screen: 1024 x 1024, fully opaque.
+save(icon(1024, 0.08).convert("RGB"), "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")
+
+# Android launcher: legacy square, legacy round, adaptive foreground (background colour is white).
+for d, legacy, fg in [("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)]:
+    base = f"android/app/src/main/res/mipmap-{d}"
+    save(icon(legacy, 0.08, art=LOCKUP), f"{base}/ic_launcher.png")
+    save(icon(legacy, 0.165, art=LOCKUP, circle=True), f"{base}/ic_launcher_round.png")
+    save(icon(fg, 0.285, bg=None, art=LOCKUP), f"{base}/ic_launcher_foreground.png")
+
+# Desktop (Tauri): PNGs, Windows .ico and macOS .icns.
+save(icon(512, 0.08), "src-tauri/icons/icon.png")
+save(icon(256, 0.08), "src-tauri/icons/128x128@2x.png")
+save(icon(128, 0.08), "src-tauri/icons/128x128.png")
+save(icon(64, 0.06), "src-tauri/icons/64x64.png")
+save(icon(32, 0.04), "src-tauri/icons/32x32.png")
+
+ico_sizes = [16, 24, 32, 48, 64, 128, 256]
+ico_imgs = [icon(s, 0.04 if s < 128 else 0.08) for s in ico_sizes]
+ico_imgs[-1].save("src-tauri/icons/icon.ico", format="ICO", sizes=[(s, s) for s in ico_sizes], append_images=ico_imgs[:-1])
+print("src-tauri/icons/icon.ico", ico_sizes)
+
+icns_sizes = [16, 32, 64, 128, 256, 512, 1024]
+icns_imgs = [icon(s, 0.04 if s < 128 else 0.08) for s in icns_sizes]
+icns_imgs[-1].save("src-tauri/icons/icon.icns", format="ICNS", append_images=icns_imgs[:-1])
+print("src-tauri/icons/icon.icns", icns_sizes)

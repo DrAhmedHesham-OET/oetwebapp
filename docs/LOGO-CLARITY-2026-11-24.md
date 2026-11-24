@@ -34,6 +34,13 @@ Brief: `OET_Logo_Clarity_Enhancement_Developer_Brief_23Nov2026.pdf` (sign-in, si
   by `InvoicePdfService`) is the same 1200 x 600 file. The header box is 68 pt tall and QuestPDF keeps images at 288 dpi, so the
   logo is stored in the PDF at about 544 x 272 px instead of 400 x 200. Invoices are drawn on every download, so old invoices get it too.
 
+- **App and store icons (owner request 24 Nov 2026):** `scripts/generate-all-app-icons.py` rebuilds the Play Store listing icon,
+  the iOS icon, every Android launcher icon and the desktop icons (PNG, .ico, .icns) from the master. Fixed: faint grey smudges
+  from the master's white box (up to 6/255, removed), the Play/desktop icons' transparent corners around a white box (now one white
+  square), and the Android adaptive icon, whose tagline was cut by round launchers (it now fits the 66 dp safe circle). Below 128 px
+  the desktop icons use the emblem only, like the web favicon, because the tagline cannot be read there. Web/PWA icons were already
+  clean and are unchanged. Phones and desktops only get the new icon with the next app release.
+
 ## Not done / needs the owner
 
 - **Vector SVG (brief item 1, check A1):** no vector master exists in this repository, the website repository or this workstation
