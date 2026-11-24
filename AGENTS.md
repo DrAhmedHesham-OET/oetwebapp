@@ -298,7 +298,7 @@ Externalized working memory. Three layers, exclusive ownership — no file has t
 - Loop: PLAN (`Mode: plan`, objective, acceptance, tasks) → EXECUTE (`ax:next`, one task at a time) → VERIFY (Actions run ids via `ax:record`) → RECORD (`SESSION_STATE.md` decisions, touched files, next action) → CHECK GIT (scoped `git status`, `ax:check`) → NEXT. Move `TASKS.json` statuses as tasks start and finish.
 - Never tick a verification gate without evidence. A `PASS` row needs an Actions run id (checked against GitHub by `ax:verify`) or `local:ship:gate` for the static gate; builds can only be claimed with a run id, and no test, lint or typecheck run exists to claim (owner directive 2026-10-06). `pnpm run ax:check` rejects anything else.
 - After the deploy for this SHA is green: `pnpm run ax:record` writes the real run ids into `VERIFICATION.md` and the raw logs into the gitignored `.github/agent-state.local.md`; `pnpm run ax:verify` re-checks them against GitHub. `VERIFICATION.md` is machine-written — never hand-edit a result.
-- `PROGRESS.md` is the compact durable ledger only. History lives in `docs/PROGRESS-ARCHIVE-2026.md` and git.
+- `PROGRESS.md` is the compact durable ledger only. History lives in git (`git log -- PROGRESS.md`).
 - Before handoff: `pnpm run ax:check` must pass and `SESSION_STATE.md` "Next action" must name the next concrete step. A run id typed into a gate row is checked against GitHub by `pnpm run ax:verify`.
 - Hooks (optional, user-level, fail-open): a SessionStart hook loads this branch's ledger, a Stop hook blocks a "production-ready" style claim while a gate is open, and a PreToolUse guard **denies** a local build/test/lint/install command — the mechanical half of the compute rule above, because prose alone did not hold. Scope, install and limits: `scripts/agent/README.md`.
 - Prefer scoped `git status --short -- <paths>` over broad status when catalog archives or unrelated work would flood output.
@@ -756,7 +756,7 @@ instructions load by `applyTo` glob. Repo rules beat generic skill/agent/plugin 
 - `TASKS.json` — the execution queue. `pnpm run ax:next` picks the next ready task.
 - `VERIFICATION.md` — machine-written evidence index: one row per GitHub Actions run.
   Written only by `pnpm run ax:record`; re-checked by `pnpm run ax:verify`. Never hand-edit.
-- `PROGRESS.md` — compact durable checkpoint ledger. `docs/PROGRESS-ARCHIVE-2026.md` is frozen history.
+- `PROGRESS.md` — compact durable checkpoint ledger (older history in git).
 - `scripts/agent/README.md` — the `ax:*` ledger commands and the compute-locality rule for that script.
 - `.github/instructions/agentic-workflow.instructions.md` — continuity protocol, default loop, agents.
 - `.github/agents/` — one entry agent, `oet-orchestrator.agent.md` (the only agent in the picker), and the four hidden

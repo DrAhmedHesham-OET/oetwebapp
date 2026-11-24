@@ -10,8 +10,7 @@ Rulebook loading and the provider-order rules are in [scoring-and-grounding.md](
 - `docs/speaking/live-voice.md` — the live AI patient (providers, failover, consent, transcript).
 - `docs/speaking/api-surface.md`, `docs/speaking/state-machines.md`, `docs/speaking/architecture.md` — routes, states, design.
 - `docs/SHARED-CODEX-REVIEWER.md` — the reviewer queue shared with Writing.
-- Dated records, history only: `docs/speaking/calibration-reports/`, `docs/speaking/PRD.md`, `docs/speaking/PROGRESS.md`,
-  `docs/speaking/changelog.md`, `docs/speaking-corpus-reclassification-2026-09-09/`.
+- Dated records, history only: `docs/speaking/changelog.md` (calibration reports, `speaking/PRD.md`, `speaking/PROGRESS.md`, and `speaking-corpus-reclassification-2026-09-09` are archived in git).
 
 ## Traps
 

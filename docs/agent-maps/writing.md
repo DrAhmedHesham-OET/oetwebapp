@@ -11,7 +11,7 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
 - `docs/WRITING-FINAL-FIX-PACK-2026-10-17.md` — candidate-facing wording (no "AI") and the answer-leak guard; dated, but
   its wording rules are restated as permanent in `AGENTS.md`.
 - `docs/ops/WRITING-AI-PROVIDERS.md` — providers, sidecars, Codex access tokens.
-- Dated records, history only: `docs/WRITING-FINAL-SOURCE-AUDIT-2026-10-09.md`, `docs/WRITING-CONTENT-DATA-ENTRY-ANALYSIS.md`, `docs/writing-rev8/`.
+- Dated records, historical only (archived in git): WRITING-FINAL-SOURCE-AUDIT-2026-10-09.md, WRITING-CONTENT-DATA-ENTRY-ANALYSIS.md, and writing-rev8.
 
 ## Versions: read the code, not the prose
 

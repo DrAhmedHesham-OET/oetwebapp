@@ -19,7 +19,7 @@ Where agent working memory lives. Layers have exclusive ownership — no file ha
 - [SESSION_STATE.md](../SESSION_STATE.md) — the current run: goal, decisions, verification gates, next action. Schema: [scripts/agent/session-state.template.md](../scripts/agent/session-state.template.md).
 - [TASKS.json](../TASKS.json) — the execution queue; `pnpm run ax:next` picks the next ready task.
 - [VERIFICATION.md](../VERIFICATION.md) — machine-written evidence index, one row per GitHub Actions run. Never hand-edit.
-- [PROGRESS.md](../PROGRESS.md) — compact durable checkpoint ledger; history in [PROGRESS-ARCHIVE-2026.md](PROGRESS-ARCHIVE-2026.md).
+- [PROGRESS.md](../PROGRESS.md) — compact durable checkpoint ledger; older history lives in git (`git log -- PROGRESS.md`).
 - [scripts/agent/README.md](../scripts/agent/README.md) — the `ax:*` commands and the compute-locality rule for that script.
 - [dev/lessons-learned.md](dev/lessons-learned.md) — session-proven gotchas, Mistake → Lesson → Action.
 
@@ -65,6 +65,5 @@ Where agent working memory lives. Layers have exclusive ownership — no file ha
 ## Frontend and QA
 
 - [DESIGN.md](../DESIGN.md) and [PRODUCT.md](PRODUCT.md) — design system and product context for UI work.
-- [qa/test-coverage-map.md](qa/test-coverage-map.md) — which suites cover what.
 
 Historical packs are labelled in place, e.g. [product-strategy/](product-strategy/README.md).

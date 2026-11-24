@@ -8,8 +8,7 @@ Last updated: 2026-11-06
   GitHub Actions run id that proved it.
 - **This is not the current run's memory.** That is `SESSION_STATE.md` + `TASKS.json`.
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
-- Do not paste historical ledgers here. Verbatim history lives in
-  `docs/PROGRESS-ARCHIVE-2026.md`; older still is `git log -- PROGRESS.md`.
+- Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
 ## Active checkpoint - Writing Model Answers P0 accuracy audit: 223 reviewed and live, status PARTIAL (2026-11-07)
 

@@ -39,8 +39,7 @@ Externalized working memory. Three layers, exclusive ownership — no file has t
 - After the deploy for this SHA is green, `pnpm run ax:record` writes real run ids into `VERIFICATION.md`
   and raw logs into the gitignored `.github/agent-state.local.md`; `pnpm run ax:verify` re-checks them
   against GitHub. `VERIFICATION.md` is machine-written — never hand-edit a result.
-- `PROGRESS.md` is the compact durable ledger only; history lives in `docs/PROGRESS-ARCHIVE-2026.md`
-  and git.
+- `PROGRESS.md` is the compact durable ledger only; older history lives in git.
 - Before handoff: `pnpm run ax:check` passes and `SESSION_STATE.md` names the next concrete step.
 
 ## Default loop
