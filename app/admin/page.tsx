@@ -35,6 +35,7 @@ import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
 import { RingStat, SegmentBar, Sparkline } from '@/components/admin/ui/viz';
 import { HandwritingWordReviewCard } from '@/components/domain/admin/writing-paper/word-review/handwriting-word-review-card';
+import { MaterialsShortFoldersAlert } from '@/components/domain/materials/admin/materials-short-folders-alert';
 
 type FetchStatus = 'loading' | 'success' | 'error';
 
@@ -313,6 +314,8 @@ function DashboardContent({
 
   return (
     <div className="space-y-6">
+      {showContent ? <MaterialsShortFoldersAlert /> : null}
+
       {showBilling ? (
         <PendingFulfilmentAlert
           fulfilmentCount={fulfilmentCount}

@@ -157,6 +157,11 @@ export function adminRunMaterialDownloadAudit(deep: boolean): Promise<MaterialDo
   );
 }
 
+/** The expected-file-count check alone (Admin Home warning). Same row shape as `MaterialDownloadAuditReport.expectedCounts`. */
+export function adminGetMaterialExpectedCounts(): Promise<MaterialDownloadAuditReport['expectedCounts']> {
+  return request('/v1/admin/materials/expected-counts');
+}
+
 export function adminGetAudienceOptions(): Promise<AudienceOptions> {
   return request<AudienceOptions>('/v1/admin/materials/audience-options');
 }

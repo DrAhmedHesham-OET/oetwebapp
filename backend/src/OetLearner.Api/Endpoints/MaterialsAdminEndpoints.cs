@@ -75,6 +75,11 @@ public static class MaterialsAdminEndpoints
             MaterialDownloadAuditService audit,
             CancellationToken ct) => Results.Ok(await audit.RunAsync(deep ?? false, ct)));
 
+        // Admin Home warning (owner 26 Nov 2026): the expected-count check alone, read only, no storage proof.
+        admin.MapGet("/expected-counts", async (
+            MaterialDownloadAuditService audit,
+            CancellationToken ct) => Results.Ok(await audit.ExpectedCountsAsync(ct)));
+
         // ── Folder CRUD ──────────────────────────────────────────────────────
 
         admin.MapGet("/folders", async (LearnerDbContext db, CancellationToken ct) =>

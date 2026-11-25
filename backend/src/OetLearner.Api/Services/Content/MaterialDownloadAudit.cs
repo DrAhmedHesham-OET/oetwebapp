@@ -129,6 +129,14 @@ public sealed class MaterialDownloadAuditService(LearnerDbContext db, IFileStora
             CheckExpectedCounts(folders, folderById, allFiles));
     }
 
+    /// <summary>Just the expected-count check, without the per-file storage proof, so Admin Home can show it cheaply.</summary>
+    public async Task<List<MaterialAuditExpected>> ExpectedCountsAsync(CancellationToken ct)
+    {
+        var folders = await db.MaterialFolders.AsNoTracking().ToListAsync(ct);
+        var allFiles = await db.MaterialFiles.AsNoTracking().ToListAsync(ct);
+        return CheckExpectedCounts(folders, folders.ToDictionary(f => f.Id, StringComparer.Ordinal), allFiles);
+    }
+
     // Owner request 26 Nov 2026 (Benchmark audios were only ever 3 of 20 and nothing flagged it): each listed folder must hold its expected number of published files.
     private static List<MaterialAuditExpected> CheckExpectedCounts(
         List<MaterialFolder> folders, Dictionary<string, MaterialFolder> folderById, List<MaterialFile> allFiles)
