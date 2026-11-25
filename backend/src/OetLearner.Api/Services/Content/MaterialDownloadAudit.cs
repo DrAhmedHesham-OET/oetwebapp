@@ -16,6 +16,9 @@ public sealed record MaterialAuditFolder(string FolderId, string Path, int Files
 
 public sealed record MaterialAuditFile(string FileId, string Title, string Folder, string Format, long Bytes);
 
+/// <summary>One "folder should hold N files" entry and what it holds. Status: ok | short | over | folder_not_found | bad_entry.</summary>
+public sealed record MaterialAuditExpected(string Path, int Expected, int Published, int Drafts, string Status);
+
 public sealed record MaterialDownloadAuditReport(
     DateTimeOffset RanAt,
     bool DeepHashCheck,
@@ -32,7 +35,8 @@ public sealed record MaterialDownloadAuditReport(
     int IssuesNotListed,
     int ArchiveLimitGb,
     int InPageLimitMb,
-    int LinkMinutes);
+    int LinkMinutes,
+    IReadOnlyList<MaterialAuditExpected> ExpectedCounts);
 
 /// <summary>
 /// On-demand, admin-only inventory of every published Course Materials file (owner brief 23 Nov 2026, download QA gate).
@@ -121,7 +125,42 @@ public sealed class MaterialDownloadAuditService(LearnerDbContext db, IFileStora
             Math.Max(0, issues.Count - MaxListedIssues),
             Tunables.MaterialsArchiveMaxGb.Value,
             Tunables.MaterialsInPageMaxMb.Value,
-            Tunables.MaterialsDownloadTicketMinutes.Value);
+            Tunables.MaterialsDownloadTicketMinutes.Value,
+            CheckExpectedCounts(folders, folderById, allFiles));
+    }
+
+    // Owner request 26 Nov 2026 (Benchmark audios were only ever 3 of 20 and nothing flagged it): each listed folder must hold its expected number of published files.
+    private static List<MaterialAuditExpected> CheckExpectedCounts(
+        List<MaterialFolder> folders, Dictionary<string, MaterialFolder> folderById, List<MaterialFile> allFiles)
+    {
+        static string Key(string path) => string.Join('/', path.Split('/').Select(p => p.Trim())).ToLowerInvariant();
+
+        var byPath = folders.ToLookup(f => Key(FolderPath(f.Id, folderById)));
+        var result = new List<MaterialAuditExpected>();
+        foreach (var entry in Tunables.MaterialsExpectedFileCounts.Value)
+        {
+            var cut = entry.LastIndexOf('=');
+            if (cut <= 0 || !int.TryParse(entry[(cut + 1)..].Trim(), out var expected) || expected < 0)
+            {
+                result.Add(new MaterialAuditExpected(entry, 0, 0, 0, "bad_entry"));
+                continue;
+            }
+
+            var path = entry[..cut].Trim();
+            var ids = byPath[Key(path)].Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+            if (ids.Count == 0)
+            {
+                result.Add(new MaterialAuditExpected(path, expected, 0, 0, "folder_not_found"));
+                continue;
+            }
+
+            var inFolder = allFiles.Where(f => f.FolderId is not null && ids.Contains(f.FolderId)).ToList();
+            var published = inFolder.Count(f => f.Status == ContentStatus.Published);
+            var status = published == expected ? "ok" : published < expected ? "short" : "over";
+            result.Add(new MaterialAuditExpected(path, expected, published, inFolder.Count - published, status));
+        }
+
+        return result;
     }
 
     private async Task<(string Code, string Detail)?> CheckAsync(MaterialFile file, bool deep, CancellationToken ct)

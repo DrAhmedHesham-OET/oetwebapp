@@ -44,4 +44,9 @@ public static partial class Tunables
         "materials.archive_min_free_gb", AreaMaterialsDownloads, "Disk space kept free",
         "A folder ZIP is refused when building it would leave less than this much free space on the storage disk, so a large ZIP can never fill the server. Not enforced on S3-compatible storage.",
         5, 0, 500, "GB");
+
+    public static readonly Tunable<IReadOnlyList<string>> MaterialsExpectedFileCounts = Csv(
+        "materials.expected_file_counts", AreaMaterialsDownloads, "Expected file count per folder",
+        "How many published files each Course Materials folder should hold, so a folder that was never fully uploaded shows up in Materials > Download audit instead of staying unnoticed. One entry per folder, separated by commas, written as the folder's path and the number: Listening / Benchmark Exams / Audio=20. The path is the one the audit shows (folder names from the top, separated by ' / '); a folder name with a comma in it cannot be listed. Only the files directly inside that folder are counted, and only Published ones. The audit reports a folder that holds fewer files than listed (short), more (over), cannot be found (renamed or deleted: fix the entry), or an entry it cannot read. Nothing is blocked or changed; the check runs when an admin runs the audit. Default: the 20 Benchmark Listening audios and the 20 Benchmark transcripts.",
+        "Listening / Benchmark Exams / Audio=20,Listening / Benchmark Exams / Benchmark Transcript=20");
 }

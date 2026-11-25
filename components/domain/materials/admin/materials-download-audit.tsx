@@ -20,6 +20,17 @@ const CODE_LABEL: Record<string, string> = {
   storage_unreadable: 'Cannot be read',
 };
 
+function expectedLabel(row: MaterialDownloadAuditReport['expectedCounts'][number]): string {
+  const drafts = row.drafts > 0 ? ` ${row.drafts} more ${row.drafts === 1 ? 'is' : 'are'} Draft (not visible to learners).` : '';
+  switch (row.status) {
+    case 'ok': return `Complete.${drafts}`;
+    case 'short': return `Missing ${row.expected - row.published}.${drafts}`;
+    case 'over': return `${row.published - row.expected} more than expected: check for duplicates.${drafts}`;
+    case 'folder_not_found': return 'No folder with this path (renamed or deleted). Fix the entry.';
+    default: return 'Entry not understood. Use: Folder / Path=number.';
+  }
+}
+
 /**
  * Download QA gate (owner brief 23 Nov 2026): one click lists every published Course Materials file with its result, the
  * totals by skill and format, and the folders big enough to need ZIP64. It only reads; nothing is repaired or changed.
@@ -109,6 +120,44 @@ export function MaterialsDownloadAudit() {
               </p>
             </CardContent>
           </Card>
+
+          {report.expectedCounts.length > 0 ? (
+            <Card>
+              <CardContent className="space-y-2 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-admin-fg-strong">Expected file counts</h3>
+                  <Badge variant={report.expectedCounts.every((row) => row.status === 'ok') ? 'success' : 'danger'}>
+                    {report.expectedCounts.every((row) => row.status === 'ok')
+                      ? 'Every listed folder is complete'
+                      : `${report.expectedCounts.filter((row) => row.status !== 'ok').length} folder(s) need attention`}
+                  </Badge>
+                </div>
+                <table className="w-full text-left text-xs">
+                  <thead className="text-admin-fg-muted">
+                    <tr>
+                      <th className="py-1 font-semibold">Folder</th>
+                      <th className="py-1 text-right font-semibold">Expected</th>
+                      <th className="py-1 text-right font-semibold">Published</th>
+                      <th className="py-1 pl-3 font-semibold">Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.expectedCounts.map((row) => (
+                      <tr key={row.path} className="border-t border-admin-border">
+                        <td className="py-1.5 font-semibold text-admin-fg-strong">{row.path}</td>
+                        <td className="py-1.5 text-right tabular-nums">{row.expected}</td>
+                        <td className="py-1.5 text-right tabular-nums">{row.published}</td>
+                        <td className="py-1.5 pl-3 text-admin-fg-muted">
+                          {expectedLabel(row)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-xs text-admin-fg-muted">Add or change entries in Settings &gt; All backend tunables &gt; Materials &gt; Expected file count per folder.</p>
+              </CardContent>
+            </Card>
+          ) : null}
 
           {report.issues.length > 0 ? (
             <Card>

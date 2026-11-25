@@ -145,6 +145,7 @@ export interface MaterialDownloadAuditReport {
   archiveLimitGb: number;
   inPageLimitMb: number;
   linkMinutes: number;
+  expectedCounts: { path: string; expected: number; published: number; drafts: number; status: 'ok' | 'short' | 'over' | 'folder_not_found' | 'bad_entry' }[];
 }
 
 export function adminRunMaterialDownloadAudit(deep: boolean): Promise<MaterialDownloadAuditReport> {
