@@ -73,6 +73,11 @@ public static class WritingValidatorSelfCheck
         new("Correct English", "'Her pharmacy record lists ...' is a complete sentence", "Allergies: none known", "Despite this suspected allergy, her pharmacy record lists no known allergies.", "sentence_fragment", false),
         new("Correct English", "'Mrs Jones commenced chemoradiotherapy' is not note-form medication English", "Chemoradiotherapy commenced", "Mrs Jones commenced chemoradiotherapy on 1 March 2010.", "medication_passive_grammar", false),
         new("Correct English", "'Amlodipine commenced' is still note-form medication English", "Amlodipine commenced", "Amlodipine commenced on 1 March 2010.", "medication_passive_grammar", true),
+        // WA-02 (owner brief 25 Nov 2026): the generated HbA1c wording. A candidate's 'an HbA1c of 10%' is accepted elsewhere (the validator is Model Answer only).
+        new("Result wording", "WA-02: 'an HbA1c of 10%' is held in a Model Answer, with the HbA1c fix (never 'a HbA1c level at')", "HbA1c 10%", "Mrs Jones had an HbA1c of 10%.", "result_at_wording", true, ExpectFix: "HbA1c at ...", ForbidFix: "a HbA1c level at ..."),
+        new("Result wording", "WA-02: a headless 'HbA1c 10%' is held in a Model Answer", "HbA1c 10%", "Mrs Jones had HbA1c 10%.", "result_at_wording", true, ExpectFix: "HbA1c at ..."),
+        new("Result wording", "WA-02: 'HbA1c at 10%' passes", "HbA1c 10%", "Mrs Jones had HbA1c at 10%.", "result_at_wording", false),
+        new("Result wording", "WA-02: 'an HbA1c level of 10%' passes", "HbA1c 10%", "Mrs Jones had an HbA1c level of 10%.", "result_at_wording", false),
     ];
 
     // ---------------------------------------------------------------------------------------------------------

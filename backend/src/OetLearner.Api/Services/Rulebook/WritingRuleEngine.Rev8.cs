@@ -2349,24 +2349,32 @@ private static string? ReLineSurname(string reLine)
         foreach (Match m in ResultOfValueRe.Matches(s.Body))
         {
             var noun = m.Groups["noun"].Value;
-            var count = noun.EndsWith("count", StringComparison.OrdinalIgnoreCase);
-            var fix = count ? "a " + noun + " at ..." : "a " + noun + " level at ...";
+            var fix = ResultAtFix(noun);
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
-                "State the result with the canonical \"at\" wording on a complete result noun: \"" + fix + "\" — never an \"of\" form.",
+                IsHbA1c(noun)
+                    ? "State HbA1c in the generated wording: \"HbA1c at ...\" or \"an HbA1c level of ...\" (\"an HbA1c of ...\" is accepted from a candidate but is not the Model Answer wording)."
+                    : "State the result with the canonical \"at\" wording on a complete result noun: \"" + fix + "\" — never an \"of\" form.",
                 Quote: m.Value.Trim(), Start: bodyOffset + m.Index, End: bodyOffset + m.Index + m.Length,
                 FixSuggestion: fix);
         }
         foreach (Match m in ResultBareValueRe.Matches(s.Body))
         {
             var noun = m.Groups["noun"].Value;
-            var count = noun.EndsWith("count", StringComparison.OrdinalIgnoreCase);
-            var fix = count ? "a " + noun + " at ..." : "a " + noun + " level at ...";
+            var fix = ResultAtFix(noun);
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
                 "The result value is stated without its measurement noun and connector. Use the canonical wording \"" + fix + "\" (e.g. \"a reduced glucose level at 10 mg/dL\").",
                 Quote: m.Value.Trim(), Start: bodyOffset + m.Index, End: bodyOffset + m.Index + m.Length,
                 FixSuggestion: fix);
         }
     }
+
+    private static bool IsHbA1c(string noun) => string.Equals(noun, "HbA1c", StringComparison.OrdinalIgnoreCase);
+
+    // WA-02 (owner, 25 Nov 2026): HbA1c is "HbA1c at 10%" (or "an HbA1c level of 10%"), never "a HbA1c level at 10%".
+    private static string ResultAtFix(string noun)
+        => noun.EndsWith("count", StringComparison.OrdinalIgnoreCase) ? "a " + noun + " at ..."
+            : IsHbA1c(noun) ? "HbA1c at ..."
+            : "a " + noun + " level at ...";
 
     // OA3-05 — a dangling treatment modifier: "A catheter urine culture grew
     // Staphylococcus saprophyticus, treated with five days of Keflex." reads

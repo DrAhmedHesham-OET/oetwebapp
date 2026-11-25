@@ -76,9 +76,9 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
 
         var scored = await db.WritingAssessmentErrors.AsNoTracking()
             .Where(e => e.Severity != "info" && !e.IsGroupedDuplicate && e.RuleSource != null && e.RuleSource.StartsWith("AI"))
-            .Select(e => new { e.ReportId, e.CandidateWording, e.WhyItMatters })
+            .Select(e => new { e.ReportId, e.CandidateWording, e.WhyItMatters, e.Correction })
             .ToListAsync(ct);
-        var hits = scored.Where(e => WritingValidWordingGuard.Check(e.CandidateWording, e.WhyItMatters) is not null).ToList();
+        var hits = scored.Where(e => WritingValidWordingGuard.Check(e.CandidateWording, e.WhyItMatters, fix: e.Correction) is not null).ToList();
         if (hits.Count > 0)
         {
             var reportIds = hits.Select(h => h.ReportId).Distinct().ToList();
@@ -93,7 +93,7 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
             foreach (var letter in letters.Where(l => !keptIds.Contains(l.SubmissionId.ToString())))
             {
                 var hit = hits.FirstOrDefault(h => h.ReportId == letter.Id
-                    && WritingValidWordingGuard.Check(h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot) is not null);
+                    && WritingValidWordingGuard.Check(h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot, h.Correction) is not null);
                 if (hit is not null && !wanted.ContainsKey(letter.SubmissionId))
                 {
                     wanted[letter.SubmissionId] = ("valid_wording", hit.CandidateWording);

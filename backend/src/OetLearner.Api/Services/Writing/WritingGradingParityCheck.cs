@@ -17,7 +17,9 @@ public static class WritingGradingParityCheck
 {
     private const string Group = "Parity";
 
-    private sealed record FairnessCase(string Id, string Name, string Quote, string Message, string? ExpectKind, string? ExpectCriterion = null);
+    private sealed record FairnessCase(
+        string Id, string Name, string Quote, string Message, string? ExpectKind, string? ExpectCriterion = null,
+        string? Fix = null, string? ExpectFix = null, string? ForLetter = null);
 
     private const string LadyMessage = "'Lady' is informal for professional correspondence. Her marital status is not relevant to the medication history and adds nothing for the reader.";
     private const string AgeWordsMessage = "The age should be written in words rather than digits.";
@@ -43,7 +45,51 @@ public static class WritingGradingParityCheck
         new("T03c", "'70kg' without a space is a real fault and keeps its finding", "weighs 70kg", "Leave a space between the number and its unit.", null),
         new("T07a", "A wrong dose keeps its finding", "2mg three times a day", "The case notes record 25 mg three times daily; writing 2 mg changes the dose.", null),
         new("T07b", "An unsupported fact keeps its finding", "On 17/06/2014", "The case notes record only the month; the day is an invented fact.", null),
+
+        // Owner brief 25 Nov 2026 (WA-01..WA-04), regression matrix T01-T06. Accepted variants must come back as coaching;
+        // each negative control must keep its finding.
+        new("WA-T01a", "WA-01: 'HbA1c at 10%' and 'LDL-C at 3.7 mmol/L' after 'Investigations revealed' need no at-to-of swap", "Investigations revealed HbA1c at 10% and LDL-C at 3.7 mmol/L.", "Use 'of' instead of 'at' for investigation values.", Wording),
+        new("WA-T01b", "WA-01: 'an HbA1c level of 10%' needs no of-to-at swap", "Investigations revealed an HbA1c level of 10%.", "Use 'at' rather than 'of' after investigations.", Wording),
+        new("WA-T01c", "WA-01: 'a blood pressure of 140/90 mmHg' needs no of-to-at swap", "She had a blood pressure of 140/90 mmHg.", "'of' should be 'at' here: a blood pressure at 140/90 mmHg.", Wording),
+        new("WA-T01d", "WA-01: 'blood pressure remained at 140/90 mmHg' needs no at-to-of swap", "Her blood pressure remained at 140/90 mmHg.", "Replace 'at' with 'of'.", Wording),
+        new("WA-T01e", "WA-01: a swap that exists only in the Suggested fix is still recognised", "HbA1c at 10%", "Reword for a more natural investigation phrase.", Wording, Fix: "an HbA1c of 10%"),
+        new("WA-T01f", "WA-01: a claim that the preposition itself is 'grammatically incorrect' is still recognised as the same complaint", "Investigations revealed an HbA1c level of 10%.", "The preposition 'of' is grammatically incorrect after investigations; use 'at'.", Wording),
+        new("WA-T02a", "WA-02: 'HbA1c at 10%' needs no forced article or 'level'", "HbA1c at 10%", "Add an article and the word 'level': an HbA1c level of 10%.", Wording),
+        new("WA-T02b", "WA-02: 'an HbA1c of 10%' needs no forced 'level'", "an HbA1c of 10%", "The word 'level' is missing: write an HbA1c level of 10%.", Wording),
+        new("WA-T02c", "WA-02: 'an HbA1c level of 10%' needs no deletion of 'level'", "an HbA1c level of 10%", "Delete 'level': an HbA1c of 10% is shorter.", Wording),
+        new("WA-T03a", "WA-02: the reported card (HBA1C and LDLC, fix swaps at to of) becomes a notation tip that keeps 'at' and invents no unit", "HBA1C at 10% ... LDLC at 3.7",
+            "The endocrinologist can understand these abbreviations. For conventional presentation, use 'HbA1c' and 'LDL cholesterol'.", Wording,
+            Fix: "an HbA1c of 10% and an LDL cholesterol level of 3.7", ExpectFix: "HbA1c at 10% ... LDL-C at 3.7"),
+        new("WA-T03b", "WA-02: expansion of HbA1c and LDL-C is never forced on a clinician reader", "HbA1c and LDL-C were reviewed.", "Expand the abbreviations HbA1c and LDL-C on first use.", Wording),
+        new("WA-T03c", "WA-02: 'LDLC' capitalisation or hyphenation is a notation tip only", "LDLC at 3.7", "Capitalisation and hyphenation: write LDL-C.", Wording, ExpectFix: "LDL-C at 3.7"),
+        new("WA-T04a", "WA-03: 'related to her mother' is not automatically non-concise", "She has a family history of myocardial infarction related to her mother.", "'related to her mother' is wordy. Use 'in her mother'.", FamilyWording),
+        new("WA-T04b", "WA-03: 'through her mother' is not automatically non-concise", "She has a family history of myocardial infarction through her mother.", "This phrase is unnecessarily wordy; use 'in her mother'.", FamilyWording),
+        new("WA-T04c", "WA-03: 'in her mother' is the idiomatic form and is never wordy", "She has a family history of myocardial infarction in her mother.", "This is longer than necessary.", FamilyWording),
+        new("WA-T05a", "WA-04: 'who has presented with symptoms suggestive of' keeps its uncertainty", "who has presented with symptoms suggestive of", "This introduction is wordy; remove 'suggestive of' and state the diagnosis directly.", Diagnostic),
+        new("WA-T05b", "WA-04: 'who has presented with symptoms consistent with' keeps its uncertainty", "who has presented with symptoms consistent with", "This introduction is wordy; remove 'consistent with' and state the diagnosis directly.", Diagnostic),
+        new("WA-T05c", "WA-04: 'who has features suggestive of' keeps its uncertainty", "who has features suggestive of", "Too wordy: the clause should be shortened.", Diagnostic),
+        new("WA-T05d", "WA-04: 'who has features consistent with' keeps its uncertainty", "who has features consistent with", "Wordy introduction; simplify it.", Diagnostic),
+        new("WA-T06a", "Negative control: a changed lab value keeps its finding", "HbA1c at 10%", "The value should be 7.5%; use 'of' instead of 'at'.", null),
+        new("WA-T06b", "Negative control: a changed unit keeps its finding", "LDL-C at 3.7 mmol/L", "The unit should be mg/dL, not mmol/L; 'at' should be 'of'.", null),
+        new("WA-T06c", "Negative control: the wrong relative keeps its finding", "She has a family history of myocardial infarction related to her father.", "The case notes record the mother, not the father.", null),
+        new("WA-T06d", "Negative control: a suspected diagnosis written as confirmed keeps its finding", "who has presented with symptoms consistent with gout", "The case notes record only suspected gout; 'consistent with' reads as a confirmed diagnosis.", null),
+        new("WA-T06e", "Negative control: an unclear abbreviation keeps its finding", "HBA1C at 10% and LDLC at 3.7", "'LDLC' is an unclear abbreviation here.", null),
+        new("WA-T06f", "Negative control: a genuinely ungrammatical frame keeps its finding", "Her blood pressure remained of 140/90 mmHg.", "'of' is ungrammatical after 'remained'; use 'at'.", null),
+        new("WA-T06g", "Negative control: a reader who may not know the abbreviation keeps its finding", "HbA1c at 10%", "The reader is a school nurse who may not know the abbreviation HbA1c; expand it.", null),
+        new("WA-T06h", "Negative control: a genuinely ambiguous family history keeps its finding", "She has a family history of cancer related to her mother.", "It is unclear which cancer is meant, and the phrase is wordy.", null),
+        new("WA-T06i", "Negative control: an irrelevant family history keeps its finding", "She has a family history of asthma related to her mother.", "The family history is irrelevant to this request and wordy.", null),
+        new("WA-T06j", "Negative control: a second, genuine grammar claim bundled with an at/of complaint keeps its finding", "HbA1c at 10% and LDL-C at 3.7 were noted.", "'at' should be 'of', and 'were' is ungrammatical.", null),
+        new("WA-T06k", "Negative control: a capitalisation claim about something else in the same quote keeps its finding", "HbA1c at 10% was reviewed by dr smith", "Capitalise 'Dr Smith'.", null),
+        new("WA-T06l", "Negative control: a family history the reader does not need keeps its finding", "She has a family history of asthma in her mother.", "The family history is unnecessary here and can be removed.", null),
+        new("WA-T06m", "Negative control: a non-clinical recipient (an employer) keeps an abbreviation-expansion finding", "HbA1c at 10%", "Expand HbA1c on first use.", null,
+            ForLetter: "Human Resources Manager\nAcme Pty Ltd\n\nDear Ms Lee,\nRe: Mr Kim\n\nI am writing about Mr Kim. His HbA1c at 10% was reviewed.\n\nYours sincerely,\nDoctor"),
+        new("WA-T03d", "WA-02: the same request to a clinician recipient is optional coaching only", "HbA1c at 10%", "Expand HbA1c on first use.", Wording,
+            ForLetter: "Dr Anne Rao\nEndocrinologist\nCity Hospital\n\nDear Dr Rao,\nRe: Mr Kim\n\nI am writing about Mr Kim. His HbA1c at 10% was reviewed.\n\nYours sincerely,\nDoctor"),
     ];
+
+    private const string Wording = "clinical_value_wording";
+    private const string FamilyWording = "family_history_wording";
+    private const string Diagnostic = "diagnostic_introduction";
 
     // The grader and reviewer text every profession must carry unchanged.
     private static readonly string[] ContractMarkers =
@@ -55,6 +101,10 @@ public static class WritingGradingParityCheck
         "32. Optional personal details",
         "33. One finding, one problem",
         "34. One standard for every profession",
+        "35. WA-01 Investigation and vital-sign values",
+        "36. WA-02 HbA1c, LDL-C and the article",
+        "37. WA-03 Family history and relationship",
+        "38. WA-04 Clinical introductions and diagnostic certainty",
         "SOURCE-GROUNDING CHECK",
         "ADDENDUM FIVE",
         "severity advisory",
@@ -78,12 +128,13 @@ public static class WritingGradingParityCheck
 
         foreach (var c in Cases)
         {
-            var verdict = WritingValidWordingGuard.Check(c.Quote, c.Message);
+            var verdict = WritingValidWordingGuard.Check(c.Quote, c.Message, c.ForLetter, c.Fix);
             var ok = c.ExpectKind is null
                 ? verdict is null
-                : verdict is not null && verdict.Kind == c.ExpectKind && (c.ExpectCriterion is null || verdict.Criterion == c.ExpectCriterion);
+                : verdict is not null && verdict.Kind == c.ExpectKind && (c.ExpectCriterion is null || verdict.Criterion == c.ExpectCriterion)
+                    && (c.ExpectFix is null || verdict.Fix == c.ExpectFix);
             results.Add(new(Group, $"{c.Id}: {c.Name}", "valid_wording_guard", c.ExpectKind is not null, verdict is not null, ok,
-                verdict is null ? "finding kept" : "advisory (" + verdict.Kind + ")"));
+                verdict is null ? "finding kept" : "advisory (" + verdict.Kind + ")" + (verdict.Fix is null ? string.Empty : "; fix: " + verdict.Fix)));
         }
 
         results.Add(Row("T08a: A quote that is not in the letter, the case notes or the task is flagged for the reviewer", true,
@@ -99,6 +150,7 @@ public static class WritingGradingParityCheck
         foreach (var profession in Enum.GetValues<ExamProfession>())
         {
             results.Add(ApplierRow(profession));
+            results.Add(WaApplierRow(profession));
             results.Add(ContractRow(profession, buildPrompt, contractHashes));
         }
 
@@ -173,11 +225,68 @@ public static class WritingGradingParityCheck
         }
     }
 
+    private const string WaLetter =
+        "Dear Dr Rao,\nRe: Mrs Tomomi Aoki, aged 20\n\nI am writing to update you on Mrs Aoki. Investigations revealed HBA1C at 10% and her cholesterol was reviewed. Her LDLC at 3.7 was noted.\n\nYours sincerely,\nPharmacist";
+
+    private const string WaNotes = "Mrs Tomomi Aoki, 20\nHbA1c 10%\nLDL-C 3.7\nRefer to endocrinologist";
+
+    // WA-T07 (owner brief 25 Nov 2026): the reported card, through the real reviewer applier, per profession. The card (quote joined by an
+    // ellipsis, a Suggested fix that swaps at to of) becomes advisory with the notation tip and 'at' kept, the criterion it lowered may be
+    // raised, and a finding about a changed value next to it keeps its severity.
+    private static WritingValidatorSelfCheck.CaseResult WaApplierRow(ExamProfession profession)
+    {
+        var name = $"{profession}: WA-T07 reviewer applier turns the reported HBA1C/LDLC card into coaching and keeps a changed-value finding";
+        try
+        {
+            var card = new WritingAssessmentRuleFinding(
+                "AI:OW-017", "register_jargon", "minor",
+                "The endocrinologist can understand these abbreviations. For conventional presentation, use 'HbA1c' and 'LDL cholesterol'.",
+                "HBA1C at 10% ... LDLC at 3.7", "an HbA1c of 10% and an LDL cholesterol level of 3.7", null, null, "genre_style",
+                ProvenanceTag: WritingProvenanceTags.OetOfficial, CandidateBehavior: WritingCandidateBehaviors.ScoreBearing);
+            var value = new WritingAssessmentRuleFinding(
+                "AI:G-W-139", "content", "major", "The case notes record HbA1c 7.5%, not 10%, so this value is wrong.", "HBA1C at 10%", "HbA1c at 7.5%", null, null, "content",
+                ProvenanceTag: WritingProvenanceTags.OetOfficial, CandidateBehavior: WritingCandidateBehaviors.ScoreBearing);
+            var request = new WritingReviewRequest(
+                Guid.Empty, "self-check", 0, null, "practice", profession.ToString().ToLowerInvariant(), "LT-RR", string.Empty, WaNotes, WaLetter,
+                new WritingReviewScores(2, 4, 5, 3, 5, 3, 300), "self-check",
+                [
+                    WritingReviewFinding.From("f1", WritingReviewFindingOrigin.Ai, card),
+                    WritingReviewFinding.From("f2", WritingReviewFindingOrigin.Ai, value),
+                ],
+                [], [], null, (_, _) => Task.CompletedTask, WritingReviewMode.Shadow);
+            var decision = new WritingReviewDecision(
+                "corrected", null, [], [], [],
+                new Dictionary<string, int>
+                {
+                    ["purpose"] = 2, ["content"] = 4, ["conciseness_clarity"] = 5, ["genre_style"] = 4,
+                    ["organisation_layout"] = 5, ["language"] = 3,
+                },
+                [new WritingReviewScoreChange("genre_style", 3, 4, ["f1"])],
+                null, [], null, [], "{}");
+            var outcome = WritingReviewApplier.Apply(request, decision, new WritingReviewOptions(), enhancedPass: false);
+
+            var cardAfter = outcome.Findings.FirstOrDefault(f => f.Id == "f1")?.Finding;
+            var valueAfter = outcome.Findings.FirstOrDefault(f => f.Id == "f2")?.Finding;
+            var checks = new List<string>();
+            if (cardAfter is not { Severity: "info" }) checks.Add("the reported card is not advisory");
+            if (cardAfter?.FixSuggestion != "HbA1c at 10% ... LDL-C at 3.7") checks.Add("the card's fix does not keep 'at' with the conventional notation");
+            if (valueAfter is not { Severity: "major" }) checks.Add("the changed-value finding lost its severity");
+            if (outcome.Scores.C4 != 4) checks.Add("justified Genre & Style rise was refused");
+            var ok = checks.Count == 0;
+            return new(Group, name, "reviewer_applier", true, ok, ok,
+                ok ? $"coaching: 1 card (fix \"{cardAfter!.FixSuggestion}\"); kept: 1 changed-value finding; Genre & Style 3 -> {outcome.Scores.C4}" : string.Join("; ", checks));
+        }
+        catch (Exception ex)
+        {
+            return new(Group, name, "reviewer_applier", true, false, false, "check crashed: " + ex.GetType().Name);
+        }
+    }
+
     // T11: the real grounded grading prompt for this profession, across every letter type.
     private static WritingValidatorSelfCheck.CaseResult ContractRow(
         ExamProfession profession, Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt, HashSet<string> allProfessions)
     {
-        var name = $"{profession}: one candidate-grading contract (firewall 28-34, source-grounding, advisory severity) in the real grading prompt";
+        var name = $"{profession}: one candidate-grading contract (firewall 28-38, source-grounding, advisory severity) in the real grading prompt";
         if (buildPrompt is null) return new(Group, name, "grading_contract", true, false, false, "prompt builder not available");
         try
         {
@@ -280,6 +389,7 @@ public static class WritingGradingParityCheck
             var doctrine = texts.Select(t => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(t[..t.IndexOf("Profession:", StringComparison.Ordinal)])))[..12]).Distinct().ToList();
             var ok = doctrine.Count == 1
                 && texts.All(t => t.Contains("Valid English is never a fault, in any profession", StringComparison.Ordinal)
+                    && t.Contains("Owner-taught clinical wording is valid English", StringComparison.Ordinal)
                     && t.Contains("wording check (computed)", StringComparison.Ordinal)
                     && t.Contains("Apply the SAME standard to every profession", StringComparison.Ordinal));
             return new(Group, name, "reviewer_contract", true, ok, ok,

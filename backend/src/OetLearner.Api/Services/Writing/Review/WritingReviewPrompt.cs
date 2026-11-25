@@ -10,11 +10,11 @@ namespace OetLearner.Api.Services.Writing.Review;
 public static class WritingReviewPrompt
 {
     /// <summary>Folded into the stage fingerprint: a prompt change never resumes an older stage.</summary>
-    public const string Version = "writing-review.v3";
+    public const string Version = "writing-review.v4";
 
     // Both stay under the AiOperation.PromptVersion column (varchar 32).
-    public const string TemplateId = "writing.review.v3";
-    public const string EnhancedTemplateId = "writing.review.enh.v3";
+    public const string TemplateId = "writing.review.v4";
+    public const string EnhancedTemplateId = "writing.review.enh.v4";
 
     private const string ReplySchema = """
         {
@@ -71,6 +71,7 @@ public static class WritingReviewPrompt
         sb.AppendLine("- Routine linker choices are coaching: advisory, zero score deduction.");
         sb.AppendLine("- Exact template phrases are not penalised unless the approved rulebook makes that phrase a hard requirement.");
         sb.AppendLine("- Valid English is never a fault, in any profession. A person descriptor (lady, woman, man, gentleman) is a register choice: advisory at most, and never a Genre & Style deduction unless the letter's tone is shown to be dismissive or inappropriate for this reader. A correctly written age (a 20-year-old woman, aged 20, she is 20 years old) and a correctly spaced value and unit (70 kg, 37.8 °C, 120/80 mmHg) are never a language or number-format fault.");
+        sb.AppendLine("- Owner-taught clinical wording is valid English, never an error and never a conciseness point (owner decision 25 Nov 2026). \"at\" and \"of\" are both correct before an investigation or vital-sign value (HbA1c at 10%, an HbA1c level of 10%, a blood pressure of 140/90 mmHg, blood pressure remained at 140/90 mmHg): never require an at-to-of swap; only a genuinely ungrammatical frame such as \"remained of 140/90 mmHg\" is a fault. HbA1c at 10%, an HbA1c level of 10% and an HbA1c of 10% are all correct. HbA1c, HBA1C, LDL-C and LDLC are understood by a clinician reader: variant capitalisation or hyphenation is at most an advisory notation tip with no expansion and no penalty (an abbreviation a reader would genuinely not understand is still judged for clarity). A family history \"in\", \"related to\" or \"through\" a clearly named relative, and \"who has presented with symptoms / who has features suggestive of / consistent with ...\", are accepted: never wordy, and never shorten them by removing diagnostic uncertainty. A changed value or unit, a wrong relative, a suspected diagnosis written as confirmed and an unclear abbreviation remain real findings: confirm those.");
         sb.AppendLine("- Optional personal details (marital status, hobbies, occupation) that this reader does not need are a Conciseness & Clarity point at most, judged against the task and the recipient. They are never a Genre & Style or Language point, and the message must not claim a grammar fault.");
         sb.AppendLine("- Separate an ERROR from a PREFERENCE. An error (wrong, unsupported or misleading content, a meaning-changing language fault, a missing required request) keeps its severity. A preference (a more neutral term, a shorter phrasing, an optional detail) is advisory: rule it advisory, not minor. One finding must be about one problem: when a card bundles a register or language point with a relevance point, rule the weaker half advisory and keep the real point under the criterion it belongs to.");
         sb.AppendLine("- Apply the SAME standard to every profession. Never mark a letter harder or softer because it is for Medicine, Pharmacy, Physiotherapy or Nursing: the criteria, the weights, the severity doctrine and these principles are identical, and only the task, the case notes and the reader differ.");
@@ -166,7 +167,7 @@ public static class WritingReviewPrompt
                 sb.AppendLine("   quote check (computed): the quoted wording cannot be found in the letter, the case notes or the task. Unless it describes an omission, the quote is invented or mismatched: rule it false_positive.");
             }
 
-            if (f.Severity != "info" && WritingValidWordingGuard.Check(f.Quote, f.Message, request.Letter) is { } wording)
+            if (f.Severity != "info" && WritingValidWordingGuard.Check(f.Quote, f.Message, request.Letter, f.FixSuggestion) is { } wording)
             {
                 sb.AppendLine($"   wording check (computed): the wording this finding calls a fault is valid English ({wording.Kind.Replace('_', ' ')}); rule it advisory, not a defect.");
             }

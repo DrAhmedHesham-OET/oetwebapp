@@ -40,7 +40,9 @@ export function WritingValidatorSelfCheck() {
           pending actions through the live Model Answer validator on the server. The Parity rows then check, for every
           profession, that valid wording (a person descriptor, a correctly written age, a correctly spaced value and unit) is
           never scored as a fault, that the reviewer keeps a genuine defect, and that the real grading prompt carries the
-          same candidate-grading contract. The Accuracy audit rows are the regression matrix T01-T15 of the Model Answer
+          same candidate-grading contract. The WA rows (25 Nov 2026) cover at versus of, HbA1c and LDL-C notation, family
+          history wording and suggestive of or consistent with introductions, each next to its negative controls
+          (a changed value or unit, a wrong relative, an unsupported diagnosis, an unclear abbreviation). The Accuracy audit rows are the regression matrix T01-T15 of the Model Answer
           handover: known and new readers, discharge tense, repeated or invented requests, the sign-off rules and the live
           answer path. Nothing is stored and no AI is called.
         </CardDescription>

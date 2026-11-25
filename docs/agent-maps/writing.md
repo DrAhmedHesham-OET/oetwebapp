@@ -34,7 +34,9 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
 - `backend/src/OetLearner.Api/Services/Writing/WritingValidWordingGuard.cs` — the valid-wording firewall in code (a person
   descriptor, a correctly written age, a correctly spaced value and unit are never a fault), applied on the primary grade,
   the reviewer's reply and at read time; `WritingReReviewService.cs` + `WritingSubmissionEvaluationPipeline.ReReviewAsync` — the Writing hub's Re-review panel (reviewer on the stored first-stage grade, admin click only); `WritingGradingParityCheck.cs` — the per-profession parity rows of the admin
-  validator self-check. Record: `docs/WRITING-GRADING-PARITY-2026-11-06.md`.
+  validator self-check. Record: `docs/WRITING-GRADING-PARITY-2026-11-06.md`. The owner-taught wording (at/of, HbA1c and LDL-C, family history,
+  "suggestive of / consistent with", WA-01..WA-04, firewall items 35-38) is also decided by the guard's `clinical_value_wording`,
+  `family_history_wording` and `diagnostic_introduction` kinds; record: `docs/WRITING-FALSE-POSITIVE-WA-2026-11-25.md`.
 - `backend/src/OetLearner.Api/Services/Writing/WritingResultRelease.cs` — the 15-minute release hold;
   `WritingGradePriority.cs` — the OET Mastery priority lane (never shortens the hold).
 - `backend/src/OetLearner.Api/Services/Rulebook/WritingRuleEngine.cs` and its partial files — the deterministic

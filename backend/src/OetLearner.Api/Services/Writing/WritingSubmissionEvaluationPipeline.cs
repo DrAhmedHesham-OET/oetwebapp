@@ -2302,7 +2302,7 @@ private async Task AttachTaskModelAnswerAsync(
     /// also keys every stored Model Answer), so identical letters are graded afresh after a behaviour change and never
     /// served a grade produced under the old doctrine. Bump it whenever candidate-facing grading changes.
     /// </summary>
-    private const string CandidateGradingVersion = "2026-11-06.1";
+    private const string CandidateGradingVersion = "2026-11-25.1";
 
     /// <summary>Reuse-key tag of the secondary review: only a grade produced WITH review is reusable while it is enforced.</summary>
     private string ReviewTagFor(WritingReviewMode mode)
@@ -2969,10 +2969,10 @@ private async Task AttachTaskModelAnswerAsync(
     {
         // A finding the case notes prove (a source-fact check) is never coaching.
         if (WritingValidWordingGuard.IsSourceFactRule(finding.RuleId)) return;
-        if (WritingValidWordingGuard.Check(finding.Quote, finding.Message, letter) is not { } verdict) return;
+        if (WritingValidWordingGuard.Check(finding.Quote, finding.Message, letter, finding.FixSuggestion) is not { } verdict) return;
         finding.Severity = "advisory";
         finding.Message = verdict.Message;
-        if (!verdict.KeepFix || string.IsNullOrWhiteSpace(finding.FixSuggestion)) finding.FixSuggestion = finding.Quote;
+        finding.FixSuggestion = WritingValidWordingGuard.FixFor(verdict, finding.FixSuggestion, finding.Quote);
         if (verdict.Criterion is not null) finding.CriterionCode = verdict.Criterion;
     }
 
