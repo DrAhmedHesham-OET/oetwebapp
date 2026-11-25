@@ -32,14 +32,28 @@ correct English and is not flagged. `classification`/`authority` were promoted t
 ## Shared-core packs (6 Nov 2026, owner brief 5 Nov 2026: one grading standard for every profession)
 
 Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry and Dietetics no longer run the legacy `1.2.0` pack.
-`build-canonical-writing-rulebooks.mjs` now builds them too (`SHARED_CORE_PROFESSIONS`): the 346 profession-neutral rows of the
-Medicine pack, byte for byte (OW, DH-W, G-W, OWN-W, OA..OA6), plus their own `PRD-*` rows where Medicine has its `MED-W` block, at
-version `2.5.0-cross-model-audit`. Rule counts: Veterinary 347, Optometry, Occupational Therapy, Speech Pathology and Podiatry 354,
-Dietetics 355. The `R01-R16` block is retired from them (68 of its rows only re-wired detectors the engine runs anyway, several at
+`build-canonical-writing-rulebooks.mjs` now builds them too (`SHARED_CORE_PROFESSIONS`): the 350 profession-neutral rows of the
+Medicine pack, byte for byte (OW, DH-W, G-W, OWN-W, OA..OA6, WA), plus their own `PRD-*` rows where Medicine has its `MED-W` block, at
+version `2.6.0-wa-false-positive` (it was 346 rows at `2.5.0-cross-model-audit` before WA-01..WA-04). Rule counts: Veterinary 351, Optometry, Occupational
+Therapy, Speech Pathology and Podiatry 358, Dietetics 359. The `R01-R16` block is retired from them (68 of its rows only re-wired detectors the engine runs anyway, several at
 a stricter severity and some flagging a letter twice). `PRD-*` rows keep their `PROFESSION_RESOURCE_DERIVED` authority and are all
-`major`, like every canonical profession row, except the Veterinary scope note; the registry itself is unchanged, so `REGISTRY_SHA256`
-stands. Modified Allied Health stays hand-maintained under its 16 Oct 2026 owner decision, minus R06.9, R07.9 and R12.21, which
+`major`, like every canonical profession row, except the Veterinary scope note. Modified Allied Health stays hand-maintained under its 16 Oct 2026 owner decision, minus R06.9, R07.9 and R12.21, which
 contradicted firewall items 29 and 30. The sections below that call these six "legacy" describe the earlier state.
+
+## Owner false-positive rules WA-01..WA-04 (25 Nov 2026)
+
+Source: owner production defect report "Writing assessment: false-positive corrections" (25 Nov 2026); record `docs/WRITING-FALSE-POSITIVE-WA-2026-11-25.md`.
+Four rows appended to the end of the registry (ids `WA-01`..`WA-04`, `profession: "Medicine"`, `Owner Override`, `DR_HESHAM_DIRECT`, explicit `severity: "major"`,
+`applies_to: "all"`), all in existing sections: WA-01 "Investigation and vital-sign grammar, no rigid preposition" (at or of), WA-02 "Results grammar" (HbA1c,
+LDL-C and the article), WA-03 "Conciseness & Clarity" (family history and relationship), WA-04 "Modality and certainty" (introductions and diagnostic certainty).
+`isGlobalOwnerRule` now also matches `WA-nn`, so the rows carry into every canonical pack (Medicine, Nursing, Dentistry, Pharmacy, Physiotherapy, Radiography),
+into the six shared-core packs through the Medicine rows and, by hand, into Modified Allied Health (placed after `OA6-02`). No section was added.
+The registry hash, the builder's `REGISTRY_SHA256`, the pack version (`2.6.0-wa-false-positive`), `publishedAt`, `authoritySource` and the "350 profession-neutral
+rules" text moved together. The twelve generated packs were updated by applying the builder's exact output by hand, because generator runs stay off the workstation
+(AGENTS.md compute rule); a read-only comparison confirmed each file equals the registry mapping for the four rows, every other rule and key equals the previous commit,
+and the bytes equal `JSON.stringify(book, null, 2)`. Run `node scripts/rulebooks/build-canonical-writing-rulebooks.mjs --check` wherever compute is allowed to confirm.
+The candidate-grading prompt (firewall items 35-38) prevails over any rulebook row, so these rows add traceability and the grounded rule list; they change no stored
+Model Answer (a Model Answer's visibility depends on the validator version only).
 
 ## Revision 8 (11 Sep 2026)
 
@@ -50,9 +64,9 @@ addendum's precedence rule (§7) the latest owner rule wins over older conflicti
 
 | Item | Value |
 |---|---|
-| Registry release | `v1.4-cross-model-audit` = v1.1-rev8 + OA-01..OA-15 + OA2-01..OA2-20 + OA3-01..OA3-05 + OA4-01..OA4-03 + OA5-01..OA5-38 (Senior Assessor Release Audit, 16 Sep 2026) + OA6-01..OA6-02 (cross-model audit, 17 Sep 2026) |
-| `OET_AI_Rules_Master.jsonl` SHA-256 | `49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72` (2583 lines, LF), pinned as `REGISTRY_SHA256` in the build script |
-| Canonical rulebook version (6 built packs) | `2.5.0-cross-model-audit`, `publishedAt` `2026-09-17T00:00:00Z`; active Writing rows per pack: Medicine 351, Nursing 358, Dentistry 358, Pharmacy 361, Physiotherapy 361, Radiography 358 (Medicine: 84 sections, 156 critical) |
+| Registry release | `v1.4-cross-model-audit` = v1.1-rev8 + OA-01..OA-15 + OA2-01..OA2-20 + OA3-01..OA3-05 + OA4-01..OA4-03 + OA5-01..OA5-38 (Senior Assessor Release Audit, 16 Sep 2026) + OA6-01..OA6-02 (cross-model audit, 17 Sep 2026) + WA-01..WA-04 (owner false-positive rules, 25 Nov 2026; registry release `v1.5-wa-false-positive`) |
+| `OET_AI_Rules_Master.jsonl` SHA-256 | `cfe6b8bb6f58005536b43cc55008ed742960904968b06f83d3a954f8f5cc797b` (2587 lines, LF), pinned as `REGISTRY_SHA256` in the build script (`49ccef51...` before WA-01..WA-04, 2583 lines) |
+| Canonical rulebook version (6 built packs) | `2.6.0-wa-false-positive`, `publishedAt` `2026-11-25T00:00:00Z`; active Writing rows per pack: Medicine 355, Nursing 362, Dentistry 362, Pharmacy 365, Physiotherapy 365, Radiography 362 (Medicine: 84 sections, 156 critical). Every one of the 13 Writing packs carries the same version |
 | Legacy rulebook version (7 hand-maintained packs) | `1.1.0-rev8` |
 | Deterministic validator | `WritingRuleEngine.ValidatorVersion` = `writing-rules.cross-profession.2026-09-19.1` (128 check-ids; the constant in `WritingRuleEngine.Rev8.cs` is authoritative) |
 

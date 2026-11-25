@@ -115,7 +115,7 @@ public static class WritingGradingParityCheck
 
     // A line of the prompt's rulebook that comes from a shared family. Profession rows (MED-W, NUR-W, PRD-...) differ on purpose.
     private static readonly System.Text.RegularExpressions.Regex SharedRuleLine = new(
-        @"^- \*\*(?:OW|DH-W|G-W|OWN-W|OA\d?)-[^*]+\*\*.*$",
+        @"^- \*\*(?:OW|DH-W|G-W|OWN-W|OA\d?|WA)-[^*]+\*\*.*$",
         System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static readonly System.Text.RegularExpressions.Regex LegacyRuleLine = new(

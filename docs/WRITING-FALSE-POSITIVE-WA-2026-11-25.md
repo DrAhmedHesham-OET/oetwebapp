@@ -39,7 +39,7 @@ the same). Whether any criterion score was lowered by such a card in production 
 
 ## 3. What changed
 
-Rule ids (the brief's proposed ids, kept as the names of firewall items 35-38; see section 8 for the registry decision):
+Rule ids (the brief's proposed ids, kept as the names of firewall items 35-38; the registry rows are in section 8):
 
 | Rule | Candidate grading (grader and reviewer) | Deterministic backstop (guard kind) |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Per layer:
    "HbA1c at ...". A candidate is never held to it (the detector is Model Answer only).
 5. **Versions** (so no earlier grade or review stage is reused): `WritingRev8HouseStyle.Version` = `owner-false-positive-wa-2026-11-25.1`; the candidate-grading
    reuse tag `CandidateGradingVersion` = `2026-11-25.1`; reviewer `writing-review.v4`. `WritingRuleEngine.ValidatorVersion` is deliberately **not** bumped (it keys every stored
-   Model Answer; nothing that decides a Model Answer's validity changed). The rulebook pack versions are unchanged (section 8).
+   Model Answer; nothing that decides a Model Answer's validity changed). The rulebook pack version is bumped with the registry rows (section 8).
 6. **Self-check**: section 5.
 
 Separation of errors, optional coaching and accepted variants (developer action 2): an accepted variant is shown as Advisory with a neutral message that says no change is
@@ -113,10 +113,24 @@ Admin > Writing > Run self-check. Expect every row green. A red row names the ca
    for an unclear abbreviation or a lay reader.
 3. If a candidate letter really does write a changed value, a wrong relative or a suspected diagnosis as confirmed, the finding is kept at the grader's severity.
 
-## 8. Decision: canonical registry rows are not added
+## 8. Canonical registry rows (added 26 Nov 2026, on the owner's instruction)
 
-The brief proposes mapping WA-01..WA-04 into the canonical rule registry. That needs new rows in `docs/canonical-rules/OET_AI_Rules_Master.jsonl`, a new pinned `REGISTRY_SHA256`,
-a rebuild of the twelve `rulebooks/writing/<profession>/rulebook.v1.json` files with `build-canonical-writing-rulebooks.mjs`, and a rule-pack release. The rebuild is generator
-compute that the compute rule keeps off the workstation, and a half-done registry edit would break the pin check. The firewall prevails over any rulebook row (guardrail 11), no
-existing row conflicts with WA-01..WA-04 (`OWN-W-035` already accepts "features suggestive of"), and the code, prompts and self-check carry the rules today. Adding the registry rows is a
-follow-up that needs the owner's go-ahead for a rule-pack release.
+The brief proposed mapping WA-01..WA-04 into the canonical rule registry; the owner asked for it after the first release. Done:
+
+- `docs/canonical-rules/OET_AI_Rules_Master.jsonl`: four rows appended (`WA-01` "Investigation and vital-sign grammar, no rigid preposition", `WA-02` "Results grammar", `WA-03` "Conciseness & Clarity",
+  `WA-04` "Modality and certainty"), all `Owner Override`, `DR_HESHAM_DIRECT`, explicit `major`, `applies_to: "all"`, in existing sections (no section added). Registry release
+  `v1.5-wa-false-positive`, 2587 lines, SHA-256 `cfe6b8bb...c797b`. A read-only check of every existing Medicine row found nothing that conflicts (OA2-08, OA3-04, OA-13, DH-W-046,
+  OWN-W-035 and G-W-060 are consistent with WA-01..WA-04).
+- `scripts/rulebooks/build-canonical-writing-rulebooks.mjs`: `REGISTRY_SHA256` pin, `isGlobalOwnerRule` (matches `WA-nn`), version `2.6.0-wa-false-positive`, `publishedAt` 2026-11-25, `authoritySource`, "350 profession-neutral rules".
+- All 13 `rulebooks/writing/<profession>/rulebook.v1.json` (six registry-built, six shared-core, Modified Allied Health by hand after `OA6-02`): the four rows, the new version, `publishedAt`
+  and `authoritySource`. Counts: Medicine 355, Nursing 362, Dentistry 362, Pharmacy 365, Physiotherapy 365, Radiography 362, Veterinary 351, Optometry / Occupational Therapy /
+  Speech Pathology / Podiatry 358, Dietetics 359, Modified Allied Health 430.
+- `WritingGradingParityCheck.SharedRuleLine` now includes `WA`, so the self-check's "same shared rule text word for word" row also proves the four rows are identical in all 13 packs.
+
+How it was applied: generator runs stay off the workstation (AGENTS.md compute rule), so the builder was **not run**. The four rule objects were written by hand in the exact shape the builder emits and
+spliced into the twelve generated files. A read-only comparison of every file against the registry mapping and the previous commit confirmed: the four objects equal the registry mapping, every other rule and
+every other key equals the previous commit, and the file bytes equal `JSON.stringify(book, null, 2) + "\n"`. Not run: the builder's own `--check`; run it wherever compute is allowed.
+
+Effect and risk: the grounded grading and reviewer prompts now list WA-01..WA-04 (severity `major`) beside the firewall items, so an applied-rule count rises by four in every profession and the rulebook version in
+AI usage records and reuse keys changes. A stored Model Answer is not affected (its visibility depends on the validator version, which is unchanged). `WritingAssessmentPackVersions` is a release-governance table and is
+not tied to the rulebook file content, so no migration was needed. Not changed: the seeded platform documentation text (`Doc09SourceOfTruth`), which still quotes the Revision 8 counts as a historical statement.

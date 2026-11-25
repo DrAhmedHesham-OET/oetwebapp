@@ -1,9 +1,9 @@
 {
-  "version": "2.5.0-cross-model-audit",
+  "version": "2.6.0-wa-false-positive",
   "kind": "writing",
   "profession": "optometry",
-  "publishedAt": "2026-09-17T00:00:00Z",
-  "authoritySource": "OET AI Rules Master — Canonical Registry v1.4-cross-model-audit (2026-09-17: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03 and the Senior Assessor Release Audit OA5-01..OA5-38 and the cross-model audit OA6-01..OA6-02), sha256:49ccef510da49da4b76edfd201c9e617b597e5cebbd9fe53d3fabb2cfc2a3f72 | Optometry: the 346 profession-neutral rules are ported by id from the Medicine book (owner brief 5 Nov 2026, one grading standard for every profession) and the legacy R01-R16 block is retired. The profession block PRD-* stays PROFESSION_RESOURCE_DERIVED from the ULTIMATE FINAL handoff: it is not official OET or Dr Hesham direct teaching, and a later approved source pack supersedes it.",
+  "publishedAt": "2026-11-25T00:00:00Z",
+  "authoritySource": "OET AI Rules Master — Canonical Registry v1.5-wa-false-positive (2026-11-25: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03, the Senior Assessor Release Audit OA5-01..OA5-38, the cross-model audit OA6-01..OA6-02 and the owner false-positive rules WA-01..WA-04), sha256:cfe6b8bb6f58005536b43cc55008ed742960904968b06f83d3a954f8f5cc797b | Optometry: the 350 profession-neutral rules are ported by id from the Medicine book (owner brief 5 Nov 2026, one grading standard for every profession) and the legacy R01-R16 block is retired. The profession block PRD-* stays PROFESSION_RESOURCE_DERIVED from the ULTIMATE FINAL handoff: it is not official OET or Dr Hesham direct teaching, and a later approved source pack supersedes it.",
   "sections": [
     {
       "id": "official-assessment",
@@ -7798,6 +7798,97 @@
         "checkIds": [
           "request_action_unsupported"
         ]
+      }
+    },
+    {
+      "id": "WA-01",
+      "section": "Investigation and vital-sign grammar, no rigid preposition",
+      "severity": "major",
+      "title": "Investigation and vital-sign values: at or of",
+      "body": "Both 'at' and 'of' are correct before an investigation value or a vital-sign value, depending on the sentence; they are not interchangeable in every grammatical frame. Teaching preference: 'at' is commonly taught for investigation values and 'of' for vital-sign noun phrases, but both can be correct in either category. Accept without any penalty for the preposition: 'Investigations revealed HbA1c at 10% and LDL-C at 3.7 mmol/L', 'Investigations revealed an HbA1c level of 10%', 'Her HbA1c was 10%', 'She had a blood pressure of 140/90 mmHg', 'Her blood pressure remained at 140/90 mmHg' and 'Her blood pressure was 140/90 mmHg'. Never apply a universal at-to-of (or of-to-at) replacement rule. Retain the source-specified value and unit exactly and never invent a missing unit. A genuinely ungrammatical frame (for example 'remained of 140/90 mmHg') and a changed value or unit remain real findings. The canonical 'at' wording of OA3-04 is Model Answer house style only and is never a candidate requirement.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "Investigations revealed HbA1c at 10% and LDL-C at 3.7 mmol/L. She had a blood pressure of 140/90 mmHg. Her blood pressure remained at 140/90 mmHg."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner production defect report 25 Nov 2026 (Writing assessment: false-positive corrections), rule WA-01. The examples are illustrative, not a reconstruction of the original letter.",
+        "aiGradingLogic": "MODEL ANSWER: the canonical 'at' wording of OA3-04 applies. CANDIDATE: both prepositions are accepted in every valid frame; report no finding, or at most an advisory notation tip (severity advisory, zero score effect). A genuinely ungrammatical frame, a changed value or unit and an invented unit are still scored under the criterion they belong to. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner production defect report 25 Nov 2026, rule WA-01"
+        ],
+        "notes": "Owner false-positive correction (WA, 25 Nov 2026), candidate grading. Supplements OA2-08 and OA3-04. Enforced by candidate-grading firewall item 35, the reviewer prompt (writing-review.v4) and WritingValidWordingGuard kind clinical_value_wording; no detector check id."
+      }
+    },
+    {
+      "id": "WA-02",
+      "section": "Results grammar",
+      "severity": "major",
+      "title": "HbA1c, LDL-C and article usage",
+      "body": "Accept 'HbA1c at 10%', 'an HbA1c level of 10%' and 'an HbA1c of 10%'. The substance is uncountable, but the test result can be referred to as a countable reading; the NICE guideline uses the explicit level construction and Diabetes UK uses the shorter construction, and neither is a grammar error. Never ask a candidate to add or remove the word 'level' or an article for these forms. Owner-preferred generated wording (Model Answers only): 'HbA1c at 10%' or 'an HbA1c level of 10%'. Prefer the standard notation HbA1c and LDL-C in Model Answers and recognise HBA1C and LDLC when unambiguous. LDL-C is an established abbreviation: do not force expansion for a relevant specialist or any clinician reader. Conventional capitalisation or hyphenation may be offered only as a neutral notation tip (advisory, zero score effect), never as a compulsory rewrite and never with a changed value or an invented unit. An abbreviation that a reader would genuinely not understand (ambiguous, or a lay or non-clinical reader) is still judged for clarity.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "HbA1c at 10%. An HbA1c level of 10%. An HbA1c of 10%. LDL-C at 3.7 mmol/L."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner production defect report 25 Nov 2026 (Writing assessment: false-positive corrections), rule WA-02; the reported card quoted 'HBA1C at 10% ... LDLC at 3.7' and proposed 'an HbA1c of 10% and an LDL cholesterol level of 3.7'.",
+        "aiGradingLogic": "MODEL ANSWER: write 'HbA1c at 10%' or 'an HbA1c level of 10%' and the standard notation HbA1c and LDL-C. CANDIDATE: all three forms and HBA1C / LDLC are accepted; a notation tip is advisory only; no forced expansion for a clinician reader; an ambiguous abbreviation or a lay or non-clinical reader keeps the usual clarity judgement. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner production defect report 25 Nov 2026, rule WA-02"
+        ],
+        "notes": "Owner false-positive correction (WA, 25 Nov 2026). Supplements OA-13, OA3-04 and DH-W-046. Enforced by candidate-grading firewall item 36, the reviewer prompt, WritingValidWordingGuard kind clinical_value_wording and, for Model Answers, the result_at_wording detector.",
+        "checkIds": [
+          "result_at_wording"
+        ]
+      }
+    },
+    {
+      "id": "WA-03",
+      "section": "Conciseness & Clarity",
+      "severity": "major",
+      "title": "Family history and relationship expressions",
+      "body": "Accept 'She has a family history of myocardial infarction in her mother'. Also accept the owner-taught 'related to her mother' and 'through her mother' when the affected relative is clear. The latter variants are less idiomatic but are not automatically non-concise: never flag them as wordy on that ground alone. If desired, offer 'in her mother' as a non-scoring alternative (advisory). Flag a family-history expression only for genuine ambiguity, irrelevant information or an incorrect family history (the wrong relative, or a fact the case notes do not support).",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "She has a family history of myocardial infarction in her mother. She has a family history of myocardial infarction related to her mother. She has a family history of myocardial infarction through her mother."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner production defect report 25 Nov 2026 (Writing assessment: false-positive corrections), rule WA-03: family-history expressions were being labelled unnecessarily wordy.",
+        "aiGradingLogic": "MODEL ANSWER: 'in her mother' is the preferred idiomatic variant. CANDIDATE: all three forms are accepted with no automatic conciseness penalty; 'in her mother' may be offered as a non-scoring alternative. Information the reader does not need is judged under Conciseness and Clarity as a relevance point, never as wordiness of the expression. A wrong relative or an unsupported family history is still scored as a content error. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner production defect report 25 Nov 2026, rule WA-03"
+        ],
+        "notes": "Owner false-positive correction (WA, 25 Nov 2026), candidate grading. Enforced by candidate-grading firewall item 37, the reviewer prompt and WritingValidWordingGuard kind family_history_wording; no detector check id."
+      }
+    },
+    {
+      "id": "WA-04",
+      "section": "Modality and certainty",
+      "severity": "major",
+      "title": "Clinical introductions and diagnostic certainty",
+      "body": "Accept 'who has presented with symptoms suggestive of', 'who has presented with symptoms consistent with', 'who has features suggestive of' and 'who has features consistent with'. Do not remove clinically meaningful uncertainty merely to shorten the sentence. Assess purpose, tense, relevance and certainty against the task. Use 'consistent with' only when supported, and never convert a suspected diagnosis into a confirmed diagnosis (a real accuracy error under Content). Complements OWN-W-035 and G-W-060.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "I am writing to request your assessment of Mr Weir, who has presented with symptoms suggestive of gout. Mr Weir has features consistent with gout."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner production defect report 25 Nov 2026 (Writing assessment: false-positive corrections), rule WA-04: clinically appropriate introduction clauses were being labelled unnecessarily wordy.",
+        "aiGradingLogic": "MODEL ANSWER and CANDIDATE: all four introductions are accepted with no automatic conciseness penalty and the diagnostic uncertainty is retained. 'Consistent with' needs case-note support; a suspected diagnosis written as confirmed is scored as an accuracy error under Content. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner production defect report 25 Nov 2026, rule WA-04"
+        ],
+        "notes": "Owner false-positive correction (WA, 25 Nov 2026). Complements OWN-W-035 and G-W-060. Enforced by candidate-grading firewall item 38, the reviewer prompt and WritingValidWordingGuard kind diagnostic_introduction; no detector check id."
       }
     }
   ],
