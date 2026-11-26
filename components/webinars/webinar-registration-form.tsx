@@ -147,7 +147,8 @@ export function WebinarRegistrationForm({ slug, form, calendarUrl, title }: {
     return (
       <div ref={resultRef} tabIndex={-1} className="space-y-4 outline-none" aria-live="polite">
         <InlineAlert variant={variant} title={result.outcome === 'already_registered' ? 'You are already registered' : confirmed ? 'Registration confirmed' : 'Registration received'} live="polite">
-          {result.message}
+          {/* The message holds the visitor's email address: a long one must wrap on a phone. */}
+          <span className="[overflow-wrap:anywhere]">{result.message}</span>
         </InlineAlert>
         <div className="rounded-2xl border border-border bg-background-light p-4 text-sm text-navy">
           <p className="flex items-start gap-2 font-semibold">
