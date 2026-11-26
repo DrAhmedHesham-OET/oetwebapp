@@ -901,7 +901,8 @@ function AdminMaterialsPageInner() {
               type="file"
               multiple={!editingFile}
               accept=".pdf,.doc,.docx,.txt,.csv,.rtf,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.webp,.mp3,.m4a,.wav,.ogg,.mp4,.webm,.mov"
-              onChange={(e) => setUploadFiles(Array.from(e.target.files ?? []))}
+              // Name order (2 before 10): the OS hands a multi-selection over with the last-clicked file first.
+              onChange={(e) => setUploadFiles(Array.from(e.target.files ?? []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))}
               className="block w-full text-sm text-admin-fg-default file:mr-3 file:rounded-md file:border-0 file:bg-admin-bg-subtle file:px-3 file:py-1.5 file:text-xs file:font-semibold"
             />
             {uploadFiles.length === 1 && (

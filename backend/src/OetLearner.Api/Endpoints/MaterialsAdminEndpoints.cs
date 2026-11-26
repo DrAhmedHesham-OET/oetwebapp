@@ -493,7 +493,9 @@ public static class MaterialsAdminEndpoints
                 Kind = kindResult,
                 Title = dto.Title.Trim(),
                 Description = dto.Description?.Trim(),
-                SortOrder = dto.SortOrder ?? 0,
+                // A new file goes to the end of its folder; a default of 0 listed it among the first files.
+                SortOrder = dto.SortOrder
+                    ?? (await db.MaterialFiles.Where(f => f.FolderId == dto.FolderId).MaxAsync(f => (int?)f.SortOrder, ct) ?? -1) + 1,
                 Status = ContentStatus.Draft,
                 CreatedBy = adminId,
                 CreatedAt = now,
