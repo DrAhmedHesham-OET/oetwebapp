@@ -7,6 +7,7 @@
  * `@/lib/api` import surface is unchanged.
  */
 import { ensureFreshAccessToken } from '../auth-client';
+import { isWebinarsPath } from '../auth/public-paths';
 import { navigateAuthOnce } from '../navigation/auth-redirect';
 import { loadStoredSession } from '../auth-storage';
 import { env } from '../env';
@@ -304,7 +305,9 @@ export async function apiRequest<T = any>(path: string, init?: RequestInit, opti
             response.status === 403 &&
             code === 'email_verification_required' &&
             typeof window !== 'undefined' &&
-            !window.location.pathname.startsWith('/verify-email')
+            !window.location.pathname.startsWith('/verify-email') &&
+            // Webinar registration is open to anyone: background learner calls must not pull an unverified account off it.
+            !isWebinarsPath(window.location.pathname)
           ) {
             const params = new URLSearchParams();
             const storedEmail = loadStoredSession()?.currentUser?.email;

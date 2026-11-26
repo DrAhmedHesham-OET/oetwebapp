@@ -29,6 +29,7 @@ import type {
 } from './types/auth';
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 import { navigateAuthOnce } from './navigation/auth-redirect';
+import { isPublicPath } from './auth/public-paths';
 
 const API_BASE_URL = env.apiBaseUrl;
 
@@ -250,40 +251,6 @@ async function refreshSessionInternal(refreshToken?: string | null): Promise<Aut
 }
 
 /**
- * Public paths where an expired session must NOT trigger a redirect. These are
- * pages the user is *supposed* to see signed-out. Keep in sync with the
- * PUBLIC_PATHS set in middleware.ts.
- */
-const PUBLIC_PATHS_NO_REDIRECT = new Set<string>([
-  '/sign-in',
-  '/register',
-  '/register/success',
-  '/terms',
-  '/privacy',
-  '/account-deletion',
-  '/support',
-  '/forgot-password',
-  '/forgot-password/verify',
-  '/reset-password',
-  '/reset-password/success',
-  '/verify-email',
-  '/mfa/challenge',
-  '/mfa/setup',
-  '/mfa/recovery',
-  '/speaking/assessment-criteria',
-  '/speaking/intro-questions',
-  '/auth/callback',
-]);
-
-function isOnPublicAuthPath(pathname: string): boolean {
-  if (PUBLIC_PATHS_NO_REDIRECT.has(pathname)) return true;
-  if (pathname.startsWith('/auth/callback/')) return true;
-  // Paper-Based Writing phone handoff: anonymous by design, so a missing session must not bounce it to sign-in.
-  if (pathname.startsWith('/paper-upload/')) return true;
-  return false;
-}
-
-/**
  * When a background refresh fails (expired/invalid/missing refresh token) we
  * actively bounce the user to the sign-in page. Without this, the SPA stays on
  * a protected route, fires API calls without a bearer, and renders confusing
@@ -293,7 +260,8 @@ function isOnPublicAuthPath(pathname: string): boolean {
 function redirectToSignInAfterSessionLoss(reason?: string): void {
   if (typeof window === 'undefined') return;
   const currentPath = window.location.pathname;
-  if (isOnPublicAuthPath(currentPath)) return;
+  // Pages meant to be seen signed out: a missing or dead session must never move the visitor away.
+  if (isPublicPath(currentPath)) return;
   // Payment confirmation must never be interrupted by a background auth
   // hiccup: the learner is watching the poll on /billing/payment-return and a
   // hard redirect here would abandon an in-flight purchase. The page carries

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { buildOwnerAgentConsoleCsp } from '@/lib/owner-agent/csp';
 import { isOwnerAgentConsolePath } from '@/lib/owner-agent/route-scope';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
+import { isPublicPath, isWebinarsPath } from '@/lib/auth/public-paths';
 
 // Cookie name must match AUTH_INDICATOR_COOKIE in lib/auth-storage.ts
 // Duplicated here because Edge runtime cannot import browser-only modules
@@ -200,52 +201,6 @@ function resolveMediaCdnOrigins(): string[] {
 }
 
 const MEDIA_CDN_ORIGINS = resolveMediaCdnOrigins();
-
-// Public routes that don't require authentication
-// Convention: all pages under the (auth) route group are public
-const PUBLIC_PATHS = new Set([
-  '/sign-in',
-  '/register',
-  '/register/success',
-  '/terms',
-  '/privacy',
-  '/account-deletion',
-  '/support',
-  '/forgot-password',
-  '/forgot-password/verify',
-  '/reset-password',
-  '/reset-password/success',
-  '/verify-email',
-  '/mfa/challenge',
-  '/mfa/setup',
-  '/mfa/recovery',
-  '/device/verify',
-  '/auth/callback',
-  '/get-app',
-  '/get-app/android-install',
-  '/speaking/assessment-criteria',
-  '/speaking/intro-questions',
-  '/.well-known/apple-app-site-association',
-  '/.well-known/assetlinks.json',
-  // Whop Apple Pay / Google Pay payment-domain verification (extensionless, so the matcher doesn't skip it).
-  '/.well-known/apple-developer-merchantid-domain-association',
-]);
-
-function isWebinarsPath(pathname: string): boolean {
-  return pathname === '/webinars' || pathname.startsWith('/webinars/');
-}
-
-function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_PATHS.has(pathname)) return true;
-  if (pathname.startsWith('/auth/callback/')) return true;
-  // Paper-Based Writing phone handoff: opened from a QR code on a phone with no session; the URL token is the credential.
-  if (pathname.startsWith('/paper-upload/')) return true;
-  // Webinars (owner brief 21 Nov 2026): the directory, event pages, registration and the personal join hand-off are public.
-  if (isWebinarsPath(pathname)) return true;
-  // External payment gateway webhooks (Whop, Stripe, PayPal, Fawaterak, etc.) are server-to-server callbacks
-  if (pathname.startsWith('/v1/payment/webhooks/') || pathname === '/v1/payment/webhooks') return true;
-  return false;
-}
 
 function isSponsorPortalEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SPONSOR_PORTAL_ENABLED === 'true';

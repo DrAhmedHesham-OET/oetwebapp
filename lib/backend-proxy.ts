@@ -127,6 +127,10 @@ export function validateProxyCsrf(request: Request): boolean {
   // Payment gateway webhooks are server-to-server POST callbacks
   if (isPaymentWebhookRequest(request)) return true;
 
+  // Public webinar forms (register, resend, public join) are anonymous: no cookie authorises them. A visitor who
+  // once signed in still carries `oet_rt` but often no `oet_csrf` there, and was refused. Origin is still checked.
+  if (/^\/api\/backend\/v1\/public\/webinars\//i.test(new URL(request.url).pathname)) return true;
+
   const cookies = parseCookieHeader(request.headers.get('cookie'));
   if (!cookies.has(REFRESH_COOKIE)) {
     return true;
