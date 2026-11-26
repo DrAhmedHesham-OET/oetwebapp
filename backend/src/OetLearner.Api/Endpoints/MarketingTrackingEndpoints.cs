@@ -80,17 +80,14 @@ public static class MarketingTrackingEndpoints
         };
         var json = JsonSerializer.Serialize(context);
         var id = MarketingIds.ContextId(userId);
-        var row = await db.AnalyticsEvents.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (row is null)
-        {
-            db.AnalyticsEvents.Add(new AnalyticsEventRecord { Id = id, UserId = userId, EventName = MarketingIds.ContextEvent, PayloadJson = json, OccurredAt = context.UpdatedAt });
-        }
-        else
-        {
-            row.PayloadJson = json;
-            row.OccurredAt = context.UpdatedAt;
-        }
+        // OccurredAt is part of the EF key on PostgreSQL, so a tracked row cannot change it: update in one statement.
+        // It must still move forward, or the retention sweep deletes an active learner's consent snapshot.
+        var updated = await db.AnalyticsEvents.Where(e => e.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(e => e.PayloadJson, json)
+            .SetProperty(e => e.OccurredAt, context.UpdatedAt), ct);
+        if (updated > 0) return Results.NoContent();
 
+        db.AnalyticsEvents.Add(new AnalyticsEventRecord { Id = id, UserId = userId, EventName = MarketingIds.ContextEvent, PayloadJson = json, OccurredAt = context.UpdatedAt });
         try
         {
             await db.SaveChangesAsync(ct);
