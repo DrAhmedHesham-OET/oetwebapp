@@ -1387,6 +1387,7 @@ builder.Services.AddScoped<IMockEntitlementService, MockEntitlementService>();
 builder.Services.AddScoped<MockItemAnalysisService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallsService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallSpellingService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallProgressService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallCanonicalAuditService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.RefundService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebooks.RulebookAdminService>();

@@ -484,6 +484,12 @@ export {
 // ── Recalls (unified vocabulary + spaced-repetition) ─────────────────────────
 // See docs/RECALLS-MODULE-PLAN.md.
 export type {
+  RecallProgressOverview,
+  RecallProgressWord,
+  RecallResumeResponse,
+  RecallSetProgress,
+  RecallStudyEventResponse,
+  RecallStudyKind,
   RecallsBulkUploadResult,
   RecallsBulkUploadRow,
   RecallsLibraryItem,
@@ -504,6 +510,8 @@ export {
   adminBulkUploadRecalls,
   checkRecallSpelling,
   clearRecallsAudioCache,
+  fetchRecallProgress,
+  fetchRecallResume,
   fetchRecallsAudio,
   fetchRecallsLibrary,
   fetchRecallsQueue,
@@ -512,6 +520,8 @@ export {
   fetchRecallSpellingSet,
   fetchRecallsToday,
   fetchRecallsWeeklyReport,
+  resetRecallProgress,
+  saveRecallStudyEvent,
   starRecall,
 } from './api/recalls';
 

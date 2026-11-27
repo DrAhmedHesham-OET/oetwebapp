@@ -126,6 +126,51 @@ public static class RecallsEndpoints
             Results.Ok(await svc.GetSetAsync(
                 http.UserId(), size, source, await ResolveIsPremiumAsync(http, entitlements, ct), ct)));
 
+        // ── Resume Learning (Listening Recalls) ───────────────────────────────
+        // Per-account saved place and studied words per recall set. Open to every
+        // learner; counts and words are scoped to what the learner can access.
+        var progress = recalls.MapGroup("/progress");
+
+        progress.MapGet("", async (
+            HttpContext http,
+            IEffectiveEntitlementResolver entitlements,
+            RecallProgressService svc, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            return Results.Ok(await svc.GetOverviewAsync(
+                http.UserId(), await ResolveIsPremiumAsync(http, entitlements, ct), ct));
+        });
+
+        progress.MapPost("/events", async (
+            HttpContext http,
+            RecallStudyEventRequest request,
+            IEffectiveEntitlementResolver entitlements,
+            RecallProgressService svc, CancellationToken ct) =>
+            Results.Ok(await svc.RecordAsync(
+                http.UserId(), request, await ResolveIsPremiumAsync(http, entitlements, ct), ct)))
+            .RequireRateLimiting("PerUserWrite");
+
+        progress.MapGet("/{setCode}/resume", async (
+            HttpContext http,
+            string setCode,
+            [FromQuery] int? pageSize,
+            IEffectiveEntitlementResolver entitlements,
+            RecallProgressService svc, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            return Results.Ok(await svc.GetResumeAsync(
+                http.UserId(), setCode, pageSize ?? 24, await ResolveIsPremiumAsync(http, entitlements, ct), ct));
+        });
+
+        progress.MapPost("/{setCode}/reset", async (
+            HttpContext http,
+            string setCode,
+            IEffectiveEntitlementResolver entitlements,
+            RecallProgressService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ResetAsync(
+                http.UserId(), setCode, await ResolveIsPremiumAsync(http, entitlements, ct), ct)))
+            .RequireRateLimiting("PerUserWrite");
+
         recalls.MapGet("/report/week", async (
             HttpContext http, IEffectiveEntitlementResolver entitlements, RecallsService svc, CancellationToken ct) =>
         {

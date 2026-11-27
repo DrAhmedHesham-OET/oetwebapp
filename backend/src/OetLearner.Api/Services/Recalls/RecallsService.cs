@@ -378,10 +378,23 @@ public sealed class RecallsService(
                 CorrectCount: x.lv.CorrectCount,
                 ExamFrequencyCount: x.t.ExamFrequencyCount,
                 RecallSetOccurrences: ParseRecallSetOccurrences(x.t.RecallSetOccurrencesJson),
-                UpdatedAt: x.t.UpdatedAt))
+                UpdatedAt: x.t.UpdatedAt,
+                RecallSetCodes: ParseRecallSetCodes(x.t.RecallSetCodesJson)))
             .ToList();
 
         return new RecallsLibraryResponse(items);
+    }
+
+    private static IReadOnlyList<string> ParseRecallSetCodes(string? json)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<string>>(json ?? "[]") ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
     }
 
     private static string HumanReason(string code) => code switch
@@ -698,7 +711,9 @@ public record RecallsLibraryItem(
     /// <summary>Per-recall-set occurrence breakdown behind ExamFrequencyCount.</summary>
     IReadOnlyDictionary<string, int>? RecallSetOccurrences = null,
     /// <summary>When this term's content or ×N frequency was last touched.</summary>
-    DateTimeOffset? UpdatedAt = null);
+    DateTimeOffset? UpdatedAt = null,
+    /// <summary>The recall sets the word belongs to.</summary>
+    IReadOnlyList<string>? RecallSetCodes = null);
 
 public record RecallsBulkUploadRow(
     string Term,

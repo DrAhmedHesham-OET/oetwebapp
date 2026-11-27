@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { ChevronDown, Heart, Lock, Sparkles, Star, Volume2 } from 'lucide-react';
+import { Bookmark, CheckCircle2, ChevronDown, Heart, Lock, Sparkles, Star, Volume2 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
@@ -37,6 +37,9 @@ import { cleanExampleSentencesForList } from '@/lib/vocabulary-example-sentence'
 import { PracticeSpelling } from '@/components/domain/recalls/practice-spelling';
 import { SpellingTest } from '@/components/domain/recalls/spelling-test';
 import { ReviewMistakesList } from '@/components/domain/recalls/review-mistakes-list';
+import { RecallProgressCard, RecallSyncStatus } from '@/components/domain/recalls/recall-progress-card';
+import { useAuth } from '@/contexts/auth-context';
+import { activeRecallSet, useRecallProgress } from '@/hooks/use-recall-progress';
 import { toast } from 'sonner';
 import type { VocabularyCategoriesResponse, VocabularyTerm } from '@/lib/types/vocabulary';
 import { Pagination } from '@/components/ui/pagination';
@@ -155,6 +158,31 @@ export default function RecallsWordsPage() {
   // word spelled correctly disappears immediately.
   const [mistakesVersion, setMistakesVersion] = useState(0);
 
+  // Resume Learning: the saved place and studied words per recall set. Nothing
+  // here moves the page on its own; only the card's button jumps.
+  const { user } = useAuth();
+  const progress = useRecallProgress(user?.userId ?? null);
+  const [resuming, setResuming] = useState(false);
+  // Counts the learner's own browsing, so a slow "Resume" never jumps someone
+  // who has meanwhile moved elsewhere.
+  const browseCountRef = useRef(0);
+  // The card to scroll to once its page has loaded, then the card kept ringed.
+  const [focusTermId, setFocusTermId] = useState<string | null>(null);
+  const [highlightTermId, setHighlightTermId] = useState<string | null>(null);
+  const progressSets = progress.enabled ? (progress.overview?.sets ?? []) : [];
+  // The recall set being browsed; "All", Free Preview and Favourites browse none.
+  const browsingSet = favouritesOnly || freePreviewOnly ? null : selectedRecallSet || null;
+  const cardSet =
+    favouritesOnly || freePreviewOnly
+      ? null
+      : browsingSet
+        ? (progressSets.find((set) => set.setCode === browsingSet) ?? null)
+        : activeRecallSet(progressSets);
+  const studiedTermIds = progress.studiedIds(browsingSet);
+  const bookmarkedTerms = progress.bookmarksIn(browsingSet);
+  // Position numbers mean something only in one set's full, unfiltered order.
+  const showPositions = Boolean(browsingSet) && selectedCategory === 'all';
+
   // §3A — example sentences are shown only when they actually demonstrate the
   // word. Template/filler text ("The term X was reviewed as part of OET
   // vocabulary practice.") is suppressed here rather than in the database, so
@@ -250,7 +278,7 @@ export default function RecallsWordsPage() {
                 definition: it.definition,
                 category: it.category,
                 exampleSentence: undefined,
-                recallSetCodes: undefined,
+                recallSetCodes: it.recallSetCodes ?? [],
                 isLocked: false,
               }) as unknown as VocabularyTerm,
           );
@@ -301,7 +329,98 @@ export default function RecallsWordsPage() {
     };
   }, [favouritesOnly, selectedCategory, selectedRecallSet, freePreviewOnly, catalogPage, catalogPageSize]);
 
+  // After "Resume Learning": once the target's page has rendered, scroll to the
+  // word and focus it. Never plays audio.
+  useEffect(() => {
+    if (!focusTermId || catalogLoading) return;
+    const card = document.getElementById(`recall-card-${focusTermId}`);
+    if (card) {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      card.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      card.focus({ preventScroll: true });
+      setHighlightTermId(focusTermId);
+    }
+    setFocusTermId(null);
+  }, [focusTermId, catalogLoading, catalogTerms]);
+
+  // The learner moved on their own: drop the ring and any pending "Resume" jump.
+  function noteBrowsing() {
+    browseCountRef.current += 1;
+    setHighlightTermId(null);
+  }
+
+  async function handleResume(setCode: string) {
+    setResuming(true);
+    const browsedBefore = browseCountRef.current;
+    try {
+      const { set, target, page } = await progress.resume(setCode, catalogPageSize);
+      if (browseCountRef.current !== browsedBefore) return;
+      if (!target) {
+        toast.info('There is no word to resume in this set yet.');
+        return;
+      }
+      // Restore the set and clear any filter that would hide the word. Change the
+      // loading flag only when something changes, or no reload would clear it.
+      const needsReload =
+        favouritesOnly ||
+        freePreviewOnly ||
+        selectedCategory !== 'all' ||
+        selectedRecallSet !== setCode ||
+        catalogPage !== page;
+      if (needsReload) {
+        setCatalogLoading(true);
+        setCatalogError(null);
+        setFavouritesOnly(false);
+        setFreePreviewOnly(false);
+        setSelectedCategory('all');
+        setSelectedRecallSet(setCode);
+        setCatalogPage(page);
+      }
+      setSpellingOpenFor(null);
+      setFocusTermId(target.termId);
+      analytics.track('recalls_resume_learning', { setCode, state: set.state });
+    } catch {
+      toast.error('Could not open your next word. Check your connection and try again.');
+    } finally {
+      setResuming(false);
+    }
+  }
+
+  async function handleResetProgress(setCode: string) {
+    await progress.reset(setCode);
+    setHighlightTermId(null);
+    analytics.track('recalls_progress_reset', { setCode });
+  }
+
+  function handleMarkStudied(term: VocabularyTerm) {
+    progress.record(term.id, 'marked', browsingSet);
+    analytics.track('recalls_word_marked_studied', { termId: term.id });
+  }
+
+  // "Stop here": move the saved place to this word. A second tap, or Undo on the
+  // toast, puts the previous place back.
+  function handleToggleBookmark(term: VocabularyTerm) {
+    if (bookmarkedTerms.has(term.id)) {
+      progress.record(term.id, 'bookmark_undo', bookmarkedTerms.get(term.id) ?? browsingSet);
+      return;
+    }
+    const setCode = browsingSet;
+    progress.record(term.id, 'bookmark', setCode);
+    analytics.track('recalls_word_bookmarked', { termId: term.id });
+    toast('Stopped here. Resume will continue from the next word.', {
+      action: { label: 'Undo', onClick: () => progress.record(term.id, 'bookmark_undo', setCode) },
+    });
+  }
+
+  // Only a full playback counts as study: a failed or interrupted one never
+  // fires "ended".
+  function recordWhenPlayed(audio: HTMLAudioElement, termId: string) {
+    const setCode = browsingSet;
+    audio.addEventListener?.('ended', () => progress.record(termId, 'audio', setCode), { once: true });
+  }
+
   function handleFavouritesToggle() {
+    noteBrowsing();
     setCatalogLoading(true);
     setCatalogError(null);
     setCatalogPage(1);
@@ -310,6 +429,7 @@ export default function RecallsWordsPage() {
 
   function handleCategoryChange(nextCategory: string) {
     if (nextCategory === selectedCategory) return;
+    noteBrowsing();
     setCatalogLoading(true);
     setCatalogError(null);
     setSelectedCategory(nextCategory);
@@ -320,6 +440,7 @@ export default function RecallsWordsPage() {
     // Selecting a recall set (incl. "All") always clears the free-preview filter,
     // so clicking "All" while free-preview is active still resets the view.
     if (nextSet === selectedRecallSet && !freePreviewOnly) return;
+    noteBrowsing();
     setCatalogLoading(true);
     setCatalogError(null);
     setFreePreviewOnly(false);
@@ -329,6 +450,7 @@ export default function RecallsWordsPage() {
 
   function handleFreePreviewChange() {
     if (freePreviewOnly) return;
+    noteBrowsing();
     setCatalogLoading(true);
     setCatalogError(null);
     setFreePreviewOnly(true);
@@ -339,6 +461,7 @@ export default function RecallsWordsPage() {
   function goToCatalogPage(nextPage: number) {
     const clamped = Math.min(catalogPageCount, Math.max(1, nextPage));
     if (clamped === catalogPage) return;
+    noteBrowsing();
     setCatalogLoading(true);
     setCatalogError(null);
     setCatalogPage(clamped);
@@ -360,7 +483,9 @@ export default function RecallsWordsPage() {
   async function playTerm(term: VocabularyTerm) {
     try {
       const url = (await fetchRecallsAudio(term.id, 'normal')).url;
-      bindPlaybackState(playTransientAudio(url), term.id);
+      const audio = playTransientAudio(url);
+      bindPlaybackState(audio, term.id);
+      recordWhenPlayed(audio, term.id);
       analytics.track('recalls_word_audio_played', { termId: term.id });
     } catch (err) {
       setPlayingId((current) => (current === term.id ? null : current));
@@ -408,7 +533,9 @@ export default function RecallsWordsPage() {
     const termId = it.termId;
     try {
       const url = (await fetchRecallsAudio(termId, 'normal')).url;
-      bindPlaybackState(playTransientAudio(url), termId);
+      const audio = playTransientAudio(url);
+      bindPlaybackState(audio, termId);
+      recordWhenPlayed(audio, termId);
       analytics.track('recalls_word_audio_played', { termId });
     } catch (err) {
       setPlayingId((current) => (current === termId ? null : current));
@@ -510,7 +637,31 @@ export default function RecallsWordsPage() {
               </div>
             </fieldset>
           )}
-          {!favouritesOnly && (
+        </Card>
+
+        {/* Resume Learning sits between the recall-set selector and the category
+            filters, with the one primary action of the set on show. */}
+        {cardSet ? (
+          <RecallProgressCard
+            key={cardSet.setCode}
+            set={cardSet}
+            allowReset={Boolean(browsingSet)}
+            maskedTermId={spellingOpenFor}
+            resuming={resuming}
+            syncState={progress.syncState}
+            pendingCount={progress.pendingCount}
+            onResume={() => void handleResume(cardSet.setCode)}
+            onReset={() => handleResetProgress(cardSet.setCode)}
+          />
+        ) : (
+          // Free Preview and Favourites have no card, but saves still report here.
+          progress.syncState !== 'idle' && (
+            <RecallSyncStatus state={progress.syncState} pendingCount={progress.pendingCount} />
+          )
+        )}
+
+        {!favouritesOnly && (
+          <Card>
             <fieldset>
               <legend className="mb-2 eyebrow text-muted">Functional category</legend>
               <div className="flex flex-wrap gap-2">
@@ -527,8 +678,8 @@ export default function RecallsWordsPage() {
                 ))}
               </div>
             </fieldset>
-          )}
-        </Card>
+          </Card>
+        )}
 
         {catalogError && <InlineAlert variant="warning">{catalogError}</InlineAlert>}
 
@@ -587,16 +738,28 @@ export default function RecallsWordsPage() {
                     </MotionItem>
                   );
                 }
+                // Study controls only on words the learner can access and that belong to a recall set
+                // (favourites are already limited to accessible words).
+                const canStudy =
+                  progress.enabled &&
+                  (term.recallSetCodes?.length ?? 0) > 0 &&
+                  (favouritesOnly || term.isFreePreview || progress.overview?.fullAccess === true);
+                const isStudied = studiedTermIds.has(term.id);
+                const isBookmarked = bookmarkedTerms.has(term.id);
+                const isLastStudied = cardSet?.lastStudied?.termId === term.id;
+                const isNextToStudy = cardSet?.next?.termId === term.id;
+                const wordName = spellingPracticeOpen ? 'this word' : term.term;
                 return (
                   <MotionItem key={term.id} delayIndex={Math.min(termIndex, 5)} className="h-full">
                     <article
+                      id={`recall-card-${term.id}`}
                       role="group"
                       tabIndex={0}
                       onKeyDown={(event) => {
-                        // Practice Spelling renders inside this card, so Space
-                        // must reach the input as a space instead of replaying
-                        // the audio and being swallowed by preventDefault().
-                        if (isEditableEventTarget(event.target)) return;
+                        // Space replays the audio only when the card itself has
+                        // focus: the buttons and the spelling input inside it
+                        // keep their own Space behaviour.
+                        if (event.target !== event.currentTarget) return;
                         if (event.key === ' ' || event.code === 'Space') {
                           event.preventDefault();
                           playTerm(term);
@@ -605,6 +768,8 @@ export default function RecallsWordsPage() {
                       className={cn(
                         cardClassName({}),
                         'h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+                        isNextToStudy && 'border-primary/30 bg-primary-50 dark:bg-primary/10',
+                        highlightTermId === term.id && 'ring-2 ring-primary ring-offset-2',
                       )}
                     >
                       <div className="flex flex-wrap items-center gap-2">
@@ -615,7 +780,10 @@ export default function RecallsWordsPage() {
                             Listen and spell the word
                           </h3>
                         ) : (
-                          <h3 className="text-base font-bold text-navy">{term.term}</h3>
+                          <h3 className="text-base font-bold text-navy">
+                            {showPositions && `${(catalogPage - 1) * catalogPageSize + termIndex + 1}. `}
+                            {term.term}
+                          </h3>
                         )}
                         <button
                           type="button"
@@ -662,6 +830,8 @@ export default function RecallsWordsPage() {
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <CategoryBadge category={term.category} size="sm" />
+                        {isLastStudied && <span className="text-xs font-semibold text-muted">Last studied</span>}
+                        {isNextToStudy && <span className="text-xs font-semibold text-primary">Next to study</span>}
                       </div>
                       {/* §3B: the definition and example are masked while Practice
                           Spelling is open — the example almost always contains the
@@ -672,11 +842,54 @@ export default function RecallsWordsPage() {
                       {!spellingPracticeOpen && exampleText && (
                         <p className="mt-2 text-xs italic leading-relaxed text-muted">{exampleText}</p>
                       )}
+                      {canStudy && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          {isStudied ? (
+                            <span className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-success-strong lg:min-h-8">
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Studied
+                            </span>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => handleMarkStudied(term)}
+                              aria-label={`Mark as studied: ${wordName}`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Mark as studied
+                            </Button>
+                          )}
+                          {/* The saved place. Separate from the heart (favourites). */}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => handleToggleBookmark(term)}
+                            aria-pressed={isBookmarked}
+                            aria-label={
+                              isBookmarked
+                                ? `Bookmarked: ${wordName}. Remove the bookmark`
+                                : `Stop here: mark ${wordName} as your last studied word`
+                            }
+                            title={isBookmarked ? 'Remove the bookmark' : 'Mark this as your last studied word'}
+                            className={cn('ms-auto text-primary', isBookmarked && 'bg-primary/10')}
+                          >
+                            <Bookmark
+                              className={cn('h-3.5 w-3.5', isBookmarked && 'fill-current')}
+                              aria-hidden="true"
+                            />
+                            {isBookmarked ? 'Bookmarked' : 'Stop here'}
+                          </Button>
+                        </div>
+                      )}
                       <PracticeSpelling
                         termId={term.id}
                         open={spellingPracticeOpen}
                         onOpenChange={(open) => setSpellingOpenFor(open ? term.id : null)}
-                        onAnswered={() => setMistakesVersion((v) => v + 1)}
+                        onAnswered={() => {
+                          setMistakesVersion((v) => v + 1);
+                          progress.record(term.id, 'spelling', browsingSet);
+                        }}
                         onNext={nextTerm ? () => setSpellingOpenFor(nextTerm.id) : undefined}
                       />
                     </article>
@@ -690,7 +903,7 @@ export default function RecallsWordsPage() {
                 pageSize={catalogPageSize}
                 total={catalogTotal}
                 onPageChange={(p) => goToCatalogPage(p)}
-                onPageSizeChange={(size) => { setCatalogPageSize(size); setCatalogPage(1); setCatalogLoading(true); }}
+                onPageSizeChange={(size) => { noteBrowsing(); setCatalogPageSize(size); setCatalogPage(1); setCatalogLoading(true); }}
                 pageSizeOptions={[10, 24, 50, 100, 500]}
                 itemLabel="term"
                 resetOnPageSizeChange={false}
@@ -722,8 +935,14 @@ export default function RecallsWordsPage() {
             description="Hear a word, type it, get an instant result. Missed words are saved to your account so you can review them on any device."
           />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <SpellingTest onMistakesChanged={() => setMistakesVersion((v) => v + 1)} />
-            <ReviewMistakesList refreshToken={mistakesVersion} />
+            <SpellingTest
+              onMistakesChanged={() => setMistakesVersion((v) => v + 1)}
+              onAnswered={(termId) => progress.record(termId, 'spelling', browsingSet)}
+            />
+            <ReviewMistakesList
+              refreshToken={mistakesVersion}
+              onPlayed={(termId) => progress.record(termId, 'audio', browsingSet)}
+            />
           </div>
         </section>
       </MotionSection>

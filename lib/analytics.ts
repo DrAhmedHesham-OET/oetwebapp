@@ -80,6 +80,11 @@ const TRACKED_EVENTS = [
   'recalls_term_unfavourited',
   'recalls_word_audio_played',
   'recalls_word_audio_blocked',
+  // Resume Learning (Listening Recalls)
+  'recalls_resume_learning',
+  'recalls_progress_reset',
+  'recalls_word_marked_studied',
+  'recalls_word_bookmarked',
   // Spelling practice / mini spelling test (brief §3B, §3C). Grading is a direct
   // comparison on the server — these events exist for product visibility only and
   // never carry an AI cost.

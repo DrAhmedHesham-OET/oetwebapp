@@ -24293,6 +24293,114 @@ namespace OetLearner.Api.Data.Migrations
                     b.ToTable("RecallSpellingMistakes");
                 });
 
+            modelBuilder.Entity("OetLearner.Api.Domain.RecallStudiedTerm", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("FirstStudiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TermId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SetCode", "TermId")
+                        .IsUnique();
+
+                    b.ToTable("RecallStudiedTerms");
+                });
+
+            modelBuilder.Entity("OetLearner.Api.Domain.RecallStudyProgress", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("BookmarkAddedStudy")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("BookmarkPreviousSortKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("BookmarkPreviousStudiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BookmarkPreviousTermId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("BookmarkTermId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastStudiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastTermId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LastTermSortKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("PointerAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PointerDeviceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("PointerDeviceSeq")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("ResetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SetCode")
+                        .IsUnique();
+
+                    b.ToTable("RecallStudyProgress");
+                });
+
             modelBuilder.Entity("OetLearner.Api.Domain.Referral", b =>
                 {
                     b.Property<string>("Id")

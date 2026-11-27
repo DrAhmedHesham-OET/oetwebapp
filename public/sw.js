@@ -109,6 +109,10 @@ const CATALOG_API = /\/v1\/(catalog\/(pricing|bundles)|billing\/ai-packages)/i;
 // already changed or ended, so these always come from the server. Unanchored for the /api/backend proxy reason above.
 const CHECKOUT_CONFIG_API = /\/v1\/billing\/(payment-gateways|payment-methods|quote|checkout-sessions|manual-payments|content)/i;
 
+// Listening Recalls "Resume Learning": the saved place is per account and changes after every study action. The app keeps
+// its own last-confirmed copy per learner, so a Cache Storage copy (keyed by URL, not by account) is never wanted.
+const RECALL_PROGRESS_API = /\/v1\/recalls\/progress/i;
+
 // ---------- Install ----------
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -160,7 +164,8 @@ self.addEventListener('fetch', (event) => {
     WRITING_RELEASE_API.test(url.pathname) ||
     SIGNALR_HUB.test(url.pathname) ||
     CATALOG_API.test(url.pathname) ||
-    CHECKOUT_CONFIG_API.test(url.pathname)
+    CHECKOUT_CONFIG_API.test(url.pathname) ||
+    RECALL_PROGRESS_API.test(url.pathname)
   ) {
     return;
   }

@@ -132,11 +132,17 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         var cards = new List<LearnerVocabulary>();
         var bookmarks = new List<RecallBookmark>();
         var mistakes = new List<RecallSpellingMistake>();
+        var studiedTerms = new List<RecallStudiedTerm>();
+        var places = new List<RecallStudyProgress>();
         if (mergeIds.Count > 0)
         {
             cards = await db.LearnerVocabularies.Where(c => mergeIds.Contains(c.TermId)).ToListAsync(ct);
             bookmarks = await db.RecallBookmarks.Where(b => mergeIds.Contains(b.VocabularyTermId)).ToListAsync(ct);
             mistakes = await db.RecallSpellingMistakes.Where(x => mergeIds.Contains(x.VocabularyTermId)).ToListAsync(ct);
+            studiedTerms = await db.RecallStudiedTerms.Where(x => mergeIds.Contains(x.TermId)).ToListAsync(ct);
+            places = await db.RecallStudyProgress
+                .Where(p => mergeIds.Contains(p.LastTermId!) || mergeIds.Contains(p.BookmarkTermId!) || mergeIds.Contains(p.BookmarkPreviousTermId!))
+                .ToListAsync(ct);
         }
         var byId = members.ToDictionary(m => m.T.Id, StringComparer.Ordinal);
         foreach (var c in cards) byId[c.TermId].Cards++;
@@ -152,6 +158,8 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         var cardRepoints = new List<(LearnerVocabulary Card, string TermId)>();
         var bookmarkRepoints = new List<(RecallBookmark Row, string TermId)>();
         var mistakeRepoints = new List<(RecallSpellingMistake Row, string TermId)>();
+        var studiedDeletes = new List<RecallStudiedTerm>();
+        var studiedRepoints = new List<(RecallStudiedTerm Row, string TermId)>();
         var rowsMergedAway = 0;
         var mergedAway = new HashSet<string>(StringComparer.Ordinal);
 
@@ -284,6 +292,41 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                 if (userMistakes.Count > 1 || keep.VocabularyTermId != s.Id) movedMistakes++;
             }
 
+            // Resume Learning: studied words (one per learner + set) and saved places follow the survivor.
+            foreach (var userGroup in studiedTerms.Where(x => ids.Contains(x.TermId)).GroupBy(x => (x.UserId, x.SetCode)))
+            {
+                var userStudied = userGroup.ToList();
+                var keep = userStudied.FirstOrDefault(x => x.TermId == s.Id) ?? userStudied.OrderBy(x => x.FirstStudiedAt).First();
+                if (userStudied.Count > 1)
+                {
+                    keep.FirstStudiedAt = userStudied.Min(x => x.FirstStudiedAt);
+                    studiedDeletes.AddRange(userStudied.Where(x => !ReferenceEquals(x, keep)));
+                }
+
+                if (keep.TermId != s.Id) studiedRepoints.Add((keep, s.Id));
+            }
+
+            foreach (var place in places)
+            {
+                var moved = false;
+                if (place.LastTermId is { } lastId && lastId != s.Id && ids.Contains(lastId))
+                {
+                    place.LastTermId = s.Id; place.LastTermSortKey = display; moved = true;
+                }
+
+                if (place.BookmarkTermId is { } markId && markId != s.Id && ids.Contains(markId))
+                {
+                    place.BookmarkTermId = s.Id; moved = true;
+                }
+
+                if (place.BookmarkPreviousTermId is { } previousId && previousId != s.Id && ids.Contains(previousId))
+                {
+                    place.BookmarkPreviousTermId = s.Id; place.BookmarkPreviousSortKey = display; moved = true;
+                }
+
+                if (moved) place.Version++;
+            }
+
             foreach (var l in losers)
             {
                 var t = l.T;
@@ -307,10 +350,12 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         db.LearnerVocabularies.RemoveRange(cardDeletes);
         db.RecallBookmarks.RemoveRange(bookmarkDeletes);
         db.RecallSpellingMistakes.RemoveRange(mistakeDeletes);
+        db.RecallStudiedTerms.RemoveRange(studiedDeletes);
         await db.SaveChangesAsync(ct);
         foreach (var (card, termId) in cardRepoints) card.TermId = termId;
         foreach (var (row, termId) in bookmarkRepoints) row.VocabularyTermId = termId;
         foreach (var (row, termId) in mistakeRepoints) row.VocabularyTermId = termId;
+        foreach (var (row, termId) in studiedRepoints) row.TermId = termId;
 
         // ── 4. Every remaining live word: UK form, free text, frequency invariants ──
         var live = members.Where(m => !mergedAway.Contains(m.T.Id)).ToList();
@@ -413,7 +458,9 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             ? 0
             : await db.LearnerVocabularies.CountAsync(c => mergedList.Contains(c.TermId), ct)
               + await db.RecallBookmarks.CountAsync(b => mergedList.Contains(b.VocabularyTermId), ct)
-              + await db.RecallSpellingMistakes.CountAsync(x => mergedList.Contains(x.VocabularyTermId), ct);
+              + await db.RecallSpellingMistakes.CountAsync(x => mergedList.Contains(x.VocabularyTermId), ct)
+              + await db.RecallStudiedTerms.CountAsync(x => mergedList.Contains(x.TermId), ct)
+              + await db.RecallStudyProgress.CountAsync(p => mergedList.Contains(p.LastTermId!) || mergedList.Contains(p.BookmarkTermId!), ct);
         if (orphanProgress > 0) failures.Add($"progress_left_on_merged_rows: {orphanProgress}");
         if (remainingDuplicateGroups > 0) failures.Add($"duplicate_groups_remaining: {remainingDuplicateGroups}");
 

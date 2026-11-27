@@ -23,6 +23,8 @@ export interface ReviewMistakesListProps {
    * list without a manual refresh.
    */
   refreshToken?: number;
+  /** Fired when a word's pronunciation has played to the end. */
+  onPlayed?: (termId: string) => void;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface ReviewMistakesListProps {
  * removed automatically once the word is spelled correctly. Only the existing
  * recall word is referenced; no word or audio is duplicated.
  */
-export function ReviewMistakesList({ refreshToken = 0 }: ReviewMistakesListProps) {
+export function ReviewMistakesList({ refreshToken = 0, onPlayed }: ReviewMistakesListProps) {
   const [items, setItems] = useState<RecallsSpellingMistakeItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export function ReviewMistakesList({ refreshToken = 0 }: ReviewMistakesListProps
       const stop = () => setPlayingId((current) => (current === item.termId ? null : current));
       if (typeof audio.addEventListener === 'function') {
         audio.addEventListener('ended', stop, { once: true });
+        audio.addEventListener('ended', () => onPlayed?.(item.termId), { once: true });
         audio.addEventListener('error', stop, { once: true });
       }
       analytics.track('recalls_word_audio_played', { termId: item.termId });

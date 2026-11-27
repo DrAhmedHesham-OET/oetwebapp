@@ -39,9 +39,7 @@ public class VocabularyService(
         bool freePreviewOnly = false,
         string? userId = null)
     {
-        examTypeCode = ExamCodes.NormalizeOrNull(examTypeCode);
-        var query = db.VocabularyTerms.AsNoTracking().Where(t => t.Status == "active");
-        query = ApplyExamTypeFilter(query, examTypeCode);
+        var query = CatalogScope(db, examTypeCode, recallSet, userId);
         if (!string.IsNullOrEmpty(category)) query = query.Where(t => t.Category == category);
         if (!string.IsNullOrEmpty(profession)) query = query.Where(t => t.ProfessionId == profession);
 
@@ -56,39 +54,10 @@ public class VocabularyService(
             query = query.Where(t => t.Term.Contains(s) || t.Definition.Contains(s));
         }
 
-        // Recall-set filter — string-contains over the JSON array column. Cheap
-        // first-cut; if hot we move it to a normalised join table later.
-        // Accept ANY recall-set code, not just the 3 canonical RecallSetCodes
-        // values — admins can tag terms with custom recall-set codes, and
-        // restricting this filter to the canonical set would silently return
-        // everything unfiltered for any custom code.
-        if (!string.IsNullOrWhiteSpace(recallSet))
-        {
-            var needle = $"\"{recallSet.Trim().ToLowerInvariant()}\"";
-            query = query.Where(t => t.RecallSetCodesJson.Contains(needle));
-        }
-
-        // UserRecallSetAccess is the normalized allow-list relation. Keep the
-        // unrestricted "no rows" contract, but perform the quoted JSON-token
-        // intersection in SQL so restricted users never materialize the catalog.
-        // RecallSetTag.Code and the persisted JSON codes are lowercase by schema
-        // contract; ToLower also preserves the old case-insensitive behavior for
-        // legacy rows.
-        if (!string.IsNullOrWhiteSpace(userId))
-        {
-            var allowedRecallSets = db.UserRecallSetAccesses
-                .AsNoTracking()
-                .Where(x => x.UserId == userId);
-
-            query = query.Where(t =>
-                !allowedRecallSets.Any()
-                || allowedRecallSets.Any(access =>
-                    t.RecallSetCodesJson.ToLower().Contains(
-                        "\"" + access.RecallSetCode.ToLower() + "\"")));
-        }
-
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(t => t.Term)
+        // Id breaks ties so the order is stable across pages; RecallProgressService
+        // resolves "Resume Learning" pages with this same (Term, Id) order.
+        var items = await query.OrderBy(t => t.Term).ThenBy(t => t.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         // Free learners only get full content for curated free-preview terms.
@@ -146,9 +115,20 @@ public class VocabularyService(
             catch { /* malformed row ignored */ }
         }
 
-        // Read DB-managed tags (seeded with canonical codes on first boot;
-        // admins can add more from /admin/content/vocabulary/recall-set-tags).
-        // Fall back to the static metadata only if the table is empty.
+        var sets = (await GetRecallSetDefinitionsAsync(resolvedExam, ct))
+            .Select(s => s with { TermCount = counts.TryGetValue(s.Code, out var n) ? n : 0 })
+            .ToList();
+
+        return new RecallSetsListResponse(resolvedExam, profession, sets, freePreviewCount);
+    }
+
+    /// <summary>
+    /// The recall sets of an exam, without term counts, in display order: DB-managed tags (seeded with the canonical
+    /// codes on first boot; admins can add more from /admin/content/vocabulary/recall-set-tags), or the static metadata
+    /// only if the table is empty.
+    /// </summary>
+    public async Task<IReadOnlyList<RecallSetSummaryResponse>> GetRecallSetDefinitionsAsync(string resolvedExam, CancellationToken ct)
+    {
         var tagRows = await db.RecallSetTags.AsNoTracking()
             .Where(t => t.IsActive)
             .Where(t => t.ExamTypeCode == null
@@ -156,31 +136,71 @@ public class VocabularyService(
             .OrderBy(t => t.SortOrder).ThenBy(t => t.DisplayName)
             .ToListAsync(ct);
 
-        IEnumerable<RecallSetSummaryResponse> sets;
         if (tagRows.Count > 0)
         {
-            sets = tagRows.Select(t => new RecallSetSummaryResponse(
+            return tagRows.Select(t => new RecallSetSummaryResponse(
                 Code: t.Code,
                 DisplayName: t.DisplayName,
                 ShortLabel: t.ShortLabel ?? t.Code,
                 Description: t.Description ?? string.Empty,
                 SortOrder: t.SortOrder,
-                TermCount: counts.TryGetValue(t.Code, out var n) ? n : 0));
-        }
-        else
-        {
-            sets = OetLearner.Api.Domain.RecallSetCodes.Metadata
-                .OrderBy(m => m.SortOrder)
-                .Select(m => new RecallSetSummaryResponse(
-                    Code: m.Code,
-                    DisplayName: m.DisplayName,
-                    ShortLabel: m.ShortLabel,
-                    Description: m.Description,
-                    SortOrder: m.SortOrder,
-                    TermCount: counts.TryGetValue(m.Code, out var n) ? n : 0));
+                TermCount: 0)).ToList();
         }
 
-        return new RecallSetsListResponse(resolvedExam, profession, sets.ToList(), freePreviewCount);
+        return OetLearner.Api.Domain.RecallSetCodes.Metadata
+            .OrderBy(m => m.SortOrder)
+            .Select(m => new RecallSetSummaryResponse(
+                Code: m.Code,
+                DisplayName: m.DisplayName,
+                ShortLabel: m.ShortLabel,
+                Description: m.Description,
+                SortOrder: m.SortOrder,
+                TermCount: 0))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The learner catalogue's base scope: active terms of one exam, optionally one recall set, cut to the learner's
+    /// recall-set allow-list. <see cref="Recalls.RecallProgressService"/> shares it, so progress totals and
+    /// "Resume Learning" pages always match what the catalogue shows.
+    /// </summary>
+    internal static IQueryable<VocabularyTerm> CatalogScope(LearnerDbContext db, string? examTypeCode, string? recallSet, string? userId)
+    {
+        var query = db.VocabularyTerms.AsNoTracking().Where(t => t.Status == "active");
+        query = ApplyExamTypeFilter(query, ExamCodes.NormalizeOrNull(examTypeCode));
+
+        // Recall-set filter — string-contains over the JSON array column. Cheap
+        // first-cut; if hot we move it to a normalised join table later.
+        // Accept ANY recall-set code, not just the 3 canonical RecallSetCodes
+        // values — admins can tag terms with custom recall-set codes, and
+        // restricting this filter to the canonical set would silently return
+        // everything unfiltered for any custom code.
+        if (!string.IsNullOrWhiteSpace(recallSet))
+        {
+            var needle = $"\"{recallSet.Trim().ToLowerInvariant()}\"";
+            query = query.Where(t => t.RecallSetCodesJson.Contains(needle));
+        }
+
+        // UserRecallSetAccess is the normalized allow-list relation. Keep the
+        // unrestricted "no rows" contract, but perform the quoted JSON-token
+        // intersection in SQL so restricted users never materialize the catalog.
+        // RecallSetTag.Code and the persisted JSON codes are lowercase by schema
+        // contract; ToLower also preserves the old case-insensitive behavior for
+        // legacy rows.
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            var allowedRecallSets = db.UserRecallSetAccesses
+                .AsNoTracking()
+                .Where(x => x.UserId == userId);
+
+            query = query.Where(t =>
+                !allowedRecallSets.Any()
+                || allowedRecallSets.Any(access =>
+                    t.RecallSetCodesJson.ToLower().Contains(
+                        "\"" + access.RecallSetCode.ToLower() + "\"")));
+        }
+
+        return query;
     }
 
     public async Task<VocabularyTermResponse> GetTermAsync(string termId, CancellationToken ct, bool isPremium = true)

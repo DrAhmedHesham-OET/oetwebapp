@@ -58,6 +58,8 @@ export interface RecallsLibraryItem {
   recallSetOccurrences?: Record<string, number> | null;
   /** When this term's content or ×N frequency was last touched. */
   updatedAt?: string | null;
+  /** The recall sets the word belongs to. */
+  recallSetCodes?: string[] | null;
 }
 
 export async function fetchRecallsToday() {
@@ -216,6 +218,88 @@ export async function fetchRecallsLibrary(opts?: { bucket?: 'starred' | 'weak' |
   if (opts?.topic) p.set('topic', opts.topic);
   const qs = p.toString();
   return apiRequest<{ items: RecallsLibraryItem[] }>(`/v1/recalls/library${qs ? `?${qs}` : ''}`);
+}
+
+// ── Resume Learning (Listening Recalls) ─────────────────────────────────────
+
+export type RecallStudyKind = 'audio' | 'spelling' | 'marked' | 'bookmark' | 'bookmark_undo';
+
+export interface RecallProgressWord {
+  termId: string;
+  term: string;
+}
+
+/** One recall set's saved place. Counts and words cover only what the learner can access. */
+export interface RecallSetProgress {
+  setCode: string;
+  label: string;
+  sortOrder: number;
+  total: number;
+  studied: number;
+  state: 'start' | 'resume' | 'review' | 'empty';
+  lastStudied: RecallProgressWord | null;
+  next: RecallProgressWord | null;
+  lastStudiedAt: string | null;
+  bookmarkTermId: string | null;
+  /** Grows with every saved change; an older answer is ignored. */
+  version: number;
+  /** Sent by the overview and reset only; merged locally after single saves. */
+  studiedTermIds: string[] | null;
+}
+
+export interface RecallProgressOverview {
+  enabled: boolean;
+  fullAccess: boolean;
+  sets: RecallSetProgress[];
+}
+
+export interface RecallStudyEventResponse {
+  recorded: boolean;
+  reason: string | null;
+  set: RecallSetProgress | null;
+  /** A word that is no longer counted as studied (bookmark undone or moved). */
+  removedTermId: string | null;
+}
+
+export interface RecallResumeResponse {
+  set: RecallSetProgress;
+  target: RecallProgressWord | null;
+  /** Catalogue page (for the requested page size) that holds the target. */
+  page: number;
+}
+
+export async function fetchRecallProgress() {
+  return apiRequest<RecallProgressOverview>('/v1/recalls/progress');
+}
+
+/** Idempotent. `ageMs` is how long ago the action happened (offline queue); `seq` is this device's save counter. */
+export async function saveRecallStudyEvent(event: {
+  termId: string;
+  setCode: string | null;
+  kind: RecallStudyKind;
+  ageMs: number;
+  deviceId: string;
+  seq: number;
+}) {
+  // No in-call retries: the caller's persistent queue owns retrying.
+  return apiRequest<RecallStudyEventResponse>(
+    '/v1/recalls/progress/events',
+    { method: 'POST', body: JSON.stringify(event) },
+    { maxRetries: 0 },
+  );
+}
+
+export async function fetchRecallResume(setCode: string, pageSize: number) {
+  return apiRequest<RecallResumeResponse>(
+    `/v1/recalls/progress/${encodeURIComponent(setCode)}/resume?pageSize=${pageSize}`,
+  );
+}
+
+/** Clears the saved place and studied words of one set only. */
+export async function resetRecallProgress(setCode: string) {
+  return apiRequest<RecallSetProgress>(`/v1/recalls/progress/${encodeURIComponent(setCode)}/reset`, {
+    method: 'POST',
+  });
 }
 
 export interface RecallsBulkUploadRow {

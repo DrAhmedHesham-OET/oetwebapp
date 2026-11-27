@@ -1,0 +1,42 @@
+# Listening Recalls: Resume Learning
+
+Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recalls/words`.
+
+## Where it lives
+
+- Server: `Services/Recalls/RecallProgressService.cs`, routes `GET /v1/recalls/progress`,
+  `POST .../events`, `GET .../{set}/resume?pageSize=`, `POST .../{set}/reset`.
+- Tables: `RecallStudyProgress` (one saved place per learner and set), `RecallStudiedTerms` (one row per learner,
+  set and word). Migration `20270316090000_RecallResumeLearning`.
+- Client: `hooks/use-recall-progress.ts` (queue, offline retry, last confirmed copy per account),
+  `components/domain/recalls/recall-progress-card.tsx`.
+- Admin switch: Admin > Settings > All backend tunables > Recalls > `recalls.resume_learning_enabled` (default on).
+- iOS, Android, Windows and macOS load the web app, so no app release is needed.
+
+## Rules (do not break)
+
+- A word counts as studied on: pronunciation that played to the end (card, today's queue, Review Mistakes), a graded
+  spelling attempt (card or mini test), "Mark as studied", or "Stop here". Never on scrolling, opening a panel or a
+  failed or interrupted playback. Replays never add a second count.
+- The set being browsed takes the save when the word belongs to it. In All, Free Preview and Favourites the word's most
+  recently studied set takes it, else its first set in display order.
+- Identity is the term id only. Totals, order and "next" are computed live from words the learner can access, in the
+  catalogue order (`Term`, `Id`): change `VocabularyService.GetTermsAsync` ordering and resume pages break.
+- Next = the word after the saved one; at the end with gaps, the first unstudied word; all studied = Review Again.
+- A deleted, archived, moved or locked saved word resolves to the nearest surviving word through the stored sort key.
+  Merged words: `RecallCanonicalAuditService` moves studied rows and saved places onto the survivor.
+- One device's saves are ordered by its own counter; across devices by the action's age on arrival. An older queued
+  write cannot move a newer place, and writes from before a reset are ignored. Reset clears one set only; favourites
+  and spelling history stay.
+- A bookmark counts its word only while it stands: Undo, or moving it, takes that mark back unless the word was also
+  studied. A real study makes the place its own (nothing left to undo).
+- `sw.js` never caches `/v1/recalls/progress`.
+
+## Manual acceptance (owner QA, not tested by automation)
+
+1. Study in 2026, switch to 2023-2025, return: both places are unchanged.
+2. Close the app, sign in on another device: Resume opens the next word, including on a later page.
+3. Scroll without studying, replay a word, reset one set: counts and places stay correct.
+4. Go offline, study, reconnect: "Offline" then "Saved", one count each.
+5. Stop here, then Undo: the previous place returns.
+6. Favourites, free and paid access, light and dark mode, all five platforms.

@@ -58,6 +58,8 @@ const SOURCE_OPTIONS: { key: RecallsSpellingTestSource; label: string; hint: str
 export interface SpellingTestProps {
   /** Lets the page refresh its Review Mistakes list after a test. */
   onMistakesChanged?: () => void;
+  /** Fired for every graded word: a completed spelling attempt. */
+  onAnswered?: (termId: string) => void;
 }
 
 /**
@@ -72,7 +74,7 @@ export interface SpellingTestProps {
  * Grading happens server-side against the stored canonical word, so this surface
  * costs no AI credits and reuses the existing audio (§3D).
  */
-export function SpellingTest({ onMistakesChanged }: SpellingTestProps) {
+export function SpellingTest({ onMistakesChanged, onAnswered }: SpellingTestProps) {
   const [size, setSize] = useState<RecallsSpellingTestSize>('10');
   const [source, setSource] = useState<RecallsSpellingTestSource>('all');
   const [phase, setPhase] = useState<'setup' | 'running' | 'results'>('setup');
@@ -213,6 +215,7 @@ export function SpellingTest({ onMistakesChanged }: SpellingTestProps) {
             onGraded={(answer) => {
               setAnswers((prev) => [...prev, answer]);
               onMistakesChanged?.();
+              onAnswered?.(answer.termId);
             }}
             onNext={() => {
               if (index + 1 >= items.length) {

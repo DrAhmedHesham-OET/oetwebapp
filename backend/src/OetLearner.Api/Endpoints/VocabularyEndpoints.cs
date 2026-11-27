@@ -35,7 +35,8 @@ public static class VocabularyEndpoints
                 string.IsNullOrWhiteSpace(examTypeCode) ? "oet" : examTypeCode,
                 category, profession, search,
                 page <= 0 ? 1 : page,
-                pageSize <= 0 ? 20 : Math.Min(pageSize, 100),
+                // 500 matches the largest page size the Recalls catalogue offers.
+                pageSize <= 0 ? 20 : Math.Min(pageSize, 500),
                 ct,
                 recallSet,
                 await http.IsPremiumAsync(entitlements, ct),

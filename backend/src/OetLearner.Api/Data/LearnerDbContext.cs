@@ -310,6 +310,11 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
     // or audio duplication); removed on a correct answer.
     public DbSet<RecallSpellingMistake> RecallSpellingMistakes => Set<RecallSpellingMistake>();
 
+    // Listening Recalls "Resume Learning" — the saved place and unique studied
+    // words per learner and recall set.
+    public DbSet<RecallStudyProgress> RecallStudyProgress => Set<RecallStudyProgress>();
+    public DbSet<RecallStudiedTerm> RecallStudiedTerms => Set<RecallStudiedTerm>();
+
     // Content Paper subsystem (Content Upload, Slice 1). Curatorial papers
     // that bundle typed assets pointing at MediaAsset rows.
     public DbSet<ContentPaper> ContentPapers => Set<ContentPaper>();
