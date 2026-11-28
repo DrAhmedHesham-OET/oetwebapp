@@ -59,5 +59,8 @@ Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recall
 - Missing and filler definitions were written by migration `20270317090000_RecallWordDefinitions`; it fills only empty
   or filler definitions and leaves `UpdatedAt` alone (that date shows as "last repeated"). A re-imported filler
   definition never replaces a real one.
-- Approved corrections (12 words) are applied once by `scripts/qa/recalls-owner-corrections.mjs` through the admin
-  endpoints; duplicates are merged by the spelling audit, which adds counts and moves learner progress and favourites.
+- Ten approved corrections are live (29 Nov), applied through the admin endpoints; duplicates were merged by the
+  spelling audit, which adds counts and moves learner progress and favourites.
+- `Ear glue` -> `Glue ear` and `chemical therapy` -> `Chemotherapy` are waiting: their audio must be re-recorded and
+  ElevenLabs answered 401. Once its key works, run `recalls-learner-check` with `owner_corrections=yes`
+  (`scripts/qa/recalls-owner-corrections.mjs` renames them only if the new audio is recorded).
