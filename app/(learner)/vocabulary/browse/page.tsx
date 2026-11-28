@@ -274,7 +274,7 @@ export default function BrowseVocabularyPage() {
                           setShowLockedModal(true);
                         }
                       }}
-                      aria-label="Locked word. Subscribe to unlock the full Recall Vocabulary Bank."
+                      aria-label={`${term.term} — locked. Subscribe to unlock the full Recall Vocabulary Bank.`}
                       className="group relative cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
                       <div className="pointer-events-none select-none blur-sm" aria-hidden="true">

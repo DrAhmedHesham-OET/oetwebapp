@@ -50,14 +50,14 @@ Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recall
 5. Stop here, then Undo: the previous place returns.
 6. Favourites, free and paid access, light and dark mode, all five platforms.
 
-## Full word list access and definitions (owner instruction 29 Nov 2026)
+## Access, vocabulary and definitions (owner instruction 29 Nov 2026)
 
-- The full word list, flashcards and quizzes use the same rule as Recall audio, spelling and progress: an eligible,
-  not frozen subscription whose package includes Recalls (`PlanModulePolicy`). Practice packages, Writing Crash,
-  Basic English and TutorBook show the free preview. To give one candidate access, switch Recalls on for that
-  candidate. Admin switch `recalls.word_list_needs_recalls_package` (default on) restores the old "any active
-  subscription" rule.
-- Locked words are sent without their spelling.
+- **Access is a separate matter.** Recalls work changes no candidate access. A stricter word-list rule and hidden
+  locked-word spelling went live for about an hour on 29 Nov and were fully reversed on the owner's instruction.
+- Keep every recall word and abbreviation as supplied (`CVS` is typed `CVS`). Correct only genuine spelling errors,
+  in British English. Never force one medical meaning on a word that has several; such words stay without a definition.
 - Missing and filler definitions were written by migration `20270317090000_RecallWordDefinitions`; it fills only empty
   or filler definitions and leaves `UpdatedAt` alone (that date shows as "last repeated"). A re-imported filler
   definition never replaces a real one.
+- Approved corrections (12 words) are applied once by `scripts/qa/recalls-owner-corrections.mjs` through the admin
+  endpoints; duplicates are merged by the spelling audit, which adds counts and moves learner progress and favourites.

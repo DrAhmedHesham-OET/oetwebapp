@@ -152,8 +152,8 @@ export default function VocabularyTermDetailPage() {
       <>
         <LearnerPageHero
           eyebrow="Vocabulary"
-          title="Locked recall word"
-          description="Part of the full Recall Vocabulary Bank"
+          title={term.term}
+          description="Locked recall word"
           icon={Lock}
         />
         <MotionSection>

@@ -13,6 +13,10 @@ on:
         description: 'yes = first set the recall sets to 2026, 2023-2025, Old (admin sign-in)'
         required: false
         default: 'no'
+      owner_corrections:
+        description: 'yes = only apply the owner-approved word corrections of 29 Nov 2026 (admin sign-in)'
+        required: false
+        default: 'no'
 
 permissions:
   contents: read
@@ -32,7 +36,15 @@ jobs:
         with:
           node-version: 26
 
+      - name: Owner-approved word corrections
+        if: ${{ github.event.inputs.owner_corrections == 'yes' }}
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/recalls-owner-corrections.mjs
+
       - name: Recalls learner check
+        if: ${{ github.event.inputs.owner_corrections != 'yes' }}
         env:
           APPLY_SET_ORDER: ${{ github.event.inputs.apply_set_order }}
           OET_ADMIN_EMAIL: ${{ github.event.inputs.apply_set_order == 'yes' && secrets.OET_ADMIN_EMAIL || '' }}
@@ -50,7 +62,7 @@ jobs:
         run: node scripts/qa/recalls-learner-check.mjs
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && github.event.inputs.owner_corrections != 'yes' }}
         with:
           name: recalls-check-results
           path: recalls-check-results.json
