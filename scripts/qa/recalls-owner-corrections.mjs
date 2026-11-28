@@ -35,6 +35,14 @@ const describe = (report) => {
   for (const c of report.changes) console.log(`  change ${c.termId} ${c.field}: ${c.before ?? ''} -> ${c.after ?? ''} (${c.reason})`);
 };
 
+// The spelling audit would turn "computer programs" (correct British) into "programmes" in four of the new
+// definitions, so those say "applications" instead.
+for (const id of ['VOC-2fa631f8', 'VOC-25821414', 'VOC-c29f8416', 'VOC-0db6c9bc']) {
+  const { definition } = await item(id);
+  const reworded = definition.replace('computer programs and applications', 'computer applications').replace('computer programs', 'computer applications');
+  if (reworded !== definition) await must('PUT', `/v1/admin/vocabulary/items/${id}`, { definition: reworded });
+}
+
 const before = new Map();
 for (const [id, from] of CORRECTIONS) {
   const it = await item(id);
