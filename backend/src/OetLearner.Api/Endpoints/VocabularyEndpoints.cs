@@ -4,6 +4,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -189,22 +190,20 @@ file static class VocabularyHttpContextExtensions
     }
 
     /// <summary>
-    /// Authoritative async premium check. First tries the fast JWT claim path;
-    /// if the claim is absent (sessions predating the subscription_tier JWT fix)
-    /// it falls back to a real-time DB lookup via <see cref="IEffectiveEntitlementResolver"/>.
-    /// This ensures paid subscribers are never locked out regardless of session age.
+    /// Full access to the Recall word bank: the same rule as Recall audio, spelling and progress (eligible,
+    /// not frozen, package includes Recalls). With the admin switch off, any active subscription qualifies.
     /// </summary>
     internal static async Task<bool> IsPremiumAsync(
         this HttpContext httpContext,
         IEffectiveEntitlementResolver resolver,
         CancellationToken ct)
     {
-        // Fast path: admin bypass and JWT claim check (no DB hit)
-        if (httpContext.IsPremium()) return true;
+        var needsRecalls = Tunables.RecallWordListNeedsPackage.Value;
+        if (httpContext.User.IsInRole(ApplicationUserRoles.Admin)) return true;
+        if (!needsRecalls && httpContext.IsPremium()) return true;
 
-        // Authoritative fallback: real-time DB subscription check
-        // (covers existing sessions that predate the subscription_tier JWT claim)
         var snapshot = await resolver.ResolveAsync(httpContext.UserId(), ct);
-        return snapshot.HasEligibleSubscription && !snapshot.IsFrozen;
+        return snapshot.HasEligibleSubscription && !snapshot.IsFrozen
+            && (!needsRecalls || snapshot.IsModuleEnabled(ModuleKeys.Recalls));
     }
 }

@@ -194,7 +194,7 @@ async function freeChecks(name, call) {
   const preview = (await terms(call, `recallSet=${code}&freePreviewOnly=true&page=1&pageSize=500`)).items.map((t) => t.id);
   const page = (await terms(call, `recallSet=${code}&page=1&pageSize=500`)).items;
   const locked = page.find((t) => t.isLocked);
-  c('8', 'locked words are hidden (no definition)', locked && !locked.definition);
+  c('8', 'locked words are hidden (no spelling, no definition)', locked && !locked.definition && !/[a-z]/i.test(locked.term));
   const a = device(() => call, 'F');
   const refused = await a(locked.id, code, 'audio');
   c('8', 'a locked word cannot be recorded', refused.recorded === false && refused.reason === 'locked', refused.reason ?? '');

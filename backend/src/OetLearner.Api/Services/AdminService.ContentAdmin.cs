@@ -1784,7 +1784,9 @@ public partial class AdminService
         VocabularyTerm existing, CsvVocabRow row, string importBatchId, string recallSetCode, int occurrences)
     {
         existing.Term = RecallCanonicalSpelling.Canonical(row.Term);
-        if (!string.IsNullOrWhiteSpace(row.Definition))
+        // A filler definition in a re-imported file never replaces a real one.
+        if (!string.IsNullOrWhiteSpace(row.Definition)
+            && (RecallDefinitions.Visible(row.Definition).Length > 0 || RecallDefinitions.Visible(existing.Definition).Length == 0))
             existing.Definition = CleanOptional(row.Definition);
         if (!string.IsNullOrWhiteSpace(row.ExampleSentence))
             existing.ExampleSentence = CleanOptional(row.ExampleSentence);

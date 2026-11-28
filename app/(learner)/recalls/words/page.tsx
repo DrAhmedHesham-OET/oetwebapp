@@ -712,7 +712,7 @@ export default function RecallsWordsPage() {
                             setShowLockedModal(true);
                           }
                         }}
-                        aria-label={`${term.term} — locked. Subscribe to unlock the full Recall Vocabulary Bank.`}
+                        aria-label="Locked word. Subscribe to unlock the full Recall Vocabulary Bank."
                         className={cn(cardClassName({ hoverable: true, interactive: true }), 'group relative h-full overflow-hidden')}
                       >
                         <div className="pointer-events-none select-none blur-sm" aria-hidden="true">

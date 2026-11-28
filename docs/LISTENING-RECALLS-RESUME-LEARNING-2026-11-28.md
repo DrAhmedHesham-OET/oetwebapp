@@ -49,3 +49,15 @@ Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recall
 4. Go offline, study, reconnect: "Offline" then "Saved", one count each.
 5. Stop here, then Undo: the previous place returns.
 6. Favourites, free and paid access, light and dark mode, all five platforms.
+
+## Full word list access and definitions (owner instruction 29 Nov 2026)
+
+- The full word list, flashcards and quizzes use the same rule as Recall audio, spelling and progress: an eligible,
+  not frozen subscription whose package includes Recalls (`PlanModulePolicy`). Practice packages, Writing Crash,
+  Basic English and TutorBook show the free preview. To give one candidate access, switch Recalls on for that
+  candidate. Admin switch `recalls.word_list_needs_recalls_package` (default on) restores the old "any active
+  subscription" rule.
+- Locked words are sent without their spelling.
+- Missing and filler definitions were written by migration `20270317090000_RecallWordDefinitions`; it fills only empty
+  or filler definitions and leaves `UpdatedAt` alone (that date shows as "last repeated"). A re-imported filler
+  definition never replaces a real one.

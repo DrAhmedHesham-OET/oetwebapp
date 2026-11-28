@@ -1022,11 +1022,11 @@ public class VocabularyService(
         {
             // Redacted projection for free learners on non-preview terms. Only
             // non-sensitive scaffolding is returned so the UI can render a
-            // blurred placeholder + subscribe prompt. No definition, example,
-            // audio, IPA, synonyms or provenance ever leaves the server.
+            // blurred placeholder + subscribe prompt. No spelling, definition,
+            // example, audio, IPA, synonyms or provenance ever leaves the server.
             return new VocabularyTermResponse(
                 Id: t.Id,
-                Term: RecallCanonicalSpelling.Canonical(t.Term),
+                Term: string.Concat(t.Term.Select(c => char.IsWhiteSpace(c) ? ' ' : '•')),
                 Definition: null,
                 ExampleSentence: string.Empty,
                 ContextNotes: null,

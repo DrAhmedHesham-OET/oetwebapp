@@ -10,6 +10,11 @@ public static partial class Tunables
         "Saves each learner's place and studied words per recall set and shows the progress card, the Stop here bookmark and the Studied marks on Listening Recalls. Turn off to hide the card and buttons and stop saving; saved history is kept and returns when it is switched back on.",
         true);
 
+    public static readonly Tunable<bool> RecallWordListNeedsPackage = Bool(
+        "recalls.word_list_needs_recalls_package", AreaRecalls, "Full word list needs a package with Recalls",
+        "On (default): the full Recall word list, flashcards and quizzes need a package that includes Listening Recalls, the same rule as audio and spelling; everyone else sees the free preview. Off: any active subscription sees the full word list. To give one candidate access, switch Recalls on for that candidate instead.",
+        true);
+
     public static readonly Tunable<string> RecallPlaceholderDefinitions = Text(
         "recalls.placeholder_definitions", AreaRecalls, "Filler definitions hidden from learners",
         "Sentence beginnings that are filler, not a definition. A word whose stored definition starts with one of them (any capitals) shows no definition to learners; the stored text is not changed. Separate entries with |. Blank returns to the built-in list.",
