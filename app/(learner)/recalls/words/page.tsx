@@ -937,7 +937,7 @@ export default function RecallsWordsPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <SpellingTest
               onMistakesChanged={() => setMistakesVersion((v) => v + 1)}
-              onAnswered={(termId) => progress.record(termId, 'spelling', browsingSet)}
+              onAnswered={(termId) => progress.record(termId, 'spelling_test', browsingSet)}
             />
             <ReviewMistakesList
               refreshToken={mistakesVersion}

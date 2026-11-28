@@ -36,10 +36,13 @@ public sealed class RecallProgressService(LearnerDbContext db, VocabularyService
     {
         public const string Audio = "audio";
         public const string Spelling = "spelling";
+        /// <summary>A mini spelling test answer: the words are random, so it counts the word and never moves the saved
+        /// place (owner decision 28 Nov 2026).</summary>
+        public const string SpellingTest = "spelling_test";
         public const string Marked = "marked";
         public const string Bookmark = "bookmark";
         public const string BookmarkUndo = "bookmark_undo";
-        public static readonly IReadOnlyList<string> All = [Audio, Spelling, Marked, Bookmark, BookmarkUndo];
+        public static readonly IReadOnlyList<string> All = [Audio, Spelling, SpellingTest, Marked, Bookmark, BookmarkUndo];
     }
 
     private sealed record WordKey(string Id, string Term);
@@ -245,7 +248,7 @@ public sealed class RecallProgressService(LearnerDbContext db, VocabularyService
                 });
             }
 
-            var newest = IsNewer(row, moment);
+            var newest = kind != Kinds.SpellingTest && IsNewer(row, moment);
             if (kind == Kinds.Bookmark)
             {
                 // A repeated bookmark keeps the original undo target.
@@ -285,7 +288,8 @@ public sealed class RecallProgressService(LearnerDbContext db, VocabularyService
             }
             else if (row.BookmarkTermId == term.Id)
             {
-                // An older, genuine study of the bookmarked word: undo must no longer remove it.
+                // A genuine study of the bookmarked word that does not move the place (older, or a spelling test):
+                // undo must no longer remove it.
                 row.BookmarkAddedStudy = false;
             }
         }

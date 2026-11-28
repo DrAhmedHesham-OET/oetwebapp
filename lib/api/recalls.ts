@@ -222,7 +222,8 @@ export async function fetchRecallsLibrary(opts?: { bucket?: 'starred' | 'weak' |
 
 // ── Resume Learning (Listening Recalls) ─────────────────────────────────────
 
-export type RecallStudyKind = 'audio' | 'spelling' | 'marked' | 'bookmark' | 'bookmark_undo';
+/** `spelling_test` (mini spelling test) counts the word without moving the saved place. */
+export type RecallStudyKind = 'audio' | 'spelling' | 'spelling_test' | 'marked' | 'bookmark' | 'bookmark_undo';
 
 export interface RecallProgressWord {
   termId: string;

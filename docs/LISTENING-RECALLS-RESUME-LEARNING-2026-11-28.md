@@ -20,6 +20,11 @@ Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recall
   failed or interrupted playback. Replays never add a second count.
 - The set being browsed takes the save when the word belongs to it. In All, Free Preview and Favourites the word's most
   recently studied set takes it, else its first set in display order.
+- Mini spelling test answers (kind `spelling_test`, owner decision 28 Nov 2026) count the word as studied and never move
+  the saved place. A card's own Practice Spelling still moves it.
+- Set display order is the admin sort order (Recall set tags): 2026, then 2023-2025, then Old (owner decision 28 Nov).
+- Updating a word keeps its id, so progress stays (edit, import onto an existing word, spelling audit merge). Deleting a
+  word and creating it again gives it a new id: the saved place survives, that word counts as not yet studied.
 - Identity is the term id only. Totals, order and "next" are computed live from words the learner can access, in the
   catalogue order (`Term`, `Id`): change `VocabularyService.GetTermsAsync` ordering and resume pages break.
 - Next = the word after the saved one; at the end with gaps, the first unstudied word; all studied = Review Again.
