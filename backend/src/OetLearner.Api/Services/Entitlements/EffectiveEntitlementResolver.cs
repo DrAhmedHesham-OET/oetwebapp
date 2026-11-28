@@ -513,8 +513,10 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                 ExpiresAt = subscription.ExpiresAt,
                 ProductCategory = string.IsNullOrEmpty(plan.ProductCategory) ? null : plan.ProductCategory,
                 CourseFamilies = CourseFamilyPolicy.Resolve(plan.ProductCategory, plan.Code),
-                PackageScopes = PackageScopePolicy.ResolveSet(plan.ProductCategory, plan.Code, plan.Profession),
-                MedicineVideoAccess = MedicinePackageVideoPolicy.Resolve(plan.ProductCategory, plan.Code),
+                PackageScopes = PackageScopePolicy.ResolveSet(
+                    plan.ProductCategory, plan.Code, plan.Profession, professionId),
+                MedicineVideoAccess = MedicinePackageVideoPolicy.Resolve(
+                    plan.ProductCategory, plan.Code, professionId),
             };
         }
 
@@ -716,10 +718,10 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
                     : primaryPkg.Plan.ProductCategory,
                 CourseFamilies = CourseFamilyPolicy.Union(
                     aggPlans.Select(p => CourseFamilyPolicy.Resolve(p.ProductCategory, p.Code))),
-                PackageScopes = PackageScopePolicy.UnionScopes(
-                    aggPlans.Select(p => PackageScopePolicy.Resolve(p.ProductCategory, p.Code, p.Profession))),
-                MedicineVideoAccess = MedicineVideoAccess.Union(
-                    aggPlans.Select(p => MedicinePackageVideoPolicy.ResolveOrNeutral(p.ProductCategory, p.Code))),
+                PackageScopes = PackageScopePolicy.UnionScopes(aggPlans.Select(p =>
+                    PackageScopePolicy.Resolve(p.ProductCategory, p.Code, p.Profession, professionId))),
+                MedicineVideoAccess = MedicineVideoAccess.Union(aggPlans.Select(p =>
+                    MedicinePackageVideoPolicy.ResolveOrNeutral(p.ProductCategory, p.Code, professionId))),
             };
         }
 

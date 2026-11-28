@@ -346,21 +346,26 @@ public sealed class VideoEntitlementService(
             }
         }
 
-        // Medicine crash/special package isolation ("VIDEO ACCESS HIERARCHY & ISOLATION RULES",
-        // 31 Aug 2026). For the four families that document covers it is the SOURCE OF TRUTH and
-        // replaces the VisibilityScope / CourseFamily engine below (§"SOURCE OF TRUTH"): subtest
-        // isolation first (§1.2), then the collection whitelist inside each allowed subtest
-        // (§1.3/§4). A per-plan explicit include still overrides, exactly as it overrides every
-        // other content rule. Every other package leaves MedicinePackageAccess unset and keeps
-        // the legacy behaviour untouched.
+        // Crash/special package isolation ("VIDEO ACCESS HIERARCHY & ISOLATION RULES",
+        // 31 Aug 2026). For MEDICINE learners on the four families that document covers it is the
+        // SOURCE OF TRUTH and replaces the VisibilityScope / CourseFamily engine below
+        // (§"SOURCE OF TRUTH"): subtest isolation first (§1.2), then the collection whitelist
+        // inside each allowed subtest (§1.3/§4). Non-Medicine learners get the subtest isolation
+        // only, then the Full Course scope below (owner brief 28 Nov 2026). A per-plan explicit
+        // include still overrides, exactly as it overrides every other content rule. Every other
+        // package leaves MedicinePackageAccess unset and keeps the legacy behaviour untouched.
+        var usesScopeRule = true;
         if (!explicitlyIncluded
-            && context.MedicinePackageAccess is { Applies: true } medicine
+            && context.MedicinePackageAccess is { Applies: true } package
             && !CourseContentMatrix.IsBasicEnglishVideo(video))
         {
-            var denial = EvaluateMedicinePackage(context, medicine, video, extraLabels);
+            var denial = EvaluateMedicinePackage(context, package, video, extraLabels);
             if (denial is not null) return denial;
+            // Outside Medicine the package only picks the skills; the Full Course scope below picks the videos.
+            usesScopeRule = package.FullCourseLibrary;
         }
-        else
+
+        if (usesScopeRule)
         {
             // Video visibility scope (spec §2/§6 — the single access rule). The explicit
             // VisibilityScope column is the sole authority once set: SHARED is visible to every
@@ -471,6 +476,9 @@ public sealed class VideoEntitlementService(
         {
             return new VideoEntitlementResult(false, "package_hides_subtest", context.CurrentTier);
         }
+
+        // Non-Medicine: no Medicine-only gate and no crash whitelist.
+        if (access.FullCourseLibrary) return null;
 
         // §1.1 / §5 — these families are Medicine-only and must never surface
         // Nursing / Pharmacy / other-profession Writing or Speaking folders.

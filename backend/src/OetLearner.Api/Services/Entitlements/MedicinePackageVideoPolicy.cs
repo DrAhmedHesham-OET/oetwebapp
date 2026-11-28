@@ -42,16 +42,19 @@ public enum VideoSubtestGrant
 }
 
 /// <summary>
-/// Resolved Video Library visibility for a learner under the Medicine crash/special
-/// specification. <see cref="Applies"/> false = no package of this learner's is covered
-/// by the document, so the generic engine (VisibilityScope / CourseFamilyPolicy) decides.
+/// Resolved Video Library visibility for a learner under the crash/special package
+/// families. <see cref="Applies"/> false = no package of this learner's is covered, so the
+/// generic engine (VisibilityScope / CourseFamilyPolicy) decides.
+/// <see cref="FullCourseLibrary"/> true = a non-Medicine learner: the families only decide
+/// WHICH SKILLS show, and the generic engine picks that profession's Full Course videos.
 /// </summary>
 public readonly record struct MedicineVideoAccess(
     bool Applies,
     VideoSubtestGrant Listening,
     VideoSubtestGrant Reading,
     VideoSubtestGrant Writing,
-    VideoSubtestGrant Speaking)
+    VideoSubtestGrant Speaking,
+    bool FullCourseLibrary = false)
 {
     /// <summary>Not covered by the specification — the legacy engine stays authoritative.</summary>
     public static readonly MedicineVideoAccess Unrestricted = new(
@@ -91,12 +94,14 @@ public readonly record struct MedicineVideoAccess(
         var reading = VideoSubtestGrant.Hidden;
         var writing = VideoSubtestGrant.Hidden;
         var speaking = VideoSubtestGrant.Hidden;
+        var fullCourseLibrary = false;
 
         foreach (var part in parts)
         {
             if (part is not { } value) continue;   // neutral — contributes nothing
             if (!value.Applies) return Unrestricted;
             any = true;
+            fullCourseLibrary |= value.FullCourseLibrary;
             listening = Max(listening, value.Listening);
             reading = Max(reading, value.Reading);
             writing = Max(writing, value.Writing);
@@ -104,7 +109,7 @@ public readonly record struct MedicineVideoAccess(
         }
 
         return any
-            ? new MedicineVideoAccess(true, listening, reading, writing, speaking)
+            ? new MedicineVideoAccess(true, listening, reading, writing, speaking, fullCourseLibrary)
             : Unrestricted;
     }
 
@@ -114,6 +119,10 @@ public readonly record struct MedicineVideoAccess(
 /// <summary>
 /// Source of truth for the Medicine Crash / Writing Crash / Speaking Crash / Mega + Double
 /// Special video entitlements ("VIDEO ACCESS HIERARCHY &amp; ISOLATION RULES", 31 Aug 2026).
+///
+/// Only MEDICINE has its own crash recordings. For every other profession the same package
+/// families open that profession's FULL COURSE videos for the included skills (owner brief
+/// 28 Nov 2026, docs/COURSE-VIDEO-ACCESS-2026-11-28.md); none of the Medicine gates below apply.
 ///
 /// §7 precedence, implemented end to end:
 ///   1. profession (Medicine — enforced here for Writing/Speaking, §1.1 + §5),
@@ -150,8 +159,14 @@ public static class MedicinePackageVideoPolicy
         "combo_mega", "combo_double",
     };
 
-    /// <summary>The only profession these package families may ever expose (§1.1, §5).</summary>
+    /// <summary>The profession whose crash/special recordings these rules describe (§1.1, §5).</summary>
     public const string MedicineProfessionId = "medicine";
+
+    /// <summary>True for a registered non-Medicine profession. A learner with no profession keeps
+    /// the Medicine rules (the profession gate shows them no Writing/Speaking video either way).</summary>
+    public static bool UsesFullCourseLibrary(string? professionId)
+        => !string.IsNullOrWhiteSpace(professionId)
+            && !string.Equals(professionId.Trim(), MedicineProfessionId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Classify a single package from its STRUCTURED fields. Order matters: the more
@@ -214,17 +229,21 @@ public static class MedicinePackageVideoPolicy
     /// package outside this specification (Full Courses, custom/legacy categories — fail-open),
     /// and the family's subtest set for the four documented families.
     /// </summary>
-    public static MedicineVideoAccess? ResolveOrNeutral(string? productCategory, string? planCode)
+    public static MedicineVideoAccess? ResolveOrNeutral(
+        string? productCategory, string? planCode, string? professionId = null)
     {
         var family = Classify(productCategory, planCode);
-        if (family != MedicinePackageFamily.None) return Resolve(family);
+        if (family != MedicinePackageFamily.None)
+        {
+            return Resolve(family) with { FullCourseLibrary = UsesFullCourseLibrary(professionId) };
+        }
         return NonVideoCategories.Contains(productCategory?.Trim() ?? string.Empty)
             ? null
             : MedicineVideoAccess.Unrestricted;
     }
 
-    public static MedicineVideoAccess Resolve(string? productCategory, string? planCode)
-        => ResolveOrNeutral(productCategory, planCode) ?? MedicineVideoAccess.Unrestricted;
+    public static MedicineVideoAccess Resolve(string? productCategory, string? planCode, string? professionId = null)
+        => ResolveOrNeutral(productCategory, planCode, professionId) ?? MedicineVideoAccess.Unrestricted;
 
     // ── §4 whitelist matching ──────────────────────────────────────────────────────────
 

@@ -56,6 +56,13 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await AdminUserAccessOverview.BuildAsync(db, timeProvider, userId, ct)))
             .WithAdminRead("AdminUsersRead");
 
+        // Owner brief 28 Nov 2026: exactly what this candidate's Videos page lists right now, computed by the
+        // learner service itself (package, profession and manual selection included). Read-only.
+        admin.MapGet("/users/{userId}/access/videos", async (string userId,
+            OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService videos, CancellationToken ct)
+            => Results.Ok(await videos.GetHomeAsync(userId, ct)))
+            .WithAdminRead("AdminUsersRead");
+
         admin.MapGet("/users/{userId}/ai-credits", async (string userId,
             IAiPackageCreditService credits, CancellationToken ct, int? pageSize)
             => Results.Ok(await credits.GetSnapshotAsync(userId, pageSize ?? 100, ct)))

@@ -25,10 +25,19 @@ public static class PackageScopePolicy
 
     /// <summary>Resolve the single scope a package grants. SHARED = no Full/Crash isolation
     /// (foundation/standalone-session/book/recall/unknown) → only shared L/R.</summary>
-    public static string Resolve(string? productCategory, string? planCode, string? profession)
+    public static string Resolve(
+        string? productCategory, string? planCode, string? profession, string? learnerProfession = null)
     {
         var category = productCategory?.Trim() ?? string.Empty;
         var code = (planCode ?? string.Empty).Trim().ToLowerInvariant();
+
+        // 0) Owner brief 28 Nov 2026: outside Medicine, crash and special packages open the
+        // LEARNER's Full Course videos (these plans are profession "all", so the plan cannot say).
+        if (MedicinePackageVideoPolicy.UsesFullCourseLibrary(learnerProfession)
+            && MedicinePackageVideoPolicy.Classify(category, code) != MedicinePackageFamily.None)
+        {
+            return ResolveFullProfessionScope(learnerProfession);
+        }
 
         // 1) CRASH first — across BOTH the category set and the plan code.
         if (CrashCourseCategories.Contains(category)
@@ -63,8 +72,9 @@ public static class PackageScopePolicy
 
     /// <summary>The scope set a single package grants: empty for SHARED (shared L/R is implicit),
     /// otherwise the one specific FULL_*/CRASH scope.</summary>
-    public static IReadOnlySet<string> ResolveSet(string? productCategory, string? planCode, string? profession)
-        => UnionScopes(new[] { Resolve(productCategory, planCode, profession) });
+    public static IReadOnlySet<string> ResolveSet(
+        string? productCategory, string? planCode, string? profession, string? learnerProfession = null)
+        => UnionScopes(new[] { Resolve(productCategory, planCode, profession, learnerProfession) });
 
     /// <summary>Set-union across a learner's effective packages (OQ-1): SHARED stays implicit,
     /// every distinct FULL_*/CRASH any package grants accumulates.</summary>

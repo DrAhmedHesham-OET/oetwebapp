@@ -29,6 +29,7 @@ import {
 import { PackageList } from './package-list';
 import { AddonPicker } from './addon-picker';
 import { ModuleToggles } from './module-toggles';
+import { CandidateVideos } from './candidate-videos';
 import { FolderScopePicker } from './folder-scope-picker';
 import { VideoScopePicker } from './video-scope-picker';
 import { RecallSetPicker } from './recall-set-picker';
@@ -281,6 +282,8 @@ export function ManageAccessPanel({
         </section>
       ) : null}
 
+      {userId ? <CandidateVideos key={userId} userId={userId} /> : null}
+
       {videosEnabled ? (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold text-navy">Video Library content</h3>
@@ -294,7 +297,8 @@ export function ManageAccessPanel({
             </summary>
             <p className="mt-2 text-xs text-muted">
               Select sections or individual videos only when you deliberately need to limit this learner below
-              their package allowance.
+              their package allowance. Ticking a video never adds one that their package or profession does not
+              include.
             </p>
             <div className="mt-3">
               <VideoScopePicker

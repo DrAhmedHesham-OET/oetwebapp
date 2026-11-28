@@ -13,6 +13,7 @@ import { apiClient } from './api';
 import { adminListRecallSetTags, type RecallSetTagDto } from './api';
 import { getAdminBillingAddOnData, getAdminBillingPlanData } from './admin';
 import type { AdminBillingAddOn, AdminBillingPlan } from './types/admin';
+import type { VideoLibraryHome } from './types/videos';
 
 export type { RecallSetTagDto };
 
@@ -284,4 +285,9 @@ export interface AllocatableVideo {
 
 export async function fetchAllocatableVideos(): Promise<AllocatableVideo[]> {
   return apiClient.get<AllocatableVideo[]>('/v1/admin/video-library/videos/allocatable');
+}
+
+/** Exactly what this learner's Videos page lists right now (saved access, computed server-side). */
+export async function fetchUserVisibleVideos(userId: string): Promise<VideoLibraryHome> {
+  return apiClient.get<VideoLibraryHome>(`/v1/admin/users/${encodeURIComponent(userId)}/access/videos`);
 }
