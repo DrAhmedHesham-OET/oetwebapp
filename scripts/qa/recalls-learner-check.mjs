@@ -153,7 +153,29 @@ async function paidChecks(name, call) {
 
   const audio = await session('GET', `/v1/recalls/audio/${w26[0]}?speed=normal`);
   c('8', 'paid account can play pronunciation audio', audio.status === 200, `HTTP ${audio.status}`);
+  await definitionChecks(c, session);
   await resetAll(session, ORDER);
+}
+
+// Owner refinement 29 Nov 2026: filler definitions are never sent to candidates.
+const FILLER = /^(a general oet vocabulary item|a symptom or patient-reported|a medical condition or diagnosis relevant|a clinical test, procedure|a descriptive word or phrase|a food, drink, supplement|an occupation or professional role|a medicine or therapeutic agent|a body part or anatomical|a sport, exercise, or daily|a functional ability or sensory|an occupation or work-related term|means or is closely related to|\(pending)/i;
+
+async function definitionChecks(c, call) {
+  const words = new Map();
+  for (const code of ORDER) {
+    for (let page = 1; ; page++) {
+      const { items } = await terms(call, `recallSet=${code}&page=${page}&pageSize=500`);
+      for (const term of items) words.set(term.id, term.definition ?? '');
+      if (items.length < 500) break;
+    }
+  }
+  const all = [...words.values()];
+  const filler = all.filter((d) => FILLER.test(d.trim())).length;
+  const shown = all.filter((d) => d.trim()).length;
+  c('def', 'no filler definition is sent to candidates', filler === 0, `${all.length} words, ${shown} with a definition, ${filler} filler`);
+  const quiz = await must(call, 'GET', '/v1/vocabulary/quiz?count=10&format=definition_match');
+  const questions = quiz.questions ?? [];
+  c('def', 'the definition quiz offers no filler answer', questions.every((q) => !(q.options ?? []).some((o) => FILLER.test(o))), `${questions.length} questions`);
 }
 
 async function freeChecks(name, call) {
