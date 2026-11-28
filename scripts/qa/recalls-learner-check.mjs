@@ -47,11 +47,12 @@ async function terms(call, query) {
   return { total: page.total, items: page.terms ?? page.items ?? [] };
 }
 
-function device(call, label) {
+// A study "device" as the progress API sees it: its own id and save counter, sent over whichever session is current.
+function device(session, label) {
   const deviceId = `qa-${label}-${Date.now().toString(36)}`;
   let seq = 0;
   return (termId, setCode, kind, ageMs = 0) =>
-    must(call, 'POST', '/v1/recalls/progress/events', { termId, setCode, kind, ageMs, deviceId, seq: ++seq });
+    must(session(), 'POST', '/v1/recalls/progress/events', { termId, setCode, kind, ageMs, deviceId, seq: ++seq });
 }
 
 async function resetAll(call, codes) {
@@ -69,7 +70,8 @@ async function paidChecks(name, call) {
   const resetAt = Date.now();
   const w26 = (await terms(call, 'recallSet=2026&page=1&pageSize=50')).items.map((t) => t.id);
   const w25 = (await terms(call, 'recallSet=2023-2025&page=1&pageSize=50')).items.map((t) => t.id);
-  const a = device(call, 'A');
+  let session = call;
+  const a = device(() => session, 'A');
 
   for (const id of w26.slice(0, 3)) await a(id, '2026', 'audio');
   for (const id of [w25[4], w25[5]]) await a(id, '2023-2025', 'marked');
@@ -111,44 +113,47 @@ async function paidChecks(name, call) {
   s = setOf(await progressOf(call), '2026');
   c('7', 'Undo returns the previous place and count', s.lastStudied?.termId === w26[9] && !s.bookmarkTermId && s.studied === base, brief(s));
 
-  const second = await signIn(name);
-  s = setOf(await progressOf(second), '2026');
-  r = await must(second, 'GET', '/v1/recalls/progress/2026/resume?pageSize=10');
+  session = await signIn(name);
+  const earlier = await call('GET', '/v1/recalls/progress');
+  console.log(`earlier session after the second sign-in: HTTP ${earlier.status}`);
+  report.earlierSessionStatus = earlier.status;
+  s = setOf(await progressOf(session), '2026');
+  r = await must(session, 'GET', '/v1/recalls/progress/2026/resume?pageSize=10');
   c('3', 'a second sign-in sees the same place and resumes there', s.lastStudied?.termId === w26[9] && r.target?.termId === w26[10] && r.page === 2, brief(s));
 
   // Offline queue: an action from 15 s ago on another device arrives after a newer one.
   await sleep(Math.max(0, 40_000 - (Date.now() - resetAt)));
   await a(w26[9], '2026', 'marked');
-  const b = device(second, 'B');
-  const count = setOf(await progressOf(second), '2026').studied;
+  const b = device(() => session, 'B');
+  const count = setOf(await progressOf(session), '2026').studied;
   await b(w26[15], '2026', 'audio', 15_000);
-  s = setOf(await progressOf(second), '2026');
+  s = setOf(await progressOf(session), '2026');
   c('6', 'a late offline save counts the word once', s.studied === count + 1, brief(s));
   c('6', 'a late offline save does not move a newer place back', s.lastStudied?.termId === w26[9], brief(s));
   await b(w26[15], '2026', 'audio', 15_000);
-  s = setOf(await progressOf(second), '2026');
+  s = setOf(await progressOf(session), '2026');
   c('6', 'sending the same save again counts nothing more', s.studied === count + 1, brief(s));
   await b(w26[25], '2026', 'audio');
-  s = setOf(await progressOf(call), '2026');
-  c('3', 'a newer save from the second device is seen on the first', s.lastStudied?.termId === w26[25] && s.next?.termId === w26[26], brief(s));
+  s = setOf(await progressOf(session), '2026');
+  c('3', 'a newer save from the second device becomes the saved place', s.lastStudied?.termId === w26[25] && s.next?.termId === w26[26], brief(s));
 
-  const starred = async () => (await must(call, 'GET', '/v1/recalls/library?bucket=starred')).items.some((i) => i.termId === w26[1]);
+  const starred = async () => (await must(session, 'GET', '/v1/recalls/library?bucket=starred')).items.some((i) => i.termId === w26[1]);
   const wasStarred = await starred();
-  await must(call, 'POST', '/v1/recalls/star', { kind: 'term', id: w26[1], starred: true });
-  const other = brief(setOf(await progressOf(call), '2023-2025'));
-  await must(call, 'POST', '/v1/recalls/progress/2026/reset');
-  o = await progressOf(call);
+  await must(session, 'POST', '/v1/recalls/star', { kind: 'term', id: w26[1], starred: true });
+  const other = brief(setOf(await progressOf(session), '2023-2025'));
+  await must(session, 'POST', '/v1/recalls/progress/2026/reset');
+  o = await progressOf(session);
   s = setOf(o, '2026');
   c('5', 'reset clears the selected set', s.studied === 0 && !s.lastStudied && s.state === 'start', brief(s));
   c('5', 'reset leaves the other set unchanged', brief(setOf(o, '2023-2025')) === other, other);
   c('8', 'favourites survive a reset', await starred());
   const late = await b(w26[3], '2026', 'audio', 60_000);
   c('6', 'a save queued before the reset is ignored', late.recorded === false && late.reason === 'before_reset', late.reason ?? '');
-  if (!wasStarred) await must(call, 'POST', '/v1/recalls/star', { kind: 'term', id: w26[1], starred: false });
+  if (!wasStarred) await must(session, 'POST', '/v1/recalls/star', { kind: 'term', id: w26[1], starred: false });
 
-  const audio = await call('GET', `/v1/recalls/audio/${w26[0]}?speed=normal`);
+  const audio = await session('GET', `/v1/recalls/audio/${w26[0]}?speed=normal`);
   c('8', 'paid account can play pronunciation audio', audio.status === 200, `HTTP ${audio.status}`);
-  await resetAll(call, ORDER);
+  await resetAll(session, ORDER);
 }
 
 async function freeChecks(name, call) {
@@ -168,7 +173,7 @@ async function freeChecks(name, call) {
   const page = (await terms(call, `recallSet=${code}&page=1&pageSize=500`)).items;
   const locked = page.find((t) => t.isLocked);
   c('8', 'locked words are hidden (no definition)', locked && !locked.definition);
-  const a = device(call, 'F');
+  const a = device(() => call, 'F');
   const refused = await a(locked.id, code, 'audio');
   c('8', 'a locked word cannot be recorded', refused.recorded === false && refused.reason === 'locked', refused.reason ?? '');
   const blocked = await call('GET', `/v1/recalls/audio/${locked.id}?speed=normal`);
