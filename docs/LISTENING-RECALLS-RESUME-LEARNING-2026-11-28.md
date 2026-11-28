@@ -15,6 +15,10 @@ Owner brief: "Resume Learning: Listening Recalls" (28 Nov 2026). Route: `/recall
 
 ## Rules (do not break)
 
+- Word cards (owner refinement 29 Nov): no large "Mark as studied" button. A studied word shows a small "Studied ✓";
+  otherwise one small circle control (labelled "Mark as studied") records a word studied by reading.
+- Filler definitions are never shown to learners (`RecallDefinitions`, admin list
+  `recalls.placeholder_definitions`); the stored text is unchanged. The definition quiz uses real definitions only.
 - A word counts as studied on: pronunciation that played to the end (card, today's queue, Review Mistakes), a graded
   spelling attempt (card or mini test), "Mark as studied", or "Stop here". Never on scrolling, opening a panel or a
   failed or interrupted playback. Replays never add a second count.

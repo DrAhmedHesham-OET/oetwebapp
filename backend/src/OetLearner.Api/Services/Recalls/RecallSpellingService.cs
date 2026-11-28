@@ -138,7 +138,11 @@ public sealed class RecallSpellingService(LearnerDbContext db)
             .ToListAsync(ct);
 
         // Shown spelling = the same central canonical form the check grades against.
-        items = items.Select(i => i with { Term = RecallCanonicalSpelling.Canonical(i.Term) }).ToList();
+        items = items.Select(i => i with
+        {
+            Term = RecallCanonicalSpelling.Canonical(i.Term),
+            Definition = RecallDefinitions.Visible(i.Definition),
+        }).ToList();
 
         return new RecallSpellingMistakesResponse(items, items.Count);
     }

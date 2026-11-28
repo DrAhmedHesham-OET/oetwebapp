@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { Bookmark, CheckCircle2, ChevronDown, Heart, Lock, Sparkles, Star, Volume2 } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, Circle, Heart, Lock, Sparkles, Star, Volume2 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
@@ -843,22 +843,23 @@ export default function RecallsWordsPage() {
                         <p className="mt-2 text-xs italic leading-relaxed text-muted">{exampleText}</p>
                       )}
                       {canStudy && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <div className="mt-2 flex items-center gap-2">
                           {isStudied ? (
-                            <span className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-success-strong lg:min-h-8">
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-strong">
                               Studied
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             </span>
                           ) : (
-                            <Button
-                              variant="outline"
-                              size="xs"
+                            // For studying by reading (audio and spelling save by themselves): one small control.
+                            <button
+                              type="button"
                               onClick={() => handleMarkStudied(term)}
                               aria-label={`Mark as studied: ${wordName}`}
+                              title="Mark as studied"
+                              className="pressable -ms-3 inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:-ms-2 lg:size-8"
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Mark as studied
-                            </Button>
+                              <Circle size={16} aria-hidden="true" />
+                            </button>
                           )}
                           {/* The saved place. Separate from the heart (favourites). */}
                           <Button

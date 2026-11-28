@@ -592,6 +592,16 @@ public class VocabularyService(
             .Where(t => t.Status == "active")
             .Where(t => isPremium || t.IsFreePreview);
 
+        // A definition question needs a real definition, for the answer and for every distractor.
+        if (normalisedFormat == "definition_match")
+        {
+            eligibleTerms = eligibleTerms.Where(t => t.Definition != "");
+            foreach (var filler in RecallDefinitions.PlaceholderStarts())
+            {
+                eligibleTerms = eligibleTerms.Where(t => !t.Definition.StartsWith(filler));
+            }
+        }
+
         var eligibleCount = await eligibleTerms.CountAsync(ct);
         if (eligibleCount == 0 || questionCount == 0)
         {
@@ -1045,7 +1055,7 @@ public class VocabularyService(
         return new(
             Id: t.Id,
             Term: RecallCanonicalSpelling.Canonical(t.Term),
-            Definition: t.Definition,
+            Definition: RecallDefinitions.Visible(t.Definition),
             ExampleSentence: t.ExampleSentence,
             ContextNotes: t.ContextNotes,
             ExamTypeCode: t.ExamTypeCode,
@@ -1092,7 +1102,7 @@ public class VocabularyService(
     private static VocabularyTermSummary MapSummary(VocabularyTerm t) => new(
         Id: t.Id,
         Term: RecallCanonicalSpelling.Canonical(t.Term),
-        Definition: t.Definition,
+        Definition: RecallDefinitions.Visible(t.Definition),
         Category: t.Category,
         IpaPronunciation: t.IpaPronunciation,
         AmericanSpelling: t.AmericanSpelling,
@@ -1103,7 +1113,7 @@ public class VocabularyService(
         Id: lv.Id,
         TermId: lv.TermId,
         Term: RecallCanonicalSpelling.Canonical(term.Term),
-        Definition: term.Definition,
+        Definition: RecallDefinitions.Visible(term.Definition),
         Mastery: lv.Mastery,
         EaseFactor: lv.EaseFactor,
         IntervalDays: lv.IntervalDays,
@@ -1119,7 +1129,7 @@ public class VocabularyService(
         Id: row.Id,
         TermId: row.TermId,
         Term: RecallCanonicalSpelling.Canonical(row.Term),
-        Definition: row.Definition!,
+        Definition: RecallDefinitions.Visible(row.Definition),
         Mastery: row.Mastery,
         EaseFactor: row.EaseFactor,
         IntervalDays: row.IntervalDays,
@@ -1135,7 +1145,7 @@ public class VocabularyService(
         Id: lv.Id,
         TermId: term.Id,
         Term: RecallCanonicalSpelling.Canonical(term.Term),
-        Definition: term.Definition,
+        Definition: RecallDefinitions.Visible(term.Definition),
         ExampleSentence: term.ExampleSentence,
         ContextNotes: term.ContextNotes,
         IpaPronunciation: term.IpaPronunciation,
