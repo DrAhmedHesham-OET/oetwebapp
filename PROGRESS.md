@@ -14,7 +14,7 @@ Last updated: 2026-11-29
 
 - Owner brief for Faisal's team. Doc: `docs/NURSING-COURSE-G9-2026-11-29.md`. Live at `02edd152b`: Build images 46221969403, Deploy production 46222407562, health green, slot blue.
 - Read-only prod check: migration applied, hidden plan + 2 empty video folders + G9 materials folder exist, 0 of 690 subscriptions stamped, G8 plans unchanged; admin plan picker offers G9, public catalogue does not.
-- Default for new nursing purchases stays `g8` (tunable `billing.nursing_default_course_version`). Open: no candidate assigned or opened as a G9 user yet (not tested - owner QA).
+- Default for new nursing purchases stays `g8` (tunable `billing.nursing_default_course_version`). Acceptance run 46275365081: 29/29 as disposable G9/G8 learners, purged. Admin had already assigned 29 candidates. Not tested: screens, playback, a new G9 video (owner QA).
 
 ## Active checkpoint - Writing Model Answers P0 accuracy audit: 223 reviewed and live, status PARTIAL (2026-11-07)
 

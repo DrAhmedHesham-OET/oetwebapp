@@ -6,6 +6,7 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-29 14:54 | nursing-g9-check | nursing-g9-check | 46275365081 | check=success | SUCCESS | 2314569d9 |
 | 2026-11-29 03:57 | CI triage | CI triage | 46222636966 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02edd152b |
 | 2026-11-29 03:54 | CI triage | CI triage | 46222407511 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02edd152b |
 | 2026-11-29 03:54 | Deploy production | Deploy production | 46222407562 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 02edd152b |

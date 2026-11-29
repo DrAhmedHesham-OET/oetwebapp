@@ -49,9 +49,15 @@ upgrade keeps the version already held, and nothing in G8 is deleted. Switching 
 `MaterialAccessService` (G9 folder audience). Tunables `billing.nursing_default_course_version` and
 `content.video_nursing_g9_folder_marker`.
 
-## Owner QA (not tested)
+## Checked on production (29 Nov 2026)
 
-1. Assign G9 to a nursing test account: shared videos, nursing materials, Basic English, Recalls open; empty G9 Writing
-   and Speaking folders show; no G8 Writing / Speaking video shows.
-2. Publish one G9 video and one G9 file: the G9 account sees them; a G8 nursing account does not and keeps its videos.
-3. The public pricing page and checkout do not list G9.
+Run 46275365081 (`nursing-g9-check`, manual; `scripts/qa/nursing-g9-check.mjs`): **29/29 passed** through the API as a
+disposable G9 and a disposable G8 nursing learner, both purged afterwards, temporary materials entry removed. Covered:
+assignment without purchase, the complete shared Listening / Reading videos, Basic English videos and materials, every
+G8 material file, empty G9 Writing / Speaking folders, no G8 Writing / Speaking video, Recalls, a new G9 materials
+upload reaching G9 only, G8 unchanged, quote and public catalogue refusing G9.
+
+Not tested (owner QA): the screens themselves on web / apps, video playback, and publishing a new G9 **video**.
+
+A candidate with an old per-user **Videos** or **Materials** selection stays limited to it after G9 is assigned:
+clear the selection in their Access panel.
