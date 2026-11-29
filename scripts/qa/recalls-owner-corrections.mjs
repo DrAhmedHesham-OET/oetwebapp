@@ -26,20 +26,28 @@ async function must(method, path, body) {
 const item = (id) => must('GET', `/v1/admin/vocabulary/items/${id}`);
 const put = (id, body) => must('PUT', `/v1/admin/vocabulary/items/${id}`, body);
 
-const oldAudio = new Map();
-for (const w of WORDS) oldAudio.set(w.id, (await item(w.id)).audioMediaAssetId);
-for (const w of WORDS) await put(w.id, w.to);
-await must('POST', '/v1/admin/vocabulary/items/audio/generate', { itemIds: WORDS.map((w) => w.id), forceRegenerate: true });
+const todo = [];
+for (const w of WORDS) {
+  const it = await item(w.id);
+  // Skipping renamed words keeps a re-run from putting the old spelling over audio that says the new one.
+  if (it.term !== w.to.term) todo.push({ ...w, oldAudio: it.audioMediaAssetId });
+}
+if (!todo.length) {
+  console.log('all corrections already applied');
+  process.exit(0);
+}
+for (const w of todo) await put(w.id, w.to);
+await must('POST', '/v1/admin/vocabulary/items/audio/generate', { itemIds: todo.map((w) => w.id), forceRegenerate: true });
 
-let pending = WORDS;
+let pending = todo;
 for (let i = 0; i < 18 && pending.length; i++) {
   await sleep(10_000);
   const now = await Promise.all(pending.map((w) => item(w.id)));
-  pending = pending.filter((w, n) => !now[n].audioMediaAssetId || now[n].audioMediaAssetId === oldAudio.get(w.id));
+  pending = pending.filter((w, n) => !now[n].audioMediaAssetId || now[n].audioMediaAssetId === w.oldAudio);
 }
 for (const w of pending) await put(w.id, w.from);
 
-for (const w of WORDS) {
+for (const w of todo) {
   const it = await item(w.id);
   console.log(`now ${it.term} | ${it.status} | ${pending.includes(w) ? 'put back: audio could not be recorded' : 'renamed with new audio'}`);
 }
