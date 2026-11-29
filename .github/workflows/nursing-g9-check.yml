@@ -1,0 +1,41 @@
+---
+name: nursing-g9-check
+
+# Owner-approved (29 Nov 2026, "Yes, test it" - use the harness test accounts): a one-off production acceptance check of
+# the New Nursing Course - G9 brief. Manual dispatch only; it never runs on a schedule, a push or a pull request. It
+# creates two disposable synthetic learners and one temporary materials entry and removes all of them. Per AGENTS.md
+# compute policy this runs here, never on the workstation or the VPS.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Nursing G9 acceptance check
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/nursing-g9-check.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nursing-g9-check-results
+          path: nursing-g9-check-results.json
+          retention-days: 7
