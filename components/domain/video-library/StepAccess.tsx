@@ -25,9 +25,16 @@ type LanguageChoice = VideoLanguage | 'unset';
 /** Writing/Speaking videos must target exactly one isolated scope (spec §6b). SHARED is not offered. */
 const WS_SCOPE_OPTIONS = [
   { value: 'FULL_MEDICINE', label: 'Medicine — Full Course', description: 'Writing/Speaking visible to Medicine Full Course only.' },
-  { value: 'FULL_NURSING', label: 'Nursing — Full Course', description: 'Visible to Nursing Full Course only.' },
+  { value: 'FULL_NURSING', label: 'Nursing — Full Course', description: 'Visible to Nursing Full Course only (G8).' },
+  { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch', description: 'Visible to the New Nursing Course - G9 only. File it in a Nursing G9 folder.' },
   { value: 'FULL_PHARMACY', label: 'Pharmacy — Full Course', description: 'Visible to Pharmacy Full Course only.' },
   { value: 'CRASH', label: 'Crash / Fast-Track', description: 'Visible to Crash / Fast-Track packages only.' },
+];
+
+/** Listening/Reading are shared by default; an admin may upload one for the G9 Nursing batch alone. */
+const LR_SCOPE_OPTIONS = [
+  { value: 'SHARED', label: 'Shared', description: 'Visible to every Full Course and Crash learner across all professions, G9 included.' },
+  { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch only', description: 'Visible to the New Nursing Course - G9 only.' },
 ];
 
 /** ISO string → value for a `datetime-local` input (local time, minute precision). */
@@ -55,8 +62,9 @@ export function StepAccess() {
 
   const isArabicProfessionSpecific = language === 'ar' && (video.subtestCode === 'writing' || video.subtestCode === 'speaking');
   const isWritingSpeaking = video.subtestCode === 'writing' || video.subtestCode === 'speaking';
+  const isListeningReading = video.subtestCode === 'listening' || video.subtestCode === 'reading';
   const [visibilityScope, setVisibilityScope] = useState<string>(
-    isWritingSpeaking ? (video.visibilityScope ?? '') : 'SHARED',
+    isWritingSpeaking ? (video.visibilityScope ?? '') : (video.visibilityScope || 'SHARED'),
   );
   const canAdvance = (accessTier === 'free' || accessTier === 'premium') && language !== 'unset' && Boolean(video.subtestCode)
     && (!isArabicProfessionSpecific || arabicTargets.length > 0)
@@ -86,10 +94,13 @@ export function StepAccess() {
       throw new Error('invalid');
     }
     if (isWritingSpeaking && !WS_SCOPE_OPTIONS.some((o) => o.value === visibilityScope)) {
-      setError('Choose a visibility target (Medicine, Nursing, Pharmacy, or Crash) for this Writing/Speaking video.');
+      setError('Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, or Crash) for this Writing/Speaking video.');
       throw new Error('invalid');
     }
-    const targetProfessionIds = isArabicProfessionSpecific ? arabicTargets : [];
+    // A G9 Writing/Speaking video is a Nursing video even when it is not an Arabic, profession-picked one.
+    const targetProfessionIds = isArabicProfessionSpecific
+      ? arabicTargets
+      : isWritingSpeaking && visibilityScope === 'FULL_NURSING_G9' ? ['nursing'] : [];
     await adminPatchVideo(video.videoId, {
       accessTier,
       language,
@@ -97,10 +108,10 @@ export function StepAccess() {
       isFeatured,
       sortOrder: Number(sortOrder) || 0,
       publishAt: publishAtIso,
-      visibilityScope: isWritingSpeaking ? visibilityScope : 'SHARED',
+      visibilityScope: isWritingSpeaking || isListeningReading ? visibilityScope : 'SHARED',
     });
     await wizard.refresh();
-  }, [video.videoId, video.subtestCode, accessTier, language, isArabicProfessionSpecific, arabicTargets, isFeatured, sortOrder, publishAt, visibilityScope, isWritingSpeaking, wizard]);
+  }, [video.videoId, video.subtestCode, accessTier, language, isArabicProfessionSpecific, arabicTargets, isFeatured, sortOrder, publishAt, visibilityScope, isWritingSpeaking, isListeningReading, wizard]);
 
   useStepRegistration('access', { canAdvance, submit });
 
@@ -157,9 +168,17 @@ export function StepAccess() {
           options={WS_SCOPE_OPTIONS}
           error={WS_SCOPE_OPTIONS.some((o) => o.value === visibilityScope) ? undefined : 'Choose exactly one target.'}
         />
+      ) : isListeningReading ? (
+        <RadioGroup
+          name="visibility-scope"
+          label="Video access scope"
+          value={visibilityScope}
+          onChange={setVisibilityScope}
+          options={LR_SCOPE_OPTIONS}
+        />
       ) : (
         <InlineAlert variant="info">
-          Listening &amp; Reading are shared automatically (SHARED) — visible to every Full Course and Crash learner across all professions.
+          Basic English videos are shared automatically (SHARED) — visible to every Basic English Course learner.
         </InlineAlert>
       )}
 

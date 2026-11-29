@@ -229,7 +229,8 @@ public static class VideoLibraryAdminEndpoints
                                     row.Video.Title,
                                     subtestCode = subtest,
                                     language,
-                                    sourceLabel = CourseContentMatrix.VideoSourceLabel(language, subtest, row.Targets),
+                                    sourceLabel = CourseContentMatrix.VideoSourceLabel(language, subtest, row.Targets)
+                                        + (VideoVisibilityScopes.IsNursingG9(row.Video.VisibilityScope) ? " · Nursing G9 only" : ""),
                                     status = row.Video.Status.ToString(),
                                     encodeStatus = VideoLibraryAdminService.EncodeStatusLabel(row.Video.EncodeStatus),
                                     bunnyVideoId = row.Video.BunnyVideoId,

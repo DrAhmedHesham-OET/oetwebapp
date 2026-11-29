@@ -43,7 +43,7 @@ public static class AddonEligibilityReport
         new("Classic Full Course (GBP 105, every profession)", true, true, true,
             ["full-condensed-medicine", "full-condensed-medicine-tbook", "full-pharmacy", "full-physiotherapy", "full-allied-health"]),
         new("Regular Nursing Full Course (every price version)", true, true, true,
-            ["full-nursing", "full-nursing-assessment"]),
+            ["full-nursing", "full-nursing-assessment", "full-nursing-g9"]),
         new("Nursing Premium Bundle", true, true, true,
             ["full-nursing-premium"]),
         new("Full Crash (Essential, + Letters, + TutorBook and the retired tiers)", true, true, true,

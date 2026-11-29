@@ -31409,6 +31409,10 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<DateTimeOffset>("ChangedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CourseVersion")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text");

@@ -139,4 +139,9 @@ public static partial class Tunables
         "content.search_facets_cache_seconds", AreaContent, "Content search facet cache",
         "How long the content search facet counts are cached.",
         60, 1, 3600, "seconds");
+
+    public static readonly Tunable<string> VideoNursingG9FolderMarker = Text(
+        "content.video_nursing_g9_folder_marker", AreaContent, "Nursing G9 video folder name",
+        "A video folder (category) whose title contains this text belongs to the Nursing G9 batch: G9 learners see it even while it is empty, and a video filed in it can only be published with the Nursing G9 access scope. Default: Nursing G9.",
+        "Nursing G9");
 }

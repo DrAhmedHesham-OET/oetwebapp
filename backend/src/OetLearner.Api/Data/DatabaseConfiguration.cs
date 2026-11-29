@@ -20,6 +20,9 @@ public static class DatabaseConfiguration
     // and the ai-worker alike). It can never fail a save: see LearnerAccessActivationInterceptor.
     private static readonly OetLearner.Api.Services.AccessActivation.LearnerAccessActivationInterceptor LearnerAccessActivationCapture = new();
 
+    // Stateless singleton: writes the Nursing course version on a package the moment it is bought or granted.
+    private static readonly OetLearner.Api.Services.Entitlements.NursingCourseVersionInterceptor NursingCourseVersionStamp = new();
+
     public static string ResolveConnectionString(IConfiguration configuration, bool isDevelopment)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -63,7 +66,7 @@ public static class DatabaseConfiguration
 
     public static void ConfigureDbContext(DbContextOptionsBuilder optionsBuilder, string connectionString)
     {
-        optionsBuilder.AddInterceptors(BillingCatalogVersionImmutability, LearnerAccessActivationCapture);
+        optionsBuilder.AddInterceptors(BillingCatalogVersionImmutability, LearnerAccessActivationCapture, NursingCourseVersionStamp);
 
         if (connectionString.StartsWith("InMemory:", StringComparison.OrdinalIgnoreCase))
         {

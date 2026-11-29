@@ -99,7 +99,7 @@ public sealed record CompanionTurnContext
 
     /// <summary>
     /// Package isolation scopes the learner's packages resolve (FULL_MEDICINE,
-    /// FULL_NURSING, FULL_PHARMACY, CRASH). Empty means shared-only access.
+    /// FULL_NURSING, FULL_NURSING_G9, FULL_PHARMACY, CRASH). Empty means shared-only access.
     ///
     /// <para>
     /// Kept separate from <see cref="EntitlementScopes"/>, which is a flat bag

@@ -144,6 +144,8 @@ public static class CourseBundlePolicy
     /// <summary>Every plan code whose content a plan resolves: an Ultimate plan's Full Course(s) plus the Basic English gift, or a bundle's sibling legacy course(s). Empty for any other plan.</summary>
     public static IReadOnlyList<string> IncludedPlanCodes(string? planCodeOrId)
     {
+        // The G9 Nursing course holds every G8 Nursing course material and rule, plus the Basic English Course.
+        if (NursingCoursePolicy.IsG9PlanCode(planCodeOrId)) return NursingCoursePolicy.G9IncludedPlanCodes;
         var ultimate = UltimateCoursePolicy.IncludedPlanCodes(planCodeOrId);
         return ultimate.Count > 0 ? ultimate : IncludedLegacyPlanCodes(planCodeOrId);
     }

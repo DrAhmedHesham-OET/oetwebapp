@@ -287,4 +287,10 @@ public static partial class Tunables
         "billing.free_grammar_window_days", AreaBilling, "Free Grammar window",
         "Rolling window the free Grammar lesson limit applies over.",
         7, 1, 90, "days");
+
+    // ── Nursing course version (owner brief "New Nursing Course - G9") ──────────
+    public static readonly Tunable<string> NursingDefaultCourseVersion = Choice(
+        "billing.nursing_default_course_version", AreaBilling, "Nursing course version for new purchases",
+        "Which Writing and Speaking video course a NEW Nursing purchase or grant receives (Premium Nursing Bundle, Classic Nursing and any package that opens the Nursing videos). 'g8' is the current course (default). Switch to 'g9' only when the owner approves G9: it applies to packages bought from then on, existing candidates keep their version, and G8 content is not deleted. The 'New Nursing Course - G9' package is always G9.",
+        "g8", ["g8", "g9"]);
 }

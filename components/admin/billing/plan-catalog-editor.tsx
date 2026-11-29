@@ -161,6 +161,7 @@ const RECALLS_PLAN_CODES = new Set([
   'full-nursing',
   'full-nursing-assessment',
   'full-nursing-premium',
+  'full-nursing-g9',
   'full-pharmacy',
   'full-physiotherapy',
   'full-allied-health',

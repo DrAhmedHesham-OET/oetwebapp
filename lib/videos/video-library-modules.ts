@@ -88,7 +88,7 @@ export function groupVideoCategoriesByModule(
   const byModule = new Map<string, VideoLibraryCategory[]>();
   for (const category of categories) {
     const videos = videosOf(category);
-    if (videos.length === 0) continue;
+    if (videos.length === 0 && !category.showWhenEmpty) continue;
     const key = moduleKeyOf(category.title);
     const scoped = { ...category, videos };
     const bucket = byModule.get(key);
@@ -102,5 +102,5 @@ export function groupVideoCategoriesByModule(
     );
     const videoCount = moduleCategories.reduce((sum, category) => sum + category.videos.length, 0);
     return { meta, categories: moduleCategories, videoCount };
-  }).filter((module) => module.videoCount > 0);
+  }).filter((module) => module.categories.length > 0);
 }

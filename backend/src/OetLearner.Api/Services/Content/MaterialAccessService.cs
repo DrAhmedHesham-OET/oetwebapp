@@ -499,6 +499,12 @@ public sealed class MaterialAccessService(
         // folder restricted to one of those plans is visible to the Ultimate learner too.
         var includedPlanKeys = new HashSet<string>(StringComparer.Ordinal);
         var includedCodes = CourseBundlePolicy.IncludedPlanCodes(entitlement.PlanCode ?? entitlement.PlanId);
+        // Every G9 Nursing learner (the G9 package, or a purchase made after G9 became the default) holds the G9
+        // folder, whichever of their packages is the primary one.
+        if (entitlement.PackageScopes.Contains(VideoVisibilityScopes.FullNursingG9))
+        {
+            includedCodes = includedCodes.Append(NursingCoursePolicy.G9PlanCode).Distinct().ToList();
+        }
         if (includedCodes.Count > 0)
         {
             foreach (var code in includedCodes) includedPlanKeys.Add(code);

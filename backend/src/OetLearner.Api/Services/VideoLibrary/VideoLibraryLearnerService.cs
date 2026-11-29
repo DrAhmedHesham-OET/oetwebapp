@@ -5,6 +5,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
@@ -50,7 +51,9 @@ public sealed record VideoCategoryShelfDto(
     string Title,
     string Slug,
     string? Description,
-    IReadOnlyList<VideoSummaryDto> Videos);
+    IReadOnlyList<VideoSummaryDto> Videos,
+    // A batch folder the learner holds: listed even before its first video is published.
+    bool ShowWhenEmpty = false);
 
 public sealed record VideoLibraryHomeDto(
     IReadOnlyList<VideoSummaryDto> Featured,
@@ -133,6 +136,12 @@ public sealed class VideoLibraryLearnerService(
             .ThenBy(c => c.Title)
             .ToListAsync(ct);
 
+        // The Nursing G9 batch has its own Writing / Speaking folders: its learners see them from day one.
+        var g9FolderMarker = context.HasEligibleSubscription && context.ModuleEnabled
+            && context.PackageScopes?.Contains(VideoVisibilityScopes.FullNursingG9) == true
+                ? Tunables.VideoNursingG9FolderMarker.Value
+                : null;
+
         var shelves = new List<VideoCategoryShelfDto>();
         foreach (var category in categories)
         {
@@ -154,9 +163,11 @@ public sealed class VideoLibraryLearnerService(
                 .OrderBy(m => m.SortOrder)
                 .Select(m => summariesById[m.VideoId])
                 .ToList();
-            if (shelfVideos.Count == 0) continue;
+            var showWhenEmpty = !string.IsNullOrWhiteSpace(g9FolderMarker)
+                && category.Title.Contains(g9FolderMarker, StringComparison.OrdinalIgnoreCase);
+            if (shelfVideos.Count == 0 && !showWhenEmpty) continue;
             shelves.Add(new VideoCategoryShelfDto(
-                category.Id, category.Title, category.Slug, category.Description, shelfVideos));
+                category.Id, category.Title, category.Slug, category.Description, shelfVideos, showWhenEmpty));
         }
 
         var categorizedIds = memberships.Select(m => m.VideoId).ToHashSet(StringComparer.Ordinal);

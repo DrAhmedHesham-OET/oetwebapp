@@ -24,9 +24,17 @@ public static class PackageScopePolicy
     };
 
     /// <summary>Resolve the single scope a package grants. SHARED = no Full/Crash isolation
-    /// (foundation/standalone-session/book/recall/unknown) → only shared L/R.</summary>
+    /// (foundation/standalone-session/book/recall/unknown) → only shared L/R.
+    /// <paramref name="courseVersion"/> is the subscription's Nursing course version
+    /// (<see cref="NursingCoursePolicy"/>): a G9 purchase reads the G9 videos instead of the G8 ones.</summary>
     public static string Resolve(
-        string? productCategory, string? planCode, string? profession, string? learnerProfession = null)
+        string? productCategory, string? planCode, string? profession, string? learnerProfession = null,
+        string? courseVersion = null)
+        => NursingCoursePolicy.ApplyVersion(
+            ResolvePackageScope(productCategory, planCode, profession, learnerProfession), planCode, courseVersion);
+
+    private static string ResolvePackageScope(
+        string? productCategory, string? planCode, string? profession, string? learnerProfession)
     {
         var category = productCategory?.Trim() ?? string.Empty;
         var code = (planCode ?? string.Empty).Trim().ToLowerInvariant();
@@ -73,8 +81,9 @@ public static class PackageScopePolicy
     /// <summary>The scope set a single package grants: empty for SHARED (shared L/R is implicit),
     /// otherwise the one specific FULL_*/CRASH scope.</summary>
     public static IReadOnlySet<string> ResolveSet(
-        string? productCategory, string? planCode, string? profession, string? learnerProfession = null)
-        => UnionScopes(new[] { Resolve(productCategory, planCode, profession, learnerProfession) });
+        string? productCategory, string? planCode, string? profession, string? learnerProfession = null,
+        string? courseVersion = null)
+        => UnionScopes(new[] { Resolve(productCategory, planCode, profession, learnerProfession, courseVersion) });
 
     /// <summary>Set-union across a learner's effective packages (OQ-1): SHARED stays implicit,
     /// every distinct FULL_*/CRASH any package grants accumulates.</summary>

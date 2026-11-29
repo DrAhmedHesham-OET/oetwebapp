@@ -70,6 +70,8 @@ export type VideoLibraryCategory = {
   slug: string;
   description: string | null;
   videos: VideoSummary[];
+  /** A batch folder the learner holds: listed even before its first video is published. */
+  showWhenEmpty?: boolean;
 };
 
 export type VideoLibraryHome = {

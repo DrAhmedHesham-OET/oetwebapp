@@ -346,6 +346,16 @@ public sealed class VideoEntitlementService(
             }
         }
 
+        // A G9-batch video belongs to G9 learners alone: checked before the package rules below, which may skip
+        // the scope column altogether.
+        if (!explicitlyIncluded
+            && VideoVisibilityScopes.IsNursingG9(video.VisibilityScope)
+            && context.PackageScopes is not null
+            && !context.PackageScopes.Contains(VideoVisibilityScopes.FullNursingG9))
+        {
+            return new VideoEntitlementResult(false, "visibility_scope_mismatch", context.CurrentTier);
+        }
+
         // Crash/special package isolation ("VIDEO ACCESS HIERARCHY & ISOLATION RULES",
         // 31 Aug 2026). For MEDICINE learners on the four families that document covers it is the
         // SOURCE OF TRUTH and replaces the VisibilityScope / CourseFamily engine below

@@ -878,6 +878,12 @@ public class Subscription
     /// reaches Active when an admin marks it fulfilled.</summary>
     [MaxLength(24)]
     public string FulfilmentStatus { get; set; } = FulfilmentStatuses.Auto;
+
+    /// <summary>Nursing course version this package was bought or granted with: <c>g8</c> | <c>g9</c>. Null = bought
+    /// before versions existed (G8). Written once by <c>NursingCourseVersionInterceptor</c>; only changes what a
+    /// package opening the Nursing video library shows (<c>NursingCoursePolicy</c>).</summary>
+    [MaxLength(8)]
+    public string? CourseVersion { get; set; }
 }
 
 public class SubscriptionFreeze

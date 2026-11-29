@@ -16,6 +16,7 @@ public static class PlanModulePolicy
         "full-nursing",
         "full-nursing-assessment",
         "full-nursing-premium",
+        NursingCoursePolicy.G9PlanCode,
         "full-pharmacy",
         "full-physiotherapy",
         "full-allied-health",

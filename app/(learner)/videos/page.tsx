@@ -223,7 +223,7 @@ export default function VideoLibraryPage() {
         </div>
       );
     }
-    if (!home || allVideos.length === 0) {
+    if (!home || (allVideos.length === 0 && !home.categories.some((c) => c.showWhenEmpty))) {
       return emptyCard('No videos published yet.', 'New video lessons will appear here as soon as they are released.');
     }
 
@@ -288,7 +288,9 @@ export default function VideoLibraryPage() {
                 activeModule.meta.key === 'basic-english'
                   ? 'Basic English Course videos are being prepared.'
                   : 'No videos in this collection.',
-                'Try another language or collection.',
+                activeCategory.showWhenEmpty
+                  ? 'New sessions will appear here as soon as they are released.'
+                  : 'Try another language or collection.',
                 goToRoot,
               )
             : grid([...activeCategory.videos].sort(newestFirst))}

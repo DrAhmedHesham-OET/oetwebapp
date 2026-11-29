@@ -37,6 +37,9 @@ const RETIRED_PLAN_CODES: ReadonlySet<string> = new Set([
   'full-condensed-medicine-tbook',
 ]);
 
+// Hidden from the storefront on purpose (never purchasable) but granted by hand: the G9 Nursing batch.
+const ADMIN_ONLY_PLAN_CODES: ReadonlySet<string> = new Set(['full-nursing-g9']);
+
 const CRASH_ORDER = ['crash-essential', 'crash-letters', 'crash-complete'];
 
 const planCode = (plan: AdminBillingPlan): string => (plan.code ?? plan.id).trim();
@@ -70,7 +73,7 @@ function isGrantable(plan: AdminBillingPlan, learnerCategory: CourseCategoryId |
   const code = planCode(plan).toLowerCase();
   if (!code || RETIRED_PLAN_CODES.has(code)) return false;
   if ((plan.status ?? '').toLowerCase() !== 'active' || plan.archivedAt || plan.isDraft) return false;
-  if (plan.isVisible === false) return false;
+  if (plan.isVisible === false && !ADMIN_ONLY_PLAN_CODES.has(code)) return false;
   if (isPlanBlockedForCategory(code, 'all')) return false;
   return !(learnerCategory === 'nursing' && isPlanBlockedForCategory(code, 'nursing'));
 }

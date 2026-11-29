@@ -4,6 +4,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
@@ -195,8 +196,15 @@ public sealed class VideoLibraryAdminService(
         {
             if (VideoVisibilityScopes.IsForcedSharedSubtest(video.SubtestCode))
             {
-                // Listening/Reading/basic-english (and unset) are always SHARED (read-only in UI).
+                // Basic English (and unset) are always SHARED (read-only in UI).
                 video.VisibilityScope = VideoVisibilityScopes.Shared;
+            }
+            else if (VideoVisibilityScopes.IsSharedByDefaultSubtest(video.SubtestCode))
+            {
+                // Listening/Reading: SHARED, or a G9-only upload. A patch that says nothing keeps the G9 choice.
+                video.VisibilityScope = VideoVisibilityScopes.IsNursingG9(patch.VisibilityScope ?? video.VisibilityScope)
+                    ? VideoVisibilityScopes.FullNursingG9
+                    : VideoVisibilityScopes.Shared;
             }
             else if (patch.VisibilityScope is not null)
             {
@@ -208,7 +216,7 @@ public sealed class VideoLibraryAdminService(
                 else if (!VideoVisibilityScopes.WritingSpeakingTargets.Contains(requested))
                 {
                     throw ApiException.Validation("invalid_visibility_scope",
-                        "Writing/Speaking videos must target Medicine, Nursing, Pharmacy, or Crash (Shared is not allowed).");
+                        "Writing/Speaking videos must target Medicine, Nursing, Nursing G9, Pharmacy, or Crash (Shared is not allowed).");
                 }
                 else
                 {
@@ -386,12 +394,26 @@ public sealed class VideoLibraryAdminService(
         if (subtest is "writing" or "speaking")
         {
             if (string.IsNullOrEmpty(scope) || !VideoVisibilityScopes.WritingSpeakingTargets.Contains(scope))
-                errors.Add("Choose a visibility target (Medicine, Nursing, Pharmacy, or Crash) for this Writing/Speaking video before publishing.");
+                errors.Add("Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, or Crash) for this Writing/Speaking video before publishing.");
         }
-        else if (!string.IsNullOrEmpty(scope) && !string.Equals(scope, VideoVisibilityScopes.Shared, StringComparison.Ordinal))
+        else if (!string.IsNullOrEmpty(scope) && !string.Equals(scope, VideoVisibilityScopes.Shared, StringComparison.Ordinal)
+            && !(VideoVisibilityScopes.IsSharedByDefaultSubtest(subtest) && VideoVisibilityScopes.IsNursingG9(scope)))
         {
-            errors.Add("Listening/Reading videos must be Shared.");
+            errors.Add("Listening/Reading videos must be Shared or Nursing G9; Basic English videos must be Shared.");
         }
+
+        // A G9 folder holds only G9 videos, so a new batch upload can never leak to (or miss) the wrong students.
+        var marker = Tunables.VideoNursingG9FolderMarker.Value;
+        var inG9Folder = !VideoVisibilityScopes.IsNursingG9(scope)
+            && !string.IsNullOrWhiteSpace(marker)
+            && (await (
+                    from item in db.VideoCategoryItems.AsNoTracking()
+                    join category in db.VideoCategories.AsNoTracking() on item.CategoryId equals category.Id
+                    where item.VideoId == video.Id
+                    select category.Title).ToListAsync(ct))
+                .Any(title => title.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        if (inG9Folder)
+            errors.Add($"This video is filed in a '{marker}' folder: choose the Nursing G9 access scope, or remove it from that folder.");
 
         var settings = (await settingsProvider.GetAsync(ct)).BunnyStream;
         if (!settings.IsConfigured)
@@ -732,8 +754,8 @@ public sealed class AdminVideoPatchRequest
     /// <summary>Writing/Speaking operational folder: "sessions" | "workshops".</summary>
     public string? CourseFolder { get; set; }
 
-    /// <summary>Visibility scope. Omitted = unchanged. For Listening/Reading/basic-english
-    /// the server forces SHARED regardless of value; for Writing/Speaking it must be one of
-    /// FULL_MEDICINE|FULL_NURSING|FULL_PHARMACY|CRASH (SHARED is rejected). "" = clear.</summary>
+    /// <summary>Visibility scope. Omitted = unchanged. Basic English is always SHARED; Listening/Reading is SHARED
+    /// unless FULL_NURSING_G9; Writing/Speaking must be one of FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|
+    /// FULL_PHARMACY|CRASH (SHARED is rejected, "" = clear).</summary>
     public string? VisibilityScope { get; set; }
 }

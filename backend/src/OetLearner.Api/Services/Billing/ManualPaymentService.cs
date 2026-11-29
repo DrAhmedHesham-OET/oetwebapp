@@ -1459,6 +1459,8 @@ public sealed class ManualPaymentService : IManualPaymentService
                 SubscriptionStatus.Cancelled,
                 "replaced_by_verified_plan_purchase");
             subscription.ChangedAt = now;
+            // An upgrade keeps the Nursing course version the learner is studying: nobody is moved to a new batch.
+            activatedSubscription.CourseVersion = subscription.CourseVersion ?? OetLearner.Api.Services.Entitlements.NursingCoursePolicy.G8;
         }
     }
 
