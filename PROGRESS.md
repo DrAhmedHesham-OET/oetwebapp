@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-11-06
+Last updated: 2026-11-29
 
 ## How this file works
 
@@ -9,6 +9,12 @@ Last updated: 2026-11-06
 - **This is not the current run's memory.** That is `SESSION_STATE.md` + `TASKS.json`.
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
+
+## Active checkpoint - New Nursing Course - G9 live and assignable (2026-11-29)
+
+- Owner brief for Faisal's team. Doc: `docs/NURSING-COURSE-G9-2026-11-29.md`. Live at `02edd152b`: Build images 46221969403, Deploy production 46222407562, health green, slot blue.
+- Read-only prod check: migration applied, hidden plan + 2 empty video folders + G9 materials folder exist, 0 of 690 subscriptions stamped, G8 plans unchanged; admin plan picker offers G9, public catalogue does not.
+- Default for new nursing purchases stays `g8` (tunable `billing.nursing_default_course_version`). Open: no candidate assigned or opened as a G9 user yet (not tested - owner QA).
 
 ## Active checkpoint - Writing Model Answers P0 accuracy audit: 223 reviewed and live, status PARTIAL (2026-11-07)
 
