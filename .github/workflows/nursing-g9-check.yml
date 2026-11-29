@@ -8,6 +8,11 @@ name: nursing-g9-check
 
 on:
   workflow_dispatch:
+    inputs:
+      clear_selection:
+        description: 'yes = only remove the owner-approved personal Videos/Materials selection of the one affected G9 candidate'
+        required: false
+        default: 'no'
 
 permissions:
   contents: read
@@ -27,14 +32,22 @@ jobs:
         with:
           node-version: 26
 
+      - name: Owner-approved removal of one candidate's personal selection
+        if: ${{ github.event.inputs.clear_selection == 'yes' }}
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/nursing-g9-clear-selection.mjs
+
       - name: Nursing G9 acceptance check
+        if: ${{ github.event.inputs.clear_selection != 'yes' }}
         env:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/nursing-g9-check.mjs
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && github.event.inputs.clear_selection != 'yes' }}
         with:
           name: nursing-g9-check-results
           path: nursing-g9-check-results.json
