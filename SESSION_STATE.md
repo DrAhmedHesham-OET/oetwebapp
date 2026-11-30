@@ -2,10 +2,10 @@
 
 Session: study-plan-404-2026-11-30
 Goal: Owner (30 Nov 2026): implement and fix 100% of the Study Plan / Reading error report (plan tasks open 404s, empty plans, 0/500), ship and verify live.
-Mode: execute
-Updated: 2026-11-30T16:23:14Z
+Mode: blocked
+Updated: 2026-11-30T17:35:00Z
 Branch: main
-HEAD: 5b826f04e
+HEAD: 6d58bc696
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -31,9 +31,9 @@ Fix the 30 Nov 2026 Study Plan error report: plan tasks that opened 404 / "not f
 
 ## Acceptance criteria
 
-- [ ] AC-1 Every plan task link opens a real page (new plans and existing stored plans).
-- [ ] AC-2 Saving goals produces a plan; no exam date leaves it empty while a template is active.
-- [ ] AC-3 Live on production with the deploy watched green.
+- [x] AC-1 Every plan task link opens a real page (new plans and existing stored plans).
+- [x] AC-2 Saving goals produces a plan; no exam date leaves it empty while a template is active.
+- [x] AC-3 Live on production with the deploy watched green.
 
 ## Decisions (do not revisit)
 
@@ -55,12 +55,13 @@ Fix the 30 Nov 2026 Study Plan error report: plan tasks that opened 404 / "not f
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| build | build-images.yml | run 46463959131 | PASS |
+| deploy | production-deploy.yml | run 46472234523 | PASS |
 
 ## Blockers
 
-- None.
+- 0/500 cause needs a read-only production query, which needs the owner's OK.
 
 ## Next action
 
-1. Run the ship gate, commit explicit paths, ship, watch the deploy.
+1. On the owner's OK, run read-only SELECTs for the 0/500 attempts, the Reading conversion table and the plan rows.

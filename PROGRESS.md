@@ -10,6 +10,12 @@ Last updated: 2026-11-30
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Active checkpoint - Study Plan 404 tasks, empty plans and dead learner links live (2026-11-30)
+
+- Report "Study Plan Reading Error Investigation". Doc: `docs/STUDY-PLAN-LINKS-2026-11-30.md`. Live `6d58bc696` (slot green, health ok): Build images 46463959131, Deploy production 46472234523.
+- Cause: plan links used `ContentItems` ids; goals save built no plan; no template past 16 weeks. First build 46461559481 failed on one missing `using`; build-web hit the 30 min limit once, rerun passed.
+- Open: why a progress page shows 0/500 (a stored 0, needs a read-only production check, owner OK). Screens not tested - owner QA.
+
 ## Active checkpoint - Writing marking accuracy fixes from the 30 Nov QA report (2026-11-30)
 
 - Report "OET app: Writing marking and case-notes accuracy check" (Nursing - Adam White, 340/500). Doc: `docs/WRITING-MARKING-ACCURACY-2026-11-30.md`.

@@ -6,6 +6,14 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-30 17:24 | CI triage | CI triage | 46473026109 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6d58bc696 |
+| 2026-11-30 17:20 | CI triage | CI triage | 46472233946 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6d58bc696 |
+| 2026-11-30 17:20 | Deploy production | Deploy production | 46472234523 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 6d58bc696 |
+| 2026-11-30 17:12 | CI triage | CI triage | 46470752074 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6d58bc696 |
+| 2026-11-30 17:12 | Deploy production | Deploy production | 46470736124 | Resolve the build to deploy=skipped Apply migration SQL (if the API changed)=skipped Roll out to the VPS=skipped | SKIPPED | 6d58bc696 |
+| 2026-11-30 17:12 | CI triage | CI triage | 46470736123 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 6d58bc696 |
+| 2026-11-30 16:37 | Speaking Module CI | Speaking Module CI | 46463959100 | secrets-scan=success migrations-check=success | SUCCESS | 6d58bc696 |
+| 2026-11-30 16:37 | Build images | Build images | 46463959131 | Detect what changed=success build-web=success Retag unchanged db-backup=success build-api=success Retag unchanged agent-gateway=success build-agent-gateway=skipped build-backup=skipped Typecheck + lint=success Syntax gate (seconds)=success Deployment contract guards=success Publish verified release provenance=success | SUCCESS | 6d58bc696 |
 | 2026-11-29 14:54 | nursing-g9-check | nursing-g9-check | 46275365081 | check=success | SUCCESS | 2314569d9 |
 | 2026-11-29 03:57 | CI triage | CI triage | 46222636966 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02edd152b |
 | 2026-11-29 03:54 | CI triage | CI triage | 46222407511 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 02edd152b |
