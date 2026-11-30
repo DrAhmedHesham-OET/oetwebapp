@@ -2,10 +2,10 @@
 
 Session: recalls-word-lists-2026-12-01
 Goal: Owner (30 Nov 2026 PDF "Listening Recalls Implementation Updates"): accurate filter counts, merge repeated words, add Compound Words and Hyphenated Words, preserve all data and access; ship, apply, verify live, report.
-Mode: execute
-Updated: 2026-11-30T20:00:00Z
+Mode: done
+Updated: 2026-11-30T20:25:00Z
 Branch: main
-HEAD: 57f1a7fa7
+HEAD: b96f2475b
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -30,9 +30,9 @@ Listening Recalls: counts from the same data as the list, one word once, two new
 
 ## Acceptance criteria
 
-- [ ] AC-1 Every filter number equals the list it opens (live check on a paid and a free test account).
-- [ ] AC-2 Recommended duplicate pairs merged; per-set occurrences unchanged; learner data on the kept word.
-- [ ] AC-3 Compound and Hyphenated Words live; access tables unchanged; report given to the owner.
+- [x] AC-1 Every filter number equals the list it opens (run 46503308779: 336 passed, 0 failed).
+- [x] AC-2 57 pairs merged (run 46503124861); per-set occurrences unchanged; no learner data lost (snapshots).
+- [x] AC-3 66 Compound and 23 Hyphenated Words live; access tables identical; Resume checks 34/34 (run 46503644749); report written.
 
 ## Decisions (do not revisit)
 
@@ -53,8 +53,8 @@ Listening Recalls: counts from the same data as the list, one word once, two new
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | .github/workflows/build-images.yml | PENDING |
-| deploy | production-deploy.yml | .github/workflows/production-deploy.yml | PENDING |
+| build | build-images.yml | run 46497918591 | PASS |
+| deploy | production-deploy.yml | run 46499839449 | PASS |
 
 ## Blockers
 
@@ -62,4 +62,5 @@ Listening Recalls: counts from the same data as the list, one word once, two new
 
 ## Next action
 
-1. Commit explicit paths, `node scripts/ship/ship.mjs`, then run `recalls-learner-check` with word_lists=preview.
+1. Wait for the owner's screen check and decisions listed in
+   `docs/reports/2026-11-30-listening-recalls-counts-duplicates-word-lists-report.pdf`.

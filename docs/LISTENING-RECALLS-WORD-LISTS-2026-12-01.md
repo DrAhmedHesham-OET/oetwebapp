@@ -43,6 +43,21 @@ Websites and all apps load the live web app, so no app release is needed.
   anticlockwise, breathalyser, and medical combining forms (gastroscopy, poliomyelitis and the like).
 - Admin: edit a word (checkbox) or select words on Admin > Content > Vocabulary > Add to / Remove from Compound Words.
 
+## Applied in production (30 Nov 2026 UTC, release `b96f2475b`)
+
+| | Before | After |
+| --- | --- | --- |
+| Active Recall words (all / 2026 / 2023-2025 / Old) | 1,908 / 729 / 1,189 / 655 | 1,851 / 712 / 1,143 / 650 |
+| Occurrences (all / 2026 / 2023-2025 / Old) | 4,196 / 1,110 / 2,301 / 785 | unchanged |
+| Compound Words (all / 2026 / 2023-2025 / Old) | | 66 / 27 / 37 / 30 |
+| Hyphenated Words (all / 2026 / 2023-2025 / Old) | | 23 / 14 / 12 / 7 |
+
+57 pairs merged (workflow run 46503124861; second run changed nothing). Read-only snapshots before and after: no learner
+card, favourite, Review Mistake, studied mark or saved place lost; subscription and permission tables identical; free
+preview 49 words before and after. Counts check 336/336 (run 46503308779); Resume Learning check 34/34 (run
+46503644749). 37 look-alikes in different categories or with no shared set were left for the owner. Backup taken first:
+VPS `/root/oet-backups/recalls-word-lists/recalls-20261130T192521Z.dump`. Screens and physical devices: owner QA.
+
 ## Checks
 
 - Manual only: workflow `recalls-learner-check`, input `word_lists` = `check` (read-only, every set × category and

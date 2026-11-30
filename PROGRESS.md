@@ -479,3 +479,7 @@ Older still: `git log -- PROGRESS.md`.
 
 ### 2026-10-26 - Jahshan key pages: swapped into Materials
 - Corrected collection live in Materials (row `mfl_55bf...` -> asset `7525b77b...`, original kept). Fixed the Materials asset-swap 500 (EF re-inserted the asset). Panels for the 70 changed questions are regenerating (Validated 3,014). Open: tutor packet, held items, OCR cap, Nova keys, owner download check.
+
+### 2026-12-01 - Listening Recalls: counts, duplicates, word lists
+- Live `b96f2475b` (Build images 46497918591, Deploy production 46499839449). Filter numbers now come from the list request (2026 Symptom 58, was 156). 57 same-set, same-category pairs merged (1,908 to 1,851 words, 4,196 occurrences unchanged, no learner data lost, access tables identical). Compound Words 66, Hyphenated Words 23.
+- Live checks: counts 336/336 (46503308779), Resume Learning 34/34 (46503644749). Report: `docs/reports/2026-11-30-listening-recalls-counts-duplicates-word-lists-report.pdf` (untracked). Open: owner screen check; 37 look-alikes, compound borderline words and "US-Crown" await the owner.
