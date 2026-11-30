@@ -164,25 +164,28 @@ async function publish(admin, ids) {
   const queued = await must(admin, 'POST', '/v1/admin/vocabulary/items/audio/generate', { itemIds: ids, forceRegenerate: false });
   console.log(`audio: queued ${queued.enqueued}, already recorded ${queued.skipped}`);
   let waiting = [...ids];
-  const recorded = [];
-  for (let round = 0; round < 30 && waiting.length; round += 1) {
+  let published = 0;
+  // Each round publishes what is recorded so far: the admin token is short-lived, so nothing waits for the last word.
+  for (let round = 0; round < 24 && waiting.length; round += 1) {
     await sleep(15_000);
     const still = [];
+    const recorded = [];
     for (const id of waiting) {
       const item = await must(admin, 'GET', `/v1/admin/vocabulary/items/${id}`);
       if (item.audioMediaAssetId) recorded.push(id);
       else still.push(id);
       await sleep(150);
     }
+    if (recorded.length) {
+      const activated = await must(admin, 'POST', '/v1/admin/vocabulary/items/bulk-activate', { itemIds: recorded });
+      published += activated.activated + activated.skipped;
+      check('admin', `publish round ${round + 1}`, !activated.failed, (activated.errors ?? []).join('; '));
+    }
     waiting = still;
-    console.log(`audio: ${recorded.length}/${ids.length} recorded`);
-  }
-  if (recorded.length) {
-    const activated = await must(admin, 'POST', '/v1/admin/vocabulary/items/bulk-activate', { itemIds: recorded });
-    console.log(`published ${activated.activated}, already live ${activated.skipped}, failed ${activated.failed}`);
+    console.log(`audio: ${published}/${ids.length} recorded and published`);
   }
   check('admin', 'every new word has audio and is published', !waiting.length, `${waiting.length} still without audio`);
-  report.increment.published = recorded.length;
+  report.increment.published = published;
   report.increment.withoutAudio = waiting;
 }
 

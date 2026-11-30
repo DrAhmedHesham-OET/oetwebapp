@@ -102,7 +102,7 @@ public sealed class RecallIncrementService(LearnerDbContext db)
     {
         var byKey = words.GroupBy(t => RecallCanonicalSpelling.DuplicateKey(t.Term), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g
-                .OrderByDescending(t => t.Status == "active").ThenByDescending(IsRecall)
+                .OrderByDescending(IsRecall).ThenByDescending(t => t.Status == "active")
                 .ThenByDescending(t => t.ExamFrequencyCount).ThenBy(t => t.Id, StringComparer.Ordinal).First(), StringComparer.Ordinal);
         var byId = words.ToDictionary(t => t.Id, StringComparer.Ordinal);
         var merged = await RecallMergedForms.LoadAsync(db, ct);
@@ -134,8 +134,15 @@ public sealed class RecallIncrementService(LearnerDbContext db)
 
             VocabularyTerm? target = null;
             var matchedBy = string.Empty;
-            if (byKey.TryGetValue(key, out var same)) (target, matchedBy) = (same, "same-word");
+            var sameWord = byKey.GetValueOrDefault(key);
+            if (sameWord is not null && IsRecall(sameWord)) (target, matchedBy) = (sameWord, "same-word");
             else if (merged.TryGetValue(("oet", key), out var kept) && byId.TryGetValue(kept.Id, out var live)) (target, matchedBy) = (live, "merged-form");
+            else if (sameWord is not null)
+            {
+                // Counting on it would put a second copy or an unrecorded word into the set without anyone deciding.
+                lines.Add(line with { Problem = $"'{sameWord.Term}' exists outside the recall sets. Edit that word and add this set to it first." });
+                continue;
+            }
             else if (!string.IsNullOrWhiteSpace(row.CountOnTermId))
             {
                 if (!byId.TryGetValue(row.CountOnTermId.Trim(), out var chosen))

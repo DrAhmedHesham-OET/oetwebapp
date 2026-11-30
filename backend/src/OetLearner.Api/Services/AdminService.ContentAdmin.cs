@@ -695,7 +695,8 @@ public partial class AdminService
             {
                 EnforceVocabularyPublishGate(entity);
                 entity.Status = "active";
-                entity.UpdatedAt = DateTimeOffset.UtcNow;
+                // Publishing is not a recall: a Recall word keeps the date it was last recalled.
+                if (!IsRecallVocabularyTerm(entity)) entity.UpdatedAt = DateTimeOffset.UtcNow;
                 activated++;
             }
             catch (ApiException ex)

@@ -239,7 +239,8 @@ public sealed class VocabularyAudioWorker(
             && CanReuseExistingAudio(term, job, isRecallAudioJob))
         {
             term.AudioBatchId = job.BatchId;
-            term.UpdatedAt = DateTimeOffset.UtcNow;
+            // A Recall word's UpdatedAt is the date it was last recalled (the learner's badge), not an audio date.
+            if (!isRecallTerm) term.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             logger.LogInformation("Vocab audio job {TermId} skipped — stored audio already exists", job.TermId);
             return;
@@ -392,7 +393,7 @@ public sealed class VocabularyAudioWorker(
         term.AudioModelVariant = job.ModelVariant;
         term.AudioVoice = job.Voice;
         term.AudioGeneratedAt = DateTimeOffset.UtcNow;
-        term.UpdatedAt = DateTimeOffset.UtcNow;
+        if (!isRecallTerm) term.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.AuditEvents.Add(new AuditEvent
         {
