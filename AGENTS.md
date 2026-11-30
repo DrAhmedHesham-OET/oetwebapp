@@ -60,7 +60,8 @@ only while GitHub-hosted runners need it, never a minute by choice. (Owner Agent
 
 - **Never run `gh repo edit --visibility` by hand.** The ship script is the only thing that flips it. For a manual workflow
   dispatch or rerun: `pnpm run ship -- --open-window` → dispatch within 10 minutes → `pnpm run ship -- --close-window`
-  once it finishes.
+  once it finishes (exactly one close per open). Where `pnpm` is not on PATH, `node scripts/ship/ship.mjs <flags>` is the
+  same command.
 - **Before ending a turn that pushed or dispatched anything**, run `pnpm run ship -- --status` and report the visibility.
   `PRIVATE` is the finished state. Still public because another holder or run needs it → say so (that ship or the guard
   closes it). Public with no holder and no run → `--close-window` at once.

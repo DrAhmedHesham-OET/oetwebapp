@@ -6,6 +6,18 @@ Append-only. Every row is machine-written by `pnpm run ax:record` from GitHub Ac
 
 | Date (UTC) | Claim / gate | Workflow | Run | Job(s) | Conclusion | SHA |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-30 20:56 | CI triage | CI triage | 46511408262 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 2fb80f40e |
+| 2026-11-30 20:52 | Deploy production | Deploy production | 46510676236 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | 2fb80f40e |
+| 2026-11-30 20:52 | CI triage | CI triage | 46510676158 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 2fb80f40e |
+| 2026-11-30 20:46 | Build images | Build images | 46509762662 | Syntax gate (seconds)=success Typecheck + lint=success Deployment contract guards=success Detect what changed=success Retag unchanged web=success build-api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-backup=skipped build-web=skipped build-agent-gateway=skipped Publish verified release provenance=success | SUCCESS | 2fb80f40e |
+| 2026-11-30 20:46 | Speaking Module CI | Speaking Module CI | 46509762307 | migrations-check=success secrets-scan=success | SUCCESS | 2fb80f40e |
+| 2026-11-30 21:05 | CI triage | CI triage | 46513069567 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 7b41313b4 |
+| 2026-11-30 21:02 | recalls-learner-check | recalls-learner-check | 46512418516 | check=success | SUCCESS | 7b41313b4 |
+| 2026-11-30 21:01 | CI triage | CI triage | 46512319892 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | 7b41313b4 |
+| 2026-11-30 21:01 | Deploy production | Deploy production | 46512319848 | Resolve the build to deploy=success Roll out to the VPS=success Apply migration SQL (if the API changed)=skipped | SUCCESS | 7b41313b4 |
+| 2026-11-30 20:58 | recalls-learner-check | recalls-learner-check | 46511819208 | check=success | SUCCESS | 7b41313b4 |
+| 2026-11-30 20:58 | recalls-learner-check | recalls-learner-check | 46511667940 | check=success | SUCCESS | 7b41313b4 |
+| 2026-11-30 20:57 | Build images | Build images | 46511621991 | Deployment contract guards=success Syntax gate (seconds)=success Detect what changed=success Typecheck + lint=success Retag unchanged web=success Retag unchanged api=success Retag unchanged agent-gateway=success Retag unchanged db-backup=success build-agent-gateway=skipped build-backup=skipped build-web=skipped build-api=skipped Publish verified release provenance=success | SUCCESS | 7b41313b4 |
 | 2026-11-30 20:07 | CI triage | CI triage | 46502744202 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b96f2475b |
 | 2026-11-30 19:51 | CI triage | CI triage | 46499839480 | Classify the failed run (jev-1.13.0)=skipped | SKIPPED | b96f2475b |
 | 2026-11-30 19:51 | Deploy production | Deploy production | 46499839449 | Resolve the build to deploy=success Apply migration SQL (if the API changed)=success Roll out to the VPS=success | SUCCESS | b96f2475b |

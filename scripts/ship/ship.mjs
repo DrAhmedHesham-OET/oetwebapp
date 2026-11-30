@@ -735,6 +735,11 @@ export async function main(argv) {
         console.log('SHIP_WINDOW_OPEN dispatch within 10 minutes; the guard makes the repo private once no run is queued or in progress.');
         return 0;
       }
+      // One close pairs with one open: drop this host's earliest-expiring dispatch hold.
+      const [oldest] = readRemoteHolders()
+        .filter((holder) => holder.startsWith('window:') && holder.includes(`:${hostname()}#`))
+        .sort();
+      if (oldest) releaseRemoteHolder(oldest);
       if (!(await maybeFlipPrivate())) return 1;
       if (repoVisibility() === 'PRIVATE') return 0;
       startGuard();
