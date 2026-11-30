@@ -4,7 +4,9 @@ name: recalls-learner-check
 # Owner-ordered (28 Nov 2026, "API based login for all testing"): a one-off production check of Listening Recalls Resume
 # Learning with the stored test accounts (one paid, one free), and optionally the owner's recall-set order. Manual
 # dispatch only; it never runs on a schedule, a push or a pull request. It writes only those test accounts' recall
-# progress. Per AGENTS.md compute policy this runs here, never on the workstation or the VPS.
+# progress. The word_lists input (owner brief 30 Nov 2026) instead checks counts against lists (read-only), or runs the
+# admin duplicate audit as a preview or an apply. Per AGENTS.md compute policy this runs here, never on the workstation
+# or the VPS.
 
 on:
   workflow_dispatch:
@@ -17,6 +19,14 @@ on:
         description: 'yes = only apply the owner-approved word corrections of 29 Nov 2026 (admin sign-in)'
         required: false
         default: 'no'
+      word_lists:
+        description: 'check = counts vs lists (read-only); preview / apply = duplicate audit with recommended pairs (admin sign-in)'
+        required: false
+        default: 'no'
+      expected_pairs:
+        description: 'apply only: the number of recommended pairs shown by the preview run'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -43,8 +53,27 @@ jobs:
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/recalls-owner-corrections.mjs
 
+      - name: Recalls word lists and duplicate audit
+        if: ${{ github.event.inputs.word_lists != 'no' }}
+        env:
+          MODE: ${{ github.event.inputs.word_lists }}
+          EXPECTED_PAIRS: ${{ github.event.inputs.expected_pairs }}
+          OET_ADMIN_EMAIL: ${{ github.event.inputs.word_lists != 'check' && secrets.OET_ADMIN_EMAIL || '' }}
+          OET_ADMIN_PASSWORD: ${{ github.event.inputs.word_lists != 'check' && secrets.OET_ADMIN_PASSWORD || '' }}
+          OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
+          OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
+          LISTENING_TEST_LEARNER_EMAIL: ${{ secrets.LISTENING_TEST_LEARNER_EMAIL }}
+          LISTENING_TEST_LEARNER_PASSWORD: ${{ secrets.LISTENING_TEST_LEARNER_PASSWORD }}
+          LISTENING_TEST_LEARNER_DEVICE_ID: ${{ secrets.LISTENING_TEST_LEARNER_DEVICE_ID }}
+          QA_SPEAKING_LEARNER_EMAIL: ${{ secrets.QA_SPEAKING_LEARNER_EMAIL }}
+          QA_SPEAKING_LEARNER_PASSWORD: ${{ secrets.QA_SPEAKING_LEARNER_PASSWORD }}
+          QA_SPEAKING_LEARNER_DEVICE_ID: ${{ secrets.QA_SPEAKING_LEARNER_DEVICE_ID }}
+          WRITING_REV8_QA_EMAIL: ${{ secrets.WRITING_REV8_QA_EMAIL }}
+          WRITING_REV8_QA_PASSWORD: ${{ secrets.WRITING_REV8_QA_PASSWORD }}
+        run: node scripts/qa/recalls-word-lists-check.mjs
+
       - name: Recalls learner check
-        if: ${{ github.event.inputs.owner_corrections != 'yes' }}
+        if: ${{ github.event.inputs.owner_corrections != 'yes' && github.event.inputs.word_lists == 'no' }}
         env:
           APPLY_SET_ORDER: ${{ github.event.inputs.apply_set_order }}
           OET_ADMIN_EMAIL: ${{ github.event.inputs.apply_set_order == 'yes' && secrets.OET_ADMIN_EMAIL || '' }}
@@ -65,5 +94,7 @@ jobs:
         if: ${{ always() && github.event.inputs.owner_corrections != 'yes' }}
         with:
           name: recalls-check-results
-          path: recalls-check-results.json
+          path: |
+            recalls-check-results.json
+            recalls-word-lists-results.json
           retention-days: 7

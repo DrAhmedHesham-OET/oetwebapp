@@ -5,6 +5,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Common;
 using OetLearner.Api.Services.Recalls;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -37,22 +38,20 @@ public class VocabularyService(
         string? recallSet = null,
         bool isPremium = true,
         bool freePreviewOnly = false,
-        string? userId = null)
+        string? userId = null,
+        string? wordList = null,
+        bool includeFacets = false)
     {
         var query = CatalogScope(db, examTypeCode, recallSet, userId);
         if (!string.IsNullOrEmpty(category)) query = query.Where(t => t.Category == category);
-        if (!string.IsNullOrEmpty(profession)) query = query.Where(t => t.ProfessionId == profession);
+        if (!string.IsNullOrWhiteSpace(wordList)) query = RecallWordTags.Filter(query, wordList);
 
         // Free-preview filter — the "Free Preview Recalls" chip. Returns only the
         // admin-curated preview subset (accessible in full to every logged-in
         // learner regardless of subscription; see Map(isLocked) below, which never
         // locks a preview term). Uses IX_VocabularyTerms_ExamTypeCode_Status_IsFreePreview.
         if (freePreviewOnly) query = query.Where(t => t.IsFreePreview);
-        if (!string.IsNullOrEmpty(search))
-        {
-            var s = search.Trim();
-            query = query.Where(t => t.Term.Contains(s) || t.Definition.Contains(s));
-        }
+        query = ApplyProfessionAndSearch(query, profession, search);
 
         var total = await query.CountAsync(ct);
         // Id breaks ties so the order is stable across pages; RecallProgressService
@@ -64,7 +63,71 @@ public class VocabularyService(
         // All other terms are returned locked (content redacted) so the UI can
         // render a blurred placeholder + subscribe prompt without leaking data.
         var mapped = items.Select(t => Map(t, isLocked: !isPremium && !t.IsFreePreview)).ToList();
-        return new VocabularyTermsPageResponse(total, page, pageSize, mapped, mapped);
+        var facets = includeFacets
+            ? await BuildFacetsAsync(
+                ApplyProfessionAndSearch(CatalogScope(db, examTypeCode, null, userId), profession, search),
+                category, wordList, recallSet, freePreviewOnly, ct)
+            : null;
+        return new VocabularyTermsPageResponse(total, page, pageSize, mapped, mapped, facets);
+    }
+
+    private static IQueryable<VocabularyTerm> ApplyProfessionAndSearch(
+        IQueryable<VocabularyTerm> query, string? profession, string? search)
+    {
+        if (!string.IsNullOrEmpty(profession)) query = query.Where(t => t.ProfessionId == profession);
+        if (string.IsNullOrWhiteSpace(search)) return query;
+        var s = search.Trim();
+        return query.Where(t => t.Term.Contains(s) || t.Definition.Contains(s));
+    }
+
+    private sealed record FacetRow(string Term, string Category, string CodesJson, bool IsCompoundWord, bool IsFreePreview);
+
+    /// <summary>
+    /// The numbers beside the filters. <paramref name="scope"/> is the list's own query without the set, category,
+    /// word-list and free-preview filters; those four are re-applied here with the same rules as above (the set match
+    /// is <see cref="CatalogScope"/>'s quoted code, the word lists are <see cref="RecallWordTags"/>), so a number
+    /// always equals the length of the list it opens.
+    /// </summary>
+    private static async Task<RecallFacetsResponse> BuildFacetsAsync(
+        IQueryable<VocabularyTerm> scope, string? category, string? wordList, string? recallSet, bool freePreviewOnly,
+        CancellationToken ct)
+    {
+        var rows = await scope
+            .Select(t => new FacetRow(t.Term, t.Category, t.RecallSetCodesJson, t.IsCompoundWord, t.IsFreePreview))
+            .ToListAsync(ct);
+        var list = string.IsNullOrWhiteSpace(wordList) ? null : wordList.Trim().ToLowerInvariant();
+        var setNeedle = string.IsNullOrWhiteSpace(recallSet) ? null : $"\"{recallSet.Trim().ToLowerInvariant()}\"";
+
+        bool InCategory(FacetRow r) =>
+            (string.IsNullOrEmpty(category) || r.Category == category)
+            && (list is null || RecallWordTags.Of(r.Term, r.IsCompoundWord).Contains(list));
+        bool InSet(FacetRow r) =>
+            (setNeedle is null || r.CodesJson.Contains(setNeedle, StringComparison.Ordinal))
+            && (!freePreviewOnly || r.IsFreePreview);
+
+        var inCategory = rows.Where(InCategory).ToList();
+        var inSet = rows.Where(InSet).ToList();
+        var sets = rows.SelectMany(r => ParseStringArray(r.CodesJson)).Distinct(StringComparer.Ordinal)
+            .ToDictionary(
+                code => code,
+                code => inCategory.Count(r => r.CodesJson.Contains($"\"{code}\"", StringComparison.Ordinal)),
+                StringComparer.Ordinal);
+        var categories = rows.GroupBy(r => r.Category)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new VocabularyCategoryItem(g.Key, inSet.Count(r => r.Category == g.Key)))
+            .ToList();
+        var wordLists = RecallWordTags.All
+            .Select(name => new VocabularyCategoryItem(name, inSet.Count(r => RecallWordTags.Of(r.Term, r.IsCompoundWord).Contains(name))))
+            .ToList();
+
+        return new RecallFacetsResponse(
+            ShowCounts: Tunables.RecallShowFilterCounts.Value,
+            AllSets: inCategory.Count,
+            FreePreview: inCategory.Count(r => r.IsFreePreview),
+            Sets: sets,
+            AllCategories: inSet.Count,
+            Categories: categories,
+            WordLists: wordLists);
     }
 
     /// <summary>
@@ -76,13 +139,14 @@ public class VocabularyService(
     public async Task<RecallSetsListResponse> GetRecallSetsAsync(
         string? examTypeCode,
         string? profession,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? userId = null)
     {
         examTypeCode = ExamCodes.NormalizeOrNull(examTypeCode);
         var resolvedExam = examTypeCode ?? ExamCodes.DefaultCode;
 
-        var query = db.VocabularyTerms.AsNoTracking().Where(t => t.Status == "active");
-        query = ApplyExamTypeFilter(query, examTypeCode);
+        // The same words the learner's list can show (recall-set allow-list included), so a count never exceeds it.
+        var query = CatalogScope(db, examTypeCode, null, userId);
         if (!string.IsNullOrWhiteSpace(profession)) query = query.Where(t => t.ProfessionId == profession);
 
         // Aggregate identical tag payloads in SQL. This returns one row per
@@ -250,11 +314,12 @@ public class VocabularyService(
     public async Task<VocabularyCategoriesResponse> GetCategoriesAsync(
         string? examTypeCode,
         string? profession,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? recallSet = null,
+        string? userId = null)
     {
         examTypeCode = ExamCodes.NormalizeOrNull(examTypeCode);
-        var query = db.VocabularyTerms.Where(t => t.Status == "active");
-        query = ApplyExamTypeFilter(query, examTypeCode);
+        var query = CatalogScope(db, examTypeCode, recallSet, userId);
         if (!string.IsNullOrEmpty(profession)) query = query.Where(t => t.ProfessionId == profession);
 
         // Use a two-step query to stay compatible with EF InMemory provider in tests.
@@ -316,6 +381,8 @@ public class VocabularyService(
         bool isPremium,
         CancellationToken ct)
     {
+        // A page from before a duplicate merge may still name the merged-away word.
+        termId = await RecallMergedForms.CurrentIdAsync(db, termId, ct);
         var term = await db.VocabularyTerms.FindAsync([termId], ct)
             ?? throw ApiException.NotFound("TERM_NOT_FOUND", "Term not found.");
 
@@ -1049,7 +1116,8 @@ public class VocabularyService(
                 ExamFrequencyCount: t.ExamFrequencyCount,
                 IsFreePreview: false,
                 IsLocked: true,
-                UpdatedAt: t.UpdatedAt);
+                UpdatedAt: t.UpdatedAt,
+                WordLists: RecallWordTags.Of(t.Term, t.IsCompoundWord));
         }
 
         return new(
@@ -1078,7 +1146,8 @@ public class VocabularyService(
             IsFreePreview: t.IsFreePreview,
             IsLocked: false,
             RecallSetOccurrences: ParseRecallSetOccurrences(t.RecallSetOccurrencesJson),
-            UpdatedAt: t.UpdatedAt);
+            UpdatedAt: t.UpdatedAt,
+            WordLists: RecallWordTags.Of(t.Term, t.IsCompoundWord));
     }
 
     private static bool IsInternalAudioReference(string? audioUrl)

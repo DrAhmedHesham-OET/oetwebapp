@@ -375,7 +375,7 @@ export {
 export {
   adminRunRecallCanonicalAudit,
   type RecallAuditReport, type RecallAuditSummary, type RecallAuditVerification,
-  type RecallAuditMerge, type RecallAuditMergeMember, type RecallAuditChange, type RecallAuditReviewItem,
+  type RecallAuditMerge, type RecallAuditMergeMember, type RecallAuditChange, type RecallAuditSetCount, type RecallAuditCandidate, type RecallAuditPair,
 } from './api/recall-audit';
 // Result templates
 export {
@@ -536,7 +536,6 @@ export {
   fetchDueFlashcards,
   fetchMyVocabulary,
   fetchVocabQuiz,
-  fetchVocabularyCategories,
   fetchVocabularyDailySet,
   fetchVocabularyQuizHistory,
   fetchVocabularyRecallSets,
@@ -702,6 +701,7 @@ export {
   resumeAdminVocabularyAudio,
   rollbackAdminVocabularyImportBatch,
   setAdminVocabularyFreePreview,
+  setAdminVocabularyCompound,
   updateAdminVocabularyItem,
 } from './api/admin-vocabulary';
 

@@ -138,6 +138,13 @@ public class VocabularyTerm
     /// </summary>
     public bool IsFreePreview { get; set; }
 
+    /// <summary>
+    /// Listed under "Compound Words" (a closed compound written as one word), reviewed by hand and
+    /// admin-editable. "Hyphenated Words" needs no flag: it is read from the spelling
+    /// (<c>RecallWordTags</c>). Both are views of this same record.
+    /// </summary>
+    public bool IsCompoundWord { get; set; }
+
     [MaxLength(16)]
     public string Status { get; set; } = "draft";           // draft|active|archived
 

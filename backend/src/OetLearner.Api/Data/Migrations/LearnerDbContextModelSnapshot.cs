@@ -33091,6 +33091,9 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("IsCompoundWord")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsFreePreview")
                         .HasColumnType("boolean");
 

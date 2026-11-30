@@ -17,7 +17,7 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { Toast } from '@/components/ui/alert';
-import { adminRunRecallCanonicalAudit, type RecallAuditReport } from '@/lib/api';
+import { adminRunRecallCanonicalAudit, type RecallAuditCandidate, type RecallAuditReport } from '@/lib/api';
 
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
@@ -37,18 +37,32 @@ function reasonLabel(reason: string) {
   return REASON_LABELS[reason] ?? reason;
 }
 
+const pairKey = (c: RecallAuditCandidate) => `${c.keepId}|${c.otherId}`;
+
 export default function AdminRecallAuditPage() {
   const [report, setReport] = useState<RecallAuditReport | null>(null);
   const [running, setRunning] = useState<'preview' | 'apply' | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [typed, setTyped] = useState('');
+  // Ticked variant pairs. Null until the first audit, which ticks the recommended ones.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+
+  const ticked = report && !report.applied ? report.candidates.filter((c) => selected?.has(pairKey(c))) : [];
 
   async function run(apply: boolean) {
     setRunning(apply ? 'apply' : 'preview');
     try {
-      const result = await adminRunRecallCanonicalAudit(apply);
+      const result = await adminRunRecallCanonicalAudit(
+        apply,
+        ticked.map((c) => ({ firstId: c.keepId, secondId: c.otherId })),
+      );
       setReport(result);
+      if (apply) setSelected(null);
+      else {
+        setSelected((current) =>
+          current ?? new Set(result.candidates.filter((c) => c.recommended).map(pairKey)));
+      }
       setToast({
         variant: 'success',
         message: apply
@@ -62,6 +76,14 @@ export default function AdminRecallAuditPage() {
       setConfirmOpen(false);
       setTyped('');
     }
+  }
+
+  function toggle(keys: string[], on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current ?? []);
+      keys.forEach((key) => (on ? next.add(key) : next.delete(key)));
+      return next;
+    });
   }
 
   function download() {
@@ -79,8 +101,8 @@ export default function AdminRecallAuditPage() {
     <>
       <AdminCatalogLayout
         eyebrow="CMS"
-        title="Recall spelling audit"
-        description="Checks every Recall word for British spelling, duplicate entries and frequency counts. Run the audit first: it changes nothing. Apply merges duplicates (frequencies are added together, learner progress is kept) and archives the merged-away entries."
+        title="Recall spelling and duplicate audit"
+        description="Checks every Recall word for British spelling, duplicate entries and frequency counts, and lists singular/plural and other same-word pairs. Run the audit first: it changes nothing. Apply merges duplicates and the ticked pairs (frequencies are added together, learner progress is kept) and archives the merged-away entries."
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Content', href: '/admin/content' },
@@ -112,11 +134,16 @@ export default function AdminRecallAuditPage() {
               Nothing has been run yet. &quot;Run audit&quot; shows exactly what apply would do, with before and after for every
               change, and then discards it. Rules: one approved UK spelling per word; a hyphen, space, capital letter or
               American spelling never makes a second word; learners type any keyboard hyphen character, but no second English
-              spelling is ever accepted.
+              spelling is ever accepted. Singular and plural pairs are merged only when you tick them.
             </CardContent>
           </Card>
         ) : (
-          <ReportView report={report} />
+          <>
+            {!report.applied && report.candidates.length > 0 ? (
+              <CandidatesCard candidates={report.candidates} selected={selected ?? new Set()} onToggle={toggle} />
+            ) : null}
+            <ReportView report={report} />
+          </>
         )}
       </AdminCatalogLayout>
 
@@ -126,9 +153,10 @@ export default function AdminRecallAuditPage() {
             <DialogTitle>Apply the Recall cleanup?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-admin-fg-muted">
-            This merges duplicate Recall entries, adds their frequencies together, moves learner progress onto the kept entry,
-            archives the merged-away entries and rewrites American spellings to British. It is written to the audit log and
-            can be repeated safely. Run the audit first if you have not looked at the change list.
+            This merges duplicate Recall entries and <strong>{ticked.length} ticked pair{ticked.length === 1 ? '' : 's'}</strong>,
+            adds their frequencies together, moves learner progress onto the kept entry, archives the merged-away entries and
+            rewrites American spellings to British. It is written to the audit log and can be repeated safely. Run the audit
+            first if you have not looked at the change list.
           </p>
           <Input label='Type APPLY to confirm' value={typed} onChange={(e) => setTyped(e.target.value)} />
           <DialogFooter>
@@ -142,6 +170,73 @@ export default function AdminRecallAuditPage() {
 
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
     </>
+  );
+}
+
+function CandidatesCard({
+  candidates,
+  selected,
+  onToggle,
+}: {
+  candidates: RecallAuditCandidate[];
+  selected: Set<string>;
+  onToggle: (keys: string[], on: boolean) => void;
+}) {
+  const ticked = candidates.filter((c) => selected.has(pairKey(c))).length;
+  return (
+    <Card>
+      <CardContent className="p-4 pt-4">
+        <h3 className="font-semibold text-admin-fg-strong">Same word in two forms ({candidates.length}, {ticked} ticked)</h3>
+        <p className="mt-1 text-xs text-admin-fg-muted">
+          Ticked pairs are merged: the form recalled most often is kept with its own audio (a tie keeps the singular) and
+          only that spelling is accepted afterwards. Recommended pairs share a recall set and a category. Run the audit again
+          to preview your ticks.
+        </p>
+        <div className="my-2 flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => onToggle(candidates.filter((c) => c.recommended).map(pairKey), true)}>
+            Tick recommended
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => onToggle(candidates.map(pairKey), false)}>
+            Untick all
+          </Button>
+        </div>
+        <div className="max-h-[28rem] overflow-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-admin-fg-muted border-b border-admin-border">
+                <th className="py-1 pr-3">Merge</th>
+                <th className="py-1 pr-3">Kept</th>
+                <th className="py-1 pr-3">Merged into it</th>
+                <th className="py-1 pr-3">Shared sets</th>
+                <th className="py-1">Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {candidates.map((c) => (
+                <tr key={pairKey(c)} className="border-b border-admin-border align-top">
+                  <td className="py-1 pr-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Merge ${c.otherTerm} into ${c.keepTerm}`}
+                      checked={selected.has(pairKey(c))}
+                      onChange={(e) => onToggle([pairKey(c)], e.target.checked)}
+                    />
+                  </td>
+                  <td className="py-1 pr-3"><strong className="text-admin-fg-strong">{c.keepTerm}</strong> ×{c.keepFrequency} · {c.keepCategory}</td>
+                  <td className="py-1 pr-3">{c.otherTerm} ×{c.otherFrequency} · {c.otherCategory}</td>
+                  <td className="py-1 pr-3">{c.sharedSets.join(', ') || '-'}</td>
+                  <td className="py-1">
+                    {c.recommended
+                      ? 'Recommended'
+                      : c.sharedSets.length === 0 ? 'No shared set' : 'Different category'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -160,13 +255,47 @@ function ReportView({ report }: { report: RecallAuditReport }) {
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       <KpiTile label="Recall words scanned" value={s.recallWordsScanned} />
       <KpiTile label="Spelling fixes" value={s.spellingFixes} tone={s.spellingFixes ? 'warning' : 'default'} />
-      <KpiTile label="Duplicate groups" value={s.duplicateGroups} tone={s.duplicateGroups ? 'warning' : 'default'} />
+      <KpiTile label="Words merged into one" value={s.duplicateGroups} tone={s.duplicateGroups ? 'warning' : 'default'} />
       <KpiTile label="Entries merged away" value={s.rowsMergedAway} />
       <KpiTile label="Frequency total before" value={s.frequencyTotalBefore} />
       <KpiTile label="Frequency total after" value={s.frequencyTotalAfter} hint="Adds together; only legacy count repairs can change the total" />
-      <KpiTile label="Learner cards merged" value={s.learnerCardsMerged} hint={`${s.favouritesMerged} favourites, ${s.reviewMistakesMerged} Review Mistakes`} />
+      <KpiTile label="Learner cards merged" value={s.learnerCardsMerged} hint={`${s.favouritesMerged} favourites, ${s.reviewMistakesMerged} Review Mistakes, ${s.studiedWordsMerged} studied marks, ${s.savedPlacesMoved} saved places`} />
       <KpiTile label="Count repairs / text fixes" value={`${s.frequencyInvariantFixes} / ${s.freeTextFixes}`} />
     </div>
+
+    <Card>
+      <CardContent className="p-4 pt-4">
+        <h3 className="font-semibold text-admin-fg-strong mb-2">Unique words by recall set (active words, as learners see them)</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-admin-fg-muted border-b border-admin-border">
+                <th className="py-1 pr-3">Set</th>
+                <th className="py-1 pr-3">Words before</th>
+                <th className="py-1 pr-3">Words after</th>
+                <th className="py-1 pr-3">Occurrences before</th>
+                <th className="py-1 pr-3">Occurrences after</th>
+                <th className="py-1 pr-3">Compound Words</th>
+                <th className="py-1">Hyphenated Words</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.sets.map((row) => (
+                <tr key={row.code} className="border-b border-admin-border tabular-nums">
+                  <td className="py-1 pr-3">{row.code === 'all' ? 'All sets' : row.code}</td>
+                  <td className="py-1 pr-3">{row.wordsBefore}</td>
+                  <td className="py-1 pr-3">{row.wordsAfter}</td>
+                  <td className="py-1 pr-3">{row.occurrencesBefore}</td>
+                  <td className="py-1 pr-3">{row.occurrencesAfter}</td>
+                  <td className="py-1 pr-3">{row.compoundWords}</td>
+                  <td className="py-1">{row.hyphenatedWords}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
 
     <Card>
       <CardContent className="p-4 pt-4">
@@ -176,6 +305,7 @@ function ReportView({ report }: { report: RecallAuditReport }) {
         </div>
         <ul className="text-sm text-admin-fg-muted space-y-1">
           <li>Duplicate groups remaining: <strong className="text-admin-fg-strong">{v.remainingDuplicateGroups}</strong></li>
+          <li>Recommended same-word pairs not merged: <strong className="text-admin-fg-strong">{v.recommendedVariantsRemaining}</strong></li>
           <li>American spellings remaining in answers: <strong className="text-admin-fg-strong">{v.americanSpellingsRemaining}</strong></li>
           <li>Grading rule checked on {v.gradingRuleChecked} word(s) (own spelling accepted, any hyphen character accepted, American form rejected): <strong className="text-admin-fg-strong">{v.gradingRuleFailed} failed</strong></li>
           <li>Frequency counts that do not equal the sum of their sets: <strong className="text-admin-fg-strong">{v.frequencyInvariantBroken}</strong></li>
@@ -195,10 +325,10 @@ function ReportView({ report }: { report: RecallAuditReport }) {
     <Card>
       <CardContent className="p-4 pt-4">
         <h3 className="font-semibold text-admin-fg-strong mb-2">
-          Duplicates merged{report.totalMerges > report.merges.length ? ` (showing ${report.merges.length} of ${report.totalMerges}, highest frequency first)` : ` (${report.totalMerges})`}
+          Words merged{report.totalMerges > report.merges.length ? ` (showing ${report.merges.length} of ${report.totalMerges}, highest frequency first)` : ` (${report.totalMerges})`}
         </h3>
         {report.merges.length === 0 ? (
-          <p className="text-sm text-admin-fg-muted">No duplicate entries found.</p>
+          <p className="text-sm text-admin-fg-muted">Nothing to merge.</p>
         ) : (
           <div className="space-y-3">
             {report.merges.map((m) => (
@@ -221,16 +351,6 @@ function ReportView({ report }: { report: RecallAuditReport }) {
         )}
       </CardContent>
     </Card>
-
-    {report.review.length > 0 ? (
-      <Card>
-        <CardContent className="p-4 pt-4">
-          <h3 className="font-semibold text-admin-fg-strong mb-1">For your decision ({report.review.length})</h3>
-          <p className="text-xs text-admin-fg-muted mb-2">{report.review[0].note}</p>
-          <p className="text-sm text-admin-fg-muted">{report.review.map((r) => r.label).join(' · ')}</p>
-        </CardContent>
-      </Card>
-    ) : null}
 
     <Card>
       <CardContent className="p-4 pt-4">

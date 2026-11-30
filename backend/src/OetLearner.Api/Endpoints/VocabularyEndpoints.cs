@@ -26,6 +26,10 @@ public static class VocabularyEndpoints
             // in minimal APIs (missing → 400). Callers omit this unless the "Free
             // Preview Recalls" filter is active, so it must be optional. Null → false.
             [FromQuery] bool? freePreviewOnly,
+            // "compound-words" or "hyphenated-words": an extra list alongside the category.
+            [FromQuery] string? wordList,
+            // Adds the counts beside the filters, from the same request as the list.
+            [FromQuery] bool? includeFacets,
             [FromQuery] int page,
             [FromQuery] int pageSize,
             VocabularyService svc,
@@ -41,15 +45,18 @@ public static class VocabularyEndpoints
                 recallSet,
                 await http.IsPremiumAsync(entitlements, ct),
                 freePreviewOnly == true,
-                userId: http.UserId())));
+                userId: http.UserId(),
+                wordList: wordList,
+                includeFacets: includeFacets == true)));
 
         // Recall-set registry (year/source dimension). Public to authenticated
         // learners so the browse + recalls UI can render filter chips.
         vocab.MapGet("/recall-sets", async (
+            HttpContext http,
             [FromQuery] string? examTypeCode,
             [FromQuery] string? profession,
             VocabularyService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetRecallSetsAsync(examTypeCode, profession, ct)));
+            Results.Ok(await svc.GetRecallSetsAsync(examTypeCode, profession, ct, http.UserId())));
 
         vocab.MapGet("/terms/lookup", async (
             HttpContext http,
@@ -64,10 +71,12 @@ public static class VocabularyEndpoints
             Results.Ok(await svc.GetTermAsync(termId, ct, await http.IsPremiumAsync(entitlements, ct))));
 
         vocab.MapGet("/categories", async (
+            HttpContext http,
             [FromQuery] string? examTypeCode,
             [FromQuery] string? profession,
+            [FromQuery] string? recallSet,
             VocabularyService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetCategoriesAsync(examTypeCode, profession, ct)));
+            Results.Ok(await svc.GetCategoriesAsync(examTypeCode, profession, ct, recallSet, http.UserId())));
 
         // ── Learner list ─────────────────────────────────────────────────
         vocab.MapGet("/my-list", async (

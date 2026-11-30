@@ -164,10 +164,12 @@ public partial class AdminService
 
     public async Task<object> GetVocabularyItemsAsync(
         string? profession, string? category, string? status, string? search, int page, int pageSize, CancellationToken ct,
-        string? recallSet = null)
+        string? recallSet = null, string? wordList = null)
     {
         var query = db.VocabularyTerms.AsQueryable();
 
+        if (!string.IsNullOrWhiteSpace(wordList))
+            query = RecallWordTags.Filter(query, wordList);
         if (!string.IsNullOrWhiteSpace(profession))
             query = query.Where(v => v.ProfessionId == profession);
         if (!string.IsNullOrWhiteSpace(category))
@@ -209,6 +211,8 @@ public partial class AdminService
                 v.AmericanSpelling,
                 v.Status,
                 v.IsFreePreview,
+                v.IsCompoundWord,
+                wordLists = RecallWordTags.Of(v.Term, v.IsCompoundWord),
                 v.ExamFrequencyCount,
                 v.UpdatedAt,
                 hasAudio = v.AudioMediaAssetId != null || !string.IsNullOrWhiteSpace(v.AudioUrl),
@@ -248,6 +252,7 @@ public partial class AdminService
             v.SourceProvenance,
             v.Status,
             v.IsFreePreview,
+            v.IsCompoundWord,
             v.ExamFrequencyCount,
             v.CreatedAt,
             v.UpdatedAt
@@ -288,9 +293,13 @@ public partial class AdminService
             SourceProvenance = request.SourceProvenance,
             Status = string.IsNullOrWhiteSpace(request.Status) ? "draft" : request.Status,
             IsFreePreview = request.IsFreePreview ?? false,
+            IsCompoundWord = request.IsCompoundWord ?? false,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
+        EnsureCanBeCompound(entity);
+        SyncRecallOccurrences(entity);
+        await EnsureNoRecallDuplicateAsync(entity, ct);
         db.VocabularyTerms.Add(entity);
         await db.SaveChangesAsync(ct);
         await LogAuditAsync(adminId, adminName, "Created", "VocabularyTerm", id, $"Created vocabulary item: {request.Term}", ct);
@@ -304,8 +313,15 @@ public partial class AdminService
     {
         var entity = await db.VocabularyTerms.FirstOrDefaultAsync(x => x.Id == itemId, ct)
             ?? throw ApiException.NotFound("VOCABULARY_NOT_FOUND", $"Vocabulary item '{itemId}' not found.");
+        var keyBefore = RecallCanonicalSpelling.DuplicateKey(entity.Term);
+        var codesBefore = entity.RecallSetCodesJson;
+        var statusBefore = entity.Status;
 
         if (request.Term is not null) entity.Term = RecallCanonicalSpelling.Canonical(request.Term);
+        if (request.IsCompoundWord is not null) entity.IsCompoundWord = request.IsCompoundWord.Value;
+        // A word that no longer is one word leaves the list; asking for it on such a word is refused.
+        if (request.IsCompoundWord == true) EnsureCanBeCompound(entity);
+        else if (!RecallWordTags.CanBeCompound(entity.Term)) entity.IsCompoundWord = false;
         if (request.Definition is not null) entity.Definition = request.Definition.Trim();
         if (request.ExampleSentence is not null) entity.ExampleSentence = request.ExampleSentence.Trim();
         if (request.ContextNotes is not null) entity.ContextNotes = request.ContextNotes.Trim();
@@ -337,6 +353,13 @@ public partial class AdminService
             entity.Status = request.Status;
         }
 
+        var codesChanged = entity.RecallSetCodesJson != codesBefore;
+        if (codesChanged) SyncRecallOccurrences(entity);
+        // Only a change that could create a second copy is checked, so an old entry can still be edited.
+        if (codesChanged || keyBefore != RecallCanonicalSpelling.DuplicateKey(entity.Term)
+            || (statusBefore == "archived" && entity.Status != "archived"))
+            await EnsureNoRecallDuplicateAsync(entity, ct);
+
         entity.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -364,6 +387,45 @@ public partial class AdminService
 
     private static void EnforceVocabularyPublishGate(VocabularyTerm e)
         => EnforceVocabularyPublishGate(e.Term, e.Definition, e.ExampleSentence, e.Category, e.SourceProvenance, e.IpaPronunciation, e.AudioUrl);
+
+    private static void EnsureCanBeCompound(VocabularyTerm term)
+    {
+        if (term.IsCompoundWord && !RecallWordTags.CanBeCompound(term.Term))
+            throw ApiException.Validation("VOCAB_NOT_COMPOUND",
+                $"'{term.Term}' cannot be listed under Compound Words: a compound word is written as one word, with no space or hyphen.");
+    }
+
+    /// <summary>Keeps ×N honest when the sets are edited by hand: a set keeps its count, a new set starts at 1.</summary>
+    private static void SyncRecallOccurrences(VocabularyTerm term)
+    {
+        var codes = JsonSupport.Deserialize<List<string>>(term.RecallSetCodesJson, []);
+        var stored = ParseRecallSetOccurrences(term.RecallSetOccurrencesJson);
+        var synced = codes.Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(code => code, code => stored.TryGetValue(code, out var n) && n > 0 ? n : 1, StringComparer.OrdinalIgnoreCase);
+        term.RecallSetOccurrencesJson = System.Text.Json.JsonSerializer.Serialize(synced);
+        term.ExamFrequencyCount = Math.Max(1, synced.Values.Sum());
+    }
+
+    /// <summary>Each Recall word exists once: a second copy (or a form that was merged away) is refused.</summary>
+    private async Task EnsureNoRecallDuplicateAsync(VocabularyTerm term, CancellationToken ct)
+    {
+        if (!IsRecallVocabularyTerm(term) || term.Status == "archived") return;
+        var key = RecallCanonicalSpelling.DuplicateKey(term.Term);
+        var exam = NormalizeImportKeyPart(term.ExamTypeCode);
+        var live = await db.VocabularyTerms.AsNoTracking()
+            .Where(t => t.Id != term.Id && t.Status != "archived" && t.RecallSetCodesJson != "[]" && t.RecallSetCodesJson != "")
+            .Select(t => new { t.Term, t.ExamTypeCode })
+            .ToListAsync(ct);
+        var twin = live.FirstOrDefault(t => NormalizeImportKeyPart(t.ExamTypeCode) == exam
+                                            && RecallCanonicalSpelling.DuplicateKey(t.Term) == key);
+        if (twin is not null)
+            throw ApiException.Conflict("VOCAB_RECALL_DUPLICATE",
+                $"'{term.Term}' is already a Recall word ('{twin.Term}'). Edit that word and add the recall set to it instead.");
+        var merged = await RecallMergedForms.LoadAsync(db, ct);
+        if (merged.TryGetValue((exam, key), out var kept) && kept.Id != term.Id)
+            throw ApiException.Conflict("VOCAB_RECALL_MERGED",
+                $"'{term.Term}' was merged into '{kept.Term}'. Edit '{kept.Term}' instead.");
+    }
 
     private static IReadOnlyList<string> NormaliseRecallSetCodes(IReadOnlyList<string>? codes)
     {
@@ -698,6 +760,54 @@ public partial class AdminService
         return new AdminVocabularyBulkPreviewResponse(ids.Count, updated, errors.Count, freePreviewTotal, errors);
     }
 
+    // ── Bulk "Compound Words" list ──────────────────────────────────────
+
+    /// <summary>
+    /// Add or remove words from "Compound Words". A view of the same record: no frequency, set or audio changes, and
+    /// <see cref="VocabularyTerm.UpdatedAt"/> is left alone (learners see it as the date the word last repeated).
+    /// </summary>
+    public async Task<AdminVocabularyBulkCompoundResponse> SetVocabularyCompoundBulkAsync(
+        string adminId, string adminName, AdminVocabularyBulkCompoundRequest request, CancellationToken ct)
+    {
+        var ids = (request.ItemIds ?? Array.Empty<string>())
+            .Select(id => id?.Trim() ?? string.Empty)
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0)
+            throw ApiException.Validation("VOCABULARY_BULK_COMPOUND_EMPTY", "Select at least one vocabulary item.");
+        if (ids.Count > 5000)
+            throw ApiException.Validation("VOCABULARY_BULK_COMPOUND_LIMIT", "Compound Words changes are limited to 5000 items at a time.");
+
+        var entities = await db.VocabularyTerms.Where(t => ids.Contains(t.Id)).ToListAsync(ct);
+        var found = entities.Select(e => e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var errors = ids.Where(id => !found.Contains(id)).Select(id => $"Item '{id}' not found.").ToList();
+        var changed = new List<string>();
+        foreach (var entity in entities)
+        {
+            if (entity.IsCompoundWord == request.IsCompoundWord) continue;
+            if (request.IsCompoundWord && !RecallWordTags.CanBeCompound(entity.Term))
+            {
+                errors.Add($"'{entity.Term}' is not written as one word.");
+                continue;
+            }
+
+            entity.IsCompoundWord = request.IsCompoundWord;
+            changed.Add(entity.Term);
+        }
+
+        if (changed.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await LogAuditAsync(adminId, adminName,
+                request.IsCompoundWord ? "AddedToCompoundWords" : "RemovedFromCompoundWords",
+                "VocabularyTerm", "bulk",
+                $"{changed.Count} term(s): {string.Join(", ", changed.Take(200))}", ct);
+        }
+
+        return new AdminVocabularyBulkCompoundResponse(ids.Count, changed.Count, errors.Count, errors);
+    }
+
     // ── Bulk archive ────────────────────────────────────────────────────
 
     public async Task<object> BulkArchiveVocabularyAsync(
@@ -996,10 +1106,10 @@ public partial class AdminService
         // the canonical static codes (in case the DB hasn't been seeded yet).
         var normalisedRecallSetCode = await EnsureRecallSetCodeOrThrowAsync(recallSetCode, ct);
         var batchId = NormalizeImportBatchId(importBatchId);
-        var rows = await ParseCsvAsync(file, ct);
+        var warnings = new List<string>();
+        var (rows, _) = await ApplyMergedFormsAsync(await ParseCsvAsync(file, ct), warnings, ct);
         var validation = await BuildVocabularyImportValidationContextAsync(ct);
         var preview = new List<AdminVocabularyImportPreviewRow>(rows.Count);
-        var warnings = new List<string>();
         // Maps dedupe-key → line number of FIRST occurrence so subsequent
         // duplicates can cite where the original lives in the file.
         var firstSeenLine = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1131,7 +1241,7 @@ public partial class AdminService
         var batchId = NormalizeImportBatchId(importBatchId);
         var fileSha256 = await ComputeFileSha256Async(file, ct);
         await using var tx = await BeginTransactionIfNeededAsync(ct);
-        var rows = await ParseCsvAsync(file, ct);
+        var (rows, onlyMergedForms) = await ApplyMergedFormsAsync(await ParseCsvAsync(file, ct), null, ct);
         var validation = await BuildVocabularyImportValidationContextAsync(ct);
 
         var imported = 0; var skipped = 0; var duplicates = 0; var failed = 0;
@@ -1268,6 +1378,9 @@ public partial class AdminService
             var before = ParseRecallSetOccurrences(existing.RecallSetOccurrencesJson);
             var wasInSet = before.ContainsKey(normalisedRecallSetCode);
             var occurrenceCount = occurrencesByKey.GetValueOrDefault(key, 1);
+            // A file naming only a merged-away form says nothing about the kept spelling: never lower its count.
+            if (onlyMergedForms.Contains(key))
+                occurrenceCount = Math.Max(occurrenceCount, before.GetValueOrDefault(normalisedRecallSetCode));
             ApplyRecallSetOccurrence(existing, normalisedRecallSetCode, occurrenceCount);
             if (!wasInSet) existingRetagged++;
             importedTermIds.Add(existing.Id);
@@ -2105,6 +2218,44 @@ public partial class AdminService
         // (the Recalls pages ignore profession), so its frequency is merged instead of a duplicate being created.
         return candidates.FirstOrDefault(t => NormalizeImportKeyPart(t.ProfessionId) == key.ProfessionId)
             ?? candidates.FirstOrDefault(IsRecallVocabularyTerm);
+    }
+
+    /// <summary>
+    /// Rewrites a row that names a merged-away form ("Headaches") to the kept word, so it is counted there instead of
+    /// becoming a second word again. Also returns the keys that ONLY such rows reached.
+    /// </summary>
+    private async Task<(List<CsvVocabRow> Rows, HashSet<string> OnlyMergedForms)> ApplyMergedFormsAsync(
+        List<CsvVocabRow> rows, List<string>? notes, CancellationToken ct)
+    {
+        var onlyMerged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var merged = await RecallMergedForms.LoadAsync(db, ct);
+        if (merged.Count == 0) return (rows, onlyMerged);
+
+        var live = (await db.VocabularyTerms.AsNoTracking().Where(t => t.Status != "archived")
+                .Select(t => new { t.ExamTypeCode, t.Term }).ToListAsync(ct))
+            .Select(t => (NormalizeImportKeyPart(t.ExamTypeCode), RecallCanonicalSpelling.DuplicateKey(t.Term)))
+            .ToHashSet();
+        var namedDirectly = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<CsvVocabRow>(rows.Count);
+        foreach (var row in rows)
+        {
+            var key = BuildImportKey(row);
+            var lookup = (key.ExamTypeCode, key.Term);
+            if (live.Contains(lookup) || !merged.TryGetValue(lookup, out var kept))
+            {
+                namedDirectly.Add(PreviewDuplicateKey(row));
+                result.Add(row);
+                continue;
+            }
+
+            var moved = row with { Term = kept.Term, ExistingId = null };
+            notes?.Add($"line {row.LineNumber}: '{row.Term}' was merged into '{kept.Term}'; it is counted there.");
+            onlyMerged.Add(PreviewDuplicateKey(moved));
+            result.Add(moved);
+        }
+
+        onlyMerged.ExceptWith(namedDirectly);
+        return (result, onlyMerged);
     }
 
     private static ImportKey BuildImportKey(CsvVocabRow row)

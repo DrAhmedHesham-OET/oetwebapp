@@ -33,6 +33,7 @@ type Detail = {
   similarSoundingJson: string;
   sourceProvenance: string | null;
   isFreePreview?: boolean;
+  isCompoundWord?: boolean;
   status: 'draft' | 'active' | 'archived';
 };
 
@@ -102,6 +103,7 @@ export default function AdminVocabularyEditPage() {
     similarSounding: parseJsonArray(detail.similarSoundingJson),
     sourceProvenance: detail.sourceProvenance ?? '',
     isFreePreview: detail.isFreePreview ?? false,
+    isCompoundWord: detail.isCompoundWord ?? false,
     status: detail.status,
   };
 
@@ -129,6 +131,8 @@ export default function AdminVocabularyEditPage() {
       similarSounding: values.similarSounding,
       sourceProvenance: values.sourceProvenance,
       isFreePreview: values.isFreePreview,
+      // Off for a word that is no longer one word (the box is disabled for it).
+      isCompoundWord: values.isCompoundWord && !/[\s-]/.test(values.term.trim()),
       status: values.status,
     });
   }
@@ -157,6 +161,7 @@ export default function AdminVocabularyEditPage() {
       similarSounding: values.similarSounding,
       sourceProvenance: values.sourceProvenance,
       isFreePreview: values.isFreePreview,
+      isCompoundWord: values.isCompoundWord && !/[\s-]/.test(values.term.trim()),
       status: 'active',
     });
     setDetail(prev => prev ? { ...prev, isFreePreview: values.isFreePreview, status: 'active' } : prev);

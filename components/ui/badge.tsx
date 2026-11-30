@@ -155,6 +155,7 @@ export function RecallTierBadge({
   count,
   className,
   occurrences,
+  setCode,
   setLabels,
   lastUpdatedAt,
   timeZone,
@@ -164,9 +165,14 @@ export function RecallTierBadge({
   /**
    * Optional per-set occurrence breakdown behind `count`, e.g.
    * `{ old: 2, '2023-2025': 3, '2026': 12 }`. When provided, the tooltip
-   * shows where the word recurred; the displayed number stays the total.
+   * shows where the word recurred.
    */
   occurrences?: Record<string, number> | null;
+  /**
+   * The recall set being browsed: the badge then shows this set's occurrences
+   * only (needs `occurrences`). Without it the number is the total.
+   */
+  setCode?: string | null;
   /** Optional set-code → human label map for the tooltip (falls back to code). */
   setLabels?: Record<string, string>;
   /**
@@ -178,9 +184,11 @@ export function RecallTierBadge({
   /** IANA zone the "last repeated" date is shown in (the candidate's zone); the device zone when omitted. */
   timeZone?: string;
 }) {
-  if (!count || count < 2) return null;
+  const inSet = setCode && occurrences ? setCode : null;
+  const shown = inSet ? (occurrences?.[inSet] ?? 0) : count;
+  if (!shown || shown < 2) return null;
 
-  const tier = count >= 4 ? 'top' : count === 3 ? 'mid' : 'base';
+  const tier = shown >= 4 ? 'top' : shown === 3 ? 'mid' : 'base';
   const tierClasses: Record<typeof tier, string> = {
     base: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300',
     mid: 'bg-violet-100 text-violet-700 ring-1 ring-violet-300/60 dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-700/50',
@@ -202,9 +210,10 @@ export function RecallTierBadge({
           : ` — last repeated ${formatLocaleInTimeZone(d, timeZone, 'date', undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       })()
     : '';
+  const where = inSet ? `in ${setLabels?.[inSet] ?? inSet} (${count} across all recall exams)` : 'across recall exams';
   const title = breakdown
-    ? `Appeared ${count} times across recall exams — ${breakdown}${lastRepeated}`
-    : `Appeared ${count} times across recall exams${lastRepeated}`;
+    ? `Appeared ${shown} times ${where} — ${breakdown}${lastRepeated}`
+    : `Appeared ${shown} times ${where}${lastRepeated}`;
 
   return (
     <span
@@ -216,7 +225,7 @@ export function RecallTierBadge({
       )}
     >
       {tier === 'top' && <Sparkles size={12} className="text-rose-500 dark:text-rose-300" aria-hidden="true" />}
-      {count}x
+      ×{shown}
     </span>
   );
 }

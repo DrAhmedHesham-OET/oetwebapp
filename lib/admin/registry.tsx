@@ -185,7 +185,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/content/videos/new', 'New video'),
   page('content', '/admin/content/vocabulary/new', 'New vocabulary'),
   page('content', '/admin/content/vocabulary/recall-set-tags', 'Recall set tags'),
-  page('content', '/admin/content/vocabulary/recall-audit', 'Recall spelling audit', 'british spelling duplicates merge frequency beta-blockers canonical'),
+  page('content', '/admin/content/vocabulary/recall-audit', 'Recall spelling audit', 'british spelling duplicates merge frequency beta-blockers canonical singular plural headache recall counts'),
   page('content', '/admin/content/writing', 'Writing papers'),
   page('content', '/admin/conformance', 'Rulebook conformance'),
   page('content', '/admin/marketplace-review', 'Marketplace review'),

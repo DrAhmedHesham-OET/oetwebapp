@@ -188,7 +188,9 @@ public sealed class RecallsService(
             // Favourite directly from the catalog by vocabulary term id. The
             // learner may not have a personal card yet, so create one on first
             // favourite (a card is the per-user home for a favourited term).
-            var term = await db.VocabularyTerms.FirstOrDefaultAsync(t => t.Id == request.Id, ct)
+            // A page from before a duplicate merge still names the merged-away word: the favourite is the kept word's.
+            var termId = await RecallMergedForms.CurrentIdAsync(db, request.Id, ct);
+            var term = await db.VocabularyTerms.FirstOrDefaultAsync(t => t.Id == termId, ct)
                 ?? throw ApiException.NotFound("TERM_NOT_FOUND", "Term not found.");
             var card = await db.LearnerVocabularies.FirstOrDefaultAsync(
                 lv => lv.UserId == userId && lv.TermId == term.Id, ct);

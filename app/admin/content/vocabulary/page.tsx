@@ -31,10 +31,12 @@ import {
   fetchAdminVocabularyCategories,
   fetchAdminVocabularyRecallSets,
   setAdminVocabularyFreePreview,
+  setAdminVocabularyCompound,
   type AdminRecallSetSummary,
   type AdminVocabularyAudioProgress,
 } from '@/lib/api';
 import { useProfessions } from '@/lib/hooks/use-professions';
+import { wordListLabel } from '@/lib/recall-word-lists';
 
 type VocabRow = {
   id: string;
@@ -46,6 +48,7 @@ type VocabRow = {
   status: 'draft' | 'active' | 'archived';
   hasAudio?: boolean;
   isFreePreview?: boolean;
+  wordLists?: string[];
   examFrequencyCount?: number;
   updatedAt?: string;
 };
@@ -72,6 +75,7 @@ export default function AdminVocabularyPage() {
   const [profession, setProfession] = useState<string>('');
   const [status, setStatus] = useState<string>('');
   const [recallSet, setRecallSet] = useState<string>('');
+  const [wordList, setWordList] = useState<string>('');
   const [categories, setCategories] = useState<Array<{ category: string; total: number }>>([]);
   const [recallSets, setRecallSets] = useState<AdminRecallSetSummary[]>([]);
   const [toast, setToast] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
@@ -84,6 +88,7 @@ export default function AdminVocabularyPage() {
   const [bulkArchiving, setBulkArchiving] = useState(false);
   const [bulkDrafting, setBulkDrafting] = useState(false);
   const [bulkPreviewing, setBulkPreviewing] = useState(false);
+  const [bulkCompounding, setBulkCompounding] = useState(false);
   const [bulkGeneratingAudio, setBulkGeneratingAudio] = useState(false);
   // Dry-run preview of the "Auto-generate missing audios" action — drives the
   // confirm modal so the operator sees the cost (how many will generate / skip)
@@ -164,6 +169,7 @@ export default function AdminVocabularyPage() {
           status: status || undefined,
           search: search || undefined,
           recallSet: recallSet || undefined,
+          wordList: wordList || undefined,
           page,
           pageSize,
         });
@@ -180,7 +186,7 @@ export default function AdminVocabularyPage() {
       }
     }, 300);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [search, category, profession, status, recallSet, page, pageSize, refreshKey]);
+  }, [search, category, profession, status, recallSet, wordList, page, pageSize, refreshKey]);
 
   async function handleDelete(id: string, term: string) {
     if (!confirm(`Delete "${term}"? Referenced terms will be archived instead.`)) return;
@@ -309,6 +315,26 @@ export default function AdminVocabularyPage() {
     }
   }
 
+  async function handleBulkSetCompound(isCompoundWord: boolean) {
+    const itemIds = Array.from(selectedKeys);
+    if (itemIds.length === 0) return;
+    setBulkCompounding(true);
+    try {
+      const result = await setAdminVocabularyCompound(itemIds, isCompoundWord);
+      setSelectedKeys(new Set());
+      setRefreshKey(k => k + 1);
+      const failMsg = result.failed > 0 ? ` ${result.failed} skipped: ${result.errors[0]}` : '';
+      setToast({
+        variant: result.failed > 0 ? 'error' : 'success',
+        message: `${isCompoundWord ? 'Added' : 'Removed'} ${result.updated} ${result.updated === 1 ? 'word' : 'words'} ${isCompoundWord ? 'to' : 'from'} Compound Words.${failMsg}`,
+      });
+    } catch {
+      setToast({ variant: 'error', message: 'Failed to update Compound Words.' });
+    } finally {
+      setBulkCompounding(false);
+    }
+  }
+
   async function handleSetPreviewSingle(id: string, isFreePreview: boolean) {
     try {
       const result = await setAdminVocabularyFreePreview([id], isFreePreview);
@@ -423,6 +449,9 @@ export default function AdminVocabularyPage() {
           <span className="flex items-center gap-1.5 font-semibold text-admin-fg-strong">
             {row.term}
             <RecallTierBadge count={row.examFrequencyCount ?? 0} lastUpdatedAt={row.updatedAt} />
+            {(row.wordLists ?? []).map((list) => (
+              <Badge key={list} variant="secondary" size="sm">{wordListLabel(list)}</Badge>
+            ))}
           </span>
           <span className="text-xs text-admin-fg-muted line-clamp-1">{row.definition}</span>
         </div>
@@ -505,7 +534,7 @@ export default function AdminVocabularyPage() {
   const pageStatus = loading ? 'loading' : rows.length === 0 ? 'empty' : 'success';
 
   const filters = (
-    <div className="grid gap-3 sm:grid-cols-4 w-full">
+    <div className="grid gap-3 sm:grid-cols-5 w-full">
       <Input
         placeholder="Search term or definition…"
         value={search}
@@ -542,6 +571,16 @@ export default function AdminVocabularyPage() {
         <option value="active">Active</option>
         <option value="draft">Draft</option>
         <option value="archived">Archived</option>
+      </select>
+      <select
+        aria-label="Filter by word list"
+        value={wordList}
+        onChange={(e) => { setWordList(e.target.value); setPage(1); }}
+        className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
+      >
+        <option value="">All word lists</option>
+        <option value="compound-words">{wordListLabel('compound-words')}</option>
+        <option value="hyphenated-words">{wordListLabel('hyphenated-words')}</option>
       </select>
     </div>
   );
@@ -816,6 +855,22 @@ export default function AdminVocabularyPage() {
                     disabled: selectedRows.length === 0,
                     loading: bulkPreviewing,
                     onClick: () => void handleBulkSetPreview(false),
+                  },
+                  {
+                    key: 'compound-on',
+                    label: 'Add to Compound Words',
+                    variant: 'secondary',
+                    disabled: selectedRows.length === 0,
+                    loading: bulkCompounding,
+                    onClick: () => void handleBulkSetCompound(true),
+                  },
+                  {
+                    key: 'compound-off',
+                    label: 'Remove from Compound Words',
+                    variant: 'secondary',
+                    disabled: selectedRows.length === 0,
+                    loading: bulkCompounding,
+                    onClick: () => void handleBulkSetCompound(false),
                   },
                   {
                     key: 'archive',

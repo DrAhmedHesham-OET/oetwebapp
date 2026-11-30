@@ -16,8 +16,10 @@ export interface RecallAuditSummary {
   learnerCardsMerged: number;
   favouritesMerged: number;
   reviewMistakesMerged: number;
+  studiedWordsMerged: number;
+  savedPlacesMoved: number;
   freeTextFixes: number;
-  reviewCandidates: number;
+  variantCandidates: number;
 }
 
 export interface RecallAuditVerification {
@@ -28,6 +30,7 @@ export interface RecallAuditVerification {
   gradingRuleFailed: number;
   frequencyInvariantBroken: number;
   progressLeftOnMergedRows: number;
+  recommendedVariantsRemaining: number;
   approvedForms: { form: string; liveWords: number }[];
   failures: string[];
 }
@@ -62,11 +65,36 @@ export interface RecallAuditChange {
   reason: string;
 }
 
-export interface RecallAuditReviewItem {
-  kind: string;
-  label: string;
-  termIds: string[];
-  note: string;
+/** Active words and total occurrences of one recall set (`all` = the whole bank), before and after. */
+export interface RecallAuditSetCount {
+  code: string;
+  wordsBefore: number;
+  wordsAfter: number;
+  occurrencesBefore: number;
+  occurrencesAfter: number;
+  compoundWords: number;
+  hyphenatedWords: number;
+}
+
+/** Two entries that are one word in another form; `keep…` is the form that would survive a merge. */
+export interface RecallAuditCandidate {
+  keepId: string;
+  keepTerm: string;
+  keepFrequency: number;
+  keepCategory: string;
+  otherId: string;
+  otherTerm: string;
+  otherFrequency: number;
+  otherCategory: string;
+  sharedSets: string[];
+  /** Same recall set and category: the learner sees both side by side. */
+  recommended: boolean;
+  selected: boolean;
+}
+
+export interface RecallAuditPair {
+  firstId: string;
+  secondId: string;
 }
 
 export interface RecallAuditReport {
@@ -78,11 +106,13 @@ export interface RecallAuditReport {
   changes: RecallAuditChange[];
   totalChanges: number;
   totalMerges: number;
-  review: RecallAuditReviewItem[];
+  sets: RecallAuditSetCount[];
+  candidates: RecallAuditCandidate[];
 }
 
-export async function adminRunRecallCanonicalAudit(apply: boolean): Promise<RecallAuditReport> {
+export async function adminRunRecallCanonicalAudit(apply: boolean, mergePairs: RecallAuditPair[] = []): Promise<RecallAuditReport> {
   return apiRequest<RecallAuditReport>(`/v1/admin/recalls/canonical-audit/${apply ? 'apply' : 'preview'}`, {
     method: 'POST',
+    body: JSON.stringify({ mergePairs }),
   });
 }

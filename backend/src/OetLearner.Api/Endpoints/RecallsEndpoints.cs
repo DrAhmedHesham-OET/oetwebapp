@@ -199,24 +199,27 @@ public static class RecallsEndpoints
 
         // Owner brief 9 Nov 2026: British-English + duplicate audit of every Recall word. Preview runs the real
         // cleanup inside a transaction and rolls it back; apply commits it. Admin click only, never CI, no AI call.
+        // 30 Nov 2026: the body may name singular/plural and other variant pairs to merge (none = duplicates only).
         adminRecalls.MapPost("/canonical-audit/preview", async (
+            [FromBody] RecallAuditRequest? request,
             HttpContext http,
             RecallCanonicalAuditService audit,
             CancellationToken ct) =>
         {
             var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
             var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
-            return Results.Ok(await audit.RunAsync(apply: false, adminId, adminName, ct));
+            return Results.Ok(await audit.RunAsync(apply: false, adminId, adminName, ct, request?.MergePairs));
         }).WithAdminWrite("AdminContentWrite");
 
         adminRecalls.MapPost("/canonical-audit/apply", async (
+            [FromBody] RecallAuditRequest? request,
             HttpContext http,
             RecallCanonicalAuditService audit,
             CancellationToken ct) =>
         {
             var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
             var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
-            return Results.Ok(await audit.RunAsync(apply: true, adminId, adminName, ct));
+            return Results.Ok(await audit.RunAsync(apply: true, adminId, adminName, ct, request?.MergePairs));
         }).WithAdminWrite("AdminContentWrite");
 
         adminRecalls.MapPost("/audio/backfill", async (

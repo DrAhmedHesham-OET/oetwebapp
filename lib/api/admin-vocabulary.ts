@@ -9,6 +9,7 @@ import { fetchWithTimeout } from '../network/fetch-with-timeout';
 export async function fetchAdminVocabularyItems(params?: {
   profession?: string; category?: string; status?: string; search?: string;
   recallSet?: string;
+  wordList?: string;
   page?: number; pageSize?: number;
 }) {
   const p = new URLSearchParams();
@@ -17,6 +18,7 @@ export async function fetchAdminVocabularyItems(params?: {
   if (params?.status) p.set('status', params.status);
   if (params?.search) p.set('search', params.search);
   if (params?.recallSet) p.set('recallSet', params.recallSet);
+  if (params?.wordList) p.set('wordList', params.wordList);
   if (params?.page) p.set('page', String(params.page));
   if (params?.pageSize) p.set('pageSize', String(params.pageSize));
   const qs = p.toString();
@@ -151,6 +153,24 @@ export async function setAdminVocabularyFreePreview(
     method: 'POST',
     body: JSON.stringify({ itemIds, isFreePreview }),
   }) as Promise<AdminVocabularyBulkPreviewResponse>;
+}
+
+export type AdminVocabularyBulkCompoundResponse = {
+  totalRequested: number;
+  updated: number;
+  failed: number;
+  errors: string[];
+};
+
+/** Add or remove words from the learner "Compound Words" list ("Hyphenated Words" is automatic). */
+export async function setAdminVocabularyCompound(
+  itemIds: string[],
+  isCompoundWord: boolean,
+): Promise<AdminVocabularyBulkCompoundResponse> {
+  return apiRequest('/v1/admin/vocabulary/items/bulk-compound', {
+    method: 'POST',
+    body: JSON.stringify({ itemIds, isCompoundWord }),
+  }) as Promise<AdminVocabularyBulkCompoundResponse>;
 }
 
 export type AdminVocabularyAudioProgress = {

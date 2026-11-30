@@ -21,7 +21,6 @@ import {
   fetchRecallsLibrary,
   starRecall,
   fetchRecallsAudio,
-  fetchVocabularyCategories,
   fetchVocabularyTerms,
   fetchVocabularyRecallSets,
   isApiError,
@@ -34,6 +33,7 @@ import { analytics } from '@/lib/analytics';
 import { playTransientAudio } from '@/lib/recalls-audio';
 import { isEditableEventTarget } from '@/lib/is-editable-target';
 import { cleanExampleSentencesForList } from '@/lib/vocabulary-example-sentence';
+import { categoryLabel, subcategoryParams, withCount, wordListFilter, wordListLabel } from '@/lib/recall-word-lists';
 import { PracticeSpelling } from '@/components/domain/recalls/practice-spelling';
 import { SpellingTest } from '@/components/domain/recalls/spelling-test';
 import { ReviewMistakesList } from '@/components/domain/recalls/review-mistakes-list';
@@ -41,7 +41,7 @@ import { RecallProgressCard, RecallSyncStatus } from '@/components/domain/recall
 import { useAuth } from '@/contexts/auth-context';
 import { activeRecallSet, useRecallProgress } from '@/hooks/use-recall-progress';
 import { toast } from 'sonner';
-import type { VocabularyCategoriesResponse, VocabularyTerm } from '@/lib/types/vocabulary';
+import type { RecallFacets, VocabularyTerm } from '@/lib/types/vocabulary';
 import { Pagination } from '@/components/ui/pagination';
 
 const STAR_REASONS: { key: RecallsStarReason; label: string }[] = [
@@ -56,13 +56,7 @@ interface VocabularyTermsPage {
   total: number;
   terms?: VocabularyTerm[];
   items?: VocabularyTerm[];
-}
-
-function formatCategoryLabel(category: string, count: number) {
-  const label = category
-    .replace(/[_-]/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-  return `${label} (${count})`;
+  facets?: RecallFacets | null;
 }
 
 /**
@@ -119,7 +113,9 @@ export default function RecallsWordsPage() {
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [categoryFilters, setCategoryFilters] = useState([{ key: 'all', label: 'All categories' }]);
+  // The numbers and category chips beside the filters, from the same response as the list.
+  const [facets, setFacets] = useState<RecallFacets | null>(null);
+  // 'all', a category, or 'list:<code>' for Compound Words / Hyphenated Words.
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [catalogPage, setCatalogPage] = useState(1);
   const [catalogPageSize, setCatalogPageSize] = useState(24);
@@ -182,6 +178,23 @@ export default function RecallsWordsPage() {
   const bookmarkedTerms = progress.bookmarksIn(browsingSet);
   // Position numbers mean something only in one set's full, unfiltered order.
   const showPositions = Boolean(browsingSet) && selectedCategory === 'all';
+  // No number is shown while the list it describes is loading or failed, or when the admin hides them.
+  const counts = facets?.showCounts && !catalogLoading && !catalogError ? facets : null;
+  const setLabels = useMemo(
+    () => Object.fromEntries(recallSets.map((set) => [set.code, set.shortLabel])),
+    [recallSets],
+  );
+  const categoryFilters = [
+    { key: 'all', label: withCount('All categories', counts?.allCategories) },
+    ...(facets?.categories ?? []).map((item) => ({
+      key: item.category,
+      label: withCount(categoryLabel(item.category), counts?.categories.find((c) => c.category === item.category)?.termCount),
+    })),
+    ...(facets?.wordLists ?? []).map((item) => ({
+      key: wordListFilter(item.category),
+      label: withCount(wordListLabel(item.category), counts?.wordLists.find((c) => c.category === item.category)?.termCount),
+    })),
+  ];
 
   // §3A — example sentences are shown only when they actually demonstrate the
   // word. Template/filler text ("The term X was reviewed as part of OET
@@ -203,21 +216,6 @@ export default function RecallsWordsPage() {
       })
       .catch(() => setError('Could not load your recalls list.'))
       .finally(() => setLoading(false));
-
-    fetchVocabularyCategories({ examTypeCode: 'oet' })
-      .then((categories) => {
-        const categoryPage = categories as VocabularyCategoriesResponse;
-        setCategoryFilters([
-          { key: 'all', label: 'All categories' },
-          ...(categoryPage.categories ?? []).map((item) => ({
-            key: item.category,
-            label: formatCategoryLabel(item.category, item.termCount),
-          })),
-        ]);
-      })
-      .catch(() => {
-        // Non-fatal: the matrix still works with the all-categories fallback.
-      });
 
     fetchVocabularyRecallSets({ examTypeCode: 'oet' })
       .then((data) => {
@@ -302,9 +300,10 @@ export default function RecallsWordsPage() {
 
     fetchVocabularyTerms({
       examTypeCode: 'oet',
-      category: selectedCategory === 'all' ? undefined : selectedCategory,
+      ...subcategoryParams(selectedCategory),
       recallSet: freePreviewOnly ? undefined : selectedRecallSet || undefined,
       freePreviewOnly: freePreviewOnly || undefined,
+      includeFacets: true,
       page: catalogPage,
       pageSize: catalogPageSize,
     })
@@ -313,6 +312,7 @@ export default function RecallsWordsPage() {
         const page = response as VocabularyTermsPage;
         setCatalogTerms(page.terms ?? page.items ?? []);
         setCatalogTotal(page.total ?? 0);
+        setFacets(page.facets ?? null);
       })
       .catch(() => {
         if (!active) return;
@@ -568,7 +568,7 @@ export default function RecallsWordsPage() {
         <LearnerSurfaceSectionHeader
           eyebrow="Catalog matrix"
           title="Browse active vocabulary by category"
-          description="Use the functional category filter to inspect the active recall vocabulary catalog."
+          description="Filter the recall words by set and category, including Compound Words and Hyphenated Words."
         />
 
         <Card className="space-y-3">
@@ -619,7 +619,7 @@ export default function RecallsWordsPage() {
                     )}
                   >
                     <Sparkles size={12} aria-hidden="true" className={freePreviewOnly ? 'fill-current' : undefined} />
-                    Free Preview Recalls ({freePreviewCount})
+                    {withCount('Free Preview Recalls', counts?.freePreview)}
                   </button>
                 )}
                 {recallSets.map((s) => (
@@ -631,7 +631,7 @@ export default function RecallsWordsPage() {
                     title={s.description}
                     className={chipClass(selectedRecallSet === s.code)}
                   >
-                    {s.shortLabel} ({s.termCount})
+                    {withCount(s.shortLabel, counts ? (counts.sets[s.code] ?? 0) : undefined)}
                   </button>
                 ))}
               </div>
@@ -663,7 +663,7 @@ export default function RecallsWordsPage() {
         {!favouritesOnly && (
           <Card>
             <fieldset>
-              <legend className="mb-2 eyebrow text-muted">Functional category</legend>
+              <legend className="mb-2 eyebrow text-muted">Category</legend>
               <div className="flex flex-wrap gap-2">
                 {categoryFilters.map((filter) => (
                   <button
@@ -803,7 +803,13 @@ export default function RecallsWordsPage() {
                             across recall exams (ExamFrequencyCount). The word is
                             shown once and counted, rather than repeating in the
                             list — and its audio is reused, not regenerated. */}
-                        <RecallTierBadge count={term.examFrequencyCount ?? 0} occurrences={term.recallSetOccurrences} />
+                        {/* In one recall set the badge counts that set's occurrences; elsewhere, all of them. */}
+                        <RecallTierBadge
+                          count={term.examFrequencyCount ?? 0}
+                          occurrences={term.recallSetOccurrences}
+                          setCode={browsingSet}
+                          setLabels={setLabels}
+                        />
                         <button
                           type="button"
                           onClick={() => handleToggleFavTerm(term)}

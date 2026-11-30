@@ -221,8 +221,9 @@ internal static class AdminModuleAuthoringEndpoints
         // ── Vocabulary Admin CRUD ────────────────────────
 
         admin.MapGet("/vocabulary/items", async (AdminService service, CancellationToken ct,
-            string? profession, string? category, string? status, string? search, int? page, int? pageSize, string? recallSet)
-            => Results.Ok(await service.GetVocabularyItemsAsync(profession, category, status, search, page ?? 1, pageSize ?? 20, ct, recallSet)))
+            string? profession, string? category, string? status, string? search, int? page, int? pageSize, string? recallSet,
+            string? wordList)
+            => Results.Ok(await service.GetVocabularyItemsAsync(profession, category, status, search, page ?? 1, pageSize ?? 20, ct, recallSet, wordList)))
             .WithAdminRead("AdminContentRead");
 
         admin.MapGet("/vocabulary/items/{itemId}", async (string itemId, AdminService service, CancellationToken ct)
@@ -261,6 +262,12 @@ internal static class AdminModuleAuthoringEndpoints
         // only Recall Vocabulary Bank terms a non-subscribed learner can access.
         admin.MapPost("/vocabulary/items/bulk-free-preview", async (HttpContext http, AdminVocabularyBulkPreviewRequest request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.SetVocabularyFreePreviewBulkAsync(http.AdminId(), http.AdminName(), request, ct)))
+            .RequireRateLimiting("PerUserWrite")
+            .WithAdminWrite("AdminContentWrite");
+
+        // Add or remove words from the learner "Compound Words" list (Hyphenated Words is automatic).
+        admin.MapPost("/vocabulary/items/bulk-compound", async (HttpContext http, AdminVocabularyBulkCompoundRequest request, AdminService service, CancellationToken ct)
+            => Results.Ok(await service.SetVocabularyCompoundBulkAsync(http.AdminId(), http.AdminName(), request, ct)))
             .RequireRateLimiting("PerUserWrite")
             .WithAdminWrite("AdminContentWrite");
 

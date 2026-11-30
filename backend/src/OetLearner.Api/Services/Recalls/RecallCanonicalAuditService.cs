@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Recalls;
 
@@ -15,6 +16,10 @@ namespace OetLearner.Api.Services.Recalls;
 /// <see cref="RecallCanonicalSpelling.DuplicateKey"/>) are merged into ONE entry: per-set occurrence counts
 /// are added together, source links and history are kept, learner progress, favourites and Review Mistakes
 /// are moved onto the surviving entry, and the merged-away rows are archived (never deleted).</item>
+/// <item>Owner brief 30 Nov 2026: singular/plural and other same-word variants (the rule is in
+/// <see cref="RecallCanonicalSpelling"/>) are listed as candidates and merged
+/// the same way, but only the pairs the admin sends. The form recalled most often is kept with its own audio
+/// (a tie keeps the singular), so only that spelling is accepted afterwards.</item>
 /// <item>The stored frequency invariants (ExamFrequencyCount = sum of the per-set map; set codes = map keys)
 /// are re-established.</item>
 /// <item>A verification pass runs the real grading rule over every surviving word.</item>
@@ -34,12 +39,17 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
     private static readonly System.Text.RegularExpressions.Regex NamesAmericanUsage = new(
         @"\b(American|North American|U\.?S\.?A?)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    public async Task<RecallAuditReport> RunAsync(bool apply, string adminId, string adminName, CancellationToken ct)
+    public async Task<RecallAuditReport> RunAsync(
+        bool apply, string adminId, string adminName, CancellationToken ct, IReadOnlyList<RecallAuditPair>? mergePairs = null)
     {
         var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         try
         {
-            var run = await ExecuteAsync(ct);
+            var run = await ExecuteAsync(mergePairs ?? [], ct);
+            // Nothing is committed unless every check passes: the transaction is rolled back when it is disposed.
+            if (apply && !run.Verification.Passed)
+                throw ApiException.Conflict("RECALL_AUDIT_NOT_CLEAN",
+                    $"Nothing was changed because a check failed: {string.Join("; ", run.Verification.Failures.Take(10))}");
             if (apply)
             {
                 db.AuditEvents.Add(new AuditEvent
@@ -52,7 +62,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                     Action = "Recalls canonical cleanup",
                     ResourceType = "VocabularyTerm",
                     ResourceId = "recalls-canonical-2026-11-09",
-                    Details = JsonSerializer.Serialize(new { run.Summary, run.Verification, run.Merges, run.Changes }, JsonOptions),
+                    Details = JsonSerializer.Serialize(new { run.Summary, run.Verification, run.Sets, run.Merges, run.Changes }, JsonOptions),
                 });
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);
@@ -72,7 +82,8 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                 run.Changes.Take(MaxChangesInResponse).ToList(),
                 run.Changes.Count,
                 run.Merges.Count,
-                run.Review);
+                run.Sets,
+                run.Candidates);
         }
         finally
         {
@@ -85,12 +96,14 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         RecallAuditVerification Verification,
         List<RecallAuditMerge> Merges,
         List<RecallAuditChange> Changes,
-        List<RecallAuditReviewItem> Review);
+        List<RecallAuditSetCount> Sets,
+        List<RecallAuditCandidate> Candidates);
 
     private sealed class Member
     {
         public required VocabularyTerm T { get; init; }
         public required Dictionary<string, int> Occ { get; init; }
+        public required IReadOnlyList<string> Tokens { get; init; }
         public int Cards { get; set; }
         public int Bookmarks { get; set; }
         public int Mistakes { get; set; }
@@ -100,7 +113,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         public int Progress => Cards + Bookmarks + Mistakes;
     }
 
-    private async Task<Run> ExecuteAsync(CancellationToken ct)
+    private async Task<Run> ExecuteAsync(IReadOnlyList<RecallAuditPair> mergePairs, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var changes = new List<RecallAuditChange>();
@@ -118,14 +131,41 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                         && t.RecallSetCodesJson != null && t.RecallSetCodesJson != "" && t.RecallSetCodesJson != "[]")
             .ToListAsync(ct);
 
-        var members = rows.Select(t => new Member { T = t, Occ = EffectiveOccurrences(t) }).ToList();
+        var members = rows.Select(t => new Member
+        {
+            T = t,
+            Occ = EffectiveOccurrences(t),
+            Tokens = RecallCanonicalSpelling.VariantTokens(t.Term),
+        }).ToList();
         var frequencyBefore = rows.Sum(t => (long)t.ExamFrequencyCount);
+        // Captured before anything changes: what learners see now, and every set's total occurrences.
+        var wordsBefore = CountWords(members.Where(m => m.T.Status == "active").Select(m => m.Occ.Keys.AsEnumerable()));
+        var occurrencesBefore = SumOccurrences(members.Select(m => m.Occ));
 
-        var groups = members
-            .GroupBy(m => (Exam: Part(m.T.ExamTypeCode), Key: RecallCanonicalSpelling.DuplicateKey(m.T.Term)))
-            .Where(g => g.Key.Key.Length > 0)
-            .ToList();
-        var mergeGroups = groups.Where(g => g.Count() > 1).ToList();
+        var found = FindVariantPairs(members);
+        var selected = new List<VariantPair>();
+        foreach (var pair in mergePairs)
+        {
+            var match = found.FirstOrDefault(c =>
+                (c.Keep.T.Id == pair.FirstId && c.Other.T.Id == pair.SecondId)
+                || (c.Keep.T.Id == pair.SecondId && c.Other.T.Id == pair.FirstId));
+            if (match is null)
+                throw ApiException.Validation("RECALL_AUDIT_PAIR_INVALID",
+                    $"The words {pair.FirstId} and {pair.SecondId} are not offered for merging. Run the audit again.");
+            selected.Add(match);
+        }
+
+        // One merge group per set of entries joined by the same duplicate key or by a selected variant pair.
+        var parent = members.ToDictionary(m => m.T.Id, m => m.T.Id, StringComparer.Ordinal);
+        string Root(string id) => parent[id] == id ? id : parent[id] = Root(parent[id]);
+        void Join(Member a, Member b) => parent[Root(a.T.Id)] = Root(b.T.Id);
+        foreach (var same in members
+                     .GroupBy(m => (Exam: Part(m.T.ExamTypeCode), Key: RecallCanonicalSpelling.DuplicateKey(m.T.Term)))
+                     .Where(g => g.Key.Key.Length > 0))
+            foreach (var m in same.Skip(1)) Join(m, same.First());
+        foreach (var pair in selected) Join(pair.Keep, pair.Other);
+        var variantRoots = selected.Select(p => Root(p.Keep.T.Id)).ToHashSet(StringComparer.Ordinal);
+        var mergeGroups = members.GroupBy(m => Root(m.T.Id), StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
 
         // ── 2. Learner data of the words that will be merged ───────────────
         var mergeIds = mergeGroups.SelectMany(g => g.Select(m => m.T.Id)).ToList();
@@ -150,7 +190,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         foreach (var x in mistakes) byId[x.VocabularyTermId].Mistakes++;
 
         // ── 3. Merge duplicates ────────────────────────────────────────────
-        var movedCards = 0; var movedBookmarks = 0; var movedMistakes = 0;
+        var movedCards = 0; var movedBookmarks = 0; var movedMistakes = 0; var movedPlaces = 0;
         var spellingFixes = 0; var textFixes = 0; var invariantFixes = 0;
         var cardDeletes = new List<LearnerVocabulary>();
         var bookmarkDeletes = new List<RecallBookmark>();
@@ -162,26 +202,19 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         var studiedRepoints = new List<(RecallStudiedTerm Row, string TermId)>();
         var rowsMergedAway = 0;
         var mergedAway = new HashSet<string>(StringComparer.Ordinal);
+        var audioLost = new List<string>();
 
         foreach (var g in mergeGroups)
         {
             var list = g.ToList();
-            var survivor = list
-                .OrderByDescending(m => m.T.Status == "active")
-                .ThenByDescending(m => m.HasRealDefinition)
-                .ThenByDescending(m => m.HasAudio)
-                .ThenByDescending(m => m.Progress)
-                .ThenByDescending(m => m.Total)
-                .ThenByDescending(m => string.Equals(m.T.Term, RecallCanonicalSpelling.Canonical(m.T.Term), StringComparison.Ordinal))
-                .ThenBy(m => m.T.CreatedAt)
-                .ThenBy(m => m.T.Id, StringComparer.Ordinal)
-                .First();
+            var variant = variantRoots.Contains(g.Key);
+            var survivor = variant ? VariantSurvivor(list) : ByQuality(list).First();
             var losers = list.Where(m => !ReferenceEquals(m, survivor))
                 .OrderByDescending(m => m.HasRealDefinition).ThenByDescending(m => m.HasAudio).ThenByDescending(m => m.Total)
                 .ThenBy(m => m.T.Id, StringComparer.Ordinal)
                 .ToList();
 
-            var display = DisplayFor(list, survivor);
+            var display = variant ? RecallCanonicalSpelling.Canonical(survivor.T.Term) : DisplayFor(list, survivor);
             var before = new RecallAuditMergeMember[list.Count];
             for (var i = 0; i < list.Count; i++)
             {
@@ -213,7 +246,9 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                 if (Blank(s.IpaPronunciation) && !Blank(l.T.IpaPronunciation)) s.IpaPronunciation = l.T.IpaPronunciation;
                 if (Blank(s.ImageUrl) && !Blank(l.T.ImageUrl)) s.ImageUrl = l.T.ImageUrl;
                 if (IsPlaceholderCategory(s.Category) && !IsPlaceholderCategory(l.T.Category)) s.Category = l.T.Category;
-                if (!survivor.HasAudio && l.HasAudio)
+                // Audio is never borrowed from another form of the word: it would pronounce the wrong spelling.
+                var sameForm = !variant || string.Equals(RecallCanonicalSpelling.Canonical(l.T.Term), display, StringComparison.OrdinalIgnoreCase);
+                if (sameForm && !survivor.HasAudio && l.HasAudio)
                 {
                     s.AudioUrl = l.T.AudioUrl; s.AudioSlowUrl = l.T.AudioSlowUrl; s.AudioSentenceUrl = l.T.AudioSentenceUrl;
                     s.AudioMediaAssetId = l.T.AudioMediaAssetId; s.AudioProvider = l.T.AudioProvider; s.AudioVoice = l.T.AudioVoice;
@@ -222,12 +257,15 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                 }
             }
 
+            if (!survivor.HasAudio && losers.Any(l => l.HasAudio)) audioLost.Add(display);
+
             s.SynonymsJson = UnionJson(list.Select(m => m.T.SynonymsJson));
             s.CollocationsJson = UnionJson(list.Select(m => m.T.CollocationsJson));
             s.RelatedTermsJson = UnionJson(list.Select(m => m.T.RelatedTermsJson));
             s.CommonMistakesJson = UnionJson(list.Select(m => m.T.CommonMistakesJson));
             s.SimilarSoundingJson = UnionJson(list.Select(m => m.T.SimilarSoundingJson));
             s.IsFreePreview = list.Any(m => m.T.IsFreePreview);
+            s.IsCompoundWord = list.Any(m => m.T.IsCompoundWord);
             if (list.Any(m => m.T.Status == "active")) s.Status = "active";
             var professions = list.Select(m => m.T.ProfessionId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (professions.Count > 1) s.ProfessionId = null; // recalled across professions: a general word
@@ -309,6 +347,15 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             foreach (var place in places)
             {
                 var moved = false;
+                // A bookmark may no longer take "its" studied mark back on Undo when the merge folds a real study of
+                // the other form into that same mark.
+                if (place.BookmarkAddedStudy && place.BookmarkTermId is { } bookmarked && ids.Contains(bookmarked)
+                    && studiedTerms.Count(x => x.UserId == place.UserId && x.SetCode == place.SetCode && ids.Contains(x.TermId)) > 1)
+                {
+                    place.BookmarkAddedStudy = false;
+                    moved = true;
+                }
+
                 if (place.LastTermId is { } lastId && lastId != s.Id && ids.Contains(lastId))
                 {
                     place.LastTermId = s.Id; place.LastTermSortKey = display; moved = true;
@@ -324,7 +371,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                     place.BookmarkPreviousTermId = s.Id; place.BookmarkPreviousSortKey = display; moved = true;
                 }
 
-                if (moved) place.Version++;
+                if (moved) { place.Version++; movedPlaces++; }
             }
 
             foreach (var l in losers)
@@ -336,6 +383,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
                 t.RecallSetOccurrencesJson = "{}";
                 t.ExamFrequencyCount = 1;
                 t.IsFreePreview = false;
+                t.IsCompoundWord = false;
                 t.UpdatedAt = now;
                 mergedAway.Add(t.Id);
                 rowsMergedAway++;
@@ -343,7 +391,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             }
 
             merges.Add(new RecallAuditMerge(
-                g.Key.Key, display, s.Id, before.ToList(), OccurrenceText(summed), s.ExamFrequencyCount));
+                RecallCanonicalSpelling.DuplicateKey(display), display, s.Id, before.ToList(), OccurrenceText(summed), s.ExamFrequencyCount));
         }
 
         // Learner rows: delete the extras first, then move what is left (unique (user, term) indexes).
@@ -400,9 +448,18 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
 
         // ── 5. Verification of the outcome ─────────────────────────────────
         var liveRows = live.Select(m => m.T).ToList();
-        var verification = await VerifyAsync(liveRows, mergedAway, ct);
+        var occurrencesAfter = SumOccurrences(liveRows.Select(t => ParseMap(t.RecallSetOccurrencesJson)));
+        // Read the merged rows afresh: a kept entry now carries the combined sets of every entry merged into it.
+        var remainingVariants = FindVariantPairs(liveRows.Select(t => new Member
+        {
+            T = t,
+            Occ = ParseMap(t.RecallSetOccurrencesJson),
+            Tokens = RecallCanonicalSpelling.VariantTokens(t.Term),
+        }).ToList()).Count(c => c.Recommended);
+        var verification = await VerifyAsync(
+            liveRows, mergedAway, occurrencesBefore, occurrencesAfter, remainingVariants, audioLost, ct);
 
-        var review = BuildReview(live);
+        var candidates = found.Select(c => c.ToResponse(selected.Contains(c))).ToList();
         var frequencyAfter = liveRows.Sum(t => (long)t.ExamFrequencyCount);
         var summary = new RecallAuditSummary(
             RecallWordsScanned: rows.Count,
@@ -416,16 +473,166 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             LearnerCardsMerged: movedCards,
             FavouritesMerged: movedBookmarks,
             ReviewMistakesMerged: movedMistakes,
+            StudiedWordsMerged: studiedDeletes.Count + studiedRepoints.Count,
+            SavedPlacesMoved: movedPlaces,
             FreeTextFixes: textFixes,
-            ReviewCandidates: review.Count);
-        return new Run(summary, verification, merges.OrderByDescending(x => x.FrequencyAfter).ToList(), changes, review);
+            VariantCandidates: candidates.Count);
+        return new Run(
+            summary, verification, merges.OrderByDescending(x => x.FrequencyAfter).ToList(), changes,
+            BuildSetCounts(wordsBefore, occurrencesBefore, occurrencesAfter, liveRows), candidates);
+    }
+
+    // ── Same-word variants ─────────────────────────────────────────────────
+
+    // Text and category are captured when the pair is found, so the report shows the words as they were.
+    private sealed record VariantPair(
+        Member Keep, Member Other, string KeepTerm, string OtherTerm, string KeepCategory, string OtherCategory,
+        IReadOnlyList<string> SharedSets)
+    {
+        // The owner's rule (30 Nov 2026): the learner sees both in the same recall set and category.
+        public bool Recommended => SharedSets.Count > 0 && string.Equals(KeepCategory, OtherCategory, StringComparison.Ordinal);
+
+        public RecallAuditCandidate ToResponse(bool selected) => new(
+            Keep.T.Id, KeepTerm, Keep.Total, KeepCategory, Other.T.Id, OtherTerm, Other.Total, OtherCategory,
+            SharedSets, Recommended, selected);
+    }
+
+    private static List<VariantPair> FindVariantPairs(IReadOnlyList<Member> members)
+    {
+        var distinct = Tunables.RecallDistinctWordPairs.Value
+            .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split('=', 2, StringSplitOptions.TrimEntries))
+            .Where(p => p.Length == 2)
+            .Select(p => PairKey(p[0], p[1]))
+            .ToHashSet(StringComparer.Ordinal);
+        var found = new List<VariantPair>();
+        // Variants share their first letter once a leading article is gone, so only those are compared.
+        foreach (var block in members.Where(m => m.Tokens.Count > 0).GroupBy(m => (Part(m.T.ExamTypeCode), m.Tokens[0][0])))
+        {
+            var list = block.ToList();
+            for (var i = 0; i < list.Count; i++)
+            {
+                for (var j = i + 1; j < list.Count; j++)
+                {
+                    var (a, b) = (list[i], list[j]);
+                    if (!RecallCanonicalSpelling.IsSameWordVariant(a.Tokens, b.Tokens)) continue;
+                    // Same duplicate key = a plain duplicate, merged without being asked for.
+                    if (RecallCanonicalSpelling.DuplicateKey(a.T.Term) == RecallCanonicalSpelling.DuplicateKey(b.T.Term)) continue;
+                    if (distinct.Contains(PairKey(a.T.Term, b.T.Term))) continue;
+                    var keep = VariantSurvivor([a, b]);
+                    var other = ReferenceEquals(keep, a) ? b : a;
+                    found.Add(new VariantPair(
+                        keep, other, keep.T.Term, other.T.Term, keep.T.Category, other.T.Category,
+                        keep.Occ.Keys.Intersect(other.Occ.Keys, StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList()));
+                }
+            }
+        }
+
+        return found.OrderByDescending(c => c.Recommended).ThenBy(c => c.KeepTerm, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string PairKey(string first, string second)
+    {
+        var a = RecallCanonicalSpelling.Canonical(first).ToLowerInvariant();
+        var b = RecallCanonicalSpelling.Canonical(second).ToLowerInvariant();
+        return string.CompareOrdinal(a, b) <= 0 ? $"{a}={b}" : $"{b}={a}";
+    }
+
+    // The form recalled most often wins; a tie keeps the singular, then the form without an article or brackets.
+    // A form learners cannot see yet (a draft) never replaces one they can.
+    private static Member VariantSurvivor(IReadOnlyList<Member> list)
+    {
+        var pool = list.Any(m => m.T.Status == "active") ? list.Where(m => m.T.Status == "active") : list;
+        var forms = pool
+            .GroupBy(m => RecallCanonicalSpelling.Canonical(m.T.Term).ToLowerInvariant(), StringComparer.Ordinal)
+            .ToList();
+        var top = forms.Max(f => f.Sum(m => m.Total));
+        var tied = forms.Where(f => f.Sum(m => m.Total) == top).ToList();
+        var winner = tied
+            .OrderBy(f => tied.Any(o => o.Key != f.Key && RecallCanonicalSpelling.IsPluralOf(o.Key, f.Key)) ? 1 : 0)
+            .ThenBy(f => StartsWithArticle(f.Key) ? 1 : 0)
+            .ThenBy(f => f.Key.Contains('(') ? 1 : 0)
+            .ThenBy(f => f.Key, StringComparer.Ordinal)
+            .First();
+        return ByQuality(winner).First();
+    }
+
+    private static bool StartsWithArticle(string term)
+        => term.StartsWith("a ", StringComparison.Ordinal) || term.StartsWith("an ", StringComparison.Ordinal)
+           || term.StartsWith("the ", StringComparison.Ordinal);
+
+    private static IOrderedEnumerable<Member> ByQuality(IEnumerable<Member> list) => list
+        .OrderByDescending(m => m.T.Status == "active")
+        .ThenByDescending(m => m.HasRealDefinition)
+        .ThenByDescending(m => m.HasAudio)
+        .ThenByDescending(m => m.Progress)
+        .ThenByDescending(m => m.Total)
+        .ThenByDescending(m => string.Equals(m.T.Term, RecallCanonicalSpelling.Canonical(m.T.Term), StringComparison.Ordinal))
+        .ThenBy(m => m.T.CreatedAt)
+        .ThenBy(m => m.T.Id, StringComparer.Ordinal);
+
+    // ── Counts for the report ──────────────────────────────────────────────
+
+    private const string AllSetsCode = "all";
+
+    private static Dictionary<string, int> CountWords(IEnumerable<IEnumerable<string>> setsPerWord)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal) { [AllSetsCode] = 0 };
+        foreach (var codes in setsPerWord)
+        {
+            counts[AllSetsCode]++;
+            foreach (var code in codes) counts[code] = counts.GetValueOrDefault(code) + 1;
+        }
+
+        return counts;
+    }
+
+    private static Dictionary<string, long> SumOccurrences(IEnumerable<Dictionary<string, int>> maps)
+    {
+        var sums = new Dictionary<string, long>(StringComparer.Ordinal) { [AllSetsCode] = 0 };
+        foreach (var map in maps)
+        {
+            foreach (var (code, n) in map)
+            {
+                sums[code] = sums.GetValueOrDefault(code) + n;
+                sums[AllSetsCode] += n;
+            }
+        }
+
+        return sums;
+    }
+
+    private static List<RecallAuditSetCount> BuildSetCounts(
+        Dictionary<string, int> wordsBefore, Dictionary<string, long> occurrencesBefore,
+        Dictionary<string, long> occurrencesAfter, List<VocabularyTerm> live)
+    {
+        var active = live.Where(t => t.Status == "active")
+            .Select(t => (Codes: ParseCodes(t.RecallSetCodesJson), Lists: RecallWordTags.Of(t.Term, t.IsCompoundWord)))
+            .ToList();
+        return wordsBefore.Keys.Union(occurrencesBefore.Keys, StringComparer.Ordinal)
+            .OrderBy(code => code == AllSetsCode ? 0 : 1).ThenByDescending(code => code, StringComparer.Ordinal)
+            .Select(code =>
+            {
+                var inSet = active.Where(w => code == AllSetsCode || w.Codes.Contains(code)).ToList();
+                return new RecallAuditSetCount(
+                    code,
+                    wordsBefore.GetValueOrDefault(code),
+                    inSet.Count,
+                    occurrencesBefore.GetValueOrDefault(code),
+                    occurrencesAfter.GetValueOrDefault(code),
+                    inSet.Count(w => w.Lists.Contains(RecallWordTags.Compound)),
+                    inSet.Count(w => w.Lists.Contains(RecallWordTags.Hyphenated)));
+            })
+            .ToList();
     }
 
     // ── Verification ───────────────────────────────────────────────────────
 
-    private async Task<RecallAuditVerification> VerifyAsync(List<VocabularyTerm> live, HashSet<string> mergedAway, CancellationToken ct)
+    private async Task<RecallAuditVerification> VerifyAsync(
+        List<VocabularyTerm> live, HashSet<string> mergedAway, Dictionary<string, long> occurrencesBefore,
+        Dictionary<string, long> occurrencesAfter, int remainingVariants, List<string> audioLost, CancellationToken ct)
     {
-        var failures = new List<string>();
+        var failures = audioLost.Select(term => $"kept_word_without_audio: {term}").ToList();
         var remainingDuplicateGroups = live
             .GroupBy(t => (Part(t.ExamTypeCode), RecallCanonicalSpelling.DuplicateKey(t.Term)))
             .Count(g => g.Key.Item2.Length > 0 && g.Count() > 1);
@@ -463,6 +670,12 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
               + await db.RecallStudyProgress.CountAsync(p => mergedList.Contains(p.LastTermId!) || mergedList.Contains(p.BookmarkTermId!), ct);
         if (orphanProgress > 0) failures.Add($"progress_left_on_merged_rows: {orphanProgress}");
         if (remainingDuplicateGroups > 0) failures.Add($"duplicate_groups_remaining: {remainingDuplicateGroups}");
+        // Merging moves occurrences, never adds or drops one: every set's total must be unchanged.
+        foreach (var code in occurrencesBefore.Keys.Union(occurrencesAfter.Keys, StringComparer.Ordinal))
+        {
+            var (was, now) = (occurrencesBefore.GetValueOrDefault(code), occurrencesAfter.GetValueOrDefault(code));
+            if (was != now) failures.Add($"set_frequency_changed: {code} {was} -> {now}");
+        }
 
         var approved = RecallCanonicalSpelling.ApprovedDisplayForms
             .Select(form => new RecallAuditApprovedForm(form, live.Count(t => string.Equals(t.Term, form, StringComparison.Ordinal))))
@@ -476,31 +689,9 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             GradingRuleFailed: gradingBad,
             FrequencyInvariantBroken: invariantBroken,
             ProgressLeftOnMergedRows: orphanProgress,
+            RecommendedVariantsRemaining: remainingVariants,
             ApprovedForms: approved,
             Failures: failures);
-    }
-
-    /// <summary>Singular/plural pairs: reported for the owner, never merged automatically.</summary>
-    private static List<RecallAuditReviewItem> BuildReview(List<Member> live)
-    {
-        var byKey = live
-            .GroupBy(m => (Part(m.T.ExamTypeCode), RecallCanonicalSpelling.DuplicateKey(m.T.Term)))
-            .Where(g => g.Key.Item2.Length > 0)
-            .ToDictionary(g => g.Key, g => g.First());
-        var review = new List<RecallAuditReviewItem>();
-        foreach (var ((exam, key), member) in byKey)
-        {
-            if (key.Length > 3 && byKey.TryGetValue((exam, key + "s"), out var plural))
-            {
-                review.Add(new RecallAuditReviewItem(
-                    "singular_plural_pair",
-                    $"{member.T.Term} / {plural.T.Term}",
-                    [member.T.Id, plural.T.Id],
-                    "Same word in singular and plural. Not merged automatically; merge by hand only if the owner decides they are one Recall."));
-            }
-        }
-
-        return review.OrderBy(r => r.Label, StringComparer.Ordinal).ToList();
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────
@@ -655,7 +846,37 @@ public sealed record RecallAuditReport(
     IReadOnlyList<RecallAuditChange> Changes,
     int TotalChanges,
     int TotalMerges,
-    IReadOnlyList<RecallAuditReviewItem> Review);
+    IReadOnlyList<RecallAuditSetCount> Sets,
+    IReadOnlyList<RecallAuditCandidate> Candidates);
+
+/// <summary>Variant pairs the admin chose to merge. Only pairs the audit itself offers are accepted.</summary>
+public sealed record RecallAuditRequest(IReadOnlyList<RecallAuditPair>? MergePairs);
+
+public sealed record RecallAuditPair(string FirstId, string SecondId);
+
+/// <summary>Active words and total occurrences of one recall set ("all" = whole bank), before and after.</summary>
+public sealed record RecallAuditSetCount(
+    string Code,
+    int WordsBefore,
+    int WordsAfter,
+    long OccurrencesBefore,
+    long OccurrencesAfter,
+    int CompoundWords,
+    int HyphenatedWords);
+
+/// <summary>Two entries that are one word in another form. "Keep" is the form that would survive a merge.</summary>
+public sealed record RecallAuditCandidate(
+    string KeepId,
+    string KeepTerm,
+    int KeepFrequency,
+    string KeepCategory,
+    string OtherId,
+    string OtherTerm,
+    int OtherFrequency,
+    string OtherCategory,
+    IReadOnlyList<string> SharedSets,
+    bool Recommended,
+    bool Selected);
 
 public sealed record RecallAuditSummary(
     int RecallWordsScanned,
@@ -669,8 +890,10 @@ public sealed record RecallAuditSummary(
     int LearnerCardsMerged,
     int FavouritesMerged,
     int ReviewMistakesMerged,
+    int StudiedWordsMerged,
+    int SavedPlacesMoved,
     int FreeTextFixes,
-    int ReviewCandidates);
+    int VariantCandidates);
 
 public sealed record RecallAuditVerification(
     bool Passed,
@@ -680,6 +903,7 @@ public sealed record RecallAuditVerification(
     int GradingRuleFailed,
     int FrequencyInvariantBroken,
     int ProgressLeftOnMergedRows,
+    int RecommendedVariantsRemaining,
     IReadOnlyList<RecallAuditApprovedForm> ApprovedForms,
     IReadOnlyList<string> Failures);
 
@@ -706,5 +930,3 @@ public sealed record RecallAuditMergeMember(
     bool IsSurvivor);
 
 public sealed record RecallAuditChange(string TermId, string Field, string? Before, string? After, string Reason);
-
-public sealed record RecallAuditReviewItem(string Kind, string Label, IReadOnlyList<string> TermIds, string Note);

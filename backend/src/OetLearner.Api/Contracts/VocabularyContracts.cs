@@ -60,7 +60,30 @@ public sealed record VocabularyTermResponse(
     /// When this term's content or ×N frequency was last touched. Lets the UI
     /// identify recently-repeated words without treating them as brand new.
     /// </summary>
-    DateTimeOffset UpdatedAt = default
+    DateTimeOffset UpdatedAt = default,
+    /// <summary>Extra word lists this same record appears in: "compound-words", "hyphenated-words".</summary>
+    string[]? WordLists = null
+);
+
+/// <summary>
+/// Counts beside the Recall filters, worked out from the same words as the list in the same request: each group is
+/// counted with every OTHER selected filter applied. One word is counted once.
+/// </summary>
+public sealed record RecallFacetsResponse(
+    /// <summary>False when the admin has hidden the numbers.</summary>
+    bool ShowCounts,
+    /// <summary>The "All" recall-set chip: the selected category or word list, in any set.</summary>
+    int AllSets,
+    /// <summary>The "Free Preview Recalls" chip under the selected category or word list.</summary>
+    int FreePreview,
+    /// <summary>Per recall-set code under the selected category or word list.</summary>
+    IReadOnlyDictionary<string, int> Sets,
+    /// <summary>The "All categories" chip: the selected recall set or free preview, any category.</summary>
+    int AllCategories,
+    /// <summary>Every category the learner can see (stable order), counted under the selected set.</summary>
+    IReadOnlyList<VocabularyCategoryItem> Categories,
+    /// <summary>The extra word lists, counted under the selected set.</summary>
+    IReadOnlyList<VocabularyCategoryItem> WordLists
 );
 
 /// <summary>One row in the canonical recall-set registry response.</summary>
@@ -101,7 +124,8 @@ public sealed record VocabularyTermsPageResponse(
     int Page,
     int PageSize,
     IReadOnlyList<VocabularyTermResponse> Terms,
-    IReadOnlyList<VocabularyTermResponse> Items      // alias for legacy callers
+    IReadOnlyList<VocabularyTermResponse> Items,     // alias for legacy callers
+    RecallFacetsResponse? Facets = null              // only when the caller asks (includeFacets)
 );
 
 public sealed record MyVocabularyItem(
@@ -309,7 +333,8 @@ public sealed record AdminVocabularyItemCreateRequestV2(
     IReadOnlyList<string>? SimilarSounding,
     string? SourceProvenance,
     string? Status,
-    bool? IsFreePreview = null
+    bool? IsFreePreview = null,
+    bool? IsCompoundWord = null
 );
 
 public sealed record AdminVocabularyItemUpdateRequestV2(
@@ -335,7 +360,8 @@ public sealed record AdminVocabularyItemUpdateRequestV2(
     IReadOnlyList<string>? SimilarSounding,
     string? SourceProvenance,
     string? Status,
-    bool? IsFreePreview = null
+    bool? IsFreePreview = null,
+    bool? IsCompoundWord = null
 );
 
 public sealed record AdminVocabularyImportPreviewRow(
@@ -400,6 +426,19 @@ public sealed record AdminVocabularyBulkIdsRequest(
 public sealed record AdminVocabularyBulkPreviewRequest(
     IReadOnlyList<string> ItemIds,
     bool IsFreePreview
+);
+
+/// <summary>Bulk add or remove the given words from the "Compound Words" list.</summary>
+public sealed record AdminVocabularyBulkCompoundRequest(
+    IReadOnlyList<string> ItemIds,
+    bool IsCompoundWord
+);
+
+public sealed record AdminVocabularyBulkCompoundResponse(
+    int TotalRequested,
+    int Updated,
+    int Failed,
+    IReadOnlyList<string> Errors
 );
 
 public sealed record AdminVocabularyBulkPreviewResponse(

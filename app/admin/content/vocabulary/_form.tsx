@@ -38,6 +38,7 @@ export type VocabFormValues = {
   similarSounding: string[];
   sourceProvenance: string;
   isFreePreview: boolean;
+  isCompoundWord: boolean;
   status: 'draft' | 'active' | 'archived';
 };
 
@@ -115,6 +116,7 @@ export function VocabularyForm({ mode, initial, onSubmit, onPublish, itemId }: P
     // initial-value behaviour when the API returns an explicit value.
     sourceProvenance: initial?.sourceProvenance ?? 'generated:platform-authored:admin-entry',
     isFreePreview: initial?.isFreePreview ?? false,
+    isCompoundWord: initial?.isCompoundWord ?? false,
     status: (initial?.status as VocabFormValues['status']) ?? 'draft',
   });
   const [submitting, setSubmitting] = useState(false);
@@ -207,7 +209,10 @@ export function VocabularyForm({ mode, initial, onSubmit, onPublish, itemId }: P
               <div>
                 <label className="mb-1 block text-sm font-medium text-admin-fg-strong">Category <span className="text-danger-strong">*</span></label>
                 <select required aria-label="Category" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm capitalize">
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
+                  {/* A stored category outside the standard list stays selectable, so saving never reclassifies a word. */}
+                  {(CATEGORIES.includes(v.category) ? CATEGORIES : [v.category, ...CATEGORIES]).map(c => (
+                    <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -237,6 +242,26 @@ export function VocabularyForm({ mode, initial, onSubmit, onPublish, itemId }: P
                 })}
               </div>
               <p className="mt-1 text-xs text-muted">Tag this term with one or more practice collection labels. A label is not source-backed unless the term provenance explicitly says so.</p>
+            </div>
+
+            {/* Extra word lists: views of this same word. Hyphenated Words is read from the spelling. */}
+            <div className="rounded-xl border border-border bg-surface px-4 py-3">
+              <label className="flex items-start gap-3 text-sm text-admin-fg-strong">
+                <input
+                  type="checkbox"
+                  checked={v.isCompoundWord && !/[\s-]/.test(v.term.trim())}
+                  disabled={/[\s-]/.test(v.term.trim())}
+                  onChange={(e) => setV({ ...v, isCompoundWord: e.target.checked })}
+                  className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                />
+                <span>
+                  <span className="block font-medium">Compound Words</span>
+                  <span className="mt-1 block text-xs text-muted">
+                    Also list this word under Compound Words (a closed compound written as one word, for example handwriting).
+                    A word with a hyphen appears under Hyphenated Words automatically.
+                  </span>
+                </span>
+              </label>
             </div>
 
             <div className="rounded-xl border border-border bg-surface px-4 py-3">

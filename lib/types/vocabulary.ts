@@ -54,6 +54,26 @@ export interface VocabularyTerm {
    * and prompt the learner to subscribe rather than display partial data.
    */
   isLocked?: boolean;
+  /** Extra word lists this same record appears in (`compound-words`, `hyphenated-words`). */
+  wordLists?: string[];
+}
+
+/**
+ * Counts beside the Recall filters (`includeFacets=true`), worked out on the server from the same words as the
+ * list: each group is counted with every other selected filter applied.
+ */
+export interface RecallFacets {
+  /** False when the admin has hidden the numbers. */
+  showCounts: boolean;
+  /** The "All" recall-set chip under the selected category or word list. */
+  allSets: number;
+  freePreview: number;
+  /** Set code → words, under the selected category or word list. */
+  sets: Record<string, number>;
+  /** The "All categories" chip under the selected set or free preview. */
+  allCategories: number;
+  categories: VocabularyCategoryItem[];
+  wordLists: VocabularyCategoryItem[];
 }
 
 export interface VocabularyTermSummary {
@@ -155,12 +175,6 @@ export interface VocabularyStats {
 export interface VocabularyCategoryItem {
   category: string;
   termCount: number;
-}
-
-export interface VocabularyCategoriesResponse {
-  examTypeCode: string;
-  professionId: string | null;
-  categories: VocabularyCategoryItem[];
 }
 
 export interface VocabularyDailySet {

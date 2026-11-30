@@ -111,6 +111,69 @@ public static class RecallCanonicalSpelling
         return sb.ToString();
     }
 
+    // ── Same word in another form (owner brief, 30 Nov 2026) ────────────────
+
+    // Irregular plurals a spelling rule cannot find.
+    private static readonly HashSet<(string, string)> IrregularPlurals =
+    [
+        ("tooth", "teeth"), ("foot", "feet"), ("man", "men"), ("woman", "women"), ("child", "children"),
+        ("bacterium", "bacteria"), ("diagnosis", "diagnoses"), ("vertebra", "vertebrae"),
+        ("knife", "knives"), ("calf", "calves"),
+    ];
+
+    /// <summary>
+    /// True when two entries with DIFFERENT <see cref="DuplicateKey"/>s are still one word: singular and plural
+    /// ("headache" / "headaches", "restless leg syndrome" / "restless legs syndrome"), or the same words apart from
+    /// a leading article, an inner "the" / "or", brackets or apostrophes ("a chef" / "Chef", "Blood (slime) in
+    /// stool" / "Blood or slime in stool"). A candidate only: nothing is merged without an admin choosing the pair,
+    /// and typed answers are never affected (<see cref="Matches"/>).
+    /// </summary>
+    public static bool IsSameWordVariant(string? first, string? second)
+        => IsSameWordVariant(VariantTokens(first), VariantTokens(second));
+
+    /// <summary>The same test on <see cref="VariantTokens"/>, for comparing a whole word bank.</summary>
+    internal static bool IsSameWordVariant(IReadOnlyList<string> a, IReadOnlyList<string> b)
+    {
+        if (a.Count == 0 || b.Count == 0) return false;
+        var joinedA = string.Concat(a);
+        var joinedB = string.Concat(b);
+        if (joinedA == joinedB || IsPlural(joinedA, joinedB) || IsPlural(joinedB, joinedA)) return true;
+        return a.Count == b.Count && a.Zip(b).All(p => p.First == p.Second || IsPlural(p.First, p.Second) || IsPlural(p.Second, p.First));
+    }
+
+    /// <summary>True when <paramref name="plural"/> is the plural form of <paramref name="singular"/> (whole entry).</summary>
+    public static bool IsPluralOf(string? singular, string? plural)
+    {
+        var a = VariantTokens(singular);
+        var b = VariantTokens(plural);
+        if (a.Count == 0 || b.Count == 0) return false;
+        if (IsPlural(string.Concat(a), string.Concat(b))) return true;
+        return a.Count == b.Count
+               && a.Zip(b).Any(p => p.First != p.Second)
+               && a.Zip(b).All(p => p.First == p.Second || IsPlural(p.First, p.Second));
+    }
+
+    /// <summary>The words compared for variants: canonical, lower case, without apostrophes, a leading article or an inner "the" / "or".</summary>
+    internal static IReadOnlyList<string> VariantTokens(string? term)
+    {
+        var text = Canonical(term).ToLowerInvariant().Replace("'", string.Empty);
+        var words = WordOrNumber.Matches(text).Select(m => m.Value).ToList();
+        if (words.Count > 1 && words[0] is "a" or "an" or "the") words.RemoveAt(0);
+        return words.Where((w, i) => !(w is "the" or "or" && i > 0 && i < words.Count - 1)).ToList();
+    }
+
+    private static bool IsPlural(string singular, string plural)
+    {
+        if (IrregularPlurals.Contains((singular, plural))) return true;
+        if (singular.Length < 2) return false;
+        if (plural == singular + "s") return true;
+        if (plural == singular + "es" && EsPluralStem.IsMatch(singular)) return true;
+        return singular.Length > 2 && singular[^1] == 'y' && !"aeiou".Contains(singular[^2]) && plural == singular[..^1] + "ies";
+    }
+
+    private static readonly Regex WordOrNumber = new("[a-z0-9]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex EsPluralStem = new("(s|x|z|ch|sh|o)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     // ── American -> British ─────────────────────────────────────────────────
 
     /// <summary>

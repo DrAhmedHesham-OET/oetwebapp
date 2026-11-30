@@ -6,14 +6,16 @@
 import { apiRequest } from './client';
 import type { LearnerVocabulary, MyVocabularyPageResponse } from '../types/vocabulary';
 
-export async function fetchVocabularyTerms(params?: { examTypeCode?: string; category?: string; profession?: string; search?: string; recallSet?: string; freePreviewOnly?: boolean; page?: number; pageSize?: number }) {
+export async function fetchVocabularyTerms(params?: { examTypeCode?: string; category?: string; wordList?: string; profession?: string; search?: string; recallSet?: string; freePreviewOnly?: boolean; includeFacets?: boolean; page?: number; pageSize?: number }) {
   const p = new URLSearchParams();
   if (params?.examTypeCode) p.set('examTypeCode', params.examTypeCode);
   if (params?.category) p.set('category', params.category);
+  if (params?.wordList) p.set('wordList', params.wordList);
   if (params?.profession) p.set('profession', params.profession);
   if (params?.search) p.set('search', params.search);
   if (params?.recallSet) p.set('recallSet', params.recallSet);
   if (params?.freePreviewOnly) p.set('freePreviewOnly', 'true');
+  if (params?.includeFacets) p.set('includeFacets', 'true');
   if (params?.page) p.set('page', String(params.page));
   if (params?.pageSize) p.set('pageSize', String(params.pageSize));
   return apiRequest(`/v1/vocabulary/terms?${p}`);
@@ -26,14 +28,6 @@ export async function fetchVocabularyTerm(termId: string) {
 export async function lookupVocabularyTerm(query: string, examTypeCode = 'oet') {
   const p = new URLSearchParams({ q: query, examTypeCode });
   return apiRequest(`/v1/vocabulary/terms/lookup?${p}`);
-}
-
-export async function fetchVocabularyCategories(params?: { examTypeCode?: string; profession?: string }) {
-  const p = new URLSearchParams();
-  if (params?.examTypeCode) p.set('examTypeCode', params.examTypeCode);
-  if (params?.profession) p.set('profession', params.profession);
-  const qs = p.toString();
-  return apiRequest(`/v1/vocabulary/categories${qs ? `?${qs}` : ''}`);
 }
 
 /**

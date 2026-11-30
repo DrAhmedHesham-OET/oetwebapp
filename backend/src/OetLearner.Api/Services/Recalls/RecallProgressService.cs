@@ -105,6 +105,8 @@ public sealed class RecallProgressService(LearnerDbContext db, VocabularyService
         if (kind is null || !Kinds.All.Contains(kind))
             throw ApiException.Validation("INVALID_STUDY_KIND", $"Kind must be one of: {string.Join(", ", Kinds.All)}.");
         if (!Tunables.RecallResumeLearningEnabled.Value) return Skipped("disabled");
+        // A page or offline queue from before a duplicate merge: the action belongs to the kept word.
+        termId = await RecallMergedForms.CurrentIdAsync(db, termId, ct);
 
         // The age is fixed on arrival, so a retry after a concurrent write keeps the same action time.
         var now = DateTimeOffset.UtcNow;

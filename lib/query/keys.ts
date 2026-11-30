@@ -57,8 +57,6 @@ export const queryKeys = {
   },
   vocabulary: {
     _def: ['vocabulary'] as const,
-    categories: (userId: string, examType: string, profession?: string) =>
-      ['vocabulary', userId, 'categories', examType, profession ?? null] as const,
     recallSets: (userId: string, examType: string, profession?: string) =>
       ['vocabulary', userId, 'recall-sets', examType, profession ?? null] as const,
   },

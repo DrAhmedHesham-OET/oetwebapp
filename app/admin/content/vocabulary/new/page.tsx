@@ -28,6 +28,7 @@ export default function AdminVocabularyNewPage() {
       similarSounding: values.similarSounding,
       sourceProvenance: values.sourceProvenance || undefined,
       isFreePreview: values.isFreePreview,
+      isCompoundWord: values.isCompoundWord && !/[\s-]/.test(values.term.trim()),
       status: values.status,
     });
   }

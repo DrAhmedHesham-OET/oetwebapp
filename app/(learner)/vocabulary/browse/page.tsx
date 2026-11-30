@@ -17,7 +17,6 @@ import { EmptyState } from '@/components/ui/empty-error';
 import {
   fetchVocabularyTerms,
   addToMyVocabulary,
-  fetchVocabularyCategories,
   fetchRecallsAudio,
   fetchVocabularyRecallSets,
   type RecallSetSummary,
@@ -30,7 +29,8 @@ import { isEditableEventTarget } from '@/lib/is-editable-target';
 import { cleanExampleSentencesForList } from '@/lib/vocabulary-example-sentence';
 import { cn } from '@/lib/utils';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
-import type { VocabularyTerm, VocabularyCategoriesResponse } from '@/lib/types/vocabulary';
+import { categoryLabel, subcategoryParams, withCount, wordListFilter, wordListLabel } from '@/lib/recall-word-lists';
+import type { RecallFacets, VocabularyTerm } from '@/lib/types/vocabulary';
 
 // Toggle pills: a tint plus a border when pressed; 44px tall on touch layouts.
 function chipClass(active: boolean) {
@@ -59,7 +59,10 @@ export default function BrowseVocabularyPage() {
   const [terms, setTerms] = useState<TermRow[]>([]);
   const [recallSet, setRecallSet] = useState('');
   const [search, setSearch] = useState('');
+  // '', a category, or 'list:<code>' for Compound Words / Hyphenated Words.
   const [category, setCategory] = useState('');
+  // The numbers and categories beside the filters, from the same response as the list.
+  const [facets, setFacets] = useState<RecallFacets | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -81,23 +84,14 @@ export default function BrowseVocabularyPage() {
   const authContext = useContext(AuthContext);
   const queryUserId = authContext?.user?.userId ?? 'current';
   const referenceQueriesEnabled = authContext ? !authContext.loading && authContext.isAuthenticated : true;
-  const categoriesQuery = useQuery({
-    queryKey: queryKeys.vocabulary.categories(queryUserId, 'oet'),
-    queryFn: () => fetchVocabularyCategories({ examTypeCode: 'oet' }),
-    staleTime: 60_000,
-    enabled: referenceQueriesEnabled,
-  });
   const recallSetsQuery = useQuery({
     queryKey: queryKeys.vocabulary.recallSets(queryUserId, 'oet'),
     queryFn: () => fetchVocabularyRecallSets({ examTypeCode: 'oet' }),
     staleTime: 60_000,
     enabled: referenceQueriesEnabled,
   });
-  const categories = ((categoriesQuery.data as VocabularyCategoriesResponse | undefined)?.categories ?? []);
   const recallSets = ((recallSetsQuery.data?.sets ?? []) as RecallSetSummary[]);
-  const referenceError = categoriesQuery.error || recallSetsQuery.error
-    ? 'Some vocabulary filters could not be loaded.'
-    : null;
+  const referenceError = recallSetsQuery.error ? 'Some vocabulary filters could not be loaded.' : null;
   const displayError = error ?? referenceError;
 
   const pageSize = 20;
@@ -108,15 +102,17 @@ export default function BrowseVocabularyPage() {
     try {
       const data = await fetchVocabularyTerms({
         examTypeCode: 'oet',
-        category: category || undefined,
+        ...subcategoryParams(category),
         recallSet: recallSet || undefined,
         search: search || undefined,
+        includeFacets: true,
         page,
         pageSize,
-      }) as { total?: number; terms?: TermRow[]; items?: TermRow[] } | TermRow[];
+      }) as { total?: number; terms?: TermRow[]; items?: TermRow[]; facets?: RecallFacets | null } | TermRow[];
       const normalizedTerms = Array.isArray(data) ? data : (data.terms ?? data.items ?? []);
       setTerms(normalizedTerms as TermRow[]);
       setTotal(Array.isArray(data) ? normalizedTerms.length : data.total ?? normalizedTerms.length);
+      setFacets(Array.isArray(data) ? null : data.facets ?? null);
       // Fire-and-forget: cache these terms for offline use.
       void cacheVocabularyToIndexedDb(normalizedTerms);
     } catch {
@@ -164,6 +160,9 @@ export default function BrowseVocabularyPage() {
   }
 
   const totalPages = Math.ceil(total / pageSize);
+  // No number is shown while the list it describes is loading or failed, or when the admin hides them.
+  const counts = facets?.showCounts && !loading && !error ? facets : null;
+  const setLabels = Object.fromEntries(recallSets.map((s) => [s.code, s.shortLabel]));
 
   return (
     <>
@@ -210,10 +209,19 @@ export default function BrowseVocabularyPage() {
             onChange={e => { setCategory(e.target.value); setPage(1); }}
             className="min-h-11 rounded-xl border border-border bg-background-light px-3 py-2.5 text-sm text-navy capitalize"
           >
-            <option value="">All Categories ({total})</option>
-            {categories.map(c => (
+            <option value="">{withCount('All Categories', counts?.allCategories)}</option>
+            {/* A search can leave the chosen category with no words: it stays listed, so the box never shows another one. */}
+            {category && !category.startsWith('list:') && !(facets?.categories ?? []).some((c) => c.category === category) && (
+              <option value={category}>{withCount(categoryLabel(category), counts ? 0 : undefined)}</option>
+            )}
+            {(facets?.categories ?? []).map(c => (
               <option key={c.category} value={c.category}>
-                {c.category.replace(/_/g, ' ')} ({c.termCount})
+                {withCount(categoryLabel(c.category), counts?.categories.find((x) => x.category === c.category)?.termCount)}
+              </option>
+            ))}
+            {(facets?.wordLists ?? []).map(c => (
+              <option key={c.category} value={wordListFilter(c.category)}>
+                {withCount(wordListLabel(c.category), counts?.wordLists.find((x) => x.category === c.category)?.termCount)}
               </option>
             ))}
           </select>
@@ -238,7 +246,7 @@ export default function BrowseVocabularyPage() {
                 title={s.description}
                 className={chipClass(recallSet === s.code)}
               >
-                {s.shortLabel}{s.termCount > 0 ? ` (${s.termCount})` : ''}
+                {withCount(s.shortLabel, counts ? (counts.sets[s.code] ?? 0) : undefined)}
               </button>
             ))}
           </div>
@@ -314,6 +322,8 @@ export default function BrowseVocabularyPage() {
                         <RecallTierBadge
                           count={term.examFrequencyCount ?? 0}
                           occurrences={term.recallSetOccurrences}
+                          setCode={recallSet || null}
+                          setLabels={setLabels}
                           lastUpdatedAt={term.updatedAt}
                           timeZone={timeZone}
                         />
