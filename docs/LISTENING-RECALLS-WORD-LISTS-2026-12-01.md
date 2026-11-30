@@ -72,6 +72,22 @@ VPS `/root/oet-backups/recalls-word-lists/recalls-20261130T192521Z.dump`. Screen
   (`scripts/qa/data/recall-increment-2026-10-01_2026-11-30.json`, with the categories, definitions and the owner's two
   decisions: `antimalaria` counts on Antimalarial, `vibrates` on vibrate).
 
+### Applied in production (30 Nov 2026 21:00 UTC, release `2fb80f40e`)
+
+| | Before | After |
+| --- | --- | --- |
+| Active Recall words (all / 2026) | 1,851 / 712 | 1,905 / 807 |
+| Occurrences (all / 2026) | 4,196 / 1,110 | 4,425 / 1,339 |
+| Compound Words (all / 2026) | 66 / 27 | 69 / 31 |
+| Hyphenated Words (all / 2026) | 23 / 14 | 26 / 17 |
+
+119 existing words gained 156 occurrences; 54 new words carry 73; the 2023-2025 and Old sets did not change. Preview run
+46511667940, apply run 46511819208 (54/54 new words recorded and published; a second apply was refused with 409), counts
+check 336/336 (run 46512418516). Database comparison: 173 words correct, no other word changed, no duplicate, every
+last-recalled date equal to the file's; learner cards, Review Mistakes, studied marks and saved places kept, access
+tables identical, free preview unchanged. Backup:
+VPS `/root/oet-backups/recalls-word-lists/recalls-20261130T205743Z.dump`.
+
 ## Checks
 
 - Manual only: workflow `recalls-learner-check`, input `word_lists` = `check` (read-only, every set × category and

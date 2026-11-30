@@ -483,3 +483,7 @@ Older still: `git log -- PROGRESS.md`.
 ### 2026-12-01 - Listening Recalls: counts, duplicates, word lists
 - Live `b96f2475b` (Build images 46497918591, Deploy production 46499839449). Filter numbers now come from the list request (2026 Symptom 58, was 156). 57 same-set, same-category pairs merged (1,908 to 1,851 words, 4,196 occurrences unchanged, no learner data lost, access tables identical). Compound Words 66, Hyphenated Words 23.
 - Live checks: counts 336/336 (46503308779), Resume Learning 34/34 (46503644749). Report: `docs/reports/2026-11-30-listening-recalls-counts-duplicates-word-lists-report.pdf` (untracked). Open: owner screen check; 37 look-alikes, compound borderline words and "US-Crown" await the owner.
+
+### 2026-12-01 - Listening Recalls: 1 Oct to 30 Nov occurrences added
+- Live `2fb80f40e` (Build images 46509762662, Deploy production 46510676236). New add-only import (Admin > Content > Vocabulary > Add recall occurrences). Applied: 119 existing words +156, 54 new words (73), total 4,196 to 4,425, 2026 1,110 to 1,339, active words 1,905, Compound 69, Hyphenated 26; learner data and access unchanged.
+- Runs: preview 46511667940, apply 46511819208 (repeat refused 409), counts check 336/336 (46512418516). Change list: `docs/reports/2026-12-01-listening-recalls-increment-oct-nov-2026.csv` (untracked). Open: owner screen check.
