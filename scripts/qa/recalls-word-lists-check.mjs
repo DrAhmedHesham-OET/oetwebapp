@@ -116,7 +116,11 @@ async function audit() {
   const run = (apply, mergePairs) =>
     must(admin, 'POST', `/v1/admin/recalls/canonical-audit/${apply ? 'apply' : 'preview'}`, { mergePairs });
   const found = await run(false, []);
-  const line = (c) => `${c.keepTerm} ×${c.keepFrequency} <- ${c.otherTerm} ×${c.otherFrequency} [${c.keepCategory}${c.keepCategory === c.otherCategory ? '' : ` / ${c.otherCategory}`}] ${c.sharedSets.join(', ') || 'no shared set'}`;
+  const line = (c) => {
+    const categories = c.keepCategory === c.otherCategory ? c.keepCategory : c.keepCategory + ' / ' + c.otherCategory;
+    const shared = c.sharedSets.join(', ') || 'no shared set';
+    return `${c.keepTerm} ×${c.keepFrequency} <- ${c.otherTerm} ×${c.otherFrequency} [${categories}] ${shared}`;
+  };
   const recommended = found.candidates.filter((c) => c.recommended);
   console.log(`recommended pairs: ${recommended.length}`);
   recommended.forEach((c) => console.log(`  ${line(c)}`));
