@@ -13,8 +13,8 @@ the local machine or the production VPS.
 ## Local (the only allowed commands)
 
 ```powershell
-pnpm run ship               # ONE command per ship (lock -> rebase -> gate -> visibility lease
-                            # -> push -> watch Deploy production -> ax:record); multi-agent safe
+pnpm run ship               # ONE command per ship (lock -> rebase -> gate -> public window -> push
+                            # -> watch Deploy production -> ax:record -> private); multi-agent safe
 pnpm run ship:gate          # the seconds-long static gate inside that flow
 pnpm run ship -- --sha <sha> # verified recovery under the same lease/gate/evidence rules
 pnpm run ax:check           # validate the state ledger (static; fails on a gate with no evidence)

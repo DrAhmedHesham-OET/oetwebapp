@@ -56,10 +56,9 @@ Ask only when a missing decision blocks correctness or safety.
 
 ## GitHub Actions visibility + deploy ownership
 
-For every Actions run (deploy/CI/smoke/rerun): make `jerryboganda/oetwebapp` **public** first, start the run, then set it **private** again when the **needed** run finishes. Never leave it public. Never start Actions while it is private. Several agents may be shipping at once: only flip private when no other session holds a ship lease and no run is queued/in progress (`node scripts/ship/ship.mjs --may-flip-private` exits 0); `pnpm run ship` enforces this automatically.
+**Private by default (see `AGENTS.md` "PRIVATE BY DEFAULT + PARALLEL SHIPPING").** Never run `gh repo edit --visibility` by hand. A push goes through `pnpm run ship`; a manual dispatch or rerun through `pnpm run ship -- --open-window`, then `--close-window`. Several agents may ship at once: they queue only for the push, and the last one out makes the repo private. End your turn with `pnpm run ship -- --status` showing PRIVATE (or say who still holds it).
 
-After every `main` push: ship with `pnpm run ship` (lock → rebase → `ship:gate` → visibility lease → push → supersede-aware watch of **Deploy production** → `ax:record`); it must end with this SHA green and live health green. On failure, dump logs, fix, push again — do not wait for the owner. Do not stop at "deploy initiated". There is **no automated QA anywhere** (owner directive 2026-10-06, permanent, hard rule - see `AGENTS.md` "NO AUTOMATED QA ANYWHERE"): the owner tests manually and reports bugs, you fix them on demand; never add, restore or dispatch QA workflows and never claim a test passed. Private flip only under the lease rule above.
-
+After every `main` push: ship with `pnpm run ship` (lock → rebase → `ship:gate` → public window → push → unlock → supersede-aware watch of **Deploy production** → `ax:record` → private); it must end with this SHA green and live health green. On failure, dump logs, fix, push again — do not wait for the owner. Do not stop at "deploy initiated". There is **no automated QA anywhere** (owner directive 2026-10-06, permanent, hard rule - see `AGENTS.md` "NO AUTOMATED QA ANYWHERE"): the owner tests manually and reports bugs, you fix them on demand; never add, restore or dispatch QA workflows and never claim a test passed.
 ## Execution Locality
 
 Compute runs only on GitHub Actions (see `AGENTS.md` § "GITHUB ACTIONS IS THE ONLY AUTHORIZED COMPUTE

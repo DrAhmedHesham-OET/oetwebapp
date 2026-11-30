@@ -51,16 +51,16 @@ that had already been superseded on live Play Console and had to be reverted.
 - **Mandatory accelerated baseline:** `AGENTS.md`'s owner directive 2026-10-04
  applies to all contributors/agents; preserve the verified 510.240-second release
  architecture, not an invented duration guarantee.
-- One command: `pnpm run ship` — ship lock → rebase on `origin/main` → `ship:gate` → visibility lease + public flip → push with rebase-retry → watch `Deploy production` → `ax:record` → lease release (private only when no other lease holder and no run queued/in-progress). Diagnostics: `--dry-run`, `--no-push`, `--status`; verified recovery: `--sha <sha>`.
+- One command: `pnpm run ship` — ship lock → rebase on `origin/main` → `ship:gate` → public window (only if the push starts a workflow) → push with rebase-retry → unlock → watch `Deploy production` → `ax:record` → private when no other holder and no run queued/pending/in-progress. Manual dispatches: `--open-window` / `--close-window`. Diagnostics: `--dry-run`, `--no-push`, `--status`; verified recovery: `--sha <sha>`.
 - `--no-watch`, `--no-record`, `--no-visibility`, `--force-release` and alternate
  rollout workflows are rejected before mutation. Unknown visibility/queue data,
  missing contract checkers and failed evidence recording cannot report success.
- A live ship lock is never stolen, including when synchronous watching delays its heartbeat.
+ A live ship lock is never stolen; other sessions queue for it.
  Workstation and console visibility holders use the same native channel; unknown
- local state blocks, lock creation is exclusive, and inactive locks require exact-file
- recovery rather than unsafe automatic unlink/recreate.
+ local state blocks, lock creation is exclusive, and only a verified dead owner's lock
+ is recovered (under a second exclusive file).
 - `pnpm run ship:gate` alone stays the seconds-long pre-push check inside that flow (conflict markers, leftover rebase splices, brace imbalance). Not a full `pnpm build` / `dotnet test`.
-- **Parallel agents (owner directive 2026-10-03):** never flip visibility by hand while another session is shipping — the wrapper owns the flips under a cross-session lease. A push may be SUPERSEDED by a successful descendant main build; the watcher follows actual promotion, not a successful stand-down. There is no automated QA in CI at all (owner directive 2026-10-06).
+- **Parallel agents (owner directive 2026-10-03):** never flip visibility by hand — the wrapper owns the flips for every session (`AGENTS.md` "PRIVATE BY DEFAULT + PARALLEL SHIPPING"). A push may be SUPERSEDED by a successful descendant main build; the watcher follows actual promotion, not a successful stand-down. There is no automated QA in CI at all (owner directive 2026-10-06).
 - Once live health is green, the wrapper records with `ax:record`; `pnpm run ax:verify`
  (or wrapper `--verify`) re-checks the recorded run ids against GitHub.
 - `build-images.yml` `syntax-gate` job must stay first (`needs` of every image build). Do not remove it to "save a minute".
@@ -70,7 +70,7 @@ that had already been superseded on live Play Console and had to be reverted.
 - Measure before-first-push-attempt to verified public serving identity, including queues/retries. `DEPLOY_LIVE` marks the public health/image observation separately from cleanup. Five minutes is a measured target, never permission to shorten drainage or skip readiness.
 - Rollbacks: `gh workflow run production-deploy.yml -f sha=<previous-sha>` — the images are already in GHCR, so no rebuild is needed.
 - **Pipeline-only deploys (hard enforced):** the rollout path is `Build images` → `Production deploy`; never SSH-deploy, never run the rollout script or `docker compose` on the VPS by hand, never add a second rollout workflow. `pnpm run pipeline:check` (`scripts/deploy/verify-pipeline-contract.mjs`) runs in the `guards` job of every build **and** inside `pnpm run ship:gate`, so a bypassing change fails the pipeline before images exist.
-- Flip the repo private only under the lease rule above. Then confirm public health + VPS image tags contain the SHA. VPS remains pull-only.
+- Check `pnpm run ship -- --status` shows PRIVATE (or names who still holds the window). Then confirm public health + VPS image tags contain the SHA. VPS remains pull-only.
 
 ## Owner Fleet (owner directive 2026-10-05) — see `docs/ops/FLEET.md`, `docs/adr/0005-fleet-manager-and-remote-workers.md`
 

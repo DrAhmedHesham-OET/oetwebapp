@@ -157,29 +157,28 @@ launcher is silent anywhere there is no ledger.
 
 ## Ship wrapper (multi-agent safe) — `pnpm run ship`
 
-`scripts/ship/ship.mjs` is the one command per ship (owner directive 2026-10-03):
+`scripts/ship/ship.mjs` is the one command per ship (owner directives 2026-10-03 and 2026-12-01):
 
-1. **Ship lock** — `<git-common-dir>/ax-ship/lock.json`, shared by every linked worktree, TTL 30 min
-   with a 60 s heartbeat. A live local owner retains its lock even if a synchronous
-   watch delays the heartbeat. Exclusive creation prevents competing first acquirers;
-   unreadable state or an inactive lock blocks for verified exact-file recovery,
-   never automatic unlink/recreate against an old snapshot. No flag can steal a running ship.
+1. **Ship lock** — `<git-common-dir>/ax-ship/lock.json`, shared by every linked worktree. It covers only
+   rebase → push, evidence and visibility changes; other sessions queue (`SHIP_LOCK_WAIT`, 20 min max) and
+   the deploy watch runs without it. Exclusive creation prevents competing acquirers; a verified dead
+   owner's lock is recovered under a second exclusive `.recover` file; unreadable state blocks.
+   No flag can steal a running ship.
 2. **Rebase** — `git fetch origin main` + `git rebase --autostash origin/main`. Ledger conflicts
    auto-resolve by the documented rule (newer `Updated:` block wins wholesale for
    `SESSION_STATE.md` / `TASKS.json`; `VERIFICATION.md` merges by union), anything else aborts.
 3. **Gate** — `scripts/ship/pre-push-gate.mjs` (seconds).
-4. **Visibility lease** — `<git-common-dir>/ax-ship/visibility.json` plus the existing
-   native `PUBLIC_WINDOW_HOLDERS` channel shared with the isolated console.
-   Mutable state is atomically replaced; failed native cleanup keeps its ownership
-   record recoverable rather than pretending it was released. The repo is made public
-   *before* the push (a queued run that starts on a private repo is refused by hosted runners), and
-   flipped private again only when no local or native holder and no Actions run is
-   queued/in progress. `--may-flip-private` is the read-only guarded verdict.
-   The internal watcher never flips visibility itself.
-   Each ship prunes native holders that a dead process left on this host (`host#pid`
-   whose pid is not running) and prints `SHIP_REMOTE_HOLDER_PRUNED`; other hosts,
-   `agent-console:*` entries, ids not shaped `host#pid` and its own entry are kept
-   and still need verified owner recovery. Visibility flips need an admin `gh` login:
+4. **Public window** — the `PUBLIC_WINDOW_HOLDERS` repository variable, shared with the isolated
+   console: every session that needs hosted runners adds itself, so several ships hold the window at once.
+   A push that starts no workflow never opens it (`SHIP_STAYS_PRIVATE`). Otherwise the repo is made public
+   *before* the push (a queued run that starts on a private repo is refused by hosted runners), and flipped
+   private again only when no holder and no Actions run is queued, pending or in progress, on success and on
+   failure alike. A detached guard (`--guard`, one check a minute) closes the window if a ship is killed or a
+   run outlives it. Manual dispatches use `--open-window` (10-minute holder) and `--close-window`.
+   `--may-flip-private` is the read-only guarded verdict. The internal watcher never flips visibility itself.
+   Dead holders (a `host#pid` on this host whose pid is not running, or an expired `window:` entry) are
+   pruned and printed as `SHIP_REMOTE_HOLDER_PRUNED`; other hosts, `agent-console:*` entries and other id
+   shapes are kept and still need verified owner recovery. Visibility flips need an admin `gh` login:
    a `GH_TOKEN` environment variable overrides the stored login, and a non-admin
    token gets HTTP 404. The private flip is re-read before `SHIP_VISIBILITY_PRIVATE`
    prints; otherwise the ship prints `SHIP_VISIBILITY_FLIP_FAILED` with recovery

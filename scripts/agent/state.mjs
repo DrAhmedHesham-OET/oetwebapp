@@ -21,7 +21,7 @@
  *   node scripts/agent/state.mjs next
  *   node scripts/agent/state.mjs fingerprint
  *   node scripts/agent/state.mjs init [--force] [--goal <text>] [--session <slug>]
- *   node scripts/agent/state.mjs record [--limit <n>]
+ *   node scripts/agent/state.mjs record [--limit <n>] [--sha <sha>]
  *   node scripts/agent/state.mjs verify
  *   node scripts/agent/state.mjs --self-test
  */
@@ -736,6 +736,16 @@ function cmdRecord(argv) {
   if (!gitState?.headFull) {
     console.error('ax:record: cannot resolve HEAD');
     return 1;
+  }
+  // The ship wrapper pins its own SHA: another agent may have committed on top of HEAD.
+  const sha = argv[argv.indexOf('--sha') + 1];
+  if (argv.includes('--sha')) {
+    if (!/^[0-9a-f]{40}$/.test(sha ?? '')) {
+      console.error('ax:record: --sha needs a full commit SHA');
+      return 1;
+    }
+    gitState.headFull = sha;
+    gitState.head = sha.slice(0, 9);
   }
 
   let runs;

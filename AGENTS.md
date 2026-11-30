@@ -52,6 +52,32 @@ provider/account list, limit, budget, interval, exclusion list, threshold and ro
   by `pnpm run ship:gate`) fails on any NEW `IConfiguration`/env read; the legacy reads are frozen in
   `scripts/admin/admin-configurable-baseline.json`, which only shrinks (remove an entry in the same commit that converts it).
 
+## ⛔ PRIVATE BY DEFAULT + PARALLEL SHIPPING — COMPULSORY (owner directive 2026-12-01; PERMANENT, HARD ENFORCED)
+
+**Every AI agent** (Claude, Codex, Copilot, Gemini, OpenCode, every subagent and workflow) finishes every change the
+same way: **commit → `pnpm run ship`** = repo public → push to `main` → deploy → repo **private**. The code is public
+only while GitHub-hosted runners need it, never a minute by choice. (Owner Agent Console keeps its `agent/*` + PR exception.)
+
+- **Never run `gh repo edit --visibility` by hand.** The ship script is the only thing that flips it. For a manual workflow
+  dispatch or rerun: `pnpm run ship -- --open-window` → dispatch within 10 minutes → `pnpm run ship -- --close-window`
+  once it finishes.
+- **Before ending a turn that pushed or dispatched anything**, run `pnpm run ship -- --status` and report the visibility.
+  `PRIVATE` is the finished state. Still public because another holder or run needs it → say so (that ship or the guard
+  closes it). Public with no holder and no run → `--close-window` at once.
+- **Several agents ship at the same time.** The ship lock covers only the short steps (rebase → push, evidence, visibility);
+  others queue by themselves (`SHIP_LOCK_WAIT`), deploy watches run in parallel and the last one out flips private. A
+  verified dead owner's lock is recovered automatically. Never delete a lock, kill another session's ship or remove its
+  holder. A ship takes about 25 minutes: run it in the background, never inside a timeout.
+- **A push that starts no workflow stays private** (`SHIP_STAYS_PRIVATE`: docs, ledgers, agent instructions).
+- **Shared checkout:** commit only your own paths (`git commit -m "..." -- <paths>`; never `git add -A`, never a bare
+  `git commit` that can take another agent's staged files). A commit on local `main` is ready to ship, because any
+  agent's ship pushes it (`SHIP_PUSHING` lists them): keep unfinished work uncommitted. Never edit, revert, stash or
+  discard another agent's changes; if the gate fails on a file you did not change, leave it and say so.
+- **Safety net, do not weaken:** a failed ship closes its own window, and a detached guard flips the repo private once no
+  live holder and no queued/pending/in-progress run remains, even if the ship was killed. `verify-pipeline-contract.mjs`
+  fails the gate if this is removed.
+- Public time is still real exposure (anyone can clone or fork then): never commit secrets or private data, and report any fork.
+
 ## Mandatory accelerated baseline (owner directive 2026-10-04; no deviations)
 
 **Every contributor and agent uses the accelerated architecture verified in release
@@ -61,7 +87,7 @@ deadline. Do not replace it with the former hour-long graph, another rollout pat
 full QA/E2E on the production critical path, redundant compilation or unproven reuse.
 
 Use `pnpm run ship` after an explicit-path commit. It must retain the shared lock,
-public-before-push lease, static gate, immutable ancestor reuse, trusted caches,
+public-before-push window, static gate, immutable ancestor reuse, trusted caches,
 same-publish SQL, actual applicable Writing tests, health-gated paired promotion,
 physical/public serving proof and recorded evidence. Release-bypass options
 (`--no-watch`, `--no-record`, `--no-visibility`, `--force-release`) are rejected;
@@ -146,15 +172,15 @@ Standing owner directive for **every** development/debugging task. Overrides any
 
 **Stopping at "pushed, deploy initiated" is a defect.** The agent owns the push until `Deploy production` for **this SHA** succeeds and live health is green. The owner must not have to ask "did deploy work?".
 
-**One command (multi-agent safe, owner directive 2026-10-03): `pnpm run ship`** — ship lock (shared by every worktree) → rebase on `origin/main` → `ship:gate` → visibility lease + public flip (before the push) → `git push origin HEAD:main` with rebase-retry → supersede-aware watch of `Deploy production` → `ax:record`. Diagnostics: `--dry-run`, `--no-push`, `--status`; verified recovery: `--sha <sha>`. No release-completion bypasses; a live ship lock cannot be overridden.
+**One command (multi-agent safe): `pnpm run ship`** — ship lock (shared by every worktree; others queue) → rebase on `origin/main` → `ship:gate` → public window + flip (before the push, only if the push starts a workflow) → `git push origin HEAD:main` with rebase-retry → lock released → supersede-aware watch of `Deploy production` → `ax:record` → private. Diagnostics: `--dry-run`, `--no-push`, `--status`; verified recovery: `--sha <sha>`. No release-completion bypasses; a live ship lock cannot be overridden.
 
 1. Do the task properly (correctness/root-cause still matter).
 2. Run `pnpm run ship`. `ship:gate` (seconds) is the required pre-push check inside it. Optional: one extra touched-area repro. **No** full `pnpm build`, full `pnpm test`, or full `dotnet test` unless the user asked. There is no CI QA at all (see "NO AUTOMATED QA ANYWHERE" below): the owner tests manually and reports bugs. Ignore Speaking/Mobile/Tauri unless the **error** is in a file this change touched.
 3. Stage explicit paths only. Never `git add -A`. Never commit secrets, `.env*`, or `.impeccable/`. Commit before shipping; the wrapper never stages for you. See "GitHub Actions on a public-when-working repo" below — the public-before-push order is HARD ENFORCED, no bargains, no mistakes.
-4. **Parallel agents:** the wrapper owns every visibility flip under a cross-session lease. Never flip public/private by hand while another session is shipping. A push may be **superseded** before its deploy runs (GitHub keeps one pending run; the newest push contains it) — the watcher follows the newer run and prints `SHIP-WATCH_SUPERSEDED_BY`. The same rule applies after the rollout: if the router slot ends up carrying a **descendant** of this SHA, the watcher prints `SHIP-WATCH_SUPERSEDED_BY_LIVE <sha>` and succeeds (production moved forward). Only a slot carrying neither this SHA nor a descendant is the real `LIVE_SHA_MISMATCH` failure.
+4. **Parallel agents:** the wrapper owns every visibility flip (see "PRIVATE BY DEFAULT + PARALLEL SHIPPING"). Never flip public/private by hand. A push may be **superseded** before its deploy runs (GitHub keeps one pending run; the newest push contains it) — the watcher follows the newer run and prints `SHIP-WATCH_SUPERSEDED_BY`. The same rule applies after the rollout: if the router slot ends up carrying a **descendant** of this SHA, the watcher prints `SHIP-WATCH_SUPERSEDED_BY_LIVE <sha>` and succeeds (production moved forward). Only a slot carrying neither this SHA nor a descendant is the real `LIVE_SHA_MISMATCH` failure.
 5. If the deploy fails: the watcher dumps `--log-failed`; fix the compile/parse error, `pnpm run ship` again. **Do this without waiting for the owner to ask.** Cap automatic fix-loops at 3; if still red, say exactly what is still failing.
 6. After `Deploy production` succeeds, confirm live: `https://app.oetwithdrhesham.co.uk/api/health`, `https://api.oetwithdrhesham.co.uk/health/ready`, `/health/live`, and VPS image tags contain this SHA. Then 2–3 lines of what shipped. (Superseded-by-live counts as confirmed: the live build contains this SHA.)
-7. Evidence: the wrapper runs `ax:record` on green; run `pnpm run ax:verify` if you need the GitHub re-check. The lease releases itself, and the repo returns to **private** only when no other lease holder and no run is queued/in-progress (`node scripts/ship/ship.mjs --may-flip-private` decides).
+7. Evidence: the wrapper runs `ax:record` on green; run `pnpm run ax:verify` if you need the GitHub re-check. The ship releases its window holder itself, and the repo returns to **private** as soon as no other holder and no run is queued/pending/in-progress (`node scripts/ship/ship.mjs --may-flip-private` reports the verdict).
 
 **Minimum-time rules (owner directive 2026-10-03):** `build-images.yml` runs **only** for pushes that touch a
 build or deployment input. Components compare against a verified successful ancestor manifest and reuse its
@@ -635,27 +661,21 @@ book folders on `/reading/exam` and `/reading/parts/a|b|c`.
 
 ## GitHub Actions on a public-when-working repo — COMPULSORY (owner directive 2026-09-22; HARD ENFORCED, no bargains, no mistakes)
 
-**Flip the repo public, then use GitHub Actions. This is the standing rule, not a fallback.**
+**Open the public window, then use GitHub Actions. This is the standing rule, not a fallback.**
 GitHub-hosted runners are refused on a private repo on this account (billing / spending limit — jobs
 fail in seconds with `steps=0`; you will see this annotation and it does NOT mean go tell the owner
-to fix Billing & plans — it means flip the repo public yourself, right now, no asking first):
+to fix Billing & plans — it means the window was not open, no asking first):
 
-1. `gh repo edit jerryboganda/oetwebapp --visibility public --accept-visibility-change-consequences`
-2. Push / dispatch / rerun the workflow. Hosted runners pick it up immediately — no `CI_RUNS_ON`
-   needed; if it's set, `gh variable delete CI_RUNS_ON` first so jobs don't try the private runner.
-3. Let the run finish (Build images + Deploy production take roughly ten minutes; there is no QA
-   run) — do not flip back private before it completes.
-4. Once the work that needed the repo public is verified done (deploy confirmed live, or the PR you
-   pushed for is merged/closed), **flip back to PRIVATE**:
-   `gh repo edit jerryboganda/oetwebapp --visibility private --accept-visibility-change-consequences`.
-   **Cross-session lease (owner directive 2026-10-03):** with several agents shipping, a hand flip can
-   strand another session's queued runs on a private repo. `pnpm run ship` owns this under
-   `<git-common-dir>/ax-ship/visibility.json`; a hand flip is only safe when
-   `node scripts/ship/ship.mjs --may-flip-private` exits 0 (no other unexpired lease, no run queued or
-   in progress). That same check is what `watch-deploy.ps1` runs before it flips.
+1. A push: `pnpm run ship` does everything (opens the window, pushes, watches, closes it).
+2. A manual dispatch or rerun: `pnpm run ship -- --open-window`, then dispatch within 10 minutes. Hosted
+   runners pick it up immediately — no `CI_RUNS_ON` needed; if it's set, `gh variable delete CI_RUNS_ON`
+   first so jobs don't try the private runner.
+3. When the run finishes: `pnpm run ship -- --close-window` (exit 0 = private; exit 3 = another holder or
+   run still needs it, and the guard closes it afterwards).
 
-Never leave the repo public indefinitely once the work is done, and never leave it private and stuck
-waiting on hosted Actions — those are the two mistakes this rule exists to prevent.
+Never run `gh repo edit --visibility` by hand: with several agents shipping, a hand flip strands another
+session's queued runs, and a forgotten one leaves the code public. Never leave the repo public once the
+work is done, and never leave it private and stuck waiting on hosted Actions.
 
 **Private self-hosted runner (optional, only when explicitly told to keep the repo private for a
 task):** a dedicated WSL2 distro `oet-ci` running the `oet-ci-oet` runner, selected by the repo

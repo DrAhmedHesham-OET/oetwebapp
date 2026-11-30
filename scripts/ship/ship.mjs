@@ -2,20 +2,27 @@
 /**
  * One-command ship, safe for several AI agents shipping in parallel.
  *
- *   pnpm run ship                       full flow (lock -> rebase -> gate -> lease
- *                                       -> public -> push -> watch -> record)
+ *   pnpm run ship                       full flow (lock -> rebase -> gate -> window
+ *                                       -> push -> unlock -> watch -> record -> private)
  *   pnpm run ship -- --no-push          lock + rebase + gate, without release
  *   pnpm run ship -- --dry-run          gate + report, no git/visibility mutation
  *   pnpm run ship -- --sha <sha>        watch an existing SHA (skip rebase/push)
- *   pnpm run ship -- --status           show lock / lease / visibility state
- *   pnpm run ship -- --release-lease    release this process's visibility lease
+ *   pnpm run ship -- --status           show lock / holders / visibility state
+ *   pnpm run ship -- --open-window      public for a manual workflow dispatch (10 min, auto-closes)
+ *   pnpm run ship -- --close-window     private now, if nobody and no run still needs public
+ *   pnpm run ship -- --release-lease    release this session's public-window holder
  *
- * Concurrency model (owner directive 2026-10-03):
+ * Concurrency model (owner directives 2026-10-03 and 2026-12-01):
  * - One ship LOCK per repository (shared by every linked worktree through
- *   <git-common-dir>/ax-ship/) so two local sessions never rebase/push at once.
- * - One VISIBILITY LEASE drives public/private: the repo only needs to be public
- *   while hosted Actions runs exist. The last lease holder flips it private,
- *   and only when no Actions run is queued or in progress.
+ *   <git-common-dir>/ax-ship/) covers only the short critical sections: rebase,
+ *   gate, push, evidence and every visibility change. Other sessions QUEUE for
+ *   it; the deploy watch runs without it, so several agents ship at once.
+ * - PRIVATE BY DEFAULT: the repo is public only while a push or dispatch needs
+ *   hosted runners. A push that starts no workflow never goes public.
+ * - Every session that needs public adds itself to PUBLIC_WINDOW_HOLDERS
+ *   (shared with the console). The last one out flips private, and only when no
+ *   Actions run is queued, pending or in progress.
+ * - A detached guard closes the window when a ship is killed or a run outlives it.
  * - GitHub itself serializes production rollouts (workflow concurrency);
  *   builds of different SHAs run in parallel by design. A push may therefore be
  *   SUPERSEDED by a newer push before its deploy runs - the newer commit contains
@@ -24,16 +31,24 @@
  * Compute policy (AGENTS.md): this script performs git/gh/host commands and the
  * seconds-long static ship gate. It never builds, tests, lints or installs.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { onBlock } from '../deploy/verify-pipeline-contract.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const self = fileURLToPath(import.meta.url);
+const root = resolve(dirname(self), '../..');
+let workdir = root; // the guard moves to the primary checkout, so a worktree can still be removed
 const LOCK_TTL_MS = 30 * 60 * 1000;
-const LEASE_TTL_MS = 60 * 60 * 1000;
+const LOCK_WAIT_MS = 20 * 60 * 1000;
+const LOCK_POLL_MS = 5 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
+const RUN_CREATION_MS = 60 * 1000; // GitHub must have created a push's runs before a private flip
+const DISPATCH_WINDOW_MS = 10 * 60 * 1000;
+const GUARD_POLL_MS = 60 * 1000;
+const GUARD_MAX_MS = 12 * 60 * 60 * 1000;
 const BASE_BRANCH = 'main';
 const HOLDERS_VARIABLE = 'PUBLIC_WINDOW_HOLDERS';
 const SESSION = process.env.AX_SHIP_SESSION || `${hostname()}#${process.pid}`;
@@ -75,10 +90,11 @@ export function leaseIsActive(lease, now = Date.now()) {
 
 // --------------------------------------------------------------- git / gh
 
-function git(args, { allowFail = false, cwd = root } = {}) {
+function git(args, { allowFail = false, cwd = workdir } = {}) {
   try {
     return execFileSync('git', args, {
       cwd,
+      windowsHide: true,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
@@ -91,7 +107,8 @@ function git(args, { allowFail = false, cwd = root } = {}) {
 
 function gh(args, { allowFail = true, allowNotFound = false } = {}) {
   const result = spawnSync('gh', args, {
-    cwd: root,
+    cwd: workdir,
+    windowsHide: true,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
@@ -116,12 +133,12 @@ function ghJson(args, { allowNotFound = false } = {}) {
 
 export function statePaths() {
   const common = git(['rev-parse', '--git-common-dir']);
-  const base = isAbsolute(common) ? common : resolve(root, common);
+  const base = isAbsolute(common) ? common : resolve(workdir, common);
   const stateDir = join(base, 'ax-ship');
   return {
     dir: stateDir,
     lock: join(stateDir, 'lock.json'),
-    lease: join(stateDir, 'visibility.json'),
+    primary: dirname(base),
   };
 }
 
@@ -132,8 +149,7 @@ export function readJson(file) {
       || !['session', 'host'].every((key) => typeof value[key] === 'string' && value[key].length > 0)
       || !Number.isInteger(value.pid) || value.pid <= 0
       || typeof value.expiresAt !== 'string'
-      || !Number.isFinite(Date.parse(value.expiresAt))
-      || (value.remoteHolder !== undefined && (typeof value.remoteHolder !== 'string' || !value.remoteHolder))) {
+      || !Number.isFinite(Date.parse(value.expiresAt))) {
       throw new Error('Invalid ship-state fields');
     }
     return value;
@@ -177,29 +193,44 @@ export function lockIsActive(lock, { host = hostname(), alive = processIsAlive, 
   return lock.host === host ? alive(Number(lock.pid)) : leaseIsActive(lock, now);
 }
 
-export function deadLocalHolders(holders, { host = hostname(), alive = processIsAlive, self = SESSION } = {}) {
+export function deadLocalHolders(holders, { host = hostname(), alive = processIsAlive, own = SESSION, now = Date.now() } = {}) {
   // ponytail: a WSL distro shares the Windows hostname but has its own pid namespace,
   // so its live ship would look dead here; give WSL ships a distinct AX_SHIP_SESSION if that is ever used.
   return holders.filter((holder) => {
-    if (holder === self) return false;
+    if (holder === own) return false;
+    const dispatch = /^window:(\d+):/.exec(holder);
+    if (dispatch) return Number(dispatch[1]) <= now;
     const match = /^(.+)#(\d{1,10})$/.exec(holder);
     return Boolean(match) && match[1] === host && Number(match[2]) > 0 && !alive(Number(match[2]));
   });
 }
 
-export function acquireLock(paths) {
+/** One attempt: the lock when taken (or already ours), null while someone else holds or recovers it. */
+export function tryLock(paths) {
   const existing = readJson(paths.lock);
-  // Synchronous git/watch commands can delay the heartbeat; a live local owner
-  // retains its lock even after the TTL. Never unlink an earlier snapshot:
-  // another acquirer could have replaced it with a live owner's lock.
+  // Synchronous git commands can delay the heartbeat; a live local owner retains
+  // its lock even after the TTL.
   if (existing) {
-    if (lockIsActive(existing)) {
-      throw new Error(
-        `another ship is running: ${existing.session} (pid ${existing.pid}, expires ${existing.expiresAt}).\n` +
-          'Wait for it; a running ship cannot be force-released.',
-      );
+    if (existing.session === SESSION && existing.pid === process.pid) return existing;
+    if (lockIsActive(existing)) return null;
+    // A verified dead owner is recovered under a second exclusive file, re-reading
+    // inside it, so nobody can delete a lock another session has just taken.
+    const recovery = `${paths.lock}.recover`;
+    try {
+      writeFileSync(recovery, `${process.pid}\n`, { flag: 'wx' });
+    } catch (error) {
+      if (error?.code === 'EEXIST') return null;
+      throw error;
     }
-    throw new Error(`Inactive ship lock at ${paths.lock}; verify its owner and recover this exact file before retrying.`);
+    try {
+      const current = readJson(paths.lock);
+      if (current && !lockIsActive(current)) {
+        rmSync(paths.lock, { force: true });
+        console.log(`SHIP_LOCK_RECOVERED dead owner ${current.session}`);
+      }
+    } finally {
+      rmSync(recovery, { force: true });
+    }
   }
   const now = Date.now();
   const lock = {
@@ -212,76 +243,49 @@ export function acquireLock(paths) {
   try {
     writeJson(paths.lock, lock, { exclusive: true });
   } catch (error) {
-    if (error?.code === 'EEXIST') throw new Error('Another ship acquired the lock; wait and retry.');
+    if (error?.code === 'EEXIST') return null;
     throw error;
   }
   return lock;
 }
 
+/** Queue for the lock; another session's critical section takes seconds to a few minutes. */
+async function waitForLock(paths, waitMs = LOCK_WAIT_MS) {
+  const deadline = Date.now() + waitMs;
+  let unreadable = 0;
+  let announced = '';
+  for (;;) {
+    try {
+      const lock = tryLock(paths);
+      if (lock) return lock;
+      const holder = readJson(paths.lock)?.session ?? 'a recovering session';
+      if (holder !== announced) console.log(`SHIP_LOCK_WAIT queued behind ${holder}`);
+      announced = holder;
+    } catch (error) {
+      // A lock being written right now reads as invalid for a moment; a corrupt one stays so.
+      unreadable += 1;
+      if (unreadable > 3) throw error;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(`ship lock still busy (${announced}). A running ship cannot be force-released; check ${paths.lock} and its .recover file.`);
+    }
+    await sleep(LOCK_POLL_MS);
+  }
+}
+
 function refreshLock(paths) {
   const lock = readJson(paths.lock);
-  if (!lock || lock.session !== SESSION) return;
+  if (!lock || lock.session !== SESSION || lock.pid !== process.pid) return;
   lock.expiresAt = new Date(Date.now() + LOCK_TTL_MS).toISOString();
   writeJson(paths.lock, lock);
 }
 
 function releaseLock(paths) {
   const lock = readJson(paths.lock);
-  if (lock && lock.session === SESSION) rmSync(paths.lock, { force: true });
+  if (lock && lock.session === SESSION && lock.pid === process.pid) rmSync(paths.lock, { force: true });
 }
 
-// ------------------------------------------------------------------ lease
-
-function readLease(paths) {
-  const lease = readJson(paths.lease);
-  return lockIsActive(lease) ? lease : null;
-}
-
-function acquireLease(paths) {
-  const held = readLease(paths);
-  if (held && held.session !== SESSION) return { ok: false, holder: held };
-  const previous = readJson(paths.lease);
-  if (previous && !held && previous.remoteHolder) {
-    if (previous.host !== hostname()) throw new Error('An expired foreign-host lease needs verified owner recovery.');
-    releaseRemoteHolder(previous.remoteHolder);
-  }
-  const now = Date.now();
-  writeJson(paths.lease, {
-    session: SESSION,
-    pid: process.pid,
-    host: hostname(),
-    acquiredAt: held?.acquiredAt ?? new Date(now).toISOString(),
-    heartbeatAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + LEASE_TTL_MS).toISOString(),
-    purpose: 'ship',
-    remoteHolder: SESSION,
-  });
-  const holders = readRemoteHolders();
-  const dead = deadLocalHolders(holders);
-  const next = holders.filter((holder) => !dead.includes(holder));
-  if (!next.includes(SESSION)) next.push(SESSION);
-  if (dead.length || !holders.includes(SESSION)) writeRemoteHolders(next);
-  if (dead.length) console.log(`SHIP_REMOTE_HOLDER_PRUNED ${dead.join(',')}`);
-  console.log('SHIP_REMOTE_HOLDER_REGISTERED');
-  return { ok: true, holder: null };
-}
-
-function refreshLease(paths) {
-  const lease = readJson(paths.lease);
-  if (!lease || lease.session !== SESSION) return;
-  const now = Date.now();
-  lease.heartbeatAt = new Date(now).toISOString();
-  lease.expiresAt = new Date(now + LEASE_TTL_MS).toISOString();
-  writeJson(paths.lease, lease);
-}
-
-function releaseLease(paths) {
-  const lease = readJson(paths.lease);
-  if (lease && lease.session === SESSION) {
-    if (lease.remoteHolder) releaseRemoteHolder(lease.remoteHolder);
-    rmSync(paths.lease, { force: true });
-  }
-}
+// ---------------------------------------------------------- public window
 
 export function requireHolderValue(value) {
   if (typeof value !== 'string') throw new Error('Native visibility holders are unverified.');
@@ -324,6 +328,111 @@ function releaseRemoteHolder(holder) {
   if (readRemoteHolders().includes(holder)) throw new Error('Native visibility holder was not released; retain recovery state.');
 }
 
+function pruneDeadHolders() {
+  const holders = readRemoteHolders();
+  const dead = deadLocalHolders(holders);
+  if (!dead.length) return;
+  writeRemoteHolders(holders.filter((holder) => !dead.includes(holder)));
+  console.log(`SHIP_REMOTE_HOLDER_PRUNED ${dead.join(',')}`);
+}
+
+/** Register a holder, make the repo public and start the guard. Caller holds the lock. */
+function joinWindow(holder) {
+  pruneDeadHolders();
+  const holders = readRemoteHolders();
+  if (!holders.includes(holder)) writeRemoteHolders([...holders, holder]);
+  console.log('SHIP_REMOTE_HOLDER_REGISTERED');
+  if (requireKnownVisibility(repoVisibility()) === 'PRIVATE') {
+    // Public BEFORE the push: a queued run that starts while the repo is
+    // private is refused by hosted runners.
+    console.log('SHIP_VISIBILITY_PUBLIC');
+    if (!setVisibility('public')) {
+      throw new Error(`could not make the repo public - hosted Actions runs will be refused. ${ADMIN_LOGIN_HINT} Unset GH_TOKEN or log in as an admin, then re-run.`);
+    }
+    if (requireKnownVisibility(repoVisibility()) !== 'PUBLIC') {
+      throw new Error('Public-before-push verification failed; refusing the release.');
+    }
+  }
+  startGuard();
+}
+
+/** Spawned through a short-lived middle process, so killing a ship's process tree leaves the guard alive. */
+function startGuard() {
+  spawnSync(process.execPath, [self, '--guard-spawn'], { cwd: workdir, stdio: 'ignore', windowsHide: true });
+}
+
+/** Every minute until private: close the window once no live holder and no run needs it. */
+async function guard(paths) {
+  workdir = paths.primary;
+  process.chdir(workdir);
+  const deadline = Date.now() + GUARD_MAX_MS;
+  while (Date.now() < deadline) {
+    await sleep(GUARD_POLL_MS);
+    try {
+      if (repoVisibility() === 'PRIVATE') return 0;
+      if (!tryLock(paths)) continue;
+      try {
+        await maybeFlipPrivate();
+      } finally {
+        releaseLock(paths);
+      }
+    } catch {
+      // Transient gh/network failure: try again next minute.
+    }
+  }
+  return 1;
+}
+
+/**
+ * Would pushing these files to main start any workflow? Unknown syntax answers
+ * yes and exclusions are ignored: a doubt costs a public window, never a refused run.
+ */
+export function pushNeedsRunners(files, workflows) {
+  const matches = (file, pattern) => posix.matchesGlob(file, pattern)
+    || posix.matchesGlob(file.replace(/(^|\/)\./g, '$1_'), pattern);
+  return workflows.some((source) => {
+    const block = onBlock(source);
+    if (!block) return true;
+    const lines = block.split(/\r?\n/);
+    if (/^on:[ \t]*[^\s#]/.test(lines[0])) return true;
+    const start = lines.findIndex((line) => /^  push:/.test(line));
+    // A push trigger written any other way (list form, odd indentation) also counts.
+    if (start < 0) return lines.some((line) => /^\s*(- +)?['"]?push['"]?\s*(:|$)/.test(line));
+    if (!/^  push:\s*(#.*)?$/.test(lines[start])) return true;
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => /^ {0,2}[^\s#]/.test(line));
+    const push = end < 0 ? rest : rest.slice(0, end);
+    const at = push.findIndex((line) => /^    paths:\s*(#.*)?$/.test(line));
+    if (at < 0) {
+      const tagsOnly = push.some((line) => /^    tags:/.test(line))
+        && !push.some((line) => /^    (branches|paths)/.test(line));
+      return !tagsOnly;
+    }
+    for (const line of push.slice(at + 1)) {
+      if (!line.trim() || /^\s*#/.test(line)) continue;
+      if (!/^\s*- /.test(line)) break;
+      const pattern = /^\s*- +(['"]?)([^'"#\s]+)\1\s*(?:#.*)?$/.exec(line)?.[2];
+      if (!pattern) return true;
+      if (!pattern.startsWith('!') && files.some((file) => matches(file, pattern))) return true;
+    }
+    return false;
+  });
+}
+
+/** What this push adds to main, and whether any of it needs hosted runners (committed content only). */
+function outgoing() {
+  const lines = (args) => git(args).split(/\r?\n/).filter(Boolean);
+  const range = `origin/${BASE_BRANCH}`;
+  const files = lines(['diff', '--name-only', '--no-renames', range, 'HEAD']);
+  const workflows = lines(['ls-tree', '-r', '--name-only', 'HEAD', '--', '.github/workflows'])
+    .filter((file) => /\.ya?ml$/.test(file))
+    .map((file) => git(['show', `HEAD:${file}`]));
+  return {
+    commits: lines(['log', '--oneline', `${range}..HEAD`]),
+    needsPublic: pushNeedsRunners(files, workflows),
+  };
+}
+
 function repoVisibility() {
   const raw = gh(['repo', 'view', '--json', 'visibility', '--jq', '.visibility']);
   return raw ? raw.toUpperCase() : null;
@@ -347,7 +456,7 @@ function setVisibility(visibility) {
   const result = spawnSync(
     'gh',
     ['repo', 'edit', '--visibility', visibility, '--accept-visibility-change-consequences'],
-    { cwd: root, stdio: 'inherit' },
+    { cwd: workdir, stdio: 'inherit', windowsHide: true },
   );
   return result.status === 0;
 }
@@ -355,7 +464,9 @@ function setVisibility(visibility) {
 function activeRuns() {
   const queued = requireActiveRunList(ghJson(['run', 'list', '--status', 'queued', '--limit', '20', '--json', 'databaseId']));
   const running = requireActiveRunList(ghJson(['run', 'list', '--status', 'in_progress', '--limit', '20', '--json', 'databaseId']));
-  return [...queued, ...running];
+  // A rollout waiting for its concurrency group is "pending" and still needs public.
+  const pending = requireActiveRunList(ghJson(['run', 'list', '--status', 'pending', '--limit', '20', '--json', 'databaseId']));
+  return [...queued, ...running, ...pending];
 }
 
 // ------------------------------------------------------------------- ship
@@ -446,8 +557,11 @@ function pushWithRetry() {
 
 function startHeartbeat(paths) {
   const timer = setInterval(() => {
-    refreshLock(paths);
-    refreshLease(paths);
+    try {
+      refreshLock(paths);
+    } catch (error) {
+      console.warn('ship: lock heartbeat skipped: ' + error.message); // a live pid keeps the lock anyway
+    }
   }, HEARTBEAT_MS);
   timer.unref();
   return () => clearInterval(timer);
@@ -470,8 +584,9 @@ function runWatcher(sha, { workflow, pushStartedAt, pushBaseSha } = {}) {
   return 1;
 }
 
-function recordEvidence() {
-  const result = spawnSync(process.execPath, [join(root, 'scripts', 'agent', 'state.mjs'), 'record'], {
+function recordEvidence(sha) {
+  // Pinned to this SHA: another agent may have committed on top during the watch.
+  const result = spawnSync(process.execPath, [join(root, 'scripts', 'agent', 'state.mjs'), 'record', '--sha', sha], {
     cwd: root,
     stdio: 'inherit',
   });
@@ -482,37 +597,26 @@ async function sleep(ms) {
   await new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
-/** Flip private only when nobody else can be affected (see module header). Returns false only when a private flip was attempted and did not stick. */
-async function maybeFlipPrivate(paths) {
-  const otherLease = readLease(paths);
-  if (otherLease && otherLease.session !== SESSION) {
-    console.log(`SHIP_VISIBILITY_KEPT_PUBLIC other lease: ${otherLease.session} (expires ${otherLease.expiresAt})`);
+/** Flip private only when nobody else can be affected. Caller holds the lock. Returns false only when a private flip was attempted and did not stick. */
+async function maybeFlipPrivate() {
+  if (repoVisibility() === 'PRIVATE') {
+    console.log('SHIP_VISIBILITY_PRIVATE');
     return true;
   }
-  if (readRemoteHolders().length) {
-    console.log('SHIP_VISIBILITY_KEPT_PUBLIC another workstation/console native holder exists');
-    return true;
+  const blocker = () => {
+    pruneDeadHolders();
+    if (readRemoteHolders().length) return 'another agent, workstation or the console still holds the public window';
+    const runs = activeRuns();
+    return runs.length ? `${runs.length} Actions run(s) queued/in progress` : null;
+  };
+  let reason = blocker();
+  if (!reason) {
+    // Re-check after a short settle: a console ship or a new run may appear in between.
+    await sleep(5000);
+    reason = blocker();
   }
-  const runs = activeRuns();
-  if (runs.length) {
-    console.log(`SHIP_VISIBILITY_KEPT_PUBLIC ${runs.length} Actions run(s) queued/in progress`);
-    return true;
-  }
-  // Re-check after a short settle: another session may have acquired the lease
-  // between the two calls (its ship flips public again before pushing, but a
-  // private window while its runs are queued would still fail them).
-  await sleep(5000);
-  const late = readLease(paths);
-  if (late && late.session !== SESSION) {
-    console.log(`SHIP_VISIBILITY_KEPT_PUBLIC lease appeared: ${late.session}`);
-    return true;
-  }
-  if (readRemoteHolders().length) {
-    console.log('SHIP_VISIBILITY_KEPT_PUBLIC a native holder appeared during the settle window');
-    return true;
-  }
-  if (activeRuns().length) {
-    console.log('SHIP_VISIBILITY_KEPT_PUBLIC a run appeared during the settle window');
+  if (reason) {
+    console.log(`SHIP_VISIBILITY_KEPT_PUBLIC ${reason}`);
     return true;
   }
   const edited = setVisibility('private');
@@ -524,7 +628,7 @@ async function maybeFlipPrivate(paths) {
     if (!edited || attempt === 3) break;
     await sleep(2000);
   }
-  console.error(`SHIP_VISIBILITY_FLIP_FAILED the repo is not verified private; the push and watch results above stand. ${ADMIN_LOGIN_HINT} Recover: confirm \`node scripts/ship/ship.mjs --may-flip-private\` exits 0, then run \`gh repo edit --visibility private --accept-visibility-change-consequences\` with an admin login. Re-running the flip is safe.`);
+  console.error(`SHIP_VISIBILITY_FLIP_FAILED the repo is not verified private; the push and watch results above stand. ${ADMIN_LOGIN_HINT} Recover with an admin login: node scripts/ship/ship.mjs --close-window (safe to re-run).`);
   return false;
 }
 
@@ -542,7 +646,7 @@ export function parseArgs(argv) {
       continue;
     }
     const name = token.slice(2);
-    if (['dry-run', 'no-push', 'no-watch', 'no-visibility', 'no-record', 'status', 'release-lease', 'force-release', 'may-flip-private', 'self-test', 'verify'].includes(name)) {
+    if (['dry-run', 'no-push', 'no-watch', 'no-visibility', 'no-record', 'status', 'release-lease', 'force-release', 'may-flip-private', 'self-test', 'verify', 'open-window', 'close-window', 'guard', 'guard-spawn'].includes(name)) {
       flags[name] = true;
       continue;
     }
@@ -570,10 +674,10 @@ export function validateReleaseOptions(flags) {
 
 function printStatus(paths) {
   const lock = readJson(paths.lock);
-  const lease = readLease(paths);
+  const holders = readRemoteHolders();
   console.log(`session    ${SESSION}`);
-  console.log(`lock       ${lock ? `${lock.session} pid=${lock.pid} expires=${lock.expiresAt}` : 'free'}`);
-  console.log(`lease      ${lease ? `${lease.session} expires=${lease.expiresAt}` : 'free'}`);
+  console.log(`lock       ${lock ? `${lock.session} pid=${lock.pid} active=${lockIsActive(lock)}` : 'free'}`);
+  console.log(`holders    ${holders.length ? holders.join(', ') : 'none'}`);
   console.log(`visibility ${repoVisibility() ?? 'unknown'}`);
   const runs = activeRuns();
   console.log(`runs       ${runs.length ? runs.map((run) => run.databaseId).join(', ') : 'none queued/in progress'}`);
@@ -597,20 +701,18 @@ export async function main(argv) {
 
   const paths = statePaths();
 
-  if (flags.status) return printStatus(paths);
-  if (flags['release-lease']) {
-    releaseLease(paths);
-    console.log('SHIP_LEASE_RELEASED');
+  if (flags['guard-spawn']) {
+    spawn(process.execPath, [self, '--guard'], { cwd: paths.primary, detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return 0;
   }
+  if (flags.guard) return guard(paths);
+  if (flags.status) return printStatus(paths);
   if (flags['may-flip-private']) {
-    const lease = readLease(paths);
-    if (lease && lease.session !== SESSION) {
-      console.log(`blocked: lease held by ${lease.session}`);
-      return 1;
-    }
-    if (readRemoteHolders().length) {
-      console.log('blocked: native workstation/console visibility holders exist');
+    const holders = readRemoteHolders();
+    const dead = deadLocalHolders(holders);
+    const live = holders.filter((holder) => !dead.includes(holder));
+    if (live.length) {
+      console.log(`blocked: public-window holder(s) ${live.join(', ')}`);
       return 1;
     }
     const runs = activeRuns();
@@ -620,6 +722,27 @@ export async function main(argv) {
     }
     return 0;
   }
+  if (flags['release-lease'] || flags['open-window'] || flags['close-window']) {
+    await waitForLock(paths);
+    try {
+      if (flags['release-lease']) {
+        releaseRemoteHolder(SESSION);
+        console.log('SHIP_LEASE_RELEASED');
+        return 0;
+      }
+      if (flags['open-window']) {
+        joinWindow(`window:${Date.now() + DISPATCH_WINDOW_MS}:${SESSION}`);
+        console.log('SHIP_WINDOW_OPEN dispatch within 10 minutes; the guard makes the repo private once no run is queued or in progress.');
+        return 0;
+      }
+      if (!(await maybeFlipPrivate())) return 1;
+      if (repoVisibility() === 'PRIVATE') return 0;
+      startGuard();
+      return 3;
+    } finally {
+      releaseLock(paths);
+    }
+  }
 
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { allowFail: true });
   if (!branch || branch === 'HEAD') {
@@ -627,11 +750,14 @@ export async function main(argv) {
     return 1;
   }
 
-  acquireLock(paths);
+  await waitForLock(paths);
   const stopHeartbeat = startHeartbeat(paths);
   console.log(`SHIP_START session=${SESSION} branch=${branch} head=${git(['rev-parse', '--short', 'HEAD'])}`);
 
-  try {
+  let joined = false;
+  let pushedAt = 0;
+
+  const ship = async () => {
     if (flags['dry-run']) {
       const needsRebase = !(() => {
         const upstream = git(['rev-parse', `origin/${BASE_BRANCH}`], { allowFail: true });
@@ -640,7 +766,7 @@ export async function main(argv) {
         return result.status === 0;
       })();
       const gate = runGate();
-      console.log(`SHIP_DRY_RUN rebase_needed=${needsRebase} visibility=${repoVisibility() ?? 'unknown'} gate=${gate ? 'PASS' : 'FAIL'}`);
+      console.log(`SHIP_DRY_RUN rebase_needed=${needsRebase} needs_public=${outgoing().needsPublic} visibility=${repoVisibility() ?? 'unknown'} gate=${gate ? 'PASS' : 'FAIL'}`);
       return gate ? 0 : 1;
     }
 
@@ -665,22 +791,14 @@ export async function main(argv) {
       return 0;
     }
 
-    const lease = acquireLease(paths);
-    if (!lease.ok) {
-      throw new Error(`Ship visibility lease is held by ${lease.holder.session}; wait for its release.`);
-    }
-    const visibility = requireKnownVisibility(repoVisibility());
-    if (visibility === 'PRIVATE') {
-      // Public BEFORE the push: a queued run that starts while the repo is
-      // private is refused by hosted runners.
-      console.log('SHIP_VISIBILITY_PUBLIC');
-      if (!setVisibility('public')) {
-        console.error(`ship: could not make the repo public - hosted Actions runs will be refused. ${ADMIN_LOGIN_HINT} Unset GH_TOKEN or log in as an admin, then re-run.`);
-        return 1;
-      }
-      if (requireKnownVisibility(repoVisibility()) !== 'PUBLIC') {
-        throw new Error('Public-before-push verification failed; refusing the release.');
-      }
+    requireKnownVisibility(repoVisibility());
+    const plan = recoverySha ? { commits: [], needsPublic: true } : outgoing();
+    for (const commit of plan.commits) console.log(`SHIP_PUSHING ${commit}`);
+    if (plan.needsPublic) {
+      joined = true;
+      joinWindow(SESSION);
+    } else {
+      console.log('SHIP_STAYS_PRIVATE this push starts no workflow');
     }
 
     const pushed = recoverySha ? { ok: true, sha: recoverySha } : pushWithRetry();
@@ -688,15 +806,19 @@ export async function main(argv) {
     if (recoverySha) {
       console.log(`SHIP_WATCH_ONLY ${recoverySha}`);
     } else {
+      pushedAt = Date.now();
       const remote = git(['ls-remote', 'origin', `refs/heads/${BASE_BRANCH}`], { allowFail: true });
       const remoteSha = remote ? remote.split(/\s+/)[0] : null;
       console.log(`SHIP_PUSHED ${pushed.sha}`);
       if (remoteSha && remoteSha !== pushed.sha) console.log(`SHIP_SUPERSEDED_IN_FLIGHT origin/main now ${remoteSha}`);
     }
 
+    // Other agents may push now; our holder keeps the window open for our runs.
+    releaseLock(paths);
     let watchStatus = runWatcher(pushed.sha, { workflow: flags.workflow, pushStartedAt: pushed.pushStartedAt, pushBaseSha: pushed.pushBaseSha });
+    await waitForLock(paths);
     if (watchStatus === 0) {
-      const recorded = recordEvidence();
+      const recorded = recordEvidence(pushed.sha);
       if (!recorded) {
         console.error('ship: ax:record failed; this release is not complete.');
         watchStatus = 1;
@@ -706,27 +828,28 @@ export async function main(argv) {
         if (verified.status !== 0) watchStatus = 1;
       }
     }
-
-    // Release the lease, then flip private only if nothing else is in flight.
-    // The check runs even when the repo was ALREADY public at the start: with
-    // several sessions sharing a public window the last ship out must close it,
-    // and maybeFlipPrivate() refuses while another lease or any run is live.
-    releaseLease(paths);
-    const flipped = await maybeFlipPrivate(paths);
-    releaseLock(paths);
-    releaseLease(paths);
-    if (!flipped && watchStatus === 0) watchStatus = 1;
     return watchStatus;
+  };
+
+  let status = 1;
+  try {
+    status = await ship();
   } finally {
-    stopHeartbeat();
-    // The lease must never outlive this process on a failure path; releasing it
-    // early is safe because maybeFlipPrivate() runs before this on success.
+    // Runs on success AND failure: a ship never leaves its own window open.
     try {
-      releaseLease(paths);
+      if (joined || pushedAt) {
+        const settle = joined && pushedAt ? pushedAt + RUN_CREATION_MS - Date.now() : 0;
+        if (settle > 0) await sleep(settle);
+        await waitForLock(paths);
+        if (joined) releaseRemoteHolder(SESSION);
+        if (!(await maybeFlipPrivate()) && status === 0) status = 1;
+      }
     } finally {
+      stopHeartbeat();
       releaseLock(paths);
     }
   }
+  return status;
 }
 
 // --------------------------------------------------------------- self-test
@@ -785,6 +908,19 @@ export function selfTest() {
   expect('live local lock survives delayed heartbeat', lockIsActive(localLock, { host: 'fixture', alive: () => true, now }));
   expect('dead local lock reclaimed', !lockIsActive(localLock, { host: 'fixture', alive: () => false, now }));
   expect('expired remote lock reclaimed', !lockIsActive(localLock, { host: 'another-host', now }));
+
+  const pruned = deadLocalHolders(['fixture#1', 'fixture#2', 'agent-console:x', `window:${now - 1}:a`, `window:${now + 1000}:b`],
+    { host: 'fixture', alive: (pid) => pid === 2, own: 'me', now });
+  expect('only dead and expired holders pruned', pruned.join() === `fixture#1,window:${now - 1}:a`, pruned.join());
+
+  const filtered = "on:\n  push:\n    branches: [main]\n    paths:\n      # note\n      - 'app/**'\n      - '!app/x'\njobs:\n";
+  expect('matching path needs public', pushNeedsRunners(['app/a/page.tsx'], [filtered]));
+  expect('dot file under a listed folder needs public', pushNeedsRunners(['app/.hidden'], [filtered]));
+  expect('docs push stays private', !pushNeedsRunners(['docs/x.md', 'AGENTS.md'], [filtered]));
+  expect('unfiltered push needs public', pushNeedsRunners(['docs/x.md'], ['on:\n  push:\n    branches: [main]\njobs:\n']));
+  expect('inline push needs public', pushNeedsRunners(['docs/x.md'], ['on: [push]\njobs:\n']));
+  expect('tag-only push stays private', !pushNeedsRunners(['app/a'], ["on:\n  push:\n    tags:\n      - 'v*'\njobs:\n"]));
+  expect('dispatch-only stays private', !pushNeedsRunners(['app/a'], ['on:\n  workflow_dispatch:\njobs:\n']));
 
   return { ok: failures.length === 0, failures };
 }

@@ -488,14 +488,15 @@ export function checkContract({ readWorkflow, listWorkflows, readFile, listFiles
 
   const ship = readFile('scripts/ship/ship.mjs').replace(/^\s*\/\/.*$/gm, '');
   requireTokens('ship.mjs', ship, [
-    'validateReleaseOptions(flags);', 'if (lockIsActive(existing))',
+    'validateReleaseOptions(flags);', 'if (lockIsActive(existing))', 'await waitForLock(paths);',
     'requireKnownVisibility(repoVisibility())',
     'requireActiveRunList(ghJson(', 'let watchStatus = runWatcher(pushed.sha,',
-    'const recorded = recordEvidence();', 'if (!recorded)',
-    'await maybeFlipPrivate(paths);', 'SHIP_PUSH_STARTED_AT',
+    'const recorded = recordEvidence(pushed.sha);', 'if (!recorded)',
+    // Private by default + parallel shipping (owner directive 2026-12-01).
+    'await maybeFlipPrivate()', 'joinWindow(SESSION);', 'startGuard();', 'SHIP_STAYS_PRIVATE', 'SHIP_PUSH_STARTED_AT',
     "writeJson(paths.lock, lock, { exclusive: true })", 'renameSync(temporary, file)',
     'refusing to treat unreadable state as absent', 'SHIP_REMOTE_HOLDER_REGISTERED',
-    'if (readRemoteHolders().length)', 'releaseRemoteHolder(lease.remoteHolder)',
+    'if (readRemoteHolders().length)', 'releaseRemoteHolder(SESSION)',
   ]);
   const watcher = activeLines(readFile('scripts/ship/watch-deploy.ps1'));
   requireTokens('watch-deploy.ps1', watcher, [
@@ -520,7 +521,7 @@ export function checkContract({ readWorkflow, listWorkflows, readFile, listFiles
     'Cannot verify repository visibility.', 'Cannot verify lease holders;',
   ]);
   requireTokens('AGENTS.md', readFile('AGENTS.md'), [
-    'Mandatory accelerated baseline', '510.240', 'pnpm run ship',
+    'Mandatory accelerated baseline', '510.240', 'pnpm run ship', 'PRIVATE BY DEFAULT',
   ]);
 
   // 10. Owner Fleet (owner directive 2026-10-05). The release stays exactly four components: a
