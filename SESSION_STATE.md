@@ -2,10 +2,10 @@
 
 Session: study-plan-404-2026-11-30
 Goal: Owner (30 Nov 2026): implement and fix 100% of the Study Plan / Reading error report (plan tasks open 404s, empty plans, 0/500), ship and verify live.
-Mode: blocked
-Updated: 2026-11-30T17:35:00Z
+Mode: done
+Updated: 2026-11-30T21:20:00Z
 Branch: main
-HEAD: 6d58bc696
+HEAD: 4ac5079aa
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -27,7 +27,7 @@ Rules
 ## Objective
 
 Fix the 30 Nov 2026 Study Plan error report: plan tasks that opened 404 / "not found", plans left empty, and the
-0/500 question (production check pending the owner's OK).
+0/500 scores (blank papers; owner approved the read-only check and the rule).
 
 ## Acceptance criteria
 
@@ -39,6 +39,7 @@ Fix the 30 Nov 2026 Study Plan error report: plan tasks that opened 404 / "not f
 
 - D-1 Links are resolved on read; only tasks that cannot open are replaced in place - a full rebuild would drop learner edits.
 - D-2 No automated tests (owner directive); a static guard checks every plan route has a page.
+- D-3 Owner: a paper submitted with nothing answered is not a result (`performance.count_blank_papers`, off).
 
 ## Touched files
 
@@ -55,13 +56,14 @@ Fix the 30 Nov 2026 Study Plan error report: plan tasks that opened 404 / "not f
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
 | ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | run 46463959131 | PASS |
-| deploy | production-deploy.yml | run 46472234523 | PASS |
+| build | build-images.yml | run 46478832238 | PASS |
+| deploy | production-deploy.yml | run 46479576911 | PASS |
 
 ## Blockers
 
-- 0/500 cause needs a read-only production query, which needs the owner's OK.
+- None.
 
 ## Next action
 
-1. On the owner's OK, run read-only SELECTs for the 0/500 attempts, the Reading conversion table and the plan rows.
+1. Wait for the owner's manual test and answers to the 5 decisions in
+   `docs/reports/2026-11-30-study-plan-and-scores-report-for-dr-ahmed.pdf`.
