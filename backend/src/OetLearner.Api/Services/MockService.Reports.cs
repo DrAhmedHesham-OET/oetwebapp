@@ -277,6 +277,7 @@ public sealed partial class MockService
                 Status = StudyPlanItemStatus.NotStarted,
                 Section = i == 0 ? "today" : "thisWeek",
                 ContentId = $"{contentPrefix}{i + 1}",
+                ContentRoute = actions[i].Route,
                 ItemType = "mock_remediation"
             });
         }

@@ -842,7 +842,7 @@ public partial class LearnerService
         }
         if (speakingBooking is not null && speakingBooking.PaymentStatus == PrivateSpeakingPaymentStatus.Succeeded)
         {
-            return new PaymentCaptureResult("completed", orderId, speakingBooking.StripePaymentIntentId, "/speaking/private", null);
+            return new PaymentCaptureResult("completed", orderId, speakingBooking.StripePaymentIntentId, "/private-speaking", null);
         }
         if (cartSession is not null && string.Equals(cartSession.Status, "fulfilled", StringComparison.OrdinalIgnoreCase))
         {
@@ -924,7 +924,7 @@ public partial class LearnerService
                 }
 
                 await CommitIfOwnedAsync(tx, ct);
-                return new PaymentCaptureResult("completed", orderId, capture.CaptureId, "/speaking/private", null);
+                return new PaymentCaptureResult("completed", orderId, capture.CaptureId, "/private-speaking", null);
             }
 
             if (cartSession is not null)

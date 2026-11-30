@@ -122,12 +122,12 @@ function SubtestSection({ subtest, delayIndex }: { subtest: SubtestPerformance; 
           <Stat label="Completed" value={String(subtest.completed)} hint={notes.length > 0 ? notes.join(' · ') : null} />
           <Stat
             label="Latest"
-            value={subtest.latest?.display ?? '—'}
+            value={subtest.latest?.display ?? 'No score yet'}
             hint={subtest.latest ? [formatResultDate(subtest.latest.at, timeZone), subtest.latest.note].filter(Boolean).join(' · ') : null}
           />
           <Stat
             label="Best"
-            value={subtest.best?.display ?? '—'}
+            value={subtest.best?.display ?? 'No score yet'}
             hint={subtest.best ? formatResultDate(subtest.best.at, timeZone) : null}
           />
         </dl>

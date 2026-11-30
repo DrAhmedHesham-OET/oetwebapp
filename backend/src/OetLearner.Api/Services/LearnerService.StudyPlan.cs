@@ -17,6 +17,7 @@ using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -28,7 +29,13 @@ public partial class LearnerService
         await EnsureLearnerProfileAsync(userId, cancellationToken);
         await EnsureUserAsync(userId, cancellationToken);
         var plan = await GetActiveStudyPlanEntityAsync(userId, cancellationToken);
-        var items = await db.StudyPlanItems.Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
+        var items = await db.StudyPlanItems.AsNoTracking().Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
+        var links = await StudyPlanLinksAsync(userId, items, cancellationToken);
+        if (await RepairStudyPlanAsync(userId, plan, items, links, cancellationToken))
+        {
+            items = await db.StudyPlanItems.AsNoTracking().Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
+            links = await StudyPlanLinksAsync(userId, items, cancellationToken);
+        }
         var latestJob = await GetLatestStudyPlanRegenerationJobAsync(plan.Id, cancellationToken);
         // F-076 (G04) — the final-24-hours mode: countdown to the learner's CONFIRMED
         // exam date plus a last-minute pack drawn from their own evidenced errors. A
@@ -43,7 +50,7 @@ public partial class LearnerService
             state = ToAsyncState(plan.State),
             checkpoint = plan.Checkpoint,
             weakSkillFocus = plan.WeakSkillFocus,
-            items = items.Select(StudyPlanItemDto).ToList(),
+            items = items.Select(item => StudyPlanItemDto(item, links[item.Id].Route)).ToList(),
             statusReasonCode = latestJob?.StatusReasonCode,
             statusMessage = latestJob?.StatusMessage,
             retryAfterMs = latestJob?.RetryAfterMs,
@@ -92,7 +99,7 @@ public partial class LearnerService
             await TryRefreshReadinessAsync(plan.UserId, cancellationToken);
         }
 
-        return StudyPlanItemDto(item);
+        return await StudyPlanItemDtoAsync(userId, item, cancellationToken);
     }
 
     private async Task TryRefreshReadinessAsync(string userId, CancellationToken cancellationToken)
@@ -155,7 +162,7 @@ public partial class LearnerService
         var plan = await db.StudyPlans.FirstAsync(x => x.Id == item.StudyPlanId, cancellationToken);
         await RecordEventAsync(plan.UserId, "study_plan_item_skipped", new { itemId = item.Id, planId = item.StudyPlanId, subtest = item.SubtestCode }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return StudyPlanItemDto(item);
+        return await StudyPlanItemDtoAsync(userId, item, cancellationToken);
     }
 
     public async Task<object> RescheduleStudyPlanItemAsync(string userId, string itemId, StudyPlanRescheduleRequest request, CancellationToken cancellationToken)
@@ -166,7 +173,7 @@ public partial class LearnerService
         var plan = await db.StudyPlans.FirstAsync(x => x.Id == item.StudyPlanId, cancellationToken);
         await RecordEventAsync(plan.UserId, "study_plan_item_rescheduled", new { itemId = item.Id, planId = item.StudyPlanId, dueDate = item.DueDate, subtest = item.SubtestCode }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return StudyPlanItemDto(item);
+        return await StudyPlanItemDtoAsync(userId, item, cancellationToken);
     }
 
     public async Task<object> ResetStudyPlanItemAsync(string userId, string itemId, CancellationToken cancellationToken)
@@ -174,23 +181,19 @@ public partial class LearnerService
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         item.Status = StudyPlanItemStatus.NotStarted;
         await db.SaveChangesAsync(cancellationToken);
-        return StudyPlanItemDto(item);
+        return await StudyPlanItemDtoAsync(userId, item, cancellationToken);
     }
 
     public async Task<object> SwapStudyPlanItemAsync(string userId, string itemId, StudyPlanSwapRequest request, CancellationToken cancellationToken)
     {
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
+        var picker = studyPlanContentPicker ?? new Planner.ContentPicker(db);
+        var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken);
 
         // Mode 1: candidates-only — list 3 alternatives without mutating.
         if (string.IsNullOrWhiteSpace(request.ReplacementContentId))
         {
-            if (studyPlanContentPicker is null)
-            {
-                return new { candidates = Array.Empty<object>(), note = "ContentPicker unavailable" };
-            }
-
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
-            var candidates = await studyPlanContentPicker.ResolveAlternativesAsync(item, user?.ActiveProfessionId, count: 3, cancellationToken);
+            var candidates = await picker.ResolveAlternativesAsync(item, profession, count: 3, cancellationToken);
             return new
             {
                 itemId = item.Id,
@@ -205,24 +208,25 @@ public partial class LearnerService
         }
 
         // Mode 2: apply swap — mark original Replaced, insert new item.
-        var replacement = await db.ContentItems
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == request.ReplacementContentId, cancellationToken);
+        var replacement = await picker.ResolveReplacementAsync(request.ReplacementContentId, item.SubtestCode, profession, item.DurationMinutes, cancellationToken)
+            ?? throw ApiException.Validation("study_plan_replacement_unavailable", "That replacement is not available. Choose another task.");
 
         var newItem = new StudyPlanItem
         {
             Id = $"plan-item-{Guid.NewGuid():N}",
             StudyPlanId = item.StudyPlanId,
-            Title = replacement?.Title ?? item.Title,
+            Title = replacement.Title.Length > 200 ? replacement.Title[..200] : replacement.Title,
             SubtestCode = item.SubtestCode,
-            DurationMinutes = replacement?.EstimatedDurationMinutes > 0 ? replacement.EstimatedDurationMinutes : item.DurationMinutes,
+            DurationMinutes = replacement.DurationMinutes,
             Rationale = $"Swapped from \"{item.Title}\" at your request. Comparable scope and duration.",
             DueDate = item.DueDate,
             Status = StudyPlanItemStatus.NotStarted,
             Section = item.Section,
-            ContentId = request.ReplacementContentId,
-            SourceContentId = request.ReplacementContentId,
-            ContentRoute = BuildRouteForReplacement(item.SubtestCode, request.ReplacementContentId, item.ItemType),
+            ContentId = replacement.ContentId,
+            SourceContentId = replacement.ContentId,
+            ContentRoute = string.Equals(item.ItemType, "mock", StringComparison.OrdinalIgnoreCase)
+                ? Planner.StudyPlanRoutes.Mock(item.SubtestCode)
+                : replacement.Route,
             ItemType = item.ItemType,
             PriorityScore = item.PriorityScore,
             WeekIndex = item.WeekIndex,
@@ -246,28 +250,7 @@ public partial class LearnerService
         }, cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
-        return StudyPlanItemDto(newItem);
-    }
-
-    private static string BuildRouteForReplacement(string subtest, string contentId, string itemType)
-    {
-        var lower = (subtest ?? string.Empty).ToLowerInvariant();
-        if (string.Equals(itemType, "mock", StringComparison.OrdinalIgnoreCase))
-        {
-            return $"/{lower}/mocks";
-        }
-        if (string.IsNullOrWhiteSpace(contentId))
-        {
-            return $"/{lower}";
-        }
-        return lower switch
-        {
-            "reading" => $"/reading/paper/{Uri.EscapeDataString(contentId)}",
-            "listening" => $"/listening/player/{Uri.EscapeDataString(contentId)}",
-            "writing" => "/writing/practice/library",
-            "speaking" => $"/speaking/roleplay/{Uri.EscapeDataString(contentId)}",
-            _ => $"/{lower}"
-        };
+        return await StudyPlanItemDtoAsync(userId, newItem, cancellationToken);
     }
 
     private async Task<BackgroundJobItem?> GetLatestStudyPlanRegenerationJobAsync(string planId, CancellationToken cancellationToken)
@@ -288,7 +271,99 @@ public partial class LearnerService
             .FirstOrDefault();
     }
 
-    private static object StudyPlanItemDto(StudyPlanItem item) => new
+    /// <summary>The page each item opens now. A stored link is never trusted: see <see cref="Planner.StudyPlanRoutes"/>.</summary>
+    private async Task<IReadOnlyDictionary<string, Planner.StudyPlanLink>> StudyPlanLinksAsync(
+        string userId, IReadOnlyCollection<StudyPlanItem> items, CancellationToken cancellationToken)
+        => await Planner.StudyPlanRoutes.ResolveAsync(
+            db, items, await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken), cancellationToken);
+
+    private async Task<object> StudyPlanItemDtoAsync(string userId, StudyPlanItem item, CancellationToken cancellationToken)
+    {
+        var links = await StudyPlanLinksAsync(userId, [item], cancellationToken);
+        return StudyPlanItemDto(item, links[item.Id].Route);
+    }
+
+    /// <summary>
+    /// Opening the plan heals it. An open task whose paper or card cannot be opened is given another one in place
+    /// (nothing else changes); a plan with no tasks, or whose planned weeks have passed, is rebuilt in the background.
+    /// Returns true when stored tasks changed. A failed repair never fails the page.
+    /// </summary>
+    private async Task<bool> RepairStudyPlanAsync(
+        string userId,
+        StudyPlan plan,
+        IReadOnlyCollection<StudyPlanItem> items,
+        IReadOnlyDictionary<string, Planner.StudyPlanLink> links,
+        CancellationToken cancellationToken)
+    {
+        if (!Tunables.StudyPlanAutoRepair.Value) return false;
+        try
+        {
+            var dead = items
+                .Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled && links[i.Id].Dead)
+                .Select(i => i.Id)
+                .ToList();
+            if (dead.Count > 0) await ReplaceDeadStudyPlanTasksAsync(userId, items, dead, cancellationToken);
+            await QueueStudyPlanRebuildIfStaleAsync(userId, plan, items.Count, cancellationToken);
+            return dead.Count > 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            db.ChangeTracker.Clear();
+            logger?.LogWarning(ex, "Could not repair the study plan of learner {UserId}.", userId);
+            return false;
+        }
+    }
+
+    private async Task ReplaceDeadStudyPlanTasksAsync(
+        string userId, IReadOnlyCollection<StudyPlanItem> items, List<string> deadIds, CancellationToken cancellationToken)
+    {
+        var picker = studyPlanContentPicker ?? new Planner.ContentPicker(db);
+        var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken);
+        var taken = new HashSet<string>(items.Select(i => i.ContentId).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        var tracked = await db.StudyPlanItems.Where(i => deadIds.Contains(i.Id)).ToListAsync(cancellationToken);
+        foreach (var item in tracked.OrderBy(i => i.DueDate))
+        {
+            var slot = new Planner.StudyPlanTemplateSlot
+            {
+                Subtest = item.SubtestCode,
+                Kind = Planner.StudyPlanSlotKinds.NextUnattemptedPaper,
+                Minutes = item.DurationMinutes,
+            };
+            // With nothing left to give, this is the sub-test hub with no content id, so it is not repaired again.
+            var content = await picker.ResolveAsync(slot, userId, profession, item.WeekIndex, taken, cancellationToken);
+            var title = content.Title.Length > 200 ? content.Title[..200] : content.Title;
+            var rationale = string.IsNullOrEmpty(item.Title) ? item.Rationale : item.Rationale.Replace(item.Title, title);
+            item.Rationale = rationale.Length > 1024 ? rationale[..1024] : rationale;
+            item.Title = title;
+            item.ContentId = content.ContentId;
+            item.SourceContentId = content.ContentId;
+            item.ContentRoute = content.Route;
+            item.DurationMinutes = content.DurationMinutes;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>At most once per cooldown, so a plan that cannot be filled never loops.</summary>
+    private async Task QueueStudyPlanRebuildIfStaleAsync(string userId, StudyPlan plan, int itemCount, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (itemCount > 0 && !(plan.PlanWindowEnd < today)) return;
+        if (!await db.Goals.AsNoTracking().AnyAsync(
+                g => g.UserId == userId && g.TargetExamDateSetByUser && g.TargetExamDate >= today, cancellationToken)) return;
+
+        var jobs = await db.BackgroundJobs.AsNoTracking()
+            .Where(x => x.Type == JobType.StudyPlanRegeneration && x.ResourceId == plan.Id)
+            .Select(x => new { x.State, x.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var since = DateTimeOffset.UtcNow.AddHours(-Tunables.StudyPlanRepairCooldownHours.Value);
+        if (jobs.Any(j => j.State is AsyncState.Queued or AsyncState.Processing || j.CreatedAt >= since)) return;
+
+        await LearnerWorkflowCoordinator.QueueStudyPlanRegenerationAsync(db, userId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static object StudyPlanItemDto(StudyPlanItem item, string route) => new
     {
         itemId = item.Id,
         title = item.Title,
@@ -300,7 +375,7 @@ public partial class LearnerService
         section = item.Section,
         contentId = item.ContentId,
         itemType = item.ItemType,
-        route = string.IsNullOrWhiteSpace(item.ContentRoute) ? StudyPlanRouteForItem(item) : item.ContentRoute,
+        route,
         slotKind = item.SlotKind,
         weekIndex = item.WeekIndex,
         priorityScore = item.PriorityScore,
@@ -310,20 +385,4 @@ public partial class LearnerService
         actualMinutesSpent = item.ActualMinutesSpent,
         replacedById = item.ReplacedById
     };
-
-    private static string StudyPlanRouteForItem(StudyPlanItem item)
-    {
-        if (string.Equals(item.ItemType, "mock", StringComparison.OrdinalIgnoreCase)) return "/mocks";
-        if (string.Equals(item.SubtestCode, "vocabulary", StringComparison.OrdinalIgnoreCase)) return "/vocabulary";
-        if (string.IsNullOrWhiteSpace(item.ContentId)) return $"/{item.SubtestCode.ToLowerInvariant()}";
-
-        return item.SubtestCode.ToLowerInvariant() switch
-        {
-            "writing" => "/writing/practice/library",
-            "speaking" => $"/speaking/roleplay/{Uri.EscapeDataString(item.ContentId)}",
-            "reading" => "/reading",
-            "listening" => $"/listening/player/{Uri.EscapeDataString(item.ContentId)}",
-            _ => $"/{item.SubtestCode.ToLowerInvariant()}"
-        };
-    }
 }

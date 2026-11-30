@@ -9,9 +9,11 @@ public sealed record TemplateSelection(StudyPlanTemplate Template, StudyPlanTemp
 
 /// <summary>
 /// Picks the best matching active template for a learner given total weeks,
-/// tier, weak skills, target band, and profession. Falls back to any free-tier
-/// active template if no scoped match exists, so the generator never returns
-/// without a template to materialise.
+/// tier, weak skills, target band, and profession. Tier falls back to the free
+/// templates, and an exam date no template covers takes the nearest length, so
+/// the generator only returns without a template when none is active at all.
+/// Single-sub-test and micro plans are special modes: used only if nothing
+/// general is active.
 /// </summary>
 public class StudyPlanTemplateSelector(LearnerDbContext db)
 {
@@ -31,13 +33,12 @@ public class StudyPlanTemplateSelector(LearnerDbContext db)
 
         var ids = allowedTemplateIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // Round totalWeeks into [MinWeeks, MaxWeeks] window; templates that
-        // span the learner's runway qualify.
-        var candidates = await db.StudyPlanTemplates
+        var active = await db.StudyPlanTemplates
             .AsNoTracking()
             .Where(t => t.IsActive)
-            .Where(t => t.MinWeeks <= totalWeeks && t.MaxWeeks >= totalWeeks)
             .ToListAsync(cancellationToken);
+        var general = active.Where(t => !IsSpecialMode(t)).ToList();
+        var candidates = general.Count > 0 ? general : active;
 
         var inTier = candidates.Where(c => ids.Contains(c.Id)).ToList();
         if (inTier.Count == 0)
@@ -56,7 +57,7 @@ public class StudyPlanTemplateSelector(LearnerDbContext db)
 
         if (inTier.Count == 0)
         {
-            // Total fallback: pick any active template in the week range.
+            // Total fallback: pick any active template.
             inTier = candidates;
         }
 
@@ -64,6 +65,11 @@ public class StudyPlanTemplateSelector(LearnerDbContext db)
         {
             return null;
         }
+
+        // Templates that span the learner's runway (distance 0); otherwise the nearest length.
+        int Distance(StudyPlanTemplate t) => Math.Max(0, Math.Max(t.MinWeeks - totalWeeks, totalWeeks - t.MaxWeeks));
+        var nearest = inTier.Min(t => Distance(t));
+        inTier = inTier.Where(t => Distance(t) == nearest).ToList();
 
         // Score: profession match (+3), band match (+2), focus tag matching weak (+1 each).
         StudyPlanTemplate? best = null;
@@ -103,7 +109,10 @@ public class StudyPlanTemplateSelector(LearnerDbContext db)
         return new TemplateSelection(best, body);
     }
 
-    private static IReadOnlyList<string> ParseTags(string json)
+    private static bool IsSpecialMode(StudyPlanTemplate template)
+        => ParseTags(template.FocusTagsJson).Any(tag => tag is "single-subtest" or "micro");
+
+    internal static IReadOnlyList<string> ParseTags(string json)
     {
         try
         {

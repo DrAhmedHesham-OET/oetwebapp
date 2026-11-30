@@ -1251,6 +1251,16 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
         }
 
+        if (job.Type == JobType.StudyPlanRegeneration && !string.IsNullOrWhiteSpace(job.ResourceId))
+        {
+            // Otherwise the plan says "queued" for ever and the page waits for a build that will never run.
+            var plan = await db.StudyPlans.FirstOrDefaultAsync(item => item.Id == job.ResourceId, cancellationToken);
+            if (plan is not null && plan.State is AsyncState.Queued or AsyncState.Processing)
+            {
+                plan.State = AsyncState.Failed;
+            }
+        }
+
         if (job.Type == JobType.ConversationEvaluation && !string.IsNullOrWhiteSpace(job.ResourceId))
         {
             // A failed evaluation is never stored as a zero score; once its bounded retries are spent the session becomes

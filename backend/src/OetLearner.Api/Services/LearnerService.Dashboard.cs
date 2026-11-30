@@ -54,13 +54,17 @@ public partial class LearnerService
             .Where(x => string.Equals(x.ItemType, "mock", StringComparison.OrdinalIgnoreCase))
             .OrderBy(x => x.DueDate)
             .FirstOrDefault();
+        var links = await StudyPlanLinksAsync(
+            userId,
+            todaysTasks.Concat(new[] { nextPlanItem, nextMockItem }.OfType<StudyPlanItem>()).DistinctBy(x => x.Id).ToList(),
+            cancellationToken);
         var primaryActions = new List<object>
         {
             new { id = "resume-study-plan", label = "Resume Study Plan", route = "/study-plan" }
         };
         if (nextPlanItem is not null)
         {
-            primaryActions.Add(new { id = "start-next-task", label = "Start Next Task", route = StudyPlanRouteForItem(nextPlanItem) });
+            primaryActions.Add(new { id = "start-next-task", label = "Start Next Task", route = links[nextPlanItem.Id].Route });
         }
         if (evidence.EvaluationId is not null)
         {
@@ -72,7 +76,7 @@ public partial class LearnerService
             cards = new
             {
                 examDate = new { value = profile.Goal.TargetExamDate, route = "/goals" },
-                todaysTasks = todaysTasks.Select(StudyPlanItemDto),
+                todaysTasks = todaysTasks.Select(x => StudyPlanItemDto(x, links[x.Id].Route)),
                 latestEvaluatedSubmission = evidence.EvaluationId is null || evidence.AttemptId is null
                     ? null
                     : new { evaluationId = evidence.EvaluationId, attemptId = evidence.AttemptId, subtest = evidence.SubtestCode, scoreRange = GovernedScoreRange(evidence.SubtestCode, evidence.ScoreRange, evidence.ScaledScore, evidence.ScoreConversionTableVersionKey, evidence.ScoreConversionPassed), route = AttemptFeedbackRoute(evidence.SubtestCode!, evidence.EvaluationId) },
@@ -82,7 +86,7 @@ public partial class LearnerService
                 momentum = new { streakDays = dailyStreak?.Current ?? profile.User.CurrentStreak, completionRate, dueItems = dueItems.Count, completedDueItems },
                 nextMockRecommendation = nextMockItem is null
                     ? null
-                    : new { title = nextMockItem.Title, route = StudyPlanRouteForItem(nextMockItem), rationale = nextMockItem.Rationale }
+                    : new { title = nextMockItem.Title, route = links[nextMockItem.Id].Route, rationale = nextMockItem.Rationale }
             },
             engagement = new
             {

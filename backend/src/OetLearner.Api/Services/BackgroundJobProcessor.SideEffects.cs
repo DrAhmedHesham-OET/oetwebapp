@@ -235,19 +235,23 @@ public partial class BackgroundJobProcessor
             return;
         }
 
-        await notifications.CreateForLearnerAsync(
-            NotificationEventKey.LearnerStudyPlanRegenerated,
-            priorPlan.UserId,
-            "study_plan",
-            result.PlanId,
-            result.Version.ToString(),
-            new Dictionary<string, object?>
-            {
-                ["message"] = $"Your study plan has been refreshed (v{result.Version}, {result.ItemsCreated} new tasks).",
-                ["templateId"] = result.TemplateId,
-                ["trigger"] = trigger.ToString()
-            },
-            cancellationToken);
+        // "Refreshed, 0 new tasks" would only tell the learner about an empty plan.
+        if (result.ItemsCreated > 0)
+        {
+            await notifications.CreateForLearnerAsync(
+                NotificationEventKey.LearnerStudyPlanRegenerated,
+                priorPlan.UserId,
+                "study_plan",
+                result.PlanId,
+                result.Version.ToString(),
+                new Dictionary<string, object?>
+                {
+                    ["message"] = $"Your study plan has been refreshed (v{result.Version}, {result.ItemsCreated} new tasks).",
+                    ["templateId"] = result.TemplateId,
+                    ["trigger"] = trigger.ToString()
+                },
+                cancellationToken);
+        }
 
         db.AnalyticsEvents.Add(new AnalyticsEventRecord
         {

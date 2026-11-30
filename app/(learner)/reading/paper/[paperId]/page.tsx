@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -290,6 +291,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setContentLockedMessage(null);
     try {
       const loadedStructure = await getReadingStructureLearner(paperId);
       setStructure(loadedStructure);
@@ -342,7 +344,12 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
         pendingAnswersRef.current = {};
       }
     } catch (err) {
-      setError(readErrorMessage(err, 'Failed to load Reading paper.'));
+      // A paper the learner's package does not include is an explained restriction (as on Listening), not an error.
+      if (isContentLockedError(err)) {
+        setContentLockedMessage(readContentLockedMessage(err));
+      } else {
+        setError(readErrorMessage(err, 'Failed to load Reading paper.'));
+      }
     } finally {
       setLoading(false);
     }
@@ -1040,7 +1047,12 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   if (!structure) {
     return (
       <>
-        <InlineAlert variant="error">{error ?? 'Paper not found.'}</InlineAlert>
+        <InlineAlert
+          variant="error"
+          action={<Button asChild size="sm" variant="outline"><Link href="/reading">Back to Reading</Link></Button>}
+        >
+          {error ?? 'This Reading paper is not available.'}
+        </InlineAlert>
       </>
     );
   }

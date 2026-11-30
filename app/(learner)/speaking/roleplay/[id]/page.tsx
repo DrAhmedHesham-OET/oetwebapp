@@ -13,6 +13,7 @@
  * consent, skips the warm-up and opens the prep timer.
  */
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { SpeakingRoleCard } from '@/components/domain/speaking-role-card';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
@@ -21,6 +22,7 @@ import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakin
 import { useFreePracticeLimit } from '@/components/domain/InsufficientCreditsModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { ApiError, fetchRoleCard } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { showCreditFeedback } from '@/lib/credit-feedback';
@@ -247,7 +249,12 @@ export default function RoleCardPreview() {
   if (!card) {
     return (
       <>
-        <InlineAlert variant="error">Role card not found for this task.</InlineAlert>
+        <InlineAlert
+          variant="error"
+          action={<Button asChild size="sm" variant="outline"><Link href="/speaking">Back to Speaking</Link></Button>}
+        >
+          This role-play card is not available.
+        </InlineAlert>
       </>
     );
   }

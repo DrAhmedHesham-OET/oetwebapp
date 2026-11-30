@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Planner;
 
@@ -56,6 +57,10 @@ public class StudyPlanGenerator(
                 userId, totalWeeks, tier);
             return await PersistEmptyPlanAsync(userId, goal, totalWeeks, minutesPerDay, weights, tier, cancellationToken);
         }
+
+        // A distant exam is planned one stretch at a time; the plan is rebuilt when that stretch ends.
+        var weeksToExam = totalWeeks;
+        totalWeeks = PlannedWeeks(weeksToExam, selection.Template);
 
         var inputsSnapshot = new
         {
@@ -141,7 +146,7 @@ public class StudyPlanGenerator(
             db.StudyPlanItems.Update(preserved);
         }
 
-        var newItems = await MaterialiseAsync(plan, selection, user.ActiveProfessionId, weakSubtests, weights, alreadyPicked, cancellationToken);
+        var newItems = await MaterialiseAsync(plan, selection, weeksToExam <= totalWeeks, user.ActiveProfessionId, weakSubtests, weights, alreadyPicked, cancellationToken);
 
         // Phase 4: premium personalization seam. Only run for non-free tiers
         // and only when a personalizer is wired (DI optional).
@@ -178,6 +183,7 @@ public class StudyPlanGenerator(
     private async Task<List<StudyPlanItem>> MaterialiseAsync(
         StudyPlan plan,
         TemplateSelection selection,
+        bool endsAtExam,
         string? professionId,
         IReadOnlyCollection<string> weakSubtests,
         IReadOnlyDictionary<string, double> weights,
@@ -199,9 +205,16 @@ public class StudyPlanGenerator(
 
         var reviewBudgetPerDay = Math.Max(3, plan.MinutesPerDayBudget / 6);
 
+        // A plan that reaches the exam ends on the template's last week (its exam week), whatever the two lengths are.
+        // One that stops short of a distant exam never schedules that week: it cycles the earlier ones.
+        if (!endsAtExam && templateWeeks.Count > 1) templateWeeks.RemoveAt(templateWeeks.Count - 1);
+        var shift = endsAtExam ? plan.TotalWeeks - templateWeeks.Count : 0;
+
         for (var w = 0; w < plan.TotalWeeks; w++)
         {
-            var templateWeek = templateWeeks[Math.Min(w, templateWeeks.Count - 1)];
+            var templateWeek = templateWeeks[endsAtExam
+                ? Math.Clamp(w - shift, 0, templateWeeks.Count - 1)
+                : w % templateWeeks.Count];
             for (var d = 0; d < templateWeek.Days.Count; d++)
             {
                 var templateDay = templateWeek.Days[d];
@@ -231,7 +244,7 @@ public class StudyPlanGenerator(
                                 linkedReviewItemId: review.ReviewItemId,
                                 contentId: null,
                                 sourceContentId: null,
-                                contentRoute: "/recalls",
+                                contentRoute: StudyPlanRoutes.Recalls,
                                 durationOverride: review.DurationMinutes));
                         }
                         continue;
@@ -258,17 +271,18 @@ public class StudyPlanGenerator(
         // Add checkpoint items.
         foreach (var checkpoint in selection.Body.Checkpoints)
         {
-            var dueDate = today.AddDays((checkpoint.AfterWeek + 1) * 7);
-            if (dueDate > (plan.PlanWindowEnd ?? today.AddYears(1))) continue;
+            var afterWeek = checkpoint.AfterWeek + shift;
+            var dueDate = today.AddDays((afterWeek + 1) * 7);
+            if (afterWeek < 0 || dueDate > (plan.PlanWindowEnd ?? today.AddYears(1))) continue;
             var subtest = checkpoint.Subtests.FirstOrDefault() ?? StudyPlanSubtestCodes.Mock;
             var slot = new StudyPlanTemplateSlot
             {
                 Subtest = subtest,
                 Kind = checkpoint.Kind,
                 Minutes = checkpoint.Kind == StudyPlanSlotKinds.FullMock ? 180 : 45,
-                RationaleHint = $"Week {checkpoint.AfterWeek + 1} checkpoint"
+                RationaleHint = $"Week {afterWeek + 1} checkpoint"
             };
-            var resolved = await contentPicker.ResolveAsync(slot, plan.UserId, professionId, checkpoint.AfterWeek, alreadyPicked, cancellationToken);
+            var resolved = await contentPicker.ResolveAsync(slot, plan.UserId, professionId, afterWeek, alreadyPicked, cancellationToken);
             items.Add(BuildItem(plan, slot, dueDate, StudyPlanSections.NextCheckpoint, 999, weakSubtests, weights,
                 title: BuildItemTitle(slot, resolved),
                 subtest: subtest,
@@ -307,7 +321,7 @@ public class StudyPlanGenerator(
                 linkedReviewItemId: review.ReviewItemId,
                 contentId: null,
                 sourceContentId: null,
-                contentRoute: "/recalls",
+                contentRoute: StudyPlanRoutes.Recalls,
                 durationOverride: review.DurationMinutes));
         }
     }
@@ -546,6 +560,8 @@ public class StudyPlanGenerator(
             learnerAdded = items.Count(i => i.SourceContentId == null);
         }
 
+        if (selection is not null) totalWeeks = PlannedWeeks(totalWeeks, selection.Template);
+
         var approxTasks = selection is not null
             ? Math.Max(1, totalWeeks * 3)
             : 0;
@@ -563,7 +579,10 @@ public class StudyPlanGenerator(
             LearnerAddedItemCount: learnerAdded,
             ApproxTaskCount: approxTasks,
             NoTemplateReason: selection is null
-                ? $"No template covers {totalWeeks} weeks (supported range 2–16)."
+                ? "No active study-plan template is available."
                 : null);
     }
+
+    private static int PlannedWeeks(int weeksToExam, StudyPlanTemplate template)
+        => Math.Min(weeksToExam, Math.Max(template.MaxWeeks, Tunables.StudyPlanMaxPlannedWeeks.Value));
 }

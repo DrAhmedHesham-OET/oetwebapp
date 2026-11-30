@@ -99,11 +99,13 @@ export interface StudyPlanFinalDay {
  * last-minute drills come from the same payload, so the page never renders a
  * plan without its countdown.
  */
-export async function fetchStudyPlanSnapshot(): Promise<{ tasks: StudyPlanTask[]; finalDay: StudyPlanFinalDay | null }> {
+export async function fetchStudyPlanSnapshot(): Promise<{ tasks: StudyPlanTask[]; finalDay: StudyPlanFinalDay | null; building: boolean }> {
   const plan = await apiRequest<ApiRecord>('/v1/study-plan');
   return {
     tasks: (plan.items ?? []).map(toStudyPlanTask),
     finalDay: (plan.finalDay as StudyPlanFinalDay | null) ?? null,
+    // The plan is being built (or rebuilt) in the background right now.
+    building: plan.state === 'queued' || plan.state === 'processing',
   };
 }
 

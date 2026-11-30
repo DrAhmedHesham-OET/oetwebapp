@@ -17,7 +17,7 @@ import { apiClient } from '@/lib/api';
 
 interface PracticeTask {
   order: number; contentId: string; title: string; subtestCode: string; taskType: string;
-  durationMinutes: number; difficulty: string; isWeakArea: boolean;
+  durationMinutes: number; isWeakArea: boolean;
   /** Where the task opens; set by the API. */
   route?: string;
 }

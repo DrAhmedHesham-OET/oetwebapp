@@ -5737,7 +5737,7 @@ public sealed class ListeningLearnerService(
             return $"/listening/practice/{Uri.EscapeDataString(partCode.ToLowerInvariant())}";
         }
 
-        return mode is "exam" or "home" ? "/listening/exam" : "/listening/practice";
+        return mode is "exam" or "home" ? "/listening/exam" : "/listening";
     }
 
     private static string? AssetDownloadPath(ContentPaperAsset? asset)

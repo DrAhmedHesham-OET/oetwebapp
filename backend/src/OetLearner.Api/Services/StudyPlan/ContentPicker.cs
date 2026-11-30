@@ -11,13 +11,22 @@ public sealed record ResolvedSlotContent(
     int DurationMinutes);
 
 /// <summary>
-/// Resolves a template slot into concrete content for a learner.
-/// Queries the ContentItem catalog for unattempted, profession-matched material.
-/// Falls back gracefully when no candidate exists (returns a generic prompt
-/// rather than failing the whole plan).
+/// Resolves a template slot into concrete content for a learner, picking unattempted material the learner's pages can
+/// actually open: Reading and Listening from <c>ContentPapers</c>, Speaking from <c>RolePlayCards</c>, Writing from the
+/// task library. Falls back gracefully when no candidate exists (returns a hub prompt rather than failing the plan).
 /// </summary>
 public class ContentPicker(LearnerDbContext db)
 {
+    // A plan asks for the same lists in every slot, so they are read once per instance (one request or job).
+    private readonly Dictionary<(string Subtest, string? Profession), List<Candidate>> candidateCache = new();
+    private readonly Dictionary<(string UserId, string Subtest), HashSet<string>> attemptedCache = new();
+
+    /// <summary><paramref name="AltId"/> is the second id the same content is known by (a role card's ContentItem).</summary>
+    private sealed record Candidate(string Id, string? AltId, string Title, string Route, int Minutes, IReadOnlyList<string> Tags)
+    {
+        public bool IsIn(ICollection<string> ids) => ids.Contains(Id) || (AltId is not null && ids.Contains(AltId));
+    }
+
     public async Task<ResolvedSlotContent> ResolveAsync(
         StudyPlanTemplateSlot slot,
         string userId,
@@ -29,24 +38,28 @@ public class ContentPicker(LearnerDbContext db)
         return slot.Kind switch
         {
             StudyPlanSlotKinds.CustomContent
-                => await ResolveCustomContentAsync(slot, alreadyPicked, cancellationToken),
+                => await ResolveCustomContentAsync(slot, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.NextUnattemptedPaper
-                => await ResolveNextUnattemptedAsync(slot, userId, professionId, alreadyPicked, cancellationToken),
+                => await ResolveUnattemptedAsync(slot, $"Next {slot.Subtest} paper", userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.DrillByTag
-                => await ResolveDrillByTagAsync(slot, userId, professionId, alreadyPicked, cancellationToken),
+                => await ResolveUnattemptedAsync(slot, $"{slot.Subtest} drill", userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.WeakSkillFocus
-                => await ResolveWeakSkillFocusAsync(slot, userId, professionId, alreadyPicked, cancellationToken),
+                => await ResolveUnattemptedAsync(slot, $"{slot.Subtest} focus practice", userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.FullMock or StudyPlanSlotKinds.MiniMock
-                => Fallback(slot, $"{(slot.Kind == StudyPlanSlotKinds.FullMock ? "Full" : "Mini")} mock — {slot.Subtest}", RouteForSubtest(slot.Subtest, null, isMock: true)),
+                => Fallback(slot, $"{(slot.Kind == StudyPlanSlotKinds.FullMock ? "Full" : "Mini")} mock — {slot.Subtest}", StudyPlanRoutes.Mock(slot.Subtest)),
             StudyPlanSlotKinds.ExpertReviewSubmission
-                => Fallback(slot, $"Submit a {slot.Subtest} attempt for expert review", $"/{slot.Subtest.ToLowerInvariant()}/expert-request"),
+                => Fallback(slot,
+                    slot.Subtest is StudyPlanSubtestCodes.Writing or StudyPlanSubtestCodes.Speaking
+                        ? $"Submit a {slot.Subtest} attempt for expert review"
+                        : $"Review your latest {slot.Subtest} answers",
+                    StudyPlanRoutes.ExpertReview(slot.Subtest)),
             StudyPlanSlotKinds.SpacedRepReview
-                => Fallback(slot, "Spaced-repetition review", "/recalls"),
+                => Fallback(slot, "Spaced-repetition review", StudyPlanRoutes.Recalls),
             StudyPlanSlotKinds.VocabularyFlashcards
-                => Fallback(slot, "Vocabulary flashcards", "/vocabulary/flashcards"),
+                => Fallback(slot, "Vocabulary flashcards", StudyPlanRoutes.RecallWords),
             StudyPlanSlotKinds.PronunciationDrill
-                => Fallback(slot, "Pronunciation drill", "/speaking/pronunciation"),
-            _ => Fallback(slot, $"{slot.Subtest} task", RouteForSubtest(slot.Subtest, null, isMock: false))
+                => Fallback(slot, "Pronunciation drill", StudyPlanRoutes.Pronunciation),
+            _ => Fallback(slot, $"{slot.Subtest} task", StudyPlanRoutes.Hub(slot.Subtest))
         };
     }
 
@@ -60,220 +73,179 @@ public class ContentPicker(LearnerDbContext db)
         if (!string.IsNullOrWhiteSpace(original.SourceContentId)) taken.Add(original.SourceContentId);
         if (!string.IsNullOrWhiteSpace(original.ContentId)) taken.Add(original.ContentId);
 
-        var candidates = await BaseQuery(original.SubtestCode, professionId)
-            .Where(c => !taken.Contains(c.Id))
-            .Where(c => c.EstimatedDurationMinutes >= Math.Max(5, original.DurationMinutes - 10)
-                     && c.EstimatedDurationMinutes <= original.DurationMinutes + 15)
-            .OrderBy(c => c.DifficultyRating)
-            .Take(count)
-            .Select(c => new { c.Id, c.Title, c.EstimatedDurationMinutes, c.SubtestCode })
-            .ToListAsync(cancellationToken);
-
-        return candidates
-            .Select(c => new ResolvedSlotContent(
-                c.Id,
-                c.Title,
-                RouteForSubtest(c.SubtestCode, c.Id, isMock: false),
-                c.EstimatedDurationMinutes <= 0 ? original.DurationMinutes : c.EstimatedDurationMinutes))
+        var open = (await CandidatesAsync(original.SubtestCode, professionId, cancellationToken))
+            .Where(c => !c.IsIn(taken))
             .ToList();
+        var similar = open
+            .Where(c => c.Minutes >= Math.Max(5, original.DurationMinutes - 10) && c.Minutes <= original.DurationMinutes + 15)
+            .ToList();
+
+        // A full paper is rarely the length of a short slot: offer it rather than nothing.
+        return (similar.Count > 0 ? similar : open)
+            .Take(count)
+            .Select(c => ToContent(c, original.DurationMinutes))
+            .ToList();
+    }
+
+    /// <summary>Everything of one sub-test the learner's pages can open.</summary>
+    public async Task<IReadOnlyList<ResolvedSlotContent>> OpenContentAsync(string subtest, string? professionId, CancellationToken cancellationToken)
+        => (await CandidatesAsync(subtest, professionId, cancellationToken)).Select(c => ToContent(c, 0)).ToList();
+
+    /// <summary>The learner's chosen swap, or null when their pages could not open it.</summary>
+    public async Task<ResolvedSlotContent?> ResolveReplacementAsync(
+        string contentId,
+        string subtest,
+        string? professionId,
+        int fallbackMinutes,
+        CancellationToken cancellationToken)
+    {
+        var match = (await CandidatesAsync(subtest, professionId, cancellationToken))
+            .FirstOrDefault(c => c.Id == contentId || c.AltId == contentId);
+        return match is null ? null : ToContent(match, fallbackMinutes);
     }
 
     private async Task<ResolvedSlotContent> ResolveCustomContentAsync(
         StudyPlanTemplateSlot slot,
+        string? professionId,
         ISet<string> alreadyPicked,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(slot.ContentId))
+        if (!string.IsNullOrWhiteSpace(slot.ContentId))
         {
-            return Fallback(slot, "Coach-recommended task", RouteForSubtest(slot.Subtest, null, isMock: false));
+            // The slot's own sub-test first; an author may also have pinned content from another one.
+            foreach (var subtest in new[]
+                     {
+                         slot.Subtest, StudyPlanSubtestCodes.Reading, StudyPlanSubtestCodes.Listening,
+                         StudyPlanSubtestCodes.Speaking, StudyPlanSubtestCodes.Writing,
+                     }.Distinct())
+            {
+                var match = await ResolveReplacementAsync(slot.ContentId, subtest, professionId, slot.Minutes, cancellationToken);
+                if (match is null) continue;
+                alreadyPicked.Add(match.ContentId!);
+                return match;
+            }
         }
 
-        var item = await db.ContentItems
-            .AsNoTracking()
-            .Where(c => c.Id == slot.ContentId)
-            .Select(c => new { c.Id, c.Title, c.SubtestCode, c.EstimatedDurationMinutes })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (item is null)
-        {
-            return Fallback(slot, "Coach-recommended task", RouteForSubtest(slot.Subtest, null, isMock: false));
-        }
-
-        alreadyPicked.Add(item.Id);
-        return new ResolvedSlotContent(
-            item.Id,
-            item.Title,
-            RouteForSubtest(item.SubtestCode, item.Id, isMock: false),
-            item.EstimatedDurationMinutes <= 0 ? slot.Minutes : item.EstimatedDurationMinutes);
+        return Fallback(slot, "Coach-recommended task", StudyPlanRoutes.Hub(slot.Subtest));
     }
 
-    private async Task<ResolvedSlotContent> ResolveNextUnattemptedAsync(
+    private async Task<ResolvedSlotContent> ResolveUnattemptedAsync(
         StudyPlanTemplateSlot slot,
+        string fallbackTitle,
         string userId,
         string? professionId,
         ISet<string> alreadyPicked,
         CancellationToken cancellationToken)
     {
-        var attemptedIds = await db.Attempts
-            .AsNoTracking()
-            .Where(a => a.UserId == userId && a.SubtestCode == slot.Subtest)
-            .Select(a => a.ContentId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
+        var attempted = await AttemptedIdsAsync(userId, slot.Subtest, cancellationToken);
+        var open = (await CandidatesAsync(slot.Subtest, professionId, cancellationToken))
+            .Where(c => !c.IsIn(attempted) && !c.IsIn(alreadyPicked))
+            .ToList();
 
-        var skip = new HashSet<string>(attemptedIds, StringComparer.OrdinalIgnoreCase);
-        foreach (var id in alreadyPicked) skip.Add(id);
+        if (slot.Kind == StudyPlanSlotKinds.DrillByTag && slot.Tags is { Count: > 0 })
+        {
+            var tagged = open
+                .Where(c => c.Tags.Any(tag => slot.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)))
+                .ToList();
+            // Writing links to the library, so an untagged task title would promise the wrong drill. Elsewhere a real
+            // paper or card beats an empty prompt.
+            if (tagged.Count > 0 || slot.Subtest == StudyPlanSubtestCodes.Writing) open = tagged;
+        }
 
-        var pick = await BaseQuery(slot.Subtest, professionId)
-            .Where(c => !skip.Contains(c.Id))
-            .OrderBy(c => c.DifficultyRating)
-            .ThenBy(c => c.CreatedAt)
-            .Select(c => new { c.Id, c.Title, c.SubtestCode, c.EstimatedDurationMinutes })
-            .FirstOrDefaultAsync(cancellationToken);
-
+        var pick = open.FirstOrDefault();
         if (pick is null)
         {
-            return Fallback(slot, $"Next {slot.Subtest} paper", RouteForSubtest(slot.Subtest, null, isMock: false));
+            return Fallback(slot, fallbackTitle, StudyPlanRoutes.Hub(slot.Subtest));
         }
 
         alreadyPicked.Add(pick.Id);
-        return new ResolvedSlotContent(
-            pick.Id,
-            pick.Title,
-            RouteForSubtest(pick.SubtestCode, pick.Id, isMock: false),
-            pick.EstimatedDurationMinutes <= 0 ? slot.Minutes : pick.EstimatedDurationMinutes);
+        return ToContent(pick, slot.Minutes);
     }
 
-    private async Task<ResolvedSlotContent> ResolveDrillByTagAsync(
-        StudyPlanTemplateSlot slot,
-        string userId,
-        string? professionId,
-        ISet<string> alreadyPicked,
-        CancellationToken cancellationToken)
+    private async Task<List<Candidate>> CandidatesAsync(string subtest, string? professionId, CancellationToken ct)
     {
-        // No first-class tag column on ContentItem yet; match against ScenarioType
-        // and Difficulty as a stand-in for tag-based filtering.
-        var query = BaseQuery(slot.Subtest, professionId);
-        if (slot.Tags is { Count: > 0 })
+        if (!candidateCache.TryGetValue((subtest, professionId), out var candidates))
         {
-            var tagSet = slot.Tags.Select(t => t.ToLowerInvariant()).ToList();
-            query = query.Where(c =>
-                c.ScenarioType != null && tagSet.Contains(c.ScenarioType.ToLower()));
+            candidateCache[(subtest, professionId)] = candidates = await LoadCandidatesAsync(subtest, professionId, ct);
         }
 
-        var attemptedIds = await db.Attempts
-            .AsNoTracking()
-            .Where(a => a.UserId == userId && a.SubtestCode == slot.Subtest)
+        return candidates;
+    }
+
+    private async Task<List<Candidate>> LoadCandidatesAsync(string subtest, string? professionId, CancellationToken ct)
+    {
+        switch (subtest)
+        {
+            case StudyPlanSubtestCodes.Reading or StudyPlanSubtestCodes.Listening:
+                var papers = await StudyPlanRoutes.OpenablePapers(db, professionId)
+                    .Where(p => p.SubtestCode == subtest)
+                    .OrderByDescending(p => p.Priority)
+                    .ThenBy(p => p.CreatedAt)
+                    .ThenBy(p => p.Id)
+                    .Select(p => new { p.Id, p.Title, p.EstimatedDurationMinutes, p.TagsCsv })
+                    .ToListAsync(ct);
+                return papers
+                    .Select(p => new Candidate(p.Id, null, p.Title, StudyPlanRoutes.ContentPage(subtest, p.Id), p.EstimatedDurationMinutes,
+                        (p.TagsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+                    .ToList();
+
+            case StudyPlanSubtestCodes.Speaking:
+                return (await StudyPlanRoutes.OpenableRoleCardsAsync(db, professionId, ct))
+                    .Select(c => new Candidate(c.Id, c.ContentItemId, c.Title, StudyPlanRoutes.ContentPage(subtest, c.Id), c.Minutes,
+                        [c.PrimaryCategory, .. StudyPlanTemplateSelector.ParseTags(c.SecondaryTagsJson)]))
+                    .ToList();
+
+            case StudyPlanSubtestCodes.Writing:
+                var query = db.ContentItems.AsNoTracking()
+                    .Where(c => c.SubtestCode == subtest && c.Status == ContentStatus.Published);
+                if (!string.IsNullOrWhiteSpace(professionId))
+                {
+                    query = query.Where(c => c.ProfessionId == null || c.ProfessionId == professionId);
+                }
+
+                var tasks = await query
+                    .OrderBy(c => c.DifficultyRating)
+                    .ThenBy(c => c.CreatedAt)
+                    .Select(c => new { c.Id, c.Title, c.EstimatedDurationMinutes, c.ScenarioType })
+                    .ToListAsync(ct);
+                return tasks
+                    .Select(c => new Candidate(c.Id, null, c.Title, StudyPlanRoutes.Hub(subtest), c.EstimatedDurationMinutes,
+                        c.ScenarioType is null ? Array.Empty<string>() : new[] { c.ScenarioType }))
+                    .ToList();
+
+            default:
+                return [];
+        }
+    }
+
+    private async Task<HashSet<string>> AttemptedIdsAsync(string userId, string subtest, CancellationToken ct)
+    {
+        if (attemptedCache.TryGetValue((userId, subtest), out var cached)) return cached;
+
+        var ids = await db.Attempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.SubtestCode == subtest)
             .Select(a => a.ContentId)
             .Distinct()
-            .ToListAsync(cancellationToken);
+            .ToListAsync(ct);
 
-        var skip = new HashSet<string>(attemptedIds, StringComparer.OrdinalIgnoreCase);
-        foreach (var id in alreadyPicked) skip.Add(id);
-
-        var pick = await query
-            .Where(c => !skip.Contains(c.Id))
-            .OrderBy(c => c.DifficultyRating)
-            .Select(c => new { c.Id, c.Title, c.SubtestCode, c.EstimatedDurationMinutes })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (pick is null)
+        // Papers and role cards are attempted in their own tables.
+        ids.AddRange(subtest switch
         {
-            return Fallback(slot, $"{slot.Subtest} drill", RouteForSubtest(slot.Subtest, null, isMock: false));
-        }
+            StudyPlanSubtestCodes.Reading => await db.ReadingAttempts.AsNoTracking()
+                .Where(a => a.UserId == userId).Select(a => a.PaperId).Distinct().ToListAsync(ct),
+            StudyPlanSubtestCodes.Listening => await db.ListeningAttempts.AsNoTracking()
+                .Where(a => a.UserId == userId).Select(a => a.PaperId).Distinct().ToListAsync(ct),
+            StudyPlanSubtestCodes.Speaking => await db.SpeakingSessions.AsNoTracking()
+                .Where(a => a.UserId == userId).Select(a => a.RolePlayCardId).Distinct().ToListAsync(ct),
+            _ => new List<string>(),
+        });
 
-        alreadyPicked.Add(pick.Id);
-        return new ResolvedSlotContent(
-            pick.Id,
-            pick.Title,
-            RouteForSubtest(pick.SubtestCode, pick.Id, isMock: false),
-            pick.EstimatedDurationMinutes <= 0 ? slot.Minutes : pick.EstimatedDurationMinutes);
+        return attemptedCache[(userId, subtest)] = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
     }
 
-    private async Task<ResolvedSlotContent> ResolveWeakSkillFocusAsync(
-        StudyPlanTemplateSlot slot,
-        string userId,
-        string? professionId,
-        ISet<string> alreadyPicked,
-        CancellationToken cancellationToken)
-    {
-        // Treat weak-skill-focus like next-unattempted but bias toward easier
-        // material so the learner can rebuild confidence.
-        var attemptedIds = await db.Attempts
-            .AsNoTracking()
-            .Where(a => a.UserId == userId && a.SubtestCode == slot.Subtest)
-            .Select(a => a.ContentId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-
-        var skip = new HashSet<string>(attemptedIds, StringComparer.OrdinalIgnoreCase);
-        foreach (var id in alreadyPicked) skip.Add(id);
-
-        var pick = await BaseQuery(slot.Subtest, professionId)
-            .Where(c => !skip.Contains(c.Id))
-            .OrderBy(c => c.DifficultyRating)
-            .Select(c => new { c.Id, c.Title, c.SubtestCode, c.EstimatedDurationMinutes })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (pick is null)
-        {
-            return Fallback(slot, $"{slot.Subtest} focus practice", RouteForSubtest(slot.Subtest, null, isMock: false));
-        }
-
-        alreadyPicked.Add(pick.Id);
-        return new ResolvedSlotContent(
-            pick.Id,
-            pick.Title,
-            RouteForSubtest(pick.SubtestCode, pick.Id, isMock: false),
-            pick.EstimatedDurationMinutes <= 0 ? slot.Minutes : pick.EstimatedDurationMinutes);
-    }
-
-    private IQueryable<ContentItem> BaseQuery(string subtest, string? professionId)
-    {
-        var q = db.ContentItems
-            .AsNoTracking()
-            .Where(c => c.SubtestCode == subtest)
-            .Where(c => c.Status == ContentStatus.Published);
-
-        if (!string.IsNullOrWhiteSpace(professionId))
-        {
-            q = q.Where(c => c.ProfessionId == null || c.ProfessionId == professionId);
-        }
-
-        return q;
-    }
+    private static ResolvedSlotContent ToContent(Candidate c, int fallbackMinutes)
+        => new(c.Id, c.Title, c.Route, c.Minutes <= 0 ? fallbackMinutes : c.Minutes);
 
     private static ResolvedSlotContent Fallback(StudyPlanTemplateSlot slot, string title, string route)
         => new(null, title, route, slot.Minutes);
-
-    private static string RouteForSubtest(string subtest, string? contentId, bool isMock)
-    {
-        var lower = (subtest ?? string.Empty).ToLowerInvariant();
-        if (isMock)
-        {
-            return lower switch
-            {
-                "reading" => "/reading/mocks",
-                "listening" => "/listening/mocks",
-                "speaking" => "/speaking/mocks",
-                "writing" => "/writing/mocks",
-                _ => "/mocks"
-            };
-        }
-
-        if (string.IsNullOrWhiteSpace(contentId))
-        {
-            return $"/{lower}";
-        }
-
-        return lower switch
-        {
-            "reading" => $"/reading/paper/{Uri.EscapeDataString(contentId)}",
-            "listening" => $"/listening/player/{Uri.EscapeDataString(contentId)}",
-            "writing" => "/writing/practice/library",
-            "speaking" => $"/speaking/roleplay/{Uri.EscapeDataString(contentId)}",
-            "vocabulary" => "/vocabulary",
-            _ => $"/{lower}"
-        };
-    }
 }

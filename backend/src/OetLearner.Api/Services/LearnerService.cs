@@ -1252,10 +1252,10 @@ public partial class LearnerService(
     private static string AttemptFeedbackRoute(string subtest, string evaluationId) => subtest switch
     {
         "writing" => $"/writing/result?id={Uri.EscapeDataString(evaluationId)}",
-        "speaking" => $"/speaking/result/{evaluationId}",
+        "speaking" => $"/speaking/results/{evaluationId}",
         "reading" => "/reading",
-        "listening" => $"/listening/task/{evaluationId}",
-        _ => $"/history/{evaluationId}"
+        "listening" => "/listening",
+        _ => "/submissions"
     };
 
     /// <summary>Gateways with a server-to-server payment status lookup that

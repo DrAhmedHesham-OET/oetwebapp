@@ -2,6 +2,7 @@
 
 import { OET_LR_RAW_MAX } from '@/lib/scoring';
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
@@ -633,7 +634,12 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
   if (!session) {
     return (
       <>
-        <InlineAlert variant="error">{error ?? 'Listening paper not found.'}</InlineAlert>
+        <InlineAlert
+          variant="error"
+          action={<Button asChild size="sm" variant="outline"><Link href="/listening">Back to Listening</Link></Button>}
+        >
+          {error ?? 'This Listening paper is not available.'}
+        </InlineAlert>
       </>
     );
   }

@@ -451,6 +451,7 @@ public partial class LearnerService
         if (request.PreviousAttempts.HasValue && request.PreviousAttempts.Value < 0)
             throw ApiException.Validation("invalid_previous_attempts", "Previous attempts cannot be negative.", [new ApiFieldError("previousAttempts", "out_of_range", "Must be 0 or greater.")]);
 
+        var planInputsBefore = StudyPlanInputs(goal);
         goal.ExamFamilyCode = examFamilyCode;
         if (!string.IsNullOrWhiteSpace(request.ProfessionId)) goal.ProfessionId = request.ProfessionId;
         if (request.TargetExamDate.HasValue)
@@ -476,6 +477,8 @@ public partial class LearnerService
         await RecordEventAsync(userId, "goals_saved", new { userId, professionId = goal.ProfessionId, targetExamDate = goal.TargetExamDate }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
+        await QueueStudyPlanBuildIfGoalsChangedAsync(userId, goal, planInputsBefore, cancellationToken);
+
         // Full Course / Crash bundles (owner brief 28 Oct 2026): any save that sets an explicit computer / home mode tops up the website
         // Listening/Reading exams a buyer with a Paper or not-yet-chosen mode was not given, once per bundle (idempotent, so a repeat is a cheap no-op).
         // Switching TO Paper removes nothing. The goals are already saved, so a ledger hiccup here must never fail the save:
@@ -494,6 +497,39 @@ public partial class LearnerService
         }
 
         return GoalDto(goal);
+    }
+
+    private static string StudyPlanInputs(LearnerGoal goal) => string.Join('|',
+        goal.ExamFamilyCode, goal.ProfessionId, goal.TargetExamDate, goal.TargetExamDateSetByUser, goal.StudyHoursPerWeek,
+        goal.WeakSubtestsJson, goal.TargetWritingScore, goal.TargetSpeakingScore, goal.TargetReadingScore, goal.TargetListeningScore);
+
+    /// <summary>
+    /// Saving goals is what the learner does to get a plan (the Goals page calls nothing else), so a change to anything
+    /// the plan is built from builds it. The goals are saved already: a failure here never fails the save, and opening
+    /// the Study Plan page retries an empty plan.
+    /// </summary>
+    private async Task QueueStudyPlanBuildIfGoalsChangedAsync(string userId, LearnerGoal goal, string inputsBefore, CancellationToken cancellationToken)
+    {
+        if (!Tunables.StudyPlanAutoRepair.Value || !goal.TargetExamDateSetByUser || StudyPlanInputs(goal) == inputsBefore) return;
+        try
+        {
+            await GetActiveStudyPlanEntityAsync(userId, cancellationToken);
+            await LearnerWorkflowCoordinator.QueueStudyPlanRegenerationAsync(db, userId, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            db.ChangeTracker.Clear();
+            logger?.LogWarning(ex, "Could not queue a study-plan build for learner {UserId} after the goals changed.", userId);
+        }
+    }
+
+    /// <summary>A date the learner changes in Settings is theirs; the untouched onboarding placeholder stays one.</summary>
+    private static void ApplySettingsExamDate(LearnerGoal goal, DateOnly? date)
+    {
+        if (date is null || date == goal.TargetExamDate) return;
+        goal.TargetExamDate = date;
+        goal.TargetExamDateSetByUser = true;
     }
 
     private static void ValidateScoreRange(int? score, string fieldName, string examFamilyCode)
@@ -609,11 +645,13 @@ public partial class LearnerService
         var goal = await db.Goals.FirstAsync(x => x.UserId == userId, cancellationToken);
         if (section.Equals("goals", StringComparison.OrdinalIgnoreCase))
         {
+            var inputsBefore = StudyPlanInputs(goal);
             ApplyGoalSettingsPatch(goal, request.Values);
             goal.UpdatedAt = DateTimeOffset.UtcNow;
             await RecordEventAsync(userId, "settings_changed", new { userId, section = "goals" }, cancellationToken);
             LogAudit(userId, "Updated", "Settings", "goals", "Updated goal settings");
             await db.SaveChangesAsync(cancellationToken);
+            await QueueStudyPlanBuildIfGoalsChangedAsync(userId, goal, inputsBefore, cancellationToken);
             return new { section = "goals", values = GoalSettingsDto(goal) };
         }
 
@@ -704,9 +742,10 @@ public partial class LearnerService
                 studyValues[key] = value;
             }
 
+            var inputsBefore = StudyPlanInputs(goal);
             if (request.Values.TryGetValue("targetExamDate", out var targetExamDate))
             {
-                goal.TargetExamDate = ReadDateOnly(targetExamDate) ?? goal.TargetExamDate;
+                ApplySettingsExamDate(goal, ReadDateOnly(targetExamDate));
             }
 
             if (request.Values.TryGetValue("studyHoursPerWeek", out var studyHoursPerWeek))
@@ -735,6 +774,7 @@ public partial class LearnerService
             await RecordEventAsync(userId, "settings_changed", new { userId, section = "study" }, cancellationToken);
             LogAudit(userId, "Updated", "Settings", "study", "Updated study settings");
             await db.SaveChangesAsync(cancellationToken);
+            await QueueStudyPlanBuildIfGoalsChangedAsync(userId, goal, inputsBefore, cancellationToken);
             studyValues["targetExamDate"] = goal.TargetExamDate;
             studyValues["studyHoursPerWeek"] = goal.StudyHoursPerWeek;
             studyValues["targetCountry"] = goal.TargetCountry;
@@ -921,7 +961,7 @@ public partial class LearnerService
 
         if (values.TryGetValue("targetExamDate", out var targetExamDate))
         {
-            goal.TargetExamDate = ReadDateOnly(targetExamDate) ?? goal.TargetExamDate;
+            ApplySettingsExamDate(goal, ReadDateOnly(targetExamDate));
         }
 
         if (values.TryGetValue("overallGoal", out var overallGoal))

@@ -749,6 +749,57 @@ export function checkoutRouteFailures(repoRoot = root) {
   return failures;
 }
 
+/**
+ * Study-plan links must open a real page (30 Nov 2026 incident: every Reading task of a study plan opened "HTTP 404",
+ * and expert-review and pronunciation tasks pointed at pages that never existed). Every route written in
+ * StudyPlanRoutes.cs must match an app/**\/page.tsx, and the plan code may not write routes of its own.
+ * A static source scan, not a test runner.
+ */
+export function studyPlanRouteFailures(repoRoot = root) {
+  const failures = [];
+  const services = join(repoRoot, 'backend', 'src', 'OetLearner.Api', 'Services');
+  const routesPath = join(services, 'StudyPlan', 'StudyPlanRoutes.cs');
+  const appDir = join(repoRoot, 'app');
+  if (!existsSync(services) || !existsSync(appDir)) return failures;
+  if (!existsSync(routesPath)) return ['StudyPlanRoutes.cs: the one place study-plan links are built is missing'];
+
+  const pages = [];
+  const walk = (folder, segments) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        walk(join(folder, entry.name), /^\(.*\)$/.test(entry.name) ? segments : [...segments, entry.name]);
+      } else if (entry.name === 'page.tsx') {
+        pages.push(segments);
+      }
+    }
+  };
+  walk(appDir, []);
+  const opens = (route) => {
+    const wanted = route.split('/').filter(Boolean);
+    return pages.some((page) => page.length === wanted.length && page.every((part, i) => part.startsWith('[') || part === wanted[i]));
+  };
+
+  // The Retired() map lists the dead links older plans stored, so it is the one block allowed to name missing pages.
+  const routes = readFileSync(routesPath, 'utf8').split('private static string? Retired(')[0];
+  for (const [, literal] of routes.matchAll(/"(\/[^"\s]*)"/g)) {
+    if (!opens(literal.replace(/\{[^}]*\}/g, 'x'))) {
+      failures.push(`StudyPlanRoutes.cs: "${literal}" has no page under app/; a plan task would open a 404`);
+    }
+  }
+  for (const file of [
+    'StudyPlan/ContentPicker.cs',
+    'StudyPlan/StudyPlanGenerator.cs',
+    'LearnerService.StudyPlan.cs',
+    '../Endpoints/StudyPlanTemplateAdminEndpoints.cs',
+  ]) {
+    const path = join(services, ...file.split('/'));
+    if (existsSync(path) && /"\/(reading|listening|writing|speaking|mocks?|recalls|vocabulary|pronunciation)\b/.test(readFileSync(path, 'utf8'))) {
+      failures.push(`${file}: build study-plan links in StudyPlanRoutes.cs, not here`);
+    }
+  }
+  return failures;
+}
+
 function listCsFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -776,7 +827,7 @@ export function scanRepo(rootDir = root) {
     readWorkflow: (file) => readFile(join('.github', 'workflows', file)),
     readFile,
     listFiles: (relativeDir) => listTextFiles(rootDir, relativeDir),
-  }), ...maxRouteFailures(rootDir), ...checkoutRouteFailures(rootDir)];
+  }), ...maxRouteFailures(rootDir), ...checkoutRouteFailures(rootDir), ...studyPlanRouteFailures(rootDir)];
 }
 
 export function main() {

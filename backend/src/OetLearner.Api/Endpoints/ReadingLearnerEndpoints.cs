@@ -59,12 +59,12 @@ public static class ReadingLearnerEndpoints
                 .WhereAttemptable(globalPolicy.AllowAttemptOnArchivedPaper)
                 .FirstOrDefaultAsync(ct);
             if (paper is null)
-                return Results.NotFound();
+                throw PaperUnavailable();
 
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             if (!await CanLearnerSeePaperAsync(db, http, userId, paper, ct))
-                return Results.NotFound();
+                throw PaperUnavailable();
 
             await entitlements.RequireAccessAsync(userId, paper, ct);
             var resolvedPolicy = await policyService.ResolveForUserAsync(userId, ct);
@@ -1868,6 +1868,10 @@ public static class ReadingLearnerEndpoints
             AllowResumeAfterExpiry: false,
             AllowPaperReadingMode: false);
     }
+
+    /// <summary>A bare 404 reached the learner as "HTTP 404"; this says it in words.</summary>
+    private static ApiException PaperUnavailable()
+        => ApiException.NotFound("reading_paper_not_found", "This Reading paper is not available.");
 
     private static async Task<bool> CanLearnerSeePaperAsync(
         LearnerDbContext db,

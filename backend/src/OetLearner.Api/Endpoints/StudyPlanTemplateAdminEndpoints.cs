@@ -398,7 +398,7 @@ public static class StudyPlanTemplateAdminEndpoints
                     if (slot.Kind == StudyPlanSlotKinds.SpacedRepReview)
                     {
                         slotDtos.Add(new StudyPlanTemplatePreviewSlotDto(slot.Subtest, slot.Kind, slot.Minutes,
-                            Title: "Spaced-rep review (resolved at runtime)", ContentId: null, Route: "/recalls"));
+                            Title: "Spaced-rep review (resolved at runtime)", ContentId: null, Route: StudyPlanRoutes.Recalls));
                         continue;
                     }
 

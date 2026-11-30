@@ -379,7 +379,7 @@ public sealed class ListeningAnalyticsService(LearnerDbContext db) : IListeningA
             plan.Add(new ListeningActionPlanItemDto(
                 Headline: $"Target: {top.Label}",
                 Detail: $"This pattern accounts for {top.Count} of your recent missed items. Focus your next 30 minutes on a targeted drill before another mock attempt.",
-                Route: "/listening/drills"));
+                Route: Assessment.MockNextStepRouteResolver.Listening(top.ErrorType)));
         }
 
         var weakestPart = parts

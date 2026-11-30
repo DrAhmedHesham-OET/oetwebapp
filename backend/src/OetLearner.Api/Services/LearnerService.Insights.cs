@@ -813,14 +813,14 @@ public partial class LearnerService
         var orderedSubtests = subtests
             .OrderBy(s => subtestScores.GetValueOrDefault(s, 300.0))
             .ToList();
-        var availableContentCounts = await db.ContentItems
-            .AsNoTracking()
-            .Where(content =>
-                subtests.Contains(content.SubtestCode)
-                && content.Status == ContentStatus.Published)
-            .GroupBy(content => content.SubtestCode)
-            .Select(group => new { Subtest = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(row => row.Subtest, row => row.Count, ct);
+        // Only what the learner's pages can open, from the same source as the study plan.
+        var picker = studyPlanContentPicker ?? new Planner.ContentPicker(db);
+        var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, ct);
+        var available = new Dictionary<string, IReadOnlyList<Planner.ResolvedSlotContent>>();
+        foreach (var code in subtests)
+        {
+            available[code] = await picker.OpenContentAsync(code, profession, ct);
+        }
 
         int taskIndex = 0;
         while (allocatedMinutes < targetMinutes)
@@ -838,28 +838,16 @@ public partial class LearnerService
             if (allocatedMinutes + taskDuration > targetMinutes + 3) break;
 
             // Get adaptive content for this subtest
-            var contentCount = availableContentCounts.GetValueOrDefault(subtest);
-            var randomOffset = contentCount > 0
-                ? RandomNumberGenerator.GetInt32(contentCount)
-                : 0;
-            var content = contentCount == 0
-                ? null
-                : await db.ContentItems
-                    .AsNoTracking()
-                    .Where(c => c.SubtestCode == subtest && c.Status == ContentStatus.Published)
-                    .OrderBy(c => c.Id)
-                    .Skip(randomOffset)
-                    .Select(c => new { c.Id, c.Title, c.SubtestCode, c.EstimatedDurationMinutes, c.Difficulty })
-                    .FirstOrDefaultAsync(ct);
-
-            if (content is not null)
+            var pool = available[subtest];
+            if (pool.Count > 0)
             {
+                var content = pool[RandomNumberGenerator.GetInt32(pool.Count)];
                 sessionItems.Add(new
                 {
                     order = taskIndex + 1,
-                    contentId = content.Id,
+                    contentId = content.ContentId,
                     title = content.Title,
-                    subtestCode = content.SubtestCode,
+                    subtestCode = subtest,
                     taskType = subtest switch
                     {
                         "reading" => "passage-comprehension",
@@ -869,17 +857,7 @@ public partial class LearnerService
                         _ => "practice"
                     },
                     durationMinutes = taskDuration,
-                    // Where the task opens: the same content routes as
-                    // LearnerAttemptHistoryService.RouteFor (Speaking has no
-                    // per-item route, so it opens its hub).
-                    route = subtest switch
-                    {
-                        "reading" => $"/reading/paper/{Uri.EscapeDataString(content.Id)}",
-                        "listening" => $"/listening/paper/{Uri.EscapeDataString(content.Id)}",
-                        "writing" => $"/writing/practice/session/{Uri.EscapeDataString(content.Id)}",
-                        _ => $"/{subtest}",
-                    },
-                    difficulty = content.Difficulty,
+                    route = content.Route,
                     isWeakArea = subtestScores.GetValueOrDefault(subtest, (double)OetScoring.ScaledPassGradeCPlus) < OetScoring.ScaledPassGradeB
                 });
                 allocatedMinutes += taskDuration;

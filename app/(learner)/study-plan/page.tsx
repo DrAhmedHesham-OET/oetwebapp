@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   PlayCircle,
@@ -30,6 +31,11 @@ import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { StudyPlanProgressPanel } from '@/components/domain/dashboard/study-plan-progress-panel';
+import { queryKeys } from '@/lib/query/keys';
+
+/** How often, and how many times, the page looks for a plan that is still being built. */
+const BUILD_POLL_MS = 4000;
+const BUILD_POLL_LIMIT = 30;
 
 const SUBTEST_ICONS: Record<SubTest, React.ElementType> = {
   Reading: BookOpen,
@@ -63,6 +69,9 @@ export default function StudyPlanPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedRationale, setExpandedRationale] = useState<string | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [buildPolls, setBuildPolls] = useState(0);
+  const queryClient = useQueryClient();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -71,6 +80,7 @@ export default function StudyPlanPage() {
       const snapshot = await fetchStudyPlanSnapshot();
       setTasks(snapshot.tasks);
       setFinalDay(snapshot.finalDay);
+      setBuilding(snapshot.building && snapshot.tasks.length === 0);
     } catch (e: unknown) {
       const err = e as { userMessage?: string; message?: string };
       setError(err.userMessage ?? err.message ?? 'Failed to load study plan.');
@@ -82,6 +92,28 @@ export default function StudyPlanPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const buildStalled = buildPolls >= BUILD_POLL_LIMIT;
+
+  // The plan is built in the background: keep looking (without the loading skeleton) until its tasks land.
+  useEffect(() => {
+    if (!building || buildPolls >= BUILD_POLL_LIMIT) return;
+    const timer = setTimeout(async () => {
+      try {
+        const snapshot = await fetchStudyPlanSnapshot();
+        setTasks(snapshot.tasks);
+        setFinalDay(snapshot.finalDay);
+        if (snapshot.tasks.length > 0 || !snapshot.building) {
+          setBuilding(false);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard._def });
+        }
+      } catch {
+        // The next look retries.
+      }
+      setBuildPolls((count) => count + 1);
+    }, BUILD_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [building, buildPolls, queryClient]);
 
   const handleMarkComplete = async (id: string, feedbackRating?: number) => {
     const prev = tasks.find(t => t.id === id);
@@ -313,12 +345,27 @@ export default function StudyPlanPage() {
         errorMessage={error ?? undefined}
         loadingContent={<LearnerSkeleton variant="list" />}
         emptyContent={
-          <EmptyState
-            icon={<Calendar className="h-8 w-8" />}
-            title="No study plan yet"
-            description="Set your goals to generate your personalised study plan."
-            action={{ label: 'Set goals', href: '/goals' }}
-          />
+          building && buildStalled ? (
+            <EmptyState
+              icon={<Calendar className="h-8 w-8" />}
+              title="Your study plan is taking longer than usual"
+              description="Check again in a few minutes."
+              action={{ label: 'Check again', onClick: () => setBuildPolls(0) }}
+            />
+          ) : building ? (
+            <EmptyState
+              icon={<Calendar className="h-8 w-8" />}
+              title="Your study plan is being prepared"
+              description="This usually takes under a minute. This page updates by itself."
+            />
+          ) : (
+            <EmptyState
+              icon={<Calendar className="h-8 w-8" />}
+              title="No study plan yet"
+              description="Set your goals to generate your personalised study plan."
+              action={{ label: 'Set goals', href: '/goals' }}
+            />
+          )
         }
       >
         <div className="learner-page-flow">

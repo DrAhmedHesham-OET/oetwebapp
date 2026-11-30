@@ -712,14 +712,14 @@ public sealed class ListeningMockService : IListeningMockService
             summary => summary.ErrorCategory,
             summary => itemReview.FirstOrDefault(item => item.ErrorCategory == summary.ErrorCategory) is { } item
                 ? MockNextStepRouteResolver.Listening(item.ErrorCategory)
-                : "/listening/practice",
+                : "/listening",
             StringComparer.Ordinal);
         await MockStudyPlanService.SeedRemediationItemsAsync(
             _db,
             userId,
             "listening",
             errorSummary,
-            "/listening/practice",
+            "/listening",
             routesByCategory,
             session.Id.ToString("N"),
             ct);

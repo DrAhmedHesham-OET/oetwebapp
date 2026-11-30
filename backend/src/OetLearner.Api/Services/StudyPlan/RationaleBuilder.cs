@@ -35,7 +35,7 @@ public static class RationaleBuilder
             StudyPlanSlotKinds.FullMock =>
                 "Full mock — simulates exam conditions end-to-end and refreshes your readiness score.",
             StudyPlanSlotKinds.ExpertReviewSubmission =>
-                "Send your latest attempt to a tutor — human feedback finds blind spots AI misses.",
+                "Send your latest attempt to a tutor — human feedback finds the blind spots practice alone misses.",
             StudyPlanSlotKinds.PronunciationDrill =>
                 "Pronunciation drill — fluency markers improve fastest with daily short reps.",
             StudyPlanSlotKinds.VocabularyFlashcards =>
