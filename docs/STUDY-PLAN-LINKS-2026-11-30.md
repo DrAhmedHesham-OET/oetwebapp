@@ -9,7 +9,7 @@ Report: "OET App: Study Plan Reading Error Investigation" (Trustpilot, 30 Nov 20
 | A | Reading task shows "HTTP 404"; Listening and Speaking tasks show "not found" | `ContentPicker` picked from the legacy `ContentItems` table. The pages open `ContentPapers` ids (Reading, Listening) and `RolePlayCards` ids (Speaking). The Reading API also answered a bare 404 with no message. |
 | B | Expert-review and pronunciation tasks show "404 Page not found" | `/reading`, `/listening`, `/speaking` + `/expert-request` and `/speaking/pronunciation` never existed. |
 | C | "Plan being prepared", 0 tasks | The Goals page only saves goals (`PATCH /v1/learner/goals`); nothing built a plan. Separately, no template covered an exam more than 16 weeks away, which saved an empty plan. |
-| D | Progress shows 0/500 | Not a display fallback: every surface shows a score only when a stored scaled score exists behind an approved conversion, and a missing score is "No score yet". A shown 0/500 is a stored 0 and needs the production rows to explain it. |
+| D | Progress shows 0/500 | Blank papers. Read-only production check (owner OK, 30 Nov): the conversion tables are correct (0 marks = 0, 30 marks = 350); every shown 0 had 0 marks. 119 of 258 full Reading results and 46 of 290 Listening results had nothing answered: opened and submitted in seconds, or auto-submitted at the deadline (the account in the screenshot: 11 of 11). Owner decision: a blank paper is not a result (`performance.count_blank_papers`, default off). |
 
 ## Rules now
 

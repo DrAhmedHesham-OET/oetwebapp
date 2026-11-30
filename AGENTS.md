@@ -127,6 +127,7 @@ Detail and the root causes: `docs/READINESS-PROGRESS-DASHBOARD-2026-10-22.md`.
 
 - **One source of truth:** `LearnerPerformanceService` (`GET /v1/me/performance`) feeds the Dashboard summary, Progress, Readiness, the Study Plan summary and Sami. Do not add a second calculation of results, counts or status, and never read only the legacy `Attempts`/`Evaluations` tables for them.
 - A Listening/Reading **test** is a submitted 42-question paper; Part A/B/C practice is shown with its own raw denominator and is never converted to a 0-500 result. A **valid** result has a real scaled score behind an approved conversion.
+- A paper submitted with **nothing answered** is not a test or a result (owner, 30 Nov 2026): it counts as started only and stays in history. Admin switch `performance.count_blank_papers`, default off.
 - **Readiness is an evidence status** (Target met / Below target / Insufficient evidence) against the learner's own Goals target. No 0-100 gauge, no fixed 70% target, no target-date probability and no forecast until a numerical model has been independently validated. There is no default target.
 - **One Daily Learning Streak** (`LearnerStreakService`), derived from recorded study in the learner's saved time zone. Do not add another counter, mirror or per-module streak.
 - A graded result must be visible everywhere at once: learner views are computed live (`no-store`, `staleTime: 0`); call `LearnerEvidenceFreshness.ExpireAsync` where a new grading path lands.

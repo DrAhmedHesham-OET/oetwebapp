@@ -6,6 +6,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Companion;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.Performance;
@@ -26,6 +27,8 @@ public interface ILearnerPerformanceService
 ///    own raw denominator; a part practice never counts as, or is converted into, a 0-500 test result.
 ///  - A result is VALID only when a real scaled score exists behind an approved conversion (or, for Writing, a released,
 ///    candidate-visible numeric score). A missing score is "pending", never a score of 0.
+///  - A Listening / Reading paper submitted with nothing answered was opened, not sat: it counts as started only
+///    (owner, 30 Nov 2026; those blanks were most of the "0/500" results).
 ///  - The learner's target is the one saved in Goals. There is no fixed 70% or any other default target.
 /// </summary>
 public sealed class LearnerPerformanceService(
@@ -255,7 +258,8 @@ public sealed class LearnerPerformanceService(
         DateTimeOffset? SubmittedAt,
         bool IsPart,
         string? PartCode,
-        string Href);
+        string Href,
+        bool Blank = false);
 
     private async Task<SubtestPerformance> ObjectiveAsync(
         string userId,
@@ -272,7 +276,8 @@ public sealed class LearnerPerformanceService(
 
         // A TEST is a full 42-question paper; a Part A/B/C practice or a drill is a different kind of evidence.
         var fullTests = rows.Where(r => !r.IsPart && r.Max == OetScoring.ListeningReadingRawMax).ToList();
-        var completed = fullTests.Where(r => r.Submitted).ToList();
+        var countBlank = Tunables.PerformanceCountBlankPapers.Value;
+        var completed = fullTests.Where(r => r.Submitted && (countBlank || !r.Blank)).ToList();
 
         // Valid = a real scaled score behind an approved conversion and not waiting on an admin review.
         var valid = completed
@@ -299,7 +304,7 @@ public sealed class LearnerPerformanceService(
             .Select(code =>
             {
                 var done = rows
-                    .Where(r => r.IsPart && r.Submitted && r.SubmittedAt.HasValue
+                    .Where(r => r.IsPart && r.Submitted && (countBlank || !r.Blank) && r.SubmittedAt.HasValue
                         && string.Equals(r.PartCode, code, StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(r => r.SubmittedAt)
                     .ToList();
@@ -323,7 +328,8 @@ public sealed class LearnerPerformanceService(
             false,
             parts,
             WeakFor(weak, subtest),
-            $"Your submitted full {label} papers (42 questions). Part A, B and C practice is listed separately with its own marks and is never converted to a 0-500 result.");
+            $"Your submitted full {label} papers (42 questions). Part A, B and C practice is listed separately with its own marks and is never converted to a 0-500 result."
+                + (countBlank ? string.Empty : " A paper submitted with nothing answered is not counted."));
     }
 
     private async Task<List<ObjectiveRow>> ListeningRowsAsync(string userId, CancellationToken ct)
@@ -344,6 +350,8 @@ public sealed class LearnerPerformanceService(
                 a.RequiresAdminReview,
                 a.SubmittedAt,
                 a.ScopeJson,
+                Answered = a.Answers.Any(x => x.UserAnswerJson != "" && x.UserAnswerJson != "\"\""
+                    && x.UserAnswerJson != "null" && x.UserAnswerJson != "[]"),
             })
             .ToListAsync(ct);
         var titles = await PaperTitlesAsync(attempts.Select(a => a.PaperId), ct);
@@ -367,7 +375,8 @@ public sealed class LearnerPerformanceService(
                     a.SubmittedAt,
                     scope.IsPartPractice,
                     scope.IsValid ? scope.PartCode : null,
-                    $"/listening/results/{Uri.EscapeDataString(a.Id)}");
+                    $"/listening/results/{Uri.EscapeDataString(a.Id)}",
+                    !a.Answered && a.RawScore.GetValueOrDefault() == 0);
             })
             .ToList();
     }
@@ -392,6 +401,8 @@ public sealed class LearnerPerformanceService(
                 a.RequiresAdminReview,
                 a.SubmittedAt,
                 a.ScopeJson,
+                Answered = a.Answers.Any(x => x.UserAnswerJson != "" && x.UserAnswerJson != "\"\""
+                    && x.UserAnswerJson != "null" && x.UserAnswerJson != "[]"),
             })
             .ToListAsync(ct);
         var titles = await PaperTitlesAsync(attempts.Select(a => a.PaperId), ct);
@@ -417,7 +428,9 @@ public sealed class LearnerPerformanceService(
                     a.SubmittedAt,
                     scope.IsPartPractice,
                     scope.PartCode,
-                    $"/reading/results/{Uri.EscapeDataString(a.Id)}");
+                    $"/reading/results/{Uri.EscapeDataString(a.Id)}",
+                    // A tutor / admin override is a real score even with no answers on file.
+                    !a.Answered && !overridden && a.RawScore.GetValueOrDefault() == 0);
             })
             .ToList();
     }
