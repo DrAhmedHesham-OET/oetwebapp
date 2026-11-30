@@ -43,6 +43,7 @@ import {
   severityLabel,
 } from '@/lib/writing/candidate-text';
 import { candidatePriorities } from '@/lib/writing/priorities';
+import { isLetterQuote } from '@/lib/writing/letter-quote';
 import { isReleased } from '@/lib/writing/release';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import { TutorVoiceNotePlayer } from '@/components/domain/writing/TutorVoiceNotePlayer';
@@ -291,19 +292,25 @@ export default function WritingSubmissionResultsPage() {
 
   // One correction: severity, criterion, the wording, the suggested fix and why.
   // The wording is the candidate's own and stays verbatim; the rest is cleaned.
+  // Only letter text is ever quoted (owner QA report 30 Nov 2026): information the
+  // letter leaves out is labelled "Missing from your letter" and its sentence to
+  // add is shown on its own line, never inside quotation marks.
   const renderCorrection = (item: WritingAssessmentV11ErrorDto) => {
     const correction = cleanCandidateText(item.correction);
     const whyItMatters = cleanCandidateText(item.whyItMatters);
+    const missing = item.missingFromLetter === true;
     return (
       <li key={item.id} className="min-w-0 break-words py-3 text-sm first:pt-1 last:pb-0">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={SEVERITY_BADGE[candidateSeverity(item.severity)]} size="sm">{severityLabel(item.severity, t)}</Badge>
           <span className="font-semibold text-navy">{CRITERION_NAMES[V11_CRITERION_KEY[item.primaryCriterionCode]] ?? cleanCandidateText(item.category)}</span>
         </div>
-        {item.candidateWording ? <p className="mt-1 text-navy" dir="ltr">“{item.candidateWording}”</p> : null}
+        {missing ? (
+          <p className="mt-1 font-semibold text-navy" data-testid="correction-missing">{t('writing.submissions.results.corrections.missingFromLetter')}</p>
+        ) : item.candidateWording ? <p className="mt-1 text-navy" dir="ltr">“{item.candidateWording}”</p> : null}
         {correction ? (
           <p className="mt-1 text-primary">
-            <span className="font-bold">{t('writing.submissions.results.criteria.suggestedFix')}</span>{' '}
+            <span className="font-bold">{missing ? t('writing.submissions.results.corrections.sentenceToAdd') : t('writing.submissions.results.criteria.suggestedFix')}</span>{' '}
             <span dir="ltr">{correction}</span>
           </p>
         ) : null}
@@ -445,7 +452,7 @@ export default function WritingSubmissionResultsPage() {
                         score={scores[code]}
                         max={CRITERION_MAX[code]}
                         target={CRITERION_TARGET[code]}
-                        feedback={isMock ? cleanCandidateText(tutorReview?.perCriterionComments?.[code]) || null : summary ? summary : ai?.quote ? (
+                        feedback={isMock ? cleanCandidateText(tutorReview?.perCriterionComments?.[code]) || null : summary ? summary : ai?.quote && isLetterQuote(submission?.letterContent, ai.quote) ? (
                           <>
                             <mark className="rounded bg-warning/10 px-0.5 text-warning-strong">“{ai.quote}”</mark>{' '}
                             {aiFeedback}
@@ -453,8 +460,10 @@ export default function WritingSubmissionResultsPage() {
                         ) : aiFeedback || null}
                         suggestedFix={!isMock && fix ? (
                           <>
-                            {top?.candidateWording ? <span className="block text-navy">“{clip(top.candidateWording, CARD_WORDING_MAX)}”</span> : null}
-                            <span className="font-bold">{t('writing.submissions.results.criteria.suggestedFix')}</span>{' '}
+                            {top?.missingFromLetter ? (
+                              <span className="block font-semibold text-navy">{t('writing.submissions.results.corrections.missingFromLetter')}</span>
+                            ) : top?.candidateWording ? <span className="block text-navy">“{clip(top.candidateWording, CARD_WORDING_MAX)}”</span> : null}
+                            <span className="font-bold">{top?.missingFromLetter ? t('writing.submissions.results.corrections.sentenceToAdd') : t('writing.submissions.results.criteria.suggestedFix')}</span>{' '}
                             <span dir="ltr">{clip(fix, CARD_FIX_MAX)}</span>
                           </>
                         ) : null}

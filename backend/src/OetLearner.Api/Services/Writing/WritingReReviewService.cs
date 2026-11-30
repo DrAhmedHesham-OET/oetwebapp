@@ -7,7 +7,8 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
-/// <param name="Reason">unreviewed (released without a review) | valid_wording (a stored correction scores valid wording).</param>
+/// <param name="Reason">unreviewed (released without a review) | valid_wording (a stored correction scores valid wording) |
+/// source_grounding (a stored correction calls a fact absent from the case notes that IS in them).</param>
 /// <param name="Blocked">Why this letter cannot be re-reviewed, or null when it can.</param>
 /// <param name="JobState">idle | queued | processing | completed | failed, from its background job.</param>
 public sealed record WritingReReviewCandidate(
@@ -97,6 +98,34 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
                 if (hit is not null && !wanted.ContainsKey(letter.SubmissionId))
                 {
                     wanted[letter.SubmissionId] = ("valid_wording", hit.CandidateWording);
+                }
+            }
+        }
+
+        // Owner QA report 30 Nov 2026 (Finding A): a stored grader finding that calls a fact absent from the case notes while
+        // the deterministic source check proves it is there (an address written "St" in the notes and "Street" in the letter).
+        // The candidate page already hides such a finding at read time; the re-review lets the criterion it lowered recover.
+        var absenceClaims = scored.Where(e => WritingSourcePresenceEngine.AllegesAbsence(e.WhyItMatters)).ToList();
+        if (absenceClaims.Count > 0)
+        {
+            var absenceReportIds = absenceClaims.Select(h => h.ReportId).Distinct().ToList();
+            var absenceLetters = await db.WritingAssessmentReportsV11.AsNoTracking()
+                .Where(r => absenceReportIds.Contains(r.Id))
+                .Select(r => new { r.Id, r.SubmissionId, r.OriginalLetterSnapshot, r.CaseNotesSnapshot, r.TaskSnapshot })
+                .ToListAsync(ct);
+            var keptAbsenceIds = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.Action == WritingReReviewActions.KeptExisting)
+                .Select(a => a.ResourceId)
+                .ToListAsync(ct);
+            foreach (var letter in absenceLetters.Where(l => !keptAbsenceIds.Contains(l.SubmissionId.ToString())))
+            {
+                if (wanted.ContainsKey(letter.SubmissionId)) continue;
+                var hit = absenceClaims.FirstOrDefault(h => h.ReportId == letter.Id
+                    && WritingSourcePresence.IsFalseAbsenceClaim(
+                        h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot, letter.CaseNotesSnapshot, letter.TaskSnapshot, out _));
+                if (hit is not null)
+                {
+                    wanted[letter.SubmissionId] = ("source_grounding", hit.CandidateWording);
                 }
             }
         }

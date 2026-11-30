@@ -35,6 +35,9 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
     // The text a rewrite has when the finding carries no suggested fix of its own.
     private const string DefaultCorrection = "Rewrite this wording so it reads as a clear, formal clinical letter.";
 
+    // The sentence-to-add line of an omission that carries neither its own fix nor any wording.
+    private const string MissingCorrection = "Add this information from the case notes to your letter.";
+
     public async Task<WritingAssessmentV11ReportResponse?> GetForLearnerAsync(
         string userId,
         Guid submissionId,
@@ -116,6 +119,53 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
         };
     }
 
+    /// <summary>
+    /// Only the candidate's own text goes in the quote slot (owner QA report 30 Nov 2026, Finding B): three Content
+    /// corrections showed the grader's wording of facts the letter left out as if the candidate had written it. A stored
+    /// quote the letter does not contain is never returned as the candidate's wording. When the explanation says the
+    /// letter leaves something out, the row is an omission: its id goes into <paramref name="missingFromLetter"/> (the page
+    /// labels it "Missing from your letter") and, unless the row has its own suggested fix, that wording becomes the
+    /// sentence to add. A copy: the stored row is never touched, and a row whose quote IS letter text is returned as it is.
+    /// </summary>
+    private static WritingAssessmentError LetterOnlyWording(WritingAssessmentError error, string letter, ISet<Guid> missingFromLetter)
+    {
+        var quoted = error.CandidateWording?.Trim();
+        var hasQuote = !string.IsNullOrEmpty(quoted);
+        if (hasQuote && WritingLetterQuote.IsInLetter(letter, quoted)) return error;
+
+        var omission = WritingLetterQuote.IsOmission(error.WhyItMatters);
+        if (!omission && !hasQuote) return error;
+
+        string? correction = error.Correction;
+        if (omission)
+        {
+            missingFromLetter.Add(error.Id);
+            var stored = (error.Correction ?? string.Empty).Trim();
+            var ownFix = stored.Length > 0 && !string.Equals(stored, DefaultCorrection, StringComparison.Ordinal);
+            if (!ownFix) correction = hasQuote ? quoted : MissingCorrection;
+        }
+
+        return new WritingAssessmentError
+        {
+            Id = error.Id,
+            ReportId = error.ReportId,
+            Category = error.Category,
+            Location = error.Location,
+            CandidateWording = null,
+            Correction = correction,
+            RuleSource = error.RuleSource,
+            WhyItMatters = error.WhyItMatters,
+            Severity = error.Severity,
+            Confidence = error.Confidence,
+            PrimaryCriterionCode = error.PrimaryCriterionCode,
+            SecondaryCriterionCodesJson = error.SecondaryCriterionCodesJson,
+            // The offsets belonged to wording the letter does not contain.
+            StartOffset = null,
+            EndOffset = null,
+            IsGroupedDuplicate = error.IsGroupedDuplicate,
+        };
+    }
+
     public static WritingAssessmentV11ReportResponse Map(
         WritingAssessmentReportV11 report,
         WritingTaskModelAnswer? verifiedModelAnswer)
@@ -148,6 +198,20 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
         // every profession. The stored scores are never recomputed here.
         var letterText = report.OriginalLetterSnapshot ?? string.Empty;
         storedErrors = storedErrors.Select(x => RepairValidWording(x, letterText)).ToArray();
+
+        // Source grounding at read time (owner QA report 30 Nov 2026, Finding A): a stored grader finding that calls a fact
+        // absent from or invented beside the case notes, when the same deterministic proof the grading pipeline uses shows
+        // the fact IS in the case notes or the task, is never shown (reports stored before the address class existed are
+        // repaired too). The stored scores are never recomputed here; an admin re-review does that.
+        storedErrors = storedErrors
+            .Where(x => !WritingCandidateSeverityPolicy.IsGraderRuleId(x.RuleSource)
+                || !WritingSourcePresence.IsFalseAbsenceClaim(
+                    x.CandidateWording, x.WhyItMatters, letterText, report.CaseNotesSnapshot, report.TaskSnapshot, out _))
+            .ToArray();
+
+        // Only the candidate's own text in the quote slot (Finding B): see LetterOnlyWording.
+        var missingFromLetter = new HashSet<Guid>();
+        storedErrors = storedErrors.Select(x => LetterOnlyWording(x, letterText, missingFromLetter)).ToArray();
 
         // Severity repair at read time (also repairs reports stored, or cloned by grade reuse, before the
         // policy existed): coaching-only findings become advisory and sort last, caps and repeats apply.
@@ -213,7 +277,8 @@ public sealed class WritingAssessmentV11ResultService(LearnerDbContext db, TimeP
                     x.Error.StartOffset,
                     x.Error.EndOffset,
                     null,
-                    null))
+                    null,
+                    missingFromLetter.Contains(x.Error.Id)))
                 .ToArray()
             : [];
 

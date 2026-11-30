@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 ## How this file works
 
@@ -9,6 +9,12 @@ Last updated: 2026-11-29
 - **This is not the current run's memory.** That is `SESSION_STATE.md` + `TASKS.json`.
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
+
+## Active checkpoint - Writing marking accuracy fixes from the 30 Nov QA report (2026-11-30)
+
+- Report "OET app: Writing marking and case-notes accuracy check" (Nursing - Adam White, 340/500). Doc: `docs/WRITING-MARKING-ACCURACY-2026-11-30.md`.
+- Fixed: false "no address in the notes" claims (address class in the source-grounding proof, also applied at read time); quotes the candidate never wrote (only letter text is quoted, omissions labelled "Missing from your letter"); already-done requests Minor (firewall 39, reviewer v5); descriptor engine v2 (Content key information, Language band 6 for isolated slips, from the official OET descriptors); Re-review panel lists affected letters (`source_grounding`).
+- Run ids: `VERIFICATION.md` (written by `ax:record`). Owner items: stored Adam White case-note text, self-check rows "QA 30 Nov", re-review of affected letters, calibration letters. Not tested - owner QA.
 
 ## Active checkpoint - New Nursing Course - G9 live and assignable (2026-11-29)
 

@@ -119,6 +119,24 @@ public static class WritingValidatorSelfCheck
         "Dr Sarah Patel\nEmergency Assessment Unit\n\n3 November 2026\n\nDear Dr Patel,\nRe: Mr Anthony Miller, aged 58\n\n"
         + "His hypertension is controlled with amlodipine 5 mg daily.\n\nYours sincerely,\n\nPhysiotherapist";
 
+    // Owner QA report 30 Nov 2026 (Finding A, Nursing - Adam White): the notes' header lines as stored, and the claim the
+    // grader made as a Critical Content error about the candidate's correct Re: line.
+    private const string WhiteNotes =
+        "Patient: Mr Adam White (DOB: 25 July, 1958)\n"
+        + "Address: 20 Leonard St, Lakeside\n"
+        + "Social Background: Single. Lives alone. IT consultant. Eats out a lot; entertains; heavy drinker (alcohol); rarely smokes";
+
+    private const string WhiteLetter =
+        "Day Surgery Nurse\nSurgicentre\n100 Plain Road\nLakeside\n\n1 August 2018\n\nDear Day Surgery Nurse,\n"
+        + "Re: Mr Adam White, DOB 25 July 1958, 20 Leonard Street, Lakeside\n\n"
+        + "I am writing to provide information about Mr White, who is having a colonoscopy at your clinic next week.\n\n"
+        + "Yours faithfully,\n\nPractice Nurse";
+
+    private const string WhiteQuote = "Re: Mr Adam White, DOB 25 July 1958, 20 Leonard Street, Lakeside";
+
+    private const string WhiteClaim =
+        "The case notes give only the patient's name and date of birth. No home address appears anywhere in them. Adding an address that is not in the source puts an unverified identifier on a document used to identify the patient on the day of the procedure.";
+
     private static (bool Actual, string Detail) Removed(string quote, string message, string letter, string notes)
     {
         var removed = WritingSourcePresence.IsFalseAbsenceClaim(quote, message, letter, notes, null, out var evidence);
@@ -240,6 +258,44 @@ public static class WritingValidatorSelfCheck
             () => Removed(FlexionQuote, FlexionClaim, MillerLetter, MillerNotesOtherDobAndSide)),
         new("SourceGrounding", "A dose is never suppressed by code, even when the dose is in the notes", "source_grounding", false,
             () => Removed("amlodipine 5 mg daily", DoseClaim, DoseLetter, DoseNotes)),
+        // Owner QA report 30 Nov 2026, Finding A: the address the grader called absent (St = Street).
+        new("SourceGrounding", "QA 30 Nov: '20 Leonard Street, Lakeside' is in the notes as '20 Leonard St, Lakeside': the 'no address in the notes' claim is removed", "source_grounding", true,
+            () => Removed(WhiteQuote, WhiteClaim, WhiteLetter, WhiteNotes)),
+        new("SourceGrounding", "QA 30 Nov: a different house number (22 Leonard Street) is still reported", "source_grounding", false,
+            () => Removed(WhiteQuote.Replace("20 Leonard", "22 Leonard", StringComparison.Ordinal), WhiteClaim,
+                WhiteLetter.Replace("20 Leonard", "22 Leonard", StringComparison.Ordinal), WhiteNotes)),
+        new("SourceGrounding", "QA 30 Nov: a different town is still reported", "source_grounding", false,
+            () => Removed(WhiteQuote.Replace("Street, Lakeside", "Street, Newtown", StringComparison.Ordinal), WhiteClaim,
+                WhiteLetter.Replace("Street, Lakeside", "Street, Newtown", StringComparison.Ordinal), WhiteNotes)),
+        new("SourceGrounding", "QA 30 Nov: a message that calls the address wrong (not absent) keeps its finding", "source_grounding", false,
+            () => Removed(WhiteQuote, "The address is wrong: it is not the address in the notes.", WhiteLetter, WhiteNotes)),
+        new("SourceGrounding", "QA 30 Nov: the grader and reviewer rules carry the already-done and own-words-quote rules", "source_grounding", true,
+            () =>
+            {
+                var rules = WritingRev8HouseStyle.CandidateGradingRules;
+                var reviewer = WritingReviewPrompt.Build(
+                    new WritingReviewRequest(
+                        Guid.Empty, "self-check", 0, null, "practice", "nursing", "LT-RR", string.Empty, WhiteNotes, WhiteLetter,
+                        new WritingReviewScores(3, 5, 5, 7, 7, 6, 350), "self-check", [], [], [], null,
+                        (_, _) => Task.CompletedTask, WritingReviewMode.Shadow),
+                    new WritingReviewOptions(), enhanced: false, issues: []);
+                var ok = rules.Contains("39. Already-done actions", StringComparison.Ordinal)
+                    && rules.Contains("40. Quote only the candidate's own text", StringComparison.Ordinal)
+                    && reviewer.Contains("ALREADY DONE", StringComparison.Ordinal);
+                return (ok, ok ? "firewall items 39 and 40 and the reviewer's already-done rule are present" : "a rule is missing");
+            }),
+        // Owner QA report 30 Nov 2026, Finding B: only the candidate's own text is ever quoted back.
+        new("SourceGrounding", "QA 30 Nov: a sentence the candidate never wrote is not letter text and is labelled as an omission", "letter_quote", true,
+            () =>
+            {
+                const string quote = "He has been advised to immediately stop smoking and reduce his alcohol intake.";
+                const string message = "The letter omits the advice already given about smoking and alcohol.";
+                var inLetter = WritingLetterQuote.IsInLetter(WhiteLetter, quote);
+                var omission = WritingLetterQuote.IsOmission(message);
+                return (!inLetter && omission, (inLetter ? "treated as letter text" : "not letter text") + "; " + (omission ? "omission" : "not an omission"));
+            }),
+        new("SourceGrounding", "QA 30 Nov: the candidate's own Re: line is letter text (case, spacing and punctuation aside)", "letter_quote", true,
+            () => (WritingLetterQuote.IsInLetter(WhiteLetter, "re: mr adam white DOB 25 July 1958 20 Leonard Street Lakeside"), "quote checked against the letter")),
         // The reviewer is given the matching source line for every absence claim.
         new("SourceGrounding", "The reviewer is shown the DOB source line", "source_grounding", true,
             () => Evidence("28 February 1968", DobClaim, MillerNotes, "dob: 28 february 1968")),

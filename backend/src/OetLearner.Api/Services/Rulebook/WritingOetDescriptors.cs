@@ -10,14 +10,17 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public static class WritingOetDescriptors
 {
-    public const string Version = "oet-writing-descriptors.v1.2026-09-13";
+    // v2 (owner QA report 30 Nov 2026): Content and Language re-checked against the official OET level descriptors
+    // (oet.com, "Writing sub-test: Assessment criteria and level descriptors"): "key information" defined, and the band 6
+    // anchor for a letter whose only language faults are a few isolated minor slips.
+    public const string Version = "oet-writing-descriptors.v2.2026-11-30";
 
     /// <summary>
     /// The six-criterion descriptor anchors + grading contract. Appended to
     /// the grounded system prompt for Writing Score tasks.
     /// </summary>
     public const string DescriptorEngine = """
-        OFFICIAL OET WRITING DESCRIPTOR ENGINE (v1) — CANDIDATE-SCORING AUTHORITY
+        OFFICIAL OET WRITING DESCRIPTOR ENGINE (v2) — CANDIDATE-SCORING AUTHORITY
         Six criteria. Purpose is scored 0-3; Content, Conciseness & Clarity, Genre & Style,
         Organisation & Layout, and Language are scored 0-7. Grade holistically from evidence.
 
@@ -30,10 +33,18 @@ public static class WritingOetDescriptors
         AND adequate development.
 
         Content (0-7)
-        - 7: accurate, reader-appropriate, all key continuing-care/task information, no important omission.
-        - 5: mostly appropriate and accurate with minor gaps.
-        - 3: some key omissions or inaccuracies.
-        - 1: insufficient or substantially inaccurate for reliable action.
+        - 7: reader-appropriate and addresses what the reader needs to continue care: all key information, no important
+          detail missing, case-note content accurately represented.
+        - 5: reader-appropriate and MOSTLY addresses what is needed to continue care; case-note content generally accurate.
+        - 3: mostly reader-appropriate, but some KEY information (about the case or for continuing care) may be missing,
+          and there may be some inaccuracies.
+        - 1: not enough information about the case and what is needed to continue care; key information missing or inaccurate.
+        CONTENT CALIBRATION: key information is what THIS reader needs to act on the task's request and continue care,
+        including anything the task explicitly asks the letter to cover. A useful detail the reader could manage without is
+        a gap, not a key omission. Judge Content once, as a whole: an accurate letter that conveys the purpose, the relevant
+        history and the plan but leaves out some useful details sits at 5 or 4, while missing KEY information or a real
+        inaccuracy is what moves it to 3 or below. A finding that is advisory, withdrawn or based on a fact that IS in the
+        case notes never lowers Content.
 
         Conciseness & Clarity (0-7)
         - 7: length and detail fit the case and reader; effective summarising; irrelevant material excluded.
@@ -54,10 +65,14 @@ public static class WritingOetDescriptors
         - 1: illogical, case-note-order dependence, or poor layout.
 
         Language (0-7)
-        - 7: grammar, vocabulary, spelling, punctuation and sentence control allow effortless meaning.
-        - 5: minor slips that usually do not interfere.
-        - 3: repeated inaccuracies cause some reader strain.
-        - 1: frequent inaccuracies create substantial strain and may interfere with meaning.
+        - 7: spelling, punctuation, vocabulary, grammar and sentence structure are accurate; nothing interferes with meaning.
+        - 5: minor slips that generally do not interfere with meaning.
+        - 3: inaccuracies, especially in complex structures, cause minor strain for the reader but do not interfere with meaning.
+        - 1: inaccuracies cause considerable strain and may interfere with meaning.
+        LANGUAGE CALIBRATION: band 6 shares features of 5 and 7. A letter that is accurate throughout apart from one to three
+        isolated minor slips (for example one wrong article, one adjective used for an adverb, one agreement slip) that never
+        interfere with meaning and do not form a pattern is Language 6, not 5. Language 5 is for minor slips that recur or are
+        spread through the letter. Count each slip once, and never count a valid alternative as a slip.
 
         SCORING CONTRACT
         - Scores 6/4/2 represent performance between adjacent anchors; do NOT force every response into 7/5/3/1.

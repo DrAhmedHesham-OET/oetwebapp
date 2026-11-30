@@ -259,7 +259,10 @@ public sealed record WritingAssessmentV11ErrorResponse(
     // the finding is score-bearing for the candidate or coaching-only house
     // style. Resolved from the rule registry at read time.
     string? ProvenanceTag = null,
-    string? CandidateBehavior = null);
+    string? CandidateBehavior = null,
+    // Owner QA report 30 Nov 2026 (Finding B): the row is information the letter leaves out. CandidateWording is then
+    // null (only the candidate's own text is ever quoted) and Correction is the sentence to add.
+    bool MissingFromLetter = false);
 
 public sealed record WritingAssessmentV11FactResponse(
     string FactText,

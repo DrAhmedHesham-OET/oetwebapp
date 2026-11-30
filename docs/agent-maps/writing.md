@@ -51,6 +51,11 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
   `backend/src/OetLearner.Api/Endpoints/WritingTaskAdminEndpoints.cs`,
   `backend/src/OetLearner.Api/Endpoints/WritingTaskModelAnswerAdminEndpoints.cs` (validator self-check).
 
+- `backend/src/OetLearner.Api/Services/Writing/WritingSourcePresence.cs` + `WritingSourceAddress.cs` — the "fact is in the
+  case notes" proof (dates, measurements, addresses) used by the pipeline, the reviewer and the candidate projection;
+  `WritingLetterQuote.cs` — only letter text is quoted back to a candidate, omissions are "Missing from your letter".
+  Record: `docs/WRITING-MARKING-ACCURACY-2026-11-30.md`.
+
 ## Frontend
 
 - `app/(learner)/writing/page.tsx` — Writing hub; `app/(learner)/writing/submissions/[id]/grading/page.tsx` — the one

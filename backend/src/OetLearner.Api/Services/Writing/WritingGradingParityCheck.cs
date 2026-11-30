@@ -105,6 +105,8 @@ public static class WritingGradingParityCheck
         "36. WA-02 HbA1c, LDL-C and the article",
         "37. WA-03 Family history and relationship",
         "38. WA-04 Clinical introductions and diagnostic certainty",
+        "39. Already-done actions",
+        "40. Quote only the candidate's own text",
         "SOURCE-GROUNDING CHECK",
         "ADDENDUM FIVE",
         "severity advisory",

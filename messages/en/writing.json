@@ -407,6 +407,8 @@
   "writing.submissions.results.corrections.showFewer": "Show fewer",
   "writing.submissions.results.corrections.advisoryHeading": "Coaching suggestions ({count})",
   "writing.submissions.results.corrections.advisoryNote": "Optional style suggestions. They do not affect your score.",
+  "writing.submissions.results.corrections.missingFromLetter": "Missing from your letter",
+  "writing.submissions.results.corrections.sentenceToAdd": "Sentence to add:",
   "writing.submissions.results.reference.heading": "Reference material",
   "writing.submissions.results.canon.heading": "Additional checks ({count})",
   "writing.submissions.results.next.heading": "What's next?",

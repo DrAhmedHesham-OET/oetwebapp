@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api';
 export interface WritingReReviewCandidate {
   submissionId: string;
   profession: string;
-  reason: 'unreviewed' | 'valid_wording';
+  reason: 'unreviewed' | 'valid_wording' | 'source_grounding';
   detail: string | null;
   score: number | null;
   rawTotal: number;

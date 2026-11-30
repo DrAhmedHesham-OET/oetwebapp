@@ -1215,6 +1215,11 @@ export interface WritingAssessmentV11ErrorDto {
   secondaryCriterionCodes: string[];
   startOffset: number | null;
   endOffset: number | null;
+  /**
+   * Information the letter leaves out (owner QA report 30 Nov 2026). `candidateWording` is then null (only the
+   * candidate's own text is ever quoted) and `correction` is the sentence to add.
+   */
+  missingFromLetter?: boolean;
 }
 
 export interface WritingAssessmentV11FactDto {

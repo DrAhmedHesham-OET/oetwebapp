@@ -407,6 +407,8 @@
   "writing.submissions.results.corrections.showFewer": "عرض أقل",
   "writing.submissions.results.corrections.advisoryHeading": "اقتراحات توجيهية ({count})",
   "writing.submissions.results.corrections.advisoryNote": "اقتراحات أسلوبية اختيارية. لا تؤثر على درجتك.",
+  "writing.submissions.results.corrections.missingFromLetter": "غير مذكور في رسالتك",
+  "writing.submissions.results.corrections.sentenceToAdd": "الجملة المقترح إضافتها:",
   "writing.submissions.results.reference.heading": "مواد مرجعية",
   "writing.submissions.results.canon.heading": "فحوص إضافية ({count})",
   "writing.submissions.results.next.heading": "ما التالي؟",

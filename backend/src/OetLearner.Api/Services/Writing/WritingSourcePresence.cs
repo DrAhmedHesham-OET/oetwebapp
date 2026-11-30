@@ -11,8 +11,9 @@ namespace OetLearner.Api.Services.Writing;
 /// fallback, so no layer (primary grader, reviewer, or a stored reply being re-applied) can keep such a claim alive.
 /// <para>
 /// FAIL-SAFE: <see cref="IsFalseAbsenceClaim"/> only ever removes a claim it can PROVE false, and any doubt keeps the
-/// finding, so a real invention is never hidden. It proves only three classes: a date (a date of birth first of all),
-/// a range of movement in degrees, and a vital sign or body measurement (mmHg, bpm, degrees Celsius, kg, cm, mm). A
+/// finding, so a real invention is never hidden. It proves only four classes: a date (a date of birth first of all),
+/// a range of movement in degrees, a vital sign or body measurement (mmHg, bpm, degrees Celsius, kg, cm, mm), and a
+/// street address with its town (<see cref="WritingSourceAddress"/>, "20 Leonard Street" = "20 Leonard St"). A
 /// dose, a frequency, a duration, a diagnosis or a name is NEVER suppressed here; those go to the reviewer with
 /// <see cref="ValueLookup"/> evidence. The proof is strict: the finding must be a plain "this value is absent" claim
 /// (no interpretation, no omission wording); the quote must be letter wording whose every word the notes explain, with
@@ -35,7 +36,9 @@ internal static class WritingSourcePresence
     {
         try
         {
-            return WritingSourcePresenceEngine.IsFalseAbsenceClaim(quote, message, letter, caseNotes, task, out evidence);
+            // Dates and measurements first, then the address class (owner QA report 30 Nov 2026, Finding A).
+            return WritingSourcePresenceEngine.IsFalseAbsenceClaim(quote, message, letter, caseNotes, task, out evidence)
+                || WritingSourceAddress.IsFalseAbsenceClaim(quote, message, letter, caseNotes, task, out evidence);
         }
         catch (Exception)
         {
@@ -63,14 +66,20 @@ internal static class WritingSourcePresenceEngine
     private const RegexOptions Opts = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
     // The message says the NOTES lack the fact. "the letter does not state ..." is an omission about the letter and is
-    // excluded below; "contradicts" is a real error and is deliberately not a cue.
+    // excluded below; "contradicts" is a real error and is deliberately not a cue. The source / "appears anywhere" /
+    // "notes give only" / "unverified" forms were added after the 30 Nov 2026 QA report (Finding A): "The case notes give
+    // only the patient's name and date of birth. No home address appears anywhere in them. Adding an address that is not
+    // in the source puts an unverified identifier on a document" matched none of the earlier cues.
     private static readonly Regex AbsenceCue = new(
-        @"\b(?:invent(?:ed|s|ing|ion)?|fabricat\w*|made[\s-]?up|untraceable|not\s+traceable|(?:not|un)\s*supported|no\s+(?:basis|support|evidence|record|source))\b"
-        + @"|\bnot\s+(?:\w+\s+){0,3}?(?:in|within)\s+the\s+(?:[\w-]+\s+)?notes\b"
-        + @"|\b(?:absent|missing)\s+from\s+the\s+(?:[\w-]+\s+)?notes\b"
+        @"\b(?:invent(?:ed|s|ing|ion)?|fabricat\w*|made[\s-]?up|untraceable|not\s+traceable|(?:not|un)\s*supported|unverified|no\s+(?:basis|support|evidence|record|source))\b"
+        + @"|\bnot\s+(?:\w+\s+){0,3}?(?:in|within)\s+the\s+(?:[\w-]+\s+)?(?:notes|source)\b"
+        + @"|\b(?:absent|missing)\s+from\s+the\s+(?:[\w-]+\s+)?(?:notes|source)\b"
         + @"|\bnotes\s+(?:do|does|did)\s+not\s+(?:record|state|mention|document|contain|list|include|show|support|give|provide|specify)\b"
-        + @"|\bnowhere\s+in\s+the\s+(?:[\w-]+\s+)?notes\b"
-        + @"|\bdoes\s+not\s+appear\s+in\s+the\s+(?:[\w-]+\s+)?notes\b",
+        + @"|\bnowhere\s+in\s+the\s+(?:[\w-]+\s+)?(?:notes|source)\b"
+        + @"|\bdoes\s+not\s+appear\s+in\s+the\s+(?:[\w-]+\s+)?(?:notes|source)\b"
+        + @"|\bno\s+(?:[\w-]+\s+){0,3}?(?:appears?|is\s+(?:recorded|given|stated|listed|mentioned|documented|provided))\s+(?:anywhere|in\s+the\s+(?:[\w-]+\s+)?(?:notes|source))\b"
+        + @"|\b(?:appears?|is\s+(?:recorded|given|stated|listed|mentioned|documented))\s+nowhere\b"
+        + @"|\b(?:notes|source)\s+(?:only\s+)?(?:give|gives|record|records|list|lists|contain|contains|state|states)\s+only\b",
         Opts);
 
     private static readonly Regex OmissionCue = new(
@@ -327,7 +336,7 @@ internal static class WritingSourcePresenceEngine
         }
     }
 
-    private static bool AllegesAbsence(string? message)
+    internal static bool AllegesAbsence(string? message)
         => !string.IsNullOrWhiteSpace(message) && AbsenceCue.IsMatch(message) && !OmissionCue.IsMatch(message);
 
     private static bool IsProvable(string fact)

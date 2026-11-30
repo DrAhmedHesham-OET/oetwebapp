@@ -119,7 +119,11 @@ export function WritingReReview() {
                     {c.inputSource === 'paper-ocr' ? 'handwritten' : 'typed'}
                     <span className="text-admin-fg-muted">
                       {' '}
-                      {c.reason === 'unreviewed' ? 'Released without a review.' : `Scores valid wording: "${c.detail ?? ''}".`}
+                      {c.reason === 'unreviewed'
+                        ? 'Released without a review.'
+                        : c.reason === 'source_grounding'
+                          ? `Calls a fact missing from the case notes that is in them: "${c.detail ?? ''}".`
+                          : `Scores valid wording: "${c.detail ?? ''}".`}
                       {c.blocked ? ` ${c.blocked}` : ''}
                       {c.jobState === 'failed' && c.jobMessage ? ` ${c.jobMessage}` : ''}
                     </span>
