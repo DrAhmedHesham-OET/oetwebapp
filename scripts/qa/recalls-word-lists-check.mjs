@@ -5,11 +5,15 @@
 //                         Each number beside a filter must equal the list it opens, each word once, ×N = sum of sets.
 //   MODE=preview | apply  admin sign-in: the duplicate audit with every recommended same-word pair. Apply commits it
 //                         only when the number of pairs equals EXPECTED_PAIRS. Vocabulary words are printed, no e-mail.
+//   MODE=increment-preview | increment-apply | increment-publish  admin sign-in: the owner's 1 Oct to 30 Nov 2026
+//                         recall occurrences (scripts/qa/data). Apply adds them once (EXPECTED_PAIRS = new words),
+//                         records the new words' audio and publishes them; publish finishes any left in draft.
 //   node scripts/qa/recalls-word-lists-check.mjs
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { ACCOUNTS, configured, signIn, sleep } from './test-login.mjs';
 
 const MODE = process.env.MODE || 'check';
+const INCREMENT_FILE = 'scripts/qa/data/recall-increment-2026-10-01_2026-11-30.json';
 const PAGE = 500;
 const report = { startedAt: new Date().toISOString(), mode: MODE, checks: [], counts: {}, audit: null };
 
@@ -154,7 +158,83 @@ async function audit() {
   report.audit.secondRun = again;
 }
 
+/** Record audio for the drafts, wait for it, publish those that have it. */
+async function publish(admin, ids) {
+  if (!ids.length) return;
+  const queued = await must(admin, 'POST', '/v1/admin/vocabulary/items/audio/generate', { itemIds: ids, forceRegenerate: false });
+  console.log(`audio: queued ${queued.enqueued}, already recorded ${queued.skipped}`);
+  let waiting = [...ids];
+  const recorded = [];
+  for (let round = 0; round < 30 && waiting.length; round += 1) {
+    await sleep(15_000);
+    const still = [];
+    for (const id of waiting) {
+      const item = await must(admin, 'GET', `/v1/admin/vocabulary/items/${id}`);
+      if (item.audioMediaAssetId) recorded.push(id);
+      else still.push(id);
+      await sleep(150);
+    }
+    waiting = still;
+    console.log(`audio: ${recorded.length}/${ids.length} recorded`);
+  }
+  if (recorded.length) {
+    const activated = await must(admin, 'POST', '/v1/admin/vocabulary/items/bulk-activate', { itemIds: recorded });
+    console.log(`published ${activated.activated}, already live ${activated.skipped}, failed ${activated.failed}`);
+  }
+  check('admin', 'every new word has audio and is published', !waiting.length, `${waiting.length} still without audio`);
+  report.increment.published = recorded.length;
+  report.increment.withoutAudio = waiting;
+}
+
+async function increment() {
+  const admin = await signIn('ADMIN');
+  const data = JSON.parse(readFileSync(INCREMENT_FILE, 'utf8'));
+  report.increment = {};
+
+  if (MODE === 'increment-publish') {
+    const wanted = new Set(data.rows.filter((r) => r.category).map((r) => wordKey(r.word)));
+    const list = await must(admin, 'GET', `/v1/admin/vocabulary/items?status=draft&recallSet=${data.recallSet}&page=1&pageSize=500`);
+    return publish(admin, list.items.filter((t) => wanted.has(wordKey(t.term))).map((t) => t.id));
+  }
+
+  const run = (apply) =>
+    must(admin, 'POST', `/v1/admin/recalls/increment/${apply ? 'apply' : 'preview'}`, { recallSet: data.recallSet, rows: data.rows });
+  const show = (title, r) => {
+    console.log(`\n${title}`, JSON.stringify({ ...r, lines: undefined }));
+    for (const l of r.lines) {
+      const how = l.outcome === 'increase'
+        ? `-> ${l.term} (${l.matchedBy}) set ${l.setBefore} -> ${l.setAfter}, total ${l.totalBefore} -> ${l.totalAfter}`
+        : `${l.outcome} [${l.category ?? ''}] ${l.problem ?? ''} ${l.options.map((o) => o.term).join(' | ')}`;
+      console.log(`  ${l.word} +${l.count} ${how}`);
+    }
+  };
+  const preview = await run(false);
+  show('preview', preview);
+  report.increment.preview = preview;
+  const occurrences = data.rows.reduce((sum, r) => sum + r.count, 0);
+  check('admin', 'preview is clean', !preview.problems.length && !preview.undecided, preview.problems.join(' '));
+  check('admin', 'preview covers every row and occurrence', preview.rows === data.rows.length
+    && preview.existingOccurrences + preview.newOccurrences === occurrences
+    && preview.setOccurrencesAfter - preview.setOccurrencesBefore === occurrences,
+    `${preview.rows} rows, ${preview.existingOccurrences} + ${preview.newOccurrences}`);
+  if (MODE !== 'increment-apply') return;
+
+  if (preview.newWords !== Number(process.env.EXPECTED_PAIRS)) {
+    throw new Error(`apply refused: ${preview.newWords} new words, EXPECTED_PAIRS=${process.env.EXPECTED_PAIRS}`);
+  }
+  const applied = await run(true);
+  show('applied', applied);
+  report.increment.applied = applied;
+  check('admin', 'the set gained exactly the file\'s occurrences',
+    applied.setOccurrencesAfter - applied.setOccurrencesBefore === occurrences,
+    `${applied.setOccurrencesBefore} -> ${applied.setOccurrencesAfter}`);
+  const again = await admin('POST', '/v1/admin/recalls/increment/apply', { recallSet: data.recallSet, rows: data.rows });
+  check('admin', 'the same file cannot be counted twice', again.status === 409, `HTTP ${again.status} ${again.json?.code ?? ''}`);
+  return publish(admin, applied.lines.filter((l) => l.outcome === 'new').map((l) => l.termId));
+}
+
 async function main() {
+  if (MODE.startsWith('increment-')) return increment();
   if (MODE !== 'check') return audit();
   let paid = null;
   let free = null;

@@ -222,6 +222,30 @@ public static class RecallsEndpoints
             return Results.Ok(await audit.RunAsync(apply: true, adminId, adminName, ct, request?.MergePairs));
         }).WithAdminWrite("AdminContentWrite");
 
+        // 1 Dec 2026: add NEW occurrences (word, count, date) to one recall set. Preview and apply run the same plan;
+        // apply refuses anything undecided and any date range already added.
+        adminRecalls.MapPost("/increment/preview", async (
+            [FromBody] RecallIncrementRequest request,
+            HttpContext http,
+            RecallIncrementService increments,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
+            var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
+            return Results.Ok(await increments.RunAsync(request, apply: false, adminId, adminName, ct));
+        }).WithAdminWrite("AdminContentWrite");
+
+        adminRecalls.MapPost("/increment/apply", async (
+            [FromBody] RecallIncrementRequest request,
+            HttpContext http,
+            RecallIncrementService increments,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
+            var adminName = http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
+            return Results.Ok(await increments.RunAsync(request, apply: true, adminId, adminName, ct));
+        }).WithAdminWrite("AdminContentWrite");
+
         adminRecalls.MapPost("/audio/backfill", async (
             [FromBody] AdminAudioRegenerateRequest? request,
             HttpContext http,

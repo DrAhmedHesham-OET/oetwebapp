@@ -377,6 +377,10 @@ export {
   type RecallAuditReport, type RecallAuditSummary, type RecallAuditVerification,
   type RecallAuditMerge, type RecallAuditMergeMember, type RecallAuditChange, type RecallAuditSetCount, type RecallAuditCandidate, type RecallAuditPair,
 } from './api/recall-audit';
+export {
+  adminRunRecallIncrement,
+  type RecallIncrementRow, type RecallIncrementLine, type RecallIncrementReport,
+} from './api/recall-increment';
 // Result templates
 export {
   adminListResultTemplates, adminUploadResultTemplate, adminUpdateResultTemplate,

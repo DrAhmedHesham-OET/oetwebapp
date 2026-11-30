@@ -1,0 +1,981 @@
+{
+ "recallSet": "2026",
+ "source": "OET_Listening_Recalls_INCREMENT_Oct01_to_Nov30_2026.csv",
+ "rows": [
+  {
+   "word": "acid reflux",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "condition",
+   "definition": "Stomach acid flowing back up into the gullet, often causing heartburn."
+  },
+  {
+   "word": "acupuncture",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "Addison's disease",
+   "count": 2,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "alcohol intake",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "nutrition",
+   "definition": "The amount of alcoholic drink a person consumes."
+  },
+  {
+   "word": "Alzheimer's disease",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "amoxicillin",
+   "count": 3,
+   "lastDate": "2026-10-29",
+   "category": "medication",
+   "definition": "A penicillin antibiotic used to treat common bacterial infections."
+  },
+  {
+   "word": "aneurysm",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "antidepressants",
+   "count": 4,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "antihistamine",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "antimalaria",
+   "count": 1,
+   "lastDate": "2026-11-02",
+   "countOnTermId": "VOC-d957f260"
+  },
+  {
+   "word": "antiseptic cream",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "medication",
+   "definition": "A cream applied to the skin to stop germs growing in cuts and grazes."
+  },
+  {
+   "word": "antispasmodic",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "asthma",
+   "count": 3,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "attitude",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "medical",
+   "definition": "The way a person thinks and feels about something, often shown in behaviour."
+  },
+  {
+   "word": "back pain",
+   "count": 1,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "baking soda",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "nutrition",
+   "definition": "Sodium bicarbonate, a white powder used in cooking and as a home remedy."
+  },
+  {
+   "word": "balance",
+   "count": 2,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "bank manager",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "beta blocker",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "bloating",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "bread",
+   "count": 1,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "breast cancer",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "brow",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "burning sensation",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "caffeine",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "cared",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "medical"
+  },
+  {
+   "word": "carpenter",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "cataract",
+   "count": 1,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "cervical cancer",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "condition",
+   "definition": "Cancer of the neck of the womb."
+  },
+  {
+   "word": "chef",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "chest infection",
+   "count": 2,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "cholesterol",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "chronic",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "descriptor",
+   "definition": "Lasting a long time or recurring over months or years."
+  },
+  {
+   "word": "club",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "activity"
+  },
+  {
+   "word": "coeliac disease",
+   "count": 3,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "confusion",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "cortisol day curve",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "investigation",
+   "definition": "A test measuring the hormone cortisol in several samples taken over one day."
+  },
+  {
+   "word": "cortisone cream",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "cracked",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "CT scan",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "dark",
+   "count": 2,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "dark red",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "depression",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "dermatitis",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "Inflammation of the skin causing redness, itching and sometimes blisters."
+  },
+  {
+   "word": "diabetes",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "digestion",
+   "count": 1,
+   "lastDate": "2026-11-10",
+   "category": "function",
+   "definition": "The process of breaking food down so that the body can absorb it."
+  },
+  {
+   "word": "dilatation",
+   "count": 1,
+   "lastDate": "2026-11-21",
+   "category": "investigation",
+   "definition": "The widening or stretching of a hollow organ, vessel or opening."
+  },
+  {
+   "word": "dizziness",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "dry",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "dry cough",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "dust",
+   "count": 3,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "eczema",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "elderly",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "descriptor",
+   "definition": "Old; relating to people of advanced age."
+  },
+  {
+   "word": "electrical",
+   "count": 1,
+   "lastDate": "2026-11-24",
+   "category": "descriptor",
+   "definition": "Relating to or powered by electricity."
+  },
+  {
+   "word": "electrical stimulation",
+   "count": 1,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "emotions",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "medical",
+   "definition": "Strong feelings such as joy, anger, fear or sadness."
+  },
+  {
+   "word": "energy levels",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "eye patch",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "fibromyalgia",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "fire fighter",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "flaky",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "flu",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "food allergy test",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "investigation",
+   "definition": "A blood or skin test used to find foods that cause an allergic reaction."
+  },
+  {
+   "word": "fracture",
+   "count": 2,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "gallstones",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "glandular fever",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "gluten",
+   "count": 4,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "gout",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "hairpin",
+   "count": 1,
+   "lastDate": "2026-11-10",
+   "category": "medical",
+   "definition": "A thin bent pin used to hold the hair in place.",
+   "compound": true
+  },
+  {
+   "word": "heartburn",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "high blood pressure",
+   "count": 2,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "high-sugar diet",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "nutrition",
+   "definition": "A way of eating that contains a large amount of sugar."
+  },
+  {
+   "word": "housebound",
+   "count": 2,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "hydrocortisone",
+   "count": 1,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "hypnotherapy",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "ibuprofen",
+   "count": 1,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "ice pack",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "intense",
+   "count": 1,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "itchy soreness",
+   "count": 1,
+   "lastDate": "2026-11-30",
+   "category": "symptom",
+   "definition": "Tenderness together with a wish to scratch the affected area."
+  },
+  {
+   "word": "jerky",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "symptom",
+   "definition": "Moving with sudden, uneven starts and stops."
+  },
+  {
+   "word": "journalist",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "knees",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "larynx cancer",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "Cancer of the voice box."
+  },
+  {
+   "word": "left calf",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "left side",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "medical",
+   "definition": "The half of the body, or of an object, on the left."
+  },
+  {
+   "word": "leg raised",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "medical",
+   "definition": "With the leg lifted off the bed, floor or seat."
+  },
+  {
+   "word": "lipoma",
+   "count": 1,
+   "lastDate": "2026-11-30",
+   "category": "condition",
+   "definition": "A harmless soft lump of fatty tissue under the skin."
+  },
+  {
+   "word": "lithium",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "lower tolerance",
+   "count": 1,
+   "lastDate": "2026-11-10",
+   "category": "medical",
+   "definition": "A reduced ability to cope with something such as pain, activity or a medicine."
+  },
+  {
+   "word": "lower-back pain",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "massage",
+   "count": 1,
+   "lastDate": "2026-10-02"
+  },
+  {
+   "word": "meningitis",
+   "count": 2,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "menopause",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "metallic",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "migraines",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "mint tea",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "mobilisation",
+   "count": 1,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "mucus",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "muscle strength",
+   "count": 1,
+   "lastDate": "2026-10-02"
+  },
+  {
+   "word": "muscles",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "numbness",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "ointment",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "oral contraceptives",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "over-the-counter medicine",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "medication",
+   "definition": "A medicine that can be bought without a prescription."
+  },
+  {
+   "word": "overactive hypothalamus",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "oxygen therapy",
+   "count": 2,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "pain",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "paint",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "medical",
+   "definition": "A coloured liquid spread on a surface to protect or decorate it."
+  },
+  {
+   "word": "palpitation",
+   "count": 2,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "panic attack",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "patches",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "peptic ulcer",
+   "count": 2,
+   "lastDate": "2026-10-29",
+   "category": "condition",
+   "definition": "A sore in the lining of the stomach or the first part of the small intestine."
+  },
+  {
+   "word": "phlegm",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "Pilates",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "activity",
+   "definition": "A system of controlled exercises that improves strength, posture and flexibility."
+  },
+  {
+   "word": "plane",
+   "count": 2,
+   "lastDate": "2026-10-29",
+   "category": "medical"
+  },
+  {
+   "word": "popping sound",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "symptom",
+   "definition": "A short, sharp noise, for example from a joint or in the ear."
+  },
+  {
+   "word": "postnatal depression",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "Depression that develops after having a baby."
+  },
+  {
+   "word": "prostatitis",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "Inflammation of the prostate gland."
+  },
+  {
+   "word": "protein",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "pulmonary embolism",
+   "count": 2,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "pulmonary rehabilitation therapy",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "investigation",
+   "definition": "A programme of exercise and education that helps people with long-term lung disease breathe and stay active."
+  },
+  {
+   "word": "rash",
+   "count": 1,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "respiration",
+   "count": 1,
+   "lastDate": "2026-11-10",
+   "category": "function",
+   "definition": "The act of breathing."
+  },
+  {
+   "word": "respiratory infection",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "saline drip",
+   "count": 1,
+   "lastDate": "2026-11-30"
+  },
+  {
+   "word": "shivering",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "shivery",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "symptom",
+   "definition": "Trembling slightly, as when feeling cold or feverish."
+  },
+  {
+   "word": "ski instructor",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "sleep",
+   "count": 2,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "soft nails",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "symptom",
+   "definition": "Fingernails or toenails that bend or break easily."
+  },
+  {
+   "word": "speech not affected",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "medical",
+   "definition": "Able to speak normally despite the condition."
+  },
+  {
+   "word": "squat position",
+   "count": 2,
+   "lastDate": "2026-11-21"
+  },
+  {
+   "word": "stabbing",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "stepping",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "activity",
+   "definition": "Moving by lifting one foot and putting it down in another place."
+  },
+  {
+   "word": "stepping machine",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "activity",
+   "definition": "An exercise machine that imitates climbing stairs."
+  },
+  {
+   "word": "sterilisation",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "investigation",
+   "definition": "The removal of all germs from equipment, or an operation that permanently prevents pregnancy."
+  },
+  {
+   "word": "steroid",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "stick",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "stiffness",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "strapping technique",
+   "count": 1,
+   "lastDate": "2026-10-02",
+   "category": "investigation",
+   "definition": "A method of wrapping tape around a joint or muscle to support it."
+  },
+  {
+   "word": "stress",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "sunlight",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "medical",
+   "definition": "Light coming from the sun.",
+   "compound": true
+  },
+  {
+   "word": "surveyor",
+   "count": 3,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "swollen",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "tendinitis",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "tendon",
+   "count": 1,
+   "lastDate": "2026-10-02"
+  },
+  {
+   "word": "thumb",
+   "count": 3,
+   "lastDate": "2026-11-02"
+  },
+  {
+   "word": "tie shoelaces",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "tingling",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "tingling sensation",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "symptom",
+   "definition": "A prickling feeling, often described as pins and needles."
+  },
+  {
+   "word": "tinnitus",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "tonic-clonic seizure",
+   "count": 1,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "A fit in which the body stiffens and then jerks, usually with loss of consciousness."
+  },
+  {
+   "word": "tooth extraction",
+   "count": 1,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "toxic fumes",
+   "count": 2,
+   "lastDate": "2026-10-29",
+   "category": "medical",
+   "definition": "Poisonous gases or vapours that are harmful to breathe."
+  },
+  {
+   "word": "transplant",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "tremor",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "twisting",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  },
+  {
+   "word": "unbearable",
+   "count": 1,
+   "lastDate": "2026-10-02"
+  },
+  {
+   "word": "up and down",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "descriptor",
+   "definition": "Changing repeatedly between higher and lower, or between better and worse."
+  },
+  {
+   "word": "van driver",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "vaping",
+   "count": 2,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "vertebral fracture",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "A break in one of the bones of the spine."
+  },
+  {
+   "word": "vibrates",
+   "count": 1,
+   "lastDate": "2026-11-24",
+   "countOnTermId": "VOC-39808025"
+  },
+  {
+   "word": "volvulus",
+   "count": 2,
+   "lastDate": "2026-11-21",
+   "category": "condition",
+   "definition": "A twisting of a loop of bowel that blocks it and can cut off its blood supply."
+  },
+  {
+   "word": "warfarin",
+   "count": 1,
+   "lastDate": "2026-11-10"
+  },
+  {
+   "word": "watery",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "weakness in muscles",
+   "count": 1,
+   "lastDate": "2026-10-29",
+   "category": "symptom",
+   "definition": "Reduced strength in one or more muscles."
+  },
+  {
+   "word": "weight lifting",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "weight loss",
+   "count": 1,
+   "lastDate": "2026-11-20"
+  },
+  {
+   "word": "wheelchair",
+   "count": 1,
+   "lastDate": "2026-11-20",
+   "category": "medical",
+   "definition": "A chair on wheels used by a person who cannot walk or finds walking difficult.",
+   "compound": true
+  },
+  {
+   "word": "wheezy",
+   "count": 1,
+   "lastDate": "2026-10-29"
+  },
+  {
+   "word": "wrist brace",
+   "count": 1,
+   "lastDate": "2026-11-24",
+   "category": "medical",
+   "definition": "A support worn around the wrist to limit movement and ease pain."
+  },
+  {
+   "word": "yoga",
+   "count": 1,
+   "lastDate": "2026-11-24"
+  }
+ ]
+}

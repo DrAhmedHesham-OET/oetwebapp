@@ -58,8 +58,23 @@ preview 49 words before and after. Counts check 336/336 (run 46503308779); Resum
 46503644749). 37 look-alikes in different categories or with no shared set were left for the owner. Backup taken first:
 VPS `/root/oet-backups/recalls-word-lists/recalls-20261130T192521Z.dump`. Screens and physical devices: owner QA.
 
+## Adding new recall occurrences (owner request 1 Dec 2026)
+
+- Admin > Content > Vocabulary > Add recall occurrences (`POST /v1/admin/recalls/increment/preview|apply`,
+  `RecallIncrementService`). File columns `word, frequency_count, last_updated_date`. Counts are **added** to the
+  chosen set; the CSV import on the same hub **replaces** a set's count, so never send an increment file through it.
+- Matching: duplicate key, then merged-away form, then the admin's "count on" choice; a look-alike with no choice is
+  refused. A new word needs a category and is created as a draft until its audio is recorded and it is published.
+- No double counting: each applied file is recorded with its set and date range; an overlapping range is refused.
+  Apply commits only if the set grew by exactly the file's total and no duplicate word exists. The learner badge's
+  "last repeated" date becomes the file's date. No learner or access row is written.
+- First use: 1 Oct to 30 Nov 2026, 173 rows, 229 occurrences
+  (`scripts/qa/data/recall-increment-2026-10-01_2026-11-30.json`, with the categories, definitions and the owner's two
+  decisions: `antimalaria` counts on Antimalarial, `vibrates` on vibrate).
+
 ## Checks
 
 - Manual only: workflow `recalls-learner-check`, input `word_lists` = `check` (read-only, every set × category and
-  list on a paid and a free test account), `preview` or `apply` (admin audit; apply needs `expected_pairs`).
+  list on a paid and a free test account), `preview` or `apply` (admin audit; apply needs `expected_pairs`),
+  `increment-preview` / `increment-apply` / `increment-publish` (the file above).
 - Not covered by automation: screens on physical iOS, Android, Windows and macOS devices (owner QA).

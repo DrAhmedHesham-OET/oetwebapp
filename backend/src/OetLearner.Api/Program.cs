@@ -1389,6 +1389,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallsService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallSpellingService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallProgressService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallCanonicalAuditService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Recalls.RecallIncrementService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.RefundService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebooks.RulebookAdminService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebooks.IWritingRulebookCoverageValidator,

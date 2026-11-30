@@ -649,6 +649,9 @@ export default function AdminVocabularyPage() {
               <Link href="/admin/content/ai-draft?view=vocabulary"><Sparkles className="mr-1.5 h-4 w-4" />AI draft</Link>
             </Button>
             <Button variant="secondary" size="sm" asChild>
+              <Link href="/admin/content/vocabulary/recall-increment"><Plus className="mr-1.5 h-4 w-4" />Add recall occurrences</Link>
+            </Button>
+            <Button variant="secondary" size="sm" asChild>
               <Link href="/admin/content/vocabulary/recall-audit"><SpellCheck className="mr-1.5 h-4 w-4" />Recall spelling audit</Link>
             </Button>
             <Button variant="primary" size="sm" asChild>

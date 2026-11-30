@@ -20,11 +20,11 @@ on:
         required: false
         default: 'no'
       word_lists:
-        description: 'check = counts vs lists (read-only); preview / apply = duplicate audit with recommended pairs (admin sign-in)'
+        description: 'check (read-only) | preview / apply = duplicate audit | increment-preview / increment-apply / increment-publish (admin sign-in)'
         required: false
         default: 'no'
       expected_pairs:
-        description: 'apply only: the number of recommended pairs shown by the preview run'
+        description: 'apply only: recommended pairs (apply) or new words (increment-apply) shown by the preview run'
         required: false
         default: ''
 
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
