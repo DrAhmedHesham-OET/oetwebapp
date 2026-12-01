@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Owner-ordered production QA of the three 30 Nov 2026 reports (Writing marking, Study Plan and blank papers, checkout
 // journey). Manual dispatch only. It works on disposable synthetic learners and purges them; the only existing account it
-// reads is the QA letter's own stored test login, if it is one of them. It never re-reviews or changes a real candidate.
+// reads is the QA letter's own stored test login, if it is one of them. It never re-reviews or changes a real candidate,
+// with one exception: phase `rereview` is the owner-approved A3 re-review (1 Dec 2026) of the one QA letter the
+// Re-review panel lists.
 // No e-mail address, password or token is printed. The full evidence is encrypted for the person who dispatched the run
 // (QA_EVIDENCE_PUBLIC_KEY); the log carries PASS/FAIL lines only.
 //   QA_PHASES=inspect,writing,plan,blank,checkout node scripts/qa/report-30nov-check.mjs
@@ -742,12 +744,45 @@ async function adamNotes(apply) {
   check('A1d', `Re-review panel: ${listed.length} letters listed; QA letter listed: ${listed.some((c) => c.submissionId === QA_LETTER)}`, 'INFO');
 }
 
+// ───────────────── rereview: owner-approved A3 (1 Dec 2026), the QA letter only ─────────────────
+async function reReviewQaLetter() {
+  const base = '/v1/admin/writing/re-review';
+  const reportPath = `/v1/admin/writing/assessment-v11/reports/${QA_LETTER}`;
+  const data = (report.data.rereview = {});
+  data.mayLower = (await admin.get('/v1/admin/tunables')).items.find((t) => t.key === 'writing.re_review_may_lower')?.effectiveValue;
+  data.listing = await admin.get(base);
+  data.before = await admin.get(reportPath);
+  const row = data.listing.candidates.find((c) => c.submissionId === QA_LETTER);
+  const ready = String(data.mayLower).toLowerCase() === 'false' && row?.reason === 'source_grounding' && !row.blocked && row.jobState === 'idle';
+  check('A3a', `ready: ${ready} (may lower ${data.mayLower}, listed ${row?.reason ?? 'no'}, job ${row?.jobState ?? '-'})`, ready);
+  if (!ready) return;
+  const since = Date.now() - 5 * 60_000;
+  data.queued = await admin.post(base, { submissionIds: [QA_LETTER], reason: 'Owner-approved re-review (A3, 1 Dec 2026): the address is in the corrected case notes.' });
+  check('A3b', `letters queued: ${data.queued.queued}`, data.queued.queued === 1);
+  if (data.queued.queued !== 1) return;
+  const deadline = Date.now() + 60 * 60_000;
+  while (Date.now() < deadline) {
+    await sleep(60_000);
+    const listing = await adminTry(base);
+    data.job = (listing.candidates ?? []).find((c) => c.submissionId === QA_LETTER) ?? data.job;
+    data.outcome = (listing.recent ?? []).find((r) => r.submissionId === QA_LETTER && Date.parse(r.at) >= since) ?? null;
+    if (data.outcome || data.job?.jobState === 'failed') break;
+  }
+  data.after = await admin.get(reportPath);
+  data.listingAfter = await adminTry(base);
+  const o = data.outcome;
+  check('A3c', `outcome ${o?.action ?? data.job?.jobState ?? 'none'}: raw ${o?.rawBefore} -> ${o?.rawAfter}, /500 ${o?.scaledBefore} -> ${o?.scaledAfter}`, o?.action === 'writing.rereview.applied');
+  const claims = (r) => (r.errors ?? []).filter((e) => /address/i.test(e.whyItMatters ?? '') && /\b(?:no|not|invent\w*|unverified)\b/i.test(e.whyItMatters ?? '')).length;
+  check('A3d', `address-absence corrections: ${claims(data.before)} before, ${claims(data.after)} after`, claims(data.before) > 0 && claims(data.after) === 0);
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
   if (PHASES.has('followup')) await section('followup', followup);
   if (PHASES.has('repair')) await section('repair', repairOnly);
   if (PHASES.has('fixes')) await section('fixes', fixes);
+  if (PHASES.has('rereview')) await section('rereview', reReviewQaLetter);
   if (PHASES.has('adam-preview') || PHASES.has('adam-apply')) await section('adam-notes', () => adamNotes(PHASES.has('adam-apply')));
   // The letter is marked only after the notes are saved.
   if (PHASES.has('adam-mark')) {
