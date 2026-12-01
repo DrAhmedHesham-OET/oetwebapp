@@ -30,7 +30,7 @@ public static class MarketingTrackingEndpoints
                 ga4MeasurementId = Tunables.MarketingGa4MeasurementId.Value.Trim(),
                 metaPixelId = Tunables.MarketingMetaPixelId.Value.Trim(),
             });
-        }).AllowAnonymous().RequireRateLimiting("PerUser");
+        }).AllowAnonymous().RequireRateLimiting("PerUser").AllowPublicWebsiteRead(app);
 
         var learner = app.MapGroup("/v1/marketing").RequireAuthorization("LearnerOnly").RequireRateLimiting("PerUser");
         learner.MapPost("/context", SaveContext);

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services.Companion;
+using OetLearner.Api.Services.Performance;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
 
@@ -142,7 +143,12 @@ public sealed class GetUserRecentAttemptsTool : IAiToolExecutor
     """;
 
     private readonly LearnerDbContext _db;
-    public GetUserRecentAttemptsTool(LearnerDbContext db) { _db = db; }
+    private readonly ILearnerPerformanceService _performance;
+    public GetUserRecentAttemptsTool(LearnerDbContext db, ILearnerPerformanceService performance)
+    {
+        _db = db;
+        _performance = performance;
+    }
 
     public async Task<AiToolExecutionResult> ExecuteAsync(JsonElement args, AiToolContext ctx, CancellationToken ct)
     {
@@ -197,7 +203,11 @@ public sealed class GetUserRecentAttemptsTool : IAiToolExecutor
     /// </summary>
     private async Task<object?> PaperAttemptsAsync(string skill, string userId, int limit, CancellationToken ct)
     {
-        const string countBasis = "Counts every paper attempt on record, drills and mini-tests included.";
+        // A paper submitted with nothing answered stays listed, but it is neither a submitted test nor a 0 score.
+        var blank = await _performance.GetUncountedBlankAttemptIdsAsync(userId, skill, ct);
+        const string blankState = "submitted with nothing answered, so it is not a test or a result";
+        var countBasis = "Counts every paper attempt on record, drills and mini-tests included."
+            + (blank.Count == 0 ? string.Empty : " A paper submitted with nothing answered has no score and is not counted as submitted.");
 
         if (skill == "reading")
         {
@@ -218,16 +228,16 @@ public sealed class GetUserRecentAttemptsTool : IAiToolExecutor
                     .Select(a => new
                     {
                         id = a.Id,
-                        state = PlainAttemptState(a.Status.ToString()),
+                        state = blank.Contains(a.Id) ? blankState : PlainAttemptState(a.Status.ToString()),
                         started_at = a.StartedAt,
                         submitted_at = a.SubmittedAt,
-                        raw_score = a.RawScore,
+                        raw_score = blank.Contains(a.Id) ? null : a.RawScore,
                         max_raw_score = a.MaxRawScore,
-                        scaled_score_out_of_500 = a.ScaledScore,
+                        scaled_score_out_of_500 = blank.Contains(a.Id) ? null : a.ScaledScore,
                     })
                     .ToList(),
                 reading_attempts_on_record = total,
-                submitted_attempts_on_record = submitted,
+                submitted_attempts_on_record = submitted - blank.Count,
                 basis = countBasis,
             };
         }
@@ -249,16 +259,16 @@ public sealed class GetUserRecentAttemptsTool : IAiToolExecutor
                 .Select(a => new
                 {
                     id = a.Id,
-                    state = PlainAttemptState(a.Status.ToString()),
+                    state = blank.Contains(a.Id) ? blankState : PlainAttemptState(a.Status.ToString()),
                     started_at = a.StartedAt,
                     submitted_at = a.SubmittedAt,
-                    raw_score = a.RawScore,
+                    raw_score = blank.Contains(a.Id) ? null : a.RawScore,
                     max_raw_score = a.MaxRawScore,
-                    scaled_score_out_of_500 = a.ScaledScore,
+                    scaled_score_out_of_500 = blank.Contains(a.Id) ? null : a.ScaledScore,
                 })
                 .ToList(),
             listening_attempts_on_record = listeningTotal,
-            submitted_attempts_on_record = listeningSubmitted,
+            submitted_attempts_on_record = listeningSubmitted - blank.Count,
             basis = countBasis,
         };
     }

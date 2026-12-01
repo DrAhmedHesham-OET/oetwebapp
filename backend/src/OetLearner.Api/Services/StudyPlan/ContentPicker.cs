@@ -69,9 +69,17 @@ public class ContentPicker(LearnerDbContext db)
         int count,
         CancellationToken cancellationToken)
     {
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(original.SourceContentId)) taken.Add(original.SourceContentId);
-        if (!string.IsNullOrWhiteSpace(original.ContentId)) taken.Add(original.ContentId);
+        // Never offer what the plan already holds.
+        var planned = await db.StudyPlanItems.AsNoTracking()
+            .Where(i => i.StudyPlanId == original.StudyPlanId && i.ReplacedById == null)
+            .Select(i => new { i.ContentId, i.SourceContentId })
+            .ToListAsync(cancellationToken);
+        var taken = planned
+            .SelectMany(i => new[] { i.ContentId, i.SourceContentId })
+            .Append(original.ContentId)
+            .Append(original.SourceContentId)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var open = (await CandidatesAsync(original.SubtestCode, professionId, cancellationToken))
             .Where(c => !c.IsIn(taken))

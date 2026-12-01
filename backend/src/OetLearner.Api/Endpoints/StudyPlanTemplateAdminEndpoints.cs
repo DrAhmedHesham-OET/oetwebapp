@@ -626,7 +626,9 @@ public static class StudyPlanTemplateAdminEndpoints
 
         await db.SaveChangesAsync(ct);
         var adminId = ResolveAdminId(http);
-        await RecordAuditAsync(db, adminId, "study_plan.admin_override_item", $"{userId}:{itemId}", ct);
+        // ResourceId holds 64 characters: the item goes there, its learner in the details.
+        await RecordAuditAsync(db, adminId, "study_plan.admin_override_item", itemId, ct,
+            details: JsonSerializer.Serialize(new { userId }));
         return TypedResults.Ok((object)new { item.item.Id, item.item.Title, item.item.DueDate, item.item.DurationMinutes });
     }
 
@@ -676,6 +678,7 @@ public static class StudyPlanTemplateAdminEndpoints
         {
             Id = $"audit-{Guid.NewGuid():N}",
             ActorId = adminId,
+            ActorName = adminId,
             Action = action,
             ResourceType = "study_plan_template",
             ResourceId = resourceId,

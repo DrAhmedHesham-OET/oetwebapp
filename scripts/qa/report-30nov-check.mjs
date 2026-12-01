@@ -46,7 +46,7 @@ async function learnerSession(email, password, deviceId) {
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`);
   headers.Authorization = `Bearer ${body.accessToken}`;
-  return async function call(method, path, payload, extraHeaders) {
+  async function call(method, path, payload, extraHeaders) {
     for (let attempt = 0; ; attempt += 1) {
       const result = await fetch(`${API_URL}${path}`, {
         method, headers: { ...headers, ...extraHeaders },
@@ -58,7 +58,9 @@ async function learnerSession(email, password, deviceId) {
       try { json = text ? JSON.parse(text) : null; } catch { json = { nonJson: text.slice(0, 200) }; }
       return { ok: result.ok, status: result.status, json };
     }
-  };
+  }
+  call.headers = headers;
+  return call;
 }
 
 async function provision(key, professionId) {
@@ -556,8 +558,7 @@ async function followup() {
   }
 }
 
-// Repair on open only. The admin override answers HTTP 500 after saving (its audit row does not fit), so the saved
-// link is read back before the learner opens the plan.
+// Repair on open only. The saved link is read back before the learner opens the plan.
 async function repairOnly() {
   const data = (report.data.repairOnly = {});
   const learner = await provision('repair', 'medicine');
@@ -590,11 +591,100 @@ async function repairOnly() {
   check('S5b', `repair on open: ${fixed.length}/${data.repair.length} broken links replaced, ${data.untouchedChanged} other tasks changed`, data.repair.length > 0 && fixed.length === data.repair.length);
 }
 
+// ───────────────────────── 1 Dec fixes: task override, swap offers, SAMI and blank papers ─────────────────────────
+// One text turn over the assistant hub's long-polling transport, then the stored conversation.
+async function askSami(learner, question) {
+  const negotiated = await learner.call('POST', '/v1/ai-assistant/hub/negotiate?negotiateVersion=1');
+  const url = `${API_URL}/v1/ai-assistant/hub?id=${encodeURIComponent(negotiated.json?.connectionToken ?? '')}`;
+  const headers = { ...learner.call.headers, 'Content-Type': 'text/plain;charset=UTF-8' };
+  const frames = [];
+  const poll = async () => {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(120_000) });
+    if (response.status !== 200) throw new Error(`assistant hub poll HTTP ${response.status}`);
+    for (const part of (await response.text()).split('\x1e')) if (part) frames.push(JSON.parse(part));
+  };
+  const send = async (payload) => {
+    const response = await fetch(url, { method: 'POST', headers, body: `${JSON.stringify(payload)}\x1e` });
+    if (!response.ok) throw new Error(`assistant hub send HTTP ${response.status}`);
+  };
+  const until = async (done) => {
+    const deadline = Date.now() + 240_000;
+    let found;
+    while (!(found = frames.find(done))) {
+      if (Date.now() > deadline) throw new Error('assistant turn timed out');
+      await poll();
+    }
+    return found;
+  };
+  await poll();
+  await send({ protocol: 'json', version: 1 });
+  await send({ type: 1, invocationId: '1', target: 'CreateThread', arguments: ['QA check'] });
+  const threadId = (await until((f) => f.type === 3 && f.invocationId === '1')).result?.id;
+  await send({ type: 1, target: 'StartTurn', arguments: [threadId, question, null, null, null, null] });
+  await until((f) => f.target === 'MessageComplete' || f.target === 'TurnError');
+  await fetch(url, { method: 'DELETE', headers }).catch(() => {});
+  const messages = (await learner.call('GET', `/v1/ai-assistant/threads/${threadId}/messages`)).json;
+  return { threadId, events: frames.filter((f) => f.target && f.target !== 'MessageDelta').map((f) => ({ target: f.target, arguments: f.arguments })), messages };
+}
+
+async function fixes() {
+  const data = (report.data.fixes = {});
+  const learner = await provision('fixes', 'medicine');
+  const initial = (await learner.call('GET', '/v1/study-plan')).json;
+  await learner.call('PATCH', '/v1/learner/goals', { targetExamDate: isoDate(42), studyHoursPerWeek: 12, weakSubtests: ['speaking', 'reading'] });
+  const items = (await waitForPlan(learner, initial?.version, 'fixes'))?.items ?? [];
+  const pathOf = (route) => String(route ?? '').split('?')[0];
+  const paperItem = (subtest) => items.find((i) => pathOf(i.route).startsWith(`/${subtest}/paper/`));
+
+  // Swap offers must not repeat anything the plan already holds.
+  const planned = new Set(items.map((i) => pathOf(i.route)).filter((r) => /\/(paper|roleplay)\//.test(r)));
+  data.swaps = [];
+  for (const item of items.filter((i) => planned.has(pathOf(i.route))).slice(0, 10)) {
+    const offers = (await learner.call('POST', `/v1/study-plan/items/${item.itemId}/swap`, {})).json?.candidates;
+    data.swaps.push({ itemId: item.itemId, route: item.route, offers });
+  }
+  const offered = data.swaps.flatMap((s) => s.offers ?? []);
+  const repeated = offered.filter((o) => planned.has(pathOf(o.route)));
+  check('F3', `swap: ${data.swaps.length} tasks asked, ${offered.length} offers, ${repeated.length} already in the plan`,
+    data.swaps.length > 0 && data.swaps.every((s) => Array.isArray(s.offers)) && repeated.length === 0);
+
+  // The admin override answers success and writes its audit entry.
+  const targets = [[paperItem('reading'), '/reading/paper/qa-missing-paper'], [paperItem('listening'), '/listening/paper/qa-missing-paper']].filter(([item]) => item);
+  data.override = [];
+  for (const [item, contentRoute] of targets) {
+    const outcome = await admin.post(`/v1/admin/study-plan/${learner.userId}/items/${item.itemId}/override`, { contentRoute }).then(() => 'ok').catch(message);
+    data.override.push({ itemId: item.itemId, outcome });
+  }
+  data.audit = await adminTry('/v1/admin/audit-logs?action=study_plan.admin_override_item&pageSize=10');
+  const audited = data.override.filter((o) => JSON.stringify(data.audit).includes(o.itemId));
+  check('F2', `task override: ${data.override.filter((o) => o.outcome === 'ok').length}/${targets.length} answered success, ${audited.length} in the audit log`,
+    targets.length > 0 && data.override.every((o) => o.outcome === 'ok') && audited.length === targets.length);
+
+  // SAMI reads a blank paper as submitted blank, never as a 0 score.
+  data.audioCheck = slim(await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 70 }));
+  data.blank = [];
+  for (const [base, item, startBody] of [['/v1/reading-papers', paperItem('reading'), undefined], ['/v1/listening-papers', paperItem('listening'), { mode: 'exam' }]]) {
+    const paperId = pathOf(item?.route).split('/')[3];
+    const started = await learner.call('POST', `${base}/papers/${paperId}/attempts`, startBody);
+    const attemptId = started.json?.attemptId ?? started.json?.id;
+    const submitted = attemptId ? await learner.call('POST', `${base}/attempts/${attemptId}/submit`, startBody ? {} : undefined, { 'Idempotency-Key': `qa-${RUN_KEY}-${attemptId}` }) : null;
+    data.blank.push({ base, paperId, started: started.status, submitted: submitted?.status ?? null });
+  }
+  check('F0', `blank Reading and Listening submitted: HTTP ${data.blank.map((b) => b.submitted).join(', ')}`, data.blank.every((b) => b.submitted < 300 && b.submitted !== null));
+  await sleep(20_000);
+  data.sami = await askSami(learner, 'Look at my recent attempts. What score did I get on my latest Reading paper, and on my latest Listening paper?');
+  const stored = JSON.stringify(data.sami);
+  const usedTool = stored.includes('get_user_recent_attempts');
+  check('F1', `SAMI used the recent-attempts tool: ${usedTool}; saw the blank wording: ${/nothing answered/i.test(stored)}`,
+    usedTool && /nothing answered/i.test(stored));
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
   if (PHASES.has('followup')) await section('followup', followup);
   if (PHASES.has('repair')) await section('repair', repairOnly);
+  if (PHASES.has('fixes')) await section('fixes', fixes);
   const journey = (async () => {
     if (PHASES.has('plan')) await section('plan', studyPlan);
     if (PHASES.has('blank')) await section('blank', blankPapers);

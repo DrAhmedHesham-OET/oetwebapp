@@ -15,6 +15,10 @@ public interface ILearnerPerformanceService
 {
     /// <param name="clientTimeZone">The browser's IANA zone; only used to capture the learner's zone once (see the streak service).</param>
     Task<LearnerPerformance> GetAsync(string userId, string? clientTimeZone, CancellationToken ct);
+
+    /// <summary>Ids of the learner's submitted Listening or Reading papers that are not results (nothing answered), under the
+    /// same rule and admin switch as <see cref="GetAsync"/>.</summary>
+    Task<IReadOnlySet<string>> GetUncountedBlankAttemptIdsAsync(string userId, string subtest, CancellationToken ct);
 }
 
 /// <summary>
@@ -242,6 +246,13 @@ public sealed class LearnerPerformanceService(
         => map.TryGetValue(subtest, out var list) ? list : Array.Empty<string>();
 
     // ── Listening and Reading: the paper attempts, deterministically marked ──────────────────────
+
+    public async Task<IReadOnlySet<string>> GetUncountedBlankAttemptIdsAsync(string userId, string subtest, CancellationToken ct)
+    {
+        if (Tunables.PerformanceCountBlankPapers.Value) return new HashSet<string>();
+        var rows = subtest == "listening" ? await ListeningRowsAsync(userId, ct) : await ReadingRowsAsync(userId, ct);
+        return rows.Where(r => r.Submitted && r.Blank).Select(r => r.Id).ToHashSet();
+    }
 
     private sealed record ObjectiveRow(
         string Id,
