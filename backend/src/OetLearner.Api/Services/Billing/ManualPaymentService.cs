@@ -307,6 +307,21 @@ public sealed class ManualPaymentService : IManualPaymentService
         var whatsApp = Truncate((request.CandidateWhatsApp ?? string.Empty).Trim(), 64);
         var paymentCategory = NormalizePaymentCategory(method?.Category ?? request.PaymentCategory);
 
+        // What this method is paid in (for example EGP for InstaPay on a GBP order), computed on the server from the method,
+        // never taken from the page (ads funnel spec 1 Dec 2026). A missing rate leaves it blank; it never blocks the claim.
+        PayableAmount? payable = null;
+        if (_services?.GetService<IPayableAmountService>() is { } payableAmounts)
+        {
+            try
+            {
+                payable = await payableAmounts.ForManualMethodAsync(amount, currency, canonicalMethod, ct);
+            }
+            catch (FxUnavailableException ex)
+            {
+                _logger?.LogWarning(ex, "No exchange rate for the payable amount of order {QuoteId} ({Method}).", quoteId, canonicalMethod);
+            }
+        }
+
         var hashHex = Convert.ToHexString(SHA256.HashData(proofBytes)).ToLowerInvariant();
         var now = DateTimeOffset.UtcNow;
 
@@ -411,6 +426,9 @@ public sealed class ManualPaymentService : IManualPaymentService
                 PaymentCategory = paymentCategory,
                 Status = "pending",
                 SubmittedAt = now,
+                PayableAmount = payable?.Amount,
+                PayableCurrency = payable?.Currency,
+                FxRate = payable?.FxRate,
                 CreatedAt = now,
                 UpdatedAt = now,
             };
@@ -454,6 +472,7 @@ public sealed class ManualPaymentService : IManualPaymentService
 
             await DispatchSafeAsync("manual_payment_received", row, reason: null, ct);
             await NotifyAdminsSafeAsync(row, summary, methodLabel, receivingAccount, ct);
+            await NotifyAdsSetupPendingSafeAsync(row, ct);
             return row;
         }
         finally
@@ -742,6 +761,26 @@ public sealed class ManualPaymentService : IManualPaymentService
                 "This order was already paid and activated, so this proof cannot be approved again. Reject it instead.");
         }
 
+        // Ads checkout (1 Dec 2026): an order held until the customer finishes registration is paid but not yet Completed.
+        // A second proof (or a proof after a card payment) for it must not record the money twice: the admin rejects it.
+        if (!isVerifiedGatewayFulfilment
+            && row.Kind == PaymentProofKinds.LearnerUpload
+            && quote is not null
+            && quote.ActivationHeldForSetup)
+        {
+            var heldQuoteId = quote.Id;
+            var rowId = row.Id;
+            var alreadyPaid = await _db.ManualPaymentRequests.AsNoTracking()
+                    .AnyAsync(r => r.QuoteId == heldQuoteId && r.Id != rowId && r.Status == "paid", ct)
+                || await _db.PaymentTransactions.AsNoTracking()
+                    .AnyAsync(t => t.QuoteId == heldQuoteId && t.Status == "completed" && t.Gateway != "manual", ct);
+            if (alreadyPaid)
+            {
+                throw new InvalidOperationException(
+                    "This order is already paid (it is waiting for the customer to finish registration), so this proof cannot be approved again. Reject it instead.");
+            }
+        }
+
         // An order for ANOTHER candidate (owner brief 13 Nov 2026): approving it confirms the FUNDS only. The shared completion
         // records the payment, invoice and receipt but grants nothing to the buyer; an admin assigns the items to the right
         // account. No "access granted" e-mail goes out because nothing was granted.
@@ -751,6 +790,31 @@ public sealed class ManualPaymentService : IManualPaymentService
             {
                 await FulfillOfflineQuoteAsync(row, quote, hasPlanLine: AiPackageOrderPolicy.HasPlanLine(quote.SnapshotJson), now, ct);
             }
+
+            row.Status = "paid";
+            row.ReviewedAt = now;
+            row.ReviewedByAdminId = adminId;
+            row.AdminNotes = TruncateNote(notes);
+            row.UpdatedAt = now;
+            await AddDecisionAuditAsync("manual_payment.approved", row, adminId, adminName, notes, now, ct);
+            await _db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            return row;
+        }
+
+        // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md section 0): the customer of an ads-checkout account has not finished
+        // registration yet. The approval confirms the FUNDS (completed transaction, purchase event, the order marked held, the
+        // customer emailed a link to finish registration); nothing is granted. Completing registration re-runs this approval.
+        if (!isVerifiedGatewayFulfilment
+            && quote is not null
+            && row.Kind == PaymentProofKinds.LearnerUpload
+            && await _db.LearnerRegistrationProfiles.AsNoTracking().AnyAsync(p => p.LearnerUserId == row.UserId && p.AccountSetupPending, ct))
+        {
+            await FulfillOfflineQuoteAsync(row, quote, hasPlanLine: AiPackageOrderPolicy.HasPlanLine(quote.SnapshotJson), now, ct);
 
             row.Status = "paid";
             row.ReviewedAt = now;
@@ -867,7 +931,10 @@ public sealed class ManualPaymentService : IManualPaymentService
         // a learner already has. A gateway order parked at pending_verification
         // (Master Catalogue Flow A) activates here — this approval IS the verification.
         var deliveryMethod = planVersion?.DeliveryMethod ?? plan?.DeliveryMethod ?? DeliveryMethods.AutomaticWeb;
+        // A plan that activates on a confirmed payment (Listening Recalls, and TutorBook whose book is tracked separately in the
+        // TutorBook deliveries ledger, ads funnel 1 Dec 2026) is never parked at pending_manual by this approval.
         if (DeliveryMethods.RequiresManualFulfilment(deliveryMethod)
+            && !ListeningRecallsPolicy.ActivatesOnConfirmedPayment(plan?.Code ?? planVersion?.Code)
             && subscription.FulfilmentStatus != FulfilmentStatuses.Fulfilled
             && subscription.Status != SubscriptionStatus.Active)
         {
@@ -1398,6 +1465,33 @@ public sealed class ManualPaymentService : IManualPaymentService
 
         await _db.SaveChangesAsync(ct);
         return row;
+    }
+
+    /// <summary>
+    /// Ads funnel (1 Dec 2026): a receipt from an ads-checkout account whose registration is not finished also gets the
+    /// "receipt received, pending verification" email with the secure link to finish registration (once per order).
+    /// </summary>
+    private async Task NotifyAdsSetupPendingSafeAsync(ManualPaymentRequest row, CancellationToken ct)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(row.QuoteId)
+                || _services?.GetService<OetLearner.Api.Services.AdsFunnel.IAdsFunnelNotifier>() is not { } adsNotifier
+                || !await _db.LearnerRegistrationProfiles.AsNoTracking().AnyAsync(p => p.LearnerUserId == row.UserId && p.AccountSetupPending, ct))
+            {
+                return;
+            }
+
+            var quote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == row.QuoteId && q.UserId == row.UserId, ct);
+            if (quote is not null)
+            {
+                await adsNotifier.SendAsync(OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptReceivedSetup, quote, ct);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Ads funnel receipt email failed for request {RequestId}.", row.Id);
+        }
     }
 
     /// <summary>Best-effort billing notification dispatch. A notification

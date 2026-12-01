@@ -20,6 +20,11 @@ import { ProofShareActions } from '@/components/billing/proof-share-actions';
 import { ProofUploader, type UploadedProof } from '@/components/billing/proof-uploader';
 import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import {
+  ManualPaymentPayableLine,
+  ManualPaymentWarning,
+  useManualPaymentInitiate,
+} from '@/components/checkout/manual-payment-warning';
+import {
   ApiError,
   fetchManualPaymentOrder,
   fetchPaymentMethodQrBlob,
@@ -32,6 +37,8 @@ import {
   type PaymentMethodConfigDto,
 } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
+import { trackAdsEvent } from '@/lib/marketing/tags';
+import { adsThankYouHref, isAdsQuote } from '@/lib/ads-funnel/state';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 const SUPPORT_EMAIL = 'support@oetwithdrhesham.co.uk';
@@ -257,6 +264,11 @@ function ManualPaymentContent() {
     };
   }, [uploadedQrKey]);
 
+  // The method on screen (chosen, else the one the checkout link named): tell the server, and show the exact payable
+  // amount when that method takes another currency. Nothing is converted here; only a server-returned amount is shown.
+  const initiateMethod = selectedMethod ?? suggestedMethod;
+  const payable = useManualPaymentInitiate(quoteId, initiateMethod?.key ?? null);
+
   const qrSrc = selectedMethod?.showQr
     ? selectedMethod.hasQrImage ? qrUrl : selectedMethod.key === 'instapay_qr_link' ? '/payment/instapay-qr.jpg' : null
     : null;
@@ -341,6 +353,8 @@ function ManualPaymentContent() {
       });
       // Only a returned submission counts. Nothing above this line can mark the order submitted.
       setSubmitted(row);
+      // Evidence submitted, never a Purchase (ads funnel spec page 15): no name, email or file in the event.
+      trackAdsEvent('receipt_uploaded', { orderId: quoteId ?? undefined });
       void loadHistory();
     } catch (err: unknown) {
       const described = describeSubmitError(err);
@@ -446,7 +460,7 @@ function ManualPaymentContent() {
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success-strong" aria-hidden="true" />
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold text-navy">Payment proof submitted</h2>
+                    <h2 className="text-base font-semibold text-navy">Receipt received - payment verification is pending</h2>
                     <Badge variant="default" className="mt-1">Pending verification</Badge>
                   </div>
                 </div>
@@ -486,6 +500,11 @@ function ManualPaymentContent() {
               ) : null}
 
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                {isAdsQuote(quoteId) ? (
+                  <Button asChild>
+                    <Link href={adsThankYouHref(quoteId)}>Continue - complete my registration</Link>
+                  </Button>
+                ) : null}
                 <Button asChild variant="outline">
                   <Link href="/billing">Go to Billing</Link>
                 </Button>
@@ -497,6 +516,7 @@ function ManualPaymentContent() {
               <p className="mt-1 text-sm text-muted">
                 All items in your order are activated together after our team verifies your payment.
               </p>
+              <ManualPaymentWarning className="mt-4" />
               {error ? <InlineAlert variant="error" className="mt-4">{error}</InlineAlert> : null}
 
               <div className="mt-4 grid grid-cols-1 gap-5">
@@ -545,12 +565,20 @@ function ManualPaymentContent() {
                       </button>
                     </p>
                   ) : null}
+                  {initiateMethod ? (
+                    <ManualPaymentPayableLine
+                      payable={payable}
+                      methodLabel={initiateMethod.label}
+                      orderTotal={effectiveOrder ? { amount: effectiveOrder.totalAmount, currency: effectiveOrder.currency } : null}
+                    />
+                  ) : null}
                   {selectedMethod ? <MethodDetails method={selectedMethod} qrSrc={qrSrc} /> : null}
                 </section>
 
                 {/* Step 2 — receipt upload */}
                 <section aria-labelledby="proof-step-upload" className="space-y-2">
-                  <h3 id="proof-step-upload" className="text-sm font-semibold text-navy">2. Upload your transfer screenshot</h3>
+                  <h3 id="proof-step-upload" className="text-sm font-semibold text-navy">2. Upload your payment receipt</h3>
+                  <p className="text-xs text-muted">A screenshot, JPG, PNG or PDF (up to 10 MB).</p>
                   <ProofUploader
                     key={uploaderKey}
                     onChange={setProof}
@@ -598,6 +626,7 @@ function ManualPaymentContent() {
                     ? `To continue: ${missing.join(', ')}.`
                     : 'Your payment stays Pending verification until our team confirms the funds. Nothing is activated from a screenshot alone.'}
                 </p>
+                <ManualPaymentWarning variant="short" />
               </div>
 
               <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">

@@ -30,6 +30,9 @@ declare global {
     fbq?: any;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     _fbq?: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ttq?: any;
+    TiktokAnalyticsObject?: string;
   }
 }
 
@@ -52,14 +55,16 @@ const META_EVENT: Partial<Record<MarketingEventName, string>> = {
   purchase: 'Purchase',
 };
 
-const state = { ga4Id: '', pixelId: '', ga4Loaded: false, pixelLoaded: false };
+const state = { ga4Id: '', pixelId: '', tiktokId: '', ga4Loaded: false, pixelLoaded: false, tiktokLoaded: false };
 
-export function configureTags(config: { ga4MeasurementId?: string; metaPixelId?: string }): void {
+/** `tiktokPixelId` is optional: the TikTok pixel stays off until an admin sets it (ads funnel, docs/ADS-FUNNEL-2026-12-01.md section 5). */
+export function configureTags(config: { ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null }): void {
   state.ga4Id = (config.ga4MeasurementId ?? '').trim();
   state.pixelId = (config.metaPixelId ?? '').trim();
+  state.tiktokId = typeof config.tiktokPixelId === 'string' ? config.tiktokPixelId.trim() : '';
 }
 
-export const tagsLoaded = () => ({ ga4: state.ga4Loaded, pixel: state.pixelLoaded });
+export const tagsLoaded = () => ({ ga4: state.ga4Loaded, pixel: state.pixelLoaded, tiktok: state.tiktokLoaded });
 
 function addScript(src: string): void {
   const script = document.createElement('script');
@@ -110,6 +115,42 @@ export function loadPixel(): void {
   window.fbq('init', state.pixelId);
 }
 
+/** The TikTok pixel (marketing consent only). The standard loader, typed: calls queue until events.js has loaded. */
+export function loadTikTok(): void {
+  if (typeof window === 'undefined' || state.tiktokLoaded || !state.tiktokId || !/^[A-Z0-9]{6,40}$/i.test(state.tiktokId)) return;
+  state.tiktokLoaded = true;
+  const name = 'ttq';
+  window.TiktokAnalyticsObject = name;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ttq: any = window.ttq || [];
+  window.ttq = ttq;
+  ttq.methods = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group', 'enableCookie', 'disableCookie', 'holdConsent', 'revokeConsent', 'grantConsent'];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ttq.setAndDefer = (target: any, method: string) => {
+    target[method] = (...args: unknown[]) => {
+      target.push([method, ...args]);
+    };
+  };
+  for (const method of ttq.methods as string[]) ttq.setAndDefer(ttq, method);
+  ttq.instance = (id: string) => {
+    const instance = ttq._i[id] || [];
+    for (const method of ttq.methods as string[]) ttq.setAndDefer(instance, method);
+    return instance;
+  };
+  ttq.load = (id: string, options?: Record<string, unknown>) => {
+    const src = 'https://analytics.tiktok.com/i18n/pixel/events.js';
+    ttq._i = ttq._i || {};
+    ttq._i[id] = [];
+    ttq._i[id]._u = src;
+    ttq._t = ttq._t || {};
+    ttq._t[id] = Date.now();
+    ttq._o = ttq._o || {};
+    ttq._o[id] = options || {};
+    addScript(`${src}?sdkid=${encodeURIComponent(id)}&lib=${name}`);
+  };
+  ttq.load(state.tiktokId);
+}
+
 /** The address without its query string, so a token, email or name in the URL never reaches Google. */
 export function cleanLocation(): { location: string; path: string } {
   return { location: `${window.location.origin}${window.location.pathname}`, path: window.location.pathname };
@@ -140,6 +181,21 @@ function metaParams(name: MarketingEventName, p: TrackParams): Record<string, un
   };
 }
 
+/** TikTok standard events: never a browser purchase (the server owns the paid-order event). */
+const TIKTOK_EVENT: Partial<Record<MarketingEventName, string>> = {
+  view_item: 'ViewContent',
+  sign_up: 'CompleteRegistration',
+  begin_checkout: 'InitiateCheckout',
+};
+
+function tiktokParams(p: TrackParams): Record<string, unknown> {
+  return {
+    contents: p.itemId ? [{ content_id: p.itemId, content_name: p.itemName, content_type: 'product' }] : undefined,
+    value: p.value,
+    currency: p.currency,
+  };
+}
+
 /** Sends one event to the destinations the visitor has agreed to. Safe to call anywhere: with no consent it does nothing. */
 export function trackMarketing(name: MarketingEventName, params: TrackParams = {}, eventId?: string): void {
   if (typeof window === 'undefined') return;
@@ -150,6 +206,10 @@ export function trackMarketing(name: MarketingEventName, params: TrackParams = {
     const metaName = META_EVENT[name];
     if (consent?.marketing && state.pixelLoaded && metaName && window.fbq) {
       window.fbq('track', metaName, metaParams(name, params), eventId ? { eventID: eventId } : undefined);
+    }
+    const tiktokName = TIKTOK_EVENT[name];
+    if (consent?.marketing && state.tiktokLoaded && tiktokName && window.ttq) {
+      window.ttq.track(tiktokName, tiktokParams(params));
     }
   } catch {
     // A tag must never break the page or a payment.
@@ -240,4 +300,117 @@ export async function reportVerifiedPurchase(quoteId: string): Promise<void> {
     // Not paid yet or offline: the next confirmation tries again. The server still sends its own copy.
     reported.purchase.delete(quoteId);
   }
+}
+
+// ── Ads funnel events (owner spec v1.2 page 15; docs/ADS-FUNNEL-2026-12-01.md section 5) ─────────────────────────
+
+/**
+ * The ads funnel's data-layer events, GA4 names as the spec gives them. Never a browser Purchase: the only purchase
+ * event stays the server-backed `reportVerifiedPurchase`, and `receipt_uploaded` is evidence submitted, not a sale.
+ */
+export type AdsFunnelEventName =
+  | 'landing_page_view'
+  | 'profession_selected'
+  | 'exam_format_selected'
+  | 'view_item'
+  | 'select_item'
+  | 'begin_checkout'
+  | 'email_verified'
+  | 'add_payment_info'
+  | 'payment_initiated'
+  | 'receipt_uploaded'
+  | 'registration_completed'
+  | 'access_activated';
+
+/** Only a product code, category, value, currency and order id: never a name, email, code, phone or receipt. */
+export type AdsTrackParams = {
+  itemId?: string | null;
+  /** A list or selection category ("courses/full", a profession id, an exam format), never personal data. */
+  itemCategory?: string | null;
+  value?: number | null;
+  currency?: string | null;
+  orderId?: string | null;
+};
+
+const ADS_META_STANDARD: Partial<Record<AdsFunnelEventName, string>> = {
+  view_item: 'ViewContent',
+  begin_checkout: 'InitiateCheckout',
+  add_payment_info: 'AddPaymentInfo',
+  registration_completed: 'CompleteRegistration',
+};
+
+const ADS_TIKTOK: Partial<Record<AdsFunnelEventName, string>> = {
+  view_item: 'ViewContent',
+  begin_checkout: 'InitiateCheckout',
+  add_payment_info: 'AddPaymentInfo',
+  registration_completed: 'CompleteRegistration',
+};
+
+function cleanAdsParams(p: AdsTrackParams): { itemId?: string; itemCategory?: string; value?: number; currency?: string; orderId?: string } {
+  const text = (value: string | null | undefined) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 100) : undefined);
+  return {
+    itemId: text(p.itemId),
+    itemCategory: text(p.itemCategory),
+    value: typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : undefined,
+    currency: text(p.currency)?.toUpperCase(),
+    orderId: text(p.orderId),
+  };
+}
+
+/**
+ * One ads funnel event to every destination the visitor agreed to (GA4 needs analytics consent; Meta and TikTok
+ * need marketing consent). Safe anywhere: with no consent, no configuration or a blocked tag it does nothing.
+ */
+export function trackAdsEvent(name: AdsFunnelEventName, params: AdsTrackParams = {}): void {
+  if (typeof window === 'undefined') return;
+  const consent = readConsent();
+  const p = cleanAdsParams(params);
+  try {
+    if (consent?.analytics && state.ga4Loaded) {
+      const { location, path } = cleanLocation();
+      window.gtag?.('event', name, {
+        page_location: location,
+        page_path: path,
+        currency: p.currency,
+        value: p.value,
+        transaction_id: p.orderId,
+        item_category: p.itemCategory,
+        items: p.itemId ? [{ item_id: p.itemId, item_category: p.itemCategory, price: p.value, quantity: 1 }] : undefined,
+      });
+    }
+    if (!consent?.marketing) return;
+    if (state.pixelLoaded && window.fbq) {
+      const metaData = {
+        content_ids: p.itemId ? [p.itemId] : undefined,
+        content_category: p.itemCategory,
+        content_type: 'product',
+        currency: p.currency,
+        value: p.value,
+        order_id: p.orderId,
+      };
+      const standard = ADS_META_STANDARD[name];
+      if (standard) window.fbq('track', standard, metaData);
+      else window.fbq('trackCustom', name, metaData);
+    }
+    const tiktok = ADS_TIKTOK[name];
+    if (tiktok && state.tiktokLoaded && window.ttq) {
+      window.ttq.track(tiktok, {
+        contents: p.itemId ? [{ content_id: p.itemId, content_category: p.itemCategory, content_type: 'product' }] : undefined,
+        value: p.value,
+        currency: p.currency,
+      });
+    }
+  } catch {
+    // A tag must never break the page or a payment.
+  }
+}
+
+const adsOnce = new Set<string>();
+
+/** The same event once per key per page session (card impressions, a landing view). */
+export function trackAdsEventOnce(key: string, name: AdsFunnelEventName, params: AdsTrackParams = {}): void {
+  const id = `${name}:${key}`;
+  if (adsOnce.has(id)) return;
+  adsOnce.add(id);
+  trackAdsEvent(name, params);
 }

@@ -7,6 +7,13 @@ import { ArrowRight, Banknote, ExternalLink, Landmark, QrCode, Smartphone } from
 import { cn } from '@/lib/utils';
 import { useActivePaymentMethods, withMethodParam } from '@/components/billing/use-active-payment-methods';
 import { CopyField } from './copy-field';
+import {
+  ManualPaymentPayableLine,
+  ManualPaymentWarning,
+  quoteIdFromHref,
+  useManualPaymentInitiate,
+  useManualPaymentOrderTotal,
+} from './manual-payment-warning';
 
 type Field = { label: string; value: string; mono?: boolean };
 
@@ -68,6 +75,9 @@ const METHODS: EgyptMethod[] = [
   },
 ];
 
+/** How each method reads in "Pay exactly ... by {method}". */
+const PAY_LABELS: Record<string, string> = { instapay: 'InstaPay', vodafone: 'Vodafone Cash', qnb: 'QNB bank transfer' };
+
 export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string; disabled?: boolean }) {
   const [activeId, setActiveId] = useState<string>(METHODS[0]!.id);
   const { status, keys, reload } = useActivePaymentMethods();
@@ -76,6 +86,11 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
   const available = status === 'ready' ? METHODS.filter((m) => keys.has(m.methodKey)) : [];
   const active = available.find((m) => m.id === activeId) ?? available[0] ?? null;
   const proofHref = withMethodParam(egyptHref, active?.methodKey);
+  // Tell the server which method the learner is looking at (remembers it, e-mails the resume link once per order) and
+  // show the exact payable amount when the method takes another currency. Only when the panel shows a real method.
+  const quoteId = quoteIdFromHref(egyptHref);
+  const payable = useManualPaymentInitiate(quoteId, status === 'ready' ? active?.methodKey : null);
+  const orderTotal = useManualPaymentOrderTotal(payable ? quoteId : null);
 
   if (status === 'loading') {
     return <p className="text-sm text-muted" role="status">Loading the payment details…</p>;
@@ -101,9 +116,10 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
             }}
             className={cn(disabled && 'pointer-events-none opacity-50')}
           >
-            I&apos;ve paid — upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            I&apos;ve paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </Button>
+        <ManualPaymentWarning variant="short" />
       </div>
     );
   }
@@ -144,6 +160,9 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
           );
         })}
       </div>
+
+      <ManualPaymentWarning className="mt-3" />
+      <ManualPaymentPayableLine className="mt-3" payable={payable} methodLabel={PAY_LABELS[active.id] ?? active.tab} orderTotal={orderTotal} />
 
       <div className="mt-3 rounded-2xl border border-border bg-background-light/50 p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -199,12 +218,10 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
           }}
           className={cn(disabled && 'pointer-events-none opacity-50')}
         >
-          I&apos;ve paid — upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          I&apos;ve paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </Button>
-      <p className="mt-3 text-xs leading-5 text-muted">
-        After paying with any method above, upload your receipt. We verify the funds before activating your access.
-      </p>
+      <ManualPaymentWarning variant="short" />
     </div>
   );
 }

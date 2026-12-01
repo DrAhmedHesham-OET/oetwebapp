@@ -7,7 +7,16 @@ public record BillingQuoteRequest(
     string? CouponCode = null,
     List<string>? AddOnCodes = null,
     string? ParentSubscriptionId = null,
-    CartBeneficiaryInput? Beneficiary = null);
+    CartBeneficiaryInput? Beneficiary = null,
+    // Ads funnel (1 Dec 2026, docs/ADS-FUNNEL-2026-12-01.md section 7.6): where the order started, the permitted campaign
+    // attribution and the currency the customer was shown. All optional; the server validates and allow-lists every value.
+    string? Source = null,
+    Dictionary<string, string?>? Attribution = null,
+    string? DisplayCurrency = null,
+    string? Country = null);
+
+/// <summary>The price the customer was shown in another currency (ads funnel); the charge stays in the quote currency.</summary>
+public record BillingQuoteDisplay(string Currency, decimal Amount, decimal FxRate);
 
 /// <summary>
 /// The candidate an order is for when the buyer is not that candidate (owner brief 13 Nov 2026: "a buyer may also be purchasing
@@ -42,7 +51,10 @@ public record BillingQuoteResponse(
     IReadOnlyList<BillingQuoteLineItem> Items,
     DateTimeOffset ExpiresAt,
     string Summary,
-    Dictionary<string, object?> Validation);
+    Dictionary<string, object?> Validation,
+    // Ads funnel (1 Dec 2026): the price shown in the customer's display currency (null = same as Currency) and the order source.
+    BillingQuoteDisplay? Display = null,
+    string? Source = null);
 
 public record BillingPaymentStatusResponse(
     string Status,
@@ -63,7 +75,9 @@ public record BillingPaymentStatusResponse(
     string? WhatsAppUrl,
     bool VerificationRequired = false,
     string? VerificationWhatsAppUrl = null,
-    string? VerificationMessage = null);
+    string? VerificationMessage = null,
+    // Ads funnel (1 Dec 2026): the payment is verified but nothing is granted until the customer completes registration.
+    bool ActivationHeldForSetup = false);
 
 public record NativeIapProductMappingUpsertRequest(
     string Platform,

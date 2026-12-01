@@ -7,6 +7,7 @@ import { mapAiPackageCreditSnapshot } from '../map-ai-package-credit-snapshot';
 import { fetchAuthorizedObjectUrl } from './binary';
 import { type AiPackage, AiPackageCreditSnapshot, AiPackagesResponse, BillingChangePreview, BillingData, BillingPaymentStatus, BillingProductType, BillingQuote } from '../billing-types';
 import { type FocusArea, TurnaroundOption } from '../mock-data';
+import type { AdsAttribution } from './ads-funnel';
 
 /**
  * Learner billing: plans, quote, checkout, credits, invoices, review requests.
@@ -147,6 +148,13 @@ export async function fetchBillingQuote(input: {
   addOnCodes?: string[];
   parentSubscriptionId?: string | null;
   beneficiary?: BillingBeneficiary | null;
+  /** Ads funnel (docs/ADS-FUNNEL-2026-12-01.md contract 7.6): stored on the quote; sent as a POST body, never in a URL. */
+  ads?: {
+    source: 'ads_page';
+    attribution: AdsAttribution;
+    displayCurrency: string | null;
+    country: string | null;
+  } | null;
 }): Promise<BillingQuote> {
   const params = new URLSearchParams();
   params.set('productType', input.productType);
@@ -156,7 +164,7 @@ export async function fetchBillingQuote(input: {
   if (input.addOnCodes && input.addOnCodes.length > 0) params.set('addOnCodes', input.addOnCodes.join(','));
   if (input.parentSubscriptionId) params.set('parentSubscriptionId', input.parentSubscriptionId);
   // An order for another candidate carries that person's name and e-mail: sent as a POST body, never in a URL.
-  const quote = input.beneficiary
+  const quote = input.beneficiary || input.ads
     ? await apiRequest<ApiRecord>('/v1/billing/quote', {
         method: 'POST',
         body: JSON.stringify({
@@ -166,7 +174,15 @@ export async function fetchBillingQuote(input: {
           couponCode: input.couponCode ?? null,
           addOnCodes: input.addOnCodes ?? null,
           parentSubscriptionId: input.parentSubscriptionId ?? null,
-          beneficiary: input.beneficiary,
+          beneficiary: input.beneficiary ?? null,
+          ...(input.ads
+            ? {
+                source: input.ads.source,
+                attribution: input.ads.attribution,
+                displayCurrency: input.ads.displayCurrency,
+                country: input.ads.country,
+              }
+            : {}),
         }),
       })
     : await apiRequest<ApiRecord>(`/v1/billing/quote?${params.toString()}`);

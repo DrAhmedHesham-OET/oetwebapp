@@ -19,6 +19,8 @@ export interface CurrentUser {
   avatarUrl?: string | null;
   /** Server flag, omitted for ordinary candidates: the account is exempt from the Writing result-release window and the copy/paste lock. */
   writingUnrestricted?: boolean | null;
+  /** Ads funnel: a quiet account made at checkout whose registration is not finished yet (docs/ADS-FUNNEL-2026-12-01.md). */
+  accountSetupPending?: boolean | null;
 }
 
 export interface AuthSession {

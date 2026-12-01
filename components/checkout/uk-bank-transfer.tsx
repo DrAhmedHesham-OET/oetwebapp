@@ -7,6 +7,13 @@ import { ChevronDown, Globe2, Landmark, MapPin, ShieldCheck, Upload } from 'luci
 import { cn } from '@/lib/utils';
 import { useActivePaymentMethods, withMethodParam } from '@/components/billing/use-active-payment-methods';
 import { CopyField } from './copy-field';
+import {
+  ManualPaymentPayableLine,
+  ManualPaymentWarning,
+  quoteIdFromHref,
+  useManualPaymentInitiate,
+  useManualPaymentOrderTotal,
+} from './manual-payment-warning';
 
 type Field = { label: string; value: string; mono?: boolean };
 
@@ -107,6 +114,11 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
   const fields = bank ? (effectiveScope === 'insideUk' ? bank.insideUk : bank.international) : [];
   const selectedKey = bank ? methodKeyFor(bank.id, effectiveScope) : null;
   const proofHref = uploadHref ? withMethodParam(uploadHref, selectedKey) : undefined;
+  // Only once the bank details are actually on screen: remember the method server-side (resume e-mail once per order)
+  // and show the exact payable amount when the server returns one.
+  const quoteId = quoteIdFromHref(uploadHref);
+  const payable = useManualPaymentInitiate(quoteId, open && status === 'ready' ? selectedKey : null);
+  const orderTotal = useManualPaymentOrderTotal(payable ? quoteId : null);
 
   const subtitle = status === 'ready' && availableBanks.length > 0
     ? `${availableBanks.map((b) => b.tag).join(' · ')} — inside UK & international`
@@ -149,10 +161,11 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
                 <Button asChild fullWidth className="mt-3 font-bold">
                   <Link href={uploadHref}>
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    I&apos;ve transferred — upload my receipt
+                    I&apos;ve paid - Upload my receipt
                   </Link>
                 </Button>
               ) : null}
+              {uploadHref ? <ManualPaymentWarning variant="short" /> : null}
             </div>
           ) : null}
 
@@ -164,6 +177,14 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
 
           {status === 'ready' && bank ? (
             <>
+              <ManualPaymentWarning className="mb-3" />
+              <ManualPaymentPayableLine
+                className="mb-3"
+                payable={payable}
+                methodLabel={`${bank.tag} bank transfer`}
+                orderTotal={orderTotal}
+              />
+
               {/* Bank selector — only enabled banks */}
               <div className="flex gap-1 rounded-xl border border-border bg-surface p-1 sm:gap-1.5" role="group" aria-label="Receiving bank">
                 {availableBanks.map((b) => {
@@ -220,8 +241,7 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
               <p className="mt-3 flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2.5 text-xs leading-5 text-navy/80">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span>
-                  Use your <strong className="font-semibold text-navy">full name + course</strong> as the transfer reference,
-                  then upload your receipt. We verify the funds before activating your access.
+                  Use your <strong className="font-semibold text-navy">full name + course</strong> as the transfer reference.
                 </span>
               </p>
 
@@ -229,10 +249,11 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
                 <Button asChild fullWidth className="mt-3 font-bold">
                   <Link href={proofHref}>
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    I&apos;ve transferred — upload my receipt
+                    I&apos;ve paid - Upload my receipt
                   </Link>
                 </Button>
               ) : null}
+              {proofHref ? <ManualPaymentWarning variant="short" /> : null}
             </>
           ) : null}
         </div>

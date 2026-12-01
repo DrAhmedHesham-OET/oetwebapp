@@ -24,6 +24,9 @@ public static class PlanModulePolicy
         "crash-3letters",
         "crash-5letters",
         "listening-recalls",
+        // TutorBook includes 6 months of website Listening Recalls (ads funnel, owner spec 1 Dec 2026).
+        // Keep equal to components/admin/billing/plan-catalog-editor.tsx RECALLS_PLAN_CODES.
+        "tutor-book",
     };
 
     public static bool AllowsRecalls(string? planCode)

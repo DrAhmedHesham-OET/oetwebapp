@@ -130,6 +130,8 @@ export function validateProxyCsrf(request: Request): boolean {
   // Public webinar forms (register, resend, public join) are anonymous: no cookie authorises them. A visitor who
   // once signed in still carries `oet_rt` but often no `oet_csrf` there, and was refused. Origin is still checked.
   if (/^\/api\/backend\/v1\/public\/webinars\//i.test(new URL(request.url).pathname)) return true;
+  // Ads funnel public calls (landing, email code, resume link): anonymous for the same reason; Origin is still checked.
+  if (/^\/api\/backend\/v1\/public\/ads\//i.test(new URL(request.url).pathname)) return true;
 
   const cookies = parseCookieHeader(request.headers.get('cookie'));
   if (!cookies.has(REFRESH_COOKIE)) {
@@ -148,7 +150,8 @@ function resolveTrustedOrigins(): Set<string> {
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.CORS_ALLOWED_ORIGINS,
   ];
-  const origins = new Set<string>();
+  // The ads landing page host (docs/ADS-FUNNEL-2026-12-01.md) is our own origin and always trusted.
+  const origins = new Set<string>(['https://go.oetwithdrhesham.co.uk']);
 
   for (const value of values) {
     if (!value) continue;

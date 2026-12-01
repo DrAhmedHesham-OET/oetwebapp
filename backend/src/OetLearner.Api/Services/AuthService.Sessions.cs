@@ -56,7 +56,11 @@ public sealed partial class AuthService
         var (account, authenticatedLearner) = await ResolveTrackedAccountFromPrincipalAsync(principal, cancellationToken);
         var subject = await ResolveSubjectAsync(account, cancellationToken, authenticatedLearner);
 
-        return BuildCurrentUserResponse(subject);
+        var response = BuildCurrentUserResponse(subject);
+        // Ads funnel (1 Dec 2026): an ads-checkout account whose registration is not finished is sent to /complete-registration.
+        var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
+            .AnyAsync(p => p.ApplicationUserAccountId == account.Id && p.AccountSetupPending, cancellationToken);
+        return setupPending ? response with { AccountSetupPending = true } : response;
     }
 
     public async Task DeleteAccountAsync(ClaimsPrincipal principal, DeleteAccountRequest request, CancellationToken cancellationToken = default)

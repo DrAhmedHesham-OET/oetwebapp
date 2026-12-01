@@ -482,6 +482,32 @@ public class BillingQuote
     // 16384 (was 4096): the snapshot now also holds the per-line coupon breakdown and the amount actually collected (migration 20270302100000).
     [MaxLength(16384)]
     public string SnapshotJson { get; set; } = "{}";
+
+    // Ads sales funnel (owner spec 1 Dec 2026, docs/ADS-FUNNEL-2026-12-01.md). Where the order started and the permitted
+    // campaign attribution, kept on the order itself so it survives OTP links, external payment apps and a later manual approval.
+
+    /// <summary>ads_page | website | app. Null for orders created before 1 Dec 2026.</summary>
+    [MaxLength(32)]
+    public string? Source { get; set; }
+
+    /// <summary>UTM values, click ids and landing path as captured on the ads page (never personal data).</summary>
+    [MaxLength(4096)]
+    public string? AttributionJson { get; set; }
+
+    /// <summary>The currency the customer was shown (for example USD or EGP) when it differs from <see cref="Currency"/>.</summary>
+    [MaxLength(8)]
+    public string? DisplayCurrency { get; set; }
+
+    public decimal? DisplayTotalAmount { get; set; }
+
+    /// <summary>Units of <see cref="DisplayCurrency"/> per 1 unit of <see cref="Currency"/> used for the display amount.</summary>
+    public decimal? DisplayFxRate { get; set; }
+
+    /// <summary>
+    /// True while a verified payment for this order waits for the customer to finish account setup: nothing is granted until
+    /// both are true (spec: "Activate only when BOTH conditions are met"). Cleared when the held order is activated.
+    /// </summary>
+    public bool ActivationHeldForSetup { get; set; }
 }
 
 /// <summary>Billing event ledger for lifecycle and operational history.</summary>
@@ -647,6 +673,16 @@ public class PaymentTransaction
     public string? CaptureId { get; set; }
 
     public string? MetadataJson { get; set; }
+
+    /// <summary>What the gateway actually asks the customer to pay when it charges in another currency than <see cref="Currency"/>
+    /// (for example Fawaterak in USD, EasyKash in EGP). Null when the charge is in <see cref="Currency"/>.</summary>
+    public decimal? PayableAmount { get; set; }
+
+    [MaxLength(8)]
+    public string? PayableCurrency { get; set; }
+
+    /// <summary>Units of <see cref="PayableCurrency"/> per 1 unit of <see cref="Currency"/>.</summary>
+    public decimal? FxRate { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

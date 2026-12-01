@@ -67,6 +67,8 @@ export function bundleHasPersonalLetters(bundle: CatalogBundle): boolean {
 }
 
 export function formatAccessMonths(months: number): string {
+  // Ultimate reads "1 year access" on every surface (owner spec 1 Dec 2026, QA-18/QA-20).
+  if (months === 12) return '1 year access';
   return `${months} ${months === 1 ? 'month' : 'months'} access`;
 }
 
@@ -207,6 +209,12 @@ export function BundleCard({
               <IncludedLine key={`${index}-${item.key}`} item={item} />
             ))}
           </ul>
+        ) : null}
+
+        {bundle.bestFor ? (
+          <p dir="ltr" className="rounded-xl bg-background-light px-3 py-2 text-left text-sm text-navy">
+            <span className="font-bold">Best for:</span> {bundle.bestFor}
+          </p>
         ) : null}
 
         {owned && showUpgrades && bundle.upgrades.length > 0 ? (

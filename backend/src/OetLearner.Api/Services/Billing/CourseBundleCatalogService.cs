@@ -45,7 +45,8 @@ public sealed record CatalogBundleCard(
     bool TutorBookPermanent,
     IReadOnlyList<CatalogBundleItem> Included,
     IReadOnlyList<CatalogBundleUpgrade> Upgrades,
-    CatalogBundleAddOnLinks AddOnLinks);
+    CatalogBundleAddOnLinks AddOnLinks,
+    string? BestFor = null);
 
 /// <summary><c>Value</c> is an integer, the string <c>"unlimited"</c>, or null for a line that is not a count.</summary>
 public sealed record CatalogBundleItem(
@@ -99,16 +100,26 @@ public static class CourseBundleCatalogService
     // Final v4 brief (29 Oct 2026): the wording of the three hero posters. Plain text; <see cref="Emphasize"/> adds the bold markers.
     private static readonly string[] FullCopy =
     [
-        "A complete recorded OET course with 5 personal Writing letters by Dr Ahmed Hesham, 1 private Speaking session with an Expert Tutor and website practice (Writing, Speaking and, for Computer-Based candidates, Listening and Reading exams).",
-        "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls with 10 full recall-based exams, model answers and permanent updates.",
-        "Everything in the Complete OET Bundle, plus unlimited eligible website practice, the Basic English Course as a free gift and SAMI 24/7 for 12 months.",
+        "A complete recorded OET course with personal feedback and website practice.",
+        "Everything in the Full OET Course, plus the 2026 TutorBook of Recalls.",
+        "Everything in the Complete OET Bundle, plus unlimited eligible website practice and the Basic English Course as a free gift.",
     ];
+
+    // Built-in "Best for" lines (card simplification, owner spec 1 Dec 2026, page 17), used only while the overlay has none.
+    private static readonly string[] FullBestFor =
+    [
+        "Guided learning with exam-style practice.",
+        "Complete preparation with recent recalls.",
+        "Unlimited practice and long-term preparation.",
+    ];
+
+    private const string CrashBestFor = "Candidates with limited preparation time.";
 
     private static readonly string[] CrashCopy =
     [
-        "Full recorded Crash Course plus website practice: 4 Writing assessments, 4 Speaking Cards and, for Computer-Based candidates, 6 Listening and 6 Reading exams.",
-        "Everything in Full Crash Essential, PLUS 5 personal Writing letters assessed by Dr Ahmed Hesham.",
-        "Everything in Full Crash + 5 Personal Writing Assessments, PLUS the 2026 TutorBook of Recalls with 10 full recall-based exams.",
+        "The full recorded Crash Course with website practice.",
+        "Everything in Full Crash Essential, plus personal Writing correction by Dr Ahmed Hesham.",
+        "Everything in Full Crash + 5 Personal Writing Assessments, plus the 2026 TutorBook of Recalls.",
     ];
 
     // The benefit phrases shown in bold on every surface. They are marked here, once, as `**phrase**` (the website and the
@@ -284,7 +295,9 @@ public static class CourseBundleCatalogService
             tutorBookPermanent,
             BuildIncluded(def, plan, tutorBookPermanent),
             Array.Empty<CatalogBundleUpgrade>(),
-            Links);
+            Links,
+            CatalogPresentationDocument.ReadEntryText(overlay, "bestFor")
+                ?? (def.Family == "full" ? FullBestFor[def.Tier - 1] : CrashBestFor));
     }
 
     /// <summary>

@@ -197,8 +197,8 @@ function SubscriptionPackageCard({
           </div>
         </div>
 
-        <div>
-          <h3 className="text-lg font-bold leading-snug text-navy">{pkg.name}</h3>
+        <div className="min-w-0">
+          <h3 className="break-words text-lg font-bold leading-snug text-navy">{pkg.name}</h3>
           {pkg.metaChips.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {pkg.metaChips.map((chip, chipIndex) => (

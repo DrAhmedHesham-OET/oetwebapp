@@ -41,6 +41,10 @@ public static class BillingExpansionEndpoints
         billing.MapGet("/manual-payments/mine", ListOwnManualPayments);
         billing.MapGet("/manual-payments/order", GetManualPaymentOrder);
         billing.MapGet("/manual-payments/{id}/proof", GetOwnManualPaymentProof);
+        // Ads funnel P0 (spec 1 Dec 2026): a manual method was shown for an order -> payable amount + one instructions e-mail.
+        billing.MapPost("/manual-payments/initiate", AdminPaymentAlertEndpoints.InitiateManualPayment).RequireRateLimiting("PerUserWrite");
+        // Admin payment alerts log, resend and test (support@ e-mail + optional WhatsApp).
+        app.MapAdminPaymentAlertEndpoints();
 
         // ── Admin: manual payments ─────────────────────────────────
         var adminMp = v1.MapGroup("/admin/billing/manual-payments");
@@ -200,7 +204,12 @@ public static class BillingExpansionEndpoints
 
     /// <summary>The locked checkout order behind one of the caller's own quotes (every item, discount and total).</summary>
     private static async Task<Results<Ok<ManualPaymentOrderDto>, ApiErrorResult>> GetManualPaymentOrder(
-        HttpContext http, [FromQuery] string? quoteId, IManualPaymentPresenter presenter, CancellationToken ct)
+        HttpContext http,
+        [FromQuery] string? quoteId,
+        [FromQuery] string? method,
+        IManualPaymentPresenter presenter,
+        IPayableAmountService payableAmounts,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(quoteId))
         {
@@ -213,7 +222,25 @@ public static class BillingExpansionEndpoints
             return new ApiErrorResult(404, "manual_payment_order_not_found", "We could not find this order.");
         }
 
-        return TypedResults.Ok(ManualPaymentOrderDto.From(order));
+        var dto = ManualPaymentOrderDto.From(order);
+        if (!string.IsNullOrWhiteSpace(method))
+        {
+            // Optional (ads funnel spec 1 Dec 2026): the amount this method is paid in when it is not the order currency.
+            try
+            {
+                var payable = await payableAmounts.ForManualMethodAsync(order.TotalAmount, order.Currency, method.Trim(), ct);
+                if (payable is not null)
+                {
+                    dto = dto with { Payable = new ManualPaymentPayableDto(payable.Amount, payable.Currency, payable.FxRate) };
+                }
+            }
+            catch (FxUnavailableException)
+            {
+                // No rate: the order is still shown in its own currency.
+            }
+        }
+
+        return TypedResults.Ok(dto);
     }
 
     /// <summary>The learner's OWN proof file. Another learner's id answers 404, never the file.</summary>
@@ -239,11 +266,18 @@ public static class BillingExpansionEndpoints
         [FromQuery] string? kind,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] string? source = null,
+        [FromQuery] DateTimeOffset? from = null,
+        [FromQuery] DateTimeOffset? to = null,
+        [FromQuery] string? method = null,
+        [FromQuery] string? product = null)
     {
         var q = db.ManualPaymentRequests.AsQueryable();
         if (!string.IsNullOrEmpty(status)) q = q.Where(r => r.Status == status);
         if (!string.IsNullOrEmpty(kind)) q = q.Where(r => r.Kind == kind);
+        // Ads funnel payment queue filters (spec 1 Dec 2026), all optional.
+        q = AdminPaymentAlertEndpoints.ApplyAdminFilters(db, q, source, from, to, method, product);
 
         var currentPage = Math.Max(1, page ?? 1);
         var size = Math.Clamp(pageSize ?? 50, 1, 200);
@@ -255,11 +289,12 @@ public static class BillingExpansionEndpoints
             .ToListAsync(ct);
         var fulfilment = await LoadFulfilmentStatusesAsync(db, rows, ct);
         var views = await presenter.PresentAsync(rows, ct);
+        var items = rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r), views.GetValueOrDefault(r.Id))).ToList();
         return TypedResults.Ok(new ManualPaymentListResponse(
             total,
             currentPage,
             size,
-            rows.Select(r => ManualPaymentDto.FromEntity(r, Lookup(fulfilment, r), views.GetValueOrDefault(r.Id))).ToList()));
+            await AdminPaymentAlertEndpoints.EnrichAdminRowsAsync(db, rows, items, ct)));
     }
 
     /// <summary>Fulfilment status of the subscription each proof granted, for the page of
@@ -1326,7 +1361,8 @@ public sealed record ManualPaymentOrderDto(
     decimal SubtotalAmount,
     decimal DiscountAmount,
     decimal TotalAmount,
-    string? CouponCode)
+    string? CouponCode,
+    ManualPaymentPayableDto? Payable = null)
 {
     public static ManualPaymentOrderDto From(ManualPaymentOrderSummary order) => new(
         order.OrderId,
@@ -1376,7 +1412,17 @@ public sealed record ManualPaymentDto(
     string? MethodLabel = null,
     string? ReceivingAccount = null,
     string? ShareMessage = null,
-    string? WhatsAppUrl = null)
+    string? WhatsAppUrl = null,
+    // Ads funnel (spec 1 Dec 2026): what the method is paid in, and (admin list only) source, campaign, registration,
+    // activation and the number of admin alerts sent for the order.
+    decimal? PayableAmount = null,
+    string? PayableCurrency = null,
+    decimal? FxRate = null,
+    string? Source = null,
+    string? Campaign = null,
+    string? RegistrationStatus = null,
+    string? ActivationStatus = null,
+    int? AlertsSent = null)
 {
     public static ManualPaymentDto FromEntity(ManualPaymentRequest r, string? fulfilmentStatus = null, ManualPaymentOrderView? view = null) => new(
         r.Id,
@@ -1410,8 +1456,14 @@ public sealed record ManualPaymentDto(
         view?.MethodLabel,
         view?.ReceivingAccount,
         view?.ShareMessage,
-        view?.WhatsAppUrl);
+        view?.WhatsAppUrl,
+        r.PayableAmount,
+        r.PayableCurrency,
+        r.FxRate);
 }
+
+/// <summary>What a manual method asks the customer to transfer when it differs from the order currency (for example EGP).</summary>
+public sealed record ManualPaymentPayableDto(decimal Amount, string Currency, decimal FxRate);
 
 public sealed record ManualPaymentListResponse(
     int Total,

@@ -9,6 +9,7 @@ import type { UserRole } from '@/lib/types/auth';
 import { useAuth } from '@/contexts/auth-context';
 import { defaultRouteForRole, roleSatisfiesRequired } from '@/lib/auth-routes';
 import { useExamDateGate, useWelcomeGate } from '@/hooks/use-exam-date-gate';
+import { useAccountSetupPending } from '@/lib/ads-funnel/use-account-setup-pending';
 import { LearnerDashboardLoadingCard } from '@/components/domain/learner-dashboard-loading';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { learnerMobileNavItems } from '@/components/layout/sidebar';
@@ -24,6 +25,10 @@ const EXAM_DATE_EXEMPT_PATHS = ['/goals', '/onboarding', '/onboarding-tour', '/p
 /// signup instead of the standard sign-in wall (existing accounts can
 /// follow the sign-in link on that screen).
 const PLACEMENT_SIGNUP_PATHS = ['/placement-test'];
+
+/// An ads-checkout account still finishing registration may pay, upload a receipt and return to the ads pages;
+/// every other learner page sends it to /complete-registration first (docs/ADS-FUNNEL-2026-12-01.md).
+const ACCOUNT_SETUP_EXEMPT_PATHS = ['/checkout', '/billing', '/go', '/complete-registration', '/sign-out'];
 
 function LearnerMobileNavigationLoadingState() {
   return (
@@ -118,7 +123,7 @@ function LearnerSessionLoadingState() {
 export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { loading, isAuthenticated, role, pendingMfaChallenge, pendingDeviceChallenge } = useAuth();
+  const { loading, isAuthenticated, role, user, pendingMfaChallenge, pendingDeviceChallenge } = useAuth();
   const nextPath = pathname ?? '/';
   const isAuthRoute =
     nextPath === '/sign-in' ||
@@ -141,11 +146,21 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
     nextPath === '/device/verify' ||
     nextPath.startsWith('/auth/callback/');
 
+  // Read from GET /v1/auth/me (refresh and sign-in responses never carry it). Unknown counts as not pending.
+  const setupPending = useAccountSetupPending(!isAuthRoute && isAuthenticated && role === 'learner', user) === true;
   const examDateGateEnabled =
     !isAuthRoute &&
     isAuthenticated &&
     role === 'learner' &&
+    // A setup-pending ads account answers these questions on /complete-registration; it is never sent to /welcome or /goals first.
+    !setupPending &&
     !EXAM_DATE_EXEMPT_PATHS.some((path) => nextPath === path || nextPath.startsWith(`${path}/`));
+  const accountSetupRedirect =
+    !isAuthRoute &&
+    isAuthenticated &&
+    role === 'learner' &&
+    setupPending &&
+    !ACCOUNT_SETUP_EXEMPT_PATHS.some((path) => nextPath === path || nextPath.startsWith(`${path}/`));
   const examDateRequired = useExamDateGate(examDateGateEnabled);
   const welcomeRequired = useWelcomeGate(examDateGateEnabled);
 
@@ -187,6 +202,11 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       return;
     }
 
+    if (accountSetupRedirect) {
+      router.replace('/complete-registration');
+      return;
+    }
+
     // Shown once, only to an account from the one-page signup. The server says so; a legacy member can never reach this.
     if (examDateGateEnabled && welcomeRequired) {
       router.replace(`/welcome?next=${encodeURIComponent(nextPath)}`);
@@ -197,13 +217,13 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       // Keep the page the learner was heading to; /goals returns there after saving.
       router.replace(`/goals?required=examDate&next=${encodeURIComponent(nextPath)}`);
     }
-  }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired, welcomeRequired]);
+  }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired, welcomeRequired, accountSetupRedirect]);
 
   if (isAuthRoute) {
     return <>{children}</>;
   }
 
-  const blockedOnExamDate = examDateGateEnabled && (examDateRequired === true || welcomeRequired === true);
+  const blockedOnExamDate = accountSetupRedirect || (examDateGateEnabled && (examDateRequired === true || welcomeRequired === true));
 
   if (loading || pendingMfaChallenge || pendingDeviceChallenge || !isAuthenticated || (requiredRole && !roleSatisfiesRequired(role, requiredRole)) || blockedOnExamDate) {
     if (requiredRole === 'learner' && !pendingMfaChallenge && !pendingDeviceChallenge && !blockedOnExamDate) {

@@ -38,6 +38,13 @@ import {
   proofStatusExplanation,
   titleiseProofValue,
 } from './proof-order-summary';
+import {
+  PaymentAlertsPanel,
+  activationDisplay,
+  payableSummary,
+  paymentSourceLabel,
+  registrationLabel,
+} from './payment-alerts-panel';
 
 interface ProofReviewPanelProps {
   row: ManualPaymentDto | null;
@@ -78,6 +85,10 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
   const proofId = row.proofId ?? row.id;
   const orderId = row.orderId ?? row.order?.orderId ?? row.quoteId ?? null;
   const itemCount = proofItems(row).items.length;
+  const sourceLabel = paymentSourceLabel(row.source);
+  const payable = payableSummary(row);
+  const activation = activationDisplay(row.activationStatus);
+  const registration = registrationLabel(row.registrationStatus);
 
   async function run(action: () => Promise<void>) {
     if (acting) return;
@@ -174,7 +185,17 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
                 {row.gateway ? <Field label="Gateway" value={titleiseProofValue(row.gateway)} /> : null}
                 <Field label="Order ID" value={orderId ? <CopyValue text={orderId} label="Order ID" /> : '-'} />
                 <Field label="Proof ID" value={<CopyValue text={proofId} label="Proof ID" />} />
+                {payable ? <Field label="Customer paid (method currency)" value={payable} /> : null}
+                {sourceLabel ? (
+                  <Field label="Source" value={row.campaign ? `${sourceLabel} - ${row.campaign}` : sourceLabel} />
+                ) : null}
+                {registration ? <Field label="Registration" value={registration} /> : null}
+                {activation ? <Field label="Activation" value={<Badge variant={activation.variant}>{activation.label}</Badge>} /> : null}
               </dl>
+            </Section>
+
+            <Section title="Notifications">
+              <PaymentAlertsPanel quoteId={row.quoteId ?? row.order?.orderId ?? null} />
             </Section>
 
             {row.reviewedAt || row.adminNotes || row.proofWaivedAt || row.fulfilmentStatus ? (

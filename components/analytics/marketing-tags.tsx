@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { captureAttribution } from '@/lib/attribution';
 import { onConsentChange, readConsent, readCookie } from '@/lib/consent';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
-import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, marketingApi, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
+import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, loadTikTok, marketingApi, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
 
 /** A route whose address carries personal data (an email or token in the query) is never reported as a page view. */
 const SENSITIVE_QUERY = /(^|[?&])(email|token|code|name|fullname|phone|mobile|password)=/i;
@@ -26,13 +26,14 @@ export function MarketingTags() {
   const [tick, setTick] = useState(0);
   const lastGa = useRef<string | null>(null);
   const lastPixel = useRef<string | null>(null);
+  const lastTikTok = useRef<string | null>(null);
   const lastContext = useRef('');
 
   useEffect(() => {
     if (getAppRuntimeKind() !== 'web') return undefined;
     let cancelled = false;
     marketingApi
-      .get<{ ga4MeasurementId?: string; metaPixelId?: string }>('/v1/public/marketing-config')
+      .get<{ ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null }>('/v1/public/marketing-config')
       .then((config) => {
         if (cancelled) return;
         configureTags(config);
@@ -53,6 +54,7 @@ export function MarketingTags() {
     const consent = readConsent();
     if (consent?.analytics) loadGa4();
     if (consent?.marketing) loadPixel();
+    if (consent?.marketing) loadTikTok();
     const loaded = tagsLoaded();
     // Campaign tags (UTM) are kept for this session only once analytics is allowed, so a sign-up later is credited to the campaign.
     if (consent?.analytics) captureAttribution();
@@ -60,6 +62,7 @@ export function MarketingTags() {
     // Withdrawn consent stops sending at once; the cookies themselves clear when the visitor clears them.
     if (loaded.ga4 && !consent?.analytics) window.gtag?.('consent', 'update', { analytics_storage: 'denied' });
     if (loaded.pixel && !consent?.marketing) window.fbq?.('consent', 'revoke');
+    if (loaded.tiktok && !consent?.marketing) window.ttq?.revokeConsent?.();
     if (STAFF_AREA.test(window.location.pathname) || SENSITIVE_QUERY.test(window.location.search)) return;
 
     if (consent?.analytics && loaded.ga4 && lastGa.current !== pathname) {
@@ -70,6 +73,10 @@ export function MarketingTags() {
     if (consent?.marketing && loaded.pixel && lastPixel.current !== pathname) {
       lastPixel.current = pathname;
       window.fbq?.('track', 'PageView');
+    }
+    if (consent?.marketing && loaded.tiktok && lastTikTok.current !== pathname) {
+      lastTikTok.current = pathname;
+      window.ttq?.page?.();
     }
   }, [pathname, tick]);
 

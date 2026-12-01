@@ -18,7 +18,11 @@ public sealed record CurrentUserResponse(
     // True only for the permanent Writing allowlist (result release + copy/paste exemption); omitted from
     // the JSON for every other account, so an ordinary candidate's payload never carries the field.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? WritingUnrestricted = null);
+    bool? WritingUnrestricted = null,
+    // Ads funnel (1 Dec 2026): true only for an account the ads checkout created whose registration is not finished, so the app
+    // can send it to /complete-registration; omitted from the JSON for every other account.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? AccountSetupPending = null);
 
 public sealed record AuthSessionResponse(
     string AccessToken,

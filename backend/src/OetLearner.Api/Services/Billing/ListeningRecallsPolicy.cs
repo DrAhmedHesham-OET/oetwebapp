@@ -29,4 +29,25 @@ public static class ListeningRecallsPolicy
     public static bool IsStandaloneListeningRecalls(string? planCode)
         => !string.IsNullOrWhiteSpace(planCode)
             && string.Equals(planCode.Trim(), PlanCode, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The standalone TutorBook plan (GBP 45). It includes 6 months of website Listening Recalls.</summary>
+    public const string TutorBookPlanCode = "tutor-book";
+
+    // Plans whose website access opens on a confirmed payment with no admin step (no Pending Verification, no pending_manual
+    // hand-over). TutorBook (ads funnel, owner spec 1 Dec 2026): its Listening Recalls open on payment; the printed / personalised
+    // book stays a separate delivery task in the TutorBook deliveries ledger, never a gate on the website access.
+    private static readonly HashSet<string> ActivateOnConfirmedPaymentCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        PlanCode,
+        TutorBookPlanCode,
+    };
+
+    /// <summary>True when a confirmed payment alone activates this plan's website access. Bound to the plan code only.</summary>
+    public static bool ActivatesOnConfirmedPayment(string? planCode)
+        => !string.IsNullOrWhiteSpace(planCode) && ActivateOnConfirmedPaymentCodes.Contains(planCode.Trim());
+
+    /// <summary>True for the standalone TutorBook plan, whose book is delivered by hand and tracked in the deliveries ledger.</summary>
+    public static bool IsStandaloneTutorBook(string? planCode)
+        => !string.IsNullOrWhiteSpace(planCode)
+            && string.Equals(planCode.Trim(), TutorBookPlanCode, StringComparison.OrdinalIgnoreCase);
 }

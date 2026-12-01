@@ -1,0 +1,150 @@
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Billing;
+using OetLearner.Api.Services.TunableConfig;
+
+namespace OetLearner.Api.Services.AdsFunnel;
+
+/// <summary>
+/// Which countries the ads page shows in their own currency (docs/ADS-FUNNEL-2026-12-01.md section 0, "Currency on the ads page").
+/// Both lists are admin tunables; a currency the FX table does not keep is dropped, so it can never fail at conversion time.
+/// </summary>
+public static class AdsCurrency
+{
+    public const string Usd = "USD";
+
+    private static readonly IReadOnlyDictionary<string, string> CountryNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["EG"] = "Egypt", ["SA"] = "Saudi Arabia", ["AE"] = "United Arab Emirates", ["GB"] = "United Kingdom",
+        ["US"] = "United States", ["KW"] = "Kuwait", ["QA"] = "Qatar", ["OM"] = "Oman", ["BH"] = "Bahrain", ["JO"] = "Jordan",
+    };
+
+    /// <summary>Country code (upper case) -> currency code, only for currencies the FX table keeps (or USD).</summary>
+    public static IReadOnlyDictionary<string, string> CountryCurrencies()
+    {
+        var fx = Tunables.BillingFxSupportedCurrencies.Value
+            .Select(c => c.Trim().ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in Tunables.AdsSupportedCountryCurrencies.Value)
+        {
+            var parts = pair.Split(':', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || parts[0].Length != 2 || parts[1].Length != 3) continue;
+            var currency = parts[1].ToUpperInvariant();
+            if (currency == Usd || fx.Contains(currency))
+            {
+                map[parts[0].ToUpperInvariant()] = currency;
+            }
+        }
+        return map;
+    }
+
+    public static string CountryName(string code) => CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
+
+    /// <summary>A display currency the page may use: USD, or the currency of a supported country.</summary>
+    public static string? NormalizeDisplayCurrency(string? currency)
+    {
+        var code = (currency ?? string.Empty).Trim().ToUpperInvariant();
+        if (code.Length != 3) return null;
+        return code == Usd || CountryCurrencies().Values.Contains(code, StringComparer.Ordinal) ? code : null;
+    }
+
+    /// <summary>Country hinted by the browser time zone (admin tunable map), or null.</summary>
+    public static string? CountryFromTimeZone(string? timeZone)
+    {
+        var tz = (timeZone ?? string.Empty).Trim();
+        if (tz.Length == 0) return null;
+        foreach (var entry in Tunables.AdsTimeZoneCountryHints.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 && string.Equals(parts[0], tz, StringComparison.OrdinalIgnoreCase) && parts[1].Length == 2)
+            {
+                return parts[1].ToUpperInvariant();
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Country of a browser language tag such as ar-EG or en_GB, or null.</summary>
+    public static string? CountryFromLanguage(string? language)
+    {
+        var first = (language ?? string.Empty).Split(',')[0].Trim().Replace('_', '-');
+        var parts = first.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 && parts[^1].Length == 2 && parts[^1].All(char.IsLetter) ? parts[^1].ToUpperInvariant() : null;
+    }
+}
+
+/// <summary>
+/// What an online gateway really charges for an order: the SAME currency rules and rounding as the gateway code
+/// (<c>FawaterakGateway</c> / <c>WhopGateway</c> ResolveChargeCurrencyAsync, <c>EasyKashGateway</c> ConvertToEgp), through the same
+/// <see cref="IFxRateService"/> rate, so the figure shown before payment equals the figure charged. Keep in step with those gateways.
+/// </summary>
+public static class GatewayPayable
+{
+    private static readonly HashSet<string> FawaterakCurrencies = new(StringComparer.OrdinalIgnoreCase) { "USD", "GBP", "EGP", "EUR", "AED", "SAR" };
+    private static readonly HashSet<string> WhopCurrencies = new(StringComparer.OrdinalIgnoreCase) { "USD", "GBP", "EUR" };
+
+    /// <summary>Null when the gateway charges the order currency itself.</summary>
+    public static async Task<(decimal Amount, string Currency, decimal FxRate)?> ComputeAsync(
+        IFxRateService fx, string gateway, decimal amount, string currency, bool easyKashConvertToEgp, CancellationToken ct)
+    {
+        var from = (string.IsNullOrWhiteSpace(currency) ? Usd : currency).Trim().ToUpperInvariant();
+        string? target = null;
+        var basis = amount;
+        switch ((gateway ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case PaymentGatewayNames.Fawaterak when !FawaterakCurrencies.Contains(from):
+                target = "USD";
+                basis = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+                break;
+            case PaymentGatewayNames.Whop when !WhopCurrencies.Contains(from):
+                target = "GBP";
+                basis = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+                break;
+            case PaymentGatewayNames.EasyKash when easyKashConvertToEgp && from != "EGP":
+                target = "EGP";
+                break;
+        }
+
+        if (target is null) return null;
+        var rate = await fx.GetRateAsync(from, target, ct);
+        // IFxRateService.ConvertAsync rounds to 4 places; the gateway then rounds to 2 away from zero.
+        var charged = decimal.Round(decimal.Round(basis * rate, 4), 2, MidpointRounding.AwayFromZero);
+        return (charged, target, rate);
+    }
+
+    private const string Usd = "USD";
+}
+
+/// <summary>The campaign attribution the ads page may carry onto an order: allow-listed keys, values cut to 200 characters, never personal data.</summary>
+public static class AdsAttribution
+{
+    public static readonly IReadOnlyList<string> Keys =
+    [
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "landingPath", "referrer",
+    ];
+
+    public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string?>? attribution)
+    {
+        var clean = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (attribution is null) return clean;
+        foreach (var key in Keys)
+        {
+            if (attribution.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+            {
+                var trimmed = value.Trim();
+                clean[key] = trimmed.Length <= 200 ? trimmed : trimmed[..200];
+            }
+        }
+        return clean;
+    }
+
+    /// <summary>JSON of the cleaned attribution, or null when nothing is left or it exceeds 4096 characters.</summary>
+    public static string? ToJson(IReadOnlyDictionary<string, string?>? attribution)
+    {
+        var clean = Clean(attribution);
+        if (clean.Count == 0) return null;
+        var json = System.Text.Json.JsonSerializer.Serialize(clean);
+        return json.Length <= 4096 ? json : null;
+    }
+}

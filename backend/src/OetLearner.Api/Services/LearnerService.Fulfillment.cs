@@ -223,7 +223,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
         PaymentTransaction transaction,
         CancellationToken ct,
         PaymentWebhookEvent? webhookEvent = null,
-        bool offlineApproval = false)
+        bool offlineApproval = false,
+        bool releasingHeldOrder = false)
     {
         var quote = await GetQuoteForTransactionAsync(transaction, ct);
         if (quote is null || quote.Status == BillingQuoteStatus.Completed)
@@ -254,7 +255,9 @@ public partial class LearnerService : IOfflineOrderFulfilment
         // An admin approving an offline payment attests that the learner paid the quoted price; the order is
         // fulfilled against the immutable versions the quote recorded, so a later catalogue edit must not
         // strand money that has already been received.
-        if (!offlineApproval)
+        // A held ads-checkout order already passed this check when its payment completed; a catalogue edit made while the
+        // customer finished registration must not strand money that was already taken.
+        if (!offlineApproval && !releasingHeldOrder)
         {
             await EnsureQuoteSnapshotMatchesCurrentCatalogAsync(quote, ct);
         }
@@ -264,6 +267,13 @@ public partial class LearnerService : IOfflineOrderFulfilment
         if (CartBeneficiary.FromQuote(quote) is { } beneficiary)
         {
             await CompleteOrderHeldForBeneficiaryAsync(transaction, quote, quoteResponse, beneficiary, offlineApproval, now, ct);
+            return;
+        }
+
+        // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md section 0): activate only when the payment is verified AND the account setup is
+        // complete. An ads-checkout account still in setup gets nothing yet; completing registration re-runs this completion.
+        if (await HoldForAccountSetupIfPendingAsync(transaction, quote, now, ct))
+        {
             return;
         }
 
@@ -881,10 +891,12 @@ public partial class LearnerService : IOfflineOrderFulfilment
             // immediately with no admin step. Bound to the stable plan code,
             // never price/label, and never triggered by bundles that merely
             // contain recalls content (their plan code differs).
-            var isStandaloneListeningRecalls = ListeningRecallsPolicy.IsStandaloneListeningRecalls(planCode)
-                || ListeningRecallsPolicy.IsStandaloneListeningRecalls(targetPlan.Code);
+            // TutorBook (ads funnel, 1 Dec 2026) joins it: its Listening Recalls open on payment; the book itself is a separate
+            // delivery task in the TutorBook deliveries ledger (ListeningRecallsPolicy.ActivatesOnConfirmedPayment).
+            var activatesOnConfirmedPayment = ListeningRecallsPolicy.ActivatesOnConfirmedPayment(planCode)
+                || ListeningRecallsPolicy.ActivatesOnConfirmedPayment(targetPlan.Code);
             var deliveryMethod = await ResolvePlanDeliveryMethodAsync(planVersionId, planCode, ct);
-            if (isStandaloneListeningRecalls)
+            if (activatesOnConfirmedPayment)
             {
                 subscription.FulfilmentStatus = FulfilmentStatuses.Auto;
             }
@@ -1030,7 +1042,8 @@ public partial class LearnerService : IOfflineOrderFulfilment
             // admin approval required = Pending; automatic = Active.
             // Move it to Pending so the admin queue shows "payment succeeded, awaiting approval".
             // This is the gateway from the pre-payment state to the paid Pending state.
-            if (planPendingVerification || DeliveryMethods.RequiresManualFulfilment(deliveryMethod))
+            if (planPendingVerification
+                || (!activatesOnConfirmedPayment && DeliveryMethods.RequiresManualFulfilment(deliveryMethod)))
             {
                 if (subscription.Status != SubscriptionStatus.Pending)
                 {

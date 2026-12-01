@@ -466,3 +466,26 @@ Full spec, plan table, API contract and rules: `docs/FULL-CRASH-BUNDLES-2026-10-
 - **Catalog:** `GET /v1/catalog/bundles` is the one feed for the public website, the web app and the native shells (`CourseBundleCatalogService`); the website renders build-time defaults and refreshes live.
 - **Final v4 brief 29 Oct 2026 (supersedes the next line's Basic English rule):** the Basic English Course is a free gift of Ultimate ONLY; the GBP 165 tier (now "Complete OET Bundle") does not gift it (migration `20270227090000_FinalV4CatalogAlignment`; already-granted subscriptions keep their stored flag). Full detail: `docs/FULL-CRASH-BUNDLES-2026-10-29.md` section 10.
 - **Addendum 29 Oct 2026 (superseded for Basic English by the line above):** the GBP 165 tier (`full-tutorbook-*`) gifted the Basic English Course (migration `20270225100000_FullTutorBookBasicEnglishGift`); existing Ultimate subscribers received the 2 extra personal letters once (`20270225090000_UltimateLettersBackfill`); Nursing Packages 5/6/7 (GBP 65 / 75 / 100) and standalone Basic English (GBP 35) are unchanged.
+
+## 15. Ads funnel catalogue changes 1 Dec 2026
+
+Owner spec v1.2 pricing addendum (`docs/ADS-FUNNEL-2026-12-01.md` section 2). Migration `20270320110000_AdsFunnelCatalogue`
+(data only, idempotent, each step acts only while the row still holds the value it replaces); seed and static copy kept equal.
+
+- **Double Special** (`double-special`): GBP 55 (was 58, new plan version). Listed in `AdminService.SamiOwnerFinalPrices`, so
+  "Apply SAMI" never raises it again.
+- **Quick Check / Exam Prep Pro**: 180 days access (was 30 / 90) on the add-on and its active version; stored access wording
+  (bullets, description, content package, overlay) moved to 6 months. Existing credit lots keep their own expiry: the window
+  is read from the add-on at purchase.
+- **Listening & Reading Pro** (`pkg_lr_pro`, new): GBP 25, 180 days, `ai_package`, group `full` (shown with the Assessment
+  Packages). ONE lot granting unlimited Listening AND unlimited Reading (`{"package_type":"full","listening_tests":null,
+  "reading_tests":null}`, no Writing/Speaking credits). Idempotent like every AI package (one transaction keyed on the order).
+  Listed in `LearnerService.GetAiPackagesAsync` and `CompanionCatalogTool` allow-lists.
+- **TutorBook** (`tutor-book`, GBP 45): includes 6 months of website Listening Recalls (`DashboardModulesJson` gets
+  `Recalls`; `PlanModulePolicy.RecallPlanCodes` and `plan-catalog-editor.tsx` `RECALLS_PLAN_CODES` both list it;
+  `AccessDurationDays` 180). Access opens on a confirmed payment with no admin step
+  (`ListeningRecallsPolicy.ActivatesOnConfirmedPayment`, used by checkout completion and manual-payment approval), even though
+  the plan keeps `DeliveryMethod = manual_material`. The book itself is a separate task: the TutorBook deliveries ledger lists
+  every `tutor-book` subscription as owed until an admin marks it delivered. `BundledTutorBook` stays false (the in-app reader
+  stays closed). No paid Recalls bundle is offered with it.
+- **Mocks**: no catalogue change (1/3/5 mock packages stay as they are until launch).

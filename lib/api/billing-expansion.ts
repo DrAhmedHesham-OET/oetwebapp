@@ -62,6 +62,66 @@ export interface ManualPaymentDto {
   shareMessage?: string | null;
   /** `https://wa.me/<support number>?text=<shareMessage>`; open it only AFTER a submission succeeded. */
   whatsAppUrl?: string | null;
+  // ── Ads funnel (docs/ADS-FUNNEL-2026-12-01.md); all optional, older API builds omit them. ──
+  /** Where the order started: `ads_page` | `website` | `app`. */
+  source?: string | null;
+  /** Campaign label (utm_campaign) when the order carries attribution. */
+  campaign?: string | null;
+  /** What the method asked the customer to transfer when it is another currency than the order. */
+  payableAmount?: number | null;
+  payableCurrency?: string | null;
+  fxRate?: number | null;
+  /** `complete` | `pending` (account setup after a quiet ads checkout). */
+  registrationStatus?: string | null;
+  /** `active` | `held_for_setup` | `pending_verification`. */
+  activationStatus?: string | null;
+  /** Admin payment alerts already sent for this order (every channel). */
+  alertsSent?: number | null;
+}
+
+/** `POST /v1/billing/manual-payments/initiate` answer: the method is remembered and, once per order, the customer is e-mailed. */
+export interface ManualPaymentInitiateDto {
+  orderId: string;
+  method: string;
+  /** The exact amount the chosen method takes when it is not the order currency; null = pay the order total as shown. */
+  payable: { amount: number; currency: string; fxRate: number } | null;
+  resumeEmailSent: boolean;
+}
+
+/** Records that the customer is looking at a manual method for this order (idempotent per order + method on the server). */
+export function initiateManualPayment(quoteId: string, method: string): Promise<ManualPaymentInitiateDto> {
+  return apiClient.post<ManualPaymentInitiateDto>('/v1/billing/manual-payments/initiate', { quoteId, method });
+}
+
+/** One admin payment alert (email / WhatsApp) and its delivery state. */
+export interface AdminPaymentAlertDto {
+  id: string;
+  eventKind: string;
+  channel: string;
+  recipient: string;
+  status: string;
+  attempts: number;
+  sentAt: string | null;
+  lastError: string | null;
+  createdAt?: string | null;
+  subject?: string | null;
+}
+
+export async function listAdminPaymentAlerts(quoteId: string): Promise<AdminPaymentAlertDto[]> {
+  // The server pages the log ({ total, page, pageSize, items }); one order has only a handful of rows, so read the first 100.
+  const res = await apiClient.get<{ items?: AdminPaymentAlertDto[] } | AdminPaymentAlertDto[]>(
+    `/v1/admin/billing/payment-alerts?quoteId=${encodeURIComponent(quoteId)}&pageSize=100`,
+  );
+  return Array.isArray(res) ? res : (res?.items ?? []);
+}
+
+export function resendAdminPaymentAlert(id: string): Promise<AdminPaymentAlertDto> {
+  return apiClient.post<AdminPaymentAlertDto>(`/v1/admin/billing/payment-alerts/${encodeURIComponent(id)}/resend`, {});
+}
+
+/** Sends a test alert on every configured channel (email to support@ only; WhatsApp when configured). */
+export function sendTestAdminPaymentAlert(): Promise<unknown> {
+  return apiClient.post<unknown>('/v1/admin/billing/payment-alerts/test', {});
 }
 
 /** One purchased line of a locked checkout order. Amounts are in the order currency. */
@@ -147,6 +207,14 @@ export interface AdminManualPaymentListParams {
   page?: number;
   /** Server clamps to 1..200. */
   pageSize?: number;
+  /** `ads_page` | `website` | `app`. */
+  source?: string;
+  /** ISO date (yyyy-mm-dd), inclusive. */
+  from?: string;
+  to?: string;
+  method?: string;
+  /** Free text matched against the order's product names / codes. */
+  product?: string;
 }
 
 /** Server-paged — the dashboard must render `total` and drive `page` itself; the
@@ -157,6 +225,11 @@ export function listAdminManualPayments(params: AdminManualPaymentListParams = {
   if (params.kind) q.set('kind', params.kind);
   if (params.page) q.set('page', String(params.page));
   if (params.pageSize) q.set('pageSize', String(params.pageSize));
+  if (params.source) q.set('source', params.source);
+  if (params.from) q.set('from', params.from);
+  if (params.to) q.set('to', params.to);
+  if (params.method) q.set('method', params.method);
+  if (params.product) q.set('product', params.product);
   const qs = q.toString();
   return apiClient.get<ManualPaymentListResponse>(`/v1/admin/billing/manual-payments/${qs ? `?${qs}` : ''}`);
 }

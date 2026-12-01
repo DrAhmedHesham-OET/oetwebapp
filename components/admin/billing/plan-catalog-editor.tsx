@@ -169,6 +169,8 @@ const RECALLS_PLAN_CODES = new Set([
   'crash-3letters',
   'crash-5letters',
   'listening-recalls',
+  // TutorBook includes 6 months of website Listening Recalls (ads funnel, 1 Dec 2026).
+  'tutor-book',
   // Full Course and Crash Course bundles (28 Oct 2026). Keep equal to backend PlanModulePolicy.RecallPlanCodes.
   'full-practice-medicine',
   'full-tutorbook-medicine',

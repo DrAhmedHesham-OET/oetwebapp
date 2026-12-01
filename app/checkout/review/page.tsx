@@ -45,7 +45,9 @@ import {
 import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
 import type { BillingBeneficiary } from '@/lib/api/billing-core';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
-import { trackCheckoutStart, trackViewItemOnce } from '@/lib/marketing/tags';
+import { trackAdsEvent, trackCheckoutStart, trackViewItemOnce } from '@/lib/marketing/tags';
+import { AdsCheckoutNotice } from '@/components/ads-funnel/ads-checkout-notice';
+import { adsBackHref, markAdsQuote, readAdsContext } from '@/lib/ads-funnel/state';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
 import { formatMoney } from '@/lib/money';
 import { openCheckoutUrl } from '@/lib/mobile/web-checkout';
@@ -115,6 +117,24 @@ function CheckoutReviewContent() {
   const initialGateway = searchParams?.get('gateway') ?? '';
   const initialCoupon = searchParams?.get('couponCode') ?? '';
   const quantity = Number(searchParams?.get('quantity') ?? '1') || 1;
+  // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md): the same checkout, plus the order source, campaign attribution and
+  // display currency saved by /go. Every payment route and method below stays exactly as it is.
+  const isAdsFunnel = searchParams?.get('funnel') === 'ads';
+  const adsQuoteContext = useMemo(() => {
+    if (!isAdsFunnel) return null;
+    const context = readAdsContext();
+    return {
+      source: 'ads_page' as const,
+      attribution: context?.attribution ?? {},
+      displayCurrency: context?.displayCurrency ?? null,
+      country: context?.country ?? null,
+    };
+  }, [isAdsFunnel]);
+  const [adsReturnHref, setAdsReturnHref] = useState('/go');
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- this tab's storage exists only after mount
+    if (isAdsFunnel) setAdsReturnHref(adsBackHref());
+  }, [isAdsFunnel]);
   // Cart checkout: the review page carries the primary item in `priceId` and every
   // additional cart line as repeated (or comma-joined) `addOnCodes`, so the quote and
   // the checkout session both cover the whole cart in one payment.
@@ -263,6 +283,7 @@ function CheckoutReviewContent() {
       addOnCodes,
       parentSubscriptionId,
       beneficiary,
+      ads: adsQuoteContext,
     });
     if (mode === 'initial') {
       setLoading(true);
@@ -289,6 +310,7 @@ function CheckoutReviewContent() {
         result = await request('');
       }
       if (result.couponCode) setDroppedCoupon(null);
+      if (adsQuoteContext) markAdsQuote(result.quoteId);
       setQuote(result);
       trackViewItemOnce(result.planCode ?? result.quoteId, result);
       setError(null);
@@ -309,7 +331,7 @@ function CheckoutReviewContent() {
       setLoading(false);
       setCouponBusy(false);
     }
-  }, [addOnCodes, beneficiary, couponCode, parentSubscriptionId, priceId, productType, quantity]);
+  }, [addOnCodes, adsQuoteContext, beneficiary, couponCode, parentSubscriptionId, priceId, productType, quantity]);
 
   // Reloads the quote whenever the cart's shape actually changes — not just on
   // first mount — so a cart edit or browser back/forward that changes the URL
@@ -469,6 +491,7 @@ function CheckoutReviewContent() {
   ) => {
     const quoteId = checkout.quoteId ?? currentQuoteId;
     trackCheckoutStart(quoteId, quote);
+    if (isAdsFunnel) trackAdsEvent('payment_initiated', { orderId: quoteId, value: quote?.totalAmount, currency: quote?.currency, itemCategory: selectedGateway });
     if (selectedGateway === 'whop') {
       if (isWhopPlanId(checkout.clientSecret) && checkout.checkoutUrl) {
         setWhopCheckout({
@@ -545,7 +568,9 @@ function CheckoutReviewContent() {
           addOnCodes,
           parentSubscriptionId,
           beneficiary,
+          ads: adsQuoteContext,
         });
+        if (adsQuoteContext) markAdsQuote(refreshed.quoteId);
         setQuote(refreshed);
         // Never charge more than the buyer approved: if the re-quote came back higher (for example a price changed while they
         // were deciding), stop and show the new total instead of paying it automatically.
@@ -600,8 +625,9 @@ function CheckoutReviewContent() {
       beneficiary,
     });
     trackCheckoutStart(quote.quoteId, quote);
+    if (isAdsFunnel) trackAdsEvent('payment_initiated', { orderId: quote.quoteId, value: quote.totalAmount, currency: quote.currency, itemCategory: selectedGateway || 'paypal' });
     return checkout.checkoutSessionId;
-  }, [quote, productType, quantity, priceId, couponCode, addOnCodes, parentSubscriptionId, selectedGateway, beneficiary]);
+  }, [quote, productType, quantity, priceId, couponCode, addOnCodes, parentSubscriptionId, selectedGateway, beneficiary, isAdsFunnel]);
 
   // Deliberately ignores the server's `redirectTo` (a hardcoded
   // '/dashboard?purchase=success'): that drops the learner on the dashboard with no
@@ -629,6 +655,7 @@ function CheckoutReviewContent() {
         block={planBlock}
         course={orderItemsLabel || priceId}
         professionLabel={user?.activeProfessionLabel ?? null}
+        catalogHref={isAdsFunnel ? adsReturnHref : undefined}
       />
     );
   }
@@ -637,8 +664,8 @@ function CheckoutReviewContent() {
     <main className="page-safe-frame bg-background-light text-navy">
       <section className="border-b border-border bg-surface">
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-          <Link href={shoppingHref} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
-            <ArrowLeft className="h-4 w-4" /> Back to catalogue
+          <Link href={isAdsFunnel ? adsReturnHref : shoppingHref} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
+            <ArrowLeft className="h-4 w-4" /> {isAdsFunnel ? 'Back to packages' : 'Back to catalogue'}
           </Link>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -663,6 +690,10 @@ function CheckoutReviewContent() {
 
           <BuyForAnotherCandidate applied={beneficiary} busy={couponBusy || loading} onApply={setBeneficiary} />
 
+          {isAdsFunnel && quote ? (
+            <AdsCheckoutNotice quoteId={quote.quoteId} currency={quote.currency} total={quote.totalAmount} selectedGateway={selectedGateway} />
+          ) : null}
+
           <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               <Wallet className="h-5 w-5 text-primary" /> How would you like to pay?
@@ -677,6 +708,7 @@ function CheckoutReviewContent() {
                   message={error}
                   course={orderItemsLabel || priceId}
                   onRetry={() => void loadQuote(couponCode, 'initial')}
+                  catalogHref={isAdsFunnel ? adsReturnHref : undefined}
                 />
               ) : null}
               <CheckoutPayRegion
@@ -1008,10 +1040,13 @@ function PlanBlockedScreen({
   block,
   course,
   professionLabel,
+  catalogHref,
 }: {
   block: PlanBlock;
   course: string;
   professionLabel: string | null;
+  /** Ads funnel: every "back" goes to the ads packages, never into the learner catalogue or cart. */
+  catalogHref?: string;
 }) {
   const registeredAs = professionLabel
     ? `Your account is registered as ${professionLabel}.`
@@ -1055,11 +1090,16 @@ function PlanBlockedScreen({
     help = 'Ask us about this package';
   }
 
+  if (catalogHref) {
+    browseHref = catalogHref;
+    if (block.kind === 'cart') browseLabel = 'Back to packages';
+  }
+
   return (
     <main className="page-safe-frame bg-background-light text-navy">
       <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
-        <Link href="/catalog" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
-          <ArrowLeft className="h-4 w-4" /> Back to catalogue
+        <Link href={catalogHref ?? '/catalog'} className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-navy">
+          <ArrowLeft className="h-4 w-4" /> {catalogHref ? 'Back to packages' : 'Back to catalogue'}
         </Link>
 
         <div
@@ -1106,10 +1146,12 @@ function QuoteProblem({
   message,
   course,
   onRetry,
+  catalogHref,
 }: {
   message: string | null;
   course: string;
   onRetry: () => void;
+  catalogHref?: string;
 }) {
   return (
     <div role="alert" className="mb-4 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-navy">
@@ -1118,7 +1160,7 @@ function QuoteProblem({
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={onRetry}>Try again</Button>
         <Button asChild size="sm" variant="outline">
-          <Link href="/catalog">Back to catalogue</Link>
+          <Link href={catalogHref ?? '/catalog'}>{catalogHref ? 'Back to packages' : 'Back to catalogue'}</Link>
         </Button>
         <ContactSupportWhatsAppButton
           variant="outline"

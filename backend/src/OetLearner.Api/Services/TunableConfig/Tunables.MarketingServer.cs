@@ -13,6 +13,11 @@ public static partial class Tunables
         "The numeric Pixel or dataset ID from Meta Events Manager (dataset 'OET Website and App' in the portfolio 'Oet with Dr- Ahmed Hesham'). The Web App and the website load the Meta Pixel with it, after marketing consent, and server purchase events use it. Blank keeps the Meta Pixel off.",
         "1870691390955366");
 
+    public static readonly Tunable<string> MarketingTikTokPixelId = Text(
+        "marketing.tiktok_pixel_id", AreaMarketing, "TikTok Pixel ID",
+        "The Pixel ID from TikTok Events Manager. The Web App (ads landing page and checkout) loads the TikTok Pixel with it only after marketing consent. Blank keeps the TikTok Pixel off.",
+        "");
+
     public static readonly Tunable<bool> MarketingMetaServerEnabled = Bool(
         "marketing.meta_server_events_enabled", AreaMarketing, "Send paid orders to Meta (Conversions API)",
         "Sends each verified paid order to Meta once, with the same event ID as the browser Pixel so Meta counts it once. Needs the Pixel ID above and the Conversions API token saved on Marketing analytics. Only candidates who accepted marketing cookies are sent.",

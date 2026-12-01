@@ -62,6 +62,12 @@ var corsOrigins = ((string.IsNullOrWhiteSpace(corsFromAdmin) ? null : corsFromAd
                        ? "http://localhost:3000,https://localhost:3000,http://127.0.0.1:3000,https://127.0.0.1:3000,http://localhost:3001,https://localhost:3001,http://127.0.0.1:3001,https://127.0.0.1:3001,http://localhost:3002,https://localhost:3002,http://127.0.0.1:3002,https://127.0.0.1:3002,http://localhost:3007,https://localhost:3007,http://127.0.0.1:3007,https://127.0.0.1:3007"
                        : string.Empty))
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+// Ads sales funnel (1 Dec 2026): the ads landing page origin is always an allowed browser origin (admin tunable ads.page_origin).
+var adsPageOrigin = OetLearner.Api.Services.TunableConfig.Tunables.AdsPageOrigin.Value?.Trim().TrimEnd('/');
+if (!string.IsNullOrWhiteSpace(adsPageOrigin) && !corsOrigins.Contains(adsPageOrigin, StringComparer.OrdinalIgnoreCase))
+{
+    corsOrigins = [.. corsOrigins, adsPageOrigin];
+}
 
 if (!useDevelopmentAuth)
 {
@@ -1726,6 +1732,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.ICouponVariantApplica
 builder.Services.Configure<OetLearner.Api.Configuration.FxOptions>(builder.Configuration.GetSection("Fx"));
 builder.Services.AddHttpClient<OetLearner.Api.Services.Billing.FxRateService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IFxRateService>(sp => sp.GetRequiredService<OetLearner.Api.Services.Billing.FxRateService>());
+// Ads funnel (spec 1 Dec 2026): EGP payable amount of inside-Egypt manual methods + display-currency prices, and admin payment alerts.
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPayableAmountService, OetLearner.Api.Services.Billing.PayableAmountService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertComposer>();
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertService>();
+builder.Services.AddHttpClient(OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertService.WhatsAppHttpClientName);
+builder.Services.AddHostedService<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPricingExperimentService, OetLearner.Api.Services.Billing.PricingExperimentService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IChurnPredictionService, OetLearner.Api.Services.Billing.ChurnPredictionService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IUsageForecastService, OetLearner.Api.Services.Billing.UsageForecastService>();
@@ -1760,6 +1772,12 @@ builder.Services.AddHostedService<OetLearner.Api.Services.EmailCampaigns.EmailCa
 // Webinars Management System (owner brief 21 Nov 2026, docs/WEBINARS.md).
 builder.Services.AddScoped<OetLearner.Api.Services.Webinars.WebinarService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Webinars.WebinarWorker>();
+// Ads sales funnel (owner spec v1.2, docs/ADS-FUNNEL-2026-12-01.md): email-code checkout, resume links, activation gate, landing page.
+builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.IAdsResumeLinkService, OetLearner.Api.Services.AdsFunnel.AdsResumeLinkService>();
+builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.IAdsFunnelNotifier, OetLearner.Api.Services.AdsFunnel.AdsFunnelNotifier>();
+builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.AdsCheckoutService>();
+builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.AdsAccountSetupService>();
+builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.AdsLandingService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
@@ -3553,6 +3571,7 @@ app.MapCandidateEndpoints();
 app.MapMarketingTrackingEndpoints();
 app.MapEmailCampaignEndpoints();
 app.MapWebinarEndpoints();
+app.MapAdsFunnelEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();
 app.MapAiAnalyticsEndpoints();

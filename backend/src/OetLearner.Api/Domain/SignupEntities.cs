@@ -94,6 +94,12 @@ public class LearnerRegistrationProfile
 
     public DateTimeOffset? WelcomeDismissedAt { get; set; }
 
+    /// <summary>
+    /// True for an account the ads checkout created from a verified email before payment (no password, no profile yet).
+    /// Paid access waits until the customer completes registration; false for every other account (ads funnel spec 1 Dec 2026).
+    /// </summary>
+    public bool AccountSetupPending { get; set; }
+
     /// <summary>booked | not_booked | not_sure. The exam date and format themselves live on <see cref="LearnerGoal"/>.</summary>
     [MaxLength(16)]
     public string? ExamBookingStatus { get; set; }

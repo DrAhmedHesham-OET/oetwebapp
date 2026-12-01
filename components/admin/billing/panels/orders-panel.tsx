@@ -15,6 +15,7 @@ import {
   PackageCheck,
   RefreshCw,
   RotateCcw,
+  Send,
   ShieldOff,
   X,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/admin/ui/dialog';
+import { Input } from '@/components/admin/ui/input';
 import { Label } from '@/components/admin/ui/label';
 import {
   Select,
@@ -59,6 +61,13 @@ import {
 } from '@/components/admin/billing/proof-order-summary';
 import { ProofQueueCards } from '@/components/admin/billing/proof-queue-cards';
 import { ProofReviewPanel } from '@/components/admin/billing/proof-review-panel';
+import {
+  activationDisplay,
+  payableSummary,
+  paymentSourceLabel,
+  registrationLabel,
+} from '@/components/admin/billing/payment-alerts-panel';
+import { useActivePaymentMethods } from '@/components/billing/use-active-payment-methods';
 import { downloadAdminBillingInvoice, getAdminBillingInvoiceEvidenceData } from '@/lib/admin';
 import type { AdminBillingInvoiceEvidence } from '@/lib/types/admin';
 import {
@@ -66,6 +75,7 @@ import {
   setManualPaymentStatus,
   waiveManualPaymentProof,
   reopenManualPayment,
+  sendTestAdminPaymentAlert,
   listPendingFulfilment,
   markSubscriptionFulfilled,
   ensureAdminBillingInvoiceForSubscription,
@@ -96,6 +106,14 @@ const KIND_FILTERS = [
   { value: '__all', label: 'All kinds' },
   { value: 'learner_upload', label: 'Learner upload' },
   { value: 'gateway_receipt', label: 'Gateway receipt' },
+];
+
+/** Where the order started (ads funnel, 1 Dec 2026). Orders older than that have no source and match only "All". */
+const SOURCE_FILTERS = [
+  { value: '__all', label: 'All sources' },
+  { value: 'ads_page', label: 'Ads page' },
+  { value: 'website', label: 'Website' },
+  { value: 'app', label: 'App' },
 ];
 
 const STATUS_DISPLAY = PROOF_STATUS_DISPLAY;
@@ -165,6 +183,14 @@ export default function AdminPaymentProofsPage() {
 
   const [statusFilter, setStatusFilter] = useState('pending');
   const [kindFilter, setKindFilter] = useState('__all');
+  const [sourceFilter, setSourceFilter] = useState('__all');
+  const [methodFilter, setMethodFilter] = useState('__all');
+  const [fromFilter, setFromFilter] = useState('');
+  const [toFilter, setToFilter] = useState('');
+  const [productInput, setProductInput] = useState('');
+  const [productFilter, setProductFilter] = useState('');
+  const [sendingTestAlert, setSendingTestAlert] = useState(false);
+  const { methods: paymentMethods } = useActivePaymentMethods();
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<ManualPaymentDto[]>([]);
   const [total, setTotal] = useState(0);
@@ -198,6 +224,11 @@ export default function AdminPaymentProofsPage() {
       const response = await listAdminManualPayments({
         status: statusFilter === '__all' ? undefined : statusFilter,
         kind: kindFilter === '__all' ? undefined : kindFilter,
+        source: sourceFilter === '__all' ? undefined : sourceFilter,
+        method: methodFilter === '__all' ? undefined : methodFilter,
+        from: fromFilter || undefined,
+        to: toFilter || undefined,
+        product: productFilter || undefined,
         page,
         pageSize: PAGE_SIZE,
       });
@@ -209,7 +240,7 @@ export default function AdminPaymentProofsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, kindFilter, page]);
+  }, [statusFilter, kindFilter, sourceFilter, methodFilter, fromFilter, toFilter, productFilter, page]);
 
   const loadFulfilment = useCallback(async () => {
     setFulfilmentLoading(true);
@@ -243,6 +274,37 @@ export default function AdminPaymentProofsPage() {
   function changeKindFilter(value: string) {
     setKindFilter(value);
     setPage(1);
+  }
+
+  /** Any of the ads-funnel filters: always back to page 1 so a narrower result never opens on an empty page. */
+  function changeFilter(setter: (value: string) => void, value: string) {
+    setter(value);
+    setPage(1);
+  }
+
+  // The product text is sent once the admin pauses typing, not on every key.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = productInput.trim();
+      if (next !== productFilter) {
+        setProductFilter(next);
+        setPage(1);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [productInput, productFilter]);
+
+  async function handleSendTestAlert() {
+    if (sendingTestAlert) return;
+    setSendingTestAlert(true);
+    try {
+      await sendTestAdminPaymentAlert();
+      toast.success('Test alert queued: email to support@ and WhatsApp when configured.');
+    } catch (err: any) {
+      toast.error(err?.userMessage ?? err?.message ?? 'Could not send the test alert.');
+    } finally {
+      setSendingTestAlert(false);
+    }
   }
 
   /** Keeps the open review screen in step with the server's latest record for that payment. */
@@ -595,6 +657,21 @@ export default function AdminPaymentProofsPage() {
     },
     { id: 'user', accessorKey: 'userId', header: 'User' },
     {
+      id: 'source',
+      header: 'Source',
+      cell: ({ row }) => {
+        const label = paymentSourceLabel(row.original.source);
+        return label ? (
+          <div className="max-w-[12rem]">
+            <p className="text-sm">{label}</p>
+            {row.original.campaign ? <p className="break-words text-xs text-admin-fg-muted">{row.original.campaign}</p> : null}
+          </div>
+        ) : (
+          <span className="text-xs text-admin-fg-muted">-</span>
+        );
+      },
+    },
+    {
       id: 'candidate',
       header: 'Candidate',
       cell: ({ row }) => (
@@ -638,11 +715,17 @@ export default function AdminPaymentProofsPage() {
     {
       id: 'amount',
       header: 'Amount',
-      cell: ({ row }) => (
-        <span className="tabular-nums">
-          {formatProofAmount(row.original.order?.totalAmount ?? row.original.amountAmount, row.original.order?.currency ?? row.original.currency)}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const payable = payableSummary(row.original);
+        return (
+          <div className="tabular-nums">
+            <span>
+              {formatProofAmount(row.original.order?.totalAmount ?? row.original.amountAmount, row.original.order?.currency ?? row.original.currency)}
+            </span>
+            {payable ? <p className="text-xs text-admin-fg-muted">Paid as {payable}</p> : null}
+          </div>
+        );
+      },
     },
     {
       id: 'method',
@@ -714,10 +797,18 @@ export default function AdminPaymentProofsPage() {
           variant: 'default' as const,
           note: undefined,
         };
+        const activation = activationDisplay(row.original.activationStatus);
+        const registration = registrationLabel(row.original.registrationStatus);
+        const alertsSent = row.original.alertsSent;
         return (
-          <div>
+          <div className="space-y-1">
             <Badge variant={display.variant}>{display.label}</Badge>
-            {display.note ? <p className="mt-1 text-xs text-admin-fg-muted">{display.note}</p> : null}
+            {display.note ? <p className="text-xs text-admin-fg-muted">{display.note}</p> : null}
+            {activation ? <Badge variant={activation.variant} size="sm">{activation.label}</Badge> : null}
+            {registration ? <p className="text-xs text-admin-fg-muted">Registration: {registration}</p> : null}
+            {typeof alertsSent === 'number' ? (
+              <p className="text-xs tabular-nums text-admin-fg-muted">{alertsSent} {alertsSent === 1 ? 'alert' : 'alerts'} sent</p>
+            ) : null}
           </div>
         );
       },
@@ -933,13 +1024,24 @@ export default function AdminPaymentProofsPage() {
         { label: 'Pending Payment Approvals' },
       ]}
       actions={
-        <Button
-          variant="ghost"
-          onClick={() => void Promise.all([loadProofs(), loadFulfilment()])}
-          startIcon={<RefreshCw className="h-4 w-4" />}
-        >
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => void handleSendTestAlert()}
+            disabled={sendingTestAlert}
+            startIcon={<Send className="h-4 w-4" />}
+            title="Send a test payment alert to support@ (and WhatsApp when configured)"
+          >
+            {sendingTestAlert ? 'Sending…' : 'Send test alert'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => void Promise.all([loadProofs(), loadFulfilment()])}
+            startIcon={<RefreshCw className="h-4 w-4" />}
+          >
+            Refresh
+          </Button>
+        </div>
       }
       banner={
         <div className="flex flex-col gap-3">
@@ -974,7 +1076,7 @@ export default function AdminPaymentProofsPage() {
           </div>
 
           {tab === 'proofs' ? (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="payment-status" className="text-xs text-admin-fg-muted">
                   Status
@@ -1009,6 +1111,65 @@ export default function AdminPaymentProofsPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="payment-source" className="text-xs text-admin-fg-muted">
+                  Source
+                </Label>
+                <Select value={sourceFilter} onValueChange={(value) => changeFilter(setSourceFilter, value)}>
+                  <SelectTrigger id="payment-source" className="w-full sm:w-[160px]">
+                    <SelectValue placeholder="Source" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SOURCE_FILTERS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="payment-method" className="text-xs text-admin-fg-muted">
+                  Method
+                </Label>
+                <Select value={methodFilter} onValueChange={(value) => changeFilter(setMethodFilter, value)}>
+                  <SelectTrigger id="payment-method" className="w-full sm:w-[220px]">
+                    <SelectValue placeholder="Method" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all">All methods</SelectItem>
+                    {paymentMethods.map((method) => (
+                      <SelectItem key={method.key} value={method.key}>
+                        {method.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Input
+                type="date"
+                label="From"
+                value={fromFilter}
+                max={toFilter || undefined}
+                onChange={(e) => changeFilter(setFromFilter, e.target.value)}
+                wrapperClassName="w-full sm:w-[160px]"
+              />
+              <Input
+                type="date"
+                label="To"
+                value={toFilter}
+                min={fromFilter || undefined}
+                onChange={(e) => changeFilter(setToFilter, e.target.value)}
+                wrapperClassName="w-full sm:w-[160px]"
+              />
+              <Input
+                type="search"
+                label="Product"
+                value={productInput}
+                placeholder="Name or code"
+                onChange={(e) => setProductInput(e.target.value)}
+                wrapperClassName="w-full sm:w-[200px]"
+              />
             </div>
           ) : null}
         </div>

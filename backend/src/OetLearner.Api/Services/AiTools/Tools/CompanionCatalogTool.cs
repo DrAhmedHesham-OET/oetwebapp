@@ -86,6 +86,7 @@ public sealed class CompanionCatalogTool(LearnerDbContext db, AddonEligibility a
         "pkg_reading_starter", "pkg_reading_standard", "pkg_reading_pro",
         "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro",
         "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro",
+        "pkg_lr_pro",
     ];
 
     // Legacy subscription plans that exist in billing but are not sold on the website.

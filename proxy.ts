@@ -3,6 +3,7 @@ import { buildOwnerAgentConsoleCsp } from '@/lib/owner-agent/csp';
 import { isOwnerAgentConsolePath } from '@/lib/owner-agent/route-scope';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { isPublicPath, isWebinarsPath } from '@/lib/auth/public-paths';
+import { adsHostRewrite, isAdsHost, requestHost } from '@/lib/ads-funnel/host';
 
 // Cookie name must match AUTH_INDICATOR_COOKIE in lib/auth-storage.ts
 // Duplicated here because Edge runtime cannot import browser-only modules
@@ -92,6 +93,8 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     // Consent-gated Google Analytics and Meta Pixel (components/analytics/marketing-tags.tsx).
     'https://www.googletagmanager.com',
     'https://connect.facebook.net',
+    // Consent-gated TikTok pixel (ads funnel, docs/ADS-FUNNEL-2026-12-01.md section 5).
+    'https://analytics.tiktok.com',
     ...(isDev ? ["'unsafe-eval'"] : []),
   ].join(' ');
 
@@ -118,6 +121,7 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     'https://*.analytics.google.com',
     'https://www.facebook.com',
     'https://connect.facebook.net',
+    'https://analytics.tiktok.com',
     // Gemini Live AI patient: the browser opens this WebSocket itself with an
     // ephemeral token. Without it every Gemini role-play failed to connect
     // ("The Gemini Live connection could not be established"). OpenAI GPT-Live
@@ -130,7 +134,7 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')} https://*.whop.com ${walletOrigins.join(' ')} https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com`,
+    `img-src 'self' data: blob: ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')} https://*.whop.com ${walletOrigins.join(' ')} https://www.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://analytics.tiktok.com`,
     `connect-src ${connectSrc}`,
     `media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${mediaCdnOrigins.join(' ')}`,
     `worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}`,
@@ -251,9 +255,21 @@ export function proxy(request: NextRequest) {
 
   // Build the response early so we can attach the CSP header regardless of the
   // auth branch taken below.
+  // Ads landing host (go.oetwithdrhesham.co.uk): never indexed, whatever path is served on it.
+  const adsHost = isAdsHost(requestHost(request.headers));
+
   function withCsp(res: NextResponse): NextResponse {
     res.headers.set('Content-Security-Policy', csp);
+    if (adsHost) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return applyAffiliateCookie(request, res);
+  }
+
+  // The ads host's root and thank-you addresses are the public /go pages (no session needed, query kept).
+  const adsTarget = adsHost ? adsHostRewrite(pathname) : null;
+  if (adsTarget) {
+    const url = request.nextUrl.clone();
+    url.pathname = adsTarget;
+    return withCsp(NextResponse.rewrite(url, { request: { headers: requestHeaders } }));
   }
 
   if (pathname.startsWith('/sponsor') && !isSponsorPortalEnabled()) {

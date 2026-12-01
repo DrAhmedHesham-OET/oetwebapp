@@ -1,6 +1,8 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
+import { isAdsHost } from '@/lib/ads-funnel/host';
 import { useFeatureFlagMap } from '@/hooks/use-feature-flag-map';
 import { AiAssistantWidget } from '@/components/domain/ai-assistant';
 
@@ -27,9 +29,17 @@ const COMPANION_FLAG = 'ai_learning_companion';
 
 export function CompanionMount() {
   const { isAuthenticated, role } = useAuth();
+  const pathname = usePathname();
+  // The ads landing page has no floating launcher of any kind (owner spec v1.2 page 5).
+  const onAdsPage =
+    pathname === '/go' ||
+    (pathname?.startsWith('/go/') ?? false) ||
+    (typeof window !== 'undefined' && isAdsHost(window.location.hostname));
   const isStaff = isAuthenticated && (role === 'admin' || role === 'expert');
   const isLearner = isAuthenticated && role === 'learner';
-  const flags = useFeatureFlagMap([COMPANION_FLAG], isLearner);
+  const flags = useFeatureFlagMap([COMPANION_FLAG], isLearner && !onAdsPage);
+
+  if (onAdsPage) return null;
 
   // Admin chatbot: bottom-right, always available to staff — never gated on
   // the learner companion flag.

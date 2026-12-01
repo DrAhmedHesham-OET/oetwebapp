@@ -101,7 +101,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         }
     }
 
-    private sealed record Order(Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt);
+    private sealed record Order(Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt, bool FromAdsPage = false);
 
     /// <summary>Learner ids of the internal tester accounts (ids, or sign-in emails resolved to ids).</summary>
     internal static async Task<HashSet<string>> TestLearnerIdsAsync(LearnerDbContext db, CancellationToken ct)
@@ -158,6 +158,11 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             ? new Dictionary<string, string?>(StringComparer.Ordinal)
             : await db.BillingQuotes.AsNoTracking().Where(q => quoteIds.Contains(q.Id)).Select(q => new { q.Id, q.PlanCode })
                 .ToDictionaryAsync(q => q.Id, q => q.PlanCode, StringComparer.Ordinal, ct);
+        // Ads funnel (1 Dec 2026): an order started on the ads page reports the ads thank-you page as its source URL.
+        var adsQuoteIds = quoteIds.Count == 0
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : (await db.BillingQuotes.AsNoTracking().Where(q => quoteIds.Contains(q.Id) && q.Source == "ads_page").Select(q => q.Id).ToListAsync(ct))
+                .ToHashSet(StringComparer.Ordinal);
 
         var orders = new List<Order>();
         foreach (var t in txs)
@@ -165,7 +170,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             if (testIds.Contains(t.LearnerUserId) || t.GatewayTransactionId.Contains("_sandbox_", StringComparison.OrdinalIgnoreCase)) continue;
             plans.TryGetValue(t.QuoteId ?? string.Empty, out var planCode);
             var sku = !string.IsNullOrWhiteSpace(planCode) ? planCode! : !string.IsNullOrWhiteSpace(t.ProductId) ? t.ProductId! : "unknown";
-            orders.Add(new Order(t.Id, t.LearnerUserId, t.QuoteId ?? t.Id.ToString("N"), sku, t.Amount, t.Currency, t.UpdatedAt));
+            orders.Add(new Order(t.Id, t.LearnerUserId, t.QuoteId ?? t.Id.ToString("N"), sku, t.Amount, t.Currency, t.UpdatedAt,
+                FromAdsPage: t.QuoteId is not null && adsQuoteIds.Contains(t.QuoteId)));
         }
 
         var tally = new int[5];
@@ -415,7 +421,9 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             ["event_time"] = order.PaidAt.ToUnixTimeSeconds(),
             ["event_id"] = MarketingIds.PurchaseEventId(order.OrderKey),
             ["action_source"] = "website",
-            ["event_source_url"] = "https://app.oetwithdrhesham.co.uk/checkout/success",
+            ["event_source_url"] = order.FromAdsPage
+                ? "https://go.oetwithdrhesham.co.uk/go/thank-you"
+                : "https://app.oetwithdrhesham.co.uk/checkout/success",
             ["user_data"] = userData,
             ["custom_data"] = customData,
         };

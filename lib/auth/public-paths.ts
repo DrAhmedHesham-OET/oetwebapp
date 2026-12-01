@@ -41,8 +41,18 @@ export function isWebinarsPath(pathname: string): boolean {
   return pathname === '/webinars' || pathname.startsWith('/webinars/');
 }
 
+/**
+ * Ads sales funnel (docs/ADS-FUNNEL-2026-12-01.md): the landing page and its thank-you page are open to anyone.
+ * `/complete-registration` is public too because it must first exchange a `?resume=` link for a session; the page
+ * itself sends a visitor without a session to sign-in.
+ */
+export function isAdsFunnelPath(pathname: string): boolean {
+  return pathname === '/go' || pathname.startsWith('/go/') || pathname === '/complete-registration';
+}
+
 export function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
+  if (isAdsFunnelPath(pathname)) return true;
   if (pathname.startsWith('/auth/callback/')) return true;
   // Paper-Based Writing phone handoff: opened from a QR code on a phone with no session; the URL token is the credential.
   if (pathname.startsWith('/paper-upload/')) return true;

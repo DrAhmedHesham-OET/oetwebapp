@@ -89,6 +89,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/marketing/email-campaigns': [AdminPermission.Notifications],
   // Free practice campaign: read-only diagnostics need billing read; the ON/OFF switch is system_admin on the API, and the page checks it again before it shows the switch.
   '/admin/marketing/free-practice': [AdminPermission.BillingRead],
+  // Ads landing page (docs/ADS-FUNNEL-2026-12-01.md section 4): reading needs billing read; saving is enforced by the API.
+  '/admin/marketing/ads-landing': [AdminPermission.BillingRead],
   '/admin/people/sponsors': [AdminPermission.UsersRead, AdminPermission.SystemAdmin],
   '/admin/notifications/templates': [AdminPermission.Notifications, AdminPermission.BillingRead],
   // Review hubs: explicit for the same prefix reason, and the union of the tab permissions (HubTabs

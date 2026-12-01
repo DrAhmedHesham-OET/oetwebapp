@@ -1,0 +1,367 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using OetLearner.Api.Services.AiAssistant.Indexing;
+using OetLearner.Api.Contracts;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AdsFunnel;
+using OetLearner.Api.Services.Billing;
+
+namespace OetLearner.Api.Services;
+
+/// <summary>
+/// Ads sales funnel parts of the ONE order system (owner spec v1.2, docs/ADS-FUNNEL-2026-12-01.md): the order's source,
+/// attribution and display currency, what each payment route really charges, and the activation gate ("activate only when the
+/// payment is verified AND the account setup is complete").
+/// </summary>
+public partial class LearnerService
+{
+    private static readonly string[] AdsOrderSources = ["ads_page", "website", "app"];
+
+    private async Task<BillingQuoteResponse> ApplyAdsQuoteContextAsync(
+        string userId, BillingQuoteRequest request, BillingQuoteResponse response, CancellationToken ct)
+    {
+        var quote = await db.BillingQuotes.FirstOrDefaultAsync(q => q.Id == response.QuoteId && q.UserId == userId, ct);
+        if (quote is null) return response;
+
+        var changed = false;
+        var source = (request.Source ?? string.Empty).Trim().ToLowerInvariant();
+        if (AdsOrderSources.Contains(source, StringComparer.Ordinal) && quote.Source != source)
+        {
+            quote.Source = source;
+            changed = true;
+        }
+
+        if (request.Attribution is { Count: > 0 } && AdsAttribution.ToJson(request.Attribution) is { } attributionJson)
+        {
+            quote.AttributionJson = attributionJson;
+            changed = true;
+        }
+
+        // The shown currency: the visitor's (validated) choice, else their supported country's currency, else the one stored on a
+        // reused quote (recomputed, because a reused quote's total can change with a code).
+        var requested = AdsCurrency.NormalizeDisplayCurrency(request.DisplayCurrency);
+        if (requested is null && !string.IsNullOrWhiteSpace(request.Country)
+            && AdsCurrency.CountryCurrencies().TryGetValue(request.Country.Trim(), out var countryCurrency))
+        {
+            requested = countryCurrency;
+        }
+
+        var target = requested ?? quote.DisplayCurrency;
+        if (target is not null)
+        {
+            var display = string.Equals(target, quote.Currency, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : await ConvertForAdsDisplayAsync(quote.TotalAmount, quote.Currency, target, ct);
+            quote.DisplayCurrency = display?.Currency;
+            quote.DisplayTotalAmount = display?.Amount;
+            quote.DisplayFxRate = display?.FxRate;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return response with
+        {
+            Display = quote.DisplayCurrency is not null && quote.DisplayTotalAmount is { } amount && quote.DisplayFxRate is { } rate
+                ? new BillingQuoteDisplay(quote.DisplayCurrency, amount, rate)
+                : null,
+            Source = quote.Source,
+        };
+    }
+
+    /// <summary>The display price in <paramref name="currency"/>; falls back to USD, and to nothing when no rate exists at all.</summary>
+    private async Task<BillingQuoteDisplay?> ConvertForAdsDisplayAsync(decimal amount, string fromCurrency, string currency, CancellationToken ct)
+    {
+        var payable = serviceProvider?.GetService<IPayableAmountService>();
+        if (payable is null) return null;
+        var candidates = currency == AdsCurrency.Usd ? new[] { AdsCurrency.Usd } : new[] { currency, AdsCurrency.Usd };
+        foreach (var candidate in candidates)
+        {
+            if (string.Equals(candidate, fromCurrency, StringComparison.OrdinalIgnoreCase)) return null;
+            try
+            {
+                var price = await payable.ConvertForDisplayAsync(amount, fromCurrency, candidate, ct);
+                return new BillingQuoteDisplay(price.Currency, price.Amount, price.FxRate);
+            }
+            catch (FxUnavailableException)
+            {
+                // Try the next candidate (USD), then show the order currency only.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// GET /v1/billing/quote/{quoteId}/payable-options: what every live gateway and every active manual method really asks the
+    /// customer to pay for this order (null = the order currency itself). Display only; the charge never changes here.
+    /// </summary>
+    public async Task<object> GetPayableOptionsAsync(string userId, string quoteId, CancellationToken ct)
+    {
+        var quote = await db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quoteId && q.UserId == userId, ct)
+            ?? throw ApiException.NotFound("billing_quote_not_found", "This order was not found.");
+
+        var fx = serviceProvider?.GetService<IFxRateService>();
+        var easyKashToEgp = runtimeSettings is not null && (await runtimeSettings.GetAsync(ct)).EasyKash.ConvertToEgp;
+
+        var gatewayNames = new List<string>();
+        if (paymentGatewayCatalog is not null)
+        {
+            foreach (var region in new[] { PaymentGatewayRegions.Global, PaymentGatewayRegions.Egypt })
+            {
+                foreach (var method in await paymentGatewayCatalog.ListLearnerMethodsAsync(region, ct))
+                {
+                    if (!gatewayNames.Contains(method.Name, StringComparer.OrdinalIgnoreCase)) gatewayNames.Add(method.Name);
+                }
+            }
+        }
+
+        var gateways = new List<object>();
+        foreach (var name in gatewayNames)
+        {
+            object? payableView = null;
+            if (fx is not null)
+            {
+                try
+                {
+                    if (await GatewayPayable.ComputeAsync(fx, name, quote.TotalAmount, quote.Currency, easyKashToEgp, ct) is { } charge)
+                    {
+                        payableView = new { amount = charge.Amount, currency = charge.Currency, fxRate = charge.FxRate };
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+                {
+                    logger?.LogWarning(ex, "Payable amount for gateway {Gateway} could not be computed for order {QuoteId}.", name, quote.Id);
+                }
+            }
+            gateways.Add(new { gateway = name, payable = payableView });
+        }
+
+        var manualMethods = new List<object>();
+        var payableService = serviceProvider?.GetService<IPayableAmountService>();
+        var methods = await db.PaymentMethodConfigs.AsNoTracking()
+            .Where(m => m.IsActive)
+            .OrderBy(m => m.DisplayOrder)
+            .Select(m => m.Key)
+            .ToListAsync(ct);
+        foreach (var key in methods)
+        {
+            object? payableView = null;
+            if (payableService is not null)
+            {
+                try
+                {
+                    if (await payableService.ForManualMethodAsync(quote.TotalAmount, quote.Currency, key, ct) is { } payable)
+                    {
+                        payableView = new { amount = payable.Amount, currency = payable.Currency, fxRate = payable.FxRate };
+                    }
+                }
+                catch (FxUnavailableException ex)
+                {
+                    logger?.LogWarning(ex, "Payable amount for manual method {Method} could not be computed for order {QuoteId}.", key, quote.Id);
+                }
+            }
+            manualMethods.Add(new { method = key, payable = payableView });
+        }
+
+        return new
+        {
+            quoteId = quote.Id,
+            currency = quote.Currency,
+            total = quote.TotalAmount,
+            display = quote.DisplayCurrency is not null && quote.DisplayTotalAmount is { } amount && quote.DisplayFxRate is { } rate
+                ? new { currency = quote.DisplayCurrency, amount, fxRate = rate }
+                : null,
+            gateways,
+            manualMethods,
+        };
+    }
+
+    /// <summary>Stores what the gateway really charges when it converts the order currency. Best effort: never blocks a checkout.</summary>
+    private async Task StampGatewayPayableAsync(PaymentTransaction transaction, string gateway, CancellationToken ct)
+    {
+        var fx = serviceProvider?.GetService<IFxRateService>();
+        if (fx is null) return;
+        try
+        {
+            var easyKashToEgp = runtimeSettings is not null && (await runtimeSettings.GetAsync(ct)).EasyKash.ConvertToEgp;
+            var charge = await GatewayPayable.ComputeAsync(fx, gateway, transaction.Amount, transaction.Currency, easyKashToEgp, ct);
+            transaction.PayableAmount = charge?.Amount;
+            transaction.PayableCurrency = charge?.Currency;
+            transaction.FxRate = charge?.FxRate;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            logger?.LogWarning(ex, "Payable amount for gateway {Gateway} was not stored for transaction {TransactionId}.", gateway, transaction.GatewayTransactionId);
+        }
+    }
+
+    /// <summary>
+    /// The activation gate. True (and nothing granted) when the order's learner is an ads-checkout account whose registration is
+    /// not finished: the order is marked held, the customer is emailed a secure link to finish registration, and the caller's
+    /// completed transaction keeps the payment recorded. <see cref="ActivateHeldOrdersAsync"/> releases it.
+    /// </summary>
+    private async Task<bool> HoldForAccountSetupIfPendingAsync(PaymentTransaction transaction, BillingQuote quote, DateTimeOffset now, CancellationToken ct)
+    {
+        var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
+            .AnyAsync(p => p.LearnerUserId == transaction.LearnerUserId && p.AccountSetupPending, ct);
+        if (!setupPending) return false;
+
+        if (!quote.ActivationHeldForSetup)
+        {
+            quote.ActivationHeldForSetup = true;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = transaction.LearnerUserId,
+                ActorName = $"system:billing:{transaction.Gateway}",
+                Action = "ads_checkout.activation_held",
+                ResourceType = "BillingQuote",
+                ResourceId = quote.Id,
+                Details = JsonSupport.Serialize(new
+                {
+                    quoteId = quote.Id,
+                    gateway = transaction.Gateway,
+                    gatewayTransactionId = transaction.GatewayTransactionId,
+                    total = quote.TotalAmount,
+                    currency = quote.Currency,
+                    reason = "account_setup_pending",
+                }),
+            });
+        }
+
+        if (serviceProvider?.GetService<IAdsFunnelNotifier>() is { } notifier)
+        {
+            // One email per order (the dispatcher's log keys it on the order id); a webhook retry sends nothing new.
+            await notifier.SendAsync(AdsFunnelEmails.PaymentConfirmedSetup, quote, ct);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the normal completion, exactly once, for every order of this learner that was held for account setup. Called after the
+    /// learner's <c>AccountSetupPending</c> flag has been saved as false. A manual payment re-runs the same admin approval it was
+    /// approved with; an online payment re-runs the checkout completion. The quote's Completed status is the idempotency guard.
+    /// </summary>
+    public async Task<int> ActivateHeldOrdersAsync(string userId, CancellationToken ct)
+    {
+        // One release per learner at a time (registration completion, the retry sweep, two API processes): a parallel release of
+        // the same online order could otherwise run the completion twice before either marks the quote Completed.
+        await using var releaseLock = await EmbeddingMaintenanceLock.TryAcquireAsync(
+            db, HeldOrderLockKey(userId), (ILogger?)logger ?? NullLogger.Instance, ct);
+        if (releaseLock is null) return 0;
+
+        var heldIds = await db.BillingQuotes.AsNoTracking()
+            .Where(q => q.UserId == userId && q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed)
+            .Select(q => q.Id)
+            .ToListAsync(ct);
+        var activated = 0;
+        foreach (var quoteId in heldIds)
+        {
+            var quote = await db.BillingQuotes.FirstAsync(q => q.Id == quoteId, ct);
+            try
+            {
+                var manualRow = await db.ManualPaymentRequests
+                    .Where(r => r.QuoteId == quote.Id && r.UserId == userId && r.Kind == PaymentProofKinds.LearnerUpload && r.Status == "paid")
+                    .OrderByDescending(r => r.ReviewedAt)
+                    .FirstOrDefaultAsync(ct);
+                if (manualRow is not null && manualPaymentService is not null)
+                {
+                    // The admin already verified these funds; re-open the claim and run the very same approval now that it may grant.
+                    // Atomic, and only while the order is still not completed, so a parallel release cannot leave a paid proof
+                    // back in the admin queue as "pending".
+                    var reopenedAt = DateTimeOffset.UtcNow;
+                    var reopened = await db.ManualPaymentRequests
+                        .Where(r => r.Id == manualRow.Id && r.Status == "paid"
+                            && db.BillingQuotes.Any(q => q.Id == quote.Id && q.Status != BillingQuoteStatus.Completed))
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(r => r.Status, "pending")
+                            .SetProperty(r => r.ReviewedAt, (DateTimeOffset?)null)
+                            .SetProperty(r => r.UpdatedAt, reopenedAt), ct);
+                    if (reopened == 0) continue;
+                    await manualPaymentService.ApproveAsync(
+                        manualRow.Id,
+                        string.IsNullOrWhiteSpace(manualRow.ReviewedByAdminId) ? "system" : manualRow.ReviewedByAdminId,
+                        manualRow.AdminNotes,
+                        ct,
+                        "Registration completed (ads checkout)");
+                }
+                else
+                {
+                    var transaction = await db.PaymentTransactions
+                        .Where(t => t.QuoteId == quote.Id && t.LearnerUserId == userId && t.Status == "completed")
+                        .OrderByDescending(t => t.UpdatedAt)
+                        .FirstOrDefaultAsync(ct);
+                    if (transaction is null) continue;
+                    await ApplyCheckoutCompletionAsync(
+                        transaction, ct, webhookEvent: null,
+                        offlineApproval: string.Equals(transaction.Gateway, "manual", StringComparison.OrdinalIgnoreCase),
+                        releasingHeldOrder: true);
+                    await db.SaveChangesAsync(ct);
+                }
+
+                await db.Entry(quote).ReloadAsync(ct);
+                if (quote.Status != BillingQuoteStatus.Completed) continue;
+
+                quote.ActivationHeldForSetup = false;
+                await db.SaveChangesAsync(ct);
+                activated++;
+                if (serviceProvider?.GetService<IAdsFunnelNotifier>() is { } notifier)
+                {
+                    await notifier.SendAsync(AdsFunnelEmails.AccessActivated, quote, ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                // The order stays held (and visible as held to admins); the next completion attempt or an admin finishes it.
+                logger?.LogError(ex, "Held ads-checkout order {QuoteId} could not be activated for {UserId}.", quote.Id, userId);
+                db.ChangeTracker.Clear();
+            }
+        }
+
+        return activated;
+    }
+
+    /// <summary>A stable 64-bit advisory-lock key for one learner's held-order release (FNV-1a over the user id).</summary>
+    private static long HeldOrderLockKey(string userId)
+    {
+        unchecked
+        {
+            var hash = (long)14695981039346656037UL;
+            foreach (var ch in "ads-held:" + userId)
+            {
+                hash ^= ch;
+                hash *= 1099511628211L;
+            }
+            return hash;
+        }
+    }
+
+    /// <summary>
+    /// Retry sweep (run by the payment alert worker): a held order whose customer HAS finished registration but whose release
+    /// failed (for example a transient error) is released again. Returns how many orders were activated.
+    /// </summary>
+    public async Task<int> RetryHeldOrdersAsync(int maxLearners, CancellationToken ct)
+    {
+        var userIds = await db.BillingQuotes.AsNoTracking()
+            .Where(q => q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed
+                && db.LearnerRegistrationProfiles.Any(p => p.LearnerUserId == q.UserId && !p.AccountSetupPending))
+            .Select(q => q.UserId)
+            .Distinct()
+            .Take(Math.Max(1, maxLearners))
+            .ToListAsync(ct);
+        var activated = 0;
+        foreach (var userId in userIds)
+        {
+            activated += await ActivateHeldOrdersAsync(userId, ct);
+        }
+        return activated;
+    }
+}

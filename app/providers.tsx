@@ -10,6 +10,8 @@ import { MobileRuntimeGate } from '@/components/mobile/mobile-runtime-gate';
 import { RuntimeLifecycleBridge } from '@/components/runtime/runtime-lifecycle-bridge';
 import { CookieConsentBanner } from '@/components/analytics/cookie-consent-banner';
 import { MarketingTags } from '@/components/analytics/marketing-tags';
+import { AdsResumeSession } from '@/components/ads-funnel/ads-resume-session';
+import { AdsReturnHandoff } from '@/components/ads-funnel/ads-return-handoff';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { AuthenticatedNotificationCenter } from '@/components/providers/authenticated-notification-center';
 import { Toaster } from '@/components/ui/toaster';
@@ -102,6 +104,9 @@ export function AppProviders({
             <RuntimeLifecycleBridge />
             <MobileRuntimeGate />
             <MarketingTags />
+            {/* Ads funnel secure email links (`?resume=`): exchanged once for a session, then removed from the address. */}
+            <AdsResumeSession />
+            <AdsReturnHandoff />
             <CookieConsentBanner />
             {/*
               AccessibilityProvider reads the learner's saved Settings →

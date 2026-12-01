@@ -229,6 +229,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('people', '/admin/marketing/discount-codes', 'Marketing: Discount codes', 'coupon coupons promo promotional code codes black friday campaign sale percent off final price schedule uk time redemptions report export pause stop duplicate'),
   more('people', '/admin/marketing/email-campaigns', 'Marketing: Email campaigns', 'email campaign newsletter announcement promotion offer invitation poster preview test send rounds next 100 200 300 history recipients unsubscribe brevo smtp sender allowance spf dkim dmarc template'),
   more('people', '/admin/marketing/free-practice', 'Marketing: Free practice campaign', 'black friday free practice campaign promotion promo pause resume end schedule audience new registrations existing learners both wave activation cooldown allowance credits weighted ledger account audit export listening reading writing speaking'),
+  more('people', '/admin/marketing/ads-landing', 'Marketing: Ads landing page', 'ads landing page go subdomain facebook meta tiktok google campaign funnel featured packages order labels recommended ultimate currency usd local mock exams coming soon'),
   more('people', '/admin/community', 'Community'),
   more('people', '/admin/live-classes', 'Live classes'),
   more('people', '/admin/webinars', 'Webinars', 'webinar webinars zoom meeting registration register registrants attendance attended no-show unverified invitation reminder publish reschedule cancel export csv report'),

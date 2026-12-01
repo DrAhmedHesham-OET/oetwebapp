@@ -35,15 +35,25 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             return await GetSnapshotAsync(userId, 20, ct);
         }
 
-        stripeSessionId = AddonGrantProcessor.FitDatabaseKey(stripeSessionId);
+        var paymentSessionId = AddonGrantProcessor.FitDatabaseKey(stripeSessionId);
         quoteId = quoteId is null ? null : AddonGrantProcessor.FitDatabaseKey(quoteId);
+        // One order may hold several AI packages (multi-package cart; ads funnel 1 Dec 2026). The idempotency key of an order
+        // grant is therefore the order + package (ReferenceId "quote:{quote}:{code}"), and the stored session id is made per
+        // package so the unique index cannot refuse the second package. Older single-package grants stored the plain session id
+        // with the same ReferenceId, so a replay of an old order still finds them.
+        stripeSessionId = quoteId is null
+            ? paymentSessionId
+            : AddonGrantProcessor.FitDatabaseKey($"{paymentSessionId}:{addOn.Code}");
+        var orderReferenceId = quoteId is null ? null : AddonGrantProcessor.FitDatabaseKey($"quote:{quoteId}:{addOn.Code}");
         return await InLedgerTransactionAsync<AiPackageCreditSnapshot>(async () =>
         {
             var account = await GetOrCreateAccountAsync(userId, ct);
             await ExpireIfNeededAsync(account, DateTimeOffset.UtcNow, ct);
 
             var existing = await db.AiPackageCreditTransactions.AsNoTracking()
-                .AnyAsync(row => row.StripeSessionId == stripeSessionId, ct);
+                .AnyAsync(row => row.StripeSessionId == stripeSessionId
+                    || (orderReferenceId != null && row.ReferenceId == orderReferenceId)
+                    || (row.StripeSessionId == paymentSessionId && row.PackageId == addOn.Code), ct);
             if (existing)
             {
                 return await ProjectSnapshotAsync(userId, 20, ct);

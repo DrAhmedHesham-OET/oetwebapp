@@ -331,7 +331,7 @@ function messageFor(phase: Phase, status?: BillingPaymentStatus | null, cancelle
       ?? 'Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp.';
   }
   if (phase === 'completed' && status?.manualDeliveryRequired) {
-    return 'Your payment has been received. No Tutor Book access is activated automatically. Please contact us on WhatsApp so we can prepare and send your personalised package.';
+    return 'Your payment has been received. Any website access in your package (such as Listening Recalls) is active now; the TutorBook itself is prepared and sent to you separately. Message us on WhatsApp if you have not heard from us.';
   }
   if (phase === 'completed') return 'Your payment has been received and your account has been updated.';
   if (phase === 'cancelled') return status?.failureReason ?? 'No charge was made. You can safely retry when ready.';

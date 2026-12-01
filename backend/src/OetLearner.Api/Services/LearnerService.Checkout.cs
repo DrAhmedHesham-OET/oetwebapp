@@ -26,7 +26,9 @@ public partial class LearnerService
     public async Task<object> GetBillingQuoteAsync(string userId, BillingQuoteRequest request, CancellationToken cancellationToken)
     {
         await EnsureUserAsync(userId, cancellationToken);
-        return await BuildBillingQuoteRecordingRefusalsAsync(userId, request, cancellationToken, persistQuote: true);
+        var quote = await BuildBillingQuoteRecordingRefusalsAsync(userId, request, cancellationToken, persistQuote: true);
+        // Ads funnel (1 Dec 2026): source, attribution and display currency, stored on the order (also when a saved quote is reused).
+        return await ApplyAdsQuoteContextAsync(userId, request, quote, cancellationToken);
     }
 
     public async Task<BillingPaymentStatusResponse> GetBillingPaymentStatusAsync(
@@ -110,7 +112,8 @@ public partial class LearnerService
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var status = NormalizeBillingPaymentStatus(quote, transaction, DateTimeOffset.UtcNow);
+        // Ads funnel (1 Dec 2026): a verified payment held until registration is complete is paid, never "processing" forever.
+        var status = quote.ActivationHeldForSetup ? "completed" : NormalizeBillingPaymentStatus(quote, transaction, DateTimeOffset.UtcNow);
         var metadata = JsonSupport.Deserialize<Dictionary<string, object?>>(transaction?.MetadataJson ?? "{}", new Dictionary<string, object?>());
         var productType = ReadString(metadata.GetValueOrDefault("productType"))
             ?? ReadString(metadata.GetValueOrDefault("product_type"))
@@ -201,7 +204,8 @@ public partial class LearnerService
                 ? $"Payment received. This order is for {heldForCandidate.Name}, so nothing was added to your account. We will assign it to them and confirm by e-mail."
                 : verificationRequired
                     ? "Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp."
-                    : null);
+                    : null,
+            ActivationHeldForSetup: quote.ActivationHeldForSetup);
     }
 
     public async Task<object> GetBillingExtrasAsync()
@@ -282,7 +286,9 @@ public partial class LearnerService
             "pkg_listening_starter", "pkg_listening_standard", "pkg_listening_pro",
             "pkg_reading_starter", "pkg_reading_standard", "pkg_reading_pro",
             "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro",
-            "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro"
+            "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro",
+            // Ads funnel (1 Dec 2026): one add-on granting unlimited Listening AND Reading (one lot, one transaction).
+            "pkg_lr_pro"
         ];
         var addOns = await db.BillingAddOns.AsNoTracking()
             .Where(x => x.Status == BillingAddOnStatus.Active
@@ -941,6 +947,8 @@ public partial class LearnerService
             checkoutIntent.ClientSecret,
             purchaseTarget,
             checkoutUrl);
+        // Ads funnel (1 Dec 2026): what this gateway really charges when it converts the order currency (best effort, display only).
+        await StampGatewayPayableAsync(paymentTransaction, gatewayLabel, cancellationToken);
 
         var reservedRedemptions = await db.BillingCouponRedemptions
             .Where(redemption => redemption.QuoteId == quoteEntity.Id && redemption.Status == BillingRedemptionStatus.Reserved)

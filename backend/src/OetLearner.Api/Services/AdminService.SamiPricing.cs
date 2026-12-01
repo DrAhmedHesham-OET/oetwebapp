@@ -47,6 +47,8 @@ public partial class AdminService
             ["ultimate-physiotherapy"] = 220m,
             ["ultimate-allied-health"] = 220m,
             ["ultimate-pharmacy"] = 220m,
+            // Ads funnel pricing addendum (owner spec v1.2, 1 Dec 2026): Double Special is GBP 55 and already includes Sami.
+            ["double-special"] = 55m,
         };
 
     public async Task<AdminSamiPricingResponse> GetSamiPricingAsync(CancellationToken ct)

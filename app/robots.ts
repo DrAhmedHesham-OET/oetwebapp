@@ -1,8 +1,14 @@
 import type { MetadataRoute } from 'next';
+import { headers } from 'next/headers';
+import { isAdsHost, requestHost } from '@/lib/ads-funnel/host';
 
 const PUBLIC_ORIGIN = 'https://app.oetwithdrhesham.co.uk';
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  // The ads landing host (go.oetwithdrhesham.co.uk) is reachable by direct link only and is never crawled.
+  if (isAdsHost(requestHost(await headers()))) {
+    return { rules: [{ userAgent: '*', disallow: '/' }] };
+  }
   return {
     rules: [
       {
@@ -59,6 +65,9 @@ export default function robots(): MetadataRoute.Robots {
           '/mfa/',
           '/device/',
           '/my-webinars',
+          '/go',
+          '/go/',
+          '/complete-registration',
         ],
       },
     ],

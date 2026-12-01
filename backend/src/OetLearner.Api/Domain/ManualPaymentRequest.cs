@@ -98,6 +98,16 @@ public class ManualPaymentRequest
     public string Status { get; set; } = "pending";
 
     public DateTimeOffset SubmittedAt { get; set; }
+
+    /// <summary>The amount the customer was asked to transfer when the method takes another currency than <see cref="Currency"/>
+    /// (for example InstaPay in EGP for a GBP order), shown before payment (ads funnel spec 1 Dec 2026). Null = same currency.</summary>
+    public decimal? PayableAmount { get; set; }
+
+    [MaxLength(8)]
+    public string? PayableCurrency { get; set; }
+
+    public decimal? FxRate { get; set; }
+
     public DateTimeOffset? ReviewedAt { get; set; }
 
     [MaxLength(64)]

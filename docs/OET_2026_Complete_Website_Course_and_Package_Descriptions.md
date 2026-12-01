@@ -107,7 +107,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Medicine | **Duration:** 40+ hours | **Category:** Full recorded course
 
-**Website description:** A complete, condensed and exam-focused recorded Medicine course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.
+**Website description:** A complete, condensed and exam-focused recorded Medicine course covering Listening, Reading, Writing and Speaking.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos plus structured study materials
 
@@ -123,7 +123,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 practice credits
 - Continuous Q&A support during the access period
 
-**Best for:** Medicine candidates who want one comprehensive recorded course covering the full exam.
+**Best for:** Structured preparation from scratch.
 
 <!-- Original source page(s): 2, 3 -->
 
@@ -131,7 +131,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Physiotherapy | **Duration:** 40+ hours | **Category:** Full recorded course
 
-**Website description:** A complete, condensed and exam-focused recorded Physiotherapy course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.
+**Website description:** A complete, condensed and exam-focused recorded Physiotherapy course covering Listening, Reading, Writing and Speaking.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos plus structured study materials
 
@@ -147,7 +147,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 practice credits
 - Continuous Q&A support during the access period
 
-**Best for:** Physiotherapy candidates who want one comprehensive recorded course covering the full exam.
+**Best for:** Structured preparation from scratch.
 
 <!-- Original source page(s): 3 -->
 
@@ -155,7 +155,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Allied Health Profession | **Duration:** 40+ hours | **Category:** Full recorded course
 
-**Website description:** A complete, condensed and exam-focused recorded Allied Health Profession course covering Listening, Reading, Writing and Speaking. It is designed for candidates who want a structured route through all four OET sub-tests with the freedom to repeat lessons throughout the access period.
+**Website description:** A complete, condensed and exam-focused recorded Allied Health Profession course covering Listening, Reading, Writing and Speaking.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos plus structured study materials
 
@@ -171,7 +171,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 practice credits
 - Continuous Q&A support during the access period
 
-**Best for:** Allied Health Profession candidates who want one comprehensive recorded course covering the full exam.
+**Best for:** Structured preparation from scratch.
 
 <!-- Original source page(s): 3 -->
 
@@ -219,7 +219,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 practice credits
 - Continuous Q&A support during the access period
 
-**Best for:** Nurses who need a complete recorded course without bundled assessments.
+**Best for:** Core Nursing preparation.
 
 <!-- Original source page(s): 4 -->
 
@@ -247,7 +247,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Nursing | **Duration:** 30+ hours plus 11+ hours foundation | **Category:** Premium bundle
 
-**Website description:** Our most comprehensive Nursing OET preparation package, combining the complete Nursing OET course with personalised Writing and Speaking assessments, practice credits, the full Basic English foundation course, and the Tutor Book of OET Recalls. Designed for candidates who want complete OET preparation, expert feedback, stronger English foundations, and extensive exam-focused practice in one premium package.
+**Website description:** Our most comprehensive Nursing OET preparation package, combining the complete Nursing OET course with personalised Writing and Speaking assessments, practice credits, the full Basic English foundation course, and the Tutor Book of OET Recalls.
 
 **Access:** 6 months from purchase | **Format:** Recorded videos, nursing materials, assessment and foundation English course
 
@@ -265,7 +265,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Extensive Listening, Reading, Writing and Speaking recall practice
 - 6 months of course access
 
-**Best for:** Nursing candidates who want OET preparation plus extra English foundation support.
+**Best for:** Nursing prep with added support.
 
 <!-- Original source page(s): 5 -->
 
@@ -286,7 +286,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 practice credits
 - Continuous Q&A support during the access period
 
-**Best for:** Pharmacists who want profession-specific OET preparation rather than a general course.
+**Best for:** Structured preparation from scratch.
 
 <!-- Original source page(s): 5 -->
 
@@ -471,7 +471,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Latest OET Writing assessment criteria
 - Profession-specific examples and recall-based ideas
 
-**Best for:** Candidates who mainly need structured Writing training.
+**Best for:** Improve Writing technique and structure.
 
 <!-- Original source page(s): 8 -->
 
@@ -481,7 +481,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Website description:** The Recorded Writing Crash Course bundled with 2 Writing letter assessments. It gives candidates the full Writing explanation plus a small amount of personalised feedback.
 
-**Access:** 6 months from purchase | **Format:** Recorded videos plus 2 Writing assessments
+**Access:** 6 months from purchase | **Format:** Recorded videos plus personal Writing letter assessments
 
 #### Included components
 
@@ -489,7 +489,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 2 Writing letter assessments
 - Estimated score, detailed correction and voice-note feedback
 
-**Best for:** Candidates who want Writing teaching plus limited correction.
+**Best for:** Writing improvement with expert feedback.
 
 <!-- Original source page(s): 8 -->
 
@@ -499,7 +499,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Website description:** The Recorded Writing Crash Course bundled with 3 Writing letter assessments. It combines the full Writing explanation with personalised assessment support.
 
-**Access:** 6 months from purchase | **Format:** Recorded videos plus 3 Writing assessments
+**Access:** 6 months from purchase | **Format:** Recorded videos plus personal Writing letter assessments
 
 #### Included components
 
@@ -507,7 +507,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 3 Writing letter assessments
 - Estimated score, detailed correction and voice-note feedback
 
-**Best for:** Candidates who want a focused Writing bundle with several corrected letters.
+**Best for:** Writing improvement with expert feedback.
 
 <!-- Original source page(s): 8, 9 -->
 
@@ -517,7 +517,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Website description:** The Recorded Writing Crash Course bundled with 5 Writing letter assessments. It is the recommended Writing bundle for candidates who want structured lessons and a strong amount of personalised correction.
 
-**Access:** 6 months from purchase | **Format:** Recorded videos plus 5 Writing assessments
+**Access:** 6 months from purchase | **Format:** Recorded videos plus personal Writing letter assessments
 
 #### Included components
 
@@ -525,7 +525,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 Writing letter assessments
 - Estimated score, detailed correction and voice-note feedback
 
-**Best for:** Candidates who want the most balanced Writing course and feedback package.
+**Best for:** Writing improvement with expert feedback.
 
 <!-- Original source page(s): 9 -->
 
@@ -535,7 +535,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Website description:** The Recorded Writing Crash Course bundled with 7 Writing letter assessments. It is designed for candidates who want deeper Writing practice and repeated feedback.
 
-**Access:** 6 months from purchase | **Format:** Recorded videos plus 7 Writing assessments
+**Access:** 6 months from purchase | **Format:** Recorded videos plus personal Writing letter assessments
 
 #### Included components
 
@@ -543,7 +543,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 7 Writing letter assessments
 - Estimated score, detailed correction and voice-note feedback
 
-**Best for:** Candidates who need more intensive Writing correction before the exam.
+**Best for:** Writing improvement with expert feedback.
 
 <!-- Original source page(s): 9 -->
 
@@ -553,7 +553,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Website description:** The Recorded Writing Crash Course bundled with 10 Writing letter assessments. This is the heaviest Writing-focused option and is designed for candidates who want maximum correction practice.
 
-**Access:** 6 months from purchase | **Format:** Recorded videos plus 10 Writing assessments
+**Access:** 6 months from purchase | **Format:** Recorded videos plus personal Writing letter assessments
 
 #### Included components
 
@@ -561,7 +561,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 10 Writing letter assessments
 - Estimated score, detailed correction and voice-note feedback
 
-**Best for:** Candidates who need intensive Writing support and repeated detailed feedback.
+**Best for:** Writing improvement with expert feedback.
 
 <!-- Original source page(s): 9 -->
 
@@ -582,7 +582,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Handling anxious, angry, confused, reluctant or non-compliant patients
 - Empathy, reassurance, signposting and checking understanding
 
-**Best for:** Candidates who want a dedicated Speaking course without a full four-subtest package.
+**Best for:** Build confidence in OET role-plays.
 
 <!-- Original source page(s): 10 -->
 
@@ -626,7 +626,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 
 **Profession:** Medicine, Nursing and Pharmacy | **Duration:** Writing 12-16+ hours plus Speaking 8+ hours | **Category:** Combo package
 
-**Website description:** A combined productive-skills package including the full recorded Writing course and the full recorded Speaking course. It is suitable for candidates who are confident in Listening and Reading and want to focus on Writing and Speaking.
+**Website description:** A combined productive-skills package including the full recorded Writing course and the full recorded Speaking course.
 
 **Access:** 6 months from purchase | **Format:** Recorded Writing and Speaking video bundle
 
@@ -637,7 +637,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - Model letters, Writing rules, Speaking cards and useful phrases
 - Materials for focused productive-skills preparation
 
-**Best for:** Candidates who mainly need Writing and Speaking preparation.
+**Best for:** Focused Writing and Speaking preparation.
 
 <!-- Original source page(s): 10, 11 -->
 
@@ -657,7 +657,7 @@ support@oetwithdrhesham.co.uk | app.oetwithdrhesham.co.uk
 - 5 Writing letter assessments
 - 18+ hours of focused Writing and Speaking preparation
 
-**Best for:** Candidates who want the most complete package for the two productive sub-tests.
+**Best for:** Writing and Speaking with expert feedback.
 
 <!-- Original source page(s): 11 -->
 
@@ -703,7 +703,7 @@ Prepare across all four OET skills with Writing assessments, immersive live virt
 - 3 OET Reading practice exams
 - 30-day access
 
-**Best for:** Candidates who want a quick, balanced readiness check before moving to a larger package.
+**Best for:** Check your current exam readiness.
 
 <!-- Original source page(s): 14 -->
 
@@ -724,7 +724,7 @@ Prepare across all four OET skills with Writing assessments, immersive live virt
 - 6 OET Reading practice exams
 - 90-day access
 
-**Best for:** Candidates seeking a balanced preparation package across Writing, Speaking, Listening and Reading.
+**Best for:** Regular practice across all four skills.
 
 <!-- Original source page(s): 14 -->
 
@@ -746,7 +746,7 @@ Prepare across all four OET skills with Writing assessments, immersive live virt
 - Priority assessment queue
 - 6-month access
 
-**Best for:** Candidates who want comprehensive, ongoing practice and assessment across all four OET skills.
+**Best for:** Intensive, unlimited four-skill practice.
 
 <!-- Original source page(s): 14 -->
 
@@ -933,7 +933,7 @@ More than a score: every letter is assessed using Dr Ahmed Hesham's lectures and
 - Criterion-by-criterion feedback aligned with OET Writing criteria
 - 6-month access
 
-**Best for:** Candidates who want intensive Writing assessment and structured guidance over six months.
+**Best for:** Intensive Writing practice and feedback.
 
 <!-- Original source page(s): 18 -->
 
@@ -1003,7 +1003,7 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 - Detailed transcript and feedback based on OET Speaking criteria
 - 6-month access
 
-**Best for:** Candidates seeking intensive, exam-style Speaking immersion with 15 live virtual-patient role-plays and detailed feedback.
+**Best for:** Repeated live Speaking practice.
 
 <!-- Original source page(s): 19 -->
 
@@ -1054,7 +1054,7 @@ Leave one-way drills behind. Speak live with a responsive virtual patient in nat
 - Already-included add-on exams with more recent recall-based practice
 - Private update channel access for new book updates and recall additions
 
-**Best for:** Candidates who want complete 2026 recall-based practice for Listening, Reading, Writing and Speaking in one book.
+**Best for:** Focused revision using recall-based exams.
 
 <!-- Original source page(s): 11, 12 -->
 

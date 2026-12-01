@@ -61,7 +61,10 @@ public partial class LearnerService(
     UserStateCache? userStateCache = null,
     OetLearner.Api.Services.Performance.ILearnerStreakService? learnerStreaks = null,
     OetLearner.Api.Services.Billing.ICouponAttemptAudit? couponAttemptAudit = null,
-    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null)
+    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null,
+    // Ads funnel (1 Dec 2026): resolves the FX service and the ads activation emails lazily (both depend on scoped services
+    // that would make a constructor cycle).
+    IServiceProvider? serviceProvider = null)
 {
     private const string PaymentWebhookParserVersion = "payment-webhook-v1";
 

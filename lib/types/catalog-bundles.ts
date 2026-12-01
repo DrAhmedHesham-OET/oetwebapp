@@ -62,6 +62,8 @@ export interface CatalogBundle {
   recommended: boolean;
   badge: string | null;
   description: string;
+  /** One-line "Best for" (card simplification, 1 Dec 2026); absent from an older API build. */
+  bestFor?: string | null;
   tutorBookPermanent: boolean;
   included: BundleIncludedItem[];
   upgrades: BundleUpgradeOption[];

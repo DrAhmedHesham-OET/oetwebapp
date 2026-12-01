@@ -20,6 +20,10 @@ public static class TutorBookDeliveryAdminEndpoints
         return app;
     }
 
+    // The standalone TutorBook plan (GBP 45) opens only website Listening Recalls on payment and keeps TutorBookUnlocked false,
+    // yet its book is still owed by hand (ads funnel, owner spec 1 Dec 2026): it is listed here like every TutorBook holder.
+    private const string StandaloneTutorBookPlanCode = OetLearner.Api.Services.Billing.ListeningRecallsPolicy.TutorBookPlanCode;
+
     private static readonly SubscriptionStatus[] HoldingStatuses =
     [
         SubscriptionStatus.Active,
@@ -33,7 +37,7 @@ public static class TutorBookDeliveryAdminEndpoints
     {
         var wanted = (status ?? "owed").Trim().ToLowerInvariant();
         var query = db.Subscriptions.AsNoTracking()
-            .Where(s => s.TutorBookUnlocked && HoldingStatuses.Contains(s.Status));
+            .Where(s => (s.TutorBookUnlocked || s.PlanId == StandaloneTutorBookPlanCode) && HoldingStatuses.Contains(s.Status));
         query = wanted switch
         {
             "delivered" => query.Where(s => s.TutorBookDeliveredAt != null),
@@ -74,7 +78,8 @@ public static class TutorBookDeliveryAdminEndpoints
         CancellationToken ct)
     {
         var subscription = await db.Subscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId, ct);
-        if (subscription is null || !subscription.TutorBookUnlocked)
+        if (subscription is null
+            || (!subscription.TutorBookUnlocked && subscription.PlanId != StandaloneTutorBookPlanCode))
         {
             return Results.NotFound(new { code = "tutorbook_subscription_not_found", message = "No subscription with a TutorBook was found." });
         }
