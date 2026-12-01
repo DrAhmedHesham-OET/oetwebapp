@@ -468,9 +468,98 @@ async function checkout() {
   check('C4', 'admin activation gives the subscription (payment webhook NOT exercised)', granted.ok && granted.subscriptions?.some((s) => s.status === 'Active'));
 }
 
+// ───────────────────────── follow-up: what the first run could not prove ─────────────────────────
+async function followup() {
+  const data = (report.data.followup = {});
+
+  // 1. Public registration, sent as the web app sends it (with a device id).
+  const password = `Qa-${randomBytes(18).toString('base64url')}`;
+  console.log(`::add-mask::${password}`);
+  const response = await fetch(`${API_URL}/v1/auth/register`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deriveDeviceId(`${RUN_KEY}:register`) },
+    body: JSON.stringify({ email: syntheticEmail(RUN_KEY, 'register'), password, role: 'learner', displayName: 'WQA Register', firstName: 'WQA', lastName: 'Register', mobileNumber: '+447000000000', examTypeId: 'oet', professionId: 'nursing', countryTarget: 'United Kingdom', targetExamDate: isoDate(90), agreeToTerms: true, agreeToPrivacy: true, marketingOptIn: false }),
+  });
+  const body = await response.json().catch(() => null);
+  const newId = body?.currentUser?.userId ?? null;
+  data.register = { status: response.status, code: body?.code ?? null, message: body?.message ?? null, userId: newId, emailVerified: body?.currentUser?.isEmailVerified ?? null, requiresEmailVerification: body?.currentUser?.requiresEmailVerification ?? null, signedIn: Boolean(body?.accessToken) };
+  if (newId) learners.push({ key: 'register', userId: newId });
+  check('C1b', `public registration HTTP ${response.status}`, response.ok);
+
+  // 2. Blank Listening and Reading on an account with no credits and no package, and what they consume.
+  const blank = await provision('fu-blank', 'nursing');
+  const audit = () => adminTry(`/v1/admin/free-practice/accounts?query=${encodeURIComponent(blank.userId)}`);
+  data.auditBefore = await audit();
+  data.audioCheck = slim(await blank.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 70 }));
+  const run = async (base, paperId, startBody) => {
+    const started = await blank.call('POST', `${base}/papers/${paperId}/attempts`, startBody);
+    const attemptId = started.json?.attemptId ?? started.json?.id;
+    const result = { paperId, started: { status: started.status, code: started.json?.code ?? null, attemptId } };
+    if (attemptId) result.submitted = slim(await blank.call('POST', `${base}/attempts/${attemptId}/submit`, startBody ? {} : undefined, { 'Idempotency-Key': `qa-${RUN_KEY}-${attemptId}` }));
+    return result;
+  };
+  data.listening = await run('/v1/listening-papers', '99503558bc7446e28c44d7dea7fff983', { mode: 'exam' });
+  data.reading = await run('/v1/reading-papers', '54b16f92f74e437b8da0005d87811f84', undefined);
+  await sleep(20_000);
+  data.auditAfter = await audit();
+  data.performance = slim(await blank.call('GET', '/v1/me/performance'));
+  data.attempts = slim(await blank.call('GET', '/v1/me/attempts?limit=10'));
+  data.credits = slim(await blank.call('GET', '/v1/me/ai-package-credits?pageSize=20'));
+  const listened = data.performance.json?.subtests?.find((x) => x.subtest === 'listening');
+  check('B2', `blank Listening: submitted HTTP ${data.listening.submitted?.status}; counted results ${listened?.completed}`,
+    data.listening.submitted?.status < 300 && listened?.completed === 0);
+
+  // 3. Review and Speaking role-play tasks: a learner with wrong answers, and a Medicine learner.
+  data.plans = {};
+  for (const [key, profession] of [['fu-review', 'nursing'], ['fu-med', 'medicine']]) {
+    const learner = await provision(key, profession);
+    if (key === 'fu-review') {
+      const paper = 'f9a5adf2ba08485aaa8844e3a7a72aa4';
+      const structure = await learner.call('GET', `/v1/reading-papers/papers/${paper}/structure`);
+      const started = await learner.call('POST', `/v1/reading-papers/papers/${paper}/attempts`);
+      for (const question of firstQuestions(structure.json).slice(0, 6)) {
+        await learner.call('PUT', `/v1/reading-papers/attempts/${started.json?.attemptId}/answers/${question}`, { userAnswerJson: '"zz"' });
+      }
+      await learner.call('POST', `/v1/reading-papers/attempts/${started.json?.attemptId}/submit`, undefined, { 'Idempotency-Key': `qa-${RUN_KEY}-review` });
+      await sleep(20_000);
+    }
+    const initial = (await learner.call('GET', '/v1/study-plan')).json;
+    await learner.call('PATCH', '/v1/learner/goals', { targetExamDate: isoDate(42), studyHoursPerWeek: 12, weakSubtests: ['speaking', 'reading'] });
+    const plan = await waitForPlan(learner, initial?.version, key);
+    const items = plan?.items ?? [];
+    const kinds = {};
+    for (const i of items) kinds[`${i.subtest}|${i.itemType}|${i.slotKind}`] = (kinds[`${i.subtest}|${i.itemType}|${i.slotKind}`] ?? 0) + 1;
+    const picked = items.filter((i) => /review/i.test(`${i.itemType} ${i.slotKind}`) || /roleplay|review|recalls/.test(String(i.route)));
+    const opened = [];
+    for (const item of picked.slice(0, 25)) opened.push(await openTask(learner, item));
+    data.plans[key] = { profession, tasks: items.length, kinds, opened };
+    check('S6', `${key}: ${items.length} tasks, ${picked.length} review or role-play tasks, ${opened.filter((o) => o.apiStatus >= 400).length} content errors`, 'INFO');
+
+    if (key !== 'fu-med') continue;
+    // 4. Repair on open: tasks of this disposable learner are pointed at pages that cannot open.
+    const targets = [
+      [items.find((i) => String(i.route).startsWith('/reading/paper/')), '/reading/paper/qa-missing-paper'],
+      [items.find((i) => String(i.route).startsWith('/listening/paper/')), '/listening/paper/qa-missing-paper'],
+      [items.find((i) => i.subtest === 'speaking'), '/speaking/expert-request'],
+    ].filter(([item]) => item);
+    for (const [item, contentRoute] of targets) await admin.post(`/v1/admin/study-plan/${learner.userId}/items/${item.itemId}/override`, { contentRoute });
+    const repaired = (await learner.call('GET', '/v1/study-plan')).json;
+    const byId = new Map((repaired?.items ?? []).map((i) => [i.itemId, i]));
+    data.repair = [];
+    for (const [item, broken] of targets) {
+      const after = byId.get(item.itemId);
+      const open = after ? await openTask(learner, after) : null;
+      data.repair.push({ itemId: item.itemId, before: item.route, broken, after: after?.route, title: after?.title, apiStatus: open?.apiStatus ?? null, web: open?.web ?? null });
+    }
+    data.repairTaskCount = { before: items.length, after: repaired?.items?.length };
+    const fixed = data.repair.filter((r) => r.after && r.after !== r.broken && !(r.apiStatus >= 400));
+    check('S5b', `repair on open: ${fixed.length}/${data.repair.length} broken links replaced`, data.repair.length > 0 && fixed.length === data.repair.length);
+  }
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
+  if (PHASES.has('followup')) await section('followup', followup);
   const journey = (async () => {
     if (PHASES.has('plan')) await section('plan', studyPlan);
     if (PHASES.has('blank')) await section('blank', blankPapers);
