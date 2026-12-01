@@ -251,13 +251,32 @@ public sealed partial class PlacementProductiveService
     internal static bool IsFinalFullReport(PlacementSessionState session)
     {
         var report = session.ResultReport;
-        return report is { ProfileType: "full", Processing: false }
+        return report is { Processing: false }
+            && PlacementAssessmentService.IsResultProfile(report)
             && !report.Skills.Any(s => s.Status == "processing")
-            && session.SpkState.Status == "complete"
-            && session.WrtState.Status == "complete"
+            && PlacementScope.IsDone(session)
             && PendingTaskIds(session.SpkState).Count == 0
             && PendingTaskIds(session.WrtState).Count == 0;
     }
+
+    /// <summary>A skill the attempt did not cover (or never reached): not measured, said plainly, never a level and
+    /// never "insufficient evidence", so the candidate knows to take it rather than that it went badly.</summary>
+    private static PlacementSkillInput NotAssessedSkill(string skill) => new()
+    {
+        Skill = skill,
+        Status = "not_measured",
+        Band = null,
+        Range = null,
+        Notes = new List<string>
+        {
+            "Not assessed in this attempt. Take this skill's own test, or the Complete Placement Test, to add it to your profile.",
+        },
+        Flags = new List<string>(),
+    };
+
+    /// <summary>A productive part the candidate never started (skipped, or the attempt was finished without it).</summary>
+    private static bool NeverStarted(PlacementProductiveState state) =>
+        state.SubmittedTasks.Count == 0 && state.Status != "complete";
 
     /// <summary>True when two reports differ only by their generated-at stamp.</summary>
     private static bool SameReportContent(PlacementResultReport existing, PlacementResultReport fresh)
@@ -340,8 +359,8 @@ public sealed partial class PlacementProductiveService
                 var report = BuildReceptiveReport(s, bank);
                 box[0] = report;
 
-                // A receptive-only profile never replaces a stored full result.
-                if (s.ResultReport != null && s.ResultReport.ProfileType == "full")
+                // A receptive-only profile never replaces a stored finished result.
+                if (PlacementAssessmentService.IsResultProfile(s.ResultReport))
                 {
                     return false;
                 }
@@ -354,7 +373,13 @@ public sealed partial class PlacementProductiveService
 
     // ── Full result ──────────────────────────────────────────────────────────
 
-    private PlacementResultReport BuildFullReport(PlacementSessionState session, PlacementSeedBank bank, out bool mismatch)
+    /// <param name="profileTypeOverride">"partial" for a progress report that is shown but never stored; otherwise the
+    /// profile type follows what the attempt covered: "full" only when it covered all four skills.</param>
+    private PlacementResultReport BuildFullReport(
+        PlacementSessionState session,
+        PlacementSeedBank bank,
+        out bool mismatch,
+        string? profileTypeOverride = null)
     {
         var route = session.ProductiveRoute ?? PlacementRoutes.B1B2;
         var lsOutcome = session.LsState.Outcome;
@@ -395,12 +420,16 @@ public sealed partial class PlacementProductiveService
         var speakingSkill = ProductiveSkillInput("SPK", speakingDecision, session.SpkState);
         var writingSkill = ProductiveSkillInput("WRT", writingDecision, session.WrtState);
 
+        // A skill the attempt does not cover (a stand-alone test of another skill), or a productive part the candidate
+        // never started, is reported as not assessed: never a level, and never mistaken for a poor result.
         var skills = new List<PlacementSkillInput>
         {
-            ObjectiveSkillInput("RD", rdOutcome, false),
-            ObjectiveSkillInput("LSN", lsnOutcome, session.Accommodations.TranscriptAccess),
-            speakingSkill,
-            writingSkill,
+            PlacementScope.Includes(session, 2) ? ObjectiveSkillInput("RD", rdOutcome, false) : NotAssessedSkill("RD"),
+            PlacementScope.Includes(session, 3)
+                ? ObjectiveSkillInput("LSN", lsnOutcome, session.Accommodations.TranscriptAccess)
+                : NotAssessedSkill("LSN"),
+            PlacementScope.Includes(session, 4) && !NeverStarted(session.SpkState) ? speakingSkill : NotAssessedSkill("SPK"),
+            PlacementScope.Includes(session, 5) && !NeverStarted(session.WrtState) ? writingSkill : NotAssessedSkill("WRT"),
         };
 
         // Productive vs receptive mismatch (engine docs 05 section 2.4): any receptive
@@ -440,7 +469,7 @@ public sealed partial class PlacementProductiveService
         var report = PlacementResultAssembler.Assemble(new PlacementAssemblyInput
         {
             SessionId = session.SessionId,
-            ProfileType = "full",
+            ProfileType = profileTypeOverride ?? (PlacementScope.CoversAllSkills(session) ? "full" : "skill"),
             Skills = skills,
             LsDiagnostic = BuildLsDiagnostic(session, bank),
             // Reportable only when the real comparison has run; this build has no
@@ -522,6 +551,15 @@ public sealed partial class PlacementProductiveService
                 var report = BuildFullReport(s, bank, out var mismatch);
                 box[0] = report;
                 mismatchSeen = mismatch;
+                // An attempt that is not finished is never stored as a result: a candidate who left a part undone
+                // keeps an open attempt to return to. (A complete attempt that covered every skill is "full".)
+                if (report.ProfileType != "full" && !PlacementScope.IsDone(s))
+                {
+                    // Labelled as progress, so the history is not given a row for an attempt that is still open.
+                    report.ProfileType = "partial";
+                    mismatchSeen = false;
+                    return false;
+                }
                 return StoreReport(s, report, s.Flags.Count != flagsBefore);
             },
             ct);
@@ -532,6 +570,45 @@ public sealed partial class PlacementProductiveService
         }
 
         return box[0] ?? throw new InvalidOperationException("The full result was not computed.");
+    }
+
+    /// <summary>The report "so far" for an attempt that is still open: every skill that has evidence, every other
+    /// skill labelled as not assessed, no overall level. It is built fresh on every call and never stored, so reading
+    /// it can never finish the attempt or change a stored result.</summary>
+    public async Task<PlacementResultReport> ComputeProgressReportAsync(string sessionId, CancellationToken ct)
+    {
+        var session = await EnsureRatingsAsync(sessionId, ct);
+        if (PlacementAssessmentService.IsResultProfile(session.ResultReport) && IsFinalFullReport(session))
+        {
+            return session.ResultReport!;
+        }
+        return BuildFullReport(session, _banks.Bank, out _, "partial");
+    }
+
+    /// <summary>The candidate finishes a complete attempt with the parts they have done. What is done is reported and
+    /// every other skill is labelled as not assessed. Idempotent; a stand-alone test cannot be "finished early" (it has
+    /// one part), and a part still being assessed keeps the result "being assessed" until it is rated.</summary>
+    public async Task<bool> FinishAttemptAsync(string sessionId, CancellationToken ct)
+    {
+        var session = await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                if (PlacementEntryModes.IsScoped(s.EntryMode) || s.FinishedEarly)
+                {
+                    return false;
+                }
+                s.FinishedEarly = true;
+                s.StateVersion += 1;
+                return true;
+            },
+            ct);
+        var done = PlacementScope.IsDone(session);
+        if (done)
+        {
+            await FinalizeIfAssessedAsync(sessionId, ct);
+        }
+        return done;
     }
 
     // ── Progress ─────────────────────────────────────────────────────────────
@@ -560,8 +637,9 @@ public sealed partial class PlacementProductiveService
         return new PlacementResultStatus
         {
             SessionId = sessionId,
-            // The original engine meaning: both productive modules were submitted in full.
-            Complete = session.SpkState.Status == "complete" && session.WrtState.Status == "complete",
+            // Every part of the attempt was submitted in full (for a complete test: both productive modules after
+            // the objective parts; for a stand-alone test: its one part), or the candidate chose to finish early.
+            Complete = PlacementScope.IsDone(session),
             // True when no submitted task is still waiting for its rating.
             Assessed = pending == 0,
             SpeakingRatings = session.SpkState.Ratings.Count(r => r.SupersededBy == null),

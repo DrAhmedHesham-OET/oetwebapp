@@ -494,6 +494,13 @@ public sealed class PlacementDeliveryUnit
     /// <summary>How many times this unit's audio has already been started. Persisted on the current unit so a
     /// reload cannot hand the candidate a fresh replay allowance.</summary>
     [JsonPropertyName("plays_used")] public int PlaysUsed { get; set; }
+    /// <summary>Number of the unit's first question inside its part (answered items + 1), stamped when the unit is
+    /// delivered so the numbering the candidate sees survives a reload. Null on units stored before it existed.</summary>
+    [JsonPropertyName("first_number")] public int? FirstNumber { get; set; }
+    /// <summary>How many times the unit's clock was restarted because the candidate came back after the deadline
+    /// had passed (a closed page, a lost connection). One restart is allowed; a second expiry is an ordinary
+    /// late answer. Never shown to the candidate.</summary>
+    [JsonPropertyName("recovered")] public int Recovered { get; set; }
 
     public PlacementDeliveryUnit Clone()
     {
@@ -815,6 +822,12 @@ public sealed class PlacementSessionState
     [JsonPropertyName("session_id")] public string SessionId { get; set; } = string.Empty;
     [JsonPropertyName("candidate_uid")] public string CandidateUid { get; set; } = string.Empty;
     [JsonPropertyName("mode")] public string Mode { get; set; } = "free_beta";
+    /// <summary>Which test the attempt is: the complete test (the default, and what every attempt stored before
+    /// stand-alone tests existed was) or one of the four stand-alone skill tests (<see cref="PlacementEntryModes"/>).</summary>
+    [JsonPropertyName("entry_mode")] public string EntryMode { get; set; } = PlacementEntryModes.Complete;
+    /// <summary>The candidate chose to finish a complete attempt with the parts they had done: what is done is
+    /// reported, and every other skill is labelled as not assessed.</summary>
+    [JsonPropertyName("finished_early")] public bool FinishedEarly { get; set; }
     [JsonPropertyName("device_class")] public string DeviceClass { get; set; } = "desktop";
     [JsonPropertyName("state_version")] public long StateVersion { get; set; } = 1;
     [JsonPropertyName("last_response_time")] public string? LastResponseTime { get; set; }

@@ -268,6 +268,39 @@ public static partial class Tunables
         "A pending rating older than this raises a warning (critical comes at the longest 'being assessed' wait).",
         10, 1, 1440, "minutes");
 
+    // ── Cost and abuse controls (spec C-01 / C-02, 1 Dec 2026) ────────────────
+    // Spend lines are ALERT ONLY: they never stop, delay or downgrade a rating (owner directive: no AI token quotas).
+
+    public static readonly Tunable<double> PlacementSpendAlertDayUsd = Decimal(
+        "placement.spend_alert_day_usd", AreaPlacement, "Alert: placement AI spend per day",
+        "Alert the admins when the placement AI spend recorded today (the UTC day so far) reaches this many US dollars. 0 switches the alert off (default). Alert only: it never stops or delays a rating.",
+        0.0, 0.0, 100000.0, "USD");
+
+    public static readonly Tunable<double> PlacementSpendAlertMonthUsd = Decimal(
+        "placement.spend_alert_month_usd", AreaPlacement, "Alert: placement AI spend per month",
+        "Alert the admins when the placement AI spend recorded this month (the UTC month so far) reaches this many US dollars. 0 switches the alert off (default). Alert only: it never stops or delays a rating.",
+        0.0, 0.0, 1000000.0, "USD");
+
+    public static readonly Tunable<int> PlacementMaxStartsPer24h = Int(
+        "placement.max_starts_per_24h", AreaPlacement, "Attempts one learner may start per 24 hours",
+        "Abuse protection: the most placement attempts one learner may START in a rolling 24 hours. 0 means unlimited (default); set a number only after the owner has approved it from the Cost report. Resuming an unfinished attempt is never counted, and a retake after the 24 hours is always allowed.",
+        0, 0, 100, "attempts");
+
+    public static readonly Tunable<int> PlacementCostProjectionMinAttempts = Int(
+        "placement.cost_projection_min_attempts", AreaPlacement, "Cost report: attempts needed for reliable figures",
+        "Fewest completed attempts in the last 30 days before the cost report treats its averages, 95th percentiles and projections as reliable. Below this it still shows the figures but says there is not enough data.",
+        20, 1, 10000, "attempts");
+
+    public static readonly Tunable<double> PlacementAiFailureAlertPercent = Decimal(
+        "placement.ai_failure_alert_percent", AreaPlacement, "Alert: AI call failure share",
+        "Raise the alert when at least this share of the placement AI calls in the last 24 hours failed.",
+        25.0, 1.0, 100.0, "%");
+
+    public static readonly Tunable<int> PlacementAiFailureMinCalls = Int(
+        "placement.ai_failure_min_calls", AreaPlacement, "Alert: AI failures, minimum calls",
+        "Fewest placement AI calls in 24 hours before the failure-share alert can fire.",
+        4, 1, 10000, "calls");
+
     // ── Audio studio (PL-08) ──────────────────────────────────────────────────
 
     public static readonly Tunable<int> PlacementStudioGapMs = Int(
@@ -289,4 +322,69 @@ public static partial class Tunables
         "placement.studio_max_bulk_batch", AreaPlacement, "Audio studio: clips per bulk run",
         "Most clips made in one bulk 'make every missing clip' run (the run is repeated until none are missing).",
         3, 1, 20, "clips");
+
+    // ── Audio studio: generation quality and the automatic quality gate (specification of 1 Dec 2026, L-01 / L-02) ──
+    // Admin controls only; none of them approves a clip. A person still listens to every new clip and approves it.
+
+    private static readonly string[] PlacementStudioFormats = ["pcm_24000", "pcm_44100"];
+
+    public static readonly Tunable<string> PlacementStudioOutputFormat = Choice(
+        "placement.studio_output_format", AreaPlacement, "Audio studio: recording quality",
+        "Format requested from the voice provider for NEW clips. pcm_24000 is a compact 24 kHz recording (about 2.9 MB a minute). pcm_44100 is full 44.1 kHz quality (about 5.3 MB a minute) and is allowed only on higher ElevenLabs plans: when the account refuses it the studio falls back to 24 kHz by itself and records which one it used. Bigger files take longer to load on a slow connection. Default pcm_24000.",
+        "pcm_24000", PlacementStudioFormats);
+
+    public static readonly Tunable<string> PlacementStudioModelId = Text(
+        "placement.studio_model_id", AreaPlacement, "Audio studio: voice model",
+        "Voice model used for NEW clips (for example eleven_multilingual_v2). Leave blank to use the model saved under Admin > Voice design. The model must accept the voice settings saved there; a request the provider refuses shows the provider's message.",
+        "");
+
+    public static readonly Tunable<int> PlacementAudioQcMinWpm = Int(
+        "placement.audio_qc_min_wpm", AreaPlacement, "Audio check: slowest pace",
+        "A clip that speaks slower than this many words a minute (between its first and last sound) gets a warning for the reviewer. Default 70, valid 30 to 200.",
+        70, 30, 200, "words a minute");
+
+    public static readonly Tunable<int> PlacementAudioQcMaxWpm = Int(
+        "placement.audio_qc_max_wpm", AreaPlacement, "Audio check: fastest pace",
+        "A clip that speaks faster than this many words a minute gets a warning for the reviewer. Default 200, valid 100 to 400.",
+        200, 100, 400, "words a minute");
+
+    public static readonly Tunable<int> PlacementAudioQcMaxPauseMs = Int(
+        "placement.audio_qc_max_pause_ms", AreaPlacement, "Audio check: longest pause",
+        "A silence longer than this inside a clip gets a warning. The pause the studio puts between lines is set separately (Audio studio: pause between lines). Default 2000, valid 300 to 10000.",
+        2000, 300, 10000, "milliseconds");
+
+    public static readonly Tunable<int> PlacementAudioQcMaxEdgeSilenceMs = Int(
+        "placement.audio_qc_max_edge_silence_ms", AreaPlacement, "Audio check: longest start or end silence",
+        "A clip that starts or ends with more silence than this gets a warning. Default 1500, valid 100 to 10000.",
+        1500, 100, 10000, "milliseconds");
+
+    public static readonly Tunable<int> PlacementAudioQcMinEndSilenceMs = Int(
+        "placement.audio_qc_min_end_silence_ms", AreaPlacement, "Audio check: least silence after the last word",
+        "A clip with less silence than this after its last sound gets an 'ends abruptly' warning. Default 20 (only a clip whose very last 20 ms still holds speech), valid 0 to 2000.",
+        20, 0, 2000, "milliseconds");
+
+    public static readonly Tunable<double> PlacementAudioQcSilenceDbfs = Decimal(
+        "placement.audio_qc_silence_dbfs", AreaPlacement, "Audio check: level counted as silence",
+        "A 20 ms stretch quieter than this counts as silence when the checks measure pauses and pace. Default -45, valid -80 to -20.",
+        -45, -80, -20, "dBFS");
+
+    public static readonly Tunable<double> PlacementAudioQcMinSpeechDbfs = Decimal(
+        "placement.audio_qc_min_speech_dbfs", AreaPlacement, "Audio check: quietest speech",
+        "A clip whose average speech level is below this gets a 'too quiet' warning. Default -32, valid -60 to -10.",
+        -32, -60, -10, "dBFS");
+
+    public static readonly Tunable<int> PlacementAudioQcMaxClippedSamples = Int(
+        "placement.audio_qc_max_clipped_samples", AreaPlacement, "Audio check: most clipped samples",
+        "A clip with more samples than this at the loudest possible level gets a 'may be distorted' warning. Default 20, valid 0 to 100000.",
+        20, 0, 100000, "samples");
+
+    public static readonly Tunable<double> PlacementAudioQcMaxLevelSpreadDb = Decimal(
+        "placement.audio_qc_max_level_spread_db", AreaPlacement, "Audio check: largest volume gap between lines",
+        "A conversation whose loudest and quietest lines differ by more than this gets an 'uneven volume' warning. Default 8, valid 1 to 30.",
+        8, 1, 30, "dB");
+
+    public static readonly Tunable<bool> PlacementStudioBulkIncludeShipped = Bool(
+        "placement.studio_bulk_include_shipped", AreaPlacement, "Audio studio: bulk run replaces shipped recordings too",
+        "Off (default): the bulk 'make every clip' run makes clips only for recordings that have no playable audio. On: it makes a clip for every recording that has no approved clip yet, including the recordings that already ship a recording (the 'replace all audio' run). The run never approves anything: a person listens to each clip and approves it, and until then the shipped recording keeps serving.",
+        false);
 }

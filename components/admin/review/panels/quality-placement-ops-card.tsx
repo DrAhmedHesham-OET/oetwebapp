@@ -10,13 +10,17 @@ import { InlineAlert } from '@/components/ui/alert';
 import { readErrorMessage } from '@/lib/read-error-message';
 import {
   fetchPlacementOps,
+  retryPlacementRatingNow,
   runPlacementRatingLiveCheck,
   type PlacementLiveCheckStage,
   type PlacementLiveCheckStep,
   type PlacementOpsAlert,
   type PlacementOpsCost,
+  type PlacementOpsCostReport,
   type PlacementOpsCostWindow,
   type PlacementOpsProcessing,
+  type PlacementOpsRetryTask,
+  type PlacementOpsSkillCost,
   type PlacementOpsSnapshot,
   type PlacementOpsTraffic,
   type PlacementOpsTracking,
@@ -81,6 +85,23 @@ function formatDuration(seconds: number | null): string {
   if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
   if (seconds < 172800) return `${(seconds / 3600).toFixed(1)} h`;
   return `${(seconds / 86400).toFixed(1)} d`;
+}
+
+/** 820 KB, 1.4 MB, 2.31 GB. */
+function formatBytes(value: number | null): string {
+  if (value === null) return NO_VALUE;
+  if (value < 1024) return `${Math.round(value)} B`;
+  if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+const NOT_MEASURED = 'not measured';
+
+/** A cost that was measured, "not measured" when it was not, and flagged when a call recorded tokens but no price. */
+function formatCost(value: number | null, priceMissing = false): string {
+  if (value === null) return NOT_MEASURED;
+  return priceMissing ? `${formatUsd(value)} (price missing)` : formatUsd(value);
 }
 
 function formatTime(iso: string): string {
@@ -264,6 +285,24 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
 }
 
 function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | null }) {
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const [retryNotice, setRetryNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Brings one held rating's next automatic attempt forward (admin click only). The server never calls a provider
+  // here: the rating sweep starts the attempt within about two minutes through the claim every attempt takes.
+  const retryNow = useCallback(async (task: PlacementOpsRetryTask) => {
+    setRetrying(`${task.sessionId}:${task.taskRef}`);
+    setRetryNotice(null);
+    try {
+      const result = await retryPlacementRatingNow(task.sessionId, task.taskRef);
+      setRetryNotice({ ok: result.accepted, text: result.message });
+    } catch (err) {
+      setRetryNotice({ ok: false, text: readErrorMessage(err, 'Retry now could not be requested.') });
+    } finally {
+      setRetrying(null);
+    }
+  }, []);
+
   return (
     <Group title="Assessment">
       {!processing ? (
@@ -326,7 +365,7 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
         <div className="space-y-1.5">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Automatic retry log (every 15 minutes until rated)</h4>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
+            <table className="w-full min-w-[820px] border-collapse text-sm">
               <caption className="sr-only">Tasks in the automatic rating retry loop</caption>
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted">
@@ -335,7 +374,8 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
                   <th scope="col" className="px-2 py-1.5 font-medium">Failed attempts</th>
                   <th scope="col" className="px-2 py-1.5 font-medium">First failed</th>
                   <th scope="col" className="px-2 py-1.5 font-medium">Last error</th>
-                  <th scope="col" className="py-1.5 pl-2 font-medium">Next attempt</th>
+                  <th scope="col" className="px-2 py-1.5 font-medium">Next attempt</th>
+                  <th scope="col" className="py-1.5 pl-2 font-medium">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,12 +404,30 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
                         </details>
                       ) : null}
                     </td>
-                    <td className="py-1.5 pl-2 text-muted">{task.nextAttemptAt ? formatTime(task.nextAttemptAt) : NO_VALUE}</td>
+                    <td className="px-2 py-1.5 text-muted">{task.nextAttemptAt ? formatTime(task.nextAttemptAt) : NO_VALUE}</td>
+                    <td className="py-1.5 pl-2">
+                      {task.status === 'waiting' && task.sessionId ? (
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => void retryNow(task)}
+                          disabled={retrying !== null}
+                          title="Bring the next automatic attempt forward. It starts within about 2 minutes and never rates the same response twice."
+                        >
+                          {retrying === `${task.sessionId}:${task.taskRef}` ? 'Requesting…' : 'Retry now'}
+                        </Button>
+                      ) : (
+                        <span className="text-muted">{NO_VALUE}</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {retryNotice ? (
+            <InlineAlert variant={retryNotice.ok ? 'success' : 'warning'}>{retryNotice.text}</InlineAlert>
+          ) : null}
         </div>
       ) : null}
     </Group>
@@ -817,6 +875,305 @@ function CostGroup({ cost }: { cost: PlacementOpsCost | null }) {
   );
 }
 
+/** What an attempt moves for one skill: audio played to the candidate and data kept, from measured byte counts. */
+function bytesLine(skill: PlacementOpsSkillCost): string {
+  const parts: string[] = [];
+  if (skill.meanDeliveredBytesPerAttempt !== null) parts.push(`${formatBytes(skill.meanDeliveredBytesPerAttempt)} audio played`);
+  if (skill.meanStoredBytesPerAttempt !== null) parts.push(`${formatBytes(skill.meanStoredBytesPerAttempt)} stored`);
+  return parts.length > 0 ? parts.join(' · ') : NO_VALUE;
+}
+
+const FIXED_BY_DESIGN: string[] = [
+  'Listening, Reading and Language Systems are marked from the stored answer key: no AI call at all.',
+  'Listening recordings and fixed Speaking prompts are made once. An attempt only plays the stored file: no speech generation per attempt.',
+  'Speaking is assessed after submission from one stored recording, re-encoded to a small mono file. No live agent and no streaming.',
+  'A submission is stored first and rated once. A retry or a status poll never rates a response that already has its rating; only a staff rescore rates again.',
+  'A Writing text longer than the setting below is cut before it is sent, so one response cannot cost without limit.',
+];
+
+/**
+ * The measured cost report (owner specification C-02): per-skill recurring cost, a complete attempt, what failures and
+ * retries cost, a projection at 100 / 1,000 / 10,000 completed tests, stored and delivered bytes, and the budget controls.
+ * Every figure is read from recorded provider calls and stored sessions; "not measured" is never shown as zero.
+ */
+function CostReportGroup({ report }: { report: PlacementOpsCostReport | null }) {
+  return (
+    <Group title="Measured cost report (last 30 days)">
+      {!report ? (
+        <Unreported />
+      ) : (
+        <div className="space-y-4">
+          <InlineAlert variant={report.enoughData ? 'info' : 'warning'}>{report.note}</InlineAlert>
+          {report.priceMissing ? (
+            <InlineAlert variant="warning">
+              Some calls recorded tokens but no cost, because the provider row has no price. Every cost below that includes
+              them is a lower bound and is marked &quot;price missing&quot;; set the per-token price on the OpenCode row (Admin &gt;
+              AI providers).
+            </InlineAlert>
+          ) : null}
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] border-collapse text-sm">
+              <caption className="sr-only">Recurring cost per skill</caption>
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted">
+                  <th scope="col" className="py-1.5 pr-3 font-medium">Skill</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">AI calls (failed)</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Tokens in / out</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Audio assessed</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Spend</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Mean per attempt</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">95th pct per attempt</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Per successful assessment</th>
+                  <th scope="col" className="py-1.5 pl-2 font-medium">Per attempt: audio and data</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.skills.map((skill) => {
+                  const unpriced = (skill.unpricedCalls ?? 0) > 0;
+                  return (
+                    <tr key={skill.skill} className="border-b border-border align-top last:border-0">
+                      <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">
+                        {skill.skill}
+                        <span className="block text-xs font-normal text-muted">{skill.marking}</span>
+                      </th>
+                      {skill.aiMarked ? (
+                        <>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">
+                            {formatInt(skill.aiCalls)} ({formatInt(skill.failedCalls)})
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">
+                            {formatInt(skill.promptTokens)} / {formatInt(skill.completionTokens)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">
+                            {skill.audioSeconds ? `${(skill.audioSeconds / 60).toFixed(1)} min` : NO_VALUE}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatCost(skill.spendUsd, unpriced)}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums font-medium text-navy">{formatCost(skill.meanPerAttemptUsd, unpriced)}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatCost(skill.p95PerAttemptUsd, unpriced)}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">
+                            {formatCost(skill.costPerSuccessfulAssessmentUsd, unpriced)}
+                            <span className="block text-xs">{formatInt(skill.successfulAssessments)} assessed</span>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-2 py-1.5 text-right text-muted">none</td>
+                          <td className="px-2 py-1.5 text-right text-muted">{NO_VALUE}</td>
+                          <td className="px-2 py-1.5 text-right text-muted">{NO_VALUE}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">$0</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums font-medium text-navy">$0</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-muted">$0</td>
+                          <td className="px-2 py-1.5 text-right text-muted">{NO_VALUE}</td>
+                        </>
+                      )}
+                      <td className="py-1.5 pl-2 text-xs text-muted">{bytesLine(skill)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {report.attempt ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">
+                A complete four-skill attempt ({formatInt(report.completedAttempts)} completed in {report.windowDays} days)
+              </p>
+              <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat label="Mean cost" value={formatCost(report.attempt.meanUsd, report.priceMissing)} />
+                <Stat label="95th percentile" value={formatCost(report.attempt.p95Usd, report.priceMissing)} hint="With few attempts this is close to the highest" />
+                <Stat label="Highest single attempt" value={formatCost(report.attempt.maxUsd, report.priceMissing)} />
+                <Stat
+                  label="Fully loaded mean"
+                  value={formatCost(report.attempt.fullyLoadedMeanUsd, report.priceMissing)}
+                  hint={`All placement spend (${formatUsd(report.attempt.spendUsd30d)}), including unfinished attempts, per completed one`}
+                />
+                <Stat
+                  label="Data per attempt"
+                  value={`${formatBytes(report.attempt.meanDeliveredBytes)} audio played · ${formatBytes(report.attempt.meanStoredBytes)} stored`}
+                  hint="One play of each recording at its stored size; recordings and Writing text kept"
+                />
+              </dl>
+            </div>
+          ) : null}
+
+          {report.failures ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">Failures and retries</p>
+              <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat
+                  label="Failed calls"
+                  value={`${formatInt(report.failures.failedCalls)} of ${formatInt(report.failures.totalCalls)} (${formatPercent(report.failures.failedSharePercent)})`}
+                  tone={report.failures.failedCalls !== null && report.failures.failedCalls > 0 ? 'warn' : 'default'}
+                />
+                <Stat
+                  label="Cost of failed calls"
+                  value={formatCost(report.failures.failedCostUsd)}
+                  hint={`Per failed call: ${formatCost(report.failures.costPerFailedCallUsd)}. A failed call is usually not billed.`}
+                />
+                <Stat
+                  label="Follow-up calls"
+                  value={`${formatInt(report.failures.followUpCalls)} · ${formatCost(report.failures.followUpCostUsd)}`}
+                  hint={`Backup listener, second rater and quick retries. Per call: ${formatCost(report.failures.costPerFollowUpCallUsd)}`}
+                />
+                <Stat
+                  label="Tasks that needed a retry"
+                  value={`${formatInt(report.failures.tasksRetried)} of ${formatInt(report.failures.tasksRated)} (${formatPercent(report.failures.retriedTaskSharePercent)})`}
+                  hint="Responses with at least one failed automatic attempt"
+                />
+                <Stat
+                  label="Calls not tied to a task"
+                  value={formatInt(report.failures.unattributedCalls)}
+                  hint="Counted in the spend, but in no per-attempt figure"
+                />
+              </dl>
+            </div>
+          ) : null}
+
+          {report.projections.length > 0 ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">
+                Projected cost of completed tests, from the measured figures above
+                {report.enoughData ? '' : ` (indicative only: ${report.completedAttempts} of ${report.minAttempts} attempts needed)`}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] border-collapse text-sm">
+                  <caption className="sr-only">Projected cost at 100, 1,000 and 10,000 completed tests</caption>
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted">
+                      <th scope="col" className="py-1.5 pr-3 font-medium">Completed tests</th>
+                      <th scope="col" className="px-2 py-1.5 text-right font-medium">At the mean</th>
+                      <th scope="col" className="px-2 py-1.5 text-right font-medium">At the 95th percentile</th>
+                      <th scope="col" className="px-2 py-1.5 text-right font-medium">Fully loaded</th>
+                      <th scope="col" className="px-2 py-1.5 text-right font-medium">Audio played</th>
+                      <th scope="col" className="py-1.5 pl-2 text-right font-medium">Data stored</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.projections.map((projection) => (
+                      <tr key={projection.completedTests} className="border-b border-border last:border-0">
+                        <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">{projection.completedTests.toLocaleString()}</th>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatCost(projection.atMeanUsd, report.priceMissing)}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatCost(projection.atP95Usd, report.priceMissing)}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatCost(projection.atFullyLoadedUsd, report.priceMissing)}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-muted">{formatBytes(projection.deliveredBytes)}</td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums text-muted">{formatBytes(projection.storedBytes)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-muted">
+                &quot;At the 95th percentile&quot; assumes every test costs as much as the 95th-percentile attempt, so it is a safe upper
+                line, not an expectation. Provider prices and prompt changes move these figures: read them again after a change.
+              </p>
+            </div>
+          ) : null}
+
+          {report.audio ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">Audio the platform keeps</p>
+              <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat
+                  label="Shipped recordings"
+                  value={`${formatInt(report.audio.shippedAssets)} · ${formatBytes(report.audio.shippedBytes)}`}
+                  hint="Listening clips and Speaking prompts made once"
+                />
+                <Stat
+                  label="Accent variants"
+                  value={`${formatInt(report.audio.variantsApproved)} approved · ${formatInt(report.audio.variantsPending)} waiting · ${formatInt(report.audio.variantsRejected)} rejected`}
+                  hint={`${formatBytes(report.audio.variantBytes)} in the platform file storage`}
+                />
+              </dl>
+              <p className="text-xs text-muted">
+                What the one-time generation cost in voice-provider credits is not recorded per clip by the audio studio, so it is
+                {' '}{NOT_MEASURED} here; read it from the voice provider&apos;s own usage page.
+              </p>
+            </div>
+          ) : null}
+
+          {report.budget ? (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">Budget and abuse controls (edit in Admin &gt; Settings &gt; All backend tunables &gt; Placement)</p>
+              <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Stat
+                  label="Spend today (UTC)"
+                  value={formatCost(report.budget.spendTodayUsd, report.priceMissing)}
+                  hint={report.budget.spendAlertDayUsd ? `Alert line ${formatUsd(report.budget.spendAlertDayUsd)}` : 'No daily alert line set'}
+                  tone={
+                    report.budget.spendAlertDayUsd && report.budget.spendTodayUsd !== null && report.budget.spendTodayUsd >= report.budget.spendAlertDayUsd
+                      ? 'warn'
+                      : 'default'
+                  }
+                />
+                <Stat
+                  label="Spend this month (UTC)"
+                  value={formatCost(report.budget.spendMonthUsd, report.priceMissing)}
+                  hint={report.budget.spendAlertMonthUsd ? `Alert line ${formatUsd(report.budget.spendAlertMonthUsd)}` : 'No monthly alert line set'}
+                  tone={
+                    report.budget.spendAlertMonthUsd && report.budget.spendMonthUsd !== null && report.budget.spendMonthUsd >= report.budget.spendAlertMonthUsd
+                      ? 'warn'
+                      : 'default'
+                  }
+                />
+                <Stat
+                  label="Attempts started, last 24 hours"
+                  value={`${formatInt(report.budget.startsLast24h)} by ${formatInt(report.budget.learnersStarting24h)} learner(s)`}
+                  hint={`Most by one learner: ${formatInt(report.budget.maxStartsPerLearner24h)}`}
+                />
+                <Stat
+                  label="Per-learner start limit"
+                  value={report.budget.maxStartsPer24h ? `${formatInt(report.budget.maxStartsPer24h)} per 24 hours` : 'Unlimited'}
+                  hint="Off until the owner approves a number"
+                />
+              </dl>
+              <p className="text-xs text-muted">
+                Spend lines only alert the admins: nothing is ever stopped, delayed or downgraded because of a spend figure.
+              </p>
+            </div>
+          ) : null}
+
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-muted">Cost levers already in place</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
+              {FIXED_BY_DESIGN.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {report.levers.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] border-collapse text-sm">
+                  <caption className="sr-only">Settings that change what the placement test costs</caption>
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted">
+                      <th scope="col" className="py-1.5 pr-3 font-medium">Setting</th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">In force now</th>
+                      <th scope="col" className="py-1.5 pl-2 font-medium">What it changes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.levers.map((lever) => (
+                      <tr key={lever.key} className="border-b border-border align-top last:border-0">
+                        <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">
+                          {lever.label}
+                          <span className="block break-all font-mono text-xs font-normal text-muted">{lever.key}</span>
+                        </th>
+                        <td className="break-words px-2 py-1.5 tabular-nums text-muted">{lever.value}</td>
+                        <td className="py-1.5 pl-2 text-xs text-muted">{lever.effect}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </Group>
+  );
+}
+
 export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }) {
   const [snapshot, setSnapshot] = useState<PlacementOpsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -882,6 +1239,7 @@ export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }
             <RatingCheckGroup />
             <TrafficGroup traffic={snapshot.traffic} />
             <CostGroup cost={snapshot.cost} />
+            <CostReportGroup report={snapshot.costReport} />
           </>
         )}
       </CardContent>

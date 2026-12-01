@@ -11,16 +11,21 @@ import {
   fetchPlacementActiveSession,
   fetchPlacementFullResult,
   fetchPlacementHistory,
+  fetchPlacementOverview,
+  fetchPlacementProgressResult,
   fetchPlacementReceptiveResult,
   fetchPlacementSessionState,
   fetchPlacementStatus,
+  finishPlacementAttempt,
   isPlacementNotFoundError,
   isPlacementReportProcessing,
   readStoredPlacementSession,
   reportPlacementEvent,
   writeStoredPlacementSession,
+  type PlacementEntryMode,
   type PlacementGoal,
   type PlacementHistoryItem,
+  type PlacementModeOverview,
   type PlacementModule,
   type PlacementResultReport,
   type PlacementSessionState,
@@ -34,7 +39,10 @@ import {
   partEntryHeading,
   partIndex,
   partTimeEstimate,
+  type PartKey,
 } from './placement-shared';
+import { PLACEMENT_MODE_TITLES, PlacementLanding } from './placement-landing';
+import { PartsHub } from './placement-parts-hub';
 import { ProgressHeader, TransitionCard, OverviewCard, primePlacementAudio, AudioCheckCard, MicCheckCard } from './placement-preflight';
 import { GoalCard, formatGoalSummary } from './placement-goal';
 import { ReadinessCheckCard } from './placement-readiness';
@@ -65,6 +73,10 @@ type Screen =
   | { kind: 'loading' }
   | { kind: 'disabled' }
   | { kind: 'attempt-unavailable'; reason: 'expired' | 'error' | 'unreachable' }
+  | { kind: 'landing' }
+  | { kind: 'scoped-intro' }
+  | { kind: 'hub' }
+  | { kind: 'progress' }
   | { kind: 'goal' }
   | { kind: 'overview' }
   | { kind: 'readiness' }
@@ -113,15 +125,91 @@ function headerFor(screen: Screen): { part: number; completed: number } | null {
   }
 }
 
-/** The part a session is up to, 1..5 (6 when every part is complete), from its
- *  status fields. */
+/** The parts (1 Language Systems, 2 Reading, 3 Listening, 4 Speaking, 5 Writing) each way of taking the test runs. */
+const MODE_PARTS: Record<PlacementEntryMode, readonly number[]> = {
+  complete: [1, 2, 3, 4, 5],
+  listening: [3],
+  reading: [2],
+  speaking: [4],
+  writing: [5],
+};
+
+function partStatusOf(state: PlacementSessionState, part: number): string {
+  switch (part) {
+    case 1:
+      return state.ls_status;
+    case 2:
+      return state.rd_status;
+    case 3:
+      return state.lsn_status;
+    case 4:
+      return state.spk_status;
+    default:
+      return state.wrt_status;
+  }
+}
+
+/** The part a session is up to, 1..5 (6 when every part of the attempt is complete), from its
+ *  status fields. A stand-alone test only looks at its own part. */
 function partFromStatuses(state: PlacementSessionState): number {
-  if (state.ls_status !== 'complete') return 1;
-  if (state.rd_status !== 'complete') return 2;
-  if (state.lsn_status !== 'complete') return 3;
-  if (state.spk_status !== 'complete') return 4;
-  if (state.wrt_status !== 'complete') return 5;
+  const parts = MODE_PARTS[state.entry_mode ?? 'complete'] ?? MODE_PARTS.complete;
+  for (const part of parts) {
+    if (partStatusOf(state, part) !== 'complete') return part;
+  }
   return 6;
+}
+
+/** True when a later part of the attempt is done while an earlier one is not (Speaking skipped, Writing done): the
+ *  "Part X of 5" header counts parts in their usual order, so it is left out for such an attempt. */
+function partsOutOfOrder(state: PlacementSessionState): boolean {
+  let openFound = false;
+  for (const part of MODE_PARTS[state.entry_mode ?? 'complete'] ?? MODE_PARTS.complete) {
+    const complete = partStatusOf(state, part) === 'complete';
+    if (!complete) openFound = true;
+    else if (openFound) return true;
+  }
+  return false;
+}
+
+/** What each stand-alone test says before it starts, and the first screen of its own part. */
+function scopedIntro(mode: PlacementEntryMode): { heading: string; text: string; cta: string; first: Screen } {
+  switch (mode) {
+    case 'listening':
+      return {
+        heading: 'Listening test',
+        text: `Conversations, announcements and talks. Approx. ${partTimeEstimate('LSN')}. Please use headphones if you have them. Each recording can be played twice; the audio starts by itself and the questions open as soon as it does.`,
+        cta: 'Check audio',
+        first: { kind: 'audio-check' },
+      };
+    case 'reading':
+      return {
+        heading: 'Reading test',
+        text: `Notices, messages and longer texts. Approx. ${partTimeEstimate('RD')}. Each set of questions has its own timer.`,
+        cta: 'Start Reading',
+        first: { kind: 'objective', module: 'RD' },
+      };
+    case 'speaking':
+      return {
+        heading: 'Speaking test',
+        text: `Eight recorded spoken responses. Approx. ${partTimeEstimate('SPK')}. You will check your microphone first.`,
+        cta: 'Check microphone',
+        first: { kind: 'mic-check' },
+      };
+    case 'writing':
+      return {
+        heading: 'Writing test',
+        text: `3 tasks, approx. ${partTimeEstimate('WRT')}. Each task has its own countdown, which starts when the task opens, and your draft is saved as you type. A desktop or laptop is recommended.`,
+        cta: 'Start Writing',
+        first: { kind: 'writing' },
+      };
+    default:
+      return {
+        heading: PLACEMENT_MODE_TITLES.complete,
+        text: 'Your test is ready.',
+        cta: 'Start',
+        first: { kind: 'objective', module: 'LS' },
+      };
+  }
 }
 
 /** Where a reloaded, still-open session should pick up. `current_part` leads;
@@ -130,6 +218,9 @@ function partFromStatuses(state: PlacementSessionState): number {
  *  audio autoplay needs a fresh tap, and the microphone needs permission again. */
 function resumeScreen(state: PlacementSessionState): Screen {
   if (state.has_result) return { kind: 'results' };
+  // The candidate finished a complete attempt with the parts they had done: nothing is left to open, only the
+  // assessment of what was submitted (the part statuses would otherwise send them back into an unfinished part).
+  if (state.finished_early) return { kind: 'assessing' };
   const fromStatuses = partFromStatuses(state);
   const reported = typeof state.current_part === 'number' && state.current_part >= 1 ? Math.floor(state.current_part) : null;
   const part = reported === null ? fromStatuses : Math.min(reported, fromStatuses);
@@ -144,8 +235,12 @@ function resumeScreen(state: PlacementSessionState): Screen {
       return { kind: 'mic-check' };
     case 5:
       return { kind: 'writing' };
-    default:
-      return { kind: 'assessing' };
+    default: {
+      // Every part of the attempt is done. A stand-alone Reading or Listening result is ready at once; anything
+      // with Speaking or Writing in it waits for its assessment.
+      const mode = state.entry_mode ?? 'complete';
+      return mode === 'reading' || mode === 'listening' ? { kind: 'results' } : { kind: 'assessing' };
+    }
   }
 }
 
@@ -219,6 +314,19 @@ export function PlacementTestRunner() {
   const [busy, setBusy] = useState(false);
   const [goal, setGoal] = useState<PlacementGoal>(PLACEMENT_DEFAULT_GOAL);
   const [goalDetail, setGoalDetail] = useState('');
+  // Which test the attempt on screen is: the complete test or one of the four stand-alone skill tests.
+  const [entryMode, setEntryMode] = useState<PlacementEntryMode>('complete');
+  const [overview, setOverview] = useState<PlacementModeOverview[]>([]);
+  const [standaloneEnabled, setStandaloneEnabled] = useState(true);
+  const [landingBusy, setLandingBusy] = useState<PlacementEntryMode | null>(null);
+  const [landingError, setLandingError] = useState<string | null>(null);
+  // The parts hub and the "results so far" screen of a complete attempt.
+  const [hubState, setHubState] = useState<PlacementSessionState | null>(null);
+  const [hubBusy, setHubBusy] = useState(false);
+  const [hubError, setHubError] = useState<string | null>(null);
+  const [progressReport, setProgressReport] = useState<PlacementResultReport | null>(null);
+  // The parts were opened out of their usual order, so the "Part X of 5" header would be wrong and is left out.
+  const [hubUsed, setHubUsed] = useState(false);
   // The microphone clip recorded in the readiness check, for the tutorial.
   const [readinessClipUrl, setReadinessClipUrl] = useState<string | null>(null);
   const readinessClipRef = useRef<string | null>(null);
@@ -232,6 +340,14 @@ export function PlacementTestRunner() {
       setHistory(await fetchPlacementHistory());
     } catch {
       // History is a nice-to-have on this screen — the journey continues.
+    }
+  }, []);
+
+  const refreshOverview = useCallback(async () => {
+    try {
+      setOverview(await fetchPlacementOverview());
+    } catch {
+      // The landing page still works without it: every test then reads as not started.
     }
   }, []);
 
@@ -250,6 +366,7 @@ export function PlacementTestRunner() {
 
   const go = useCallback((next: Screen) => {
     if (next.kind === 'objective') setAnsweredInPart(0);
+    if (next.kind === 'hub') setHubUsed(true);
     setErrorMessage(null);
     setScreen(next);
     // New part on screen: bring its top into view (mobile keeps scroll).
@@ -267,6 +384,7 @@ export function PlacementTestRunner() {
           return;
         }
         setExtraTimePercent(status.extraTimePercent ?? null);
+        setStandaloneEnabled(status.standaloneTestsEnabled !== false);
       } catch (error) {
         if (!cancelled) {
           setErrorMessage(readErrorMessage(error, 'The placement test is not available right now.'));
@@ -275,10 +393,11 @@ export function PlacementTestRunner() {
         return;
       }
 
-      const [, outcome] = await Promise.all([refreshHistory(), resolveResume()]);
+      const [, outcome] = await Promise.all([refreshHistory(), resolveResume(), refreshOverview()]);
       if (cancelled) return;
       if (outcome.kind === 'none') {
-        setScreen({ kind: 'goal' });
+        // No attempt is open: the landing page offers the complete test and the four stand-alone skill tests.
+        setScreen({ kind: 'landing' });
         return;
       }
       if (outcome.kind === 'unavailable') {
@@ -300,13 +419,16 @@ export function PlacementTestRunner() {
         return;
       }
       if (cancelled) return;
+      setEntryMode(state.entry_mode ?? 'complete');
+      setHubState(null);
+      setHubUsed(partsOutOfOrder(state));
       setSessionId(state.session_id);
       setScreen(withWelcomeBack(target));
     })();
     return () => {
       cancelled = true;
     };
-  }, [loadRun, refreshHistory]);
+  }, [loadRun, refreshHistory, refreshOverview]);
 
   // When the step changes, keyboard and screen-reader users land on the new
   // screen's heading (or, for the question screens that have none, on the part
@@ -321,29 +443,87 @@ export function PlacementTestRunner() {
     target.focus({ preventScroll: true });
   }, [focusKey]);
 
+  // One click, one attempt: a second press while the first is still creating the attempt does nothing.
+  const startingRef = useRef(false);
+
   const startSession = useCallback(async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     setErrorMessage(null);
     setBusy(true);
     try {
-      const created = await createPlacementSession({ goal, detail: goalDetail });
+      const created = await createPlacementSession({ goal, detail: goalDetail, entryMode });
       writeStoredPlacementSession(created.sessionId);
       setSessionId(created.sessionId);
       setReceptiveReport(null);
       setFullReport(null);
+      setHubState(null);
+      setHubUsed(false);
+      setProgressReport(null);
       replaceReadinessClip(null);
-      go({ kind: 'part-intro' });
+      // A stand-alone test has its own short introduction; the complete test starts with Part 1.
+      go(entryMode === 'complete' ? { kind: 'part-intro' } : { kind: 'scoped-intro' });
     } catch (error) {
       setErrorMessage(readErrorMessage(error, 'Could not start the test — please try again.'));
     } finally {
+      startingRef.current = false;
       setBusy(false);
     }
-  }, [go, goal, goalDetail, replaceReadinessClip]);
+  }, [entryMode, go, goal, goalDetail, replaceReadinessClip]);
+
+  /** Opens the report once the assessment is finished (or, on request, as it
+   *  stands: a report that is still being assessed keeps refreshing itself). */
+  const openResults = useCallback(async (): Promise<boolean> => {
+    if (!sessionId) return false;
+    setErrorMessage(null);
+    try {
+      const report = await fetchPlacementFullResult(sessionId);
+      setFullReport(report);
+      // A finished result is no longer an open attempt: forget the local fast-path key.
+      if (!isPlacementReportProcessing(report)) writeStoredPlacementSession(null);
+      go({ kind: 'results' });
+      await refreshHistory();
+      await refreshOverview();
+      return true;
+    } catch (error) {
+      setErrorMessage(readErrorMessage(error, 'Your result is still being prepared — please try again in a moment.'));
+      return false;
+    }
+  }, [go, refreshHistory, refreshOverview, sessionId]);
 
   const handleModuleComplete = useCallback(
     async (module: PlacementModule) => {
       if (!sessionId) return;
+      // A stand-alone Reading or Listening test ends with its own result: no foundation checkpoint, no overall level.
+      // If the result cannot be opened right now, the assessing screen (which retries and offers "Try again") takes over.
+      if ((module === 'RD' && entryMode === 'reading') || (module === 'LSN' && entryMode === 'listening')) {
+        if (!(await openResults())) go({ kind: 'assessing' });
+        return;
+      }
+      // The parts of a complete test can be done in any order (the parts list), so what comes next depends on what is
+      // really done: the foundation checkpoint only when Language Systems, Reading and Listening are all complete, and
+      // the parts list instead of a fixed "next" part whenever the next part is already done.
+      let state: PlacementSessionState | null = null;
+      try {
+        state = await fetchPlacementSessionState(sessionId);
+        setHubState(state);
+      } catch {
+        // The server could not be asked: keep the fixed order rather than strand the candidate.
+      }
+      const done = (status: string | undefined) => status === 'complete';
+      if (state && (module === 'LS' || module === 'RD')) {
+        const next = module === 'LS' ? state.rd_status : state.lsn_status;
+        if (done(next)) {
+          go({ kind: 'hub' });
+          return;
+        }
+      }
       if (module === 'LS' || module === 'RD') {
         go({ kind: 'module-complete', module });
+        return;
+      }
+      if (state && !(done(state.ls_status) && done(state.rd_status) && done(state.lsn_status))) {
+        go({ kind: 'hub' });
         return;
       }
       try {
@@ -353,34 +533,182 @@ export function PlacementTestRunner() {
       }
       go({ kind: 'foundation-complete' });
     },
-    [go, sessionId],
+    [entryMode, go, openResults, sessionId],
   );
 
-  /** Opens the report once the assessment is finished (or, on request, as it
-   *  stands: a report that is still being assessed keeps refreshing itself). */
-  const openResults = useCallback(async () => {
-    if (!sessionId) return;
-    setErrorMessage(null);
-    try {
-      const report = await fetchPlacementFullResult(sessionId);
-      setFullReport(report);
-      // A finished result is no longer an open attempt: forget the local fast-path key.
-      if (!isPlacementReportProcessing(report)) writeStoredPlacementSession(null);
-      go({ kind: 'results' });
-      await refreshHistory();
-    } catch (error) {
-      setErrorMessage(readErrorMessage(error, 'Your result is still being prepared — please try again in a moment.'));
-    }
-  }, [go, refreshHistory, sessionId]);
+  /** The landing page: where each way of taking the test stands, refreshed each time it is opened. */
+  const goLanding = useCallback(() => {
+    setLandingError(null);
+    setEntryMode('complete');
+    void refreshOverview();
+    go({ kind: 'landing' });
+  }, [go, refreshOverview]);
 
   const startNewAttempt = useCallback(() => {
     writeStoredPlacementSession(null);
     setSessionId(null);
     setReceptiveReport(null);
     setFullReport(null);
+    setHubState(null);
+    setProgressReport(null);
     replaceReadinessClip(null);
-    go({ kind: 'goal' });
-  }, [go, replaceReadinessClip]);
+    goLanding();
+  }, [goLanding, replaceReadinessClip]);
+
+  /** The landing page start button: the complete test and each stand-alone test begin with the goal step. */
+  const chooseMode = useCallback(
+    (mode: PlacementEntryMode) => {
+      setLandingError(null);
+      setEntryMode(mode);
+      go({ kind: 'goal' });
+    },
+    [go],
+  );
+
+  /** Continues an open attempt (any of the five kinds) from the landing page. */
+  const continueAttempt = useCallback(
+    async (mode: PlacementEntryMode, id: string) => {
+      setLandingError(null);
+      setLandingBusy(mode);
+      try {
+        const state = await fetchPlacementSessionState(id);
+        const target = resumeScreen(state);
+        if (target.kind === 'results') {
+          setFullReport(await fetchPlacementFullResult(id));
+        }
+        writeStoredPlacementSession(id);
+        setEntryMode(state.entry_mode ?? 'complete');
+        setHubState(null);
+        setHubUsed(partsOutOfOrder(state));
+        setSessionId(id);
+        go(withWelcomeBack(target));
+      } catch (error) {
+        setLandingError(readErrorMessage(error, 'We could not open that attempt. Check your connection and try again.'));
+      } finally {
+        setLandingBusy(null);
+      }
+    },
+    [go],
+  );
+
+  /** Opens a finished result from the landing page. */
+  const viewResult = useCallback(
+    async (id: string) => {
+      setLandingError(null);
+      try {
+        setFullReport(await fetchPlacementFullResult(id));
+        setSessionId(id);
+        go({ kind: 'results' });
+      } catch (error) {
+        setLandingError(readErrorMessage(error, 'We could not open that result. Check your connection and try again.'));
+      }
+    },
+    [go],
+  );
+
+  /** The parts of a complete attempt, in one place (any unfinished part can be opened, in any order). */
+  const openHub = useCallback(async () => {
+    if (!sessionId) return;
+    setErrorMessage(null);
+    setHubError(null);
+    try {
+      setHubState(await fetchPlacementSessionState(sessionId));
+      go({ kind: 'hub' });
+    } catch (error) {
+      setErrorMessage(readErrorMessage(error, 'We could not load your test parts. Check your connection and try again.'));
+    }
+  }, [go, sessionId]);
+
+  const openPartFromHub = useCallback(
+    (key: PartKey) => {
+      switch (key) {
+        case 'LS':
+        case 'RD':
+          go({ kind: 'objective', module: key });
+          break;
+        case 'LSN':
+          go({ kind: 'audio-check' });
+          break;
+        case 'SPK':
+          go({ kind: 'mic-check' });
+          break;
+        default:
+          go({ kind: 'writing-intro' });
+      }
+    },
+    [go],
+  );
+
+  /** "Skip Speaking and continue to Writing": Writing opens straight away unless it is already done, in which case the
+   *  parts list shows what is left. Speaking is never lost: it stays open in the parts list. */
+  const skipSpeaking = useCallback(async () => {
+    if (!sessionId) return;
+    setHubUsed(true);
+    try {
+      const state = await fetchPlacementSessionState(sessionId);
+      setHubState(state);
+      go(state.wrt_status !== 'complete' ? { kind: 'writing-intro' } : { kind: 'hub' });
+    } catch {
+      // The server could not be asked: Writing needs nothing from Speaking, so it opens anyway.
+      go({ kind: 'writing-intro' });
+    }
+  }, [go, sessionId]);
+
+  const showResultsSoFar = useCallback(async () => {
+    if (!sessionId) return;
+    setHubBusy(true);
+    setHubError(null);
+    try {
+      setProgressReport(await fetchPlacementProgressResult(sessionId));
+      go({ kind: 'progress' });
+    } catch (error) {
+      setHubError(readErrorMessage(error, 'We could not load your results so far. Check your connection and try again.'));
+    } finally {
+      setHubBusy(false);
+    }
+  }, [go, sessionId]);
+
+  /** Finish the complete attempt with the parts done: the rest is reported as not assessed. */
+  const finishAttempt = useCallback(async () => {
+    if (!sessionId) return;
+    setHubBusy(true);
+    setHubError(null);
+    try {
+      await finishPlacementAttempt(sessionId);
+      go({ kind: 'assessing' });
+    } catch (error) {
+      setHubError(readErrorMessage(error, 'We could not finish the test just now. Check your connection and try again.'));
+    } finally {
+      setHubBusy(false);
+    }
+  }, [go, sessionId]);
+
+  /** After a Speaking or Writing part of a complete attempt: on to the assessment when every part is done, else
+   *  to the next sensible screen. A part that is still open is never hidden or forgotten. */
+  const settleAfterProductive = useCallback(
+    async (part: 'SPK' | 'WRT') => {
+      if (!sessionId) return;
+      if (entryMode !== 'complete') {
+        go({ kind: 'assessing' });
+        return;
+      }
+      try {
+        const state = await fetchPlacementSessionState(sessionId);
+        setHubState(state);
+        if (partFromStatuses(state) === 6) {
+          go({ kind: 'assessing' });
+        } else if (part === 'SPK' && state.wrt_status !== 'complete') {
+          go({ kind: 'speaking-complete' });
+        } else {
+          go({ kind: 'hub' });
+        }
+      } catch {
+        // The server could not be asked: keep the old straight-through behaviour rather than strand the candidate.
+        go(part === 'SPK' ? { kind: 'speaking-complete' } : { kind: 'assessing' });
+      }
+    },
+    [entryMode, go, sessionId],
+  );
 
   const exitToDashboard = useCallback(() => {
     router.push(PLACEMENT_EXIT_HREF);
@@ -470,24 +798,114 @@ export function PlacementTestRunner() {
     );
   }
 
-  const header = headerFor(screen);
+  // The "Part X of 5" header belongs to the complete test; a stand-alone test is one part.
+  const header = entryMode === 'complete' && !hubUsed ? headerFor(screen) : null;
   const partFraction = screen.kind === 'objective' ? Math.min(answeredInPart / 15, 0.9) : 0;
   // Reading only: wide screens show the text beside the questions, so the page
   // gets room for two columns. Every other screen keeps the narrow column.
   const wide = screen.kind === 'objective' && screen.module === 'RD';
+  // Screens between parts: the candidate can always see the list of tests, or (complete test) the list of its parts.
+  // Active timed, audio and recording items are left out; they register a leave guard of their own.
+  const betweenParts = [
+    'module-complete', 'foundation-complete', 'speaking-complete', 'writing-intro', 'resume', 'audio-check', 'mic-check', 'part-intro', 'progress',
+  ].includes(screen.kind);
+  const showPartsLink = entryMode === 'complete' && Boolean(sessionId) && betweenParts;
+  const showAllTestsLink = betweenParts || screen.kind === 'goal' || screen.kind === 'scoped-intro' || screen.kind === 'hub';
+  const showTopError = Boolean(errorMessage) && !['tutorial', 'assessing', 'goal', 'landing'].includes(screen.kind);
+  const resultTitle =
+    (fullReport?.profileType ?? fullReport?.profile_type) === 'skill' ? 'Your placement results' : 'Your placement profile';
 
   return (
     <div ref={topRef} className={`mx-auto w-full scroll-mt-4 space-y-6 ${wide ? 'max-w-3xl lg:max-w-6xl' : 'max-w-3xl'}`}>
+      {showPartsLink || showAllTestsLink ? (
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">
+          {showPartsLink ? (
+            <button type="button" onClick={() => void openHub()} className="font-semibold text-primary underline">
+              Test parts
+            </button>
+          ) : null}
+          {showAllTestsLink ? (
+            <button type="button" onClick={goLanding} className="font-semibold text-primary underline">
+              All tests
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {showTopError ? (
+        <p role="alert" className="text-sm text-danger-strong">
+          {errorMessage}
+        </p>
+      ) : null}
+
       {header ? <ProgressHeader part={header.part} completed={header.completed} fraction={partFraction} /> : null}
 
-      {screen.kind === 'goal' ? (
-        <GoalCard
-          goal={goal}
-          detail={goalDetail}
-          onGoalChange={setGoal}
-          onDetailChange={setGoalDetail}
-          onContinue={() => go({ kind: 'overview' })}
+      {screen.kind === 'landing' ? (
+        <PlacementLanding
+          overview={overview}
+          standaloneEnabled={standaloneEnabled}
+          busyMode={landingBusy}
+          error={landingError}
+          onStart={chooseMode}
+          onContinue={(mode, id) => void continueAttempt(mode, id)}
+          onViewResult={(id) => void viewResult(id)}
         />
+      ) : null}
+
+      {screen.kind === 'goal' ? (
+        <>
+          <GoalCard
+            goal={goal}
+            detail={goalDetail}
+            onGoalChange={setGoal}
+            onDetailChange={setGoalDetail}
+            onContinue={() => (entryMode === 'complete' ? go({ kind: 'overview' }) : void startSession())}
+          />
+          {entryMode !== 'complete' ? (
+            <>
+              {busy ? (
+                <p role="status" className="text-sm text-muted">
+                  Starting your {PLACEMENT_MODE_TITLES[entryMode].toLowerCase()}…
+                </p>
+              ) : null}
+              {errorMessage ? (
+                <p role="alert" className="text-sm text-danger-strong">
+                  {errorMessage}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {screen.kind === 'scoped-intro'
+        ? (() => {
+            const intro = scopedIntro(entryMode);
+            return (
+              <TransitionCard
+                heading={intro.heading}
+                text={intro.text}
+                ctaLabel={intro.cta}
+                onContinue={() => go(intro.first)}
+                onSaveAndExit={exitToDashboard}
+              />
+            );
+          })()
+        : null}
+
+      {screen.kind === 'hub' && hubState ? (
+        <PartsHub
+          state={hubState}
+          busy={hubBusy}
+          error={hubError}
+          onOpen={openPartFromHub}
+          onResultsSoFar={() => void showResultsSoFar()}
+          onFinish={() => void finishAttempt()}
+        />
+      ) : null}
+
+      {screen.kind === 'progress' && progressReport ? (
+        <ResultReportCard title="Your results so far" report={progressReport} />
       ) : null}
 
       {screen.kind === 'overview' ? (
@@ -564,6 +982,7 @@ export function PlacementTestRunner() {
 
       {screen.kind === 'audio-check' ? (
         <AudioCheckCard
+          heading={entryMode === 'complete' ? undefined : PLACEMENT_MODE_TITLES[entryMode]}
           onStart={() => {
             // This tap is the user gesture that unlocks audio playback for the
             // whole Listening part (see primePlacementAudio).
@@ -589,10 +1008,21 @@ export function PlacementTestRunner() {
         </TransitionCard>
       ) : null}
 
-      {screen.kind === 'mic-check' ? <MicCheckCard onStart={() => go({ kind: 'speaking' })} /> : null}
+      {screen.kind === 'mic-check' ? (
+        <MicCheckCard
+          heading={entryMode === 'complete' ? undefined : PLACEMENT_MODE_TITLES[entryMode]}
+          onStart={() => go({ kind: 'speaking' })}
+          // Speaking never blocks the rest of a complete test: the parts list opens any other part.
+          onSkip={entryMode === 'complete' && sessionId ? () => void skipSpeaking() : undefined}
+        />
+      ) : null}
 
       {screen.kind === 'speaking' && sessionId ? (
-        <SpeakingStage sessionId={sessionId} onComplete={() => go({ kind: 'speaking-complete' })} />
+        <SpeakingStage
+          sessionId={sessionId}
+          onComplete={() => void settleAfterProductive('SPK')}
+          onSkip={entryMode === 'complete' ? () => void skipSpeaking() : undefined}
+        />
       ) : null}
 
       {screen.kind === 'speaking-complete' ? (
@@ -617,7 +1047,7 @@ export function PlacementTestRunner() {
       ) : null}
 
       {screen.kind === 'writing' && sessionId ? (
-        <WritingStage sessionId={sessionId} onComplete={() => go({ kind: 'assessing' })} />
+        <WritingStage sessionId={sessionId} onComplete={() => void settleAfterProductive('WRT')} />
       ) : null}
 
       {screen.kind === 'assessing' && sessionId ? (
@@ -626,13 +1056,13 @@ export function PlacementTestRunner() {
 
       {screen.kind === 'results' && fullReport && sessionId ? (
         <div className="space-y-4">
-          <PlacementLiveReport key={sessionId} sessionId={sessionId} initial={fullReport} title="Your placement profile" />
+          <PlacementLiveReport key={sessionId} sessionId={sessionId} initial={fullReport} title={resultTitle} />
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Link href="/placement-test/history" className={SECONDARY_BUTTON}>
               View result history
             </Link>
             <button type="button" onClick={startNewAttempt} className={SECONDARY_BUTTON}>
-              <RotateCcw className="h-4 w-4" aria-hidden /> Start a new attempt
+              <RotateCcw className="h-4 w-4" aria-hidden /> Back to all tests
             </button>
           </div>
         </div>

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import {
+  acknowledgePlacementUnitStart,
   placementErrorCode,
   recordPlacementUnitPlay,
   reportPlacementEvent,
   reportPlacementUnitTechnical,
   startPlacementModule,
-  startPlacementUnit,
   submitPlacementResponses,
   type PlacementDeliveryUnit,
   type PlacementModule,
@@ -15,6 +15,7 @@ import {
 import { readErrorMessage } from '@/lib/read-error-message';
 import { usePlacementLeaveGuard } from './placement-leave-guard';
 import { PARTS, partIndex, PRIMARY_BUTTON, SECONDARY_BUTTON } from './placement-shared';
+import { StemText, StimulusText } from './placement-stimulus-text';
 import { UnitAudio } from './placement-unit-audio';
 import { SLOW_PENDING_MESSAGE, SLOW_REQUEST_MS, useSlowPending } from './use-slow-pending';
 
@@ -26,6 +27,40 @@ export const LISTENING_TECHNICAL_END_MESSAGE =
 
 export function unitKeyOf(unit: PlacementDeliveryUnit): string {
   return unit.items.map((item) => item.item_id).join('|');
+}
+
+// Answers the candidate has chosen but not yet submitted survive a reload of the page: they are kept for this
+// browser tab only (sessionStorage), keyed by attempt and unit, and dropped once the unit is submitted.
+function selectionStorageKey(sessionId: string, unitKey: string): string {
+  return `oet_placement_selection:${sessionId}:${unitKey}`;
+}
+
+function readStoredSelection(sessionId: string, unit: PlacementDeliveryUnit): Record<string, string> {
+  try {
+    const raw = window.sessionStorage.getItem(selectionStorageKey(sessionId, unitKeyOf(unit)));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const restored: Record<string, string> = {};
+    for (const item of unit.items) {
+      const value = (parsed as Record<string, unknown>)[item.item_id];
+      // Only an option this unit really offers is restored.
+      if (typeof value === 'string' && item.options.some((option) => option.option_id === value)) restored[item.item_id] = value;
+    }
+    return restored;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredSelection(sessionId: string, unitKey: string, selected: Record<string, string>) {
+  try {
+    const key = selectionStorageKey(sessionId, unitKey);
+    if (Object.keys(selected).length > 0) window.sessionStorage.setItem(key, JSON.stringify(selected));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: the answers still stay on screen; only a reload would lose them.
+  }
 }
 
 /** Seconds until a server-issued deadline; null when there is none or it
@@ -121,6 +156,11 @@ export function ObjectiveStage({
   // Repeated technical audio failures ended the module without enough evidence.
   const [technicalEnd, setTechnicalEnd] = useState(false);
   const playsRef = useRef(0);
+  // Plays the server already counted for the unit on screen (also kept as state so the audio card re-mounts with it).
+  const [unitPlays, setUnitPlays] = useState(0);
+  // The server has the unit's audio start on record. While it does not, the submit sends the start again first.
+  const startAckedRef = useRef(false);
+  const startPromiseRef = useRef<Promise<boolean> | null>(null);
   const shownAtRef = useRef(Date.now());
   const currentKeyRef = useRef<string | null>(null);
   const settledKeyRef = useRef<string | null>(null);
@@ -161,18 +201,29 @@ export function ObjectiveStage({
       // the questions are usable straight away (the server clock was started before the reload)
       // and the audio component does not autoplay.
       const spentPlays = (next.plays_used ?? 0) >= (next.max_plays ?? 2);
+      // The audio of a reloaded unit already began (the server stamped its start): the questions are usable at
+      // once and the clock shown is the server's, instead of locking the answers until the audio plays again.
+      const alreadyStarted = spentPlays || Boolean(next.started_at);
       playsRef.current = next.plays_used ?? 0;
+      setUnitPlays(next.plays_used ?? 0);
+      startAckedRef.current = Boolean(next.started_at);
+      startPromiseRef.current = null;
       shownAtRef.current = Date.now();
       currentKeyRef.current = unitKeyOf(next);
-      setSelected({});
-      setDeadlineAt(spentPlays ? next.deadline_at : null);
-      setPlaybackStarted(spentPlays);
+      setSelected(readStoredSelection(sessionId, next));
+      setDeadlineAt(alreadyStarted ? next.deadline_at : null);
+      setPlaybackStarted(alreadyStarted);
       setAudioAttempt(0);
       setTimeoutSubmitFailed(false);
       setUnit(next);
     },
-    [finish],
+    [finish, sessionId],
   );
+
+  // Keep the chosen, not yet submitted answers for a reload of this tab.
+  useEffect(() => {
+    if (unit) writeStoredSelection(sessionId, unitKeyOf(unit), selected);
+  }, [selected, sessionId, unit]);
 
   useEffect(() => {
     let cancelled = false;
@@ -197,11 +248,30 @@ export function ObjectiveStage({
       const key = unitKeyOf(target);
       shownAtRef.current = Date.now();
       setPlaybackStarted(true);
-      const started = await startPlacementUnit(sessionId, module);
-      if (currentKeyRef.current === key) setDeadlineAt((started ?? target).deadline_at);
+      // The acknowledgement retries on its own. Its outcome is remembered: while the server has no start on
+      // record, the submit sends it again before asking the server to accept the answers.
+      const run = acknowledgePlacementUnitStart(sessionId, module).then(({ unit: started, ok }) => {
+        if (currentKeyRef.current === key) {
+          if (ok) startAckedRef.current = true;
+          setDeadlineAt((started ?? target).deadline_at);
+        }
+        return ok;
+      });
+      startPromiseRef.current = run;
+      await run;
     },
     [module, sessionId],
   );
+
+  /** True once the server has the unit's start on record; sends it again (bounded) when it does not. */
+  const ensureStartAcknowledged = useCallback(async (): Promise<boolean> => {
+    if (startAckedRef.current) return true;
+    const pending = startPromiseRef.current;
+    if (pending && (await pending)) return true;
+    const again = await acknowledgePlacementUnitStart(sessionId, module);
+    if (again.ok) startAckedRef.current = true;
+    return again.ok;
+  }, [module, sessionId]);
 
   // A Listening unit always has audio: one that arrives without a clip is a
   // technical fault (handled as `audio_unavailable` by UnitAudio), never an
@@ -244,8 +314,23 @@ export function ObjectiveStage({
       setNotice(null);
       if (isTimeout) reportPlacementEvent({ type: 'auto_submit', sessionId, module, code: 'objective_timeout' });
       try {
-        const result = await submitPlacementResponses(sessionId, responses, Math.max(0, playsRef.current - 1));
+        // Best effort: the server accepts the answers of a unit whose play it recorded even when this fails.
+        if (expectsAudio) await ensureStartAcknowledged();
+        let result: Awaited<ReturnType<typeof submitPlacementResponses>>;
+        try {
+          result = await submitPlacementResponses(sessionId, responses, Math.max(0, playsRef.current - 1));
+        } catch (firstError) {
+          if (placementErrorCode(firstError) !== 'placement_audio_not_started') throw firstError;
+          // The start of the audio never reached the server. Report it again, then send the same answers once more.
+          startAckedRef.current = false;
+          // The earlier acknowledgement already settled: without clearing it the re-send would be skipped.
+          startPromiseRef.current = null;
+          await ensureStartAcknowledged();
+          result = await submitPlacementResponses(sessionId, responses, Math.max(0, playsRef.current - 1));
+        }
         const total = answered + unit.items.length;
+        // The answers are on the server now: the browser's copy is no longer needed.
+        writeStoredSelection(sessionId, key, {});
         setAnswered(total);
         callbacksRef.current.onProgress(total);
         present(result.next);
@@ -268,12 +353,16 @@ export function ObjectiveStage({
         }
         // A failed automatic submit waits for the candidate's Retry; it never loops.
         if (isTimeout) setTimeoutSubmitFailed(true);
-        setError(readErrorMessage(err, 'Could not save your answers — check your connection and try again.'));
+        setError(
+          placementErrorCode(err) === 'placement_audio_not_started'
+            ? 'Your answers are safe on this page. We could not confirm the start of the audio with our server yet. Check your connection, then press the button again - nothing is lost and no play is used.'
+            : readErrorMessage(err, 'Could not save your answers — check your connection and try again.'),
+        );
       } finally {
         setSubmitting(false);
       }
     },
-    [answered, audioGate, module, present, selected, sessionId, submitting, unit],
+    [answered, audioGate, ensureStartAcknowledged, expectsAudio, module, present, selected, sessionId, submitting, unit],
   );
 
   useEffect(() => {
@@ -352,7 +441,9 @@ export function ObjectiveStage({
     );
   }
 
-  const firstNumber = answered + 1;
+  // The server numbers the unit (answered items + 1) so a reload shows the same numbers; the browser's own count
+  // is only the fallback for a unit stored before that field existed.
+  const firstNumber = unit.first_number ?? answered + 1;
   const isSingle = unit.items.length === 1;
   const unitKey = unitKeyOf(unit);
   // Reading only: on a wide screen the text sits in a sticky, scrollable column
@@ -363,7 +454,7 @@ export function ObjectiveStage({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {isSingle ? `Question ${firstNumber}` : `Questions ${firstNumber}–${answered + unit.items.length}`}
+          {isSingle ? `Question ${firstNumber}` : `Questions ${firstNumber}–${firstNumber + unit.items.length - 1}`}
         </p>
         <UnitTimer secondsLeft={secondsLeft} waitingForAudio={expectsAudio && !deadlineAt} />
       </div>
@@ -379,13 +470,21 @@ export function ObjectiveStage({
           key={`${unitKey}#${audioAttempt}`}
           audioUrl={unit.audio_url ?? ''}
           maxPlays={unit.max_plays ?? 2}
-          initialPlays={unit.plays_used ?? 0}
+          initialPlays={unitPlays}
           onPlaybackStart={() => void startClock(unit)}
           onPlay={(plays) => {
             playsRef.current = plays;
-            // Persist the start so a reload cannot hand out a fresh allowance. Best effort:
-            // playback and the submit never wait for it.
-            void recordPlacementUnitPlay(sessionId, module, unitKey).catch(() => undefined);
+            setUnitPlays(plays);
+            // Persist the play so a reload cannot hand out a fresh allowance. It goes after the start
+            // acknowledgement (the two used to race each other on the server) and carries the play number, so a
+            // retried report is never counted twice. Best effort: playback and the submit never wait for it.
+            const afterStart: Promise<boolean> = startPromiseRef.current ?? Promise.resolve(true);
+            void afterStart
+              .catch(() => false)
+              .then(() => recordPlacementUnitPlay(sessionId, module, unitKey, plays))
+              .then((recorded) => {
+                if (typeof recorded === 'number' && currentKeyRef.current === unitKey) startAckedRef.current = true;
+              });
           }}
           onFailure={handleTechnical}
         />
@@ -403,7 +502,7 @@ export function ObjectiveStage({
             tabIndex={twoColumn ? 0 : undefined}
           >
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Read the text</p>
-            <div className="whitespace-pre-line break-words text-sm leading-relaxed text-navy">{unit.stimulus_text}</div>
+            <StimulusText text={unit.stimulus_text} />
           </section>
         ) : null}
 
@@ -454,7 +553,7 @@ export function ObjectiveStage({
             </p>
           ) : null}
           {!audioGate ? (
-            <p className="text-xs text-muted">Play the audio to start before you can answer.</p>
+            <p className="text-xs text-muted">The questions open for answers as soon as the audio starts.</p>
           ) : null}
         </div>
       </div>
@@ -482,7 +581,7 @@ export function QuestionCard({
     <div role="radiogroup" aria-labelledby={promptId} className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
       <p id={promptId} className="break-words text-base font-semibold leading-relaxed text-navy">
         <span className="mr-2 text-muted">{number}.</span>
-        {item.stem}
+        <StemText text={item.stem} />
       </p>
       <div className="mt-4 space-y-2.5">
         {item.options.map((option) => (

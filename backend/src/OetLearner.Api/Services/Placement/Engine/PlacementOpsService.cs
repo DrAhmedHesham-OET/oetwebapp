@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
+using Tun = OetLearner.Api.Services.TunableConfig.Tunables;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
@@ -68,9 +69,14 @@ public sealed record PlacementOpsRetryTask(
     string? LastError,
     string? LastErrorAt,
     string? NextAttemptAt,
-    IReadOnlyList<PlacementOpsRetryAttempt> Log);
+    IReadOnlyList<PlacementOpsRetryAttempt> Log,
+    // The full session id (admin only, the same id the review console opens): the "Retry now" action needs it.
+    string SessionId = "");
 
 public sealed record PlacementOpsRetryAttempt(string At, string Reason, string? Detail);
+
+/// <summary>The answer to an admin's "Retry now" on a held rating.</summary>
+public sealed record PlacementOpsRetryNowResult(bool Accepted, string Message);
 
 public sealed record PlacementOpsRequestFailure(string At, string Feature, string Code, string? Message, string? Trace);
 
@@ -168,7 +174,109 @@ public sealed record PlacementOpsCost(
     PlacementOpsCostWindow Baseline14d,
     PlacementOpsCostWindow Last30d,
     bool SpeakingPriceMissing,
-    double SpeakingAudioSeconds30d);
+    double SpeakingAudioSeconds30d,
+    // Recorded placement AI spend so far today and so far this month (UTC): the figures the spend alerts compare with.
+    decimal SpendTodayUsd = 0m,
+    decimal SpendMonthUsd = 0m);
+
+// ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────────────
+// Every figure below is derived from recorded provider calls (AiUsageRecords joined to their operation by task) and the stored
+// sessions. Nothing is a price list or an estimate: a number that cannot be measured is null ("not measured"), and a call that
+// recorded tokens but no cost is counted as unpriced, so a cost shown beside it is a lower bound, never a silent zero.
+
+/// <summary>A setting that changes what the placement test costs, with the value in force now.</summary>
+public sealed record PlacementOpsCostLever(string Key, string Label, string Value, string Effect);
+
+/// <summary>One skill: the recurring cost of a complete attempt for that skill alone. Listening and Reading are marked
+/// deterministically, so their AI cost is exactly zero by construction.</summary>
+public sealed record PlacementOpsSkillCost(
+    string Skill,
+    bool AiMarked,
+    string Marking,
+    int AiCalls,
+    int FailedCalls,
+    int UnpricedCalls,
+    long PromptTokens,
+    long CompletionTokens,
+    double AudioSeconds,
+    decimal SpendUsd,
+    int SuccessfulAssessments,
+    decimal? CostPerSuccessfulAssessmentUsd,
+    decimal? MeanPerAttemptUsd,
+    decimal? P95PerAttemptUsd,
+    long? MeanDeliveredBytesPerAttempt,
+    long? MeanStoredBytesPerAttempt);
+
+/// <summary>A complete four-skill attempt: mean, 95th percentile and the fully loaded cost (every placement call, including
+/// attempts that were never finished, divided by the completed ones).</summary>
+public sealed record PlacementOpsAttemptCost(
+    decimal? MeanUsd,
+    decimal? P95Usd,
+    decimal? MaxUsd,
+    decimal? FullyLoadedMeanUsd,
+    decimal SpendUsd30d,
+    long? MeanStoredBytes,
+    long? MeanDeliveredBytes);
+
+/// <summary>What failures and retries cost. A follow-up call is one made only because an earlier call failed (the backup
+/// listener, the second rater, the quick retry).</summary>
+public sealed record PlacementOpsFailureCost(
+    int TotalCalls,
+    int FailedCalls,
+    double? FailedSharePercent,
+    decimal FailedCostUsd,
+    decimal? CostPerFailedCallUsd,
+    int FollowUpCalls,
+    decimal FollowUpCostUsd,
+    decimal? CostPerFollowUpCallUsd,
+    int TasksRated,
+    int TasksRetried,
+    double? RetriedTaskSharePercent,
+    int UnattributedCalls);
+
+/// <summary>The cost of a number of completed tests at the measured mean, 95th percentile and fully loaded mean.</summary>
+public sealed record PlacementOpsProjection(
+    int CompletedTests,
+    decimal? AtMeanUsd,
+    decimal? AtP95Usd,
+    decimal? AtFullyLoadedUsd,
+    long? StoredBytes,
+    long? DeliveredBytes);
+
+/// <summary>Audio the platform keeps: shipped recordings and generated accent variants (sizes from the files and the audio index).</summary>
+public sealed record PlacementOpsAudioStorage(
+    int ShippedAssets,
+    long ShippedBytes,
+    int VariantsApproved,
+    int VariantsPending,
+    int VariantsRejected,
+    long VariantBytes);
+
+/// <summary>Spend and abuse figures next to the limits an admin has set (0 = off).</summary>
+public sealed record PlacementOpsBudget(
+    decimal SpendTodayUsd,
+    decimal SpendMonthUsd,
+    decimal SpendAlertDayUsd,
+    decimal SpendAlertMonthUsd,
+    int MaxStartsPer24h,
+    int StartsLast24h,
+    int LearnersStarting24h,
+    int MaxStartsPerLearner24h);
+
+public sealed record PlacementOpsCostReport(
+    int WindowDays,
+    int CompletedAttempts,
+    bool EnoughData,
+    int MinAttempts,
+    string Note,
+    bool PriceMissing,
+    IReadOnlyList<PlacementOpsSkillCost> Skills,
+    PlacementOpsAttemptCost Attempt,
+    PlacementOpsFailureCost Failures,
+    IReadOnlyList<PlacementOpsProjection> Projections,
+    PlacementOpsAudioStorage Audio,
+    PlacementOpsBudget Budget,
+    IReadOnlyList<PlacementOpsCostLever> Levers);
 
 public sealed record PlacementOpsSnapshot(
     string GeneratedAt,
@@ -177,7 +285,8 @@ public sealed record PlacementOpsSnapshot(
     PlacementOpsTraffic Traffic,
     PlacementOpsCost Cost,
     PlacementOpsTracking Tracking,
-    IReadOnlyList<PlacementOpsAlert> Alerts);
+    IReadOnlyList<PlacementOpsAlert> Alerts,
+    PlacementOpsCostReport? CostReport = null);
 
 public sealed class PlacementOpsService(
     IPlacementSessionStore store,
@@ -185,6 +294,7 @@ public sealed class PlacementOpsService(
     PlacementAssessmentService assessment,
     IPlacementRatingService rating,
     IRuntimeSettingsProvider settings,
+    PlacementAudioCatalog audioCatalog,
     LearnerDbContext db,
     TimeProvider clock,
     ILogger<PlacementOpsService> logger)
@@ -202,10 +312,14 @@ public sealed class PlacementOpsService(
     private static TimeSpan PendingWindow => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.PlacementPendingWindowDays.Value);
     private static TimeSpan PendingWarningAge => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementPendingWarningMinutes.Value);
     private static TimeSpan PendingCriticalAge => PlacementProductiveService.MaxAssessingAge;
+    private static decimal SpendAlertDayUsd => (decimal)Tun.PlacementSpendAlertDayUsd.Value;
+    private static decimal SpendAlertMonthUsd => (decimal)Tun.PlacementSpendAlertMonthUsd.Value;
+    private static double AiFailureAlertPercent => Tun.PlacementAiFailureAlertPercent.Value;
+    private static int AiFailureMinCalls => Tun.PlacementAiFailureMinCalls.Value;
 
     private const string AdminRoute = "/admin/placement";
 
-    public async Task<PlacementOpsSnapshot> GetSnapshotAsync(CancellationToken ct)
+    public async Task<PlacementOpsSnapshot> GetSnapshotAsync(CancellationToken ct, bool includeCostReport = true)
     {
         var now = clock.GetUtcNow();
         var effective = await settings.GetAsync(ct);
@@ -254,16 +368,95 @@ public sealed class PlacementOpsService(
 
         var processing = BuildProcessing(sessions, flags, now);
         var traffic = BuildTraffic(sessions, now);
-        var cost = await BuildCostAsync(sessions, now, ct);
+        var usage = await LoadUsageAsync(now, ct);
+        var cost = BuildCost(sessions, usage, now);
         var tracking = (await BuildTrackingAsync(now, ct)) with { RecentAttempts = await BuildAttemptTracesAsync(sessions, ct) };
         var alerts = BuildAlerts(truth, processing, traffic, cost, tracking, now);
 
-        return new PlacementOpsSnapshot(now.ToString("o", CultureInfo.InvariantCulture), truth, processing, traffic, cost, tracking, alerts);
+        // The measured cost report is extra detail: if it cannot be built the rest of the report still stands.
+        // The alert pass (every 5 minutes) only needs the spend lines, so it skips this heavier report.
+        PlacementOpsCostReport? costReport = null;
+        if (includeCostReport)
+        {
+            try
+            {
+                costReport = BuildCostReport(sessions, usage, cost, now);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Placement ops: the measured cost report could not be built.");
+            }
+        }
+
+        return new PlacementOpsSnapshot(now.ToString("o", CultureInfo.InvariantCulture), truth, processing, traffic, cost, tracking, alerts, costReport);
+    }
+
+    /// <summary>"Retry now" for one held rating (an admin's explicit click, owner specification C-03 safe reprocessing). It only
+    /// brings the stored next-attempt time forward; it never calls a provider itself. The rating sweep (every 2 minutes) then
+    /// takes the one claim that every automatic attempt takes, so a double click, two admins or the schedule can never start
+    /// the same attempt twice in this process. A response that is not held (it already has a rating, a person has it, or no
+    /// automatic attempt has failed yet) is refused with the reason.</summary>
+    public async Task<PlacementOpsRetryNowResult> RetryHeldRatingNowAsync(string? sessionId, string? taskId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(taskId))
+        {
+            return new PlacementOpsRetryNowResult(false, "Say which response to retry.");
+        }
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var loaded = await store.GetAsync(sessionId, ct);
+            if (loaded is null)
+            {
+                return new PlacementOpsRetryNowResult(false, "That attempt no longer exists.");
+            }
+
+            var session = loaded.Session;
+            var state = ProductiveStates(session).FirstOrDefault(s => s.SubmittedTasks.Contains(taskId));
+            if (state is null)
+            {
+                return new PlacementOpsRetryNowResult(false, "That response was not submitted.");
+            }
+            if (state.Ratings.Any(r => r.SupersededBy == null && string.Equals(r.TaskId, taskId, StringComparison.Ordinal)))
+            {
+                return new PlacementOpsRetryNowResult(false, "That response already has its rating.");
+            }
+            if (!state.TaskMeta.TryGetValue(taskId, out var meta) || string.IsNullOrEmpty(meta.NextRatingAttemptAt))
+            {
+                return new PlacementOpsRetryNowResult(false, "That response is not waiting for an automatic retry: it is being rated right now, or a person has it.");
+            }
+            // An attempt another process has already claimed is pushed well past the retry interval: bringing it forward
+            // would let a second process start a second rating, so it is left alone.
+            if (TryParse(meta.NextRatingAttemptAt, out var dueAt) && TryParse(meta.LastRatingErrorAt, out var failedAt)
+                && dueAt > failedAt.AddMinutes(Tun.PlacementRatingRetryMinutes.Value + 2))
+            {
+                return new PlacementOpsRetryNowResult(false, "An attempt is already running for this response.");
+            }
+
+            meta.NextRatingAttemptAt = clock.GetUtcNow().ToString("o", CultureInfo.InvariantCulture);
+            session.StateVersion += 1;
+            try
+            {
+                await store.SaveAsync(session, loaded.Version, ct);
+            }
+            catch (PlacementEngineException ex) when (ex.Kind == "conflict")
+            {
+                // Another writer got in first (the rating itself may have just landed): look again.
+                await Task.Delay(Random.Shared.Next(20, 121), ct);
+                continue;
+            }
+
+            logger.LogInformation(
+                "Placement ops: an admin brought the automatic rating retry of session {SessionId} task {TaskId} forward.", sessionId, taskId);
+            return new PlacementOpsRetryNowResult(true, "Done. The next automatic attempt starts within about 2 minutes.");
+        }
+
+        return new PlacementOpsRetryNowResult(false, "The attempt was updated at the same moment. Try again.");
     }
 
     /// <summary>Only the alert list (the admin alert center).</summary>
     public async Task<IReadOnlyList<PlacementOpsAlert>> GetAlertsAsync(CancellationToken ct) =>
-        (await GetSnapshotAsync(ct)).Alerts;
+        (await GetSnapshotAsync(ct, includeCostReport: false)).Alerts;
 
     // ── Processing ───────────────────────────────────────────────────────────
 
@@ -347,7 +540,8 @@ public sealed class PlacementOpsService(
                             meta.LastRatingError,
                             meta.LastRatingErrorAt,
                             retryStatus == "waiting" ? meta.NextRatingAttemptAt : null,
-                            log.Skip(Math.Max(0, log.Count - 12)).Select(e => new PlacementOpsRetryAttempt(e.At, e.Reason, e.Detail)).ToList()));
+                            log.Skip(Math.Max(0, log.Count - 12)).Select(e => new PlacementOpsRetryAttempt(e.At, e.Reason, e.Detail)).ToList(),
+                            session.SessionId));
                     }
 
                     if (!hasLive)
@@ -525,8 +719,28 @@ public sealed class PlacementOpsService(
         return latest;
     }
 
-    private async Task<PlacementOpsCost> BuildCostAsync(
-        IReadOnlyList<PlacementSessionState> sessions, DateTimeOffset now, CancellationToken ct)
+    /// <summary>One recorded placement AI call. <see cref="ResourceId"/> is the resource id of the control-plane operation that
+    /// made it ("plc:" + a hash of the session and task + ...), null when the call cannot be tied to a task.</summary>
+    private sealed record UsageRow(
+        string FeatureCode,
+        DateTimeOffset CreatedAt,
+        int PromptTokens,
+        int CompletionTokens,
+        decimal CostEstimateUsd,
+        AiCallOutcome Outcome,
+        string? ResourceId);
+
+    private static bool IsSpeakingFeature(string featureCode) =>
+        featureCode == AiFeatureCodes.PlacementSpeakingRate || featureCode == AiFeatureCodes.PlacementSpeakingListen;
+
+    /// <summary>A call that succeeded and recorded tokens but no cost: the provider row has no price, so any cost shown for it is
+    /// a lower bound, never a measured zero.</summary>
+    private static bool IsUnpriced(UsageRow row) =>
+        row.Outcome == AiCallOutcome.Success && row.PromptTokens + row.CompletionTokens > 0 && row.CostEstimateUsd <= 0m;
+
+    /// <summary>Every placement AI call of the last 31 days, each with the resource id of its operation, so one pass over the
+    /// usage log feeds both the cost windows and the measured cost report.</summary>
+    private async Task<IReadOnlyList<UsageRow>> LoadUsageAsync(DateTimeOffset now, CancellationToken ct)
     {
         var since = now.AddDays(-31);
         var rows = await db.AiUsageRecords
@@ -543,9 +757,33 @@ public sealed class PlacementOpsService(
                 r.CompletionTokens,
                 r.CostEstimateUsd,
                 r.Outcome,
+                r.OperationId,
             })
             .ToListAsync(ct);
 
+        var operationIds = rows.Where(r => r.OperationId != null).Select(r => r.OperationId!).Distinct().ToList();
+        var resourceByOperation = operationIds.Count == 0
+            ? new Dictionary<string, string>()
+            : await db.AiOperations.AsNoTracking()
+                .Where(o => operationIds.Contains(o.Id) && o.ResourceId != null)
+                .Select(o => new { o.Id, o.ResourceId })
+                .ToDictionaryAsync(o => o.Id, o => o.ResourceId!, ct);
+
+        return rows
+            .Select(r => new UsageRow(
+                r.FeatureCode,
+                r.CreatedAt,
+                r.PromptTokens,
+                r.CompletionTokens,
+                r.CostEstimateUsd,
+                r.Outcome,
+                r.OperationId != null && resourceByOperation.TryGetValue(r.OperationId, out var resourceId) ? resourceId : null))
+            .ToList();
+    }
+
+    private static PlacementOpsCost BuildCost(
+        IReadOnlyList<PlacementSessionState> sessions, IReadOnlyList<UsageRow> rows, DateTimeOffset now)
+    {
         var completions = sessions
             .Select(AttemptCompletedAt)
             .Where(t => t != null)
@@ -569,6 +807,11 @@ public sealed class PlacementOpsService(
                 attempts == 0 ? null : Math.Round(total / attempts, 4));
         }
 
+        // Spend so far today and this month (UTC): what the admin-set spend alerts compare with.
+        var utcNow = now.UtcDateTime;
+        var dayStart = new DateTimeOffset(utcNow.Date, TimeSpan.Zero);
+        var monthStart = new DateTimeOffset(utcNow.Year, utcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
+
         return new PlacementOpsCost(
             SpeakingCalls30d: rows.Count(r => r.FeatureCode == AiFeatureCodes.PlacementSpeakingRate),
             WritingCalls30d: rows.Count(r => r.FeatureCode == AiFeatureCodes.PlacementWritingRate),
@@ -578,10 +821,12 @@ public sealed class PlacementOpsService(
             Last24h: Window(now.AddHours(-24), now.AddMinutes(1)),
             Baseline14d: Window(now.AddDays(-15), now.AddHours(-24)),
             Last30d: Window(now.AddDays(-30), now.AddMinutes(1)),
-            // The raters are on the OpenCode subscription, priced per token on the provider row. The price is the row's
-            // own, so it is never "unset" here.
-            SpeakingPriceMissing: false,
-            SpeakingAudioSeconds30d: SubmittedAudioSeconds(sessions, now.AddDays(-30)));
+            // Measured, not assumed: a Speaking call that recorded tokens but no cost means the provider row has no price,
+            // so the Speaking spend above is a lower bound.
+            SpeakingPriceMissing: rows.Any(r => IsSpeakingFeature(r.FeatureCode) && IsUnpriced(r)),
+            SpeakingAudioSeconds30d: SubmittedAudioSeconds(sessions, now.AddDays(-30)),
+            SpendTodayUsd: Math.Round(rows.Where(r => r.CreatedAt >= dayStart).Sum(r => r.CostEstimateUsd), 4),
+            SpendMonthUsd: Math.Round(rows.Where(r => r.CreatedAt >= monthStart).Sum(r => r.CostEstimateUsd), 4));
     }
 
     /// <summary>Seconds of Speaking audio that was submitted for assessment (the rated recording of
@@ -601,6 +846,347 @@ public sealed class PlacementOpsService(
             }
         }
         return Math.Round(total, 1);
+    }
+
+    // ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────────
+
+    private const int ReportWindowDays = 30;
+    private const string TaskKeyPrefix = "plc:";
+
+    // "plc:" + 16 hex characters: the part of a placement operation's resource id that is the same for every call
+    // made for one session task (see PlacementRatingService.ResourcePrefix).
+    private const int TaskKeyLength = 20;
+
+    private static string? TaskKeyOf(string? resourceId) =>
+        resourceId is { Length: >= TaskKeyLength } && resourceId.StartsWith(TaskKeyPrefix, StringComparison.Ordinal)
+            ? resourceId[..TaskKeyLength]
+            : null;
+
+    /// <summary>A call made only because an earlier call failed: the backup listener, the second rater or the quick retry
+    /// (the step suffix of its resource id, see <see cref="AttemptStepOf"/>).</summary>
+    private static bool IsFollowUpCall(string? resourceId)
+    {
+        if (resourceId is null || resourceId.Length <= ResourceIdBaseLength) return false;
+        var suffix = resourceId[ResourceIdBaseLength..];
+        return suffix.EndsWith("-r2", StringComparison.Ordinal)
+            || suffix.EndsWith("-g", StringComparison.Ordinal)
+            || string.Equals(suffix, "-l2", StringComparison.Ordinal);
+    }
+
+    private static decimal? PercentileDecimal(IReadOnlyList<decimal> sorted, double p)
+    {
+        if (sorted.Count == 0) return null;
+        var index = (int)Math.Ceiling(p * sorted.Count) - 1;
+        index = Math.Min(Math.Max(index, 0), sorted.Count - 1);
+        return Math.Round(sorted[index], 4);
+    }
+
+    private static long? MeanLong(IReadOnlyCollection<long> values) =>
+        values.Count == 0 ? null : (long)Math.Round(values.Average());
+
+    private static PlacementOpsSkillCost AiSkillCost(
+        string skill,
+        string marking,
+        IReadOnlyList<UsageRow> skillRows,
+        double audioSeconds,
+        int successful,
+        List<decimal> perAttempt,
+        long? meanDelivered,
+        long? meanStored)
+    {
+        var spend = skillRows.Sum(r => r.CostEstimateUsd);
+        var sorted = perAttempt.OrderBy(c => c).ToList();
+        return new PlacementOpsSkillCost(
+            skill,
+            true,
+            marking,
+            skillRows.Count,
+            skillRows.Count(r => r.Outcome != AiCallOutcome.Success),
+            skillRows.Count(r => IsUnpriced(r)),
+            skillRows.Sum(r => (long)r.PromptTokens),
+            skillRows.Sum(r => (long)r.CompletionTokens),
+            audioSeconds,
+            Math.Round(spend, 4),
+            successful,
+            successful == 0 ? null : Math.Round(spend / successful, 4),
+            perAttempt.Count == 0 ? null : Math.Round(perAttempt.Average(), 4),
+            PercentileDecimal(sorted, 0.95),
+            meanDelivered,
+            meanStored);
+    }
+
+    /// <summary>The settings that change what the placement test costs, with the value in force now.</summary>
+    private static IReadOnlyList<PlacementOpsCostLever> CostLevers()
+    {
+        static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
+        static string OnOff(bool value) => value ? "On" : "Off";
+        static string Money(double value) => value <= 0 ? "Off (0)" : "$" + value.ToString("0.##", CultureInfo.InvariantCulture);
+        static string Limit(int value) => value <= 0 ? "Unlimited (0)" : Whole(value);
+
+        return new List<PlacementOpsCostLever>
+        {
+            new PlacementOpsCostLever(Tun.PlacementRatingModel.Key, "Rater model", Tun.PlacementRatingModel.Value,
+                "Rates every Writing response and every Speaking report. A cheaper model lowers the cost of every attempt."),
+            new PlacementOpsCostLever(Tun.PlacementRatingEffort.Key, "Rater reasoning effort", Tun.PlacementRatingEffort.Value,
+                "How deeply the rater thinks. A lower effort uses fewer tokens per rating."),
+            new PlacementOpsCostLever(Tun.PlacementListenerModel.Key, "Listener model", Tun.PlacementListenerModel.Value,
+                "Hears each Speaking recording once and writes the report the rater uses."),
+            new PlacementOpsCostLever(Tun.PlacementListenerEffort.Key, "Listener reasoning effort", Tun.PlacementListenerEffort.Value,
+                "How deeply the listener thinks. A lower effort uses fewer tokens per recording."),
+            new PlacementOpsCostLever(Tun.PlacementSecondRaterEnabled.Key, "Second rater when the rater fails", OnOff(Tun.PlacementSecondRaterEnabled.Value),
+                "On: a rating that failed is repeated once on the second rater (one more call). Off: it waits for the automatic retry instead."),
+            new PlacementOpsCostLever(Tun.PlacementSecondRaterModel.Key, "Second rater model", Tun.PlacementSecondRaterModel.Value,
+                "Used only after the rater fails."),
+            new PlacementOpsCostLever(Tun.PlacementSpeakingMaxTokens.Key, "Speaking rating answer length", Whole(Tun.PlacementSpeakingMaxTokens.Value),
+                "Output-length parameter of the Speaking rating call (includes reasoning tokens)."),
+            new PlacementOpsCostLever(Tun.PlacementWritingMaxTokens.Key, "Writing rating answer length", Whole(Tun.PlacementWritingMaxTokens.Value),
+                "Output-length parameter of the Writing rating call (includes reasoning tokens)."),
+            new PlacementOpsCostLever(Tun.PlacementListenMaxTokens.Key, "Listening report answer length", Whole(Tun.PlacementListenMaxTokens.Value),
+                "Output-length parameter of the Speaking listening call."),
+            new PlacementOpsCostLever(Tun.PlacementMaxCandidateTextChars.Key, "Longest candidate text rated", Whole(Tun.PlacementMaxCandidateTextChars.Value),
+                "A longer Writing text is cut to this before it is sent to the rater, so one response cannot cost without limit."),
+            new PlacementOpsCostLever(Tun.PlacementMaxRecordingMb.Key, "Largest Speaking recording", Whole(Tun.PlacementMaxRecordingMb.Value) + " MB",
+                "Largest recording the server accepts and stores."),
+            new PlacementOpsCostLever(Tun.PlacementMaxInlineAudioMb.Key, "Largest recording rated automatically", Whole(Tun.PlacementMaxInlineAudioMb.Value) + " MB",
+                "A larger recording is queued for a person instead of being sent to the listener."),
+            new PlacementOpsCostLever(Tun.PlacementRatingRetryMinutes.Key, "Automatic retry interval", Whole(Tun.PlacementRatingRetryMinutes.Value) + " minutes",
+                "A longer wait means fewer calls against a provider that is down."),
+            new PlacementOpsCostLever(Tun.PlacementProviderGate.Key, "Parallel rating calls", Whole(Tun.PlacementProviderGate.Value),
+                "Most provider calls in flight at once per process, so a burst of submissions cannot flood the provider."),
+            new PlacementOpsCostLever(Tun.PlacementMaxStartsPer24h.Key, "Attempts one learner may start per 24 hours", Limit(Tun.PlacementMaxStartsPer24h.Value),
+                "Abuse protection: stops one account from starting attempt after attempt. Off until the owner approves a number."),
+            new PlacementOpsCostLever(Tun.PlacementSpendAlertDayUsd.Key, "Alert: spend per day", Money(Tun.PlacementSpendAlertDayUsd.Value),
+                "Tells the admins when today's placement AI spend reaches this line. Alert only: nothing is stopped."),
+            new PlacementOpsCostLever(Tun.PlacementSpendAlertMonthUsd.Key, "Alert: spend per month", Money(Tun.PlacementSpendAlertMonthUsd.Value),
+                "Tells the admins when this month's placement AI spend reaches this line. Alert only: nothing is stopped."),
+        };
+    }
+
+    private PlacementOpsCostReport BuildCostReport(
+        IReadOnlyList<PlacementSessionState> sessions,
+        IReadOnlyList<UsageRow> rows,
+        PlacementOpsCost cost,
+        DateTimeOffset now)
+    {
+        var bank = banks.Bank;
+        var windowStart = now.AddDays(-ReportWindowDays);
+        var windowRows = rows.Where(r => r.CreatedAt >= windowStart).ToList();
+        var speakingRows = windowRows.Where(r => IsSpeakingFeature(r.FeatureCode)).ToList();
+        var writingRows = windowRows.Where(r => r.FeatureCode == AiFeatureCodes.PlacementWritingRate).ToList();
+
+        // What each session task cost, from every call recorded for it (failed calls and retries included).
+        var costByTask = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (TaskKeyOf(row.ResourceId) is not { } key) continue;
+            costByTask.TryGetValue(key, out var soFar);
+            costByTask[key] = soFar + row.CostEstimateUsd;
+        }
+
+        // Successful assessments (a live, usable automated rating) and retried tasks, for tasks submitted in the window.
+        var spkSuccessful = 0;
+        var wrtSuccessful = 0;
+        var tasksRated = 0;
+        var tasksRetried = 0;
+        foreach (var session in sessions)
+        {
+            foreach (var state in ProductiveStates(session))
+            {
+                foreach (var taskId in state.SubmittedTasks)
+                {
+                    state.TaskMeta.TryGetValue(taskId, out var meta);
+                    if (!TryParse(meta?.SubmittedAt, out var submittedAt) || submittedAt < windowStart) continue;
+
+                    var live = state.Ratings.FirstOrDefault(r => r.SupersededBy == null && string.Equals(r.TaskId, taskId, StringComparison.Ordinal));
+                    if (live is not null) tasksRated++;
+                    if (meta is { RatingAttempts: > 0 }) tasksRetried++;
+                    if (live is { Rater: "ai", Usable: true })
+                    {
+                        if (ReferenceEquals(state, session.SpkState)) spkSuccessful++;
+                        else wrtSuccessful++;
+                    }
+                }
+            }
+        }
+
+        // Audio sizes: the shipped recording of an asset, or the clip an attempt would hear when an approved variant serves it.
+        var sizeCache = new Dictionary<string, long>(StringComparer.Ordinal);
+        long ShippedBytes(string assetId)
+        {
+            if (sizeCache.TryGetValue(assetId, out var known)) return known;
+            long size = 0;
+            try
+            {
+                var path = bank.Mp3PathFor(assetId);
+                if (path is not null) size = new FileInfo(path).Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                size = 0;
+            }
+            sizeCache[assetId] = size;
+            return size;
+        }
+        long AudioBytes(string assetId, string sessionId)
+        {
+            var choice = audioCatalog.ChooseFor(assetId, sessionId, null);
+            return choice.VariantId is { } variantId ? (audioCatalog.Find(variantId)?.SizeBytes ?? 0L) : ShippedBytes(assetId);
+        }
+
+        // Per completed attempt (both productive parts finished in the window): cost, audio delivered and data stored.
+        var spkCosts = new List<decimal>();
+        var wrtCosts = new List<decimal>();
+        var attemptCosts = new List<decimal>();
+        var listeningDelivered = new List<long>();
+        var speakingDelivered = new List<long>();
+        var speakingStored = new List<long>();
+        var writingStored = new List<long>();
+        var attemptStored = new List<long>();
+        var attemptDelivered = new List<long>();
+        foreach (var session in sessions)
+        {
+            if (AttemptCompletedAt(session) is not { } completedAt || completedAt < windowStart) continue;
+
+            decimal spkCost = 0m;
+            foreach (var taskId in session.SpkState.SubmittedTasks)
+            {
+                costByTask.TryGetValue(PlacementRatingService.ResourcePrefix(session.SessionId, taskId), out var taskCost);
+                spkCost += taskCost;
+            }
+            decimal wrtCost = 0m;
+            foreach (var taskId in session.WrtState.SubmittedTasks)
+            {
+                costByTask.TryGetValue(PlacementRatingService.ResourcePrefix(session.SessionId, taskId), out var taskCost);
+                wrtCost += taskCost;
+            }
+            spkCosts.Add(spkCost);
+            wrtCosts.Add(wrtCost);
+            attemptCosts.Add(spkCost + wrtCost);
+
+            var lsnBytes = session.LsnState.Responses
+                .Select(r => bank.FindItem(r.ItemId)?.StimulusId)
+                .Where(stimulusId => !string.IsNullOrEmpty(stimulusId))
+                .Distinct(StringComparer.Ordinal)
+                .Sum(stimulusId => AudioBytes(stimulusId!, session.SessionId));
+            var promptBytes = session.SpkState.TaskIds.Sum(spokenId => AudioBytes(spokenId, session.SessionId));
+            var recordingBytes = session.SpkState.Uploads.Values.SelectMany(list => list).Sum(upload => upload.SizeBytes);
+            var textBytes = session.WrtState.Drafts.Values.Sum(text => (long)System.Text.Encoding.UTF8.GetByteCount(text));
+            listeningDelivered.Add(lsnBytes);
+            speakingDelivered.Add(promptBytes);
+            speakingStored.Add(recordingBytes);
+            writingStored.Add(textBytes);
+            attemptDelivered.Add(lsnBytes + promptBytes);
+            attemptStored.Add(recordingBytes + textBytes);
+        }
+
+        var attempts = attemptCosts.Count;
+        var sortedAttempts = attemptCosts.OrderBy(c => c).ToList();
+        decimal? meanAttempt = attempts == 0 ? null : Math.Round(attemptCosts.Average(), 4);
+        decimal? p95Attempt = PercentileDecimal(sortedAttempts, 0.95);
+        decimal? maxAttempt = attempts == 0 ? null : Math.Round(sortedAttempts[attempts - 1], 4);
+        var windowSpend = windowRows.Sum(r => r.CostEstimateUsd);
+        decimal? fullyLoaded = attempts == 0 ? null : Math.Round(windowSpend / attempts, 4);
+        var meanStored = MeanLong(attemptStored);
+        var meanDelivered = MeanLong(attemptDelivered);
+
+        var minAttempts = Tun.PlacementCostProjectionMinAttempts.Value;
+        var enough = attempts >= minAttempts;
+        var note = attempts == 0
+            ? "No attempt was completed in the last 30 days yet, so there is nothing to average. The figures appear when attempts complete."
+            : enough
+                ? $"Based on {attempts} completed attempt(s) in the last 30 days."
+                : $"Based on {attempts} completed attempt(s) in the last 30 days: not enough data yet (at least {minAttempts} are needed before a mean or a 95th percentile means much). The figures are indicative only.";
+
+        var skills = new List<PlacementOpsSkillCost>
+        {
+            new PlacementOpsSkillCost("Listening", false, "Marked by the stored answer key: no AI call, so no AI cost.",
+                0, 0, 0, 0, 0, 0.0, 0m, 0, null, null, null, MeanLong(listeningDelivered), null),
+            new PlacementOpsSkillCost("Reading", false, "Marked by the stored answer key: no AI call, so no AI cost.",
+                0, 0, 0, 0, 0, 0.0, 0m, 0, null, null, null, null, null),
+            AiSkillCost(
+                "Speaking", "Automated rating on the OpenCode subscription: one listening call and one rating call per recording.",
+                speakingRows, cost.SpeakingAudioSeconds30d, spkSuccessful, spkCosts, MeanLong(speakingDelivered), MeanLong(speakingStored)),
+            AiSkillCost(
+                "Writing", "Automated rating on the OpenCode subscription: one rating call per response.",
+                writingRows, 0.0, wrtSuccessful, wrtCosts, null, MeanLong(writingStored)),
+        };
+
+        var failedRows = windowRows.Where(r => r.Outcome != AiCallOutcome.Success).ToList();
+        var followUpRows = windowRows.Where(r => IsFollowUpCall(r.ResourceId)).ToList();
+        var failedCost = failedRows.Sum(r => r.CostEstimateUsd);
+        var followUpCost = followUpRows.Sum(r => r.CostEstimateUsd);
+        var failures = new PlacementOpsFailureCost(
+            windowRows.Count,
+            failedRows.Count,
+            windowRows.Count == 0 ? null : Math.Round(100.0 * failedRows.Count / windowRows.Count, 1),
+            Math.Round(failedCost, 4),
+            failedRows.Count == 0 ? null : Math.Round(failedCost / failedRows.Count, 4),
+            followUpRows.Count,
+            Math.Round(followUpCost, 4),
+            followUpRows.Count == 0 ? null : Math.Round(followUpCost / followUpRows.Count, 4),
+            tasksRated,
+            tasksRetried,
+            tasksRated == 0 ? null : Math.Round(100.0 * tasksRetried / tasksRated, 1),
+            windowRows.Count(r => TaskKeyOf(r.ResourceId) is null));
+
+        var projections = new List<PlacementOpsProjection>();
+        foreach (var volume in new[] { 100, 1000, 10000 })
+        {
+            projections.Add(new PlacementOpsProjection(
+                volume,
+                meanAttempt is { } meanValue ? Math.Round(meanValue * volume, 2) : null,
+                p95Attempt is { } p95Value ? Math.Round(p95Value * volume, 2) : null,
+                fullyLoaded is { } loadedValue ? Math.Round(loadedValue * volume, 2) : null,
+                meanStored is { } storedValue ? storedValue * volume : null,
+                meanDelivered is { } deliveredValue ? deliveredValue * volume : null));
+        }
+
+        var shippedAssets = 0;
+        long shippedBytes = 0;
+        foreach (var shippedId in bank.MediaManifest.Keys)
+        {
+            var size = ShippedBytes(shippedId);
+            if (size <= 0) continue;
+            shippedAssets++;
+            shippedBytes += size;
+        }
+        var variants = audioCatalog.Snapshot();
+        var audio = new PlacementOpsAudioStorage(
+            shippedAssets,
+            shippedBytes,
+            variants.Count(v => string.Equals(v.Status, PlacementAudioStatus.Approved, StringComparison.Ordinal)),
+            variants.Count(v => string.Equals(v.Status, PlacementAudioStatus.Pending, StringComparison.Ordinal)),
+            variants.Count(v => string.Equals(v.Status, PlacementAudioStatus.Rejected, StringComparison.Ordinal)),
+            variants.Sum(v => v.SizeBytes));
+
+        // Abuse signal: how many attempts one learner started in the last 24 hours (the evidence for choosing a limit).
+        var dayAgo = now.AddHours(-24);
+        var recentStarts = sessions.Where(s => TryParse(s.CreatedAt, out var startedAt) && startedAt >= dayAgo).ToList();
+        var startsPerLearner = recentStarts.GroupBy(s => s.CandidateUid, StringComparer.Ordinal).Select(g => g.Count()).ToList();
+        var budget = new PlacementOpsBudget(
+            cost.SpendTodayUsd,
+            cost.SpendMonthUsd,
+            SpendAlertDayUsd,
+            SpendAlertMonthUsd,
+            Tun.PlacementMaxStartsPer24h.Value,
+            recentStarts.Count,
+            startsPerLearner.Count,
+            startsPerLearner.Count == 0 ? 0 : startsPerLearner.Max());
+
+        return new PlacementOpsCostReport(
+            ReportWindowDays,
+            attempts,
+            enough,
+            minAttempts,
+            note,
+            windowRows.Any(r => IsUnpriced(r)),
+            skills,
+            new PlacementOpsAttemptCost(meanAttempt, p95Attempt, maxAttempt, fullyLoaded, Math.Round(windowSpend, 4), meanStored, meanDelivered),
+            failures,
+            projections,
+            audio,
+            budget,
+            CostLevers());
     }
 
     // ── Request tracking (owner order 2026-10-21) ────────────────────────────
@@ -920,7 +1506,7 @@ public sealed class PlacementOpsService(
         }
 
         // (e3) Request tracking: placement AI calls failing in the last day.
-        if (tracking.Calls24h >= 4 && tracking.Failed24h * 4 >= tracking.Calls24h)
+        if (tracking.Calls24h >= AiFailureMinCalls && tracking.Failed24h * 100.0 >= tracking.Calls24h * AiFailureAlertPercent)
         {
             var top = tracking.FailuresByReason30d.Count == 0 ? "unknown" : tracking.FailuresByReason30d.First().Key;
             alerts.Add(new PlacementOpsAlert("placement_ai_failures", "warning", "Placement AI calls are failing",
@@ -941,6 +1527,19 @@ public sealed class PlacementOpsService(
                 $"The last 24 hours cost ${recentPer:0.000} per completed attempt against ${baselinePer:0.000} over the 14 days before (more than {CostSpikeFactor:0}x)."));
         }
 
+        // (f2) The spend lines an admin set (0 = off). Alert only: nothing is ever stopped, delayed or downgraded because of
+        // a spend figure (owner directive: no AI token quotas).
+        if (SpendAlertDayUsd > 0m && cost.SpendTodayUsd >= SpendAlertDayUsd)
+        {
+            alerts.Add(new PlacementOpsAlert("placement_spend_day", "warning", "Placement AI spend is over the daily line",
+                $"Placement AI calls have cost ${cost.SpendTodayUsd:0.00} so far today (UTC), against the daily line of ${SpendAlertDayUsd:0.00} set in Admin > Settings > All backend tunables > Placement. Nothing is stopped; this is a heads-up."));
+        }
+        if (SpendAlertMonthUsd > 0m && cost.SpendMonthUsd >= SpendAlertMonthUsd)
+        {
+            alerts.Add(new PlacementOpsAlert("placement_spend_month", "warning", "Placement AI spend is over the monthly line",
+                $"Placement AI calls have cost ${cost.SpendMonthUsd:0.00} so far this month (UTC), against the monthly line of ${SpendAlertMonthUsd:0.00} set in Admin > Settings > All backend tunables > Placement. Nothing is stopped; this is a heads-up."));
+        }
+
         if (truth.Enabled && (!truth.SpeakingRaterConfigured || !truth.WritingRaterConfigured))
         {
             alerts.Add(new PlacementOpsAlert("placement_rater_missing", "warning", "Automated assessment is not fully configured",
@@ -949,7 +1548,7 @@ public sealed class PlacementOpsService(
         if (cost.SpeakingPriceMissing)
         {
             alerts.Add(new PlacementOpsAlert("placement_speaking_price_missing", "info", "Speaking price is not set",
-                "Speaking assessments recorded tokens but no cost, so the Speaking cost is under-counted. Set the price on the gemini-pronunciation-audio provider row."));
+                "Speaking calls recorded tokens but no cost, so the Speaking cost is a lower bound (shown as 'price missing' in the cost report). Set the per-token price on the OpenCode provider row (Admin > AI providers)."));
         }
 
         return alerts;

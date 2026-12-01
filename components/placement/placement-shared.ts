@@ -175,7 +175,8 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
   return {
     peak: () => peak,
     clipped: () => clipped,
-    measuring: () => context !== null,
+    // A context the browser left suspended reads a flat line, which is not "too quiet": it measures nothing.
+    measuring: () => context !== null && context.state === 'running',
     stop: () => {
       if (stopped) return;
       stopped = true;

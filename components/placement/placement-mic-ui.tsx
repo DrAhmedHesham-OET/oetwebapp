@@ -19,6 +19,18 @@ export const MIC_QUIET_HINT = 'Speak a little louder or move closer to the micro
 /** Recovery text for a recording that is too loud or distorted. */
 export const MIC_CLIPPING_HINT = 'Move back from the microphone or lower the input volume, then record again.';
 
+/** How long the browser's microphone permission prompt may stay unanswered before the candidate is told what to
+ *  do (retry, continue or skip) instead of waiting. A prompt answered later is still honoured. */
+export const MIC_PERMISSION_WAIT_MS = 8_000;
+
+/** How long the Speaking microphone check listens once the microphone is open. */
+export const MIC_LISTEN_MS = 4_000;
+
+/** Stops every track of a stream. Safe on null and on a stream that already ended. */
+export function stopStream(stream: MediaStream | null | undefined): void {
+  stream?.getTracks().forEach((track) => track.stop());
+}
+
 /** True when this browser can capture and record audio at all. Optimistic on the
  *  server, where nothing can be known and nothing is rendered that depends on it. */
 export function recordingSupported(): boolean {

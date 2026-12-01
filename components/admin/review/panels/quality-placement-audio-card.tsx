@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,7 @@ import { readErrorMessage } from '@/lib/read-error-message';
 import {
   bulkPlacementAudioStep,
   fetchPlacementAudio,
+  fetchPlacementAudioManifest,
   fetchPlacementVoices,
   generatePlacementAudioVariant,
   resolvePlacementAudioVariantUrl,
@@ -99,10 +100,63 @@ function VariantPlayer({ variantId }: { variantId: string }) {
   return <audio controls preload="metadata" src={url} className="w-full" />;
 }
 
+const seconds = (ms: number) => (ms / 1000).toFixed(1);
+
+/**
+ * The automatic checks measured on a clip when it was made (pace against the script, pauses, start and end silence, level,
+ * clipping, volume between lines), and how the clip was made. They are warnings the reviewer must read; they never approve
+ * or reject a clip. A person still listens to the whole clip.
+ */
+function QualityPanel({ variant }: { variant: PlacementAudioVariant }) {
+  const quality = variant.quality;
+  const madeWith = variant.modelId
+    ? `Made with ${variant.modelId}${variant.sampleRateHz ? ` at ${(variant.sampleRateHz / 1000).toFixed(variant.sampleRateHz % 1000 === 0 ? 0 : 1)} kHz` : ''}`
+    : null;
+  if (!quality) {
+    return (
+      <div className="space-y-1 rounded-md border border-border p-2 text-xs text-muted">
+        <p>Automatic checks were not run on this clip (it was made before they existed). Listen to all of it with care.</p>
+        {madeWith ? <p>{madeWith}.</p> : null}
+      </div>
+    );
+  }
+  const warned = quality.flags.length > 0;
+  return (
+    <div className={`space-y-1 rounded-md border p-2 text-xs ${warned ? 'border-warning/40 bg-warning/5' : 'border-border'}`}>
+      {warned ? (
+        <>
+          <p className="font-semibold text-navy">Automatic warnings: read these before you approve</p>
+          <ul className="list-disc space-y-0.5 ps-4">
+            {quality.flags.map((flag) => (
+              <li key={flag.code} className={flag.severity === 'fail' ? 'text-danger-strong' : 'text-warning-strong'}>
+                {flag.message}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-success-strong">Automatic checks found nothing unusual. You still need to listen to the whole clip.</p>
+      )}
+      <p className="text-muted">
+        {quality.wordsPerMinute !== null && quality.words > 0 ? `About ${Math.round(quality.wordsPerMinute)} words a minute` : 'Pace not measured'}
+        {` · longest pause ${seconds(quality.longestPauseMs)} s`}
+        {` · ${seconds(quality.leadingSilenceMs)} s of silence before, ${seconds(quality.trailingSilenceMs)} s after`}
+        {quality.speechLevelDbfs !== null ? ` · speech level ${quality.speechLevelDbfs.toFixed(1)} dBFS` : ''}
+        {quality.peakDbfs !== null ? ` · peak ${quality.peakDbfs.toFixed(1)} dBFS` : ''}
+        {quality.levelSpreadDb !== null ? ` · ${quality.levelSpreadDb.toFixed(1)} dB between the loudest and quietest line` : ''}
+      </p>
+      {madeWith ? <p className="text-muted">{madeWith}.</p> : null}
+    </div>
+  );
+}
+
 function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; onChanged: () => void }) {
   const [listened, setListened] = useState(false);
+  const [readWarnings, setReadWarnings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The reviewer must also confirm they read the automatic warnings (when there are any) before approving.
+  const hasWarnings = (variant.quality?.flags.length ?? 0) > 0;
   // Only a clip a person listened to and approved serves candidates. An older approval recorded without
   // listening (the retired bulk-approve run) stays visible here and must be reviewed again.
   const trusted = variant.status === 'approved' && variant.listened;
@@ -134,6 +188,7 @@ function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; on
         </span>
       </div>
       <VariantPlayer variantId={variant.variantId} />
+      <QualityPanel variant={variant} />
       {!trusted ? (
         <label className="flex items-start gap-2 text-xs text-navy">
           <input
@@ -145,9 +200,20 @@ function VariantRow({ variant, onChanged }: { variant: PlacementAudioVariant; on
           <span>I listened to the whole clip: the words match the script and the accent is clear and easy to follow.</span>
         </label>
       ) : null}
+      {!trusted && hasWarnings ? (
+        <label className="flex items-start gap-2 text-xs text-navy">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-primary"
+            checked={readWarnings}
+            onChange={(event) => setReadWarnings(event.target.checked)}
+          />
+          <span>I read the automatic warnings above and, having listened, the clip is still acceptable.</span>
+        </label>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {!trusted ? (
-          <Button size="xs" disabled={busy || !listened} onClick={() => void change('approved')}>
+          <Button size="xs" disabled={busy || !listened || (hasWarnings && !readWarnings)} onClick={() => void change('approved')}>
             Approve for candidates
           </Button>
         ) : (
@@ -466,6 +532,7 @@ function BulkSetFields({
  */
 function BulkPanel({
   waiting,
+  replacesShipped,
   configured,
   voices,
   voicesError,
@@ -473,6 +540,8 @@ function BulkPanel({
   onDone,
 }: {
   waiting: number;
+  /** True when the admin switched on "bulk run replaces shipped recordings too". */
+  replacesShipped: boolean;
   configured: boolean;
   voices: PlacementVoice[] | null;
   voicesError: string | null;
@@ -525,6 +594,9 @@ function BulkPanel({
         Recordings that ship no audio (the alternate Listening recordings and Speaking prompts) stay out of candidates&apos; tests
         until they have a clip a person listened to and approved. This makes a clip for each in the voices below (a
         second voice set is used in turn for accent variety). It never approves: listen to each clip and approve it below.
+        {replacesShipped
+          ? ' The setting "Audio studio: bulk run replaces shipped recordings too" is on, so this also makes a clip for recordings that already ship a recording; the shipped recording keeps serving until you approve the new clip.'
+          : ' To replace the shipped recordings as well, switch on "Audio studio: bulk run replaces shipped recordings too" under Admin > Settings > All backend tunables.'}
       </p>
       {!configured ? (
         <InlineAlert variant="warning">Add the ElevenLabs API key under Admin &gt; Voice design first.</InlineAlert>
@@ -568,6 +640,33 @@ export function PlacementAudioCard() {
   const [voices, setVoices] = useState<PlacementVoice[] | null>(null);
   const [voicesError, setVoicesError] = useState<string | null>(null);
   const [voicesRequested, setVoicesRequested] = useState(false);
+  const [manifestBusy, setManifestBusy] = useState(false);
+  const [manifestNote, setManifestNote] = useState<string | null>(null);
+
+  // The audio manifest (specification of 1 Dec 2026, L-01 evidence): every heard recording with its stable asset id,
+  // version in use, review state, generation record and automatic checks, saved as a JSON file.
+  const downloadManifest = async () => {
+    setManifestBusy(true);
+    setManifestNote(null);
+    try {
+      const manifest = await fetchPlacementAudioManifest();
+      const url = URL.createObjectURL(new Blob([manifest.json], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `placement-audio-manifest-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setManifestNote(
+        `Manifest saved: ${manifest.units} recordings (${manifest.unitsServed} served to candidates), ${manifest.clips} generated clips.`,
+      );
+    } catch (err) {
+      setManifestNote(readErrorMessage(err, 'The manifest could not be made.'));
+    } finally {
+      setManifestBusy(false);
+    }
+  };
 
   const load = useCallback(() => {
     fetchPlacementAudio()
@@ -616,14 +715,26 @@ export function PlacementAudioCard() {
             The shipped recordings are machine-voiced in one voice. Make another clip of the same script in a different,
             legitimate accent, listen to all of it, then approve it. Only approved clips are played to candidates; each
             attempt hears one approved clip of a recording (the same one every time it reloads). A recording with no
-            approved clip keeps its shipped audio. The test grades intelligibility, never an accent.
+            approved clip keeps its shipped audio. The test grades intelligibility, never an accent. Each new clip also
+            carries automatic checks (pace, pauses, level, clipping): they are warnings to read, never an approval. The
+            manifest button saves the inventory of every recording, its version and review state as a JSON file.
           </InfoTip>
         </div>
-        <Button variant="outline" size="sm" onClick={load}>
-          <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" disabled={manifestBusy} onClick={() => void downloadManifest()}>
+            <Download className="mr-2 h-4 w-4" aria-hidden /> {manifestBusy ? 'Preparing the manifest…' : 'Download manifest (JSON)'}
+          </Button>
+          <Button variant="outline" size="sm" onClick={load}>
+            <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> Refresh
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {manifestNote ? (
+          <p role="status" className="text-xs text-muted">
+            {manifestNote}
+          </p>
+        ) : null}
         {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
         {!overview && !error ? <p className="text-sm text-muted">Loading…</p> : null}
         {overview ? (
@@ -634,9 +745,10 @@ export function PlacementAudioCard() {
                 Voice design. Clips that already exist can still be reviewed.
               </InlineAlert>
             ) : null}
-            {waitingForAudio > 0 ? (
+            {waitingForAudio > 0 || overview.bulkTargets > 0 ? (
               <BulkPanel
-                waiting={waitingForAudio}
+                waiting={Math.max(waitingForAudio, overview.bulkTargets)}
+                replacesShipped={overview.bulkIncludesShipped}
                 configured={overview.configured}
                 voices={voices}
                 voicesError={voicesError}

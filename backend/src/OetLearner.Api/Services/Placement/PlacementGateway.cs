@@ -39,6 +39,9 @@ public sealed class PlacementGateway(
             "conflict" => ApiException.Conflict(
                 "placement_stale_submission", "Your submission arrived after the session moved on - refresh and continue."),
             "limit" => ApiException.Conflict("placement_attempt_limit", ex.Message),
+            "invalid" when ex.Message.StartsWith("audio_not_started", StringComparison.Ordinal) => ApiException.Conflict(
+                "placement_audio_not_started",
+                "Your answers are safe. The start of the audio has not reached our server yet - please press Continue again."),
             "unavailable" when ex.Message.StartsWith("assessment_not_ready", StringComparison.Ordinal) => ApiException.ServiceUnavailable(
                 "placement_not_ready", "The placement test is not available right now - please try again shortly."),
             "unavailable" => ApiException.ServiceUnavailable("placement_unavailable", ex.Message),
@@ -150,11 +153,11 @@ public sealed class PlacementGateway(
         });
 
     /// <summary>Record one audio start on the current unit, so the replay allowance survives a reload.</summary>
-    public Task<JsonDocument> RecordUnitPlayAsync(string uid, string sessionId, string module, string? unitKey, CancellationToken ct) =>
+    public Task<JsonDocument> RecordUnitPlayAsync(string uid, string sessionId, string module, string? unitKey, int? playNumber, CancellationToken ct) =>
         RunAsync(async () =>
         {
             await OwnerAsync(uid, sessionId, ct);
-            return Doc(await assessment.RecordUnitPlayAsync(sessionId, module, unitKey, ct));
+            return Doc(await assessment.RecordUnitPlayAsync(sessionId, module, unitKey, playNumber, ct));
         });
 
     /// <summary>Exclude the current unit from scoring after a media failure and serve a replacement.</summary>
@@ -187,6 +190,27 @@ public sealed class PlacementGateway(
             await OwnerAsync(uid, sessionId, ct);
             return Doc(await productive.ComputeFullResultAsync(sessionId, ct));
         });
+
+    /// <summary>The report "so far" for an attempt that is still open (never stored, never finishes the attempt).</summary>
+    public Task<JsonDocument> GetProgressResultAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            return Doc(await productive.ComputeProgressReportAsync(sessionId, ct));
+        });
+
+    /// <summary>The candidate finishes a complete attempt with the parts they have done.</summary>
+    public Task<JsonDocument> FinishAttemptAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            var finished = await productive.FinishAttemptAsync(sessionId, ct);
+            return Doc(new { finished });
+        });
+
+    /// <summary>Where each of the five ways of taking the test stands for this candidate (the landing page).</summary>
+    public Task<JsonDocument> GetOverviewAsync(string uid, CancellationToken ct) =>
+        RunAsync(async () => Doc(new { modes = await assessment.GetOverviewAsync(uid, ct) }));
 
     // ── Speaking ─────────────────────────────────────────────────────
 

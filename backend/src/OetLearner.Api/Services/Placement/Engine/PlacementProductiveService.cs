@@ -557,6 +557,39 @@ public sealed partial class PlacementProductiveService
         return previous;
     }
 
+    /// <summary>Admin tunables (Admin > Settings > All backend tunables, area Placement): the intake floors.</summary>
+    private static int MinRecordingBytes => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMinRecordingBytes.Value;
+    private static double MinRecordingSeconds => OetLearner.Api.Services.TunableConfig.Tunables.PlacementMinRecordingSeconds.Value;
+
+    /// <summary>The earlier upload of this task that is byte-for-byte the recording now arriving, or null. The
+    /// same recording sent again (the first reply was lost on the way back, so the browser retries the take it
+    /// still holds) must be the SAME attempt, never a second one: a technical failure cannot cost the candidate
+    /// a recording. Compared by size first, then by content, so two different takes are never merged.</summary>
+    private async Task<PlacementSpeakingUpload?> FindIdenticalUploadAsync(
+        PlacementProductiveState spk,
+        string taskId,
+        byte[] bytes,
+        CancellationToken ct)
+    {
+        if (!spk.Uploads.TryGetValue(taskId, out var attempts))
+        {
+            return null;
+        }
+        foreach (var earlier in attempts)
+        {
+            if (earlier.SizeBytes != bytes.LongLength)
+            {
+                continue;
+            }
+            var stored = await _recordings.ReadAsync(earlier.StoragePath, ct);
+            if (stored != null && stored.AsSpan().SequenceEqual(bytes))
+            {
+                return earlier;
+            }
+        }
+        return null;
+    }
+
     public async Task<PlacementUploadResult> StoreSpeakingRecordingAsync(
         string sessionId,
         string taskId,
@@ -571,6 +604,13 @@ public sealed partial class PlacementProductiveService
         {
             throw PlacementEngineException.Invalid("The recording is too large (the limit is 20 MB).");
         }
+        // An empty or corrupt capture is not a low-proficiency answer: refuse it before anything is stored or
+        // counted, so the candidate records again and still has both recordings.
+        if (bytes.Length < MinRecordingBytes)
+        {
+            throw PlacementEngineException.Invalid(
+                "That recording is empty or too short to assess. It was not counted as one of your recordings - please record it again.");
+        }
 
         // The container is detected from the bytes; the name the client sent is never trusted.
         var extension = PlacementAudioProbe.ExtensionForBytes(bytes);
@@ -581,9 +621,39 @@ public sealed partial class PlacementProductiveService
 
         // Refuse before storing anything, so a rejected upload leaves no file behind.
         var loaded = await LoadAsync(sessionId, ct);
+
+        // The same recording again (a retry after a lost reply): answer with the attempt it already is.
+        var repeated = await FindIdenticalUploadAsync(loaded.Session.SpkState, taskId, bytes, ct);
+        if (repeated != null)
+        {
+            return new PlacementUploadResult
+            {
+                Status = "uploaded",
+                StoragePath = repeated.StoragePath,
+                Metrics = new PlacementAudioMetrics
+                {
+                    DurationSec = repeated.DurationSec,
+                    ClippingRatio = repeated.ClippingRatio,
+                    SpeechRatio = repeated.SpeechRatio,
+                    Container = repeated.Container,
+                    MetricsProvenance = repeated.MetricsProvenance,
+                    SizeBytes = repeated.SizeBytes,
+                },
+                Attempt = repeated.Attempt,
+                MaxAttempts = PlacementLimits.SpeakingMaxAttempts,
+                AttemptsLeft = Math.Max(0, PlacementLimits.SpeakingMaxAttempts - repeated.Attempt),
+            };
+        }
+
         CheckUploadAllowed(loaded.Session.SpkState, taskId);
 
         var metrics = PlacementAudioProbe.Probe(bytes);
+        // Only a length the server really measured can refuse a recording; an unmeasured length never does.
+        if (metrics.DurationSec is { } measuredSeconds && measuredSeconds < MinRecordingSeconds)
+        {
+            throw PlacementEngineException.Invalid(
+                "That recording was too short to assess. It was not counted as one of your recordings - please record it again and speak for a little longer.");
+        }
         var fileName = await _recordings.SaveAsync(bytes, extension, ct);
         var attemptNo = 0;
 
@@ -656,13 +726,24 @@ public sealed partial class PlacementProductiveService
 
         // Persist the submission BEFORE rating: a provider failure or a crash can
         // never lose the candidate's recording.
+        var alreadyAccepted = false;
         await MutateIfAsync(
             sessionId,
             s =>
             {
+                alreadyAccepted = false;
                 var spk = s.SpkState;
                 if (spk.SubmittedTasks.Contains(taskId))
                 {
+                    // The same recording submitted again (a double tap, or the first reply was lost on the way
+                    // back) is already accepted: it is not an error and never a second assessment. A DIFFERENT
+                    // recording for a submitted task is still refused.
+                    if (spk.AudioPaths.TryGetValue(taskId, out var acceptedPath)
+                        && string.Equals(acceptedPath, fileName, StringComparison.Ordinal))
+                    {
+                        alreadyAccepted = true;
+                        return false;
+                    }
                     throw PlacementEngineException.Conflict("task already submitted");
                 }
                 if (!spk.TaskIds.Contains(taskId))
@@ -692,7 +773,12 @@ public sealed partial class PlacementProductiveService
             },
             ct);
 
-        StartBackgroundRating(sessionId, taskId, PlacementModules.Speaking);
+        // A repeated submit of the same recording starts nothing: the first submit owns the one assessment
+        // (and a held retry keeps its own schedule), so a double tap can never be billed twice.
+        if (!alreadyAccepted)
+        {
+            StartBackgroundRating(sessionId, taskId, PlacementModules.Speaking);
+        }
 
         return new PlacementSubmissionResult
         {
@@ -1199,7 +1285,7 @@ public sealed partial class PlacementProductiveService
                 return;
             }
             var session = loaded.Session;
-            var complete = session.SpkState.Status == "complete" && session.WrtState.Status == "complete";
+            var complete = PlacementScope.IsDone(session);
             if (!complete || PendingTaskIds(session.SpkState).Count > 0 || PendingTaskIds(session.WrtState).Count > 0)
             {
                 return;

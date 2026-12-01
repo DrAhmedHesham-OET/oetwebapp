@@ -8,7 +8,8 @@ namespace OetLearner.Api.Services.Placement.Engine;
 /// Every five minutes it evaluates <see cref="PlacementOpsService"/>; each CRITICAL rule is logged as an
 /// error (so the error tracker sees it) and sent to the admins as an in-app notification and an
 /// immediate email (<see cref="NotificationEventKey.AdminPlacementAlert"/>), at most once per rule per
-/// six-hour window (the notification dedupe key carries the window). Warnings stay in the alert center and the log.
+/// six-hour window (the notification dedupe key carries the window). Warnings stay in the alert center and the log, except
+/// the spend lines an admin set (<c>placement_spend_*</c>, alert only, never blocking), which are sent the same way.
 /// It reads and notifies only: no AI provider is called, nothing about a candidate's attempt changes,
 /// and a failed pass is logged and retried at the next interval.
 /// </summary>
@@ -82,13 +83,25 @@ public sealed class PlacementAlertWorker : BackgroundService
 
         foreach (var alert in alerts)
         {
-            if (!string.Equals(alert.Severity, "critical", StringComparison.Ordinal))
+            // A spend line is one an admin set on purpose (Admin > Settings > All backend tunables > Placement), so crossing it is
+            // sent to the admins like a critical rule, once per window. It stays "warning" because nothing is broken and nothing
+            // is stopped: spend alerts never block a rating.
+            var critical = string.Equals(alert.Severity, "critical", StringComparison.Ordinal);
+            var spendLine = alert.Code.StartsWith("placement_spend_", StringComparison.Ordinal);
+            if (!critical && !spendLine)
             {
                 _logger.LogWarning("PLACEMENT_ALERT {Code} ({Severity}): {Detail}", alert.Code, alert.Severity, alert.Detail);
                 continue;
             }
 
-            _logger.LogError("PLACEMENT_ALERT {Code} (critical): {Detail}", alert.Code, alert.Detail);
+            if (critical)
+            {
+                _logger.LogError("PLACEMENT_ALERT {Code} (critical): {Detail}", alert.Code, alert.Detail);
+            }
+            else
+            {
+                _logger.LogWarning("PLACEMENT_ALERT {Code} ({Severity}): {Detail}", alert.Code, alert.Severity, alert.Detail);
+            }
             try
             {
                 await notifications.CreateForAdminsAsync(

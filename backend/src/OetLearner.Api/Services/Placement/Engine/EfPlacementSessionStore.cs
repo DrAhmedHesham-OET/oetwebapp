@@ -23,7 +23,6 @@ public sealed class EfPlacementSessionStore : IPlacementSessionStore
 {
     private const string StatusOpen = "open";
     private const string StatusComplete = "complete";
-    private const string FullProfile = "full";
     private const int MaxSessionIdLength = 64;
     private const int MaxCandidateUidLength = 128;
     private const int MaxFlagSessionIdLength = 64;
@@ -364,11 +363,10 @@ public sealed class EfPlacementSessionStore : IPlacementSessionStore
         }
     }
 
-    private static bool HasFullResult(PlacementSessionState session)
-    {
-        return session.ResultReport != null
-            && string.Equals(session.ResultReport.ProfileType, FullProfile, StringComparison.Ordinal);
-    }
+    /// <summary>True when the stored report is a finished result: the complete test's profile or the result of a
+    /// stand-alone skill test (a progress report does not count).</summary>
+    private static bool HasFullResult(PlacementSessionState session) =>
+        PlacementAssessmentService.IsResultProfile(session.ResultReport);
 
     private static PlacementSessionState? TryDeserialize(string json)
     {

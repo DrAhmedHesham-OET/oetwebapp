@@ -96,6 +96,11 @@ any device through `GET /v1/placement/session/active`; the server's answer wins 
 |---|---|
 | `POST /session` | body `{targetGoal, targetDetail?, deviceClass}`; goal validated against the five goals; `deviceClass` is bounded to mobile / tablet / desktop; the session is stamped with the current method version |
 | `GET /session/active` | newest unfinished attempt (`{session}` or `{session: null}`) |
+| `GET /overview` | 1 Dec 2026: one line per way of taking the test (`complete`, `listening`, `reading`, `speaking`, `writing`): `status` (`not_started` / `in_progress` / `submitted` / `result_available`), `session_id`, `result_session_id`, `completed_parts`, `total_parts` |
+| `POST /session` `entryMode` | 1 Dec 2026: optional `complete` (default) or `listening` / `reading` / `speaking` / `writing`; refused when the admin tunable `placement.standalone_tests_enabled` is off |
+| `POST /session/{id}/finish` | 1 Dec 2026: finish a complete attempt with the parts done (idempotent); the rest is reported as not assessed |
+| `GET /session/{id}/result/progress` | 1 Dec 2026: the report so far for an open attempt (profile type `partial`; never stored, never an overall level) |
+| `POST /session/{id}/module/{m}/unit/play` | body `{unitKey, playNumber}`: a play is idempotent by number, and it also stamps the unit's start; every objective-flow write retries a concurrent-update conflict |
 | `GET /session/{id}` | adds `target_detail`, `current_part` (1-5, 6 = all parts complete), `method_version` |
 | `POST /session/{id}/module/{m}/start` | idempotent while a delivered unit is still inside its deadline |
 | `POST /session/{id}/responses` | responses may carry `timed_out` (telemetry only; the server deadline decides lateness) |
@@ -397,3 +402,146 @@ mechanism (6C).
 (2) the clips for the alternate Listening recordings and Speaking sets: the bulk run makes them (needs the ElevenLabs
 key) and a person must listen to and approve each one before it serves, plus more accents of the shipped ones; (3) the real-device
 UAT and the measured production figures (latency, cost), which need real attempts.
+
+## 12. Audio delivery, manifest and zero-runtime-TTS proof (1 Dec 2026)
+
+Source: the "Free Placement Test final consolidated engineering specification" of 1 Dec 2026, section 02 (L-01 generate once and deliver many times, L-02 audio quality gate, L-03 playback) and section 08 (C-01 cost). This section records what the audio stream built, the proof that no candidate request can generate speech, and what only a person can do. Playback behaviour (L-03) belongs to the player stream; the delivery facts that bear on it are in 12.6.
+
+### 12.1 What the audio stream built
+
+| Requirement | Built | Where |
+|---|---|---|
+| L-01 stable asset id and approved version | A shipped recording is `{asset}.mp3`, version `v1`. A generated clip is `{asset}~{variantId}.wav`; the variant id is a fresh GUID and the clip's file is written once and never rewritten, so one file name is one content for ever. The unit a candidate is served stores that file name, so a reload keeps the same version. | `PlacementAudioCatalog.FileNameOf`, `ServingPool`, `Choose`; `PlacementAudioStudioService.MakeVariantAsync` |
+| L-01 audio manifest (required evidence) | `GET /v1/admin/placement/audio/manifest` and the "Download manifest (JSON)" button on Admin > Placement > Listening audio and accents | `PlacementAudioStudioService.BuildManifestAsync`, `PlacementAudioManifestEndpoints` |
+| L-01 highest suitable quality; model and settings recorded | Recording quality (24 kHz or 44.1 kHz PCM with an automatic step-down), the voice model and the voice settings are admin settings and are stored on every clip | Tunables `placement.studio_output_format`, `placement.studio_model_id`; `SynthesizePcmAsync`, `FormatChain`, `ResolveModel` |
+| L-01 replace all audio | The bulk run can replace the shipped recordings too (admin setting `placement.studio_bulk_include_shipped`, off by default); it only makes clips, a person approves each | `IsBulkTarget`, `GenerateBatchAsync` |
+| L-02 objective quality gate | Server-computed checks stored with each clip and shown on its card before approval (12.5) | `PlacementAudioQualityGate` |
+| L-02 human gate | Unchanged (owner directive 2026-10-24): approval needs the reviewer's "I listened" confirmation; a clip with automatic warnings also needs the reviewer to confirm they read them | `SetStatusAsync`, `quality-placement-audio-card.tsx` |
+
+### 12.2 Proof of zero runtime TTS (L-01 fourth bullet)
+
+Method: every way audio reaches a candidate was traced, then searched with `grep` across `backend/src/OetLearner.Api/Services/Placement`, `Endpoints/PlacementEndpoints.cs`, `components/placement`, `lib/api/placement.ts`, `lib/api/binary.ts` and `app`, `components`, `lib`, `hooks`, `contexts` for `speechSynthesis`, `SpeechSynthesisUtterance`, `elevenlabs`, `text-to-speech`, `SynthesizeAsync` and `ConversationElevenLabsClient`. Line numbers are at the time of writing (other streams edit these files); the symbol names are the stable reference.
+
+| Candidate path | Code | What it does | Generates speech? |
+|---|---|---|---|
+| Listening unit audio (locator and confirmation units) | `PlacementAssessmentService.cs`: both `_audio.ChooseFor(...)` calls (about lines 750 and 846) build `/api/media/audio/<file>`; a unit whose shipped recording is unhealthy is skipped unless an approved clip exists (`SelectStimulusId`, and the `_audio.HasApproved` filter near line 680) | Picks a file name from the stored index | No |
+| Speaking prompt audio | `PlacementProductiveService.cs`: `PromptAudioFor` (about line 404) and `PromptAudioForAttempt` (about line 422); `SpeakingPromptReady` (about line 359) holds back a heard task that has no recording | Picks a file name; a task with no shipped or approved recording is not served | No |
+| Fetching any of them | `PlacementEndpoints.cs` `GET /v1/placement/audio/{fileName}` (about line 292) calls `PlacementGateway.OpenAudioAsync` (about line 342): a name with `~` reads an APPROVED stored clip through `PlacementAudioCatalog.ReadAsync` (`IFileStorage.OpenReadAsync`), any other name reads `v1.mp3` from disk through `GetAudioPath` / `PlacementSeedBank.Mp3PathFor`; a missing or unapproved clip is a 404 (`placement_audio_unavailable`), never another clip and never speech | Reads stored bytes | No |
+| Sound check, tutorial example, readiness clip | `lib/api/placement.ts` `PLACEMENT_SOUND_CHECK_AUDIO_PATH` = `/v1/placement/audio/sample_tone.mp3` through `fetchPlacementSoundCheckUrl`; `components/placement/placement-sound-check.ts` (`useSoundCheckClip`, `new Audio(url)`), used by `placement-readiness.tsx`, `placement-tutorial.tsx` and `AudioCheckCard` in `placement-preflight.tsx`. The file is `CALIBRATION-DEMO-TONE/v1.mp3`, a 3 s calibration tone (48,944 bytes) | Plays a stored tone | No |
+| Listening player | `components/placement/placement-unit-audio.tsx`: `fetchAuthorizedObjectUrl(apiPath)`, then the shared `HTMLAudioElement` (`getListeningAudio()` in `placement-preflight.tsx`) | Plays the fetched blob | No |
+| Speaking prompt player | `components/placement/placement-speaking-audio.tsx`: `fetchAuthorizedObjectUrl(apiPath)`, then `new Audio()` | Plays the fetched blob | No |
+| Autoplay unlock | `primePlacementAudio` in `placement-preflight.tsx` sets the shared element to `SILENT_WAV`, a `data:audio/wav` URI of a few bytes | Silence, no network | No |
+| Browser speech | No `speechSynthesis` or `SpeechSynthesisUtterance` anywhere in `app`, `components`, `lib`, `hooks` or `contexts` | None | No |
+| The only code that calls the voice provider | `PlacementAudioStudioService` (`SynthesizePcmAsync`, `ListVoicesAsync`, `TryVoiceNamesAsync`). The class is referenced only by the `adminPlacement` routes `/v1/admin/placement/audio*` in `PlacementEndpoints.cs` (about lines 579 to 662), by its DI registration in `PlacementEngineRegistration.cs`, and by two pure helpers (`SplitSegments`, `BuildWav`) that `PlacementEngineSelfCheck.cs` calls without any provider | Admin click only (`AdminReviewOps`), never a schedule, never a candidate | Admin only |
+
+Consequences, all by reading the code: opening a test, pressing Play, refreshing, reconnecting or retaking runs the paths above and nothing else, so none of them can start a generation call; a missing approved clip results in the shipped file, an unserved item (the recording is held back from selection) or a 404 that the player shows as the recoverable "Audio unavailable" state; no browser fallback voice exists. Not proven by reading code, and left to the manual evidence: a network trace of a full test on real devices (12.7).
+
+Shipped audio that no candidate path references: the six `WRT-*-D` dictation prompts (`Data/Placement/audio/prompts/WRT-*-D/v1.mp3`). Writing task selection serves only `ScoredInWritingLevel` tasks (`WritingTasksForAttempt` and `ChooseWritingForm` in `PlacementProductiveService.cs`) and these tasks are not scored, so they are never served. The manifest lists them as `writing_dictation_prompt_not_served`.
+
+### 12.3 The audio manifest
+
+`GET /v1/admin/placement/audio/manifest` (permission `AdminReviewOps`, read-only, admin click only; it reads the audio index and the stored files, writes nothing and calls no generation). Query: `verify` (default true: re-read each stored file to prove its size and SHA-256 and to measure older clips; `verify=false` is a quick read from the index) and `voiceNames` (default false: look the voice names up with one read of the provider's voice list). The Download button saves the response as `placement-audio-manifest-YYYY-MM-DD.json`.
+
+Contents:
+
+- `delivery` and `generation`: the delivery route and rule, and the model, recording format, voice settings and pause the NEXT clip would use.
+- `totals`: recordings, how many are served (by an approved clip or by the shipped recording) and how many are not; clips total, serving, pending, rejected, approved without listening (these do not serve), with stored warnings, without stored checks; bytes; generation calls recorded and, for clips made before calls were recorded, estimated from the script's lines.
+- `units[]`: one per heard recording (the 21 Listening stimuli and the heard Speaking prompts of the pilot bank and of loaded packs): stable `asset_id`, kind, band or route, pack, speaker count, script words and `script_sha256` (the fingerprint of the approved script), `currently_served`, `serving_source` (`approved_clip`, `shipped_recording` or `none`), `versions_in_use` (`v1` or the serving variant ids), `serving_pool` (the file names an attempt can hear, in the order delivery indexes them), the shipped recording (file name, size, duration, SHA-256) and every clip: state, accent, voice ids (and names when asked), model, output format, sample rate, voice settings, size, duration, stored and recomputed SHA-256 and whether they match, who made it and when, who reviewed it and when, the "I listened" confirmation, its position in the serving pool and its automatic checks.
+- `other_shipped[]`: shipped files that are not a recording of the bank (the sound-check tone and the unserved dictation prompts).
+- `rows[]`: the same inventory as one flat row per file (scalar values only), ready for a spreadsheet.
+
+"Which clip an attempt hears first": there is no single first clip. An attempt hears `serving_pool[hash(sessionId|assetId) % pool size]` (a stable FNV-1a hash, so a reload plays the same clip); with one approved clip everyone hears it; with none, the shipped recording.
+
+What the manifest cannot show: invoiced ElevenLabs usage (the studio writes no `AiUsageRecord`; read the provider's own usage page for the bill) and anything about clips approved before the "I listened" confirmation existed beyond what the index recorded. Clips made before this change carry no generation record (model, format, hash); the manifest marks them `older_clip_without_generation_record` and fills in what it can measure from the stored file.
+
+### 12.4 Generation settings (what is used, what an admin can choose)
+
+- Provider ElevenLabs through the platform's existing key and options (Admin > Voice design). Model: the admin setting "Audio studio: voice model" when set, else the model saved under Admin > Voice design, else `eleven_multilingual_v2`. Voice settings (stability, similarity, style, speaker boost) come from Admin > Voice design and are stored on each clip. Voices are chosen per speaker on the card; no voice id is ever supplied by code.
+- Recording format: raw 16-bit mono PCM wrapped in WAV. The admin setting "Audio studio: recording quality" chooses `pcm_24000` (default, about 2.9 MB a minute) or `pcm_44100` (about 5.3 MB a minute, higher plans only). With `pcm_44100` the studio asks first and, when the account refuses the format (a 400, 402, 403 or 422 answer that names the format), steps down to 24 kHz on the first line only; any other refusal (bad voice, no credit, rate limit) is a real failure and is reported. The format actually used is stored on the clip.
+- Default accent: none is imposed. The card fills the accent label from the chosen voice's own accent label; British is chosen by choosing British voices.
+- Auditioning: make several pending clips of one recording with different voices (the same form, repeated), listen to each, approve one and reject the others. A per-clip override of model, format or stability is not available (the request shape is shared; the settings above are global).
+- Decision recorded for the owner: the default stays at 24 kHz. The longest shipped recording is 35.6 s and 569,900 bytes (128 kbps mp3); its 24 kHz WAV equivalent is about 1.7 MB and a 44.1 kHz one about 3.1 MB, which on a 1 Mbps connection is about 14 s and 25 s against the Listening player's 30 s guard (12.6). Pack recordings and longer scripts are longer. Switch to 44.1 kHz only once delivery is lighter (a compact delivery file next to the master) or the player waits on download progress.
+
+### 12.5 Quality gate (L-02): what is measured
+
+Computed in managed code on the PCM the provider returned (no ffmpeg, no provider call) when a clip is made, stored with it and shown on the clip card before approval. They are warnings: nothing here approves or rejects a clip, and a person still listens to all of it. A clip with warnings also needs the reviewer to tick that they read them. A fault in the checks never stops a clip being made (it is stored without them and the card says so). Clips made earlier are measured again from their stored file when the manifest is built with `verify=true`.
+
+| Check | Warning code | Admin setting (Admin > Settings > All backend tunables, area Placement; default) |
+|---|---|---|
+| Pace: words of the script over the time between the first and the last sound | `too_fast`, `too_slow` | Audio check: fastest pace (200) and slowest pace (70) words a minute |
+| Silence inside the clip | `long_pause` | longest pause (2000 ms); level counted as silence (-45 dBFS) |
+| Silence at the start or end | `leading_silence`, `trailing_silence` | longest start or end silence (1500 ms) |
+| Audio cut off | `abrupt_end` | least silence after the last word (20 ms) |
+| Clipping | `clipping` | most clipped samples (20) |
+| Quiet clip | `too_quiet` | quietest speech (-32 dBFS) |
+| Volume between the lines of a conversation | `uneven_volume` | largest volume gap between lines (8 dB) |
+| Silent clip | `no_speech` (severity fail) | none |
+
+Follow-ups that need ffmpeg or a transcription call and were NOT built: integrated loudness in LUFS and true peak (EBU R128), noise floor and room-tone consistency, spectral artefacts that point to a robotic or distorted voice, and an automatic transcript of each clip compared with its script. The existing `FfmpegSpeakingAudioTranscoder` is not reusable for this: its process helper is private and it decodes to 16 kHz mono and re-encodes at 48 kbps, so it would measure a degraded copy.
+
+### 12.6 Delivery (L-01 last bullet)
+
+- Content type: shipped recordings are served as `audio/mpeg`; a clip as the `content_type` stored on it (`audio/wav`). Both go through `Results.File(..., enableRangeProcessing: true)`, which sets `Content-Length` and `Accept-Ranges: bytes` and answers range requests with 206.
+- Caching headers: none are sent today. The audio route is bearer-gated, so any cache must be `private`. A clip's file name is immutable (written once under a fresh GUID, never rewritten, never deleted by code), so its content can never change under the same name: `Cache-Control: private, max-age=86400` is safe for `~variantId` names (a much longer value would keep a withdrawn clip playable from a browser cache for that long). The shipped `{asset}.mp3` name is NOT immutable (the file is `v1.mp3` inside the app image and a deploy can replace it): `Cache-Control: private, max-age=3600` at most. No validators (`ETag`, `Last-Modified`) are sent; `Results.File(path, ...)` accepts `lastModified` and an entity tag if revalidation is wanted.
+- Service worker: `public/sw.js` bypasses exam media (`EXAM_MEDIA_API`: `/v1/media/{id}/content` and `/v1/listening/audio/`) but not `/v1/placement/audio/`, so every placement clip is also copied into Cache Storage by `networkFirstApi` (and can be replayed offline for up to 24 hours). The reasons given for the exam-media bypass (large one-play bodies, quota cost, no offline benefit) apply to placement clips. Adding `placement\/audio\/` to that pattern and bumping `CACHE_VERSION` would stop it and purge the copies. Not done by the audio stream (it does not own that file).
+- Storage and CDN: delivery is by the API itself, from the platform file storage (generated clips) or the API image (shipped recordings). There is no CDN in front of the audio route; CDN delivery is an infrastructure change, not a code change in this stream.
+- `fetchAuthorizedObjectUrl` (`lib/api/binary.ts`) on a slow connection: (1) `fetchWithTimeout` clears its 30 s timer when the response HEADERS arrive, so `response.blob()` has no timeout, no abort and no progress, and a stalled body waits for the browser; (2) there is no retry, so one transient network or 5xx error becomes `audio_unavailable`; (3) the Listening player's own guard (`readyTimeoutRef`, 30 s, cleared on `loadedmetadata`) counts the whole download, so a slow but progressing download is reported as `media_timeout`; (4) no progress is shown and nothing can play before the whole file is in memory; (5) with no cache headers a refresh downloads the whole clip again. Recommended: a stall-based timeout (reset on every received chunk through `response.body.getReader()`), one or two bounded retries with back-off for network errors, 429 and 5xx, a visible progress or "slow connection" state, and a compact delivery file next to the WAV master (needs an encoder, see 12.5).
+
+### 12.7 Owner actions required (code cannot do these)
+
+1. Confirm the ElevenLabs plan and character allowance (Admin > Voice design holds the key). 44.1 kHz needs a higher plan; 24 kHz works on all. Choose "Audio studio: recording quality" and, if wanted, "Audio studio: voice model".
+2. Choose natural British voices for speakers A and B and audition them: make two or three pending clips of the same recording with different voices (the per-recording "Make the clip" form) and listen before committing to a voice set.
+3. Switch on "Audio studio: bulk run replaces shipped recordings too" (Admin > Settings > All backend tunables, area Placement) and run "Make every clip". Without that setting the bulk run only makes clips for recordings that have no playable audio. The run makes pending clips only; it never approves.
+4. Listen to the whole of every new clip, read its automatic warnings, and approve or reject it. Approve exactly one clip per recording if every candidate must hear the same final version; approve two voice sets if accent variety is wanted. Nothing the code does replaces this step (owner directive 2026-10-24). Until a clip is approved the shipped recording keeps serving; the audio is not regenerated until this is done.
+5. Do not withdraw an approval while someone is mid-test: that attempt loses the audio for that unit (reported as a technical failure).
+6. After approving, press Download manifest (JSON) and keep the file as the L-01 inventory (asset ids, versions, review state, hashes, settings).
+7. The network traces and real-device playback (desktop browsers and the Android, iOS, Windows and macOS app webviews, fresh and repeated attempts, a slow connection) are manual evidence: capture a HAR of one full test and check that every audio request is `GET /v1/placement/audio/...` and that none goes to `api.elevenlabs.io`.
+8. Decide whether the sound-check clip stays a 3 s tone (it is not speech) or becomes a spoken British sample; a spoken one needs a new asset and a small change to how the sound-check URL is chosen (not built).
+9. Decide whether to add CDN delivery and the service-worker bypass of 12.6.
+
+## 11. Cost report and controls (1 Dec 2026)
+
+Owner specification of 1 Dec 2026, section 08 (C-01, C-02, C-03). Admin > Placement > Operations > **Measured cost report (last 30 days)**
+(`GET /v1/admin/placement/ops`, field `costReport`). Read-only: it calls no AI provider and writes nothing.
+
+**How to read it**
+
+- **Source.** Every figure is a recorded provider call (`AiUsageRecords`, joined to its control-plane operation, whose resource id carries a hash of the
+  session and task) plus the stored sessions. The report holds no price list. A figure that cannot be measured says "not measured"; it is never shown as 0.
+- **Price missing.** A call that succeeded, recorded tokens and recorded no cost means the provider row has no price. It is counted as unpriced, and every cost
+  beside it is marked "price missing" (a lower bound). Fix: set the per-token price on the OpenCode row (Admin > AI providers).
+- **Per skill.** Listening and Reading are marked from the stored key: no AI call, so their AI cost is zero by construction (their audio is reported in bytes).
+  Speaking is one listening call plus one rating call per recording; Writing is one rating call per response. *Spend* is every call of the window (unfinished
+  attempts and failed calls included). *Mean* and *95th percentile per attempt* are over completed attempts (both productive parts finished in the last 30 days).
+  *Per successful assessment* is all the skill's spend divided by the tasks that ended with a live, usable automated rating, so waste is included.
+- **Complete attempt.** Mean, 95th percentile (nearest rank: with few attempts it is the highest), highest, and *fully loaded* = all placement spend of the window
+  divided by completed attempts (it carries the cost of attempts that were never finished).
+- **Failures and retries.** Failed share of calls and what failed calls cost, *follow-up calls* (the backup listener, the second rater and the quick retry, read from
+  the step suffix of the resource id), tasks that needed at least one automatic retry, and calls that cannot be tied to a task (in the spend, in no per-attempt figure).
+- **Projection at 100, 1,000 and 10,000 completed tests** = the measured mean x N, the 95th percentile x N (a safe upper line that assumes every test is as dear as
+  the 95th-percentile one) and the fully loaded mean x N, plus audio played and data stored per N. Below `placement.cost_projection_min_attempts` completed attempts
+  (default 20) the card says "not enough data", shows N of the number needed and calls the figures indicative only. With no completed attempt there is nothing to project.
+- **Bytes.** *Audio played* is one play of each recording the attempt was served (the clip an approved accent variant serves now, else the shipped file size).
+  *Stored* is the attempt's Speaking recordings (every attempt kept) plus its Writing text. *Audio the platform keeps* is the shipped manifest assets that have a file
+  and the accent variants in the audio index.
+- **Not measured here:** the voice-provider credits of the one-time audio generation (the audio studio does not record them per clip: read the provider's own usage
+  page) and any egress beyond the byte counts above.
+
+**Budget and abuse controls** (Admin > Settings > All backend tunables > Placement; defaults off; never a token quota and never a block on a rating)
+
+| Key | Default | What it does |
+|---|---|---|
+| `placement.spend_alert_day_usd` | 0 (off) | Alerts the admins (alert centre plus the 6-hourly admin message) when today's (UTC) placement AI spend reaches this line. Alert only. |
+| `placement.spend_alert_month_usd` | 0 (off) | The same for the UTC month so far. |
+| `placement.max_starts_per_24h` | 0 (unlimited) | Most attempts one learner may START in a rolling 24 hours. Enforcement point: `PlacementAssessmentService.CreateSessionAsync` (count the learner's sessions created in the last 24 hours with `ListForCandidateAsync`, refuse with `PlacementEngineException.Limit`, which the gateway answers as `placement_attempt_limit`). A resume is never counted. The owner approves a number after reading the card; the card shows how many attempts one learner started in the last 24 hours. |
+| `placement.cost_projection_min_attempts` | 20 | Completed attempts needed before the report calls its figures reliable. |
+| `placement.ai_failure_alert_percent` / `placement.ai_failure_min_calls` | 25 % / 4 | The existing "AI calls are failing" alert, now admin-editable. |
+
+The card also lists every setting that changes what the test costs (rater and listener model and effort, the second rater, answer-length and text-length limits,
+recording-size limits, retry interval, parallel-call gate) with its value in force now. Fixed by design: Listening, Reading and Language Systems cost no AI call;
+recordings and fixed prompts are made once; Speaking is assessed once after submission, no live agent.
+
+**Safe reprocessing (C-03).** A response held for the automatic retry shows a **Retry now** button in the Automatic retry log (`POST /v1/admin/placement/ops/retry-now`,
+audited as `PlacementRatingRetryNow`). It only brings the stored next-attempt time forward; the rating sweep (every 2 minutes) then starts the attempt through the
+claim every automatic attempt takes, and a rating never starts for a response that already has one. A response that a person has, or that already has its rating, is
+refused with the reason. Responses queued for a person are re-rated from the review console (Rescore), which is the existing explicit staff action.

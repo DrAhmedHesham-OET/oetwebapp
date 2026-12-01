@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Headphones, Loader2, M
 import { probePlacementConnection, reportPlacementEvent, uploadPlacementRecording } from '@/lib/api/placement';
 import {
   MIC_CLIPPING_HINT,
+  MIC_PERMISSION_WAIT_MS,
   MIC_QUIET_HINT,
   MicLevelBar,
   RECORDER_UNSUPPORTED_MESSAGE,
@@ -143,11 +144,15 @@ export function ReadinessCheckCard({
   const clip = useSoundCheckClip();
   const mountedRef = useRef(true);
   const micCleanupRef = useRef<(() => void) | null>(null);
+  // Which microphone request is current: a permission prompt answered after "Record" was pressed again (or after
+  // the card closed) is ignored and its microphone released.
+  const micRunRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      micRunRef.current += 1;
       micCleanupRef.current?.();
     };
   }, []);
@@ -277,10 +282,24 @@ export function ReadinessCheckCard({
       return;
     }
     setMic({ status: 'running', message: 'Waiting for microphone permission…' });
+    const run = micRunRef.current + 1;
+    micRunRef.current = run;
+    // An unanswered permission prompt must not leave this check "running" for good: after the wait limit the
+    // candidate is told what to do and can press Record again or continue.
+    const waitTimer = window.setTimeout(() => {
+      if (micRunRef.current !== run || !mountedRef.current) return;
+      setMic({
+        status: 'warn',
+        message: 'We are still waiting for your browser to allow the microphone.',
+        hint: 'Look for a permission request (usually beside the address bar) and choose Allow, then press Record again. You can also continue now and check your microphone before Speaking.',
+      });
+    }, MIC_PERMISSION_WAIT_MS);
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      window.clearTimeout(waitTimer);
+      if (micRunRef.current !== run || !mountedRef.current) return;
       const failure = classifyMicError(error);
       if (failure === 'denied') {
         reportPlacementEvent({ type: 'mic_denied', code: 'readiness' });
@@ -308,6 +327,12 @@ export function ReadinessCheckCard({
           hint: 'Reload the page and try again, or use a different browser.',
         });
       }
+      return;
+    }
+    window.clearTimeout(waitTimer);
+    if (micRunRef.current !== run || !mountedRef.current) {
+      // The candidate pressed Record again or left while the prompt was open: release this microphone.
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     let recorder: MediaRecorder;

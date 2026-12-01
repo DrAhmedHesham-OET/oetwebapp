@@ -212,6 +212,8 @@ export function WritingTaskEditor({
   // The timer ran out, the automatic submit failed and the candidate has not yet
   // pressed Retry: the timeout effect stays quiet until then.
   const [timeoutSubmitFailed, setTimeoutSubmitFailed] = useState(false);
+  // The time ran out with nothing written: the task is not submitted for the candidate; they choose to move on.
+  const [timedOutEmpty, setTimedOutEmpty] = useState(false);
   // Real countdown + timeout enforcement, same pattern as the timed objective
   // modules — extra time is already baked into the server's deadline. The
   // deadline is stamped by the server (see the effect below) so clearing storage,
@@ -397,10 +399,15 @@ export function WritingTaskEditor({
   // whatever text exists is submitted rather than leaving the candidate
   // stuck on an expired task.
   useEffect(() => {
-    if (secondsLeft === 0 && deadlineAt && !isSubmitting && !timeoutSubmitFailed) {
+    if (secondsLeft === 0 && deadlineAt && !isSubmitting && !timeoutSubmitFailed && !timedOutEmpty) {
+      // Never submit nothing on the candidate's behalf: an empty task waits for them to say so.
+      if (wordCount === 0) {
+        setTimedOutEmpty(true);
+        return;
+      }
       void submit(true);
     }
-  }, [deadlineAt, isSubmitting, secondsLeft, submit, timeoutSubmitFailed]);
+  }, [deadlineAt, isSubmitting, secondsLeft, submit, timedOutEmpty, timeoutSubmitFailed, wordCount]);
 
   return (
     <div className="space-y-4">
@@ -453,6 +460,18 @@ export function WritingTaskEditor({
           <p role="alert" className="text-sm text-danger-strong">
             {error}
           </p>
+        ) : null}
+        {timedOutEmpty && wordCount === 0 ? (
+          <div role="alert" className="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-4">
+            <p className="text-sm text-navy">
+              The time for this task is up and nothing was written. It will be recorded as not answered, and you can carry
+              on with the rest of the test.
+            </p>
+            <button type="button" onClick={() => void submit(true)} disabled={isSubmitting} className={PRIMARY_BUTTON}>
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              Continue without writing
+            </button>
+          </div>
         ) : null}
         <button
           type="button"

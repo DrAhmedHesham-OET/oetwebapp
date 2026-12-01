@@ -9,6 +9,10 @@ import {
   setPlacementPackEnabled,
   type PlacementExposure,
   type PlacementInventory,
+  type PlacementKeyAudit,
+  type PlacementKeyAuditSlots,
+  type PlacementKeyAuditSummary,
+  type PlacementKeyAuditWords,
   type PlacementListeningVoices,
   type PlacementPack,
   type PlacementSpeakingForms,
@@ -602,6 +606,219 @@ function ExposureBlock({ exposure }: { exposure: PlacementExposure | null }) {
   );
 }
 
+/* ───────────────────────── Question bank audit ───────────────────────── */
+
+const KEY_AUDIT_REASON_LABEL: Record<string, string> = {
+  no_key: 'No recorded key',
+  key_not_in_options: 'Recorded key is not one of the options',
+  duplicate_options: 'Two options read the same',
+  option_count_out_of_range: 'Fewer than 3 or more than 5 options',
+  key_much_longer: 'Key is much longer than the other options',
+  hedge_cue: 'Key is the only cautious option',
+  absolute_cue: 'Key is the only option without an extreme word',
+  form_inconsistent: 'Options differ in capital letter or full stop',
+};
+
+function keyAuditReason(code: string): string {
+  return KEY_AUDIT_REASON_LABEL[code] ?? code.replace(/_/g, ' ');
+}
+
+function auditCount(value: number, variant: CellVariant): ReactNode {
+  return <Badge variant={value > 0 ? variant : 'slate'}>{value}</Badge>;
+}
+
+function auditPositionCell(slots: PlacementKeyAuditSlots, minItems: number): ReactNode {
+  if (slots.keyed === 0) return '—';
+  return (
+    <>
+      <span className="text-navy">{percent(slots.maxShare)}</span> in position {slots.maxSlot}
+      <span className="block">fair {percent(slots.expectedShare)}</span>
+      {slots.flagged ? (
+        <Badge variant="warning">Over limit</Badge>
+      ) : slots.keyed < minItems ? (
+        <span className="block">few items</span>
+      ) : null}
+    </>
+  );
+}
+
+function auditWordsCell(words: PlacementKeyAuditWords): ReactNode {
+  if (words.keysConsidered === 0) return '—';
+  return (
+    <>
+      <span className="text-navy">{percent(words.keyRate)}</span> / {percent(words.distractorRate)}
+      <span className="block">{words.keysConsidered} keys read</span>
+    </>
+  );
+}
+
+function KeyAuditTable({
+  title,
+  rowHeader,
+  rows,
+  slotMinItems,
+}: {
+  title: string;
+  rowHeader: string;
+  rows: ReadonlyArray<{ key: string; label: string; summary: PlacementKeyAuditSummary }>;
+  slotMinItems: number;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-1 text-xs font-medium text-muted">{title}</p>
+      <table className="w-full min-w-[880px] border-collapse text-sm">
+        <caption className="sr-only">{title}</caption>
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted">
+            <th scope="col" className="py-1.5 pr-3 font-medium">{rowHeader}</th>
+            <th scope="col" className="px-2 py-1.5 text-center font-medium">Items</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Key position</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Key is the longest</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Key near average length</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Cautious words, key / wrong</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Extreme words, key / wrong</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Missing</th>
+            <th scope="col" className="px-2 py-1.5 font-medium">Problems</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ key, label, summary }) => (
+            <tr key={key} className="border-b border-border align-top last:border-0">
+              <th scope="row" className="py-1.5 pr-3 text-left font-medium text-navy">{label}</th>
+              <td className="px-2 py-1.5 text-center font-medium text-navy">{summary.items}</td>
+              <td className="px-2 py-1.5 text-xs text-muted">{auditPositionCell(summary.keySlots, slotMinItems)}</td>
+              <td className="px-2 py-1.5 text-xs text-muted">
+                {summary.keyLength.measured === 0 ? (
+                  '—'
+                ) : (
+                  <>
+                    <span className="text-navy">{percent(summary.keyLength.longestRate)}</span>
+                    <span className="block">fair {percent(summary.keyLength.longestExpectedRate)}</span>
+                    {summary.keyLength.muchLonger > 0 ? (
+                      <span className="block">{summary.keyLength.muchLonger} much longer</span>
+                    ) : null}
+                  </>
+                )}
+              </td>
+              <td className="px-2 py-1.5 text-xs text-muted">
+                {summary.keyLength.measured === 0 ? '—' : percent(summary.keyLength.nearMeanRate)}
+              </td>
+              <td className="px-2 py-1.5 text-xs text-muted">{auditWordsCell(summary.hedge)}</td>
+              <td className="px-2 py-1.5 text-xs text-muted">{auditWordsCell(summary.absolute)}</td>
+              <td className="px-2 py-1.5 text-xs text-muted">
+                <span className="block">Rationale {auditCount(summary.missingRationale, 'warning')}</span>
+                <span className="block">Tag {auditCount(summary.missingTag, 'warning')}</span>
+              </td>
+              <td className="px-2 py-1.5 text-xs text-muted">
+                <span className="block">Broken {auditCount(summary.structuralProblems, 'danger')}</span>
+                <span className="block">Form {auditCount(summary.formInconsistent, 'warning')}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * The question bank audit (specification Q-01 / Q-02): where the correct answers sit, how often the key is the
+ * longest or the only cautious or extreme-worded option, and which items break the bank's own rules. A screen of
+ * the text computed by the server from the loaded bank; not an expert review and not a calibration.
+ */
+function KeyAuditBlock({ audit }: { audit: PlacementKeyAudit | null }) {
+  if (!audit) {
+    return <p className="text-xs text-muted">Question bank audit: not available from this server.</p>;
+  }
+  const { thresholds, scope } = audit;
+  const moduleRows = audit.modules
+    .filter((entry) => entry.summary.items > 0)
+    .map((entry) => ({ key: entry.module, label: moduleLabel(entry.module), summary: entry.summary }));
+  const reasons = Object.entries(audit.byReason).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  return (
+    <section aria-label="Question bank audit" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Question bank audit</p>
+        <Badge variant={audit.flaggedTotal > 0 ? 'warning' : 'success'}>{audit.flaggedTotal} flagged</Badge>
+        <InfoTip label="About the question bank audit" className="h-7 w-7">
+          A screen of the question text, computed on the server each time this report loads. It reads the pilot bank and
+          every content pack that is switched on. It checks where the correct answers sit, how often the correct answer is
+          the longest option or the only one with a cautious or an extreme word, and whether each item follows the bank&apos;s
+          own rules (3 to 5 different options, a recorded key, a rationale, a sub-skill tag). &quot;Fair&quot; is what a
+          random spread would give. Options are shuffled for every candidate, so a position pattern in the stored order does
+          not reach a candidate. Limits: position over {percent(thresholds.slotShare)} with at least {thresholds.slotMinItems} items;
+          key within {percent(thresholds.lengthTolerance)} of the average length counts as similar; a key at least{' '}
+          {Math.round((thresholds.muchLongerRatio - 1) * 100)}% longer than the other options is flagged; options under{' '}
+          {thresholds.minOptionWords} words are not read for word cues. All editable under Admin &gt; Settings &gt; All
+          backend tunables &gt; Placement. Nothing here changes what is served.
+        </InfoTip>
+      </div>
+      <p className="text-xs text-muted">
+        {scope.items} items audited: {scope.pilotItems} pilot
+        {scope.packItems > 0 ? `, ${scope.packItems} from ${scope.packs.join(', ')}` : ''}.
+        {audit.flaggedItems.length < audit.flaggedTotal
+          ? ` The ${audit.flaggedItems.length} most flagged of ${audit.flaggedTotal} are listed.`
+          : ''}
+      </p>
+
+      {moduleRows.length > 0 ? (
+        <KeyAuditTable
+          title="Answer cues and item checks by module (stored option order)"
+          rowHeader="Module"
+          rows={moduleRows}
+          slotMinItems={thresholds.slotMinItems}
+        />
+      ) : null}
+
+      {audit.modules
+        .filter((entry) => entry.bands.length > 0)
+        .map((entry) => (
+          <details key={entry.module} className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-xs font-medium text-navy">
+              {moduleLabel(entry.module)} by CEFR band
+            </summary>
+            <div className="mt-2">
+              <KeyAuditTable
+                title={`${moduleLabel(entry.module)} answer cues and item checks by band`}
+                rowHeader="Band"
+                rows={entry.bands.map((band) => ({ key: band.band ?? 'all', label: band.band ?? 'All', summary: band }))}
+                slotMinItems={thresholds.slotMinItems}
+              />
+            </div>
+          </details>
+        ))}
+
+      {reasons.length > 0 ? (
+        <p className="text-xs text-muted">
+          Flags by reason:{' '}
+          {reasons.map(([code, count]) => `${keyAuditReason(code)} ×${count}`).join(' · ')}
+        </p>
+      ) : null}
+
+      <FindingSection
+        title="Most flagged items"
+        items={audit.flaggedItems}
+        renderItem={(flag) => (
+          <>
+            <span className="font-mono text-navy">{flag.itemId}</span> · {flag.band}
+            {flag.packId ? ` · pack ${flag.packId}` : ''} — {flag.reasons.map(keyAuditReason).join('; ')}
+          </>
+        )}
+      />
+
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-muted">What this audit cannot tell you</p>
+        <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
+          {audit.limitations.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /** Everything below the headline band table: matrices, findings, packs, Writing and Speaking sets, exposure and the voice gap. */
 export function InventoryDetails({
   inventory,
@@ -628,6 +845,7 @@ export function InventoryDetails({
       <WritingFormsBlock forms={inventory.writingForms} />
       <SpeakingFormsBlock forms={inventory.speakingForms} />
       <ExposureBlock exposure={inventory.exposure} />
+      <KeyAuditBlock audit={inventory.keyAudit} />
       <ListeningVoicesBlock voices={inventory.listeningVoices} />
     </div>
   );

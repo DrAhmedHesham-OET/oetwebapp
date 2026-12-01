@@ -212,6 +212,29 @@ public sealed class PlacementAssessmentService
         }
 
         var goal = NormalizeGoal(parameters.TargetGoal);
+        var entryMode = PlacementEntryModes.Normalize(parameters.EntryMode);
+        if (PlacementEntryModes.IsScoped(entryMode) && !OetLearner.Api.Services.TunableConfig.Tunables.PlacementStandaloneTestsEnabled.Value)
+        {
+            throw PlacementEngineException.Unavailable(
+                "The single-skill tests are not available right now. Please start the Complete Placement Test instead.");
+        }
+        // Abuse protection (admin tunable, off by default until the owner approves a number from the Cost report): the most
+        // attempts one learner may START in a rolling 24 hours. Resuming an open attempt never reaches this point.
+        var maxStarts = OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxStartsPer24h.Value;
+        if (maxStarts > 0)
+        {
+            var latestStarts = await _store.ListForCandidateAsync(candidateUid, maxStarts, ct);
+            var windowStart = _clock.GetUtcNow().AddHours(-24);
+            var startedInWindow = latestStarts.Count(s =>
+                DateTimeOffset.TryParse(s.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var startedAt)
+                && startedAt >= windowStart);
+            if (startedInWindow >= maxStarts)
+            {
+                throw PlacementEngineException.Limit(
+                    "You have started the placement test several times in the last 24 hours. Finish the attempt you have open, or try again tomorrow.");
+            }
+        }
+
         var (accommodations, extraTimeIgnored) = ResolveAccommodations(parameters.Accommodations, parameters.MayGrantExtraTime);
 
         var sessionId = "ses_" + Guid.NewGuid().ToString("N").Substring(0, 16);
@@ -221,6 +244,7 @@ public sealed class PlacementAssessmentService
             SessionId = sessionId,
             CandidateUid = candidateUid,
             Mode = "free_beta",
+            EntryMode = entryMode,
             MethodVersion = PlacementMethod.Version,
             DeviceClass = NormalizeDeviceClass(parameters.DeviceClass),
             TargetGoal = goal,
@@ -321,15 +345,12 @@ public sealed class PlacementAssessmentService
     }
 
     /// <summary>The part (1-5) the candidate is on, or 6 when every part is complete.</summary>
-    public static int CurrentPart(PlacementSessionState s)
-    {
-        if (s.LsState.Status != "complete") return 1;
-        if (s.RdState.Status != "complete") return 2;
-        if (s.LsnState.Status != "complete") return 3;
-        if (s.SpkState.Status != "complete") return 4;
-        if (s.WrtState.Status != "complete") return 5;
-        return 6;
-    }
+    public static int CurrentPart(PlacementSessionState s) => PlacementScope.CurrentPart(s);
+
+    /// <summary>True when the stored report is a finished result: the profile of a complete attempt ("full") or of an
+    /// attempt that covered only some skills ("skill"). A "foundation_receptive" or "partial" report is progress only.</summary>
+    internal static bool IsResultProfile(PlacementResultReport? report) =>
+        report != null && (report.ProfileType == "full" || report.ProfileType == "skill");
 
     public static object StateBody(PlacementSessionState s, string rulesetVersion)
     {
@@ -339,6 +360,8 @@ public sealed class PlacementAssessmentService
             session_id = s.SessionId,
             candidate_uid = s.CandidateUid,
             mode = s.Mode,
+            entry_mode = s.EntryMode,
+            finished_early = s.FinishedEarly,
             device_class = s.DeviceClass,
             state_version = s.StateVersion,
             target_goal = s.TargetGoal,
@@ -367,7 +390,7 @@ public sealed class PlacementAssessmentService
             current_part = CurrentPart(s),
             // `has_result` means "the FULL result exists" (a receptive-only report must not
             // make every later resume jump to the final profile).
-            has_result = s.ResultReport != null && s.ResultReport.ProfileType == "full",
+            has_result = IsResultProfile(s.ResultReport),
         };
     }
 
@@ -387,7 +410,7 @@ public sealed class PlacementAssessmentService
             // A full result that is still being assessed stays resumable, so "Show results so far" (or opening a
             // being-assessed result from history) then reloading returns the candidate to the live report instead
             // of the goal step. A settled full result is finished.
-            var finished = s.ResultReport != null && s.ResultReport.ProfileType == "full" && !s.ResultReport.Processing;
+            var finished = IsResultProfile(s.ResultReport) && !s.ResultReport!.Processing;
             if (finished) continue;
             if (DateTimeOffset.TryParse(s.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var created) && created < cutoff)
             {
@@ -396,6 +419,87 @@ public sealed class PlacementAssessmentService
             return StateBody(s, _banks.Bank.RulesetVersion);
         }
         return null;
+    }
+
+    /// <summary>One line for each way of taking the test (the complete test and the four stand-alone skill tests):
+    /// where the candidate's newest attempt of that kind stands. It drives the landing page, so every skill shows
+    /// "not started", "in progress", "submitted" (being assessed) or "result available" with the attempt to open.</summary>
+    public async Task<IReadOnlyList<object>> GetOverviewAsync(string candidateUid, CancellationToken ct)
+    {
+        var recent = await _store.ListForCandidateAsync(candidateUid, 40, ct);
+        var cutoff = _clock.GetUtcNow().AddDays(-14);
+        var lines = new List<object>();
+        foreach (var mode in PlacementEntryModes.All)
+        {
+            PlacementSessionState? open = null;
+            PlacementSessionState? finished = null;
+            foreach (var s in recent)
+            {
+                if (!string.Equals(s.EntryMode, mode, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var isFinished = IsResultProfile(s.ResultReport) && !s.ResultReport!.Processing;
+                if (isFinished)
+                {
+                    finished ??= s;
+                    continue;
+                }
+                var recentEnough = DateTimeOffset.TryParse(s.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var created)
+                    && created >= cutoff;
+                if (recentEnough)
+                {
+                    open ??= s;
+                }
+            }
+
+            var shown = open ?? finished;
+            var totalParts = 0;
+            var completedParts = 0;
+            if (shown != null)
+            {
+                for (var part = 1; part <= 5; part++)
+                {
+                    if (!PlacementScope.Includes(shown, part))
+                    {
+                        continue;
+                    }
+                    totalParts++;
+                    var status = part switch
+                    {
+                        1 => shown.LsState.Status,
+                        2 => shown.RdState.Status,
+                        3 => shown.LsnState.Status,
+                        4 => shown.SpkState.Status,
+                        _ => shown.WrtState.Status,
+                    };
+                    if (string.Equals(status, "complete", StringComparison.Ordinal))
+                    {
+                        completedParts++;
+                    }
+                }
+            }
+
+            // Every part done and nothing waiting for an assessment (a stand-alone Reading or Listening test): the result
+            // is ready to open, even though it is only computed and stored when it is first opened.
+            var openIsReady = open != null
+                && PlacementScope.IsDone(open)
+                && open.SpkState.SubmittedTasks.Count == 0
+                && open.WrtState.SubmittedTasks.Count == 0;
+
+            lines.Add(new
+            {
+                mode,
+                status = open != null
+                    ? (openIsReady ? "result_available" : PlacementScope.IsDone(open) ? "submitted" : "in_progress")
+                    : (finished != null ? "result_available" : "not_started"),
+                session_id = shown?.SessionId,
+                result_session_id = finished?.SessionId,
+                completed_parts = completedParts,
+                total_parts = totalParts,
+            });
+        }
+        return lines;
     }
 
     public Task<bool> DeleteSessionAsync(string sessionId, CancellationToken ct) => _store.DeleteAsync(sessionId, ct);
@@ -543,6 +647,24 @@ public sealed class PlacementAssessmentService
     /// Handles the §4.2 confirmation phase and the §4.1 locator phase. Null means
     /// nothing could be delivered (locator band exhausted).</summary>
     private PlacementDeliveryUnit? DeliverNextUnit(PlacementSessionState session, string moduleName, PlacementSeedBank bank)
+    {
+        var unit = DeliverNextUnitCore(session, moduleName, bank);
+        if (unit is { ModuleComplete: false })
+        {
+            // The question number the candidate sees comes from the server (answered items + 1), stored with the
+            // delivered unit, so a reload or another device shows the same numbers instead of starting again at 1.
+            var firstNumber = (session.ObjectiveState(moduleName)?.Responses.Count ?? 0) + 1;
+            unit.FirstNumber = firstNumber;
+            var stored = session.ObjectiveState(moduleName)?.CurrentDeliveryUnit;
+            if (stored != null)
+            {
+                stored.FirstNumber = firstNumber;
+            }
+        }
+        return unit;
+    }
+
+    private PlacementDeliveryUnit? DeliverNextUnitCore(PlacementSessionState session, string moduleName, PlacementSeedBank bank)
     {
         var mod = session.ObjectiveState(moduleName);
         if (mod == null) return null;
@@ -763,7 +885,40 @@ public sealed class PlacementAssessmentService
         }
     }
 
-    public async Task<PlacementDeliveryUnit?> GetNextUnitAsync(string sessionId, string moduleName, CancellationToken ct)
+    /// <summary>Session flag recorded when a unit's clock was restarted for a candidate who came back after it ran out.</summary>
+    internal const string UnitClockRecoveredFlag = "unit_clock_recovered";
+
+    private const int ConcurrentUpdateAttempts = 6;
+
+    /// <summary>True for the compare-and-swap loss the session store reports when another request of the same
+    /// attempt saved the session first.</summary>
+    private static bool IsConcurrentUpdate(PlacementEngineException ex) =>
+        string.Equals(ex.Kind, "conflict", StringComparison.Ordinal)
+        && ex.Message.Contains("concurrently", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Runs one load-change-save operation again, from a fresh load, when another request of the same
+    /// attempt saved first. The browser reports "audio started" and "play counted" within milliseconds of each
+    /// other, and without this the loser was refused and the candidate later could not submit. Only idempotent
+    /// operations use it; any other failure is raised at once.</summary>
+    private static async Task<T> WithConcurrentRetryAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await operation();
+            }
+            catch (PlacementEngineException ex) when (attempt < ConcurrentUpdateAttempts && IsConcurrentUpdate(ex))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds((30 * attempt) + Random.Shared.Next(0, 40)), ct);
+            }
+        }
+    }
+
+    public Task<PlacementDeliveryUnit?> GetNextUnitAsync(string sessionId, string moduleName, CancellationToken ct) =>
+        WithConcurrentRetryAsync(() => GetNextUnitOnceAsync(sessionId, moduleName, ct), ct);
+
+    private async Task<PlacementDeliveryUnit?> GetNextUnitOnceAsync(string sessionId, string moduleName, CancellationToken ct)
     {
         if (!PlacementModules.IsObjective(moduleName))
         {
@@ -788,10 +943,45 @@ public sealed class PlacementAssessmentService
         if (open != null
             && !open.ModuleComplete
             && open.Items.Count > 0
-            && IsWithinDeadline(open, _clock.GetUtcNow())
             && !openModule!.Responses.Any(r => open.Items.Any(i => string.Equals(i.ItemId, r.ItemId, StringComparison.Ordinal))))
         {
-            return open.Clone();
+            var openNow = _clock.GetUtcNow();
+            // A unit whose clock has not started (the audio never began, or its start was never acknowledged)
+            // cannot have run out of time: it is handed out again unchanged and nothing is skipped.
+            if (open.StartedAt == null || IsWithinDeadline(open, openNow))
+            {
+                return open.Clone();
+            }
+
+            // The clock ran out while the candidate was away (a closed page, a lost connection). The unit is
+            // never dropped silently: it comes back once with a fresh clock, and the plays already used stay used.
+            if (open.Recovered < 1)
+            {
+                open.Recovered += 1;
+                open.StartedAt = null;
+                open.DeadlineAt = DeadlineAfter(openNow, open.TimeBudgetSec + PlacementUnitTiming.UnstartedLeadAllowanceSec);
+                if (!session.Flags.Contains(UnitClockRecoveredFlag))
+                {
+                    session.Flags.Add(UnitClockRecoveredFlag);
+                }
+                session.StateVersion += 1;
+                await _store.SaveAsync(session, loaded.Version, ct);
+                return open.Clone();
+            }
+
+            // A second expiry is an ordinary late answer: recorded as unanswered (never silently dropped),
+            // exactly as a late submission is, and the engine moves on to the next unit.
+            var unanswered = open.Items
+                .Select(i => new PlacementSingleResponse
+                {
+                    ItemId = i.ItemId,
+                    SelectedOptionId = null,
+                    ResponseMs = (long)Math.Round(open.TimeBudgetSec * 1000.0),
+                    TimedOut = true,
+                })
+                .ToList();
+            var late = await SubmitResponsesOnceAsync(sessionId, unanswered, 0, ct);
+            return late.Next;
         }
 
         var unit = DeliverNextUnit(session, moduleName, _banks.Bank);
@@ -838,7 +1028,19 @@ public sealed class PlacementAssessmentService
 
     // ── Submission ───────────────────────────────────────────────────────────
 
-    public async Task<PlacementNextUnitResult> SubmitResponsesAsync(
+    /// <summary>Raised when a Listening unit is submitted before its audio start reached the server. The facade
+    /// turns it into the friendly <c>placement_audio_not_started</c> answer the browser retries.</summary>
+    internal const string AudioNotStartedMessage =
+        "audio_not_started: the start of this unit's audio has not reached the server yet.";
+
+    public Task<PlacementNextUnitResult> SubmitResponsesAsync(
+        string sessionId,
+        IReadOnlyList<PlacementSingleResponse> items,
+        int replayCount,
+        CancellationToken ct) =>
+        WithConcurrentRetryAsync(() => SubmitResponsesOnceAsync(sessionId, items, replayCount, ct), ct);
+
+    private async Task<PlacementNextUnitResult> SubmitResponsesOnceAsync(
         string sessionId,
         IReadOnlyList<PlacementSingleResponse> items,
         int replayCount,
@@ -888,8 +1090,17 @@ public sealed class PlacementAssessmentService
         // (unit/start) before a scored submission is accepted.
         if (mod.CurrentDeliveryUnit != null && mod.CurrentDeliveryUnit.AudioUrl != null && mod.CurrentDeliveryUnit.StartedAt == null)
         {
-            throw PlacementEngineException.Invalid(
-                "This unit's audio has not been reported as started - call unit/start once playback begins before submitting.");
+            if (mod.CurrentDeliveryUnit.PlaysUsed > 0)
+            {
+                // The audio demonstrably began (a play is recorded) but its start acknowledgement was lost or lost a
+                // race with the play report. The recorded play is the proof, so the start is stamped now and the
+                // candidate's answers are accepted instead of being refused for a bookkeeping gap.
+                MarkUnitStarted(mod.CurrentDeliveryUnit, nowTs, DeadlineAfter);
+            }
+            else
+            {
+                throw PlacementEngineException.Invalid(AudioNotStartedMessage);
+            }
         }
 
         foreach (var c in EnemyConflictsFor(bank, mod.UsedItemIds))
@@ -1076,7 +1287,10 @@ public sealed class PlacementAssessmentService
 
     /// <summary>Start the timer on the module's current unit (D-030): idempotent, never
     /// extends an already-started deadline.</summary>
-    public async Task<PlacementDeliveryUnit> StartUnitAsync(string sessionId, string moduleName, CancellationToken ct)
+    public Task<PlacementDeliveryUnit> StartUnitAsync(string sessionId, string moduleName, CancellationToken ct) =>
+        WithConcurrentRetryAsync(() => StartUnitOnceAsync(sessionId, moduleName, ct), ct);
+
+    private async Task<PlacementDeliveryUnit> StartUnitOnceAsync(string sessionId, string moduleName, CancellationToken ct)
     {
         var loaded = await LoadAsync(sessionId, ct);
         var session = loaded.Session;
@@ -1100,8 +1314,15 @@ public sealed class PlacementAssessmentService
     /// <summary>Records one start of the current unit's audio, so the replay allowance survives a reload. The
     /// client sends the unit key it is playing; a report for a unit that is no longer current is ignored (it
     /// never consumes the next unit's allowance).</summary>
-    public async Task<PlacementDeliveryUnit> RecordUnitPlayAsync(
-        string sessionId, string moduleName, string? unitKey, CancellationToken ct)
+    public Task<PlacementDeliveryUnit> RecordUnitPlayAsync(
+        string sessionId, string moduleName, string? unitKey, int? playNumber, CancellationToken ct) =>
+        WithConcurrentRetryAsync(() => RecordUnitPlayOnceAsync(sessionId, moduleName, unitKey, playNumber, ct), ct);
+
+    /// <param name="playNumber">The play the browser is reporting (1 = first, 2 = second). When given, the report is
+    /// idempotent: a repeated or retried report of the same play never counts twice, and a play whose earlier report
+    /// was lost is still counted. Without it the report adds one (older browser builds).</param>
+    private async Task<PlacementDeliveryUnit> RecordUnitPlayOnceAsync(
+        string sessionId, string moduleName, string? unitKey, int? playNumber, CancellationToken ct)
     {
         var loaded = await LoadAsync(sessionId, ct);
         var session = loaded.Session;
@@ -1119,9 +1340,26 @@ public sealed class PlacementAssessmentService
         }
 
         var maxPlays = unit.MaxPlays ?? 2;
-        if (unit.PlaysUsed >= maxPlays) return unit.Clone();
+        var changed = false;
 
-        unit.PlaysUsed += 1;
+        // Reported audio is proof that playback began, so the unit's clock is stamped here too: a start
+        // acknowledgement that was lost can never leave the unit looking as if its audio never played.
+        if (MarkUnitStarted(unit, _clock.GetUtcNow(), DeadlineAfter))
+        {
+            changed = true;
+        }
+
+        var wanted = playNumber.HasValue ? Math.Min(Math.Max(playNumber.Value, 1), maxPlays) : unit.PlaysUsed + 1;
+        if (wanted > unit.PlaysUsed && unit.PlaysUsed < maxPlays)
+        {
+            unit.PlaysUsed = wanted;
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return unit.Clone();
+        }
         var played = unit.Clone();
         session.StateVersion += 1;
         await _store.SaveAsync(session, loaded.Version, ct);

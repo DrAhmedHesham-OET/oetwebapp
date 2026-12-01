@@ -55,6 +55,32 @@ public sealed class PlacementAudioVariant
     [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
     [JsonPropertyName("reviewed_at")] public string? ReviewedAt { get; set; }
     [JsonPropertyName("reviewed_by")] public string? ReviewedBy { get; set; }
+
+    // ── Generation record (specification of 1 Dec 2026, L-01 evidence). Null on a clip made before these fields
+    // existed; the manifest then says so instead of guessing. ──
+    /// <summary>SHA-256 (hex) of the stored file, written when the clip was made. A clip's file name carries its
+    /// variant id and the file is never rewritten, so one name is one content for ever.</summary>
+    [JsonPropertyName("sha256")] public string? Sha256 { get; set; }
+    /// <summary>SHA-256 (hex) of the approved script text the clip was voiced from.</summary>
+    [JsonPropertyName("script_sha256")] public string? ScriptSha256 { get; set; }
+    [JsonPropertyName("model_id")] public string? ModelId { get; set; }
+    /// <summary>The provider output format that was actually used (for example pcm_24000).</summary>
+    [JsonPropertyName("output_format")] public string? OutputFormat { get; set; }
+    [JsonPropertyName("sample_rate_hz")] public int? SampleRateHz { get; set; }
+    [JsonPropertyName("voice_settings")] public PlacementAudioVoiceSettings? VoiceSettings { get; set; }
+    /// <summary>Calls made to the voice provider for this clip (one per voiced line).</summary>
+    [JsonPropertyName("generation_calls")] public int? GenerationCalls { get; set; }
+    /// <summary>Automatic checks measured when the clip was made; shown to the reviewer before approval.</summary>
+    [JsonPropertyName("quality")] public PlacementAudioQuality? Quality { get; set; }
+}
+
+/// <summary>The voice settings a clip was made with (the platform's ElevenLabs settings under Admin &gt; Voice design).</summary>
+public sealed class PlacementAudioVoiceSettings
+{
+    [JsonPropertyName("stability")] public double Stability { get; set; }
+    [JsonPropertyName("similarity_boost")] public double SimilarityBoost { get; set; }
+    [JsonPropertyName("style")] public double Style { get; set; }
+    [JsonPropertyName("use_speaker_boost")] public bool UseSpeakerBoost { get; set; }
 }
 
 public sealed class PlacementAudioIndex
@@ -115,6 +141,20 @@ public sealed class PlacementAudioCatalog
         return variant.Label?.Contains("without listening", StringComparison.OrdinalIgnoreCase) != true;
     }
 
+    /// <summary>The clips an attempt can hear for an asset (every one a person listened to and approved), in the
+    /// order <see cref="Choose"/> indexes them. The admin audio manifest reads the same list, so what it reports is
+    /// exactly what delivery uses.</summary>
+    public static List<PlacementAudioVariant> ServingPool(IReadOnlyList<PlacementAudioVariant> variants, string assetId) =>
+        variants
+            .Where(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal) && ServesCandidates(v))
+            .OrderBy(v => v.VariantId, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>The file name a clip is served under (<c>LSN-B1-S1~3f2a9c01d4be.wav</c>). The variant id is part of the
+    /// name and a clip's file is never rewritten, so one file name is one content for ever.</summary>
+    public static string FileNameOf(PlacementAudioVariant variant) =>
+        variant.AssetId + "~" + variant.VariantId + "." + variant.Extension;
+
     /// <summary>The recording an attempt hears: one clip a person listened to and approved, chosen by a stable
     /// hash of the attempt and the asset, else the shipped recording. Pure: the same inputs always give the same
     /// clip.</summary>
@@ -124,10 +164,7 @@ public sealed class PlacementAudioCatalog
         string sessionId,
         double? originalDurationSec)
     {
-        var approved = variants
-            .Where(v => string.Equals(v.AssetId, assetId, StringComparison.Ordinal) && ServesCandidates(v))
-            .OrderBy(v => v.VariantId, StringComparer.Ordinal)
-            .ToList();
+        var approved = ServingPool(variants, assetId);
         if (approved.Count == 0)
         {
             return new PlacementAudioChoice(assetId + ".mp3", originalDurationSec, null, null);
@@ -135,7 +172,7 @@ public sealed class PlacementAudioCatalog
 
         var chosen = approved[(int)(StableHash(sessionId + "|" + assetId) % (uint)approved.Count)];
         return new PlacementAudioChoice(
-            assetId + "~" + chosen.VariantId + "." + chosen.Extension,
+            FileNameOf(chosen),
             chosen.DurationSec > 0.0 ? chosen.DurationSec : originalDurationSec,
             chosen.VariantId,
             chosen.Accent);

@@ -440,6 +440,14 @@ public static class PlacementResultAssembler
         {
             triggers.Add("Partial profile: receptive skills only.");
         }
+        else if (input.ProfileType == "skill")
+        {
+            triggers.Add("Some skills were not assessed in this attempt, so no overall level is reported.");
+        }
+        else if (input.ProfileType == "partial")
+        {
+            triggers.Add("Some parts of the test have not been completed yet, so no overall level is reported.");
+        }
 
         // Every flag from the skills and the session.
         var allFlags = new List<string>(input.SessionFlags);

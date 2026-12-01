@@ -53,6 +53,7 @@ public static class PlacementEndpoints
                 betaOnly = placement.BetaOnly,
                 access,
                 extraTimePercent = grant?.ExtraTimePercent,
+                standaloneTestsEnabled = OetLearner.Api.Services.TunableConfig.Tunables.PlacementStandaloneTestsEnabled.Value,
             });
         });
 
@@ -73,6 +74,7 @@ public static class PlacementEndpoints
                 TargetGoal = request.TargetGoal,
                 TargetDetail = request.TargetDetail,
                 DeviceClass = request.DeviceClass,
+                EntryMode = request.EntryMode,
                 MayGrantExtraTime = true,
             };
             if (grant is not null)
@@ -191,7 +193,7 @@ public static class PlacementEndpoints
         placement.MapPost("/session/{sessionId}/module/{module}/unit/play", async (
             HttpContext http, PlacementGateway gateway, string sessionId, string module,
             [FromBody] PlacementUnitPlayRequest? request, CancellationToken ct) =>
-            Results.Ok((await gateway.RecordUnitPlayAsync(http.UserId(), sessionId, module, request?.UnitKey, ct)).RootElement));
+            Results.Ok((await gateway.RecordUnitPlayAsync(http.UserId(), sessionId, module, request?.UnitKey, request?.PlayNumber, ct)).RootElement));
 
         // A unit whose media could not be delivered is excluded from scoring
         // (never counted as wrong) and the engine serves a replacement.
@@ -206,7 +208,28 @@ public static class PlacementEndpoints
             return Results.Ok((await gateway.ReportUnitTechnicalAsync(http.UserId(), sessionId, module, request.Reason, ct)).RootElement);
         });
 
+        // ── Five ways of taking the test (landing page) ──────────────────
+        // Where the complete test and each stand-alone skill test stand for this candidate. The literal segment
+        // wins over the {sessionId} routes, so this must not be renamed.
+        placement.MapGet("/overview", async (
+            HttpContext http, PlacementGateway gateway, CancellationToken ct) =>
+            Results.Ok((await gateway.GetOverviewAsync(http.UserId(), ct)).RootElement));
+
+        // The candidate finishes a complete attempt with the parts done. Idempotent.
+        placement.MapPost("/session/{sessionId}/finish", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
+            Results.Ok((await gateway.FinishAttemptAsync(http.UserId(), sessionId, ct)).RootElement))
+            .RequireRateLimiting("PerUserWrite");
+
         // ── Results ──────────────────────────────────────────────────────
+        // The report so far for an open attempt: never stored, never an overall level.
+        placement.MapGet("/session/{sessionId}/result/progress", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
+        {
+            var report = await gateway.GetProgressResultAsync(http.UserId(), sessionId, ct);
+            return Results.Content(PlacementCandidateView.Sanitise(report.RootElement.GetRawText()), "application/json");
+        });
+
         placement.MapGet("/session/{sessionId}/result/receptive", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
         {
@@ -229,7 +252,14 @@ public static class PlacementEndpoints
             var report = await gateway.GetFullResultAsync(learnerId, sessionId, ct);
             // The stored copy keeps every rating (staff review); the candidate's copy withholds the
             // indicators of a response still queued for a person.
-            await UpsertPlacementResultAsync(db, learnerId, sessionId, report.RootElement, ct);
+            // A report labelled "partial" is progress on an attempt that is still open: it never becomes a history row.
+            var isProgressOnly = report.RootElement.TryGetProperty("profileType", out var profileType)
+                && profileType.ValueKind == JsonValueKind.String
+                && string.Equals(profileType.GetString(), "partial", StringComparison.Ordinal);
+            if (!isProgressOnly)
+            {
+                await UpsertPlacementResultAsync(db, learnerId, sessionId, report.RootElement, ct);
+            }
             return Results.Content(PlacementCandidateView.Sanitise(report.RootElement.GetRawText()), "application/json");
         });
 
@@ -266,9 +296,13 @@ public static class PlacementEndpoints
         // ── Shipped audio: Listening stimuli, Speaking prompts, sound check ─
         // Learner-gated (the player fetches it with the learner's bearer token).
         // A shipped recording, or an APPROVED accent variant of one (the file name carries ~variantId).
-        placement.MapGet("/audio/{fileName}", async (PlacementGateway gateway, string fileName, CancellationToken ct) =>
+        placement.MapGet("/audio/{fileName}", async (HttpContext http, PlacementGateway gateway, string fileName, CancellationToken ct) =>
         {
             var audio = await gateway.OpenAudioAsync(fileName, ct);
+            // A clip file name carries its variant id and is written once under it, so its content never changes: a day in
+            // the browser's own cache is safe (and a slow connection does not download it again on a refresh). A shipped
+            // file can be replaced by a deploy, so it is kept for an hour only. Private: the route is bearer-gated.
+            http.Response.Headers.CacheControl = fileName.Contains('~') ? "private, max-age=86400" : "private, max-age=3600";
             return audio.Bytes is not null
                 ? Results.File(audio.Bytes, audio.ContentType, enableRangeProcessing: true)
                 : Results.File(audio.Path!, audio.ContentType, enableRangeProcessing: true);
@@ -419,6 +453,10 @@ public static class PlacementEndpoints
         // ── Reviewer / admin surface (staff never log into the engine) ──
         var adminPlacement = v1.MapGroup("/admin/placement")
             .RequireAuthorization("AdminOnly");
+
+        // Admin evidence and operations added by the 1 Dec 2026 specification (each lives in its own file).
+        adminPlacement.MapPlacementCostAdmin();
+        adminPlacement.MapPlacementAudioManifest();
 
         // Granular permissions (the group-level AdminOnly alone is not enough;
         // AdminEndpointAuthorizationInventoryTests). Every console route maps
@@ -967,7 +1005,8 @@ public sealed class PlacementEnabledFilter : IEndpointFilter
 
 // ── DTOs ─────────────────────────────────────────────────────────────
 
-public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? TargetDetail, string? DeviceClass);
+/// <param name="EntryMode">"complete" (default) or a stand-alone skill test: listening, reading, speaking, writing.</param>
+public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? TargetDetail, string? DeviceClass, string? EntryMode = null);
 public sealed record PlacementSpeakingSubmitRequest(string? StoragePath, int? UploadFailures = null);
 /// <summary>A Writing draft or submission. <c>AutoSubmitted</c> and <c>AutosaveErrors</c> are optional
 /// telemetry the browser adds to a submission (a timer auto-submit; failed server autosaves).</summary>
@@ -985,7 +1024,8 @@ public sealed record PlacementAudioBulkSet(string? Accent, List<string>? VoiceId
 public sealed record PlacementAudioBulkRequest(List<PlacementAudioBulkSet>? Sets, int? BatchSize);
 /// <summary>One audio start reported by the candidate's player. The unit key is the item set it is playing, so a
 /// report that arrives after the engine moved on never consumes the next unit's allowance.</summary>
-public sealed record PlacementUnitPlayRequest(string? UnitKey);
+/// <summary><c>PlayNumber</c> (1 or 2) makes the report idempotent: a retried report of the same play is never counted twice.</summary>
+public sealed record PlacementUnitPlayRequest(string? UnitKey, int? PlayNumber = null);
 public sealed record PlacementUnitTechnicalRequest(string? Reason)
 {
     /// <summary>Mirrors the engine's accepted reasons; anything else is

@@ -115,6 +115,8 @@ public sealed class PlacementCreateSessionParams
     public string? UiLanguage { get; set; }
     public PlacementAccommodations? Accommodations { get; set; }
     public string? DeviceClass { get; set; }
+    /// <summary>"complete" (default) or a stand-alone skill test (<see cref="PlacementEntryModes"/>).</summary>
+    public string? EntryMode { get; set; }
 
     /// <summary>True only for the trusted platform (the OET API acting for an
     /// admin-approved grant). A candidate can never set their own extra time.</summary>

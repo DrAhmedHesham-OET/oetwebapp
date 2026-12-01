@@ -34,9 +34,12 @@
  * never cached, because the Cache API ignores the server's `private, no-store` (manual-payment proof brief, 13 Nov 2026).
  * v14 purges cached /v1/billing/content bodies: that public copy map carries the admin-chosen checkout promo code, and an
  * offline-fallback copy could offer a code the admin already changed or ended (one-tap promo copy button, 21 Nov 2026).
+ * v15 purges cached /v1/placement/audio/ clips: placement Listening and Speaking-prompt recordings are one-play-limited bodies
+ * the browser's own HTTP cache already serves (the route sends `Cache-Control: private`), so a second copy in Cache Storage
+ * could replay a clip an admin had since withdrawn (Free Placement Test specification, 1 Dec 2026).
  */
 
-const CACHE_VERSION = 'oet-v14';
+const CACHE_VERSION = 'oet-v15';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 const CURRENT_CACHES = [STATIC_CACHE, API_CACHE];
@@ -70,7 +73,7 @@ const MEDIA_CDN_HOST = /\.b-cdn\.net$/i;
 // Both are large one-play-only bodies; caching them is a quota cost with no
 // offline benefit, because an attempt cannot be scored offline anyway.
 // Unanchored: the browser reaches the API through the /api/backend proxy, so the path never starts with /v1/.
-const EXAM_MEDIA_API = /\/v1\/(media\/[^/]+\/content|listening\/audio\/)/i;
+const EXAM_MEDIA_API = /\/v1\/(media\/[^/]+\/content|listening\/audio\/|placement\/audio\/)/i;
 
 // Course Materials download byte streams (signed link, HTTP Range resume): never intercepted or cached. A file body of
 // up to hundreds of MB in Cache Storage is pure quota cost, and a 206 partial response cannot be cached at all, so

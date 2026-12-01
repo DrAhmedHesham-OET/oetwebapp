@@ -46,6 +46,10 @@ export function ResultReportCard({
   );
   const processing = isPlacementReportProcessing(report);
   const isPartial = skills.length < PRIMARY_SKILLS.length || skills.some((skill) => skill.status !== 'measured');
+  // The overall profile needs a measured level in all four skills (specification A-03). The server applies the same
+  // rule when it builds the headline; this only guards an older or partly stored report.
+  const overallAllowed =
+    skills.length === PRIMARY_SKILLS.length && skills.every((skill) => skill.status === 'measured' && Boolean(skill.band));
   const reasons = report.confidenceReasons ?? report.confidence_reasons ?? [];
   const retestAdvice = report.retestAdvice ?? report.retest_advice;
   // A productive skill queued for a person has no verified trait profile yet. Its preliminary indicators
@@ -97,7 +101,7 @@ export function ResultReportCard({
         </p>
         <HeadingTag className="text-xl font-semibold text-navy">{title}</HeadingTag>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Headline report={report} processing={processing} />
+          <Headline report={report} processing={processing} overallAllowed={overallAllowed} />
           <span className="rounded-full border border-border bg-background-light px-2.5 py-0.5 text-xs font-semibold text-navy">
             Confidence: {confidenceLabel(report.confidence)}
           </span>
@@ -116,6 +120,9 @@ export function ResultReportCard({
             Profile type: <span className="font-semibold text-navy">{profileLabel}</span>
           </p>
         ) : null}
+        <p className="text-xs text-muted">
+          This is a diagnostic estimate to guide your study. It is not an official OET result or a CEFR-certified score.
+        </p>
       </header>
 
       {processing ? (
@@ -248,6 +255,10 @@ export function profileTypeLabel(profileType: string | null | undefined): string
       return 'Foundation profile (Language Systems, Reading and Listening - Speaking and Writing not yet measured)';
     case 'full':
       return 'Full diagnostic profile';
+    case 'skill':
+      return 'Skill result (a skill that was not part of this attempt is shown as not assessed, and there is no overall level)';
+    case 'partial':
+      return 'Progress so far (not a final result, and no overall level)';
     default:
       return null;
   }
@@ -292,12 +303,22 @@ function evidenceLine(
   if (underReview) return 'Evidence: queued for human review';
   if (skill.status === 'measured') return amount ? `Evidence: measured, based on ${amount}` : 'Evidence: measured';
   if (skill.status === 'not_measured') return 'Evidence: not measured yet';
-  return amount ? `Evidence: not enough yet, based on ${amount}` : 'Evidence: not enough yet';
+  // No level exists here, so the count is what was answered, never "the basis" of a result.
+  const done = evidence?.basis === 'tasks' ? 'rated' : 'answered';
+  return amount ? `Evidence: ${amount} ${done}, not enough to confirm a level` : 'Evidence: not enough yet';
 }
 
-function Headline({ report, processing }: { report: PlacementResultReport; processing: boolean }) {
+function Headline({
+  report,
+  processing,
+  overallAllowed,
+}: {
+  report: PlacementResultReport;
+  processing: boolean;
+  overallAllowed: boolean;
+}) {
   const { kind, band, range } = report.headline ?? { kind: 'none', band: null, range: null };
-  const text = headlineText(kind, band, bandText(null, range));
+  const text = overallAllowed ? headlineText(kind, band, bandText(null, range)) : null;
   if (text) return <span className="text-sm font-semibold text-navy">{text}</span>;
   return (
     <span className="text-sm text-muted">
@@ -325,6 +346,21 @@ function isUnderReview(skill: PlacementSkillResult): boolean {
 function mentionsUnderReview(line: string, labels: string[]): boolean {
   const text = line.trim().toLowerCase();
   return labels.some((label) => text.startsWith(`${label.toLowerCase()}:`));
+}
+
+/** The engine's notes for a Speaking or Writing skill with too little evidence are written for staff; shown in plain words. */
+const NOTE_WORDING: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^fewer than 3 usable spontaneous responses/i, 'Fewer than three of your spoken responses could be used as evidence for a level.'],
+  [/^fewer than 2 usable scored writing tasks/i, 'Fewer than two of your written tasks could be used as evidence for a level.'],
+  [/^evidence below route thresholds/i, 'Your responses did not give enough evidence to confirm a level.'],
+];
+
+function plainNote(note: string | undefined): string {
+  const text = (note ?? '').trim();
+  if (!text) return 'There was not enough usable evidence to place this skill.';
+  const known = NOTE_WORDING.find(([pattern]) => pattern.test(text));
+  const plain = known ? known[1] : text;
+  return /[.!?]$/.test(plain) ? plain : `${plain}.`;
 }
 
 function actionSkillLabel(skill: string): string | null {
@@ -365,7 +401,8 @@ function SkillTile({
     state = {
       tone: 'text-muted',
       text: 'Not enough evidence yet',
-      detail: (skill.notes ?? [])[0] ?? 'There was not enough usable evidence to place this skill.',
+      // Never a level: say why in plain words, then the way forward (specification A-02).
+      detail: `${plainNote((skill.notes ?? [])[0])} More assessment is needed before a level is shown. Retake this part in a new attempt to add the missing evidence.`,
     };
   }
 
@@ -422,8 +459,9 @@ function indicatorFor(value: string) {
 }
 
 function basisText(item: PlacementSubskillItem): string {
-  const noun = item.basis === 'tasks' ? 'task' : 'item';
-  return `based on ${item.total} ${noun}${item.total === 1 ? '' : 's'}`;
+  if (item.basis === 'tasks') return `based on ${item.total} task${item.total === 1 ? '' : 's'}`;
+  // Questions: the real counts. Only answered questions are in the total, so a question that timed out is not counted.
+  return item.total === 0 ? 'no answered questions yet' : `${item.correct} of ${item.total} answered correctly`;
 }
 
 function SubskillRow({ item }: { item: PlacementSubskillItem }) {

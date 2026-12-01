@@ -336,6 +336,110 @@ export interface PlacementExposure {
   hotMinSessions: number;
 }
 
+// ── Question bank audit (specification Q-01 / Q-02) ─────────────────
+
+/** Where the correct answers sit among the stored option positions. Delivery shuffles the options per candidate. */
+export interface PlacementKeyAuditSlots {
+  /** Option position ("1", "2", ...) -> how many keys sit there. */
+  counts: Record<string, number>;
+  keyed: number;
+  maxSlot: number;
+  /** 0..1 */
+  maxShare: number;
+  /** 0..1 - what a fair spread would give that slot. */
+  expectedShare: number;
+  /** True once enough items back the figure and one position holds more than the limit. */
+  flagged: boolean;
+}
+
+export interface PlacementKeyAuditLength {
+  measured: number;
+  longest: number;
+  /** 0..1 - how often the key is the strictly longest option. */
+  longestRate: number;
+  /** 0..1 - how often a fair spread would make it so. */
+  longestExpectedRate: number;
+  muchLonger: number;
+  muchLongerRate: number;
+  nearMean: number;
+  nearMeanRate: number;
+}
+
+/** How often the key and the wrong options contain a word of a fixed list (cautious words, or extreme words). */
+export interface PlacementKeyAuditWords {
+  keysConsidered: number;
+  keysWithWord: number;
+  keyRate: number;
+  distractorsConsidered: number;
+  distractorsWithWord: number;
+  distractorRate: number;
+}
+
+/** One module (band null) or one band of a module. */
+export interface PlacementKeyAuditSummary {
+  module: string;
+  band: string | null;
+  items: number;
+  itemsWithKey: number;
+  /** Number of options -> items. */
+  optionCounts: Record<string, number>;
+  keySlots: PlacementKeyAuditSlots;
+  keyLength: PlacementKeyAuditLength;
+  hedge: PlacementKeyAuditWords;
+  absolute: PlacementKeyAuditWords;
+  formInconsistent: number;
+  /** Items with no recorded key, a key that is not an option, a duplicated option, or fewer than 3 / more than 5 options. */
+  structuralProblems: number;
+  missingRationale: number;
+  missingTag: number;
+}
+
+export interface PlacementKeyAuditModule {
+  module: string;
+  summary: PlacementKeyAuditSummary;
+  bands: PlacementKeyAuditSummary[];
+}
+
+export interface PlacementKeyAuditFlag {
+  itemId: string;
+  module: string;
+  band: string;
+  packId: string | null;
+  /** Reason codes, for example 'key_much_longer' (kept as sent). */
+  reasons: string[];
+}
+
+export interface PlacementKeyAuditThresholds {
+  /** 0..1 */
+  slotShare: number;
+  slotMinItems: number;
+  /** 0..1 */
+  lengthTolerance: number;
+  /** 1.3 = the key is at least 30 percent longer than the other options. */
+  muchLongerRatio: number;
+  minOptionWords: number;
+  minOptions: number;
+  maxOptions: number;
+  hedgeWords: string[];
+  absoluteWords: string[];
+}
+
+/**
+ * A screen of the question text for answer cues and structural problems, computed on the server from the
+ * loaded bank each time the inventory is read. It is not an expert review and not a calibration.
+ */
+export interface PlacementKeyAudit {
+  scope: { items: number; pilotItems: number; packItems: number; packs: string[] };
+  modules: PlacementKeyAuditModule[];
+  /** The most flagged items, capped by the server; `flaggedTotal` counts all of them. */
+  flaggedItems: PlacementKeyAuditFlag[];
+  flaggedTotal: number;
+  /** Reason code -> flagged items. */
+  byReason: Record<string, number>;
+  thresholds: PlacementKeyAuditThresholds;
+  limitations: string[];
+}
+
 /** The rules the server applied when it flagged cells; the UI quotes them rather than keeping its own copy. */
 export interface PlacementInventoryThresholds {
   /** A module x band with fewer operational items than this is thin. */
@@ -383,6 +487,8 @@ export interface PlacementInventory {
   speakingForms: PlacementSpeakingForms[];
   /** Null on a server that predates the field. */
   exposure: PlacementExposure | null;
+  /** Question bank audit; null on a server that predates it or when the server could not compute it. */
+  keyAudit: PlacementKeyAudit | null;
   thresholds: PlacementInventoryThresholds;
 }
 
@@ -497,6 +603,100 @@ function toExposureItem(row: ApiRecord): PlacementExposureItem {
     packId: toNullableString(row.pack_id),
     count: toCount(row.count),
     share: toCount(row.share),
+  };
+}
+
+function toKeyAuditWords(value: unknown): PlacementKeyAuditWords {
+  const row: ApiRecord = toSectionRecord(value) ?? {};
+  return {
+    keysConsidered: toCount(row.keys_considered),
+    keysWithWord: toCount(row.keys_with_word),
+    keyRate: toCount(row.key_rate),
+    distractorsConsidered: toCount(row.distractors_considered),
+    distractorsWithWord: toCount(row.distractors_with_word),
+    distractorRate: toCount(row.distractor_rate),
+  };
+}
+
+function toKeyAuditSummary(row: ApiRecord): PlacementKeyAuditSummary {
+  const slots: ApiRecord = toSectionRecord(row.key_slots) ?? {};
+  const length: ApiRecord = toSectionRecord(row.key_length) ?? {};
+  return {
+    module: String(row.module ?? ''),
+    band: toNullableString(row.band),
+    items: toCount(row.items),
+    itemsWithKey: toCount(row.items_with_key),
+    optionCounts: toCountMap(row.option_counts),
+    keySlots: {
+      counts: toCountMap(slots.counts),
+      keyed: toCount(slots.keyed),
+      maxSlot: toCount(slots.max_slot),
+      maxShare: toCount(slots.max_share),
+      expectedShare: toCount(slots.expected_share),
+      flagged: slots.flagged === true,
+    },
+    keyLength: {
+      measured: toCount(length.measured),
+      longest: toCount(length.longest),
+      longestRate: toCount(length.longest_rate),
+      longestExpectedRate: toCount(length.longest_expected_rate),
+      muchLonger: toCount(length.much_longer),
+      muchLongerRate: toCount(length.much_longer_rate),
+      nearMean: toCount(length.near_mean),
+      nearMeanRate: toCount(length.near_mean_rate),
+    },
+    hedge: toKeyAuditWords(row.hedge),
+    absolute: toKeyAuditWords(row.absolute),
+    formInconsistent: toCount(row.form_inconsistent),
+    structuralProblems: toCount(row.structural_problems),
+    missingRationale: toCount(row.missing_rationale),
+    missingTag: toCount(row.missing_tag),
+  };
+}
+
+function toStringList(value: unknown): string[] {
+  return (Array.isArray(value) ? value : []).filter((entry): entry is string => typeof entry === 'string');
+}
+
+/** Null when the server sent no audit, or sent `unavailable` because it could not compute one. */
+function toKeyAudit(value: unknown): PlacementKeyAudit | null {
+  const audit = toSectionRecord(value);
+  if (!audit || audit.unavailable === true) return null;
+  const scope: ApiRecord = toSectionRecord(audit.scope) ?? {};
+  const thresholds: ApiRecord = toSectionRecord(audit.thresholds) ?? {};
+  return {
+    scope: {
+      items: toCount(scope.items),
+      pilotItems: toCount(scope.pilot_items),
+      packItems: toCount(scope.pack_items),
+      packs: toStringList(scope.packs),
+    },
+    modules: toRecordRows(audit.modules).map((row) => ({
+      module: String(row.module ?? ''),
+      summary: toKeyAuditSummary(toSectionRecord(row.summary) ?? {}),
+      bands: toRecordRows(row.bands).map(toKeyAuditSummary),
+    })),
+    flaggedItems: toRecordRows(audit.flagged_items).map((row) => ({
+      itemId: String(row.item_id ?? ''),
+      module: String(row.module ?? ''),
+      band: String(row.band ?? ''),
+      packId: toNullableString(row.pack_id),
+      reasons: toStringList(row.reasons),
+    })),
+    flaggedTotal: toCount(audit.flagged_total),
+    byReason: toCountMap(audit.by_reason),
+    thresholds: {
+      slotShare: toCount(thresholds.slot_share),
+      slotMinItems: toCount(thresholds.slot_min_items),
+      lengthTolerance: toCount(thresholds.length_tolerance),
+      muchLongerRatio: toCount(thresholds.much_longer_ratio),
+      minOptionWords: toCount(thresholds.min_option_words),
+      minOptions: toCount(thresholds.min_options),
+      maxOptions: toCount(thresholds.max_options),
+      hedgeWords: toStringList(thresholds.hedge_words),
+      absoluteWords: toStringList(thresholds.absolute_words),
+    },
+    limitations: toStringList(audit.limitations),
   };
 }
 
@@ -624,6 +824,7 @@ export async function fetchPlacementInventory(): Promise<PlacementInventory> {
           hotMinSessions: toNumberOrNull(exposure.hot_min_sessions) ?? 20,
         }
       : null,
+    keyAudit: toKeyAudit(payload.key_audit),
     thresholds: {
       thinBandItems: toNumberOrNull(thresholds.thin_band_items) ?? DEFAULT_INVENTORY_THRESHOLDS.thinBandItems,
       thinSubskillItems: toNumberOrNull(thresholds.thin_subskill_items) ?? DEFAULT_INVENTORY_THRESHOLDS.thinSubskillItems,
@@ -683,6 +884,37 @@ export interface PlacementAudioVariant {
   createdBy: string | null;
   reviewedAt: string | null;
   reviewedBy: string | null;
+  /** How the clip was made (null on a clip made before the studio recorded it). */
+  modelId: string | null;
+  outputFormat: string | null;
+  sampleRateHz: number | null;
+  /** SHA-256 of the stored file. */
+  sha256: string | null;
+  /** Automatic checks measured when the clip was made; null on an older clip. */
+  quality: PlacementAudioQuality | null;
+}
+
+/** One automatic warning about a clip. The reviewer must read it; it never approves or rejects. */
+export interface PlacementAudioQualityFlag {
+  code: string;
+  /** 'warn' | 'fail'. */
+  severity: string;
+  message: string;
+}
+
+/** Objective checks measured on a clip. Warnings only: a person still listens to the whole clip before approving. */
+export interface PlacementAudioQuality {
+  durationSec: number;
+  words: number;
+  wordsPerMinute: number | null;
+  leadingSilenceMs: number;
+  trailingSilenceMs: number;
+  longestPauseMs: number;
+  peakDbfs: number | null;
+  speechLevelDbfs: number | null;
+  /** Gap in dB between the loudest and the quietest line; null for a one-line clip. */
+  levelSpreadDb: number | null;
+  flags: PlacementAudioQualityFlag[];
 }
 
 /** A recording that can have variants: a Listening stimulus or a Speaking prompt that is heard. */
@@ -714,6 +946,10 @@ export interface PlacementAudioOverview {
   generatedAt: string;
   /** True once the voice provider (ElevenLabs) has its key. */
   configured: boolean;
+  /** Recordings the bulk "make every clip" run would work on now. */
+  bulkTargets: number;
+  /** True when the admin switched on "bulk run replaces shipped recordings too" (the replace-all-audio run). */
+  bulkIncludesShipped: boolean;
   assets: PlacementAudioAsset[];
   /** Accents with at least one clip a person listened to and approved. */
   accents: PlacementAudioAccent[];
@@ -726,6 +962,27 @@ export interface PlacementVoice {
   accent: string | null;
   gender: string | null;
   labels: Record<string, string>;
+}
+
+function toAudioQuality(value: unknown): PlacementAudioQuality | null {
+  const row = toSectionRecord(value);
+  if (!row) return null;
+  return {
+    durationSec: toCount(row.duration_sec),
+    words: toCount(row.words),
+    wordsPerMinute: toNumberOrNull(row.words_per_minute),
+    leadingSilenceMs: toCount(row.leading_silence_ms),
+    trailingSilenceMs: toCount(row.trailing_silence_ms),
+    longestPauseMs: toCount(row.longest_pause_ms),
+    peakDbfs: toNumberOrNull(row.peak_dbfs),
+    speechLevelDbfs: toNumberOrNull(row.speech_level_dbfs),
+    levelSpreadDb: toNumberOrNull(row.level_spread_db),
+    flags: toRecordRows(row.flags).map((flag) => ({
+      code: String(flag.code ?? ''),
+      severity: String(flag.severity ?? 'warn'),
+      message: String(flag.message ?? ''),
+    })),
+  };
 }
 
 function toAudioVariant(row: ApiRecord): PlacementAudioVariant {
@@ -744,6 +1001,11 @@ function toAudioVariant(row: ApiRecord): PlacementAudioVariant {
     createdBy: toNullableString(row.created_by),
     reviewedAt: toNullableString(row.reviewed_at),
     reviewedBy: toNullableString(row.reviewed_by),
+    modelId: toNullableString(row.model_id),
+    outputFormat: toNullableString(row.output_format),
+    sampleRateHz: toNumberOrNull(row.sample_rate_hz),
+    sha256: toNullableString(row.sha256),
+    quality: toAudioQuality(row.quality),
   };
 }
 
@@ -752,6 +1014,8 @@ export async function fetchPlacementAudio(): Promise<PlacementAudioOverview> {
   return {
     generatedAt: String(payload.generated_at ?? ''),
     configured: payload.configured === true,
+    bulkTargets: toCount(payload.bulk_targets),
+    bulkIncludesShipped: payload.bulk_includes_shipped === true,
     assets: toRecordRows(payload.assets).map((row) => ({
       assetId: String(row.asset_id ?? ''),
       kind: String(row.kind ?? ''),
@@ -878,6 +1142,38 @@ export function resolvePlacementAudioVariantUrl(variantId: string): string {
   return `/v1/admin/placement/audio/variants/${encodeURIComponent(variantId)}/content`;
 }
 
+/** The audio manifest as a file the admin saves, plus the counts for a confirmation line. */
+export interface PlacementAudioManifestDownload {
+  /** The manifest as formatted JSON text (what the server sent, indented). */
+  json: string;
+  units: number;
+  unitsServed: number;
+  clips: number;
+}
+
+/**
+ * `GET /v1/admin/placement/audio/manifest`: the inventory of every heard recording with its stable asset id, version in
+ * use, review state, generation record (model, format, voices, hash) and automatic checks (Free Placement Test
+ * specification of 1 Dec 2026, L-01 evidence). Read-only; calls no voice provider. By default the server re-reads each
+ * stored file to prove its size and SHA-256, which can take a while with many clips, so the request waits up to five
+ * minutes.
+ */
+export async function fetchPlacementAudioManifest(options: { verify?: boolean } = {}): Promise<PlacementAudioManifestDownload> {
+  const query = options.verify === false ? '?verify=false' : '';
+  const payload = await apiRequest<ApiRecord>(
+    `/v1/admin/placement/audio/manifest${query}`,
+    undefined,
+    { timeoutMs: 300_000, maxRetries: 0 },
+  );
+  const totals = toSectionRecord(payload?.totals);
+  return {
+    json: JSON.stringify(payload ?? {}, null, 2),
+    units: toCount(totals?.units),
+    unitsServed: toCount(totals?.units_served),
+    clips: toCount(totals?.clips_total),
+  };
+}
+
 // ── Operations report ────────────────────────────────────────────────
 
 /**
@@ -939,6 +1235,8 @@ export interface PlacementOpsRetryTask {
   lastErrorAt: string | null;
   nextAttemptAt: string | null;
   log: PlacementOpsRetryAttempt[];
+  /** The full session id (admin only): the "Retry now" action needs it. Empty on a server that predates the field. */
+  sessionId: string;
 }
 
 export interface PlacementOpsProcessing {
@@ -1093,10 +1391,122 @@ export interface PlacementOpsCost {
   /** The window before the last 24 hours that the cost alert compares against. */
   baseline14d: PlacementOpsCostWindow | null;
   last30d: PlacementOpsCostWindow | null;
-  /** True while the Speaking rater has no price set, so Speaking cost reads as $0. */
+  /** True when Speaking calls recorded tokens but no cost (the provider row has no price), so Speaking spend is a lower bound. */
   speakingPriceMissing: boolean | null;
   /** Seconds of Speaking audio submitted for assessment in the last 30 days (from upload durations). */
   speakingAudioSeconds30d: number | null;
+  /** Recorded placement AI spend so far today / this month (UTC): what the admin-set spend alerts compare with. */
+  spendTodayUsd: number | null;
+  spendMonthUsd: number | null;
+}
+
+// ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────
+// Every figure is derived from recorded provider calls and the stored sessions. `null` means "not measured"
+// (never zero); a call that recorded tokens but no cost is counted in `unpricedCalls`, so the cost beside it is a lower bound.
+
+/** A setting that changes what the test costs, with the value in force now. */
+export interface PlacementOpsCostLever {
+  key: string;
+  label: string;
+  value: string;
+  effect: string;
+}
+
+export interface PlacementOpsSkillCost {
+  skill: string;
+  /** False for Listening and Reading: marked deterministically, so their AI cost is zero by construction. */
+  aiMarked: boolean;
+  marking: string;
+  aiCalls: number | null;
+  failedCalls: number | null;
+  unpricedCalls: number | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  audioSeconds: number | null;
+  spendUsd: number | null;
+  successfulAssessments: number | null;
+  costPerSuccessfulAssessmentUsd: number | null;
+  meanPerAttemptUsd: number | null;
+  p95PerAttemptUsd: number | null;
+  meanDeliveredBytesPerAttempt: number | null;
+  meanStoredBytesPerAttempt: number | null;
+}
+
+export interface PlacementOpsAttemptCost {
+  meanUsd: number | null;
+  p95Usd: number | null;
+  maxUsd: number | null;
+  /** Every placement call of the window (finished or abandoned attempts) divided by the completed attempts. */
+  fullyLoadedMeanUsd: number | null;
+  spendUsd30d: number | null;
+  meanStoredBytes: number | null;
+  meanDeliveredBytes: number | null;
+}
+
+export interface PlacementOpsFailureCost {
+  totalCalls: number | null;
+  failedCalls: number | null;
+  failedSharePercent: number | null;
+  failedCostUsd: number | null;
+  costPerFailedCallUsd: number | null;
+  /** Calls made only because an earlier call failed (backup listener, second rater, quick retry). */
+  followUpCalls: number | null;
+  followUpCostUsd: number | null;
+  costPerFollowUpCallUsd: number | null;
+  tasksRated: number | null;
+  tasksRetried: number | null;
+  retriedTaskSharePercent: number | null;
+  /** Calls that cannot be tied to a session task (their cost is in the totals but not in a per-attempt figure). */
+  unattributedCalls: number | null;
+}
+
+export interface PlacementOpsProjection {
+  completedTests: number;
+  atMeanUsd: number | null;
+  atP95Usd: number | null;
+  atFullyLoadedUsd: number | null;
+  storedBytes: number | null;
+  deliveredBytes: number | null;
+}
+
+export interface PlacementOpsAudioStorage {
+  shippedAssets: number | null;
+  shippedBytes: number | null;
+  variantsApproved: number | null;
+  variantsPending: number | null;
+  variantsRejected: number | null;
+  variantBytes: number | null;
+}
+
+export interface PlacementOpsBudget {
+  spendTodayUsd: number | null;
+  spendMonthUsd: number | null;
+  /** 0 = off. Alert only: never stops a rating. */
+  spendAlertDayUsd: number | null;
+  spendAlertMonthUsd: number | null;
+  /** 0 = unlimited. */
+  maxStartsPer24h: number | null;
+  startsLast24h: number | null;
+  learnersStarting24h: number | null;
+  maxStartsPerLearner24h: number | null;
+}
+
+export interface PlacementOpsCostReport {
+  windowDays: number;
+  completedAttempts: number;
+  /** False while fewer than `minAttempts` attempts back the figures: shown, but flagged indicative only. */
+  enoughData: boolean;
+  minAttempts: number;
+  note: string;
+  /** True when some call recorded tokens but no cost: every cost below is then a lower bound ("price missing"). */
+  priceMissing: boolean;
+  skills: PlacementOpsSkillCost[];
+  attempt: PlacementOpsAttemptCost | null;
+  failures: PlacementOpsFailureCost | null;
+  projections: PlacementOpsProjection[];
+  audio: PlacementOpsAudioStorage | null;
+  budget: PlacementOpsBudget | null;
+  levers: PlacementOpsCostLever[];
 }
 
 export interface PlacementOpsSnapshot {
@@ -1107,6 +1517,8 @@ export interface PlacementOpsSnapshot {
   cost: PlacementOpsCost | null;
   tracking: PlacementOpsTracking | null;
   alerts: PlacementOpsAlert[];
+  /** Null when the server could not build it (or predates it); the rest of the report still stands. */
+  costReport: PlacementOpsCostReport | null;
 }
 
 function toSeverity(value: unknown): PlacementAlertSeverity {
@@ -1165,6 +1577,7 @@ function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
         reason: toText(entry.reason),
         detail: toNullableString(entry.detail),
       })),
+      sessionId: toText(task.sessionId),
     })),
   };
 }
@@ -1282,6 +1695,104 @@ function toOpsCost(row: ApiRecord): PlacementOpsCost {
     last30d: toOpsCostWindow(row.last30d),
     speakingPriceMissing: toBooleanOrNull(row.speakingPriceMissing),
     speakingAudioSeconds30d: toNumberOrNull(row.speakingAudioSeconds30d),
+    spendTodayUsd: toNumberOrNull(row.spendTodayUsd),
+    spendMonthUsd: toNumberOrNull(row.spendMonthUsd),
+  };
+}
+
+function toOpsCostReport(row: ApiRecord): PlacementOpsCostReport {
+  const attempt = toSectionRecord(row.attempt);
+  const failures = toSectionRecord(row.failures);
+  const audio = toSectionRecord(row.audio);
+  const budget = toSectionRecord(row.budget);
+  return {
+    windowDays: toNumberOrNull(row.windowDays) ?? 30,
+    completedAttempts: toNumberOrNull(row.completedAttempts) ?? 0,
+    enoughData: toBooleanOrNull(row.enoughData) === true,
+    minAttempts: toNumberOrNull(row.minAttempts) ?? 0,
+    note: toText(row.note),
+    priceMissing: toBooleanOrNull(row.priceMissing) === true,
+    skills: toRecordRows(row.skills).map((skill) => ({
+      skill: toText(skill.skill),
+      aiMarked: toBooleanOrNull(skill.aiMarked) === true,
+      marking: toText(skill.marking),
+      aiCalls: toNumberOrNull(skill.aiCalls),
+      failedCalls: toNumberOrNull(skill.failedCalls),
+      unpricedCalls: toNumberOrNull(skill.unpricedCalls),
+      promptTokens: toNumberOrNull(skill.promptTokens),
+      completionTokens: toNumberOrNull(skill.completionTokens),
+      audioSeconds: toNumberOrNull(skill.audioSeconds),
+      spendUsd: toNumberOrNull(skill.spendUsd),
+      successfulAssessments: toNumberOrNull(skill.successfulAssessments),
+      costPerSuccessfulAssessmentUsd: toNumberOrNull(skill.costPerSuccessfulAssessmentUsd),
+      meanPerAttemptUsd: toNumberOrNull(skill.meanPerAttemptUsd),
+      p95PerAttemptUsd: toNumberOrNull(skill.p95PerAttemptUsd),
+      meanDeliveredBytesPerAttempt: toNumberOrNull(skill.meanDeliveredBytesPerAttempt),
+      meanStoredBytesPerAttempt: toNumberOrNull(skill.meanStoredBytesPerAttempt),
+    })),
+    attempt: attempt
+      ? {
+          meanUsd: toNumberOrNull(attempt.meanUsd),
+          p95Usd: toNumberOrNull(attempt.p95Usd),
+          maxUsd: toNumberOrNull(attempt.maxUsd),
+          fullyLoadedMeanUsd: toNumberOrNull(attempt.fullyLoadedMeanUsd),
+          spendUsd30d: toNumberOrNull(attempt.spendUsd30d),
+          meanStoredBytes: toNumberOrNull(attempt.meanStoredBytes),
+          meanDeliveredBytes: toNumberOrNull(attempt.meanDeliveredBytes),
+        }
+      : null,
+    failures: failures
+      ? {
+          totalCalls: toNumberOrNull(failures.totalCalls),
+          failedCalls: toNumberOrNull(failures.failedCalls),
+          failedSharePercent: toNumberOrNull(failures.failedSharePercent),
+          failedCostUsd: toNumberOrNull(failures.failedCostUsd),
+          costPerFailedCallUsd: toNumberOrNull(failures.costPerFailedCallUsd),
+          followUpCalls: toNumberOrNull(failures.followUpCalls),
+          followUpCostUsd: toNumberOrNull(failures.followUpCostUsd),
+          costPerFollowUpCallUsd: toNumberOrNull(failures.costPerFollowUpCallUsd),
+          tasksRated: toNumberOrNull(failures.tasksRated),
+          tasksRetried: toNumberOrNull(failures.tasksRetried),
+          retriedTaskSharePercent: toNumberOrNull(failures.retriedTaskSharePercent),
+          unattributedCalls: toNumberOrNull(failures.unattributedCalls),
+        }
+      : null,
+    projections: toRecordRows(row.projections).map((projection) => ({
+      completedTests: toNumberOrNull(projection.completedTests) ?? 0,
+      atMeanUsd: toNumberOrNull(projection.atMeanUsd),
+      atP95Usd: toNumberOrNull(projection.atP95Usd),
+      atFullyLoadedUsd: toNumberOrNull(projection.atFullyLoadedUsd),
+      storedBytes: toNumberOrNull(projection.storedBytes),
+      deliveredBytes: toNumberOrNull(projection.deliveredBytes),
+    })),
+    audio: audio
+      ? {
+          shippedAssets: toNumberOrNull(audio.shippedAssets),
+          shippedBytes: toNumberOrNull(audio.shippedBytes),
+          variantsApproved: toNumberOrNull(audio.variantsApproved),
+          variantsPending: toNumberOrNull(audio.variantsPending),
+          variantsRejected: toNumberOrNull(audio.variantsRejected),
+          variantBytes: toNumberOrNull(audio.variantBytes),
+        }
+      : null,
+    budget: budget
+      ? {
+          spendTodayUsd: toNumberOrNull(budget.spendTodayUsd),
+          spendMonthUsd: toNumberOrNull(budget.spendMonthUsd),
+          spendAlertDayUsd: toNumberOrNull(budget.spendAlertDayUsd),
+          spendAlertMonthUsd: toNumberOrNull(budget.spendAlertMonthUsd),
+          maxStartsPer24h: toNumberOrNull(budget.maxStartsPer24h),
+          startsLast24h: toNumberOrNull(budget.startsLast24h),
+          learnersStarting24h: toNumberOrNull(budget.learnersStarting24h),
+          maxStartsPerLearner24h: toNumberOrNull(budget.maxStartsPerLearner24h),
+        }
+      : null,
+    levers: toRecordRows(row.levers).map((lever) => ({
+      key: toText(lever.key),
+      label: toText(lever.label),
+      value: toText(lever.value),
+      effect: toText(lever.effect),
+    })),
   };
 }
 
@@ -1293,6 +1804,7 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
   const traffic = toSectionRecord(root.traffic);
   const cost = toSectionRecord(root.cost);
   const tracking = toSectionRecord(root.tracking);
+  const costReport = toSectionRecord(root.costReport);
   return {
     generatedAt: toText(root.generatedAt),
     truth: truth ? toOpsTruth(truth) : null,
@@ -1306,6 +1818,28 @@ export async function fetchPlacementOps(): Promise<PlacementOpsSnapshot> {
       title: toText(row.title),
       detail: toText(row.detail),
     })),
+    costReport: costReport ? toOpsCostReport(costReport) : null,
+  };
+}
+
+export interface PlacementRetryNowResult {
+  accepted: boolean;
+  message: string;
+}
+
+/**
+ * "Retry now" for a rating that is held for the automatic retry (admin click only). It brings the next automatic
+ * attempt forward; the rating sweep starts it within about two minutes through the same claim every attempt takes.
+ */
+export async function retryPlacementRatingNow(sessionId: string, taskId: string): Promise<PlacementRetryNowResult> {
+  const payload = await apiRequest<ApiRecord>('/v1/admin/placement/ops/retry-now', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, taskId }),
+  });
+  const root: ApiRecord = toSectionRecord(payload) ?? {};
+  return {
+    accepted: toBooleanOrNull(root.accepted) === true,
+    message: toText(root.message),
   };
 }
 

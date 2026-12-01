@@ -363,7 +363,25 @@ public sealed partial class PlacementProductiveService
         }
 
         var route = state.Route ?? session.ProductiveRoute ?? PlacementRoutes.B1B2;
-        var newRating = await RateTaskAsync(session, target, module, route, ct);
+
+        // One rating of a task at a time: a double click on Rescore, or a rescore racing the automatic retry, would
+        // otherwise pay for the same rating twice. The claim is the same one the automatic rating takes.
+        var inFlightKey = sessionId + ":" + target;
+        var claimedAt = _clock.GetUtcNow();
+        if (!TryClaimInFlight(inFlightKey, claimedAt))
+        {
+            throw PlacementEngineException.Invalid(
+                "A rating of this task is already running. Wait for it to finish, then rescore if you still need to.");
+        }
+        PlacementProductiveRating newRating;
+        try
+        {
+            newRating = await RateTaskAsync(session, target, module, route, ct);
+        }
+        finally
+        {
+            InFlight.TryRemove(new KeyValuePair<string, DateTimeOffset>(inFlightKey, claimedAt));
+        }
         NormalizeRating(newRating, sessionId, target, module, route);
 
         if (!newRating.Usable)
@@ -1293,6 +1311,9 @@ public sealed partial class PlacementProductiveService
             writing_forms = writingForms,
             speaking_forms = speakingForms,
             exposure,
+            // Question bank audit (specification Q-01 / Q-02): answer-cue and structure checks over the pilot bank and
+            // every content pack that is switched on. Pure and in memory; changes nothing a candidate sees.
+            key_audit = PlacementKeyAudit.Build(bank, item => PackOn(item.PackId)),
             thresholds = new
             {
                 thin_band_items = ThinBandItems,

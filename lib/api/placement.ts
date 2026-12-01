@@ -17,6 +17,34 @@ export interface PlacementStatus {
   /** Admin-approved extra time (% on timed sections) for this account, else
    *  null. Read-only for the candidate — it is never a client-side setting. */
   extraTimePercent?: number | null;
+  /** False when an admin has switched the four stand-alone skill tests off (the complete test still runs). */
+  standaloneTestsEnabled?: boolean;
+}
+
+// ── Five ways in ─────────────────────────────────────────────────────
+
+/** The Complete Placement Test and the four stand-alone skill tests: one engine, five entry points. */
+export type PlacementEntryMode = 'complete' | 'listening' | 'reading' | 'speaking' | 'writing';
+
+export const PLACEMENT_SKILL_MODES: readonly Exclude<PlacementEntryMode, 'complete'>[] = [
+  'listening',
+  'reading',
+  'speaking',
+  'writing',
+];
+
+/** Where the newest attempt of one kind stands (the landing page). */
+export type PlacementModeStatus = 'not_started' | 'in_progress' | 'submitted' | 'result_available';
+
+export interface PlacementModeOverview {
+  mode: PlacementEntryMode;
+  status: PlacementModeStatus;
+  /** The attempt to continue or open (the open one, else the newest finished one). */
+  sessionId: string | null;
+  /** The newest finished attempt of this kind, when there is one. */
+  resultSessionId: string | null;
+  completedParts: number;
+  totalParts: number;
 }
 
 /** True when this learner can actually open the test (flag on, and inside
@@ -72,6 +100,10 @@ export interface PlacementSessionState {
   flags: string[];
   created_at: string;
   ruleset_version: string;
+  /** Which test the attempt is. Absent on an attempt stored before stand-alone tests existed: a complete attempt. */
+  entry_mode?: PlacementEntryMode;
+  /** The candidate finished a complete attempt with the parts they had done. */
+  finished_early?: boolean;
   ls_status: string;
   rd_status: string;
   lsn_status: string;
@@ -107,6 +139,8 @@ export interface PlacementDeliveryUnit {
   max_plays?: number | null;
   /** Listening only: how many times this unit's audio has already been started (survives a reload). */
   plays_used?: number | null;
+  /** Number of the unit's first question inside its part, stamped by the server so the numbering survives a reload. */
+  first_number?: number | null;
 }
 
 export type PlacementTechnicalReason =
@@ -559,7 +593,7 @@ export function detectPlacementDeviceClass(): PlacementDeviceClass {
 }
 
 export async function createPlacementSession(
-  options: { goal?: PlacementGoal; detail?: string } = {},
+  options: { goal?: PlacementGoal; detail?: string; entryMode?: PlacementEntryMode } = {},
 ): Promise<{ sessionId: string; rulesetVersion: string }> {
   const detail = (options.detail ?? '').trim().slice(0, PLACEMENT_GOAL_DETAIL_MAX);
   const body: Record<string, string> = {
@@ -567,6 +601,7 @@ export async function createPlacementSession(
     deviceClass: detectPlacementDeviceClass(),
   };
   if (detail) body.targetDetail = detail;
+  if (options.entryMode && options.entryMode !== 'complete') body.entryMode = options.entryMode;
   // `maxRetries: 0`: creating a session is not idempotent, so a silent replay after a network blip could
   // open a second attempt; the screen shows the error and the candidate presses Start again.
   const created = await apiRequest<ApiRecord>(
@@ -666,17 +701,58 @@ export async function recordPlacementUnitPlay(
   sessionId: string,
   module: PlacementModule,
   unitKey: string,
+  playNumber?: number,
 ): Promise<number | null> {
-  try {
-    const unit = await apiRequest<{ plays_used?: number | null }>(
-      `/v1/placement/session/${encodeURIComponent(sessionId)}/module/${encodeURIComponent(module)}/unit/play`,
-      { method: 'POST', body: JSON.stringify({ unit_key: unitKey }) },
-      { maxRetries: 0 },
-    );
-    return typeof unit?.plays_used === 'number' ? unit.plays_used : null;
-  } catch {
-    return null;
+  const path = `/v1/placement/session/${encodeURIComponent(sessionId)}/module/${encodeURIComponent(module)}/unit/play`;
+  // The play number makes a retried report idempotent (the same play is never counted twice). Both spellings
+  // are sent so the field binds whichever naming style the server reads.
+  const body = JSON.stringify({
+    unitKey,
+    unit_key: unitKey,
+    ...(playNumber && playNumber > 0 ? { playNumber, play_number: playNumber } : {}),
+  });
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const unit = await apiRequest<{ plays_used?: number | null }>(path, { method: 'POST', body }, { maxRetries: 0 });
+      return typeof unit?.plays_used === 'number' ? unit.plays_used : null;
+    } catch (error) {
+      // The unit is gone (the engine moved on) or the route does not exist: nothing to record.
+      if (isApiError(error) && (error.status === 404 || error.status === 405)) return null;
+      if (attempt < 3) await waitMs(300 * attempt);
+    }
   }
+  return null;
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Tells the server that the current unit's audio has started and keeps trying (four short attempts) when the request
+ * fails or loses a race with another request of the same attempt. `ok` is true only when the server answered (or
+ * the unit is no longer current), so the caller knows whether the start is on record; the unit it returns carries
+ * the server's deadline. A failed acknowledgement never blocks the candidate: the answers stay on screen and the
+ * submit sends the acknowledgement again before it asks the server to accept them.
+ */
+export async function acknowledgePlacementUnitStart(
+  sessionId: string,
+  module: PlacementModule,
+): Promise<{ unit: PlacementDeliveryUnit | null; ok: boolean }> {
+  const path = `/v1/placement/session/${encodeURIComponent(sessionId)}/module/${encodeURIComponent(module)}/unit/start`;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      const unit = await apiRequest<PlacementDeliveryUnit>(path, { method: 'POST' }, { maxRetries: 0 });
+      return { unit, ok: true };
+    } catch (error) {
+      // No current unit (the engine moved on) or an engine without the route: there is nothing to acknowledge.
+      if (isApiError(error) && (error.status === 404 || error.status === 405)) return { unit: null, ok: true };
+      if (attempt < 4) await waitMs(300 * attempt);
+    }
+  }
+  return { unit: null, ok: false };
 }
 
 /** Report that the current unit's media could not be delivered. The unit is
@@ -740,6 +816,51 @@ export async function fetchPlacementFullResult(sessionId: string): Promise<Place
   return apiRequest<PlacementResultReport>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/result/full`,
   );
+}
+
+/** The report so far for an attempt that is still open: every skill with evidence, every other skill labelled
+ *  as not assessed, no overall level. Reading it never finishes or changes the attempt. */
+export async function fetchPlacementProgressResult(sessionId: string): Promise<PlacementResultReport> {
+  return apiRequest<PlacementResultReport>(
+    `/v1/placement/session/${encodeURIComponent(sessionId)}/result/progress`,
+  );
+}
+
+/** Finish a complete attempt with the parts done: the rest is reported as not assessed. Idempotent. */
+export async function finishPlacementAttempt(sessionId: string): Promise<void> {
+  await apiRequest<ApiRecord>(
+    `/v1/placement/session/${encodeURIComponent(sessionId)}/finish`,
+    { method: 'POST' },
+    { maxRetries: 0 },
+  );
+}
+
+const PLACEMENT_MODE_STATUSES: readonly PlacementModeStatus[] = ['not_started', 'in_progress', 'submitted', 'result_available'];
+
+/** Where each of the five ways of taking the test stands for this candidate (the landing page). Always returns
+ *  one line per way, in the order complete, listening, reading, speaking, writing, even from an older server. */
+export async function fetchPlacementOverview(): Promise<PlacementModeOverview[]> {
+  const order: PlacementEntryMode[] = ['complete', 'listening', 'reading', 'speaking', 'writing'];
+  let lines: unknown[] = [];
+  try {
+    const payload = await apiRequest<ApiRecord>('/v1/placement/overview');
+    lines = Array.isArray(payload?.modes) ? (payload.modes as unknown[]) : [];
+  } catch (error) {
+    // A server that predates the overview answers 404/405: every way reads as "not started".
+    if (!(isApiError(error) && (error.status === 404 || error.status === 405))) throw error;
+  }
+  return order.map((mode) => {
+    const line = asRecord(lines.find((entry) => asRecord(entry).mode === mode));
+    const status = String(line.status ?? 'not_started') as PlacementModeStatus;
+    return {
+      mode,
+      status: PLACEMENT_MODE_STATUSES.includes(status) ? status : 'not_started',
+      sessionId: typeof line.session_id === 'string' ? line.session_id : null,
+      resultSessionId: typeof line.result_session_id === 'string' ? line.result_session_id : null,
+      completedParts: typeof line.completed_parts === 'number' ? line.completed_parts : 0,
+      totalParts: typeof line.total_parts === 'number' ? line.total_parts : 0,
+    };
+  });
 }
 
 function readHistorySkills(value: unknown): PlacementHistorySkill[] {

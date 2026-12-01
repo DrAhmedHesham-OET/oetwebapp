@@ -578,6 +578,9 @@ public static class PlacementEngineSelfCheck
             PlacementSessionState Session(bool processing, string wrt)
             {
                 var s = new PlacementSessionState { SessionId = "ses_selfcheck" };
+                s.LsState.Status = "complete";
+                s.RdState.Status = "complete";
+                s.LsnState.Status = "complete";
                 s.SpkState.Status = "complete";
                 s.WrtState.Status = wrt;
                 s.ResultReport = new PlacementResultReport { SessionId = "ses_selfcheck", ProfileType = "full", Processing = processing };
@@ -587,6 +590,32 @@ public static class PlacementEngineSelfCheck
             var processing = PlacementProductiveService.IsFinalFullReport(Session(true, "complete"));
             var partial = PlacementProductiveService.IsFinalFullReport(Session(false, "in_progress"));
             return (frozen && !processing && !partial, $"final={frozen}, processing={processing}, partial={partial}");
+        });
+        Check("entry modes: a stand-alone test covers only its own part and never carries an overall profile", () =>
+        {
+            PlacementSessionState EntrySession(string entryMode, int donePart)
+            {
+                var s = new PlacementSessionState { SessionId = "ses_selfcheck", EntryMode = entryMode };
+                if (donePart == 2) s.RdState.Status = "complete";
+                if (donePart == 3) s.LsnState.Status = "complete";
+                if (donePart == 4) s.SpkState.Status = "complete";
+                if (donePart == 5) s.WrtState.Status = "complete";
+                return s;
+            }
+            var entryReadingDone = EntrySession(PlacementEntryModes.Reading, 2);
+            var entryListeningOpen = EntrySession(PlacementEntryModes.Listening, 0);
+            var entrySpeakingDone = EntrySession(PlacementEntryModes.Speaking, 4);
+            var entryCompleteOpen = EntrySession(PlacementEntryModes.Complete, 0);
+            var entryFinishedEarly = EntrySession(PlacementEntryModes.Complete, 0);
+            entryFinishedEarly.FinishedEarly = true;
+            var entryOk = PlacementScope.IsDone(entryReadingDone) && !PlacementScope.CoversAllSkills(entryReadingDone)
+                && PlacementScope.CurrentPart(entryListeningOpen) == 3 && !PlacementScope.IsDone(entryListeningOpen)
+                && PlacementScope.IsDone(entrySpeakingDone) && PlacementScope.CurrentPart(entrySpeakingDone) == 6
+                && PlacementScope.CurrentPart(entryCompleteOpen) == 1 && !PlacementScope.IsDone(entryCompleteOpen)
+                && PlacementScope.IsDone(entryFinishedEarly) && !PlacementScope.CoversAllSkills(entryFinishedEarly)
+                && PlacementEntryModes.Normalize(null) == PlacementEntryModes.Complete
+                && PlacementEntryModes.Normalize(" Reading ") == PlacementEntryModes.Reading;
+            return (entryOk, $"reading done={PlacementScope.IsDone(entryReadingDone)}, listening part={PlacementScope.CurrentPart(entryListeningOpen)}, finished early done={PlacementScope.IsDone(entryFinishedEarly)}");
         });
         Check("retention: past the period is removed; an open review adds a bounded grace", () =>
         {

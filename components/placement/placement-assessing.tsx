@@ -109,7 +109,7 @@ export function AssessingCard({
         </p>
         {timedOut || retrying ? null : (
           <p className="text-sm leading-relaxed text-muted">
-            Your Speaking and Writing responses are saved. This usually takes a minute or two.
+            Your responses are saved. This usually takes a minute or two.
           </p>
         )}
       </div>
@@ -127,8 +127,13 @@ export function AssessingCard({
         </div>
         {status ? (
           <ul className="space-y-0.5 text-xs text-muted">
-            <li>{progressLine('Speaking', status.speakingRatings, status.speakingSubmitted)}</li>
-            <li>{progressLine('Writing', status.writingRatings, status.writingSubmitted)}</li>
+            {/* A stand-alone Speaking or Writing test has nothing to assess in the other skill: that line is left out. */}
+            {status.speakingSubmitted > 0 || status.writingSubmitted === 0 ? (
+              <li>{progressLine('Speaking', status.speakingRatings, status.speakingSubmitted)}</li>
+            ) : null}
+            {status.writingSubmitted > 0 || status.speakingSubmitted === 0 ? (
+              <li>{progressLine('Writing', status.writingRatings, status.writingSubmitted)}</li>
+            ) : null}
           </ul>
         ) : (
           <p className="text-xs text-muted">Checking progress…</p>

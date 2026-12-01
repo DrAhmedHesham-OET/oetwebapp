@@ -1,9 +1,11 @@
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Headphones, Loader2, Mic, Play, RotateCcw, Save, Volume2 } from 'lucide-react';
 import { reportPlacementEvent, type PlacementHistoryItem } from '@/lib/api/placement';
 import {
   MIC_CLIPPING_HINT,
+  MIC_LISTEN_MS,
+  MIC_PERMISSION_WAIT_MS,
   MIC_QUIET_HINT,
   MicLevelBar,
   MicPermissionSteps,
@@ -95,8 +97,14 @@ export function TransitionCard({
   onSaveAndExit?: () => void;
   children?: ReactNode;
 }) {
+  // Accessibility (spec R-01, "Continue to Speaking"): the card is a named region, the Continue control keeps its
+  // name and its place in the tab order while a request is in flight (a `disabled` button drops out of the tab
+  // order and throws keyboard focus to the page, with no explanation), and the wait is announced.
+  const headingId = useId();
+  const descriptionId = useId();
+  const busyId = useId();
   return (
-    <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
+    <section aria-labelledby={headingId} aria-busy={busy || undefined} className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
       <div className="space-y-2">
         {completed ? <CheckCircle2 className="h-8 w-8 text-success-strong" aria-hidden /> : null}
         {badge ? (
@@ -104,8 +112,12 @@ export function TransitionCard({
             {badge}
           </p>
         ) : null}
-        <h2 className="text-xl font-semibold text-navy">{heading}</h2>
-        <p className="text-sm leading-relaxed text-muted">{text}</p>
+        <h2 id={headingId} className="text-xl font-semibold text-navy">
+          {heading}
+        </h2>
+        <p id={descriptionId} className="text-sm leading-relaxed text-muted">
+          {text}
+        </p>
       </div>
       {children}
       {error ? (
@@ -114,16 +126,32 @@ export function TransitionCard({
         </p>
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="button" onClick={onContinue} disabled={busy} className={PRIMARY_BUTTON}>
+        <button
+          type="button"
+          onClick={busy ? undefined : onContinue}
+          aria-disabled={busy || undefined}
+          aria-describedby={busy ? `${descriptionId} ${busyId}` : descriptionId}
+          className={busy ? `${PRIMARY_BUTTON} opacity-60` : PRIMARY_BUTTON}
+        >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           {ctaLabel}
         </button>
         {onSaveAndExit ? (
-          <button type="button" onClick={onSaveAndExit} disabled={busy} className={SECONDARY_BUTTON}>
+          <button
+            type="button"
+            onClick={busy ? undefined : onSaveAndExit}
+            aria-disabled={busy || undefined}
+            className={busy ? `${SECONDARY_BUTTON} opacity-60` : SECONDARY_BUTTON}
+          >
             <Save className="h-4 w-4" aria-hidden /> Save &amp; exit
           </button>
         ) : null}
       </div>
+      {busy ? (
+        <p id={busyId} role="status" className="sr-only">
+          Please wait, this is taking a moment.
+        </p>
+      ) : null}
       {onSaveAndExit ? <p className="text-xs text-muted">{SAVE_AND_EXIT_NOTE}</p> : null}
     </section>
   );
@@ -265,16 +293,16 @@ export function primePlacementAudio() {
   element.play().catch(() => undefined);
 }
 
-export function AudioCheckCard({ onStart }: { onStart: () => void }) {
+export function AudioCheckCard({ onStart, heading }: { onStart: () => void; heading?: string }) {
   const clip = useSoundCheckClip();
   const busy = clip.state === 'loading' || clip.state === 'playing';
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold text-navy">{partEntryHeading('LSN')}</h2>
+        <h2 className="text-xl font-semibold text-navy">{heading ?? partEntryHeading('LSN')}</h2>
         <p className="text-sm leading-relaxed text-muted">
-          Approx. {partTimeEstimate('LSN')}. The audio will start automatically after you begin. Questions are visible
-          while you listen.
+          Approx. {partTimeEstimate('LSN')}. The audio starts by itself after you begin (if your browser stops it, one Start
+          button appears). Questions are visible while you listen and open for answers as soon as the audio starts.
         </p>
       </div>
       <div className="space-y-3 rounded-xl border border-border bg-background-light p-4">
@@ -317,14 +345,61 @@ export function AudioCheckCard({ onStart }: { onStart: () => void }) {
   );
 }
 
-type MicCheckState = 'idle' | 'checking' | 'ok' | 'silent' | 'loud' | 'denied' | 'missing' | 'busy' | 'failed';
+/**
+ * `requesting`: the browser's permission prompt is open (or the microphone is opening); `waiting`: it has been open
+ * longer than MIC_PERMISSION_WAIT_MS with no answer; `listening`: the microphone is open and the level is measured
+ * for MIC_LISTEN_MS; `lost`: the microphone went away during the check. Every state has a way forward.
+ */
+type MicCheckState =
+  | 'idle'
+  | 'requesting'
+  | 'waiting'
+  | 'listening'
+  | 'ok'
+  | 'silent'
+  | 'loud'
+  | 'denied'
+  | 'missing'
+  | 'busy'
+  | 'failed'
+  | 'lost';
 
-export function MicCheckCard({ onStart }: { onStart: () => void }) {
+/** The states in which the candidate cannot rely on the microphone yet: Skip is offered here. */
+const MIC_PROBLEM_STATES: ReadonlySet<MicCheckState> = new Set<MicCheckState>([
+  'waiting',
+  'silent',
+  'denied',
+  'missing',
+  'busy',
+  'failed',
+  'lost',
+]);
+
+/**
+ * The Speaking microphone check. It can never trap the candidate (Free Placement Test brief, S-01 step 2 / S-02): an
+ * unanswered permission prompt becomes an explained "waiting" state after MIC_PERMISSION_WAIT_MS with Try again, the
+ * check itself ends after MIC_LISTEN_MS, "Start Speaking" is never disabled, and `onSkip` (when the test runner
+ * passes it) offers "Skip Speaking and continue to Writing" whenever the microphone is denied, missing, silent or
+ * lost.
+ */
+export function MicCheckCard({ onStart, onSkip, heading }: { onStart: () => void; onSkip?: () => void; heading?: string }) {
   const [state, setState] = useState<MicCheckState>('idle');
   const [level, setLevel] = useState(0);
-  // Releases the microphone and the meter if the card unmounts mid-check.
+  const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
+  // Releases the microphone and the meter if the card unmounts mid-check or a new check supersedes this one.
   const cleanupRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => cleanupRef.current?.(), []);
+  // Which check is current: an older check's late answer (a prompt answered after Try again) is ignored and its
+  // microphone released, so two checks can never leave a stream open.
+  const runRef = useRef(0);
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      runRef.current += 1;
+      cleanupRef.current?.();
+    };
+  }, []);
   // Only rendered after the client has loaded, so reading the browser here is safe.
   const supported = recordingSupported();
 
@@ -333,11 +408,24 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
       reportPlacementEvent({ type: 'recorder_unsupported', code: 'speaking_check' });
       return;
     }
-    setState('checking');
+    const run = runRef.current + 1;
+    runRef.current = run;
+    cleanupRef.current?.();
+    setLevel(0);
+    setDeviceLabel(null);
+    setState('requesting');
+    const waitTimer = window.setTimeout(() => {
+      if (runRef.current !== run || unmountedRef.current) return;
+      reportPlacementEvent({ type: 'slow_request', code: 'speaking_mic_wait', value: MIC_PERMISSION_WAIT_MS });
+      setState('waiting');
+    }, MIC_PERMISSION_WAIT_MS);
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
+      window.clearTimeout(waitTimer);
+      if (runRef.current !== run || unmountedRef.current) return;
       const failure = classifyMicError(error);
       if (failure === 'denied') {
         reportPlacementEvent({ type: 'mic_denied', code: 'speaking_check' });
@@ -347,20 +435,40 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
       }
       return;
     }
+    window.clearTimeout(waitTimer);
+    if (runRef.current !== run || unmountedRef.current) {
+      // The candidate retried or left while the prompt was open: this stream is nobody's, so release it.
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    setState('listening');
+    const track = stream.getAudioTracks()[0];
+    setDeviceLabel(track && track.label ? track.label : null);
     const meter = startLevelMeter(stream, setLevel);
     let timer = 0;
     const release = () => {
       window.clearTimeout(timer);
+      if (track) track.onended = null;
       meter.stop();
-      stream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((item) => item.stop());
       cleanupRef.current = null;
     };
+    // A device unplugged or a permission removed during the check ends the track: say so, never keep "Listening".
+    if (track) {
+      track.onended = () => {
+        if (runRef.current !== run || unmountedRef.current) return;
+        release();
+        setState('lost');
+      };
+    }
     timer = window.setTimeout(() => {
       // Judged on this device's own level reading, before anything is sent anywhere.
       const measuring = meter.measuring();
       const peak = meter.peak();
       const clipped = meter.clipped();
       release();
+      if (runRef.current !== run || unmountedRef.current) return;
       if (!measuring) {
         setState('ok');
       } else if (clipped) {
@@ -372,14 +480,29 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
       } else {
         setState('ok');
       }
-    }, 4000);
+    }, MIC_LISTEN_MS);
     cleanupRef.current = release;
   };
 
+  // Disabled only while a check is actually in progress, and every such state ends on its own (the permission
+  // wait turns into `waiting` after MIC_PERMISSION_WAIT_MS, the listening window after MIC_LISTEN_MS).
+  const checkInProgress = state === 'requesting' || state === 'listening';
+  const showSkip = Boolean(onSkip) && (!supported || MIC_PROBLEM_STATES.has(state));
+  const checkLabel =
+    state === 'requesting'
+      ? 'Waiting for permission…'
+      : state === 'listening'
+        ? 'Listening…'
+        : state === 'idle'
+          ? 'Check microphone'
+          : state === 'waiting' || state === 'denied' || state === 'missing' || state === 'busy' || state === 'failed' || state === 'lost'
+            ? 'Try again'
+            : 'Check again';
+
   return (
-    <section className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
+    <section aria-label="Microphone check" className="space-y-5 rounded-2xl border border-border bg-surface p-5 sm:p-6">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold text-navy">{partEntryHeading('SPK')}</h2>
+        <h2 className="text-xl font-semibold text-navy">{heading ?? partEntryHeading('SPK')}</h2>
         <p className="text-sm leading-relaxed text-muted">
           Approx. {partTimeEstimate('SPK')}. 8 responses. You will see planning/response time for each task, and you can
           record each response up to two times.
@@ -391,13 +514,32 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
           <Mic className="h-4 w-4 text-primary" aria-hidden /> Microphone check
         </p>
         <p className="text-sm text-muted">Tap the button, allow microphone access, then say a sentence out loud.</p>
-        <button type="button" onClick={check} disabled={state === 'checking' || !supported} className={SECONDARY_BUTTON}>
-          {state === 'checking' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
-          {state === 'checking' ? 'Listening…' : 'Check microphone'}
+        <button type="button" onClick={check} disabled={checkInProgress || !supported} className={SECONDARY_BUTTON}>
+          {checkInProgress ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
+          {checkLabel}
         </button>
-        {state === 'checking' ? <MicLevelBar level={level} /> : null}
+        {state === 'listening' ? <MicLevelBar level={level} /> : null}
         <p className="text-sm" role="status">
-          {state === 'ok' ? <span className="text-success-strong">Your microphone is working.</span> : null}
+          {state === 'requesting' ? (
+            <span className="text-navy">Choose Allow if your browser asks to use the microphone.</span>
+          ) : null}
+          {state === 'listening' ? (
+            <span className="text-navy">
+              Say a sentence out loud.{deviceLabel ? ` Using: ${deviceLabel}.` : ''}
+            </span>
+          ) : null}
+          {state === 'waiting' ? (
+            <span className="text-warning-strong">
+              We are still waiting for your browser to allow the microphone. Look for a permission request (usually beside the
+              address bar) and choose Allow, or press Try again. If nothing appears, check your browser and device settings
+              for this site. You can also continue anyway and set the microphone up in the Speaking tasks, or skip Speaking.
+            </span>
+          ) : null}
+          {state === 'ok' ? (
+            <span className="text-success-strong">
+              Your microphone is working.{deviceLabel ? ` Using: ${deviceLabel}.` : ''}
+            </span>
+          ) : null}
           {state === 'silent' ? (
             <span className="text-warning-strong">
               We could not hear you. Check that your microphone is not muted. {MIC_QUIET_HINT} You can still continue.
@@ -408,6 +550,12 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
               Your microphone works, but the sound was too loud or distorted. {MIC_CLIPPING_HINT} You can still continue.
             </span>
           ) : null}
+          {state === 'lost' ? (
+            <span className="text-danger-strong">
+              Your microphone stopped working during the check. It may have been unplugged, or its permission removed.
+              Reconnect it and press Try again.
+            </span>
+          ) : null}
           {state === 'missing' || state === 'busy' || state === 'failed' ? (
             <span className="text-danger-strong">
               {micFailureMessage(state === 'missing' ? 'missing' : state === 'busy' ? 'busy' : 'unknown')}
@@ -416,9 +564,22 @@ export function MicCheckCard({ onStart }: { onStart: () => void }) {
         </p>
         {state === 'denied' ? <MicPermissionSteps /> : null}
       </div>
-      <button type="button" onClick={onStart} disabled={state === 'checking'} className={PRIMARY_BUTTON}>
-        <Play className="h-4 w-4" aria-hidden /> Start Speaking
-      </button>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <button type="button" onClick={onStart} className={PRIMARY_BUTTON}>
+          <Play className="h-4 w-4" aria-hidden /> Start Speaking
+        </button>
+        {showSkip ? (
+          <button type="button" onClick={onSkip} className={SECONDARY_BUTTON}>
+            <ArrowRight className="h-4 w-4" aria-hidden /> Skip Speaking and continue to Writing
+          </button>
+        ) : null}
+      </div>
+      {MIC_PROBLEM_STATES.has(state) || !supported ? (
+        <p className="text-xs text-muted">
+          You can still start Speaking: each task asks for the microphone again.
+          {showSkip ? ' Skipping leaves your Speaking responses unfinished; you can still complete Writing.' : ''}
+        </p>
+      ) : null}
     </section>
   );
 }
