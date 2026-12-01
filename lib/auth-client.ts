@@ -30,6 +30,7 @@ import type {
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 import { navigateAuthOnce } from './navigation/auth-redirect';
 import { isPublicPath } from './auth/public-paths';
+import { adsHostRewrite, isAdsHost } from './ads-funnel/host';
 
 const API_BASE_URL = env.apiBaseUrl;
 
@@ -260,8 +261,10 @@ async function refreshSessionInternal(refreshToken?: string | null): Promise<Aut
 function redirectToSignInAfterSessionLoss(reason?: string): void {
   if (typeof window === 'undefined') return;
   const currentPath = window.location.pathname;
+  // The ads host serves /go at its root (proxy.ts rewrite), so judge the route actually shown, not the address.
+  const shownPath = isAdsHost(window.location.host) ? (adsHostRewrite(currentPath) ?? currentPath) : currentPath;
   // Pages meant to be seen signed out: a missing or dead session must never move the visitor away.
-  if (isPublicPath(currentPath)) return;
+  if (isPublicPath(shownPath)) return;
   // Payment confirmation must never be interrupted by a background auth
   // hiccup: the learner is watching the poll on /billing/payment-return and a
   // hard redirect here would abandon an in-flight purchase. The page carries
