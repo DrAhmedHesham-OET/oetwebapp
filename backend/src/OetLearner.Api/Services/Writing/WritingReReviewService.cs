@@ -109,10 +109,21 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
         if (absenceClaims.Count > 0)
         {
             var absenceReportIds = absenceClaims.Select(h => h.ReportId).Distinct().ToList();
-            var absenceLetters = await db.WritingAssessmentReportsV11.AsNoTracking()
-                .Where(r => absenceReportIds.Contains(r.Id))
-                .Select(r => new { r.Id, r.SubmissionId, r.OriginalLetterSnapshot, r.CaseNotesSnapshot, r.TaskSnapshot })
+            var absenceLetters = await (
+                    from r in db.WritingAssessmentReportsV11.AsNoTracking()
+                    join s in db.WritingSubmissions.AsNoTracking() on r.SubmissionId equals s.Id
+                    where absenceReportIds.Contains(r.Id)
+                    select new { r.Id, r.SubmissionId, s.ScenarioId, r.OriginalLetterSnapshot, r.CaseNotesSnapshot, r.TaskSnapshot })
                 .ToListAsync(ct);
+            // The report keeps the notes it was marked on, so a fact an admin added to the task afterwards (owner QA, 1 Dec
+            // 2026: the missing Adam White address) is only in today's notes, which are also what the re-review reads.
+            var scenarioIds = absenceLetters.Select(l => l.ScenarioId).Distinct().ToList();
+            var currentNotes = (await db.WritingScenarioStructuredSentences.AsNoTracking()
+                    .Where(x => scenarioIds.Contains(x.ScenarioId))
+                    .OrderBy(x => x.Ordinal)
+                    .ToListAsync(ct))
+                .GroupBy(x => x.ScenarioId)
+                .ToDictionary(g => g.Key, g => WritingAssessmentPreflightService.JoinCaseNotes(g.ToList()));
             var keptAbsenceIds = await db.AuditEvents.AsNoTracking()
                 .Where(a => a.Action == WritingReReviewActions.KeptExisting)
                 .Select(a => a.ResourceId)
@@ -120,9 +131,12 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
             foreach (var letter in absenceLetters.Where(l => !keptAbsenceIds.Contains(l.SubmissionId.ToString())))
             {
                 if (wanted.ContainsKey(letter.SubmissionId)) continue;
+                var notesToday = currentNotes.GetValueOrDefault(letter.ScenarioId);
                 var hit = absenceClaims.FirstOrDefault(h => h.ReportId == letter.Id
-                    && WritingSourcePresence.IsFalseAbsenceClaim(
-                        h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot, letter.CaseNotesSnapshot, letter.TaskSnapshot, out _));
+                    && (WritingSourcePresence.IsFalseAbsenceClaim(
+                            h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot, letter.CaseNotesSnapshot, letter.TaskSnapshot, out _)
+                        || WritingSourcePresence.IsFalseAbsenceClaim(
+                            h.CandidateWording, h.WhyItMatters, letter.OriginalLetterSnapshot, notesToday, letter.TaskSnapshot, out _)));
                 if (hit is not null)
                 {
                     wanted[letter.SubmissionId] = ("source_grounding", hit.CandidateWording);

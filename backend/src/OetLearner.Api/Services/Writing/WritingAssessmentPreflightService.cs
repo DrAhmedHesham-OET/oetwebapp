@@ -91,13 +91,16 @@ public sealed class WritingAssessmentPreflightService(
             .Where(x => x.ScenarioId == scenario.Id)
             .OrderBy(x => x.Ordinal)
             .ToListAsync(ct);
-        // The grader reads the original case notes only: a leaked model-answer letter is not part of them.
-        var caseNotesSnapshot = string.Join("\n", WritingCaseNoteAnswerGuard.WithoutLeakedLetter(facts, x => x.SentenceText)
-            .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
         return await ValidateInputsAsync(
-            submission.Id, submission.ScenarioId, scenario.Profession, scenario.LetterType, taskSnapshot, caseNotesSnapshot,
+            submission.Id, submission.ScenarioId, scenario.Profession, scenario.LetterType, taskSnapshot, JoinCaseNotes(facts),
             scenario.TodayDate, !string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId), ct);
     }
+
+    /// <summary>A task's stored case notes (in ordinal order) as the grader and the re-review read them today.</summary>
+    // The grader reads the original case notes only: a leaked model-answer letter is not part of them.
+    internal static string JoinCaseNotes(IReadOnlyList<WritingScenarioStructuredSentence> facts)
+        => string.Join("\n", WritingCaseNoteAnswerGuard.WithoutLeakedLetter(facts, x => x.SentenceText)
+            .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0));
 
     /// <summary>
     /// The input and release gate on already-resolved task inputs. Candidate grading reaches it through <see cref="ValidateAsync"/>

@@ -550,6 +550,8 @@ public sealed class WritingGradeReviewer(
             '|',
             Version,
             Sha(request.Letter),
+            // A stored reply is replayed only on the inputs it saw: corrected case notes or task get a fresh review.
+            Sha(request.CaseNotesSnapshot + "\n" + request.TaskSnapshot),
             $"{p.C1}.{p.C2}.{p.C3}.{p.C4}.{p.C5}.{p.C6}.{p.ScaledScore}",
             findings,
             enhancedFirst ? "enh" : "std");
