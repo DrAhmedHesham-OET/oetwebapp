@@ -409,9 +409,8 @@ public sealed class CompanionPreviewStudyPlanTool(
             TargetScores: targetScores);
         await store.StoreAsync(ctx.UserId!, ctx.ThreadId!, proposal, ct);
 
-        // Regeneration keeps only the items already completed or in progress (StudyPlanGenerator.GenerateAsync);
-        // every other item is replaced, including ones the learner added. Stated here in words so the model
-        // repeats exactly that and not "your own items stay".
+        // Regeneration keeps completed and in-progress items plus the learner's own upcoming ones
+        // (StudyPlanGenerator.GenerateAsync). Stated here in words so the model repeats exactly that.
         var planExists = preview.PendingItemCount + preview.CompletedItemCount + preview.LearnerAddedItemCount > 0;
 
         return new AiToolExecutionResult(AiToolOutcome.Success, CompanionToolGuards.Json(new
@@ -436,10 +435,10 @@ public sealed class CompanionPreviewStudyPlanTool(
             },
             saving_note = "Nothing is saved by this preview. When the learner agrees in a later message, the values in will_save are saved to their goals (the same goals the Goals page shows) and the plan is rebuilt from them.",
             regeneration_keeps = planExists
-                ? "Only items already completed or in progress stay in the plan."
+                ? "Items already completed or in progress stay, and so do upcoming tasks you moved, swapped in or added yourself (or asked me to add) that fall inside the new plan."
                 : "There is no saved plan with items yet, so nothing existing is affected.",
             regeneration_replaces = planExists
-                ? "Every other item is replaced, including items you added yourself."
+                ? "Every other item is replaced."
                 : "Nothing.",
             instruction = "Describe this in plain sentences, in the learner's own language and register (do not copy these English sentences into an Arabic or mixed answer): how many weeks, how many minutes a day, the shape of the plan, and what regeneration keeps and replaces. State the weeks once; do not also quote the plan shape as a different number of days. If the learner asked for a different length, a single skill, or a different daily time, say plainly that this preview follows plan_length_basis and minutes_per_day_basis, never present it as the plan they asked for, and offer to save their weekly hours or weak subjects first. Never print field names, codes or the plan level.",
         }));

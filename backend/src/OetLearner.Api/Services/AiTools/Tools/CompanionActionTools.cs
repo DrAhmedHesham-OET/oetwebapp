@@ -424,6 +424,7 @@ public sealed class CompanionAddPlanItemTool(
             WeekIndex = Math.Max(0, (dueDate.DayNumber - (plan.PlanWindowStart?.DayNumber ?? dueDate.DayNumber)) / 7),
         };
 
+        item.MarkLearnerPlaced();
         db.StudyPlanItems.Add(item);
         await db.SaveChangesAsync(ct);
 

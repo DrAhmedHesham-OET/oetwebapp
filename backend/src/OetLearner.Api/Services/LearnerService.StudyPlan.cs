@@ -170,6 +170,7 @@ public partial class LearnerService
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
         item.Status = StudyPlanItemStatus.Rescheduled;
         item.DueDate = request.DueDate ?? item.DueDate.AddDays(1);
+        item.MarkLearnerPlaced();
         var plan = await db.StudyPlans.FirstAsync(x => x.Id == item.StudyPlanId, cancellationToken);
         await RecordEventAsync(plan.UserId, "study_plan_item_rescheduled", new { itemId = item.Id, planId = item.StudyPlanId, dueDate = item.DueDate, subtest = item.SubtestCode }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -232,6 +233,7 @@ public partial class LearnerService
             WeekIndex = item.WeekIndex,
             SlotKind = item.SlotKind
         };
+        newItem.MarkLearnerPlaced();
         db.StudyPlanItems.Add(newItem);
 
         // Swap state: keep enum stable, mark via ReplacedById link. UI filters

@@ -8,7 +8,8 @@ using OetLearner.Api.Services.TunableConfig;
 namespace OetLearner.Api.Services.Writing;
 
 /// <param name="Reason">unreviewed (released without a review) | valid_wording (a stored correction scores valid wording) |
-/// source_grounding (a stored correction calls a fact absent from the case notes that IS in them).</param>
+/// source_grounding (a stored correction calls a fact absent from the case notes that IS in them) | admin_selected (queued
+/// by id for a false correction the checks cannot prove, such as one about the task sheet's writer line).</param>
 /// <param name="Blocked">Why this letter cannot be re-reviewed, or null when it can.</param>
 /// <param name="JobState">idle | queued | processing | completed | failed, from its background job.</param>
 public sealed record WritingReReviewCandidate(
@@ -41,9 +42,10 @@ public sealed record WritingReReviewListing(
 
 public interface IWritingReReviewService
 {
-    Task<WritingReReviewListing> ListAsync(CancellationToken ct);
+    /// <param name="named">Letters the admin names by id; they are listed and checked like the rest.</param>
+    Task<WritingReReviewListing> ListAsync(CancellationToken ct, IReadOnlyCollection<Guid>? named = null);
 
-    /// <summary>Queues one background job per letter. Only a letter the list offers can be queued. Returns how many were.</summary>
+    /// <summary>Queues one background job per letter that is graded, has a stored grade and no tutor review. Returns how many were.</summary>
     Task<int> EnqueueAsync(IReadOnlyCollection<Guid> submissionIds, string reason, string adminId, CancellationToken ct);
 }
 
@@ -57,7 +59,7 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
 {
     private static string JobId(Guid submissionId) => $"jb-wr-rereview-{submissionId:N}";
 
-    public async Task<WritingReReviewListing> ListAsync(CancellationToken ct)
+    public async Task<WritingReReviewListing> ListAsync(CancellationToken ct, IReadOnlyCollection<Guid>? named = null)
     {
         var wanted = new Dictionary<Guid, (string Reason, string? Detail)>();
 
@@ -144,6 +146,11 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
             }
         }
 
+        foreach (var id in named ?? [])
+        {
+            wanted.TryAdd(id, ("admin_selected", null));
+        }
+
         var ids = wanted.Keys.ToList();
         var rows = await (
                 from s in db.WritingSubmissions.AsNoTracking()
@@ -211,7 +218,7 @@ public sealed class WritingReReviewService(LearnerDbContext db, TimeProvider clo
             throw ApiException.Validation("writing_rereview_reason_required", "A reason is required to re-review a letter.");
         }
 
-        var listing = await ListAsync(ct);
+        var listing = await ListAsync(ct, submissionIds);
         var queued = 0;
         foreach (var candidate in listing.Candidates.Where(c => c.Blocked is null && submissionIds.Contains(c.SubmissionId)))
         {

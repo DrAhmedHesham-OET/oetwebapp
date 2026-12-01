@@ -95,12 +95,19 @@ public class StudyPlanGenerator(
             return new StudyPlanGenerationResult(existingPlan.Id, existingPlan.Version, 0, 0, inputsHash, true, selection.Template.Id);
         }
 
-        var preservedItems = existingPlan is null
+        var windowStart = today;
+        var windowEnd = today.AddDays(totalWeeks * 7);
+        var oldItems = existingPlan is null
             ? new List<StudyPlanItem>()
             : await db.StudyPlanItems
                 .Where(i => i.StudyPlanId == existingPlan.Id)
-                .Where(i => i.Status == StudyPlanItemStatus.Completed || i.Status == StudyPlanItemStatus.InProgress)
                 .ToListAsync(cancellationToken);
+        // Work done or started stays, and so does the learner's own upcoming work that still falls inside the new plan.
+        var preservedItems = oldItems
+            .Where(i => i.Status is StudyPlanItemStatus.Completed or StudyPlanItemStatus.InProgress
+                || (i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled
+                    && i.IsLearnerPlaced() && i.DueDate >= windowStart && i.DueDate <= windowEnd))
+            .ToList();
 
         // Mark prior active plan inactive (keeps history).
         if (existingPlan is not null)
@@ -110,8 +117,6 @@ public class StudyPlanGenerator(
 
         var nextVersion = (existingPlan?.Version ?? 0) + 1;
         var planId = $"plan-{Guid.NewGuid():N}";
-        var windowStart = today;
-        var windowEnd = today.AddDays(totalWeeks * 7);
 
         var plan = new StudyPlan
         {
@@ -143,6 +148,18 @@ public class StudyPlanGenerator(
         {
             preserved.StudyPlanId = plan.Id;
             if (!string.IsNullOrWhiteSpace(preserved.SourceContentId)) alreadyPicked.Add(preserved.SourceContentId);
+            if (preserved.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled)
+            {
+                preserved.WeekIndex = (preserved.DueDate.DayNumber - windowStart.DayNumber) / 7;
+                preserved.Section = preserved.DueDate == today ? StudyPlanSections.Today
+                    : preserved.WeekIndex == 0 ? StudyPlanSections.ThisWeek : StudyPlanSections.NextCheckpoint;
+                // What the learner swapped away is not planned again.
+                foreach (var swappedOut in oldItems.Where(i => i.ReplacedById == preserved.Id))
+                {
+                    if (!string.IsNullOrWhiteSpace(swappedOut.SourceContentId)) alreadyPicked.Add(swappedOut.SourceContentId);
+                }
+            }
+
             db.StudyPlanItems.Update(preserved);
         }
 

@@ -43,6 +43,7 @@ public sealed class StudyPlanAvailabilityShaper(
             .OrderBy(i => i.DueDate)
             .ThenBy(i => i.PriorityScore)
             .ToListAsync(ct);
+        items.RemoveAll(i => i.IsLearnerPlaced()); // the learner chose that day
         if (items.Count == 0) return new AvailabilityShaperReport(0, 0, 0);
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);

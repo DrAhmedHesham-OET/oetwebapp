@@ -857,7 +857,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
             {
                 // The 350/500 anchor lives in OetScoring; the verdict compared against is the grader's own.
                 var outcome = await writingPilot.CheckOutcomeAsync(
-                    assessmentPreflightResult.TaskSnapshot,
+                    assessmentPreflightResult.SourceTaskText,
                     assessmentPreflightResult.CaseNotesSnapshot,
                     submission.LetterContent,
                     rubric.EstimatedScaledScore >= OetScoring.ScaledPassGradeB,
@@ -933,7 +933,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
                     if (!WritingCandidateSeverityPolicy.IsGraderRuleId(f.RuleId)
                         || !WritingSourcePresence.IsFalseAbsenceClaim(
                             f.Quote, f.Message, submission.LetterContent,
-                            assessmentPreflightResult.CaseNotesSnapshot, assessmentPreflightResult.TaskSnapshot, out _))
+                            assessmentPreflightResult.CaseNotesSnapshot, assessmentPreflightResult.SourceTaskText, out _))
                     {
                         return true;
                     }
@@ -947,7 +947,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
                 var keptAiFindings = (aiFindings ?? [])
                     .Where(a => !WritingSourcePresence.IsFalseAbsenceClaim(
                         a.Quote, a.Message, submission.LetterContent,
-                        assessmentPreflightResult.CaseNotesSnapshot, assessmentPreflightResult.TaskSnapshot, out _))
+                        assessmentPreflightResult.CaseNotesSnapshot, assessmentPreflightResult.SourceTaskText, out _))
                     .ToList();
                 grade.PerCriterionFeedbackJson = RebuildPerCriterionFeedbackJson(rubric, keptAiFindings);
                 if (jevAdvisoryScores is not null && writingPilot is not null)
@@ -1642,7 +1642,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
             submission.Mode,
             preflight.Profession,
             preflight.LetterType,
-            preflight.TaskSnapshot,
+            preflight.SourceTaskText,
             preflight.CaseNotesSnapshot,
             submission.LetterContent,
             new WritingReviewScores(rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6, rubric.EstimatedScaledScore),
@@ -2341,7 +2341,7 @@ private async Task AttachTaskModelAnswerAsync(
                 scenario.Title,
                 scenario.LetterType,
                 scenario.TodayDate ?? string.Empty,
-                scenario.TaskPromptMarkdown?.Trim() ?? string.Empty,
+                WritingAssessmentPreflightService.TaskWithWriter(scenario.WriterRole, scenario.TaskPromptMarkdown?.Trim() ?? string.Empty),
                 caseNotes));
 
             try
@@ -2873,7 +2873,7 @@ private async Task AttachTaskModelAnswerAsync(
                 sb.AppendLine();
                 sb.AppendLine("Task prompt:");
                 sb.AppendLine("---");
-                sb.AppendLine(scenario.TaskPromptMarkdown);
+                sb.AppendLine(WritingAssessmentPreflightService.TaskWithWriter(scenario.WriterRole, scenario.TaskPromptMarkdown));
                 sb.AppendLine("---");
             }
         }

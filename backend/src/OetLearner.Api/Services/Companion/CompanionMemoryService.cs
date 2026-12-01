@@ -613,7 +613,8 @@ public sealed class CompanionAvailabilityService(
         var row = await GetAsync(userId, ct);
         var index = ((int)date.DayOfWeek + 6) % 7; // Monday=0
         if (row.TravelMode) return row.TravelModeMinutesPerDay;
-        var minutes = JsonSerializer.Deserialize<int[]>(row.DailyMinutesJson) is { Length: 7 } arr ? arr[index] : 0;
+        // No saved week: any day takes any task (the shift days below still apply).
+        var minutes = row.DeclaredWeek() is { } week ? week[index] : 24 * 60;
         var nights = JsonSerializer.Deserialize<int[]>(row.NightShiftDaysJson) ?? [];
         var longDays = JsonSerializer.Deserialize<int[]>(row.LongDayShiftDaysJson) ?? [];
         if (nights.Contains(index)) return 0; // night shift: recovery day, not a study day

@@ -19,7 +19,14 @@ public sealed record WritingAssessmentPreflightResult(
     // The scenario's stated today's date, carried so the candidate lane can classify how much date the
     // source gives (WritingRuleEngine.ClassifyDateAnchor). Optional, so every existing construction
     // keeps compiling and means "not supplied".
-    string? TodayDate = null);
+    string? TodayDate = null,
+    // The task sheet's "You are ..." line, stored apart from the prompt. Null for the admin letter assessment.
+    string? WriterRole = null)
+{
+    /// <summary>The task as the candidate saw it, writer line included: what the marker, the reviewer and the
+    /// fact checks read. <see cref="TaskSnapshot"/> stays the bare prompt, which classifies the recipient.</summary>
+    public string SourceTaskText => WritingAssessmentPreflightService.TaskWithWriter(WriterRole, TaskSnapshot);
+}
 
 public interface IWritingAssessmentPreflightService
 {
@@ -91,10 +98,17 @@ public sealed class WritingAssessmentPreflightService(
             .Where(x => x.ScenarioId == scenario.Id)
             .OrderBy(x => x.Ordinal)
             .ToListAsync(ct);
-        return await ValidateInputsAsync(
+        var result = await ValidateInputsAsync(
             submission.Id, submission.ScenarioId, scenario.Profession, scenario.LetterType, taskSnapshot, JoinCaseNotes(facts),
             scenario.TodayDate, !string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId), ct);
+        return result with { WriterRole = scenario.WriterRole };
     }
+
+    /// <summary>The line that says who is writing, ahead of the task prompt. Without one the prompt is unchanged.</summary>
+    internal static string TaskWithWriter(string? writerRole, string task)
+        => string.IsNullOrWhiteSpace(writerRole)
+            ? task
+            : $"Who is writing (stated on the task sheet, so a source fact): {writerRole.Trim()}\n\n{task}";
 
     /// <summary>A task's stored case notes (in ordinal order) as the grader and the re-review read them today.</summary>
     // The grader reads the original case notes only: a leaked model-answer letter is not part of them.

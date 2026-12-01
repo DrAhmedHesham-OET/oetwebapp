@@ -637,6 +637,19 @@ public class StudyPlanItem
     public string? SlotKind { get; set; }
 
     public string? TagsJson { get; set; }
+
+    // A task the learner (or SAMI at their request) moved, swapped in or added survives a plan rebuild. The mark is a key
+    // in TagsJson: calendar sync keeps unknown keys, and nothing reads back the slot-tag array a generated item starts with.
+    public bool IsLearnerPlaced() => TagsJson?.Contains("\"learnerPlaced\"", StringComparison.Ordinal) == true;
+
+    public void MarkLearnerPlaced()
+    {
+        var tags = TagsJson?.StartsWith('{') == true
+            ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(TagsJson)!
+            : new Dictionary<string, object>();
+        tags["learnerPlaced"] = "true";
+        TagsJson = System.Text.Json.JsonSerializer.Serialize(tags);
+    }
 }
 
 public class ReviewRequest

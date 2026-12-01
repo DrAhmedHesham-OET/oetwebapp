@@ -155,17 +155,13 @@ public sealed class CompanionPromptComposer(
         if (availability is not null && !string.IsNullOrEmpty(context.UserId))
         {
             var row = await availability.GetAsync(context.UserId, ct);
-            var minutes = JsonSerializer.Deserialize<int[]>(row.DailyMinutesJson);
-            if (minutes is { Length: 7 })
-            {
-                var minutesText = string.Join(", ", minutes);
-                sb.AppendLine("- Study availability (Mon..Sun minutes): " + minutesText);
-                var nights = JsonSerializer.Deserialize<int[]>(row.NightShiftDaysJson) ?? [];
-                const string dayNames = "MonTueWedThuFriSatSun";
-                if (nights.Length > 0) sb.AppendLine("- Night-shift days (no study): " + string.Join(",", nights.Select(i => dayNames.Substring(i * 3, 3))));
-                var travelUntil = row.TravelUntil?.ToString("yyyy-MM-dd") ?? "further notice";
-                if (row.TravelMode) sb.AppendLine("- Travel mode until " + travelUntil + ": ~" + row.TravelModeMinutesPerDay + " min/day, favour review over new content");
-            }
+            // Minutes only once saved: the all-zero default read as "you saved 0 minutes every day".
+            if (row.DeclaredWeek() is { } week) sb.AppendLine("- Study availability (Mon..Sun minutes): " + string.Join(", ", week));
+            var nights = JsonSerializer.Deserialize<int[]>(row.NightShiftDaysJson) ?? [];
+            const string dayNames = "MonTueWedThuFriSatSun";
+            if (nights.Length > 0) sb.AppendLine("- Night-shift days (no study): " + string.Join(",", nights.Select(i => dayNames.Substring(i * 3, 3))));
+            var travelUntil = row.TravelUntil?.ToString("yyyy-MM-dd") ?? "further notice";
+            if (row.TravelMode) sb.AppendLine("- Travel mode until " + travelUntil + ": ~" + row.TravelModeMinutesPerDay + " min/day, favour review over new content");
         }
     }
 

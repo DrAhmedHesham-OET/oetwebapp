@@ -318,6 +318,10 @@ public class CompanionAvailability
     /// <summary>Study minutes available per weekday, Monday-first: [Mon..Sun]. 0 = no study that day.</summary>
     public string DailyMinutesJson { get; set; } = "[0,0,0,0,0,0,0]";
 
+    /// <summary>The saved week, or null while no minutes were ever saved: the all-zero default is not "no study time".</summary>
+    public int[]? DeclaredWeek()
+        => System.Text.Json.JsonSerializer.Deserialize<int[]>(DailyMinutesJson) is { Length: 7 } week && week.Any(m => m > 0) ? week : null;
+
     /// <summary>Weekday indices (0=Monday) the learner works a NIGHT shift — those days end in recovery.</summary>
     public string NightShiftDaysJson { get; set; } = "[]";
 
