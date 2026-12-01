@@ -556,10 +556,45 @@ async function followup() {
   }
 }
 
+// Repair on open only. The admin override answers HTTP 500 after saving (its audit row does not fit), so the saved
+// link is read back before the learner opens the plan.
+async function repairOnly() {
+  const data = (report.data.repairOnly = {});
+  const learner = await provision('repair', 'medicine');
+  const initial = (await learner.call('GET', '/v1/study-plan')).json;
+  await learner.call('PATCH', '/v1/learner/goals', { targetExamDate: isoDate(42), studyHoursPerWeek: 12, weakSubtests: ['speaking', 'reading'] });
+  const items = (await waitForPlan(learner, initial?.version, 'repair'))?.items ?? [];
+  const targets = [
+    [items.find((i) => String(i.route).startsWith('/reading/paper/')), '/reading/paper/qa-missing-paper'],
+    [items.find((i) => String(i.route).startsWith('/listening/paper/')), '/listening/paper/qa-missing-paper'],
+    [items.find((i) => String(i.route).startsWith('/speaking/roleplay/')), '/speaking/roleplay/qa-missing-card'],
+    [items.find((i) => String(i.route) === '/pronunciation'), '/speaking/expert-request'],
+  ].filter(([item]) => item);
+  data.override = [];
+  for (const [item, contentRoute] of targets) {
+    const outcome = await admin.post(`/v1/admin/study-plan/${learner.userId}/items/${item.itemId}/override`, { contentRoute }).then(() => 'ok').catch(message);
+    data.override.push({ itemId: item.itemId, outcome });
+  }
+  const repaired = (await learner.call('GET', '/v1/study-plan')).json;
+  data.adminView = await adminTry(`/v1/admin/study-plan/${learner.userId}`);
+  const byId = new Map((repaired?.items ?? []).map((i) => [i.itemId, i]));
+  data.repair = [];
+  for (const [item, broken] of targets) {
+    const after = byId.get(item.itemId);
+    const open = after ? await openTask(learner, after) : null;
+    data.repair.push({ itemId: item.itemId, before: item.route, broken, after: after?.route, titleBefore: item.title, title: after?.title, status: after?.status, apiStatus: open?.apiStatus ?? null, web: open?.web ?? null });
+  }
+  data.taskCount = { before: items.length, after: repaired?.items?.length };
+  data.untouchedChanged = items.filter((i) => !targets.some(([t]) => t.itemId === i.itemId) && byId.get(i.itemId)?.route !== i.route).length;
+  const fixed = data.repair.filter((r) => r.after && r.after !== r.broken && !(r.apiStatus >= 400));
+  check('S5b', `repair on open: ${fixed.length}/${data.repair.length} broken links replaced, ${data.untouchedChanged} other tasks changed`, data.repair.length > 0 && fixed.length === data.repair.length);
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
   if (PHASES.has('followup')) await section('followup', followup);
+  if (PHASES.has('repair')) await section('repair', repairOnly);
   const journey = (async () => {
     if (PHASES.has('plan')) await section('plan', studyPlan);
     if (PHASES.has('blank')) await section('blank', blankPapers);
