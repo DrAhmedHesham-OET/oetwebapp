@@ -6,7 +6,7 @@ using OetLearner.Api.Domain;
 namespace OetLearner.Api.Services.Marketing;
 
 /// <summary>
-/// Write-only store for the two marketing secrets (Meta Conversions API token, Google Analytics API secret). Values are encrypted
+/// Write-only store for the marketing secrets (Meta Conversions API token, Google Analytics API secret, TikTok Events API token). Values are encrypted
 /// with ASP.NET Data Protection and kept in an <c>AdminTunables</c> row no tunable declares, so they never show on the tunables page,
 /// are never returned by any endpoint, and need no migration. Managed from Admin > Marketing analytics.
 /// </summary>
@@ -14,7 +14,8 @@ public sealed class MarketingSecretStore(LearnerDbContext db, IDataProtectionPro
 {
     public const string MetaCapiToken = "meta_capi_token";
     public const string Ga4ApiSecret = "ga4_api_secret";
-    public static readonly IReadOnlyList<string> Names = [MetaCapiToken, Ga4ApiSecret];
+    public const string TikTokEventsToken = "tiktok_events_token";
+    public static readonly IReadOnlyList<string> Names = [MetaCapiToken, Ga4ApiSecret, TikTokEventsToken];
 
     private const string Purpose = "Marketing.Secret.v1";
 

@@ -115,7 +115,7 @@ public static class GatewayPayable
     private const string Usd = "USD";
 }
 
-/// <summary>The campaign attribution the ads page may carry onto an order: allow-listed keys, values cut to 200 characters, never personal data.</summary>
+/// <summary>The campaign attribution the ads page may carry onto an order: allow-listed keys, values cut to 200 characters (click ids kept whole up to 500), never personal data.</summary>
 public static class AdsAttribution
 {
     public static readonly IReadOnlyList<string> Keys =
@@ -123,6 +123,11 @@ public static class AdsAttribution
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
         "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "landingPath", "referrer",
     ];
+
+    private static readonly HashSet<string> ClickIdKeys = new(StringComparer.Ordinal)
+    {
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid",
+    };
 
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string?>? attribution)
     {
@@ -133,7 +138,15 @@ public static class AdsAttribution
             if (attribution.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
             {
                 var trimmed = value.Trim();
-                clean[key] = trimmed.Length <= 200 ? trimmed : trimmed[..200];
+                if (ClickIdKeys.Contains(key))
+                {
+                    // A shortened click id is useless to the ad platform, so a click id is kept whole (up to 500) or dropped.
+                    if (trimmed.Length <= 500) clean[key] = trimmed;
+                }
+                else
+                {
+                    clean[key] = trimmed.Length <= 200 ? trimmed : trimmed[..200];
+                }
             }
         }
         return clean;
@@ -145,6 +158,12 @@ public static class AdsAttribution
         var clean = Clean(attribution);
         if (clean.Count == 0) return null;
         var json = System.Text.Json.JsonSerializer.Serialize(clean);
+        // Over the column size: give up the least useful values first, never the campaign or click ids.
+        foreach (var expendable in new[] { "referrer", "landingPath", "utm_term", "utm_content" })
+        {
+            if (json.Length <= 4096) break;
+            if (clean.Remove(expendable)) json = System.Text.Json.JsonSerializer.Serialize(clean);
+        }
         return json.Length <= 4096 ? json : null;
     }
 }

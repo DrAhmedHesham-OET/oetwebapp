@@ -1259,7 +1259,12 @@ public sealed class ManualPaymentService : IManualPaymentService
         await AddDecisionAuditAsync("manual_payment.rejected", row, adminId, adminName, reason, row.ReviewedAt.Value, ct);
         await _db.SaveChangesAsync(ct);
 
-        await DispatchSafeAsync("manual_payment_rejected", row, reason, ct);
+        // A password-less ads-checkout customer cannot sign in to "upload a new proof from your billing page", so they get the
+        // reason with a secure replacement-upload link instead (ads funnel spec page 13); everyone else gets the usual email.
+        if (!await NotifyAdsRejectedSetupSafeAsync(row, reason, ct))
+        {
+            await DispatchSafeAsync("manual_payment_rejected", row, reason, ct);
+        }
         return row;
     }
 
@@ -1491,6 +1496,42 @@ public sealed class ManualPaymentService : IManualPaymentService
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Ads funnel receipt email failed for request {RequestId}.", row.Id);
+        }
+    }
+
+    /// <summary>
+    /// Ads funnel: rejection email with a secure replacement-upload link for an ads-checkout account whose registration is not
+    /// finished. True when that email was handed to the dispatcher (one per rejected receipt); false = send the usual email.
+    /// </summary>
+    private async Task<bool> NotifyAdsRejectedSetupSafeAsync(ManualPaymentRequest row, string reason, CancellationToken ct)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(row.QuoteId)
+                || _services?.GetService<OetLearner.Api.Services.AdsFunnel.IAdsFunnelNotifier>() is not { } adsNotifier
+                || _services?.GetService<OetLearner.Api.Services.AdsFunnel.IAdsResumeLinkService>() is not { } resumeLinks
+                || !await _db.LearnerRegistrationProfiles.AsNoTracking().AnyAsync(p => p.LearnerUserId == row.UserId && p.AccountSetupPending, ct))
+            {
+                return false;
+            }
+
+            var quote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == row.QuoteId && q.UserId == row.UserId, ct);
+            if (quote is null) return false;
+
+            var path = $"/billing/manual-payment?quoteId={Uri.EscapeDataString(quote.Id)}&method={Uri.EscapeDataString(row.Method ?? string.Empty)}";
+            var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["reason"] = string.IsNullOrWhiteSpace(reason) ? "The receipt could not be verified." : reason.Trim(),
+                ["uploadUrl"] = await resumeLinks.BuildLinkAsync(row.UserId, path, ct),
+            };
+            await adsNotifier.SendAsync(
+                OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptRejectedSetup, quote, ct, extra, $"rejected-{row.Id}"); // EventId column is varchar(64): quote id + request id would not fit.
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Ads funnel rejection email failed for request {RequestId}.", row.Id);
+            return false;
         }
     }
 

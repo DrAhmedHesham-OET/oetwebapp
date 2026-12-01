@@ -55,15 +55,23 @@ public static class MarketingIds
 
     public static string ContextId(string learnerId) => "mktctx-" + Hash(learnerId, 24);
 
-    /// <summary>dest is m (Meta) or g (Google Analytics); kind is p (purchase) or r (refund).</summary>
+    /// <summary>dest is m (Meta), g (Google Analytics) or t (TikTok); kind is p (purchase) or r (refund).</summary>
     public static string OutboxId(string dest, string kind, string key) => $"{OutboxPrefix}{dest}-{kind}-{Hash(key, 24)}";
 
     /// <summary>The one logical event id of a paid order: the browser Pixel and the server use this exact value so Meta counts it once.</summary>
     public static string PurchaseEventId(string orderKey) => "purchase_" + orderKey;
+
+    /// <summary>An ad click id (fbclid, ttclid) safe to send: trimmed, at most 500 characters, printable ASCII without spaces; otherwise null.</summary>
+    public static string? ClickId(string? value)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 500) return null;
+        return text.All(ch => ch is > ' ' and <= '~') ? text : null;
+    }
 }
 
 /// <summary>
-/// Sends each verified paid order to Meta (Conversions API) and Google Analytics (Measurement Protocol), and each refund to Google Analytics.
+/// Sends each verified paid order to Meta (Conversions API), Google Analytics (Measurement Protocol) and TikTok (Events API), and each refund to Google Analytics.
 /// The paid-order ledger drives it: it reads completed payments, never a browser or webhook signal, so free access, grants, extensions and
 /// "Mark as Fulfilled" cannot send a purchase. Every send is keyed by the order, so a webhook retry, a page refresh or a second server
 /// cannot send the same order twice. A candidate with no stored marketing or analytics consent is never sent.
@@ -101,7 +109,28 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         }
     }
 
-    private sealed record Order(Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt, bool FromAdsPage = false);
+    private sealed record Order(
+        Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt,
+        bool FromAdsPage = false, string? Fbclid = null, string? Ttclid = null, DateTimeOffset? QuoteCreatedAt = null);
+
+    /// <summary>The IDs and secrets of every destination for one pass (a missing one means that destination is not ready).</summary>
+    private sealed record Creds(string MetaPixel, string? MetaToken, string Ga4Id, string? Ga4Secret, string TikTokPixel, string? TikTokToken);
+
+    private sealed record QuoteInfo(string? PlanCode, string? Source, string? AttributionJson, DateTimeOffset CreatedAt);
+
+    private static string? AttributionValue(string? json, string key)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            return map is not null && map.TryGetValue(key, out var value) ? MarketingIds.ClickId(value) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Learner ids of the internal tester accounts (ids, or sign-in emails resolved to ids).</summary>
     internal static async Task<HashSet<string>> TestLearnerIdsAsync(LearnerDbContext db, CancellationToken ct)
@@ -126,7 +155,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     {
         var metaOn = Tunables.MarketingMetaServerEnabled.Value;
         var gaOn = Tunables.MarketingGa4ServerEnabled.Value;
-        if (!metaOn && !gaOn) return new MarketingSendSummary(0, 0, 0, 0, 0, "Server events are switched off.");
+        var tiktokOn = Tunables.MarketingTikTokServerEnabled.Value;
+        if (!metaOn && !gaOn && !tiktokOn) return new MarketingSendSummary(0, 0, 0, 0, 0, "Server events are switched off.");
 
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
@@ -138,7 +168,11 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         var ga4Secret = await secrets.GetAsync(MarketingSecretStore.Ga4ApiSecret, ct);
         var metaReady = metaOn && pixelId.Length > 0 && !string.IsNullOrEmpty(capiToken);
         var gaReady = gaOn && ga4Id.Length > 0 && !string.IsNullOrEmpty(ga4Secret);
-        if (!metaReady && !gaReady) return new MarketingSendSummary(0, 0, 0, 0, 0, "Switched on, but the ID or secret for the enabled destination is missing.");
+        var tiktokPixel = Tunables.MarketingTikTokPixelId.Value.Trim();
+        var tiktokToken = await secrets.GetAsync(MarketingSecretStore.TikTokEventsToken, ct);
+        var tiktokReady = tiktokOn && tiktokPixel.Length > 0 && !string.IsNullOrEmpty(tiktokToken);
+        var creds = new Creds(pixelId, capiToken, ga4Id, ga4Secret, tiktokPixel, tiktokToken);
+        if (!metaReady && !gaReady && !tiktokReady) return new MarketingSendSummary(0, 0, 0, 0, 0, "Switched on, but the ID or secret for the enabled destination is missing.");
 
         var now = clock.GetUtcNow();
         var since = now - TimeSpan.FromDays(Tunables.MarketingSenderLookbackDays.Value);
@@ -154,32 +188,35 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             .ToListAsync(ct);
 
         var quoteIds = txs.Where(t => t.QuoteId != null).Select(t => t.QuoteId!).Distinct().ToList();
-        var plans = quoteIds.Count == 0
-            ? new Dictionary<string, string?>(StringComparer.Ordinal)
-            : await db.BillingQuotes.AsNoTracking().Where(q => quoteIds.Contains(q.Id)).Select(q => new { q.Id, q.PlanCode })
-                .ToDictionaryAsync(q => q.Id, q => q.PlanCode, StringComparer.Ordinal, ct);
-        // Ads funnel (1 Dec 2026): an order started on the ads page reports the ads thank-you page as its source URL.
-        var adsQuoteIds = quoteIds.Count == 0
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : (await db.BillingQuotes.AsNoTracking().Where(q => quoteIds.Contains(q.Id) && q.Source == "ads_page").Select(q => q.Id).ToListAsync(ct))
-                .ToHashSet(StringComparer.Ordinal);
+        // Ads funnel (1 Dec 2026): the order's source (an ads-page order reports the ads thank-you page as its URL) and the ad click
+        // ids stored on it (fbclid becomes Meta's fbc when the browser gave none; ttclid goes to TikTok).
+        var quotes = quoteIds.Count == 0
+            ? new Dictionary<string, QuoteInfo>(StringComparer.Ordinal)
+            : await db.BillingQuotes.AsNoTracking().Where(q => quoteIds.Contains(q.Id))
+                .Select(q => new { q.Id, q.PlanCode, q.Source, q.AttributionJson, q.CreatedAt })
+                .ToDictionaryAsync(q => q.Id, q => new QuoteInfo(q.PlanCode, q.Source, q.AttributionJson, q.CreatedAt), StringComparer.Ordinal, ct);
 
         var orders = new List<Order>();
         foreach (var t in txs)
         {
             if (testIds.Contains(t.LearnerUserId) || t.GatewayTransactionId.Contains("_sandbox_", StringComparison.OrdinalIgnoreCase)) continue;
-            plans.TryGetValue(t.QuoteId ?? string.Empty, out var planCode);
+            quotes.TryGetValue(t.QuoteId ?? string.Empty, out var quote);
+            var planCode = quote?.PlanCode;
             var sku = !string.IsNullOrWhiteSpace(planCode) ? planCode! : !string.IsNullOrWhiteSpace(t.ProductId) ? t.ProductId! : "unknown";
             orders.Add(new Order(t.Id, t.LearnerUserId, t.QuoteId ?? t.Id.ToString("N"), sku, t.Amount, t.Currency, t.UpdatedAt,
-                FromAdsPage: t.QuoteId is not null && adsQuoteIds.Contains(t.QuoteId)));
+                FromAdsPage: quote?.Source == "ads_page",
+                Fbclid: AttributionValue(quote?.AttributionJson, "fbclid"),
+                Ttclid: AttributionValue(quote?.AttributionJson, "ttclid"),
+                QuoteCreatedAt: quote?.CreatedAt));
         }
 
         var tally = new int[5];
         foreach (var order in orders)
         {
             ct.ThrowIfCancellationRequested();
-            if (metaReady) await ProcessAsync(db, "m", "p", order.OrderKey, order, order.Amount, order.Currency, pixelId, capiToken!, ga4Id, ga4Secret, tally, ct);
-            if (gaReady) await ProcessAsync(db, "g", "p", order.OrderKey, order, order.Amount, order.Currency, pixelId, capiToken, ga4Id, ga4Secret!, tally, ct);
+            if (metaReady) await ProcessAsync(db, "m", "p", order.OrderKey, order, order.Amount, order.Currency, creds, tally, ct);
+            if (gaReady) await ProcessAsync(db, "g", "p", order.OrderKey, order, order.Amount, order.Currency, creds, tally, ct);
+            if (tiktokReady) await ProcessAsync(db, "t", "p", order.OrderKey, order, order.Amount, order.Currency, creds, tally, ct);
         }
 
         if (gaReady)
@@ -195,7 +232,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 if (order is null) continue;
                 var purchaseRow = await db.AnalyticsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == MarketingIds.OutboxId("g", "p", order.OrderKey), ct);
                 var purchaseSent = purchaseRow?.EventName == MarketingIds.Sent;
-                await ProcessAsync(db, "g", "r", refund.Id.ToString(), order, refund.Amount, refund.Currency, pixelId, capiToken, ga4Id, ga4Secret!, tally, ct, skipReason: purchaseSent ? null : "The purchase was not sent to Google Analytics, so there is nothing to refund there.");
+                await ProcessAsync(db, "g", "r", refund.Id.ToString(), order, refund.Amount, refund.Currency, creds, tally, ct, skipReason: purchaseSent ? null : "The purchase was not sent to Google Analytics, so there is nothing to refund there.");
             }
         }
 
@@ -205,7 +242,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     // tally: 0 considered, 1 sent, 2 skipped, 3 retrying, 4 dead
     private async Task ProcessAsync(
         LearnerDbContext db, string dest, string kind, string key, Order order, decimal value, string currency,
-        string pixelId, string? capiToken, string ga4Id, string? ga4Secret, int[] tally, CancellationToken ct, string? skipReason = null)
+        Creds creds, int[] tally, CancellationToken ct, string? skipReason = null)
     {
         var id = MarketingIds.OutboxId(dest, kind, key);
         var row = await db.AnalyticsEvents.FirstOrDefaultAsync(e => e.Id == id, ct);
@@ -246,16 +283,19 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         {
             var ctxRow = await db.AnalyticsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == MarketingIds.ContextId(order.Learner), ct);
             var ctx = ctxRow is null ? null : JsonSerializer.Deserialize<MarketingContext>(ctxRow.PayloadJson);
-            if (dest == "m" && ctx is not { Marketing: true }) skip = "No marketing consent is recorded for this candidate.";
+            if (dest is "m" or "t" && ctx is not { Marketing: true }) skip = "No marketing consent is recorded for this candidate.";
             else if (dest == "g" && ctx is not { Analytics: true }) skip = "No analytics consent is recorded for this candidate.";
             else if (dest == "g" && string.IsNullOrWhiteSpace(ctx!.GaClientId)) skip = "No Google Analytics client ID is recorded for this candidate.";
             else
             {
                 try
                 {
-                    (error, retry) = dest == "m"
-                        ? await SendMetaAsync(order, ctx!, pixelId, capiToken!, ct)
-                        : await SendGa4Async(kind, key, order, value, currency, ctx!, ga4Id, ga4Secret!, ct);
+                    (error, retry) = dest switch
+                    {
+                        "m" => await SendMetaAsync(order, ctx!, creds.MetaPixel, creds.MetaToken!, ct),
+                        "t" => await SendTikTokAsync(db, order, ctx!, creds.TikTokPixel, creds.TikTokToken!, ct),
+                        _ => await SendGa4Async(kind, key, order, value, currency, ctx!, creds.Ga4Id, creds.Ga4Secret!, ct),
+                    };
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -305,7 +345,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     /// <summary>
     /// Admin-click check of the saved secrets. Meta: one Purchase of GBP 1.00 sent with the test event code, so it appears only under Events Manager
     /// > Test events and never counts as a real sale (refused when no test code is set). Google: one custom event named server_event_test; Google gives
-    /// no error for a wrong secret, so success is confirmed in Analytics > Realtime. Writes nothing and touches no order.
+    /// no error for a wrong secret, so success is confirmed in Analytics > Realtime. TikTok (only when its pixel or token is set): one Purchase of GBP 1.00
+    /// with the TikTok test event code (refused without one). Writes nothing and touches no order.
     /// </summary>
     public async Task<IReadOnlyList<MarketingTestResult>> SendTestEventsAsync(CancellationToken ct)
     {
@@ -387,6 +428,51 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             }
         }
 
+        var tiktokPixel = Tunables.MarketingTikTokPixelId.Value.Trim();
+        var tiktokToken = await secrets.GetAsync(MarketingSecretStore.TikTokEventsToken, ct);
+        var tiktokTestCode = Tunables.MarketingTikTokTestEventCode.Value.Trim();
+        if (tiktokPixel.Length == 0 && string.IsNullOrEmpty(tiktokToken))
+        {
+            // TikTok not set up at all: say nothing rather than a red error on a destination the owner may not use.
+        }
+        else if (tiktokPixel.Length == 0 || string.IsNullOrEmpty(tiktokToken))
+        {
+            results.Add(new MarketingTestResult("TikTok", false, "The TikTok Pixel ID or the Events API access token is missing."));
+        }
+        else if (tiktokTestCode.Length == 0)
+        {
+            results.Add(new MarketingTestResult("TikTok", false, "Set the TikTok test event code first, so this test can never count as a real purchase."));
+        }
+        else
+        {
+            try
+            {
+                var evt = new JsonObject
+                {
+                    ["event"] = "Purchase",
+                    ["event_time"] = clock.GetUtcNow().ToUnixTimeSeconds(),
+                    ["event_id"] = "test_" + Guid.NewGuid().ToString("N"),
+                    ["user"] = new JsonObject { ["external_id"] = MarketingIds.Hash("oet-admin-test", 64), ["user_agent"] = "OET admin test" },
+                    ["properties"] = new JsonObject { ["currency"] = "GBP", ["value"] = 1.00m, ["content_type"] = "product" },
+                    ["page"] = new JsonObject { ["url"] = "https://app.oetwithdrhesham.co.uk/checkout/success" },
+                };
+                var body = new JsonObject
+                {
+                    ["event_source"] = "web",
+                    ["event_source_id"] = tiktokPixel,
+                    ["test_event_code"] = tiktokTestCode,
+                    ["data"] = new JsonArray(evt),
+                };
+                var (error, _) = await PostTikTokAsync(body, tiktokToken!, ct);
+                results.Add(new MarketingTestResult("TikTok", error is null,
+                    error ?? "Accepted by TikTok. It shows under Events Manager > your pixel > Test events as a Purchase of GBP 1.00 and does not count as a real sale."));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                results.Add(new MarketingTestResult("TikTok", false, "Could not reach TikTok: " + ex.GetType().Name));
+            }
+        }
+
         return results;
     }
 
@@ -403,6 +489,10 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         var userData = new JsonObject { ["external_id"] = new JsonArray(JsonValue.Create(MarketingIds.Hash(order.Learner, 64))) };
         if (!string.IsNullOrWhiteSpace(ctx.Fbp)) userData["fbp"] = ctx.Fbp;
         if (!string.IsNullOrWhiteSpace(ctx.Fbc)) userData["fbc"] = ctx.Fbc;
+        // No _fbc cookie, but the order kept the ad click id (ads page): build fbc in Meta's documented format
+        // fb.<subdomainIndex>.<creationTime ms>.<fbclid>, timed at the order's creation. Reached only with marketing consent.
+        else if (order.Fbclid is { } fbclid && order.QuoteCreatedAt is { } clickedAt)
+            userData["fbc"] = $"fb.1.{clickedAt.ToUnixTimeMilliseconds()}.{fbclid}";
         if (!string.IsNullOrWhiteSpace(ctx.UserAgent)) userData["client_user_agent"] = ctx.UserAgent;
         if (!string.IsNullOrWhiteSpace(ctx.Ip)) userData["client_ip_address"] = ctx.Ip;
 
@@ -436,6 +526,78 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         using var response = await Http.SendAsync(request, ct);
         var text = await response.Content.ReadAsStringAsync(ct);
         return Classify(response, text);
+    }
+
+    /// <summary>TikTok answers HTTP 200 even for a refused event: success is <c>code == 0</c> in the body. Any other code is retried.</summary>
+    private static (string? Error, bool Retry) ClassifyTikTok(HttpResponseMessage response, string body)
+    {
+        var (httpError, httpRetry) = Classify(response, body);
+        if (httpError is not null) return (httpError, httpRetry);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.Number && code.GetInt64() == 0) return (null, false);
+        }
+        catch (JsonException)
+        {
+            // Not JSON: fall through to the failure below.
+        }
+
+        return ($"TikTok: {(body.Length <= 200 ? body : body[..200])}", true);
+    }
+
+    private static string TikTokUrl() => $"https://business-api.tiktok.com/open_api/{Tunables.MarketingTikTokApiVersion.Value.Trim()}/event/track/";
+
+    private static async Task<(string? Error, bool Retry)> PostTikTokAsync(JsonObject body, string token, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, TikTokUrl()) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Access-Token", token);
+        using var response = await Http.SendAsync(request, ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        return ClassifyTikTok(response, text);
+    }
+
+    /// <summary>
+    /// TikTok Events API purchase. Called only when marketing consent is recorded (same gate as Meta), so the hashed email, the click id,
+    /// the IP and the browser user agent are sent only for a consenting candidate; the IP and user agent are only stored with that consent.
+    /// </summary>
+    private async Task<(string? Error, bool Retry)> SendTikTokAsync(LearnerDbContext db, Order order, MarketingContext ctx, string pixelCode, string token, CancellationToken ct)
+    {
+        var user = new JsonObject { ["external_id"] = MarketingIds.Hash(order.Learner, 64) };
+        var email = await db.LearnerRegistrationProfiles.AsNoTracking()
+            .Where(p => p.LearnerUserId == order.Learner)
+            .Select(p => p.ApplicationUserAccount.Email)
+            .FirstOrDefaultAsync(ct);
+        if (!string.IsNullOrWhiteSpace(email)) user["email"] = MarketingIds.Hash(email.Trim().ToLowerInvariant(), 64);
+        if (order.Ttclid is { } ttclid) user["ttclid"] = ttclid;
+        if (!string.IsNullOrWhiteSpace(ctx.Ip)) user["ip"] = ctx.Ip;
+        if (!string.IsNullOrWhiteSpace(ctx.UserAgent)) user["user_agent"] = ctx.UserAgent;
+
+        var evt = new JsonObject
+        {
+            ["event"] = "Purchase",
+            ["event_time"] = order.PaidAt.ToUnixTimeSeconds(),
+            ["event_id"] = MarketingIds.PurchaseEventId(order.OrderKey),
+            ["user"] = user,
+            ["properties"] = new JsonObject
+            {
+                ["currency"] = order.Currency,
+                ["value"] = order.Amount,
+                ["content_type"] = "product",
+                ["contents"] = new JsonArray(new JsonObject { ["content_id"] = order.Sku, ["quantity"] = 1, ["price"] = order.Amount }),
+                ["order_id"] = order.OrderKey,
+            },
+            ["page"] = new JsonObject
+            {
+                ["url"] = order.FromAdsPage
+                    ? "https://go.oetwithdrhesham.co.uk/go/thank-you"
+                    : "https://app.oetwithdrhesham.co.uk/checkout/success",
+            },
+        };
+        var body = new JsonObject { ["event_source"] = "web", ["event_source_id"] = pixelCode, ["data"] = new JsonArray(evt) };
+        var testCode = Tunables.MarketingTikTokTestEventCode.Value.Trim();
+        if (testCode.Length > 0) body["test_event_code"] = testCode;
+        return await PostTikTokAsync(body, token, ct);
     }
 
     private async Task<(string? Error, bool Retry)> SendGa4Async(

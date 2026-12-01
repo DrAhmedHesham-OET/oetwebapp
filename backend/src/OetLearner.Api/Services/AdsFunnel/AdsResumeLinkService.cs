@@ -78,12 +78,17 @@ public static class AdsFunnelEmails
     public const string PaymentConfirmedSetup = "ads_payment_confirmed_setup";
     public const string ReceiptReceivedSetup = "ads_receipt_received_setup";
     public const string AccessActivated = "ads_access_activated";
+    /// <summary>Receipt rejected for a password-less ads customer: reason + secure replacement-upload link (migration 20270320140000).</summary>
+    public const string ReceiptRejectedSetup = "ads_receipt_rejected_setup";
 }
 
 /// <summary>Sends one ads-funnel customer email per order and template (the dispatcher's log makes a repeat a no-op).</summary>
 public interface IAdsFunnelNotifier
 {
-    Task SendAsync(string eventCode, BillingQuote quote, CancellationToken ct);
+    /// <param name="extra">Additional template values (for example reason, uploadUrl).</param>
+    /// <param name="eventId">Dedupe id for the dispatcher log; default the order id (one email per order and template).</param>
+    Task SendAsync(string eventCode, BillingQuote quote, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extra = null, string? eventId = null);
 }
 
 public sealed class AdsFunnelNotifier(
@@ -93,7 +98,8 @@ public sealed class AdsFunnelNotifier(
     PlatformLinkService links,
     ILogger<AdsFunnelNotifier> logger) : IAdsFunnelNotifier
 {
-    public async Task SendAsync(string eventCode, BillingQuote quote, CancellationToken ct)
+    public async Task SendAsync(string eventCode, BillingQuote quote, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extra = null, string? eventId = null)
     {
         try
         {
@@ -111,7 +117,11 @@ public sealed class AdsFunnelNotifier(
                 ["setupUrl"] = await resumeLinks.BuildLinkAsync(quote.UserId, "/complete-registration", ct),
                 ["accessUrl"] = links.BuildWebUrl("/dashboard"),
             };
-            await dispatcher.DispatchAsync(new BillingNotificationEvent(eventCode, quote.Id, quote.UserId, vars), ct);
+            if (extra is not null)
+            {
+                foreach (var (key, value) in extra) vars[key] = value;
+            }
+            await dispatcher.DispatchAsync(new BillingNotificationEvent(eventCode, eventId ?? quote.Id, quote.UserId, vars), ct);
         }
         catch (Exception ex)
         {

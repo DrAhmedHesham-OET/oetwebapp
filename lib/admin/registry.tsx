@@ -226,6 +226,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('people', '/admin/people/sponsors', 'Sponsors', 'institutions enterprise employer sponsor accounts'),
   more('people', '/admin/billing/revenue', 'Revenue', 'analytics metrics churn subscription health contribution mrr'),
   more('people', '/admin/marketing-analytics', 'Marketing analytics', 'meta facebook instagram ads ga4 utm campaign attribution funnel conversion exports agency reports sales'),
+  page('people', '/admin/marketing-analytics?view=ads-funnel', 'Marketing: Ads funnel report', 'ads page funnel go campaign source utm orders purchases receipts uploaded verified paid registration activation revenue currency agency'),
   more('people', '/admin/marketing/discount-codes', 'Marketing: Discount codes', 'coupon coupons promo promotional code codes black friday campaign sale percent off final price schedule uk time redemptions report export pause stop duplicate'),
   more('people', '/admin/marketing/email-campaigns', 'Marketing: Email campaigns', 'email campaign newsletter announcement promotion offer invitation poster preview test send rounds next 100 200 300 history recipients unsubscribe brevo smtp sender allowance spf dkim dmarc template'),
   more('people', '/admin/marketing/free-practice', 'Marketing: Free practice campaign', 'black friday free practice campaign promotion promo pause resume end schedule audience new registrations existing learners both wave activation cooldown allowance credits weighted ledger account audit export listening reading writing speaking'),

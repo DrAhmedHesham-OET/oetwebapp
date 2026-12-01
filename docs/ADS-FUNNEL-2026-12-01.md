@@ -118,11 +118,33 @@ Data-layer events: `landing_page_view`, `profession_selected`, `exam_format_sele
 `registration_completed`, `access_activated`. Consent-gated; no OTP, receipt or raw personal data ever goes to analytics.
 TikTok pixel added beside GA4/Meta when an admin sets its id.
 
+Server purchase events (`MarketingEventSender`, one row per order and destination in the `mktout-*` outbox, same consent gate):
+- **Meta Conversions API:** when the candidate's stored consent snapshot has no `_fbc` but the order kept an `fbclid`
+  (`BillingQuote.AttributionJson`), `user_data.fbc` is built as `fb.1.<quote CreatedAt in ms>.<fbclid>` (Meta's documented
+  format). The click id must be trimmed, at most 500 characters, printable ASCII without spaces. Sent only when marketing
+  consent is recorded, exactly like every other Meta identifier.
+- **TikTok Events API** (outbox `mktout-t-p-<hash>`), switch `marketing.tiktok_server_enabled` (default off), pixel code =
+  `marketing.tiktok_pixel_id`, access token = write-only secret `tiktok_events_token` (Admin > Marketing analytics >
+  Connections; encrypted, never returned or logged), API version `marketing.tiktok_api_version` (default `v1.3`), test code
+  `marketing.tiktok_test_event_code` (blank for live). `POST https://business-api.tiktok.com/open_api/v1.3/event/track/`,
+  header `Access-Token`, body `{ event_source: "web", event_source_id: <pixel>, [test_event_code], data: [{ event: "Purchase",
+  event_time, event_id: "purchase_<orderKey>", user: { external_id: sha256(learner id), email: sha256(lower-cased email),
+  ttclid, ip, user_agent }, properties: { currency, value, content_type: "product", contents: [{ content_id, quantity, price }],
+  order_id }, page: { url } }] }`. Success is `code == 0` in the reply (TikTok answers HTTP 200 for refused events); any other
+  code is retried with the same backoff and then marked failed. Only candidates with recorded marketing consent are sent
+  (otherwise skipped, no identifier leaves); test accounts and sandbox payments are skipped; refunds are not sent. The
+  "Send a test event" button also sends one TikTok Purchase of GBP 1.00 with the test code (refused without one; omitted
+  when TikTok is not set up). The browser TikTok Pixel deliberately sends no Purchase (`lib/marketing/tags.ts`), so the server copy is the only one;
+  a browser Purchase added later must use the same `event_id` so TikTok de-duplicates it.
+
 ## 6. Owner / ops steps that cannot be done in code
 
 1. DNS: `go.oetwithdrhesham.co.uk` -> the VPS; Nginx Proxy Manager proxy host -> `oet-web:3000`, Let's Encrypt, Force SSL.
 2. WhatsApp admin alerts: an approved WhatsApp template and the admin number(s) in the `payalerts.*` tunables.
-3. TikTok pixel id (and Events API token if wanted).
+3. TikTok: the Pixel ID (`marketing.tiktok_pixel_id`). For server purchases: in TikTok Events Manager > the pixel > Settings >
+   Events API > Generate access token, paste it under Admin > Marketing analytics > Connections > "TikTok Events API access
+   token", put the code from Test events into "TikTok test event code", press "Send a test event", check it appears under
+   Test events, then clear the test code and switch on "Send paid orders to TikTok (Events API)".
 4. The release evidence the spec asks Faisal for (screenshots, test payments, inbox evidence) is owner QA.
 
 ## 7. API contract (ads funnel backend <-> frontend)

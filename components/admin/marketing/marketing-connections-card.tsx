@@ -18,6 +18,9 @@ type Connections = {
   metaServerEnabled: boolean;
   ga4ServerEnabled: boolean;
   metaTestEventCode: string;
+  tiktokPixelId: string;
+  tiktokServerEnabled: boolean;
+  tiktokTestEventCode: string;
   testAccounts: string;
   secrets: { name: string; configured: boolean; updatedAt: string | null; updatedBy: string | null }[];
   outbox: { status: string; count: number }[];
@@ -31,20 +34,24 @@ const TEXT_SETTINGS = [
   { key: 'marketing.ga4_measurement_id', field: 'ga4MeasurementId', label: 'Google Analytics measurement ID', hint: 'Starts with G-. Used on the Web App and for purchase events.' },
   { key: 'marketing.meta_pixel_id', field: 'metaPixelId', label: 'Meta Pixel (dataset) ID', hint: 'The number from Meta Events Manager. Blank keeps the Meta Pixel off.' },
   { key: 'marketing.meta_test_event_code', field: 'metaTestEventCode', label: 'Meta test event code', hint: 'Only while testing: paste the code from Events Manager > Test events. Blank for live.' },
+  { key: 'marketing.tiktok_pixel_id', field: 'tiktokPixelId', label: 'TikTok Pixel ID', hint: 'From TikTok Events Manager. Blank keeps the TikTok Pixel off.' },
+  { key: 'marketing.tiktok_test_event_code', field: 'tiktokTestEventCode', label: 'TikTok test event code', hint: 'Only while testing: paste the code from TikTok Events Manager > Test events. Blank for live.' },
   { key: 'marketing.test_accounts', field: 'testAccounts', label: 'Internal tester accounts', hint: 'Learner ids or sign-in emails, comma separated. Their orders are left out of every report and never sent to Meta or Google.' },
 ] as const;
 
 const BOOL_SETTINGS = [
   { key: 'marketing.meta_server_events_enabled', field: 'metaServerEnabled', label: 'Send paid orders to Meta (Conversions API)', hint: 'Needs the Pixel ID and the access token below.' },
   { key: 'marketing.ga4_server_events_enabled', field: 'ga4ServerEnabled', label: 'Send paid orders and refunds to Google Analytics', hint: 'Needs the measurement ID and the API secret below.' },
+  { key: 'marketing.tiktok_server_enabled', field: 'tiktokServerEnabled', label: 'Send paid orders to TikTok (Events API)', hint: 'Needs the TikTok Pixel ID and the Events API token below. Refunds are not sent.' },
 ] as const;
 
 const SECRET_LABELS: Record<string, { label: string; hint: string }> = {
   meta_capi_token: { label: 'Meta Conversions API access token', hint: 'Events Manager > your dataset > Settings > Conversions API > Generate access token. Saved encrypted and never shown again.' },
   ga4_api_secret: { label: 'Google Analytics API secret', hint: 'Analytics Admin > Data streams > your stream > Measurement Protocol API secrets > Create. Saved encrypted and never shown again.' },
+  tiktok_events_token: { label: 'TikTok Events API access token', hint: 'TikTok Events Manager > your pixel > Settings > Events API > Generate access token. Saved encrypted and never shown again.' },
 };
 
-/** Owner-only connection settings: tag IDs, the two server-event switches, and the two write-only secrets. Hides itself for anyone who cannot use it. */
+/** Owner-only connection settings: tag IDs, the server-event switches, and the write-only secrets. Hides itself for anyone who cannot use it. */
 export default function MarketingConnectionsCard() {
   const [data, setData] = useState<Connections | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -62,6 +69,8 @@ export default function MarketingConnectionsCard() {
         ga4MeasurementId: result.ga4MeasurementId,
         metaPixelId: result.metaPixelId,
         metaTestEventCode: result.metaTestEventCode,
+        tiktokPixelId: result.tiktokPixelId,
+        tiktokTestEventCode: result.tiktokTestEventCode,
         testAccounts: result.testAccounts,
       });
     } catch {
@@ -190,7 +199,7 @@ export default function MarketingConnectionsCard() {
             disabled={busy !== null}
             onClick={() => run('test-events', async () => setTestResults(await apiClient.post<TestResult[]>(`${BASE}/test-events`)), 'Test events sent.')}
           >
-            {busy === 'test-events' ? 'Sending…' : 'Send a test event to Meta and Google'}
+            {busy === 'test-events' ? 'Sending…' : 'Send a test event to Meta, Google and TikTok'}
           </Button>
           <p className="text-xs text-admin-fg-muted">
             Server events so far: {outbox.mkt_out_sent ?? 0} sent, {outbox.mkt_out_pending ?? 0} waiting, {outbox.mkt_out_skipped ?? 0} skipped (no consent), {outbox.mkt_out_dead ?? 0} failed.

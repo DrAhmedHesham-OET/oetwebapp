@@ -38,6 +38,21 @@ public static partial class Tunables
         "The Graph API version used for the Conversions API, for example v23.0. Change it only when Meta retires the current one.",
         "v23.0");
 
+    public static readonly Tunable<bool> MarketingTikTokServerEnabled = Bool(
+        "marketing.tiktok_server_enabled", AreaMarketing, "Send paid orders to TikTok (Events API)",
+        "Sends each verified paid order to TikTok once (the browser TikTok Pixel sends no purchase, so it is counted once; the event ID is purchase_<order> for de-duplication). Needs the TikTok Pixel ID and the Events API access token saved on Marketing analytics. Only candidates who accepted marketing cookies are sent. Refunds are not sent.",
+        false);
+
+    public static readonly Tunable<string> MarketingTikTokTestEventCode = Text(
+        "marketing.tiktok_test_event_code", AreaMarketing, "TikTok test event code",
+        "Leave blank for live. While testing, paste the code from TikTok Events Manager > your pixel > Test events so server events show there instead of counting as real.",
+        "");
+
+    public static readonly Tunable<string> MarketingTikTokApiVersion = Text(
+        "marketing.tiktok_api_version", AreaMarketing, "TikTok Events API version",
+        "The TikTok Business API version used for server events, for example v1.3. Change it only when TikTok retires the current one.",
+        "v1.3");
+
     public static readonly Tunable<int> MarketingSenderIntervalMinutes = Int(
         "marketing.sender_interval_minutes", AreaMarketing, "Server event sender interval",
         "How often the sender looks for newly paid orders and retries failed sends.",

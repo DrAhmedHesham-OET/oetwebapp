@@ -27,6 +27,8 @@ public static class AdminMarketingAnalyticsEndpoints
         group.MapGet("/catalogue", GetCatalogue);
         group.MapGet("/filters", async (MarketingAnalyticsService svc, CancellationToken ct) => Results.Ok(await svc.GetFilterOptionsAsync(ct)));
         group.MapGet("/reports/{key}", GetReport);
+        // Aggregated ads-page funnel (owner spec v1.2, 1 Dec 2026): same agency read permission, never billing access.
+        group.MapGet("/ads-funnel", AdminAdsFunnelReportEndpoints.GetAdsFunnel);
         group.MapGet("/export/{key}", ExportOne).WithAdminWrite("AdminMarketingAnalyticsExport");
         group.MapGet("/export-all", ExportAll).WithAdminWrite("AdminMarketingAnalyticsExport");
         return app;
