@@ -164,7 +164,9 @@ async function writing() {
   const old = await admin.get(`/v1/admin/writing/assessment-v11/reports/${QA_LETTER}`);
   cases.push({ key: 'adam', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Nursing - Adam White (same QA letter)', text: old.originalLetterSnapshot, applied: ['unchanged QA letter'], expect: 'old 340/500, C 3/7, L 5/7' });
 
-  const plan = [
+  // "adam-mark" marks the QA letter alone, on a disposable learner; the QA submission itself is not touched.
+  const adamOnly = PHASES.has('adam-mark');
+  const plan = adamOnly ? [] : [
     ['med', ['medicine'], 'slips', 'two minor slips'],
     ['pharm', ['pharmacy'], 'omit', 'one non-key omission'],
     ['physio', ['physiotherapy'], 'both', 'two slips and one non-key omission'],
@@ -186,7 +188,7 @@ async function writing() {
   }
   const weak = JSON.parse(readFileSync(new URL('./writing-prod-qa/realistic-letters.json', import.meta.url), 'utf8')).letters
     .find((l) => l.profession === 'nursing');
-  cases.push({ key: 'weak', profession: 'nursing', scenarioId: weak.scenarioId, title: `weak control letter ${weak.id}`, text: weak.text, applied: ['many planted defects'], expect: 'control: must stay low' });
+  if (!adamOnly) cases.push({ key: 'weak', profession: 'nursing', scenarioId: weak.scenarioId, title: `weak control letter ${weak.id}`, text: weak.text, applied: ['many planted defects'], expect: 'control: must stay low' });
 
   const expiresAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
   for (const item of cases) {
@@ -679,12 +681,79 @@ async function fixes() {
     usedTool && /nothing answered/i.test(stored));
 }
 
+// ───────────────────────── owner approval A1 (1 Dec 2026): the Adam White notes ─────────────────────────
+// Adds the source lines (scripts/materials/adam_white_vector_pdf.py) that the stored notes lack. "adam-preview" writes
+// nothing. "adam-apply" saves once, and refuses unless the stored notes are exactly the ones the QA letter was marked on.
+const FATHER_STORED = 'His father had colon cancer in 1997, treated with resection and anastomosis, with no problems since.';
+function adamCorrected(lines) {
+  const out = lines.map((l) => ({ text: l.text, relevance: l.relevance }));
+  const insert = (anchor, offset, texts) => {
+    const at = out.findIndex((l) => l.text.startsWith(anchor));
+    if (at < 0) throw new Error(`anchor line not found: ${anchor}`);
+    out.splice(at + offset, 0, ...texts.map((text) => ({ text, relevance: 'maybe' })));
+  };
+  const father = out.find((l) => l.text === FATHER_STORED);
+  if (!father) throw new Error('family history line not found');
+  father.text = 'His father had colon cancer in 1997, with a recent resection and anastomosis, and no problems since.';
+  insert('Mr Adam White, DOB', 0, ['You are a practice nurse for a general practitioner and you are preparing a patient for a day colonoscopy procedure in hospital next week. Your practice is seeing the patient for the first time.']);
+  insert('Mr Adam White, DOB', 1, ['Address: 20 Leonard St, Lakeside.']);
+  insert('He is to be reviewed by the doctor and nurse', 0, ['The doctor recommended discussions with the nurse about pre-procedure assessment and management.']);
+  insert('His observations were', 0, [
+    'Nurse discussion: the pre-procedure assessment and management were explained to him.',
+    'Nurse discussion: a letter is to be sent to the day surgery nurse at the clinic where the procedure will take place.',
+  ]);
+  return out;
+}
+
+async function adamNotes(apply) {
+  const data = (report.data.adamNotes = { apply });
+  const base = `/v1/admin/writing/tasks/${ADAM_TASK}`;
+  const read = async () => (await admin.get(`/v1/admin/writing/scenarios/${ADAM_TASK}`)).caseNotesStructured;
+  const asRows = (lines) => lines.map((l, i) => ({ ordinal: i + 1, sentenceText: l.text, relevance: l.relevance, notes: null }));
+  const letter = await admin.get(`/v1/admin/writing/assessment-v11/reports/${QA_LETTER}`);
+  data.before = await read();
+  data.modelAnswerBefore = await adminTry(`${base}/model-answer`);
+  data.editorialBefore = await adminTry(`${base}/model-answer/editorial`);
+  data.leakAudit = await adminTry('/v1/admin/writing/tasks/answer-leak-audit?status=published')
+    .then((r) => r.error ?? r.rows?.find((x) => JSON.stringify(x).includes(ADAM_TASK)) ?? 'task not listed');
+  data.proposed = adamCorrected(data.before);
+  const validate = (lines) => admin.post(`${base}/model-answer/validate`, { letterText: data.modelAnswerBefore.modelAnswerText, includeSemantic: false, caseNotes: asRows(lines) })
+    .catch((error) => ({ error: message(error) }));
+  data.gateCurrent = await validate(data.before);
+  data.gateProposed = await validate(data.proposed);
+  const known = new Set((data.gateCurrent.deterministicFindings ?? []).map((f) => `${f.ruleId}|${f.quote}`));
+  data.newFindings = (data.gateProposed.deterministicFindings ?? []).filter((f) => !known.has(`${f.ruleId}|${f.quote}`));
+  const untouched = data.before.map((l) => l.text.trim()).join('\n') === letter.caseNotesSnapshot
+    && data.before.every((l, i) => l.index === i + 1);
+  check('A1a', `stored notes ${data.before.length} lines, same as the QA snapshot: ${untouched}; proposed ${data.proposed.length}; new model-answer findings: ${data.newFindings.length}`,
+    untouched && !data.gateProposed.error && data.newFindings.length === 0);
+  if (!apply) return;
+  if (!untouched || data.gateProposed.error || data.newFindings.length) throw new Error('not saved: the preconditions failed');
+  await admin.put(`${base}/case-notes`, { sentences: data.proposed.map((l, i) => ({ ordinal: i + 1, text: l.text, relevance: l.relevance, notes: null })) });
+  data.after = await read();
+  data.modelAnswerAfter = await adminTry(`${base}/model-answer`);
+  data.editorialAfter = await adminTry(`${base}/model-answer/editorial`);
+  data.reReview = await adminTry('/v1/admin/writing/re-review');
+  check('A1b', `saved: ${data.after.length} lines, exactly as proposed`,
+    JSON.stringify(data.after.map((l) => l.text)) === JSON.stringify(data.proposed.map((l) => l.text)));
+  check('A1c', `model answer still visible to candidates: ${data.modelAnswerAfter.isCandidateVisible} (before ${data.modelAnswerBefore.isCandidateVisible}); sign-off ${data.editorialBefore.state ?? '?'} -> ${data.editorialAfter.state ?? '?'}`,
+    data.modelAnswerAfter.isCandidateVisible === data.modelAnswerBefore.isCandidateVisible);
+  const listed = data.reReview.candidates ?? [];
+  check('A1d', `Re-review panel: ${listed.length} letters listed; QA letter listed: ${listed.some((c) => c.submissionId === QA_LETTER)}`, 'INFO');
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
   if (PHASES.has('followup')) await section('followup', followup);
   if (PHASES.has('repair')) await section('repair', repairOnly);
   if (PHASES.has('fixes')) await section('fixes', fixes);
+  if (PHASES.has('adam-preview') || PHASES.has('adam-apply')) await section('adam-notes', () => adamNotes(PHASES.has('adam-apply')));
+  // The letter is marked only after the notes are saved.
+  if (PHASES.has('adam-mark')) {
+    if (report.checks.some((c) => c.status !== 'PASS' && c.status !== 'INFO')) check('adam-mark', 'not marked: an earlier check failed', 'BLOCKED');
+    else await section('adam-mark', writing);
+  }
   const journey = (async () => {
     if (PHASES.has('plan')) await section('plan', studyPlan);
     if (PHASES.has('blank')) await section('blank', blankPapers);
