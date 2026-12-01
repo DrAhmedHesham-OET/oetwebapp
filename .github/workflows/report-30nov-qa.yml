@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       evidence_public_key:
@@ -36,6 +36,7 @@ jobs:
         env:
           QA_PHASES: ${{ github.event.inputs.phases }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          QA_NOTE_EDITS: ${{ secrets.QA_NOTE_EDITS }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}

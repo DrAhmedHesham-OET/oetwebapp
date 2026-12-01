@@ -2,12 +2,15 @@
 // Owner-ordered production QA of the three 30 Nov 2026 reports (Writing marking, Study Plan and blank papers, checkout
 // journey). Manual dispatch only. It works on disposable synthetic learners and purges them; the only existing account it
 // reads is the QA letter's own stored test login, if it is one of them. It never re-reviews or changes a real candidate,
-// with one exception: phase `rereview` is the owner-approved A3 re-review (1 Dec 2026) of the one QA letter the
-// Re-review panel lists.
+// with two exceptions: phase `rereview` is the owner-approved A3 re-review (1 Dec 2026) of the one QA letter the
+// Re-review panel lists, and phases `notes-preview` / `notes-apply` are the owner-approved case-note corrections
+// (1 Dec 2026, "fix everything"): they add source lines that 76 published tasks' stored notes lack, from the edit list in
+// the temporary secret QA_NOTE_EDITS (the lines are exam content and never go in the repository or the log).
 // No e-mail address, password or token is printed. The full evidence is encrypted for the person who dispatched the run
 // (QA_EVIDENCE_PUBLIC_KEY); the log carries PASS/FAIL lines only.
 //   QA_PHASES=inspect,writing,plan,blank,checkout node scripts/qa/report-30nov-check.mjs
-import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
+import { createCipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as api from './writing-prod-qa/api.mjs';
 import { API_URL, APP_URL } from './writing-prod-qa/contract.mjs';
@@ -776,6 +779,76 @@ async function reReviewQaLetter() {
   check('A3d', `address-absence corrections: ${claims(data.before)} before, ${claims(data.after)} after`, claims(data.before) > 0 && claims(data.after) === 0);
 }
 
+// ───────────── owner approval 1 Dec 2026: case-note corrections from the temporary secret QA_NOTE_EDITS ─────────────
+// QA_NOTE_EDITS = base64(gzip({ tasks: [{ id, code, count, hash, keepNotes, ops }] })). "notes-preview" changes nothing. A task is
+// saved only when its stored lines are exactly the ones the edit was reviewed on (count and hash) and the dry run of its Model
+// Answer against the new notes shows no new finding. Nothing but codes and counts reaches the log.
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+async function withRetry(run) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await run(); } catch (error) {
+      if (attempt >= 6 || !/\b429\b/.test(message(error))) throw error;
+      await sleep(20_000);
+    }
+  }
+}
+function applyOps(lines, ops, keepNotes) {
+  const out = [];
+  const insertsAfter = (n) => ops.filter((o) => o.op === 'insert' && o.after === n).forEach((o) => out.push({ text: o.text, relevance: 'maybe', notes: null }));
+  insertsAfter(0);
+  for (const [i, l] of lines.entries()) {
+    const n = i + 1;
+    const replacement = ops.find((o) => o.op === 'replace' && o.line === n);
+    out.push({ text: replacement ? replacement.text : l.text, relevance: l.relevance, notes: keepNotes[n] ?? null });
+    insertsAfter(n);
+  }
+  return out;
+}
+async function notesFix(apply) {
+  if (!process.env.QA_NOTE_EDITS) throw new Error('QA_NOTE_EDITS is not available to this job');
+  const { tasks } = JSON.parse(gunzipSync(Buffer.from(process.env.QA_NOTE_EDITS, 'base64')).toString('utf8'));
+  const results = (report.data.notes = { apply, results: [] }).results;
+  const asRows = (lines) => lines.map((l, i) => ({ ordinal: i + 1, sentenceText: l.text, relevance: l.relevance, notes: l.notes ?? null }));
+  for (const task of tasks) {
+    const row = { code: task.code, status: 'error' };
+    results.push(row);
+    try {
+      const base = `/v1/admin/writing/tasks/${task.id}`;
+      const current = (await withRetry(() => admin.get(`/v1/admin/writing/scenarios/${task.id}`))).caseNotesStructured ?? [];
+      if (current.length !== task.count || sha256(current.map((l) => l.text).join('\n')) !== task.hash) { row.status = 'skipped_notes_changed'; continue; }
+      const proposed = applyOps(current, task.ops, task.keepNotes);
+      row.lines = [current.length, proposed.length];
+
+      const answer = await adminTry(`${base}/model-answer`);
+      row.answerVisibleBefore = answer?.isCandidateVisible ?? null;
+      if (answer?.modelAnswerText) {
+        const gate = (lines) => withRetry(() => admin.post(`${base}/model-answer/validate`, { letterText: answer.modelAnswerText, includeSemantic: false, caseNotes: asRows(lines) }));
+        const before = await gate(current.map((l) => ({ text: l.text, relevance: l.relevance, notes: task.keepNotes[l.index] ?? null })));
+        const after = await gate(proposed);
+        const known = new Set((before.deterministicFindings ?? []).map((f) => `${f.ruleId}|${f.quote}`));
+        const fresh = (after.deterministicFindings ?? []).filter((f) => !known.has(`${f.ruleId}|${f.quote}`));
+        row.newFindings = fresh.map((f) => f.ruleId);
+        if (fresh.length) { row.status = 'held_model_answer_finding'; continue; }
+      }
+      if (!apply) { row.status = 'ready'; continue; }
+
+      await withRetry(() => admin.put(`${base}/case-notes`, { sentences: proposed.map((l, i) => ({ ordinal: i + 1, text: l.text, relevance: l.relevance, notes: l.notes })) }));
+      const saved = (await withRetry(() => admin.get(`/v1/admin/writing/scenarios/${task.id}`))).caseNotesStructured ?? [];
+      const same = saved.length === proposed.length && saved.every((l, i) => l.text === proposed[i].text && l.relevance === proposed[i].relevance);
+      const answerAfter = await adminTry(`${base}/model-answer`);
+      row.answerVisibleAfter = answerAfter?.isCandidateVisible ?? null;
+      row.status = !same ? 'saved_but_differs' : row.answerVisibleBefore !== row.answerVisibleAfter ? 'saved_answer_visibility_changed' : 'saved';
+    } catch (error) {
+      row.status = `error: ${message(error)}`;
+    } finally {
+      check(`notes:${task.code}`, row.status.startsWith('error') ? 'error' : row.status, /^(ready|saved)$/.test(row.status) ? 'PASS' : 'INFO');
+    }
+    await sleep(1500);
+  }
+  const count = (status) => results.filter((r) => r.status === status).length;
+  check('notes', `${apply ? 'saved' : 'ready'} ${count(apply ? 'saved' : 'ready')} of ${tasks.length}; notes changed ${count('skipped_notes_changed')}; held by the Model Answer check ${count('held_model_answer_finding')}; errors ${results.filter((r) => r.status.startsWith('error')).length}`, 'INFO');
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
@@ -783,6 +856,7 @@ async function main() {
   if (PHASES.has('repair')) await section('repair', repairOnly);
   if (PHASES.has('fixes')) await section('fixes', fixes);
   if (PHASES.has('rereview')) await section('rereview', reReviewQaLetter);
+  if (PHASES.has('notes-preview') || PHASES.has('notes-apply')) await section('notes-fix', () => notesFix(PHASES.has('notes-apply')));
   if (PHASES.has('adam-preview') || PHASES.has('adam-apply')) await section('adam-notes', () => adamNotes(PHASES.has('adam-apply')));
   // The letter is marked only after the notes are saved.
   if (PHASES.has('adam-mark')) {
