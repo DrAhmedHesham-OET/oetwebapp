@@ -1,0 +1,58 @@
+name: report-30nov-qa
+
+# Owner-ordered (1 Dec 2026): production QA of the three 30 Nov reports with disposable synthetic learners. Manual
+# dispatch only; never on a schedule, a push or a pull request. The evidence artifact is encrypted for the dispatcher.
+
+on:
+  workflow_dispatch:
+    inputs:
+      phases:
+        description: 'comma list: inspect,writing,plan,blank,checkout'
+        required: false
+        default: 'inspect,writing,plan,blank,checkout'
+      evidence_public_key:
+        description: 'base64 PEM public key the evidence file is encrypted for'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Production QA of the 30 November reports
+        env:
+          QA_PHASES: ${{ github.event.inputs.phases }}
+          QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
+          OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
+          LISTENING_TEST_LEARNER_EMAIL: ${{ secrets.LISTENING_TEST_LEARNER_EMAIL }}
+          LISTENING_TEST_LEARNER_PASSWORD: ${{ secrets.LISTENING_TEST_LEARNER_PASSWORD }}
+          LISTENING_TEST_LEARNER_DEVICE_ID: ${{ secrets.LISTENING_TEST_LEARNER_DEVICE_ID }}
+          QA_SPEAKING_LEARNER_EMAIL: ${{ secrets.QA_SPEAKING_LEARNER_EMAIL }}
+          QA_SPEAKING_LEARNER_PASSWORD: ${{ secrets.QA_SPEAKING_LEARNER_PASSWORD }}
+          QA_SPEAKING_LEARNER_DEVICE_ID: ${{ secrets.QA_SPEAKING_LEARNER_DEVICE_ID }}
+          WRITING_REV8_QA_EMAIL: ${{ secrets.WRITING_REV8_QA_EMAIL }}
+          WRITING_REV8_QA_PASSWORD: ${{ secrets.WRITING_REV8_QA_PASSWORD }}
+        run: node scripts/qa/report-30nov-check.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: report-30nov-evidence
+          path: report-30nov-evidence.enc.json
+          retention-days: 3
