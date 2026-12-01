@@ -373,6 +373,7 @@ public static class AdminBillingEndpoints
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
         LearnerDbContext db,
+        OetLearner.Api.Services.Billing.IFxRateService fx,
         CancellationToken ct)
     {
         var fromTs = from ?? DateTimeOffset.UtcNow.AddDays(-30);
@@ -388,8 +389,8 @@ public static class AdminBillingEndpoints
         var refundedQuery = db.PaymentTransactions
             .Where(p => p.CreatedAt >= fromTs && p.CreatedAt <= toTs && p.Status == "refunded");
 
-        var gross = await grossQuery.SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
-        var refunded = await refundedQuery.SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var gross = await OetLearner.Api.Services.Billing.RevenueTotals.SumInGbpAsync(grossQuery, fx, null, ct);
+        var refunded = await OetLearner.Api.Services.Billing.RevenueTotals.SumInGbpAsync(refundedQuery, fx, null, ct);
         var net = gross - refunded;
 
         // BillingEvent ledger sum for "revenue"-typed events; used for parity

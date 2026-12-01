@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.TunableConfig;
@@ -39,6 +41,52 @@ public static class AdsCurrency
     }
 
     public static string CountryName(string code) => CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
+
+    /// <summary>
+    /// The currencies a live online gateway charges AS-IS (owner, 2 Dec 2026: an ads order is shown, priced and paid in ONE
+    /// currency, and a currency nobody can charge falls back to USD, never GBP). USD is always kept so the fallback exists.
+    /// </summary>
+    public static async Task<IReadOnlySet<string>> ChargeableAsIsAsync(IPaymentGatewayCatalog? catalog, LearnerDbContext db, CancellationToken ct)
+    {
+        var chargeable = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Usd };
+        var gateways = new List<string>();
+        if (catalog is not null)
+        {
+            foreach (var region in new[] { PaymentGatewayRegions.Global, PaymentGatewayRegions.Egypt })
+            {
+                gateways.AddRange((await catalog.ListLearnerMethodsAsync(region, ct)).Select(g => g.Name));
+            }
+        }
+        // An active manual method takes its own local currency too (Egypt's methods EGP, the UK transfer GBP).
+        var manualCategories = await db.PaymentMethodConfigs.AsNoTracking().Where(m => m.IsActive).Select(m => m.Category).ToListAsync(ct);
+        foreach (var currency in CountryCurrencies().Values)
+        {
+            if (gateways.Any(name => GatewayPayable.ChargesAsIs(name, currency))
+                || manualCategories.Any(category => ManualMethodTakes(category, currency)))
+            {
+                chargeable.Add(currency);
+            }
+        }
+        return chargeable;
+    }
+
+    /// <summary>Ads orders: Egypt's local methods take EGP orders, every other manual method (the UK transfer) GBP orders.</summary>
+    public static bool ManualMethodTakes(string? category, string? orderCurrency)
+    {
+        var local = string.Equals(category, PayableAmountService.InsideEgyptCategory, StringComparison.OrdinalIgnoreCase)
+            ? PayableAmountService.EgyptCurrency
+            : "GBP";
+        return string.Equals(orderCurrency, local, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Country -> currency for the ads page, keeping only currencies a live gateway charges as-is.</summary>
+    public static async Task<IReadOnlyDictionary<string, string>> ChargeableCountryCurrenciesAsync(IPaymentGatewayCatalog? catalog, LearnerDbContext db, CancellationToken ct)
+    {
+        var chargeable = await ChargeableAsIsAsync(catalog, db, ct);
+        return CountryCurrencies()
+            .Where(pair => chargeable.Contains(pair.Value))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>A display currency the page may use: USD, or the currency of a supported country.</summary>
     public static string? NormalizeDisplayCurrency(string? currency)
@@ -82,6 +130,26 @@ public static class GatewayPayable
 {
     private static readonly HashSet<string> FawaterakCurrencies = new(StringComparer.OrdinalIgnoreCase) { "USD", "GBP", "EGP", "EUR", "AED", "SAR" };
     private static readonly HashSet<string> WhopCurrencies = new(StringComparer.OrdinalIgnoreCase) { "USD", "GBP", "EUR" };
+
+    // Every other gateway sends amounts as currency x 100: a 3-decimal currency would be charged a tenth of the price.
+    private static readonly HashSet<string> ThreeDecimalCurrencies = new(StringComparer.OrdinalIgnoreCase) { "KWD", "BHD", "OMR", "JOD", "TND", "IQD", "LYD" };
+
+    /// <summary>True when <paramref name="gateway"/> charges <paramref name="currency"/> itself, with no second conversion.</summary>
+    public static bool ChargesAsIs(string? gateway, string? currency)
+    {
+        var code = (currency ?? string.Empty).Trim().ToUpperInvariant();
+        if (code.Length != 3 || ThreeDecimalCurrencies.Contains(code)) return false;
+        return (gateway ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            PaymentGatewayNames.Fawaterak => FawaterakCurrencies.Contains(code),
+            PaymentGatewayNames.Whop => WhopCurrencies.Contains(code),
+            // EasyKash may convert to EGP (admin setting) and is never offered on the review page.
+            PaymentGatewayNames.EasyKash => false,
+            PaymentGatewayNames.Paymob => code == "EGP",
+            // Stripe, PayPal, PayTabs, Checkout.com (all off today): only the currencies every one of them is known to take.
+            _ => code is "USD" or "GBP" or "EUR",
+        };
+    }
 
     /// <summary>Null when the gateway charges the order currency itself.</summary>
     public static async Task<(decimal Amount, string Currency, decimal FxRate)?> ComputeAsync(

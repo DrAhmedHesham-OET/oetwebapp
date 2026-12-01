@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { CalendarClock, Globe2 } from 'lucide-react';
+import { ArrowRight, CalendarClock, Globe2 } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,7 +11,7 @@ import { isApiError } from '@/lib/api/client';
 import { fetchAdsLanding, type AdsAttribution, type AdsLanding, type AdsList, type AdsSection } from '@/lib/api/ads-funnel';
 import { fetchPublicCatalog } from '@/lib/api/catalog';
 import { fetchCatalogBundles, findCatalogBundle } from '@/lib/api/catalog-bundles';
-import { buildAdsCard, type AdsCard } from '@/lib/ads-funnel/cards';
+import { buildAdsCard, formatAdsPrice, type AdsCard } from '@/lib/ads-funnel/cards';
 import {
   ADS_SELECTION_PARAMS,
   browserLocaleHints,
@@ -25,7 +26,10 @@ import { AdsCheckoutPanel, type AdsCheckoutSelection } from './ads-checkout-pane
 import { AdsCompare } from './ads-compare';
 import { AdsFooter } from './ads-footer';
 import { AdsHero } from './ads-hero';
+import styles from './ads-landing.module.css';
 import { AdsPackageCard } from './ads-package-card';
+import { AdsProof } from './ads-proof';
+import { AdsFaq, AdsFinalCta, AdsHowItWorks, AdsTeacher, AdsWhy } from './ads-story';
 
 const MAX_CARDS = 6;
 /** The ISO "unknown country" code: the server then shows US dollars. */
@@ -76,6 +80,31 @@ export function AdsLandingPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [disabled, setDisabled] = useState(false);
   const highlightedRef = useRef(false);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const packagesRef = useRef<HTMLElement>(null);
+  const [heroVisible, setHeroVisible] = useState(true);
+  const [packagesVisible, setPackagesVisible] = useState(false);
+
+  // The sticky "View Packages & Prices" bar shows once the hero is passed, and steps aside while the packages are on screen.
+  useEffect(() => {
+    const watch = (element: Element | null, set: (visible: boolean) => void) => {
+      if (!element) return null;
+      const observer = new IntersectionObserver(([entry]) => set(Boolean(entry?.isIntersecting)));
+      observer.observe(element);
+      return observer;
+    };
+    const hero = watch(heroRef.current, setHeroVisible);
+    const packages = watch(packagesRef.current, setPackagesVisible);
+    return () => {
+      hero?.disconnect();
+      packages?.disconnect();
+    };
+  }, [disabled]);
+
+  const scrollToSection = useCallback((id: string) => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, []);
 
   useEffect(() => {
     // Campaign and click identifiers stay in page state; they go to the server with the code request only.
@@ -218,6 +247,34 @@ export function AdsLandingPage() {
   };
 
   const currency = landing?.currency ?? null;
+  // "From" uses the cheapest package actually on sale on this page, in the visitor's own currency.
+  const fromPrice = useMemo(() => {
+    const priced = Object.values(landing?.products ?? {}).filter((product) => product.displayPrice > 0);
+    if (priced.length === 0) return null;
+    const cheapest = priced.reduce((low, product) => (product.displayPrice < low.displayPrice ? product : low));
+    return formatAdsPrice(cheapest.displayPrice, cheapest.displayCurrency);
+  }, [landing]);
+  const showSticky = !heroVisible && !packagesVisible && !checkout;
+  const localCurrencies = [...new Set((currency?.supportedCountries ?? []).map((country) => country.currency).filter((code) => code !== 'USD'))].join(', ');
+  const faq = [
+    [
+      'Which package is right for me?',
+      'If your exam is more than two months away, a Full Course gives you time to learn and practise every sub-test. If it is close, a Crash Course is built for speed. If you only need Writing or Speaking, choose an Individual Skills package.',
+    ],
+    [
+      'How quickly do I get access?',
+      'Card, Apple Pay and Google Pay payments are confirmed straight away. Once you have finished your account, your access opens as soon as we verify your order. Bank transfers are verified once we confirm the funds.',
+    ],
+    [
+      'Which currency will I pay in?',
+      `You see and pay every price in ${currency?.code ?? 'your local currency'}: the same amount on this page, at checkout and on your receipt.${
+        localCurrencies ? ` We show local prices in ${localCurrencies} for those countries, and US dollars everywhere else.` : ''
+      }`,
+    ],
+    ['Computer-based or paper-based?', 'Choose the format you are sitting. We only show packages and practice that match it.'],
+    ['How long can I use it?', 'Most packages give 6 months of access. The Ultimate course gives a full year, and TutorBook updates stay with you even after access ends.'],
+    ['Do I need an account first?', 'No. Enter your name and email, confirm a 6-digit code, pay, then finish your account. It takes a few minutes.'],
+  ] as const;
   const countryName = currency?.country
     ? currency.supportedCountries.find((country) => country.code === currency.country)?.name ?? currency.country
     : null;
@@ -239,11 +296,45 @@ export function AdsLandingPage() {
 
   return (
     <div className="min-h-[var(--app-viewport-height,100dvh)] bg-background-light text-navy">
-      <main>
-        <AdsHero />
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <Image
+            src="/brand/oet-with-dr-hesham-logo.png"
+            alt="OET with Dr Hesham"
+            width={1200}
+            height={600}
+            unoptimized
+            priority
+            className="h-10 w-auto object-contain"
+          />
+          <button
+            type="button"
+            onClick={() => scrollToSection('packages')}
+            className="hidden min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-extrabold text-white transition hover:bg-primary-dark active:scale-[0.97] sm:inline-flex dark:bg-primary-700"
+          >
+            View Packages &amp; Prices <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
 
-        <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6" aria-labelledby="ads-find-package">
-          <h2 id="ads-find-package" className="text-2xl font-bold tracking-tight text-navy">Find your OET package</h2>
+      <main>
+        <div ref={heroRef}>
+          <AdsHero onViewPackages={() => scrollToSection('packages')} onViewResults={() => scrollToSection('results')} />
+        </div>
+        <AdsProof />
+        <AdsWhy />
+
+        <section
+          id="packages"
+          ref={packagesRef}
+          className="scroll-mt-16 border-y border-border bg-gradient-to-b from-lavender/40 to-background-light"
+          aria-labelledby="ads-find-package"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+          <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Find your OET package</p>
+          <h2 id="ads-find-package" className="mt-3 font-display text-[1.9rem] font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-[2.6rem]">
+            Three quick choices. Only packages that fit you.
+          </h2>
 
           {currency ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -400,7 +491,7 @@ export function AdsLandingPage() {
                   ) : compare.length === 1 ? (
                     <p className="text-sm text-muted">Select one more package to compare.</p>
                   ) : null}
-                  <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  <ul className={cn('grid grid-cols-1 gap-4 md:grid-cols-2', cards.length % 2 === 0 && cards.length < 6 ? '' : 'lg:grid-cols-3')}>
                     {cards.map((card) => (
                       <li
                         key={card.code}
@@ -433,10 +524,43 @@ export function AdsLandingPage() {
               <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Reload packages</Button>
             </div>
           ) : null}
+          </div>
         </section>
+
+        <AdsHowItWorks
+          paymentNote={`Pay securely in ${currency?.code ?? 'your currency'}, finish your account, and your access opens as soon as we verify your order.`}
+        />
+        <AdsTeacher />
+        <AdsFaq items={faq} />
+        <AdsFinalCta onViewPackages={() => scrollToSection('packages')} />
       </main>
 
       <AdsFooter />
+
+      {/* Always one tap from the prices, above all on phones (owner, 2 Dec 2026). */}
+      <div
+        className={cn(
+          'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] pt-2.5 backdrop-blur-md sm:hidden',
+          styles.sticky,
+          showSticky && styles.stickyShown,
+        )}
+        aria-hidden={!showSticky}
+      >
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm leading-tight">
+            <b className="block font-extrabold text-navy">OET packages</b>
+            {fromPrice ? <span className="text-muted">From {fromPrice}</span> : null}
+          </p>
+          <button
+            type="button"
+            tabIndex={showSticky ? 0 : -1}
+            onClick={() => scrollToSection('packages')}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-extrabold text-white active:scale-[0.97] dark:bg-primary-700"
+          >
+            View Packages &amp; Prices <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
 
       <AdsCheckoutPanel selection={checkout} onClose={() => setCheckout(null)} onBeforeCheckout={saveForCheckout} />
     </div>

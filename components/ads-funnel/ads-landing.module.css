@@ -1,0 +1,118 @@
+/* Ads landing page motion (owner-approved Design 1 "Consultation", 2 Dec 2026). Every element is fully visible at rest:
+   entrance animations only play forwards, and scroll reveals are a progressive enhancement. */
+
+.rise {
+  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+.arch {
+  border-radius: 999px 999px 28px 28px;
+  animation: arch 1s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes arch {
+  from { clip-path: inset(100% 0 0 0 round 999px 999px 28px 28px); }
+  to { clip-path: inset(0 0 0 0 round 999px 999px 28px 28px); }
+}
+
+.float {
+  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both, bob 7s ease-in-out infinite;
+  animation-delay: var(--d, 0ms), calc(var(--d, 0ms) + 0.8s);
+}
+
+@keyframes bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
+
+.bar {
+  transform-origin: left;
+  animation: grow 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 1s);
+}
+
+@keyframes grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.live {
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+  animation: ping 2s infinite;
+}
+
+@keyframes ping {
+  70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.lift {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 26px 50px -24px rgba(76, 29, 149, 0.38);
+}
+
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.7s ease;
+  pointer-events: none;
+}
+
+.shine:hover::after {
+  transform: translateX(120%);
+}
+
+.sticky {
+  transform: translateY(110%);
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.stickyShown {
+  transform: none;
+}
+
+.reveal {
+  animation: reveal both linear;
+  animation-timeline: view();
+  animation-range: entry 0% cover 26%;
+}
+
+@keyframes reveal {
+  from { opacity: 0.001; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+@supports not (animation-timeline: view()) {
+  .reveal { animation: none; }
+}
+
+.strip {
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .arch, .float, .bar, .live, .reveal { animation: none; }
+  .lift, .sticky, .shine::after { transition: none; }
+}

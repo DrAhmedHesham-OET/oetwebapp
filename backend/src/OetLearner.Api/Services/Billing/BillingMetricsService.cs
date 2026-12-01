@@ -18,10 +18,12 @@ public sealed class BillingMetricsService : IBillingMetricsService
 {
     private readonly LearnerDbContext _db;
     private readonly ILogger<BillingMetricsService> _logger;
+    private readonly IFxRateService _fx;
 
-    public BillingMetricsService(LearnerDbContext db, ILogger<BillingMetricsService> logger)
+    public BillingMetricsService(LearnerDbContext db, ILogger<BillingMetricsService> logger, IFxRateService fx)
     {
         _db = db;
+        _fx = fx;
         _logger = logger;
     }
 
@@ -53,13 +55,11 @@ public sealed class BillingMetricsService : IBillingMetricsService
 
         var arr = mrr * 12m;
 
-        var grossRevenue = await _db.PaymentTransactions
-            .Where(p => p.CreatedAt >= dayStart && p.CreatedAt < dayEnd && p.Status == "completed")
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var grossRevenue = await RevenueTotals.SumInGbpAsync(
+            _db.PaymentTransactions.Where(p => p.CreatedAt >= dayStart && p.CreatedAt < dayEnd && p.Status == "completed"), _fx, _logger, ct);
 
-        var refundedAmount = await _db.PaymentTransactions
-            .Where(p => p.CreatedAt >= dayStart && p.CreatedAt < dayEnd && p.Status == "refunded")
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var refundedAmount = await RevenueTotals.SumInGbpAsync(
+            _db.PaymentTransactions.Where(p => p.CreatedAt >= dayStart && p.CreatedAt < dayEnd && p.Status == "refunded"), _fx, _logger, ct);
 
         var netRevenue = grossRevenue - refundedAmount;
 

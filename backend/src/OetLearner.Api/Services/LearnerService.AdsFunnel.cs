@@ -48,6 +48,23 @@ public partial class LearnerService
             requested = countryCurrency;
         }
 
+        // Owner, 2 Dec 2026: an order from the ads page is priced, shown and paid in ONE currency, the visitor's own when a live
+        // gateway charges it as-is, else USD (never GBP unless the visitor is in the UK). The order itself is converted, once.
+        if (quote.Source == "ads_page" && quote.Status == BillingQuoteStatus.Created)
+        {
+            var chargeable = await AdsCurrency.ChargeableAsIsAsync(paymentGatewayCatalog, db, ct);
+            var orderCurrency = requested is not null && chargeable.Contains(requested) ? requested : AdsCurrency.Usd;
+            if (!string.Equals(orderCurrency, quote.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                await ConvertAdsQuoteAsync(quote, orderCurrency, ct);
+            }
+            quote.DisplayCurrency = null;
+            quote.DisplayTotalAmount = null;
+            quote.DisplayFxRate = null;
+            await db.SaveChangesAsync(ct);
+            return DeserializeQuoteResponse(quote) with { Display = null, Source = quote.Source };
+        }
+
         var target = requested ?? quote.DisplayCurrency;
         if (target is not null)
         {
@@ -72,6 +89,95 @@ public partial class LearnerService
                 : null,
             Source = quote.Source,
         };
+    }
+
+    /// <summary>
+    /// Re-prices a freshly built ads order in <paramref name="currency"/> with the SAME rate and round-up as the ads page cards
+    /// (<see cref="IPayableAmountService.ConvertForDisplayAsync"/>), so the checkout shows exactly the card price. Each line is
+    /// converted on its own and the totals are their sums; the catalogue amounts and rate are kept in the snapshot ("adsBase").
+    /// A missing rate refuses the order instead of falling back to GBP.
+    /// </summary>
+    private async Task ConvertAdsQuoteAsync(BillingQuote quote, string currency, CancellationToken ct)
+    {
+        var payable = serviceProvider?.GetService<IPayableAmountService>()
+            ?? throw ApiException.ServiceUnavailable("prices_unavailable", "Prices are being updated. Please try again in a moment.");
+        var root = System.Text.Json.Nodes.JsonNode.Parse(string.IsNullOrWhiteSpace(quote.SnapshotJson) ? "{}" : quote.SnapshotJson) as System.Text.Json.Nodes.JsonObject
+            ?? new System.Text.Json.Nodes.JsonObject();
+        if (root.ContainsKey("adsBase")) return;
+        var from = quote.Currency;
+
+        async Task<(decimal Amount, decimal Rate)> Convert(decimal amount, string? lineCurrency = null)
+        {
+            try
+            {
+                var price = await payable.ConvertForDisplayAsync(amount, string.IsNullOrWhiteSpace(lineCurrency) ? from : lineCurrency, currency, ct);
+                return (price.Amount, price.FxRate);
+            }
+            catch (FxUnavailableException)
+            {
+                throw ApiException.ServiceUnavailable("prices_unavailable", "Prices are being updated. Please try again in a moment.");
+            }
+        }
+
+        var items = JsonSupport.Deserialize<List<BillingQuoteLineItem>>(root["items"]?.ToJsonString() ?? "[]", []);
+        var converted = new List<BillingQuoteLineItem>(items.Count);
+        decimal subtotal = 0m, total = 0m, rate = 0m;
+        foreach (var item in items)
+        {
+            var (amount, lineRate) = await Convert(item.Amount, item.Currency);
+            rate = lineRate;
+            decimal? pay = item.PayableAmount is { } p ? (await Convert(p, item.Currency)).Amount : null;
+            decimal? off = pay is { } payValue ? Math.Max(0m, amount - payValue) : null;
+            converted.Add(item with { Amount = amount, Currency = currency, PayableAmount = pay, DiscountAmount = off });
+            subtotal += amount;
+            total += pay ?? amount;
+        }
+
+        // A discount the lines do not carry (none today) is converted on the total, so nothing is lost.
+        if (quote.DiscountAmount > 0m && items.All(i => i.PayableAmount is null))
+        {
+            total = (await Convert(quote.TotalAmount)).Amount;
+        }
+        if (items.Count == 0)
+        {
+            (subtotal, rate) = await Convert(quote.SubtotalAmount);
+            total = (await Convert(quote.TotalAmount)).Amount;
+        }
+        total = Math.Min(total, subtotal);
+
+        root["adsBase"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["currency"] = from,
+            ["subtotal"] = quote.SubtotalAmount,
+            ["discount"] = quote.DiscountAmount,
+            ["total"] = quote.TotalAmount,
+            ["fxRate"] = rate,
+        };
+        root["items"] = System.Text.Json.Nodes.JsonNode.Parse(JsonSupport.Serialize(converted));
+        root["subtotal"] = subtotal;
+        root["discount"] = subtotal - total;
+        root["total"] = total;
+        // A fixed-amount code is described in the catalogue currency; show what it takes off in the order currency instead.
+        if (root["validation"] is System.Text.Json.Nodes.JsonObject validation
+            && validation["couponOffer"] is System.Text.Json.Nodes.JsonValue offerValue
+            && offerValue.TryGetValue<string>(out var offer)
+            && offer.Contains(from, StringComparison.OrdinalIgnoreCase))
+        {
+            validation["couponOffer"] = $"{currency} {subtotal - total:0.##} off";
+        }
+
+        quote.Currency = currency;
+        quote.SubtotalAmount = subtotal;
+        quote.DiscountAmount = subtotal - total;
+        quote.TotalAmount = total;
+        quote.SnapshotJson = root.ToJsonString();
+
+        // The code's reservation was written in the catalogue currency; the ledger later copies only the amount, so keep both in step.
+        foreach (var redemption in await db.BillingCouponRedemptions.Where(r => r.QuoteId == quote.Id).ToListAsync(ct))
+        {
+            redemption.Currency = currency;
+            redemption.DiscountAmount = subtotal - total;
+        }
     }
 
     /// <summary>The display price in <paramref name="currency"/>; falls back to USD, and to nothing when no rate exists at all.</summary>
@@ -139,7 +245,7 @@ public partial class LearnerService
                     logger?.LogWarning(ex, "Payable amount for gateway {Gateway} could not be computed for order {QuoteId}.", name, quote.Id);
                 }
             }
-            gateways.Add(new { gateway = name, payable = payableView });
+            gateways.Add(new { gateway = name, payable = payableView, chargesAsIs = GatewayPayable.ChargesAsIs(name, quote.Currency) });
         }
 
         var manualMethods = new List<object>();

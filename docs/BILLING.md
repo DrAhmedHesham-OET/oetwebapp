@@ -444,6 +444,13 @@ see, their order and the MAIN gateway. No deploy is needed; a save is live for t
 
 ## 13. Checkout payment categories and offline payment of packages (owner directive 2026-10-25)
 
+> **Ads orders exception (owner, 2 Dec 2026).** An order started on the ads page (`BillingQuote.Source = ads_page`) is
+> priced, shown and paid in ONE currency: the visitor's own when a live gateway or active manual method charges it as-is,
+> else USD (never GBP outside the UK). Its checkout shows only the categories and gateways that take that currency as-is
+> (EGP orders: Pay inside Egypt; GBP orders: UK bank transfer; Pay globally keeps only same-currency gateways), and the
+> server refuses any other (`gateway_currency_unsupported`, `manual_payment_currency_mismatch`). Every other order keeps
+> all three categories. Detail: `docs/ADS-FUNNEL-2026-12-01.md`.
+
 Incident record: `docs/CHECKOUT-PAYMENT-ROUTES-INCIDENT-2026-10-25.md`.
 
 - **Three categories, always.** The checkout offers *Pay globally* (the Global gateways, Whop / Fawaterak / any enabled), *Pay inside Egypt* (Egypt gateways if any are on, then InstaPay / Vodafone Cash / QNB) and *UK bank transfer* (HSBC / Lloyds / Barclays) for **every** product: courses, bundles, The Tutor Book and the Listening / Reading / Writing / Speaking packages. The model lives in `lib/billing/checkout-routes.ts`; the page never branches the payment structure on the product.

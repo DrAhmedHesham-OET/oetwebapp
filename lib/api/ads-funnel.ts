@@ -275,7 +275,8 @@ export interface AdsPayableOptions {
   currency: string;
   total: number;
   display: AdsMoney | null;
-  gateways: { gateway: string; payable: AdsMoney | null }[];
+  /** chargesAsIs: the server's own rule for "takes the order currency itself" (null on an older server). */
+  gateways: { gateway: string; payable: AdsMoney | null; chargesAsIs: boolean | null }[];
   manualMethods: { method: string; payable: AdsMoney | null }[];
 }
 
@@ -293,7 +294,10 @@ export async function fetchQuotePayableOptions(quoteId: string): Promise<AdsPaya
     currency: str(raw.currency, 'GBP'),
     total: num(raw.total) ?? 0,
     display: money(raw.display),
-    gateways: arr(raw.gateways).map((g) => obj(g)).map((g) => ({ gateway: str(g.gateway), payable: money(g.payable) })).filter((g) => g.gateway),
+    gateways: arr(raw.gateways)
+      .map((g) => obj(g))
+      .map((g) => ({ gateway: str(g.gateway), payable: money(g.payable), chargesAsIs: typeof g.chargesAsIs === 'boolean' ? g.chargesAsIs : null }))
+      .filter((g) => g.gateway),
     manualMethods: arr(raw.manualMethods).map((m) => obj(m)).map((m) => ({ method: str(m.method), payable: money(m.payable) })).filter((m) => m.method),
   };
 }

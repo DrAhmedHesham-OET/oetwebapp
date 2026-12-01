@@ -7,7 +7,7 @@ import { PackageBenefitList } from '@/components/domain/catalog/package-benefits
 import { PackageDescription } from '@/components/domain/catalog/access-text';
 import { Button } from '@/components/ui/button';
 import type { AdsCardLabel } from '@/lib/api/ads-funnel';
-import type { AdsCard } from '@/lib/ads-funnel/cards';
+import { formatAdsPrice, type AdsCard } from '@/lib/ads-funnel/cards';
 import { cardBenefits } from '@/lib/catalog-benefits';
 import { cn } from '@/lib/utils';
 
@@ -45,11 +45,14 @@ export function AdsPackageCard({
   const isRecommended = card.label === 'recommended';
   // Compared directly (not through isUltimate/isRecommended): TS only narrows `card.label` on a direct check.
   const smallBadge = card.label && card.label !== 'ultimate' && card.label !== 'recommended' ? BADGE_TEXT[card.label] : null;
+  // Plain arithmetic on the price shown, never a different offer: total / whole months of access, rounded up to the cent.
+  const months = card.product.accessDays && card.product.accessDays >= 60 ? Math.round(card.product.accessDays / 30.4) : 0;
+  const perMonth = months > 1 ? formatAdsPrice(Math.ceil((card.product.displayPrice / months) * 100) / 100, card.product.displayCurrency) : null;
 
   return (
     <article
       className={cn(
-        'flex h-full min-w-0 flex-col overflow-hidden rounded-card border bg-surface text-left shadow-sm',
+        'flex h-full min-w-0 flex-col overflow-hidden rounded-card border bg-surface text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_50px_-24px_rgba(76,29,149,0.38)]',
         isUltimate ? 'border-gold ring-2 ring-gold/50' : isRecommended ? 'border-primary ring-2 ring-primary/30' : 'border-border',
       )}
       aria-label={card.name}
@@ -73,9 +76,10 @@ export function AdsPackageCard({
         ) : null}
         <h3 className="text-lg font-bold leading-snug text-navy">{card.name}</h3>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-          <span className="text-2xl font-extrabold tabular-nums text-navy">{card.price}</span>
-          {card.access ? <span className="text-sm font-semibold text-muted">{card.access}</span> : null}
+          <span className="text-3xl font-extrabold tracking-tight tabular-nums text-navy">{card.price}</span>
+          {card.access ? <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-bold text-success-strong">{card.access}</span> : null}
         </p>
+        {perMonth ? <p className="mt-1 text-xs text-muted">About {perMonth} a month</p> : null}
 
         {concise.length > 0 ? <PackageBenefitList features={concise} className="mt-4" /> : null}
 

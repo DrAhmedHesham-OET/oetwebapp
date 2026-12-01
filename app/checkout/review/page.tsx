@@ -196,10 +196,30 @@ function CheckoutReviewContent() {
   const [payRoute, setPayRoute] = useState<PayRoute>('global');
   const regionTouchedRef = useRef(false);
 
+  // Ads orders (owner, 2 Dec 2026): ONE currency end to end. The order is priced in the visitor's currency, so only the
+  // categories and gateways that charge that currency as-is are offered: Egypt's local methods for EGP orders, the UK
+  // transfer for GBP orders, and the online gateways the server reports as charging the order currency itself.
+  // undefined = still loading, null = the lookup failed (then every gateway shows; the server refuses a converting one).
+  const [adsAsIsGateways, setAdsAsIsGateways] = useState<string[] | null | undefined>(undefined);
+  const adsRoutes = useMemo<PayRoute[] | undefined>(() => {
+    if (!isAdsFunnel || !quote) return undefined;
+    const currency = quote.currency.toUpperCase();
+    return ['global', ...(currency === 'EGP' ? (['egypt'] as const) : []), ...(currency === 'GBP' ? (['uk'] as const) : [])];
+  }, [isAdsFunnel, quote]);
+  const visibleMethodsByRegion = useMemo<Record<PayRegion, PaymentMethodOption[]>>(() => {
+    if (!adsRoutes) return methodsByRegion;
+    const takesOrderCurrency = (method: PaymentMethodOption) =>
+      adsAsIsGateways === null ? true : Boolean(adsAsIsGateways?.includes(method.name));
+    return {
+      global: methodsByRegion.global.filter(takesOrderCurrency),
+      egypt: adsRoutes.includes('egypt') ? methodsByRegion.egypt.filter(takesOrderCurrency) : [],
+    };
+  }, [adsAsIsGateways, adsRoutes, methodsByRegion]);
+
   // The gateways of the category the learner is on (empty for the UK transfer, which has none).
   const methods = useMemo<PaymentMethodOption[]>(
-    () => methodsForRoute(payRoute, methodsByRegion),
-    [methodsByRegion, payRoute],
+    () => methodsForRoute(payRoute, visibleMethodsByRegion),
+    [visibleMethodsByRegion, payRoute],
   );
   const quoteKeyRef = useRef<string | null>(null);
   const campaignCouponTriedRef = useRef(false);
@@ -212,7 +232,10 @@ function CheckoutReviewContent() {
   const selectedMode: PaymentMethodMode =
     selectedMethod?.mode ?? (selectedGateway === 'paypal' ? 'embedded' : selectedGateway === 'whop' ? 'embedded' : selectedGateway === 'fawaterak' ? 'iframe' : 'redirect');
   const activeGatewayRegion = CHECKOUT_ROUTES.find((route) => route.id === payRoute)?.gatewayRegion ?? null;
-  const activeMethodsState = activeGatewayRegion ? methodsState[activeGatewayRegion] : 'ready';
+  // An ads order waits for the server's list of same-currency gateways before saying none are available.
+  const activeMethodsState = activeGatewayRegion
+    ? adsRoutes && adsAsIsGateways === undefined ? 'loading' : methodsState[activeGatewayRegion]
+    : 'ready';
   const usesOnSiteCheckout = selectedGateway === 'whop' || selectedGateway === 'fawaterak' || selectedMode === 'iframe';
 
   const nextHref = useMemo(() => {
@@ -418,6 +441,7 @@ function CheckoutReviewContent() {
   // Default the payment route from the learner's detected billing region so
   // Egyptian learners see the local methods first. Falls back to global.
   useEffect(() => {
+    if (isAdsFunnel) return undefined;
     let cancelled = false;
     Promise.resolve()
       .then(() => detectBillingRegion())
@@ -428,7 +452,16 @@ function CheckoutReviewContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdsFunnel]);
+
+  // Ads orders start on the order currency's own route (Pay inside Egypt for EGP) and never stay on a hidden one.
+  useEffect(() => {
+    if (!adsRoutes) return;
+    setPayRoute((current) => {
+      if (!regionTouchedRef.current) return adsRoutes.includes('egypt') ? 'egypt' : 'global';
+      return adsRoutes.includes(current) ? current : 'global';
+    });
+  }, [adsRoutes]);
 
   // Quotes are valid for a limited window. Surface the remaining time and
   // refresh automatically at expiry so the learner never hits the backend's
@@ -691,7 +724,13 @@ function CheckoutReviewContent() {
           <BuyForAnotherCandidate applied={beneficiary} busy={couponBusy || loading} onApply={setBeneficiary} />
 
           {isAdsFunnel && quote ? (
-            <AdsCheckoutNotice quoteId={quote.quoteId} currency={quote.currency} total={quote.totalAmount} selectedGateway={selectedGateway} />
+            <AdsCheckoutNotice
+              quoteId={quote.quoteId}
+              currency={quote.currency}
+              total={quote.totalAmount}
+              selectedGateway={selectedGateway}
+              onChargeableGateways={setAdsAsIsGateways}
+            />
           ) : null}
 
           <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
@@ -726,10 +765,11 @@ function CheckoutReviewContent() {
                 egyptHref={egyptHref}
                 manualPaymentHref={quote ? manualPaymentHref : undefined}
                 disabled={!quote}
-                egyptHasGateways={methodsByRegion.egypt.length > 0}
+                egyptHasGateways={visibleMethodsByRegion.egypt.length > 0}
+                routes={adsRoutes}
                 subtitles={{
-                  global: routeSubtitle(methodsByRegion.global.map((method) => methodBrand(method).title), null, CHECKOUT_ROUTES[0]!.fallbackSubtitle),
-                  egypt: routeSubtitle(methodsByRegion.egypt.map((method) => methodBrand(method).title), 'InstaPay · Vodafone Cash · bank', CHECKOUT_ROUTES[1]!.fallbackSubtitle),
+                  global: routeSubtitle(visibleMethodsByRegion.global.map((method) => methodBrand(method).title), null, CHECKOUT_ROUTES[0]!.fallbackSubtitle),
+                  egypt: routeSubtitle(visibleMethodsByRegion.egypt.map((method) => methodBrand(method).title), 'InstaPay · Vodafone Cash · bank', CHECKOUT_ROUTES[1]!.fallbackSubtitle),
                 }}
               >
                 {!quote ? null : (

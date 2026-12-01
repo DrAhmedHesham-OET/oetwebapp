@@ -788,6 +788,14 @@ public partial class LearnerService
         var purchaseTarget = quoteResponse.Items.FirstOrDefault()?.Code ?? quoteEntity.PlanCode ?? request.PriceId;
         await EnsureCheckoutGatewayAsync(gatewayLabel, cancellationToken);
 
+        // Ads orders are charged in the currency they were shown in, by a gateway that takes it as-is (owner, 2 Dec 2026).
+        if (quoteEntity.Source == "ads_page" && !OetLearner.Api.Services.AdsFunnel.GatewayPayable.ChargesAsIs(gatewayLabel, quoteEntity.Currency))
+        {
+            throw ApiException.Validation(
+                "gateway_currency_unsupported",
+                $"This payment method cannot take payments in {quoteEntity.Currency}. Please choose another payment method.");
+        }
+
         if (quoteEntity.Status == BillingQuoteStatus.Applied && !string.IsNullOrWhiteSpace(quoteEntity.CheckoutSessionId))
         {
             var reusedCheckout = await TryReuseUnpaidCheckoutSessionAsync(

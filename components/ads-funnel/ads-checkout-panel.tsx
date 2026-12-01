@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, MailCheck, Pencil } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import { Input } from '@/components/ui/form-controls';
 import { Modal } from '@/components/ui/modal';
 import { useAuth } from '@/contexts/auth-context';
@@ -243,30 +244,38 @@ export function AdsCheckoutPanel({
               error={fieldErrors.name}
               required
             />
-            <Input
-              id="ads-email"
-              type="email"
-              label="Email address"
-              placeholder="you@example.com"
-              autoComplete="email"
-              inputMode="email"
-              spellCheck={false}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={fieldErrors.email}
-              required
-            />
+            <div className="space-y-2">
+              <Input
+                id="ads-email"
+                type="email"
+                label="Email address"
+                placeholder="you@example.com"
+                autoComplete="email"
+                inputMode="email"
+                spellCheck={false}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                error={fieldErrors.email}
+                aria-describedby={fieldErrors.email ? 'ads-email-error ads-email-warning' : 'ads-email-warning'}
+                required
+              />
+              {/* Owner wording (2 Dec 2026): prominent and red, directly below the email field. */}
+              <p
+                id="ads-email-warning"
+                role="note"
+                className="flex gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm font-semibold leading-snug text-danger-strong"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Please ensure that you have access to this email address, as your verification code and important account
+                  information will be sent to it.
+                </span>
+              </p>
+            </div>
             {/* Honeypot: hidden from people and assistive technology; a bot that fills it is refused on the server. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
               <label htmlFor="ads-website">Website</label>
               <input id="ads-website" tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
-            </div>
-            <div role="note" className="flex gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3.5 text-sm text-navy">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning-strong" aria-hidden="true" />
-              <div>
-                <p className="font-bold uppercase tracking-wide text-warning-strong">Check your email address</p>
-                <p className="mt-1">Make sure you can access this email. Your order and account setup link will be sent here.</p>
-              </div>
             </div>
             <Button type="submit" fullWidth loading={busy}>
               Send verification code
@@ -281,18 +290,13 @@ export function AdsCheckoutPanel({
                 may take a minute to arrive; check spam too.
               </p>
             </div>
-            <Input
-              id="ads-otp"
-              label="Enter 6-digit verification code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]*"
-              maxLength={6}
-              value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="text-center text-xl font-bold tracking-[0.5em] tabular-nums"
-              autoFocus
-            />
+            <fieldset
+              className="space-y-2 [--auth-input-bg:var(--color-surface)] [--auth-input-border:var(--color-border)] [--auth-text:var(--color-navy)]"
+              disabled={busy}
+            >
+              <legend className="mb-2 text-sm font-semibold text-navy">Enter the 6-digit verification code</legend>
+              <OtpCodeInput id="Verification code" value={code} onChange={(next) => setCode(next.slice(0, 6))} autoFocus />
+            </fieldset>
             <Button type="submit" fullWidth loading={busy} disabled={code.length !== 6}>
               Verify &amp; continue to payment
             </Button>

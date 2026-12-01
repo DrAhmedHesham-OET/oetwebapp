@@ -229,16 +229,24 @@ function ManualPaymentContent() {
     };
   }, [methodsReloadKey]);
 
+  // Ads orders are paid in their own currency only (owner, 2 Dec 2026): Egypt's methods for EGP orders, the UK transfer for
+  // GBP orders. The server refuses any other method before a receipt can be uploaded.
+  const shownMethods = useMemo(() => {
+    if (!paymentMethods || !effectiveOrder || !isAdsQuote(quoteId)) return paymentMethods;
+    const orderCurrency = effectiveOrder.currency.toUpperCase();
+    return paymentMethods.filter((method) => (method.category === 'inside_egypt' ? 'EGP' : 'GBP') === orderCurrency);
+  }, [effectiveOrder, paymentMethods, quoteId]);
+
   // The checkout panel the learner was looking at may name a method: offer it as a one-tap suggestion, only when it is
   // an enabled one. Nothing is selected until the learner chooses.
   const suggestedMethod = useMemo(
-    () => (methodParam ? paymentMethods?.find((method) => method.key === methodParam) ?? null : null),
-    [paymentMethods, methodParam],
+    () => (methodParam ? shownMethods?.find((method) => method.key === methodParam) ?? null : null),
+    [shownMethods, methodParam],
   );
 
   const selectedMethod = useMemo(
-    () => paymentMethods?.find((method) => method.key === methodKey) ?? null,
-    [paymentMethods, methodKey],
+    () => shownMethods?.find((method) => method.key === methodKey) ?? null,
+    [shownMethods, methodKey],
   );
 
   // QR image of the selected method (admin-uploaded; the endpoint needs auth so it becomes an object URL).
@@ -411,7 +419,7 @@ function ManualPaymentContent() {
     }
   }
 
-  const methodOptions = (paymentMethods ?? []).map((method) => ({
+  const methodOptions = (shownMethods ?? []).map((method) => ({
     value: method.key,
     label: method.label,
     group: CATEGORY_TITLES[method.category] ?? 'Other payment methods',
@@ -536,9 +544,9 @@ function ManualPaymentContent() {
                     >
                       {methodsError}
                     </InlineAlert>
-                  ) : paymentMethods === null ? (
+                  ) : shownMethods === null ? (
                     <Skeleton className="h-11 w-full rounded-control" />
-                  ) : paymentMethods.length === 0 ? (
+                  ) : shownMethods.length === 0 ? (
                     <InlineAlert variant="warning">
                       No payment methods are available for manual transfer right now. Please contact{' '}
                       <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium underline">{SUPPORT_EMAIL}</a>.

@@ -307,6 +307,18 @@ public sealed class ManualPaymentService : IManualPaymentService
         var whatsApp = Truncate((request.CandidateWhatsApp ?? string.Empty).Trim(), 64);
         var paymentCategory = NormalizePaymentCategory(method?.Category ?? request.PaymentCategory);
 
+        // Ads orders are paid in their own currency only (owner, 2 Dec 2026): Egypt's local methods take EGP orders, the UK
+        // transfer takes GBP orders; anything else would show and charge a second currency.
+        if (quote is not null && quote.Source == "ads_page")
+        {
+            if (!OetLearner.Api.Services.AdsFunnel.AdsCurrency.ManualMethodTakes(method?.Category, quote.Currency))
+            {
+                throw new ManualPaymentException(
+                    "manual_payment_currency_mismatch",
+                    $"This payment method is not available for an order in {quote.Currency}. Please choose another payment method.");
+            }
+        }
+
         // What this method is paid in (for example EGP for InstaPay on a GBP order), computed on the server from the method,
         // never taken from the page (ads funnel spec 1 Dec 2026). A missing rate leaves it blank; it never blocks the claim.
         PayableAmount? payable = null;

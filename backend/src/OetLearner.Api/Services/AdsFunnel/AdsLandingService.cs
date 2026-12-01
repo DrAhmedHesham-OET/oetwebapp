@@ -27,7 +27,7 @@ public sealed record AdsLandingSettingsRequest(string? CurrencyMode, AdsLandingC
 /// Prices, names and status always come from the live <c>BillingPlans</c> / <c>BillingAddOns</c> rows; a missing, inactive or
 /// hidden code is silently left out, never shown with a stale price.
 /// </summary>
-public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService payableAmounts, IMemoryCache cache, TimeProvider clock)
+public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService payableAmounts, IMemoryCache cache, TimeProvider clock, IPaymentGatewayCatalog gatewayCatalog)
 {
     public const int MaxItemsPerList = 6;
     public static readonly string[] Labels = ["recommended", "ultimate", "best_value", "recall_based", "bundle"];
@@ -110,7 +110,8 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
         var row = await db.AdsLandingSettingsRows.AsNoTracking().FirstOrDefaultAsync(r => r.Id == "default", ct);
         var mode = row is not null && CurrencyModes.Contains(row.CurrencyMode, StringComparer.Ordinal) ? row.CurrencyMode : "local";
         var config = ReadConfig(row?.ConfigJson) ?? Defaults();
-        var supported = AdsCurrency.CountryCurrencies();
+        // Only currencies a live gateway charges as-is: the visitor pays exactly what the page shows (owner, 2 Dec 2026).
+        var supported = await AdsCurrency.ChargeableCountryCurrenciesAsync(gatewayCatalog, db, ct);
 
         // Currency: the visitor's choice, the edge geo header, the browser time zone, the browser language; nothing -> USD.
         string? detected = null;
@@ -155,10 +156,9 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
         }
         if (body is null)
         {
-            // No rate at all: base prices in the catalogue currency (rare; logged by the FX service).
-            fallback = "rate_unavailable";
-            body = await BuildBodyAsync(row?.UpdatedAt, config, null, ct);
-            currency = body?.BaseCurrency ?? AdsCurrency.Usd;
+            // No rate at all (rare; logged by the FX service). Never show the GBP catalogue prices instead (owner, 2 Dec 2026):
+            // the page asks the visitor to try again.
+            throw ApiException.ServiceUnavailable("prices_unavailable", "Prices are being updated. Please try again in a moment.");
         }
 
         return new

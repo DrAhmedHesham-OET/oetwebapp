@@ -497,10 +497,14 @@ public partial class LearnerService
             return false;
         }
 
+        // The order's own invoice also counts: an ads order is invoiced in the visitor's currency (owner, 2 Dec 2026), so its
+        // amount never equals the catalogue price kept on the subscription.
+        var evidenceQuoteId = gateEvidence.Quote?.Id;
         var alreadyCovered = await db.Invoices.AnyAsync(
             x => x.UserId == userId
                  && (x.Amount == subscription.PriceAmount
-                     || (subscription.PlanVersionId != null && x.PlanVersionId == subscription.PlanVersionId)),
+                     || (subscription.PlanVersionId != null && x.PlanVersionId == subscription.PlanVersionId)
+                     || (evidenceQuoteId != null && x.QuoteId == evidenceQuoteId)),
             cancellationToken);
         if (alreadyCovered)
         {

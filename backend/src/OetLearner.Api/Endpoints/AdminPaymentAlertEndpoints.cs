@@ -80,6 +80,13 @@ public static class AdminPaymentAlertEndpoints
                 "That payment method is not available right now. Choose one of the payment methods shown on the page.");
         }
 
+        // Ads orders are paid in their own currency only (owner, 2 Dec 2026): refused here, before any receipt is uploaded.
+        if (quote.Source == "ads_page" && !OetLearner.Api.Services.AdsFunnel.AdsCurrency.ManualMethodTakes(method.Category, quote.Currency))
+        {
+            return new ApiErrorResult(400, "manual_payment_currency_mismatch",
+                $"This payment method is not available for an order in {quote.Currency}. Please choose another payment method.");
+        }
+
         PayableAmount? payable = null;
         try
         {

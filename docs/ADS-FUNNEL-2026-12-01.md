@@ -43,6 +43,12 @@ spec leaves room, and where each piece lives.
   controlled rounding per currency (tunable). The checkout keeps charging what each method really charges; when that differs
   from the displayed currency the exact payable amount and currency are shown before payment, and stored (quote `Display*`,
   transaction / manual receipt `Payable*` + `FxRate`).
+  **Superseded 2 Dec 2026 (owner: "no mixed currencies", "USD, never GBP" as fallback):** the ads order ITSELF is converted
+  once at quote time (`LearnerService.ConvertAdsQuoteAsync`: each line with the card's rate and round-up, totals are their sums,
+  the catalogue amounts and rate kept in the snapshot `adsBase`). Only currencies a live gateway charges as-is are offered
+  (`AdsCurrency.ChargeableAsIsAsync`; Fawaterak USD/GBP/EUR/EGP/AED/SAR, Whop USD/GBP/EUR; 3-decimal currencies never), so
+  KWD/QAR/OMR/BHD visitors see USD today. The ads checkout shows only same-currency routes and gateways, and the server
+  refuses any other. No rate at all answers `prices_unavailable` instead of GBP prices.
 
 ## 1. P0 - manual payment abandonment and instant notifications (ships first, every channel)
 

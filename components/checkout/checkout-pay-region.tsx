@@ -24,7 +24,14 @@ interface CheckoutPayRegionProps {
   egyptHasGateways?: boolean;
   /** Route summaries, built from the admin's gateway order. */
   subtitles?: Partial<Record<PayRoute, string>>;
+  /**
+   * Ads orders only (owner, 2 Dec 2026): the categories that charge the order's own currency. Omitted for every other
+   * order, which always gets all three.
+   */
+  routes?: readonly PayRoute[];
 }
+
+const GRID_COLUMNS = ['sm:grid-cols-1', 'sm:grid-cols-1', 'sm:grid-cols-2', 'sm:grid-cols-3'] as const;
 
 const ROUTE_ICONS: Record<PayRoute, React.ReactNode> = {
   global: <Globe className="h-5 w-5" />,
@@ -45,11 +52,13 @@ export function CheckoutPayRegion({
   children,
   egyptHasGateways,
   subtitles,
+  routes,
 }: CheckoutPayRegionProps) {
+  const shown = routes?.length ?? CHECKOUT_ROUTES.length;
   return (
     <div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Payment routes">
-        {CHECKOUT_ROUTES.map((route) => (
+      <div className={cn('grid grid-cols-1 gap-3', GRID_COLUMNS[Math.min(shown, 3)])} role="group" aria-label="Payment routes">
+        {CHECKOUT_ROUTES.map((route) => routes && !routes.includes(route.id) ? null : (
           <RegionCard
             key={route.id}
             routeId={route.id}
