@@ -5,7 +5,9 @@
 // with two exceptions: phase `rereview` is the owner-approved A3 re-review (1 Dec 2026) of the one QA letter the
 // Re-review panel lists, and phases `notes-preview` / `notes-apply` are the owner-approved case-note corrections
 // (1 Dec 2026, "fix everything"): they add source lines that 76 published tasks' stored notes lack, from the edit list in
-// the temporary secret QA_NOTE_EDITS (the lines are exam content and never go in the repository or the log).
+// the temporary secret QA_NOTE_EDITS (the lines are exam content and never go in the repository or the log), and phase
+// `rereview-named` queues the owner-approved re-review ("Yes, queue them", 1 Dec 2026) of the 38 letters that carry a false
+// "not in the notes" correction, by id (QA_REREVIEW_IDS).
 // No e-mail address, password or token is printed. The full evidence is encrypted for the person who dispatched the run
 // (QA_EVIDENCE_PUBLIC_KEY); the log carries PASS/FAIL lines only.
 //   QA_PHASES=inspect,writing,plan,blank,checkout node scripts/qa/report-30nov-check.mjs
@@ -849,6 +851,32 @@ async function notesFix(apply) {
   check('notes', `${apply ? 'saved' : 'ready'} ${count(apply ? 'saved' : 'ready')} of ${tasks.length}; notes changed ${count('skipped_notes_changed')}; held by the Model Answer check ${count('held_model_answer_finding')}; errors ${results.filter((r) => r.status.startsWith('error')).length}`, 'INFO');
 }
 
+// ───────────── owner approval 1 Dec 2026 ("Yes, queue them"): queue the re-review of named letters ─────────────
+// QA_REREVIEW_IDS = comma list of submission ids. Queues only; the worker runs them one at a time (a re-review takes minutes),
+// and the outcomes are read back later. It refuses unless the admin "re-review may lower" setting is off, skips a letter that
+// already has a re-review outcome from the last 12 hours, and a blocked letter (not graded, no stored grade, a tutor review) is
+// refused by the service itself. Ids only in the log; no letter text.
+async function reReviewNamed() {
+  const ids = [...new Set((process.env.QA_REREVIEW_IDS || '').split(',').map((s) => s.trim()).filter(Boolean))];
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const data = (report.data.rereviewNamed = { requested: ids.length });
+  check('R0', `letters named: ${ids.length}`, ids.length > 0 && ids.length <= 60 && ids.every((i) => uuid.test(i)));
+  if (!ids.length || ids.length > 60 || !ids.every((i) => uuid.test(i))) return;
+  const base = '/v1/admin/writing/re-review';
+  data.mayLower = (await admin.get('/v1/admin/tunables')).items.find((t) => t.key === 'writing.re_review_may_lower')?.effectiveValue;
+  check('R1', `re-review may lower: ${data.mayLower}`, String(data.mayLower).toLowerCase() === 'false');
+  if (String(data.mayLower).toLowerCase() !== 'false') return;
+  const listing = await admin.get(base);
+  const recent = new Set((listing.recent ?? [])
+    .filter((r) => (r.action === 'writing.rereview.applied' || r.action === 'writing.rereview.kept_existing') && Date.now() - Date.parse(r.at) < 12 * 3_600_000)
+    .map((r) => r.submissionId));
+  const todo = ids.filter((id) => !recent.has(id));
+  data.skippedAlreadyDone = ids.length - todo.length;
+  const queued = await admin.post(base, { submissionIds: todo, reason: 'Owner-approved re-review (1 Dec 2026): a correction calls a fact missing from the case notes or the task, and the facts are now in the corrected notes or the task sheet writer line.' });
+  data.queued = queued.queued;
+  check('R2', `queued ${queued.queued} of ${todo.length} (already done: ${data.skippedAlreadyDone})`, 'INFO');
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
@@ -856,6 +884,7 @@ async function main() {
   if (PHASES.has('repair')) await section('repair', repairOnly);
   if (PHASES.has('fixes')) await section('fixes', fixes);
   if (PHASES.has('rereview')) await section('rereview', reReviewQaLetter);
+  if (PHASES.has('rereview-named')) await section('rereview-named', reReviewNamed);
   if (PHASES.has('notes-preview') || PHASES.has('notes-apply')) await section('notes-fix', () => notesFix(PHASES.has('notes-apply')));
   if (PHASES.has('adam-preview') || PHASES.has('adam-apply')) await section('adam-notes', () => adamNotes(PHASES.has('adam-apply')));
   // The letter is marked only after the notes are saved.

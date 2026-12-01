@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
+      submission_ids:
+        description: 'comma list of submission ids for phase rereview-named'
+        required: false
+        default: ''
       evidence_public_key:
         description: 'base64 PEM public key the evidence file is encrypted for'
         required: true
@@ -37,6 +41,7 @@ jobs:
           QA_PHASES: ${{ github.event.inputs.phases }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           QA_NOTE_EDITS: ${{ secrets.QA_NOTE_EDITS }}
+          QA_REREVIEW_IDS: ${{ github.event.inputs.submission_ids }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
