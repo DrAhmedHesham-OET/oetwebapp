@@ -64,8 +64,8 @@ async function listAudio() {
   return audio;
 }
 
-const hasBritish = (asset) => (asset.variants ?? []).some((v) => String(v.accent).toLowerCase() === ACCENT.toLowerCase()
-  && (v.status === 'pending' || v.status === 'approved'));
+// "Made by this regeneration": the label of this run. Older clips (some approved long ago) stay listed as history.
+const hasBritish = (asset) => (asset.variants ?? []).some((v) => v.label === LABEL && v.status !== 'rejected');
 
 function summarise(audio) {
   const assets = audio.assets ?? [];
@@ -80,7 +80,7 @@ function summarise(audio) {
   console.log(`provider ${audio.provider}; configured ${audio.configured}`);
   console.log(`recordings ${assets.length} ${JSON.stringify(byKind)}; shipped ${assets.filter((a) => a.shipped_audio).length}; playable ${assets.filter((a) => a.playable).length}`);
   console.log(`script characters for a full run: ${chars}`);
-  console.log(`existing clips by status ${JSON.stringify(statuses)}; with a British pending/approved clip: ${assets.filter(hasBritish).length}`);
+  console.log(`existing clips by status ${JSON.stringify(statuses)}; with a clip from this regeneration: ${assets.filter(hasBritish).length}`);
   return { assets, chars };
 }
 
@@ -138,7 +138,7 @@ async function report() {
   let withClip = 0;
   let warned = 0;
   for (const a of [...assets].sort((x, y) => String(x.asset_id).localeCompare(String(y.asset_id)))) {
-    const clip = [...(a.variants ?? [])].filter((v) => String(v.accent).toLowerCase() === ACCENT.toLowerCase())
+    const clip = [...(a.variants ?? [])].filter((v) => v.label === LABEL)
       .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
     if (clip) withClip += 1;
     const flags = (clip?.quality?.flags ?? []).map((f) => `${f.severity ?? 'warn'}:${f.code ?? 'flag'}`).join('; ');
