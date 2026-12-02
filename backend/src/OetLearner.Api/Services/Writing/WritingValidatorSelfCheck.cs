@@ -81,6 +81,7 @@ public static class WritingValidatorSelfCheck
         // Owner final quality audit (1 Dec 2026, WA-05..WA-13), Model Answer lane.
         new("Final audit", "WA-12: the full name in the introduction is held in a Model Answer", "Mrs Mary Jones, aged 78", "I am writing regarding Mrs Mary Jones, who requires a review of her medication.", "body_uses_last_name_only", true, ExpectFix: "Mrs Jones"),
         new("Final audit", "WA-12: title + surname in the introduction passes", "Mrs Mary Jones, aged 78", "I am writing regarding Mrs Jones, who requires a review of her medication.", "body_uses_last_name_only", false),
+        new("Final audit", "WA-12: the full name with a middle name in the introduction is held", "Mrs Mary Ann Jones, aged 78", "I am writing regarding Mrs Mary Ann Jones, who requires a review of her medication.", "body_uses_last_name_only", true, ExpectFix: "Mrs Jones"),
         new("Final audit", "WA-12: an observation of affect the case notes record is kept", "On examination: visibly anxious and short of breath", "On examination, Mrs Jones was visibly anxious and short of breath.", "register_colloquial", false),
         new("Final audit", "WA-12: an observation of affect the case notes do not record is held", "On examination: short of breath", "On examination, Mrs Jones was visibly anxious and short of breath.", "register_colloquial", true),
         new("Final audit", "WA-05: a connective 'and also' is held in a Model Answer", "Hypertension", "Mrs Jones has hypertension and also has asthma.", "linker_avoid_words", true),

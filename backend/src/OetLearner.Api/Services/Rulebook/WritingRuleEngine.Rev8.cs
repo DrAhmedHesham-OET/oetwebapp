@@ -177,7 +177,7 @@ public sealed partial class WritingRuleEngine
         @"\b(Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+([A-Z][a-zA-Z'’\-]+)(?:\s+([A-Z][a-zA-Z'’\-]+))?(?:\s+([A-Z][a-zA-Z'’\-]+))?");
 
     private static readonly Regex ReUntitledNameRe = new(
-        @"^\s*Re\s*:\s*([A-Z][a-zA-Z'’\-]+)\s+([A-Z][a-zA-Z'’\-]+)\b");
+        @"^\s*Re\s*:\s*([A-Z][a-zA-Z'’\-]+)\s+([A-Z][a-zA-Z'’\-]+)(?:\s+([A-Z][a-zA-Z'’\-]+))?\b");
 
     private static readonly HashSet<string> NonNameReWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -213,7 +213,14 @@ public sealed partial class WritingRuleEngine
         }
         var untitled = ReUntitledNameRe.Match(reLine);
         if (untitled.Success && !NonNameReWords.Contains(untitled.Groups[1].Value) && !NonNameReWords.Contains(untitled.Groups[2].Value))
-            return new PatientNameForms(untitled.Groups[1].Value, untitled.Groups[2].Value, null, Child: true);
+        {
+            // "Re: Sophia Joe Patrick, aged 15": a third name word is the surname and the second a middle name (2 Dec 2026, WR-0189).
+            var third = untitled.Groups[3];
+            var last = third.Success && !NonNameReWords.Contains(third.Value) && !ReIdentifierWords.Contains(third.Value)
+                ? third.Value
+                : untitled.Groups[2].Value;
+            return new PatientNameForms(untitled.Groups[1].Value, last, null, Child: true);
+        }
         return null;
     }
 
@@ -266,7 +273,8 @@ public sealed partial class WritingRuleEngine
     {
         var name = ResolvePatientName(input, s);
         if (name is null || !name.HasFullName || s.Body.Length == 0) yield break;
-        var re = new Regex($@"(?:(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+)?{Regex.Escape(name.First!)}\s+{Regex.Escape(name.Last!)}");
+        // A middle name ("Ms Margaret Helen Martin") is the same full name (2 Dec 2026: WR-0124/WR-0126 passed with it).
+        var re = new Regex($@"(?:(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+)?{Regex.Escape(name.First!)}\s+(?:[A-Z][a-zA-Z'’\-]+\s+)?{Regex.Escape(name.Last!)}\b");
         foreach (Match m in re.Matches(s.Body))
         {
             var approved = name.Child ? name.First : $"{name.Title ?? "Mr/Ms"} {name.Last}";

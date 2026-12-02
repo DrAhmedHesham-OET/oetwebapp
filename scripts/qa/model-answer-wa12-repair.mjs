@@ -3,7 +3,8 @@
 // my behalf ok -- i am allowing you"). Two house rules of the final audit, applied word for word and nothing else:
 //   WA-12 (owner rule W-08): after the Re: line the patient is never named in full again. The full name (with or without its
 //         title, middle name optional) becomes the approved form the deployed validator states (adult: title + surname,
-//         child: first name). The Re: line is never changed; a letter whose Re: line has no title is skipped (no_title).
+//         child: first name). The Re: line is never changed. An untitled Re: line is the house form for a child, so the
+//         validator's own fix (the first name) is used; without that fix such a letter is skipped (no_title).
 //   WA-09 (owner rule W-05): a dose number word before a dose unit becomes digits ("two puffs" -> "2 puffs"). Alcohol units,
 //         units of packed cells, a word that starts a sentence and everything else stay as they are.
 // Each letter tries both changes, then the name change only, then the dose change only, and keeps the first text the live
@@ -45,6 +46,8 @@ const STALE_ONLY = /^(1|true|yes)$/i.test(String(process.env.QA_INCLUDE_STALE ??
 const STALE_NOTE = " | re-signed against the case notes corrected on 1 Dec 2026 (owner chose 'Fix and re-sign' in chat on 2 Dec 2026)";
 const PUBLISHABLE = new Set(['owner_signed', 'independently_reviewed', ...(STALE_ONLY ? ['stale'] : [])]);
 const noteFor = (letter, note) => (letter.row.state === 'stale' ? note + STALE_NOTE : note);
+// QA_ONLY=code,code,... limits the run to those task codes or scenario ids (owner "Yes, fix the 16", 2 Dec 2026).
+const ONLY = new Set(String(process.env.QA_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean));
 
 const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -119,7 +122,7 @@ function letterParts(text) {
 const NAME_TOKEN = "[A-Z][a-zA-Z'’\\-]+";
 // Anchored to the start of the Re: line, so a doctor named later on the line ("referred by Dr ...") is never taken for the patient.
 const TITLED_RE = new RegExp('^\\s*[Rr][Ee]\\s*:\\s*(Mr|Mrs|Ms|Miss|Master|Dr)\\.?\\s+(' + NAME_TOKEN + ')(?:\\s+(' + NAME_TOKEN + '))?(?:\\s+(' + NAME_TOKEN + '))?');
-const UNTITLED_RE = new RegExp('^\\s*[Rr][Ee]\\s*:\\s*(' + NAME_TOKEN + ')\\s+(' + NAME_TOKEN + ')\\b');
+const UNTITLED_RE = new RegExp('^\\s*[Rr][Ee]\\s*:\\s*(' + NAME_TOKEN + ')\\s+(' + NAME_TOKEN + ')(?:\\s+(' + NAME_TOKEN + '))?\\b');
 const NON_NAME = new Set(['referral', 'refer', 'medication', 'medications', 'review', 'urgent', 'discharge', 'transfer', 'update',
   'patient', 'letter', 'continuing', 'ongoing', 'follow', 'request', 'assessment', 'care', 'home', 'management', 'plan', 'your',
   'dietary', 'nursing', 'physiotherapy']);
@@ -137,7 +140,11 @@ function patientName(reLine) {
   }
   const untitled = UNTITLED_RE.exec(reLine);
   if (untitled && !isNonName(untitled[1]) && !isNonName(untitled[2])) {
-    return { title: null, first: untitled[1], middle: null, last: untitled[2] };
+    // "Re: Sophia Joe Patrick, aged 15": the third name word is the surname (WritingRuleEngine.ResolvePatientName).
+    const third = untitled[3] && !isNonName(untitled[3]) && !IDENTIFIERS.has(untitled[3].toLowerCase()) ? untitled[3] : null;
+    return third
+      ? { title: null, first: untitled[1], middle: untitled[2], last: third }
+      : { title: null, first: untitled[1], middle: null, last: untitled[2] };
   }
   return null;
 }
@@ -160,9 +167,9 @@ function approvedForm(name, findings, reLine) {
   if (!form) {
     const aged = /\baged\s+(\d{1,3})\b/i.exec(reLine);
     if (name.title === 'Master' || (aged && Number(aged[1]) < 18)) form = name.first;
-    else if (aged) form = name.title + ' ' + name.last;
+    else if (aged && name.title) form = name.title + ' ' + name.last;
   }
-  if (!form) return { reason: 'name_form_unknown' };
+  if (!form) return { reason: name.title ? 'name_form_unknown' : 'no_title' };
   if (!/^[A-Z][A-Za-z'’ .-]*$/.test(form) || form.split(/\s+/).length > 2) return { reason: 'name_form_invalid' };
   return { form };
 }
@@ -213,8 +220,6 @@ function candidatesFor(text, originalFindings) {
   const name = { body: null, count: 0, reason: null };
   const patient = patientName(parts.reLine);
   if (patient?.first && fullNameRegex(patient).test(parts.body)) {
-    // Lead's rule: the full name after an untitled Re: line has no approved adult form, so the letter is left alone.
-    if (!patient.title) return { error: 'no_title', list: [] };
     const approved = approvedForm(patient, originalFindings, parts.reLine);
     if (approved.reason) name.reason = approved.reason;
     else {
@@ -522,7 +527,8 @@ async function run() {
   const start = await register();
   const rows = start.rows ?? [];
   const servedAll = rows.filter((r) => r.servedToCandidates);
-  const served = STALE_ONLY ? servedAll.filter((r) => r.state === 'stale') : servedAll;
+  const served = ONLY.size ? servedAll.filter((r) => ONLY.has(r.code) || ONLY.has(r.scenarioId))
+    : STALE_ONLY ? servedAll.filter((r) => r.state === 'stale') : servedAll;
   Object.assign(report.summary, {
     validatorVersion: start.validatorVersion ?? null,
     staleOnly: STALE_ONLY,
@@ -530,7 +536,7 @@ async function run() {
     visibleAtStart: rows.filter((r) => r.isCandidateVisible).length,
     carriedSignOffs: carry ? carry.size : 0,
   });
-  console.log('phase ' + PHASE + (STALE_ONLY ? ' (stale sign-offs only)' : '') + ': ' + served.length + ' of ' + servedAll.length
+  console.log('phase ' + PHASE + (ONLY.size ? ' (' + ONLY.size + ' named letters' + (STALE_ONLY ? ', stale allowed' : '') + ')' : STALE_ONLY ? ' (stale sign-offs only)' : '') + ': ' + served.length + ' of ' + servedAll.length
     + ' served Model Answers; carried sign-offs: ' + (carry ? carry.size : 'none'));
   served.sort((a, b) => String(a.code ?? a.scenarioId).localeCompare(String(b.code ?? b.scenarioId)));
 

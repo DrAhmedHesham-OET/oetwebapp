@@ -433,6 +433,12 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var result = WritingModelAnswerGroundingValidator.Validate(Letter("After her admission on 10 July 2018, she is being discharged today."), ["Admission date: 10 July 2018; discharge date: 11 July 2018."]);
                 return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
             });
+        yield return new("T15", "'query arrhythmia' in the notes grounds 'a suspected arrhythmia' without the patient's full name", "grounding", false,
+            () =>
+            {
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter("I am writing to refer Mrs Lowe for assessment and management of a suspected arrhythmia."), ["Mrs Ann Lowe, DOB 15/07/1950, new patient.", "Diagnosis: query arrhythmia."]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
         yield return new("T15", "A true sentence with a written date is grounded when the notes write the date in figures", "grounding", false,
             () =>
             {

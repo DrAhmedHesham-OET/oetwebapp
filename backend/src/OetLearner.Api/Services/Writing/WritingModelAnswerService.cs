@@ -119,6 +119,9 @@ public static class WritingModelAnswerGroundingValidator
         (@"\bnocte\b", "at night nightly"),
         (@"\bmane\b", "in the morning"),
         (@"\bprn\b", "as needed"),
+        // "Diagnosis: query arrhythmia" / "?arrhythmia": a Model Answer never writes "query X" (OA5) and says "suspected X"
+        // (2 Dec 2026: WR-0145's "refer Mrs Woods for ... a suspected arrhythmia" traced only through the full name).
+        (@"\bquery\b|\?(?=[A-Za-z])", "suspected"),
     ];
 
     // Descriptive numbers: OA2-15 makes the Model Answer spell them out while
