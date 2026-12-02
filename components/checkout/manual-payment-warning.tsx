@@ -96,12 +96,15 @@ const orderTotalCache = new Map<string, Promise<{ amount: number; currency: stri
  */
 export function useManualPaymentInitiate(quoteId: string | null | undefined, method: string | null | undefined): ManualPaymentInitiateState {
   const [state, setState] = useState<ManualPaymentInitiateState>(OPEN_STATE);
+  // While the server has no live rate it is asked again every 10 s (up to 6 times), so the exact amount appears by itself.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    setState(OPEN_STATE);
+    if (attempt === 0) setState(OPEN_STATE);
     if (!quoteId || !method) return;
     const key = `${quoteId}|${method}`;
     let cancelled = false;
+    let retryTimer: number | undefined;
     const timer = window.setTimeout(() => {
       let pending = initiateCache.get(key);
       if (!pending) {
@@ -120,14 +123,23 @@ export function useManualPaymentInitiate(quoteId: string | null | undefined, met
         window.setTimeout(() => initiateCache.delete(key), 30_000);
       }
       void pending.then((value) => {
-        if (!cancelled) setState(value);
+        if (cancelled) return;
+        setState(value);
+        if (value.payable && 'unavailable' in value.payable) {
+          initiateCache.delete(key);
+          if (attempt < 6) retryTimer = window.setTimeout(() => setAttempt((n) => n + 1), 10_000);
+        }
       });
-    }, 500);
+    }, attempt === 0 ? 150 : 0);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [quoteId, method]);
+  }, [quoteId, method, attempt]);
+
+  // A different order or method starts counting again.
+  useEffect(() => setAttempt(0), [quoteId, method]);
 
   return state;
 }
@@ -232,7 +244,7 @@ export function ManualPaymentPayableLine({
         className={cn('rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-left text-sm leading-6 text-navy', className)}
       >
         <strong className="font-extrabold">Please do not pay yet.</strong> We cannot confirm the exact amount for {methodLabel} right now.
-        Reload this page in a few minutes to see it. If you have already paid, upload your receipt as normal.
+        This page checks again by itself and the exact amount will appear here. If you have already paid, upload your receipt as normal.
       </p>
     );
   }

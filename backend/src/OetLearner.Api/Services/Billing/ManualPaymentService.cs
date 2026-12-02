@@ -1590,7 +1590,14 @@ public sealed class ManualPaymentService : IManualPaymentService
             vars["items"] = string.Join("\n", ManualPaymentOrder.BuildItemLines(order));
             // One line for emails (the email body is sent as HTML, where a line break would collapse).
             vars["itemsInline"] = string.Join("; ", ManualPaymentOrder.BuildItemLines(order));
-            vars["total"] = ManualPaymentOrder.Money(order.TotalAmount, order.Currency);
+            // An Egyptian-method order is transferred in EGP: every e-mail states the same locked figure as the checkout page.
+            var total = ManualPaymentOrder.Money(order.TotalAmount, order.Currency);
+            if (row.PayableAmount is { } transfer && !string.IsNullOrWhiteSpace(row.PayableCurrency)
+                && !string.Equals(row.PayableCurrency, order.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                total += $" (amount transferred: {ManualPaymentOrder.Money(transfer, row.PayableCurrency!)})";
+            }
+            vars["total"] = total;
             vars["orderId"] = order.OrderId;
             vars["proofId"] = row.Id;
             if (!string.IsNullOrWhiteSpace(reason))

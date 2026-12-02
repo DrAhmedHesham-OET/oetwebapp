@@ -206,6 +206,27 @@ public static partial class Tunables
         "A stored exchange rate older than this is never used for a price or a payment amount: it is refreshed first, and when that fails no converted amount is shown (the checkout says so instead of using an old rate).",
         6, 1, 720, "hours");
 
+    // Owner directive 2 Dec 2026 (P0 currency conversion): a second, keyless provider keeps converted amounts available when the main one is down.
+    public static readonly Tunable<bool> BillingFxSecondaryEnabled = Bool(
+        "billing.fx_secondary_enabled", AreaBilling, "Backup FX provider",
+        "Keeps a second source of live exchange rates (keyless, refreshed in the background). It is used only when the main provider (Admin > Settings > FX / Currency) has no fresh rate, so checkout keeps showing the exact amount for InstaPay, Vodafone Cash and bank transfers.",
+        true);
+
+    public static readonly Tunable<string> BillingFxSecondaryUrl = Text(
+        "billing.fx_secondary_url", AreaBilling, "Backup FX provider address",
+        "Address of the backup provider (must start with https:// and answer in the open.er-api.com format). The base currency is added to the end of the address. Default: https://open.er-api.com/v6/latest",
+        "https://open.er-api.com/v6/latest");
+
+    public static readonly Tunable<int> BillingFxSecondaryMaxAgeHours = Int(
+        "billing.fx_secondary_max_age_hours", AreaBilling, "Backup FX rate freshness",
+        "A backup-provider rate older than this is never used for a price or a payment amount. The backup provider publishes once a day, so keep this above 24.",
+        30, 1, 720, "hours");
+
+    public static readonly Tunable<int> BillingFxSecondaryRefreshHours = Int(
+        "billing.fx_secondary_refresh_hours", AreaBilling, "Backup FX refresh interval",
+        "How often the backup provider is read to keep its rates warm. While it has no fresh rate it is retried every 5 minutes.",
+        6, 1, 24, "hours");
+
     public static readonly Tunable<int> BillingAbandonedCartAgeHours = Int(
         "billing.abandoned_cart_age_hours", AreaBilling, "Abandoned cart age",
         "A cart idle for longer than this, without checkout, gets one recovery email.",

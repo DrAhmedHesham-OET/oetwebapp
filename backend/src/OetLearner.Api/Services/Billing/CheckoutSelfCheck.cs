@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
 
@@ -55,6 +56,7 @@ public sealed class CheckoutSelfCheck(
 
         await LiveGatewaysAsync(checks, ct);
         await OfflineMethodsAsync(checks, ct);
+        await FxRatesAsync(checks, ct);
 
         var failures = checks.Count(c => c.Status == Fail);
         var warnings = checks.Count(c => c.Status == Warn);
@@ -177,6 +179,43 @@ public sealed class CheckoutSelfCheck(
                 checks.Add(Item($"live-{region}", title, Pass,
                     "No online Egypt gateway is switched ON; Pay inside Egypt shows InstaPay, Vodafone Cash and the bank transfer only."));
             }
+        }
+    }
+
+    /// <summary>
+    /// Stored live rates only (no provider call): a converted amount (InstaPay, Vodafone Cash, Egyptian banks, ads currencies) needs a rate
+    /// no older than the freshness limit from the main provider or, failing that, the backup provider.
+    /// </summary>
+    private async Task FxRatesAsync(List<CheckoutSelfCheckItem> checks, CancellationToken ct)
+    {
+        const string title = "Live exchange rates for converted amounts";
+        var now = DateTimeOffset.UtcNow;
+        var primaryNewest = await db.ExchangeRates.AsNoTracking().Where(r => r.Source == FxRateService.LiveSource).MaxAsync(r => (DateTimeOffset?)r.EffectiveFrom, ct);
+        var backupNewest = await db.ExchangeRates.AsNoTracking().Where(r => r.Source == FxRateService.BackupSource).MaxAsync(r => (DateTimeOffset?)r.EffectiveFrom, ct);
+        var backupOn = Tunables.BillingFxSecondaryEnabled.Value;
+        var primaryFresh = primaryNewest is { } p && p >= now.AddHours(-Tunables.BillingFxRateMaxAgeHours.Value);
+        var backupFresh = backupOn && backupNewest is { } b && b >= now.AddHours(-Tunables.BillingFxSecondaryMaxAgeHours.Value);
+
+        static string Age(DateTimeOffset? at, DateTimeOffset reference)
+            => at is null ? "never" : $"{Math.Max(0, (int)(reference - at.Value).TotalMinutes)} min ago";
+        var detail = $"Main provider: last rates {Age(primaryNewest, now)} (limit {Tunables.BillingFxRateMaxAgeHours.Value} h). "
+                     + $"Backup provider: {(backupOn ? $"last rates {Age(backupNewest, now)} (limit {Tunables.BillingFxSecondaryMaxAgeHours.Value} h)" : "switched off")}.";
+
+        if (primaryFresh && backupFresh)
+        {
+            checks.Add(Item("fx-rates", title, Pass, detail));
+        }
+        else if (primaryFresh)
+        {
+            checks.Add(Item("fx-rates", title, Warn, detail + " No fresh backup rates: if the main provider stops, converted amounts become unavailable."));
+        }
+        else if (backupFresh)
+        {
+            checks.Add(Item("fx-rates", title, Warn, detail + " The main provider has no fresh rate (key missing or provider down): the backup provider's rates are in use."));
+        }
+        else
+        {
+            checks.Add(Item("fx-rates", title, Fail, detail + " No fresh rate at all: Pay inside Egypt shows \"Please do not pay yet\" and non-GBP ads pages cannot load prices."));
         }
     }
 

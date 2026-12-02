@@ -515,4 +515,12 @@ offline reference table (GBP 0.79 / EGP 47.85 per USD, "seed", which gave 1 GBP 
   often rates refresh. Ads orders are converted once at quote time (`adsBase`) and are unaffected.
 - **Main web app unchanged:** GBP stays the price currency everywhere; EGP appears only as the exact amount to transfer for the
   inside-Egypt manual methods. No other country gets a local currency or local method outside the ads page.
-- **Check it:** Admin > Settings > FX / Currency > Test makes one live call and reports the current GBP to EGP rate and its age.
+- **Backup provider (owner P0, 2 Dec 2026):** a second, keyless provider (`open.er-api.com`, `billing.fx_secondary_*` tunables; rows
+  `Source = open_er_api`) is read in the background (every `billing.fx_secondary_refresh_hours`, default 6; every 5 minutes while it holds
+  nothing fresh) and used per pair ONLY when the main provider has no fresh rate. Its rows keep the provider's own timestamp and may be
+  up to `billing.fx_secondary_max_age_hours` (default 30; it publishes once a day) old. If the main provider fails, the failure is still
+  thrown to the caller (retry after 10 minutes) after the backup was tried. Anything older, and the retired `seed` rows, is never used.
+  The checkout page asks again by itself every 10 s while the server has no figure. Customer e-mails (received, approved, rejected)
+  state the transferred EGP amount beside the order total.
+- **Check it:** Admin > Settings > FX / Currency > Test makes one live call and reports the current GBP to EGP rate and its age. The
+  Checkout self-check (Admin > Billing > Payments > Gateways) shows the age of the main and backup rates and fails when neither is fresh.
