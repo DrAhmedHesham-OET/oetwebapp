@@ -363,11 +363,16 @@ All screens are in the admin area. Nothing below changes a candidate's result.
   (43 changed: 36 name, 2 dose, 5 both). **118 letters changed and owner-signed; 223 served before and after; every changed letter verified
   on the register.** 87 letters needed no change. Backup of all texts before the change: `docs/reports/2026-12-02-model-answers-backup-before-wa12.json`
   (not in git). Sign-offs are recorded under the test admin account with the owner's note.
-- **Still open, owner decision:** 16 served letters fail the live check with `body_uses_last_name_only` and have no title in the Re: line, so the
-  approved "title + surname" form cannot be built without choosing a title from the notes: WR-0007, WR-0020, WR-0048, WR-0085, WR-0123,
-  WR-0131, WR-0132, WR-0145, WR-0148, WR-0189, WR-0191, WR-0200 and four letters without a code (46e31178, 681c90d4, 6832d300, 86d44848).
-  WR-0124 and WR-0126 pass the live check but their name form was not recognised, so they were left alone. 29 letters whose sign-off is stale
-  needed no change and were not re-signed; they stay served. The read-only revalidation report
+- **The 16 untitled letters (owner: "Yes, fix the 16", 2 Dec 2026).** WR-0007, WR-0020, WR-0048, WR-0085, WR-0123, WR-0131, WR-0132, WR-0145,
+  WR-0148, WR-0189, WR-0191, WR-0200 and four letters without a code (46e31178, 681c90d4, 6832d300, 86d44848) failed the live check with
+  `body_uses_last_name_only`. An untitled Re: line is the house form for a child, so they take the validator's own fix, the first name.
+  Validator fixes first (commit ec7bd3a7b, live): a full name with a middle name is now caught (WR-0124, WR-0126 were missed), an untitled
+  three-word Re: line reads its last word as the surname (WR-0189 had been read as first name + middle name), and "query X" in the notes
+  grounds "suspected X" (WR-0145). Run 46954330699 (apply, `only` = the 18): **17 changed and owner-signed** (15 name, 2 name + dose),
+  canary verified, 223 served before and after. WR-0131 was 180 words, so the first name alone left 179; the owner chose in chat to add
+  "follow-up care for" in the introduction (temporary secret `QA_EXTRA_EDITS`, deleted after the run): run 46957944280, changed and
+  owner-signed, 223 served. **All 16 plus WR-0124 and WR-0126 are fixed: 136 letters changed and owner-signed in total.**
+  29 letters whose sign-off is stale needed no change and were not re-signed; they stay served. The read-only revalidation report
   (`GET /v1/admin/ai-command-centre/writing/revalidate-existing`) lists any letter that still fails.
 - **Existing Speaking scenarios** may newly show High findings (more than 5 tasks, background over 120 words, a shared trigger topic, a "never"
   fact without a purpose), and publishing re-runs the checks, so such a scenario is refused at publish until it is fixed. Both limits are

@@ -5,7 +5,7 @@ Goal: Owner (1 Dec 2026 audit PDF) round 2, 2 Dec 2026: build everything left (b
 Mode: done
 Updated: 2026-12-02T19:15:00Z
 Branch: main
-HEAD: 4bb17843c
+HEAD: 5b6897d91
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -46,6 +46,7 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 - D-3 Cost optimisation built in round 2; batch and light-model routing ship OFF until a benchmark; prompt caching and reviewer resume on.
 - D-4 Owner, 2 Dec 2026 in chat: "fix them and sign them also on my behalf ok -- i am allowing you": the served Model Answers are changed for WA-12/WA-09 and owner-signed on his behalf (note records the instruction); letters failing the live check stay untouched.
 - D-5 Owner, 2 Dec 2026 popup "Fix and re-sign": the 76 letters whose sign-off went stale with the 1 Dec case-note corrections are repaired and re-signed against the corrected notes (`include_stale`); a stale letter with nothing to change is not re-signed.
+- D-6 Owner, 2 Dec 2026 "Yes, fix the 16": the untitled letters take the validator's first-name fix (validator fixed for middle names, untitled three-word Re: lines, query->suspected; ec7bd3a7b); WR-0131 got the owner-chosen "follow-up care for" (popup) to stay at 180 words. 18 letters done (runs 46954330699, 46957944280).
 
 ## Touched files
 
@@ -70,5 +71,5 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 
 ## Next action
 
-1. Owner: run Gates A-F on production (record section 7); decide the 16 letters without a title in the Re: line and the 29 stale-but-unchanged
-   letters (record section 9).
+1. Owner: run Gates A-F on production (record section 7). The 29 letters with nothing to change keep their stale sign-off and stay
+   served (record section 9) until the owner says otherwise.
