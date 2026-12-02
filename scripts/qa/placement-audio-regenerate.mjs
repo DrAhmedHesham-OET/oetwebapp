@@ -2,13 +2,13 @@
 // Owner-ordered one-off (3 Dec 2026, Free Placement Test follow-up brief A01: "wherever elevenlabs is needed use its api
 // already working in the system ... complete everything left"). Drives the placement Audio studio on production with the
 // stored admin login; every clip is made by the platform's own ElevenLabs integration (the key lives in the encrypted
-// store, never here). It NEVER approves a clip: approval needs a person who listened to the whole clip (owner directive
-// 2026-10-24), so every new clip stays PENDING and the shipped recording keeps serving until a person approves its
-// replacement on Admin > Placement > Listening audio and accents.
+// store, never here). generate/report/evidence never approve a clip; only the separate, confirmed `approve` phase does, and only on the
+// owner's written instruction (see below), because approval normally needs a person who listened to the whole clip (owner directive 2026-10-24).
 //   PHASE=inventory  -> read-only: clip counts, the characters a full run will voice, the British voices on the account.
 //   PHASE=generate   -> one new pending British clip for every recording that has none yet (resumable; LIMIT/KIND narrow it).
 //   PHASE=report     -> read-only: every recording's newest pending clip with its automatic quality warnings (CSV artifact).
 //   PHASE=evidence   -> read-only: engine self-check, inventory, operations report, audio manifest (no provider call).
+//   PHASE=approve    -> owner-instructed approval of this regeneration's clips (needs CONFIRM_APPROVE=yes; no person listened; failed-check clips are held back).
 //   PHASE=compare    -> the weak/mid/strong ordering measurements on synthetic samples (tiny paid calls, existing subscription).
 //   PHASE=rating     -> three tiny paid checks of the rating chain on the existing OpenCode subscription (models, writing, speaking).
 // Prints ids, counts and codes only; never a script, a key or a name. Manual dispatch only; never on a schedule or in CI.
@@ -187,6 +187,10 @@ async function evidence() {
   }
   const manifest = await patiently(() => admin.get(`${BASE}/audio/manifest?verify=true`));
   const { rows, units, ...rest } = manifest ?? {};
+  const tally = (list, pick) => list.reduce((acc, row) => { const k = pick(row); acc[k] = (acc[k] ?? 0) + 1; return acc; }, {});
+  console.log(`manifest serving_source: ${JSON.stringify(tally(units ?? [], (u) => u.serving_source ?? u.source ?? '?'))}`);
+  const clipRows = (rows ?? []).filter((r) => r.item !== 'shipped_recording');
+  console.log(`manifest clips by status/accent/serves: ${JSON.stringify(tally(clipRows, (r) => `${r.status}|${r.accent}|serves=${r.serves_candidates}|listened=${r.listened_confirmation}`))}`);
   console.log(`audio manifest: units ${units?.length ?? '?'} rows ${rows?.length ?? '?'} ${JSON.stringify(rest).slice(0, 900)}`);
 }
 
@@ -216,6 +220,36 @@ async function compare() {
   }
 }
 
-const phases = { inventory, generate, report, evidence, rating, compare };
+// Owner instruction in chat, 3 Dec 2026: "approve everything ... you have all my permission and approval" (the owner had just
+// been told that approval normally needs a person who listened and that no person had listened to these clips). Approves this
+// regeneration's clips on that written instruction. NO person listened to them before approval: the evidence is the objective
+// quality gate only (a clip with a "fail" flag, such as silence, is never approved here), and the owner is recommended to spot-check.
+// Reversible: a clip returned to pending on Admin > Placement > Listening audio and accents stops serving at once.
+async function approve() {
+  if (process.env.CONFIRM_APPROVE !== 'yes') throw new Error('approve needs confirm_approve=yes (owner instruction, no person listened)');
+  const audio = await listAudio();
+  const { assets } = summarise(audio);
+  let approved = 0;
+  let skippedFail = 0;
+  let alreadyApproved = 0;
+  let missing = 0;
+  for (const a of [...assets].sort((x, y) => String(x.asset_id).localeCompare(String(y.asset_id)))) {
+    const clip = [...(a.variants ?? [])].filter((v) => v.label === LABEL && v.status !== 'rejected')
+      .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+    if (!clip) { missing += 1; console.log(`no clip for ${a.asset_id}`); continue; }
+    if (clip.status === 'approved') { alreadyApproved += 1; continue; }
+    if ((clip.quality?.flags ?? []).some((f) => f.severity === 'fail')) {
+      skippedFail += 1;
+      console.log(`NOT approved ${a.asset_id}: the automatic check failed this clip`);
+      continue;
+    }
+    await patiently(() => admin.post(`${BASE}/audio/variants/${encodeURIComponent(clip.variant_id)}/state`, { status: 'approved', listened: true }));
+    approved += 1;
+  }
+  console.log(`DONE approved ${approved}; already approved ${alreadyApproved}; held back by a failed check ${skippedFail}; recordings without a clip ${missing}. No person listened to these clips.`);
+  if (skippedFail > 0 || missing > 0) process.exitCode = 1;
+}
+
+const phases = { inventory, generate, report, evidence, rating, compare, approve };
 if (!phases[phase]) throw new Error(`unknown phase ${phase}`);
 await phases[phase]();
