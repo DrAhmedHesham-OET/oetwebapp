@@ -338,6 +338,11 @@ public static partial class Tunables
         "Silence inserted between the spoken lines of one generated listening clip.",
         350, 0, 5000, "milliseconds");
 
+    public static readonly Tunable<int> PlacementStudioTailMs = Int(
+        "placement.studio_tail_ms", AreaPlacement, "Audio studio: silence after the last word",
+        "Silence added at the end of every generated clip so the last word is never cut off by the player. Default 400, valid 0 to 3000.",
+        400, 0, 3000, "milliseconds");
+
     public static readonly Tunable<int> PlacementStudioMaxSegments = Int(
         "placement.studio_max_segments", AreaPlacement, "Audio studio: lines per clip",
         "Most spoken lines one generated listening clip may have.",

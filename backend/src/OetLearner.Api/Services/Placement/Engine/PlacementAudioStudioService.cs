@@ -25,6 +25,7 @@ public sealed class PlacementAudioStudioService
     // FormatChain), stored with the clip; it is never assumed.
     // Admin-panel tunables (owner directive 2026-10-23).
     private static int GapMs => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioGapMs.Value;
+    private static int TailMs => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioTailMs.Value;
     private static int MaxSegments => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxSegments.Value;
     private static int MaxSegmentChars => OetLearner.Api.Services.TunableConfig.Tunables.PlacementStudioMaxSegmentChars.Value;
 
@@ -451,6 +452,9 @@ public sealed class PlacementAudioStudioService
             // 16-bit samples: an odd trailing byte would shift every later line by one byte.
             pcm.Write(lines[i], 0, lines[i].Length & ~1);
         }
+        // The provider's audio stops on the last sound: a short silence keeps a player from clipping the final word.
+        var tail = new byte[rate * TailMs / 1000 * 2];
+        pcm.Write(tail, 0, tail.Length);
 
         var samples = pcm.ToArray();
 
