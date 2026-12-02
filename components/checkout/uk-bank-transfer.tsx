@@ -9,6 +9,7 @@ import { useActivePaymentMethods, withMethodParam } from '@/components/billing/u
 import { CopyField } from './copy-field';
 import {
   ManualPaymentPayableLine,
+  ManualPaymentStatusNotice,
   ManualPaymentWarning,
   quoteIdFromHref,
   useManualPaymentInitiate,
@@ -117,7 +118,7 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
   // Only once the bank details are actually on screen: remember the method server-side (resume e-mail once per order)
   // and show the exact payable amount when the server returns one.
   const quoteId = quoteIdFromHref(uploadHref);
-  const payable = useManualPaymentInitiate(quoteId, open && status === 'ready' ? selectedKey : null);
+  const { payable, paymentState, coveringOrderId } = useManualPaymentInitiate(quoteId, open && status === 'ready' ? selectedKey : null);
   const orderTotal = useManualPaymentOrderTotal(payable ? quoteId : null);
 
   const subtitle = status === 'ready' && availableBanks.length > 0
@@ -161,7 +162,7 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
                 <Button asChild fullWidth className="mt-3 font-bold">
                   <Link href={uploadHref}>
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    I&apos;ve paid - Upload my receipt
+                    I&apos;ve already paid - Upload my receipt
                   </Link>
                 </Button>
               ) : null}
@@ -175,7 +176,12 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
             </p>
           ) : null}
 
-          {status === 'ready' && bank ? (
+          {/* The package already has a receipt waiting or is paid (this order or a duplicate of it): no bank details again. */}
+          {status === 'ready' && bank && paymentState !== 'open' ? (
+            <ManualPaymentStatusNotice state={paymentState} coveringOrderId={coveringOrderId} />
+          ) : null}
+
+          {status === 'ready' && bank && paymentState === 'open' ? (
             <>
               <ManualPaymentWarning className="mb-3" />
               <ManualPaymentPayableLine
@@ -249,7 +255,7 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
                 <Button asChild fullWidth className="mt-3 font-bold">
                   <Link href={proofHref}>
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    I&apos;ve paid - Upload my receipt
+                    I&apos;ve already paid - Upload my receipt
                   </Link>
                 </Button>
               ) : null}

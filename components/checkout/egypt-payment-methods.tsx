@@ -9,6 +9,7 @@ import { useActivePaymentMethods, withMethodParam } from '@/components/billing/u
 import { CopyField } from './copy-field';
 import {
   ManualPaymentPayableLine,
+  ManualPaymentStatusNotice,
   ManualPaymentWarning,
   quoteIdFromHref,
   useManualPaymentInitiate,
@@ -89,7 +90,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
   // Tell the server which method the learner is looking at (remembers it, e-mails the resume link once per order) and
   // show the exact payable amount when the method takes another currency. Only when the panel shows a real method.
   const quoteId = quoteIdFromHref(egyptHref);
-  const payable = useManualPaymentInitiate(quoteId, status === 'ready' ? active?.methodKey : null);
+  const { payable, paymentState, coveringOrderId } = useManualPaymentInitiate(quoteId, status === 'ready' ? active?.methodKey : null);
   const orderTotal = useManualPaymentOrderTotal(payable ? quoteId : null);
 
   if (status === 'loading') {
@@ -116,7 +117,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
             }}
             className={cn(disabled && 'pointer-events-none opacity-50')}
           >
-            I&apos;ve paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            I&apos;ve already paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </Button>
         <ManualPaymentWarning variant="short" />
@@ -130,6 +131,11 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
         Local payment methods inside Egypt are not available right now. Please choose another payment route.
       </p>
     );
+  }
+
+  // The package already has a receipt waiting or is paid (this order or a duplicate of it): never show payment details again.
+  if (paymentState !== 'open') {
+    return <ManualPaymentStatusNotice state={paymentState} coveringOrderId={coveringOrderId} />;
   }
 
   return (
@@ -218,7 +224,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
           }}
           className={cn(disabled && 'pointer-events-none opacity-50')}
         >
-          I&apos;ve paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          I&apos;ve already paid - Upload my receipt <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </Button>
       <ManualPaymentWarning variant="short" />

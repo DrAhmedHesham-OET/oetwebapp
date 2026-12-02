@@ -95,14 +95,29 @@ public static class AdminPaymentAlertEndpoints
         }
         catch (FxUnavailableException ex)
         {
-            log.LogWarning(ex, "No exchange rate for the payable amount of order {QuoteId} ({Method}).", quote.Id, method.Key);
             // No live rate: the page says so (it must not let the customer pay a wrong amount) and no e-mail goes out without the figure.
             payableUnavailable = true;
+            log.LogWarning(ex, "No exchange rate for the payable amount of order {QuoteId} ({Method}).", quote.Id, method.Key);
         }
 
         var order = ManualPaymentOrder.FromQuote(quote);
         var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.DisplayName }).FirstOrDefaultAsync(ct);
         var now = DateTimeOffset.UtcNow;
+
+        // Duplicate-payment protection (owner brief 1 Dec 2026): when a receipt is already waiting (or the package was already
+        // paid) on this order or a duplicate of it, nothing is remembered or e-mailed and the page says "do not pay again".
+        var paymentStatus = await DuplicatePaymentGuard.StatusAsync(db, quote, ct);
+        if (!paymentStatus.IsOpen)
+        {
+            return TypedResults.Ok(new ManualPaymentInitiateResponse(
+                order.OrderId,
+                method.Key,
+                payable is null ? null : new ManualPaymentPayableDto(payable.Amount, payable.Currency, payable.FxRate),
+                await DuplicatePaymentGuard.InstructionsEmailSentAsync(db, quote, InitiatedTemplateCode, ct),
+                payableUnavailable,
+                paymentStatus.Code,
+                paymentStatus.CoveringOrderId));
+        }
 
         // Remember the chosen method (only when it changed, so showing the page again writes nothing).
         var lastMethod = await db.AuditEvents.AsNoTracking()
@@ -126,7 +141,9 @@ public static class AdminPaymentAlertEndpoints
             await db.SaveChangesAsync(ct);
         }
 
-        var emailSent = await InitiatedEmailSentAsync(db, userId, quote.Id, ct);
+        // Once per genuine purchase attempt: reopening or refreshing checkout builds a new order id for the same package, so the
+        // e-mail is deduplicated on customer + package (and its link keeps resuming the first order), not on the order id alone.
+        var emailSent = await DuplicatePaymentGuard.InstructionsEmailSentAsync(db, quote, InitiatedTemplateCode, ct);
         if (!emailSent && !payableUnavailable && !await db.BillingNotificationDispatchLogs.AnyAsync(
                 l => l.UserId == userId && l.EventCode == InitiatedTemplateCode && l.EventId == quote.Id, ct))
         {
@@ -148,7 +165,7 @@ public static class AdminPaymentAlertEndpoints
                     log.LogWarning(ex, "Payment instructions e-mail for order {QuoteId} was not sent.", quote.Id);
                     db.ChangeTracker.Clear();
                 }
-                emailSent = await InitiatedEmailSentAsync(db, userId, quote.Id, ct);
+                emailSent = await DuplicatePaymentGuard.InstructionsEmailSentAsync(db, quote, InitiatedTemplateCode, ct);
             }
         }
 
@@ -159,10 +176,6 @@ public static class AdminPaymentAlertEndpoints
             emailSent,
             payableUnavailable));
     }
-
-    private static Task<bool> InitiatedEmailSentAsync(LearnerDbContext db, string userId, string quoteId, CancellationToken ct)
-        => db.BillingNotificationDispatchLogs.AnyAsync(
-            l => l.UserId == userId && l.EventCode == InitiatedTemplateCode && l.EventId == quoteId && l.Status == "sent", ct);
 
     /// <summary>The signed resume link (password-less ads accounts get a session); a plain link when the link service is absent.</summary>
     private static async Task<string> ResumeUrlAsync(HttpContext http, string userId, string quoteId, string methodKey, ILogger log, CancellationToken ct)
@@ -374,7 +387,9 @@ public sealed record ManualPaymentInitiateRequest(string? QuoteId, string? Metho
 /// <summary><c>payable</c> is null when the method is paid in the order currency. <c>resumeEmailSent</c> is true once the
 /// order's payment-instructions e-mail has been sent (now or on an earlier call).</summary>
 // PayableUnavailable: the method is paid in another currency but no live exchange rate exists, so no exact amount can be stated yet.
-public sealed record ManualPaymentInitiateResponse(string OrderId, string Method, ManualPaymentPayableDto? Payable, bool ResumeEmailSent, bool PayableUnavailable = false);
+// PaymentState: open | receipt_pending | paid - a receipt is already waiting (or the package was paid) on this order or a duplicate of it
+// (CoveringOrderId names that order); the page then says "do not pay again" and shows no payment details.
+public sealed record ManualPaymentInitiateResponse(string OrderId, string Method, ManualPaymentPayableDto? Payable, bool ResumeEmailSent, bool PayableUnavailable = false, string PaymentState = "open", string? CoveringOrderId = null);
 
 public sealed record AdminPaymentAlertDto(
     string Id,

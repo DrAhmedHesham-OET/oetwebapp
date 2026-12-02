@@ -88,6 +88,10 @@ export interface ManualPaymentInitiateDto {
   resumeEmailSent: boolean;
   /** True when the method is paid in another currency but no live exchange rate exists yet: no exact amount can be shown. */
   payableUnavailable?: boolean;
+  /** open = nothing in flight; receipt_pending = a receipt for this package is being verified; paid = already paid. */
+  paymentState?: 'open' | 'receipt_pending' | 'paid';
+  /** The order (this one, or a duplicate of it) that already answers for the money when `paymentState` is not open. */
+  coveringOrderId?: string | null;
 }
 
 /** Records that the customer is looking at a manual method for this order (idempotent per order + method on the server). */
@@ -147,6 +151,9 @@ export interface ManualPaymentOrderDto {
   discountAmount: number;
   totalAmount: number;
   couponCode: string | null;
+  /** Live payment state of this order and any duplicate of it (absent on rows rebuilt from a stored submission). */
+  paymentState?: 'open' | 'receipt_pending' | 'paid';
+  coveringOrderId?: string | null;
 }
 
 /** Result of uploading a transfer screenshot / receipt. `proofId` is what the submission references. */

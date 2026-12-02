@@ -21,6 +21,7 @@ import { ProofUploader, type UploadedProof } from '@/components/billing/proof-up
 import { ContactSupportWhatsAppButton } from '@/components/billing/send-proof-whatsapp-button';
 import {
   ManualPaymentPayableLine,
+  ManualPaymentStatusNotice,
   ManualPaymentWarning,
   useManualPaymentInitiate,
 } from '@/components/checkout/manual-payment-warning';
@@ -82,7 +83,12 @@ const SUBMIT_ERRORS: Record<string, string> = {
   manual_payment_order_not_found: 'We could not find that order on your account. Open the package from checkout again.',
   manual_payment_order_closed: 'This order has already been paid or closed. Check Billing for its latest status.',
   manual_payment_in_review: 'Your payment is already being reviewed. We will contact you if we need anything else.',
+  payment_already_received: 'We have already received your payment for this package. No further payment is needed - please do not pay again.',
+  payment_receipt_already_submitted: 'We have already received your payment receipt for this package and it is being verified. No further payment is required - please do not pay again.',
 };
+
+/** Codes that mean "the money is already covered": the order is read again so the page shows its live status. */
+const COVERED_CODES = new Set(['manual_payment_in_review', 'manual_payment_order_closed', 'payment_already_received', 'payment_receipt_already_submitted']);
 
 /** Codes after which the uploaded file can no longer be used: the learner must upload again. */
 const RESET_PROOF_CODES = new Set([
@@ -275,7 +281,7 @@ function ManualPaymentContent() {
   // The method on screen (chosen, else the one the checkout link named): tell the server, and show the exact payable
   // amount when that method takes another currency. Nothing is converted here; only a server-returned amount is shown.
   const initiateMethod = selectedMethod ?? suggestedMethod;
-  const payable = useManualPaymentInitiate(quoteId, initiateMethod?.key ?? null);
+  const { payable } = useManualPaymentInitiate(quoteId, initiateMethod?.key ?? null);
 
   const qrSrc = selectedMethod?.showQr
     ? selectedMethod.hasQrImage ? qrUrl : selectedMethod.key === 'instapay_qr_link' ? '/payment/instapay-qr.jpg' : null
@@ -292,6 +298,14 @@ function ManualPaymentContent() {
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<ManualPaymentDto | null>(null);
   const confirmationRef = useRef<HTMLDivElement>(null);
+
+  // An old e-mail link (or a refreshed checkout) must show the live state of the money, never a form to pay or upload again
+  // (owner brief 1 Dec 2026). A receipt waiting on THIS order may still be replaced by a better file, on request.
+  const [showReplaceForm, setShowReplaceForm] = useState(false);
+  const paymentState = effectiveOrder?.paymentState ?? 'open';
+  const showStatusNotice = !submitted && !showReplaceForm && paymentState !== 'open';
+  const receiptWaitsOnThisOrder = paymentState === 'receipt_pending'
+    && !!effectiveOrder && effectiveOrder.coveringOrderId === effectiveOrder.orderId;
 
   const [history, setHistory] = useState<ManualPaymentDto[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -371,8 +385,10 @@ function ManualPaymentContent() {
         setProof(null);
         setUploaderKey((key) => key + 1);
       }
-      if (described.code === 'manual_payment_in_review' || described.code === 'manual_payment_order_closed') {
+      if (described.code && COVERED_CODES.has(described.code)) {
         void loadHistory();
+        // Read the order again: its live status replaces the form ("receipt received / do not pay again").
+        setOrderReloadKey((key) => key + 1);
       }
     } finally {
       submitLockRef.current = false;
@@ -476,6 +492,9 @@ function ManualPaymentContent() {
                   We verify that the funds reached us before anything is activated. When a team member confirms
                   your transfer, every item in this order is activated together.
                 </p>
+                <p className="mt-2 text-sm font-semibold text-navy">
+                  No further payment is required. Please do not pay again.
+                </p>
                 <ManualPaymentOrderSummary order={orderFromRow(submitted)} className="mt-4" />
                 <dl className="mt-3 space-y-1 text-sm">
                   <div className="flex flex-wrap gap-x-2">
@@ -518,6 +537,25 @@ function ManualPaymentContent() {
                 </Button>
               </div>
             </Card>
+          ) : showStatusNotice && (paymentState === 'receipt_pending' || paymentState === 'paid') ? (
+            <div className="lg:order-1">
+              <ManualPaymentStatusNotice
+                state={paymentState}
+                coveringOrderId={effectiveOrder?.coveringOrderId}
+                actions={receiptWaitsOnThisOrder || paymentState === 'paid' ? (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/billing">Go to Billing</Link>
+                    </Button>
+                    {receiptWaitsOnThisOrder ? (
+                      <Button size="sm" variant="ghost" onClick={() => setShowReplaceForm(true)}>
+                        Upload a different receipt
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : undefined}
+              />
+            </div>
           ) : (
             <Card className="lg:order-1">
               <h2 className="text-base font-semibold text-navy">Submit payment proof</h2>

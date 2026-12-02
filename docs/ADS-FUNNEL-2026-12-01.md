@@ -54,6 +54,10 @@ spec leaves room, and where each piece lives.
 
 UI (`components/checkout/manual-payment-warning.tsx`, used in `egypt-payment-methods.tsx`, `uk-bank-transfer.tsx` and
 `app/(learner)/billing/manual-payment/page.tsx`):
+- (Amended 1 Dec 2026, duplicate-payment brief: the heading is now "IMPORTANT - DO NOT PAY TWICE" with "If you have already
+  transferred the payment, DO NOT pay again. Simply upload your payment receipt using the button below."; the button reads
+  "I've already paid - Upload my receipt"; the e-mail is sent once per package, not once per refreshed order. See
+  `docs/MANUAL-PAYMENT-PROOF-2026-11-13.md`, section "Duplicate payments and payment emails".)
 - Large red warning ABOVE the payment details / external link / QR and ABOVE the receipt button: alert icon + strong contrast,
   "IMPORTANT - ACTION REQUIRED", "After paying, you MUST return to this page and upload your payment receipt.", steps
   "1. Pay > 2. Return > 3. Upload". Short repeat BELOW the button: "Do not skip this step. Your enrolment is not complete until

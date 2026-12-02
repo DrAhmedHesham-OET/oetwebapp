@@ -686,6 +686,15 @@ public partial class LearnerService
             }
             EnsureQuoteIsFulfillable(quoteEntity, now);
 
+            // Duplicate-payment protection (owner brief 1 Dec 2026): a receipt already waiting for verification, or a payment
+            // already verified, for this package (on this order or a duplicate of it) means "do not pay again" - a card or
+            // gateway session must not open on top of it.
+            var paymentStatus = await DuplicatePaymentGuard.StatusAsync(db, quoteEntity, cancellationToken);
+            if (!paymentStatus.IsOpen)
+            {
+                throw ApiException.Validation(paymentStatus.ErrorCode, paymentStatus.Message);
+            }
+
             // Bind the quote snapshot to the inbound request so a stale or swapped
             // quoteId cannot be reused with a different product, plan, coupon, or add-on.
             var quoteAddOnCodes = JsonSupport.Deserialize<List<string>>(quoteEntity.AddOnCodesJson, []);

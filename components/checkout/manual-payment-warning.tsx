@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { fetchManualPaymentOrder, initiateManualPayment, type ManualPaymentInitiateDto } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 
 /**
- * The P0 abandonment warning for every manual payment method (docs/ADS-FUNNEL-2026-12-01.md section 1).
- * `full` sits ABOVE the payment details / link / QR (and so above the receipt button); `short` sits directly
- * BELOW the receipt button. Icon + words, never colour alone.
+ * The P0 abandonment + duplicate-payment warning for every manual payment method (docs/ADS-FUNNEL-2026-12-01.md section 1;
+ * owner brief "Payment emails and duplicate payment prevention", 1 Dec 2026). `full` sits ABOVE the payment details / link / QR
+ * (and so above the receipt button); `short` sits directly BELOW the receipt button. Icon + words, never colour alone.
  */
 export function ManualPaymentWarning({ variant = 'full', className }: { variant?: 'full' | 'short'; className?: string }) {
   if (variant === 'short') {
@@ -31,8 +33,11 @@ export function ManualPaymentWarning({ variant = 'full', className }: { variant?
           <AlertTriangle className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p className="text-base font-extrabold uppercase tracking-wide text-danger-strong">IMPORTANT - ACTION REQUIRED</p>
+          <p className="text-base font-extrabold uppercase tracking-wide text-danger-strong">IMPORTANT - DO NOT PAY TWICE</p>
           <p className="mt-1 text-sm font-semibold leading-6 text-navy">
+            If you have already transferred the payment, DO NOT pay again. Simply upload your payment receipt using the button below.
+          </p>
+          <p className="mt-1 text-sm leading-6 text-navy">
             After paying, you MUST return to this page and upload your payment receipt.
           </p>
         </div>
@@ -66,21 +71,34 @@ type Payable = NonNullable<ManualPaymentInitiateDto['payable']>;
 /** What the server said about the amount: an exact figure, "no live rate yet" (do not pay yet), or nothing to show. */
 export type PayableState = Payable | { unavailable: true } | null;
 
+/** What the server knows about the money for an order and any duplicate of it (same candidate, same package). */
+export type ManualPaymentState = 'open' | 'receipt_pending' | 'paid';
+
+export interface ManualPaymentInitiateState {
+  payable: PayableState;
+  paymentState: ManualPaymentState;
+  /** The order that already answers for the money (this one, or a duplicate of it). */
+  coveringOrderId: string | null;
+}
+
+const OPEN_STATE: ManualPaymentInitiateState = { payable: null, paymentState: 'open', coveringOrderId: null };
+
 // One initiate per (quote, method) per page load: the server is idempotent too, this only avoids repeat calls when the
-// learner flips between method tabs.
-const initiateCache = new Map<string, Promise<PayableState>>();
+// learner flips between method tabs. The memory is short, so a receipt sent meanwhile shows on the next look.
+const initiateCache = new Map<string, Promise<ManualPaymentInitiateState>>();
 const orderTotalCache = new Map<string, Promise<{ amount: number; currency: string } | null>>();
 
 /**
  * Tells the server which manual method the learner is looking at for this order (it remembers the method and, once per
- * order, e-mails the payment instructions with a resume link). Debounced; a failure is silent apart from a console warning.
- * Returns the exact payable amount ONLY when the server returned one - nothing is ever converted on the client.
+ * package, e-mails the payment instructions with a resume link). Debounced; a failure is silent apart from a console warning.
+ * Returns the exact payable amount ONLY when the server returned one - nothing is ever converted on the client - and whether
+ * the package has already been paid or has a receipt waiting (then the panel must say "do not pay again").
  */
-export function useManualPaymentInitiate(quoteId: string | null | undefined, method: string | null | undefined): PayableState {
-  const [payable, setPayable] = useState<PayableState>(null);
+export function useManualPaymentInitiate(quoteId: string | null | undefined, method: string | null | undefined): ManualPaymentInitiateState {
+  const [state, setState] = useState<ManualPaymentInitiateState>(OPEN_STATE);
 
   useEffect(() => {
-    setPayable(null);
+    setState(OPEN_STATE);
     if (!quoteId || !method) return;
     const key = `${quoteId}|${method}`;
     let cancelled = false;
@@ -88,16 +106,21 @@ export function useManualPaymentInitiate(quoteId: string | null | undefined, met
       let pending = initiateCache.get(key);
       if (!pending) {
         pending = initiateManualPayment(quoteId, method)
-          .then((result): PayableState => result?.payable ?? (result?.payableUnavailable ? { unavailable: true } : null))
+          .then((result): ManualPaymentInitiateState => ({
+            payable: result?.payable ?? (result?.payableUnavailable ? { unavailable: true } : null),
+            paymentState: result?.paymentState ?? 'open',
+            coveringOrderId: result?.coveringOrderId ?? null,
+          }))
           .catch((err: unknown) => {
             initiateCache.delete(key);
             console.warn('Manual payment initiate failed', err);
-            return null;
+            return OPEN_STATE;
           });
         initiateCache.set(key, pending);
+        window.setTimeout(() => initiateCache.delete(key), 30_000);
       }
       void pending.then((value) => {
-        if (!cancelled) setPayable(value);
+        if (!cancelled) setState(value);
       });
     }, 500);
     return () => {
@@ -106,7 +129,51 @@ export function useManualPaymentInitiate(quoteId: string | null | undefined, met
     };
   }, [quoteId, method]);
 
-  return payable;
+  return state;
+}
+
+/**
+ * "We already have your payment - do not pay again." Shown INSTEAD of the payment details when the package (on this order or
+ * a duplicate of it) has a receipt waiting for verification or is already paid. `actions` replaces the default link.
+ */
+export function ManualPaymentStatusNotice({
+  state,
+  coveringOrderId,
+  actions,
+  className,
+}: {
+  state: Exclude<ManualPaymentState, 'open'>;
+  coveringOrderId?: string | null;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const paid = state === 'paid';
+  const receiptHref = !paid && coveringOrderId ? `/billing/manual-payment?quoteId=${encodeURIComponent(coveringOrderId)}` : null;
+  return (
+    <div role="status" aria-live="polite" className={cn('rounded-2xl border-2 border-success bg-success/10 p-4 text-left', className)}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success text-white">
+          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-base font-extrabold text-navy">
+            {paid ? 'Payment received - no further payment is needed' : 'Receipt received - verification is pending'}
+          </p>
+          <p className="mt-1 text-sm leading-6 text-navy">
+            {paid
+              ? 'We have already received and verified your payment for this package.'
+              : 'We have already received your payment receipt for this package and our team is verifying it. No further payment is required.'}
+          </p>
+          <p className="mt-1 text-sm font-bold leading-6 text-navy">Please do not pay again.</p>
+          {actions ?? (
+            <Button asChild size="sm" variant="outline" className="mt-3">
+              <Link href={receiptHref ?? '/billing'}>{receiptHref ? 'View my receipt' : 'Go to Billing'}</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The locked order total for a quote (for the "This equals ..." line), or null when it cannot be read. */

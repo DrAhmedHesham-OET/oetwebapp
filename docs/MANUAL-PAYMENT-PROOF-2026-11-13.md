@@ -74,6 +74,37 @@ Checkout (`app/checkout/review/page.tsx`):
   the remembered shopping page. Verification is untouched: saved quote, mandatory uploaded proof, selected method, Pending Verification,
   admin approval.
 
+## Duplicate payments and payment emails (owner brief 1 Dec 2026, "Payment emails and duplicate payment prevention")
+
+Root cause: every checkout load or refresh builds a NEW quote (order id), and the payment-instructions e-mail, the receipt
+rule and the gateway session were all keyed on that one order id, so a refresh re-sent the e-mail and a second order for the
+same package could be paid or receipted again. The fix keys on "same candidate, same package" instead.
+
+- **One rule (`Services/Billing/DuplicatePaymentGuard.cs`).** An order's fingerprint is its purchased items + beneficiary (never id,
+  price or currency). `StatusAsync` answers `open` / `receipt_pending` / `paid` for an order and any duplicate of it inside the
+  look-back window; an order opened AFTER the other one was verified is a genuine new purchase and is never blocked. Tunables
+  (Admin > Settings > All backend tunables): `billing.duplicate_payment_guard_enabled` (default on), `billing.duplicate_payment_lookback_days`
+  (30), `billing.payment_instructions_email_days` (7).
+- **Where it applies.** Payment-instructions e-mail (`POST /v1/billing/manual-payments/initiate`: sent once per package inside the
+  window, never after a receipt or payment, a fresh e-mail only for a later genuine attempt); the order status
+  (`GET /v1/billing/manual-payments/order` returns `paymentState` + `coveringOrderId`, so an old e-mail link and a reopened
+  checkout show "receipt received / payment received - do not pay again" instead of payment details); receipt submission
+  (`payment_receipt_already_submitted` / `payment_already_received`, one candidate-wide submit lock so two siblings cannot race);
+  gateway session creation (the same two codes); the abandoned-cart sweep (a cart with a later receipt is skipped).
+- **Warning.** "IMPORTANT - DO NOT PAY TWICE ... If you have already transferred the payment, DO NOT pay again. Simply upload your
+  payment receipt using the button below." (checkout panels, resume page, instructions e-mail). The button reads
+  "I've already paid - Upload my receipt".
+- **E-mails** (data migration `20270320160000_PaymentEmailsDuplicatePrevention`, an admin-edited template is never overwritten):
+  instructions (do-not-pay-twice + resume button), receipt received (verification pending, no further payment, you will be e-mailed
+  when verified; the ads variant says the same), payment verified (existing `manual_payment_approved` / ads `ads_payment_confirmed_setup`),
+  and the buyer of an order for ANOTHER candidate now gets `manual_payment_confirmed_assignment` when the funds are confirmed.
+  No payment reminder exists after a receipt: the only reminder-type mail, `cart_abandoned_24h`, is switched off and skips a cart
+  whose owner later sent a receipt.
+- **Online gateways** (Whop, Fawaterak, ...) are unchanged and never ask for a receipt: the gateway webhook verifies and records the
+  payment once (`ApplyCheckoutCompletionAsync`, idempotent per quote) and sends the existing payment-confirmation notification.
+- **Decision recorded:** quotes are NOT reused at creation (a refresh still builds a new immutable quote, as the price, coupon and
+  15-minute window depend on it); duplicates are neutralised at the points above instead, which is safe for every route.
+
 ## Owner checks (not tested by the agent)
 
 1. A 3-item cart paid by UK bank transfer: message and admin screen list all 3 items and the right total, the receipt is attached, nothing is active until Approve.

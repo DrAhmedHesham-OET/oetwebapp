@@ -57,11 +57,19 @@ public sealed class AbandonedCartRecoveryService : IAbandonedCartRecoveryService
         // Eligibility: idle &gt; 24h, never-converted, identifiable user, no
         // recovery email yet. Status "converted" is the only terminal state
         // we explicitly exclude; "abandoned" carts are valid recovery targets.
+        //
+        // Payment reminders stop once a receipt is submitted or the payment is confirmed (owner brief 1 Dec 2026): a cart whose
+        // owner sent a transfer receipt after the cart was last touched is never nagged to pay.
         var query = _db.Carts
             .Where(c => c.UpdatedAt < cutoff
                      && c.Status != "converted"
                      && c.UserId != null
-                     && c.RecoveryEmailSentAt == null);
+                     && c.RecoveryEmailSentAt == null
+                     && !_db.ManualPaymentRequests.Any(r => r.UserId == c.UserId
+                         && r.Kind == OetLearner.Api.Domain.PaymentProofKinds.LearnerUpload
+                         && r.SubmittedAt >= c.UpdatedAt
+                         && (r.Status == "pending" || r.Status == "needs_review" || r.Status == "processing"
+                             || r.Status == "approved" || r.Status == "paid")));
 
         var carts = await query
             .OrderBy(c => c.UpdatedAt)

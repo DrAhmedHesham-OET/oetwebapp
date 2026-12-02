@@ -209,6 +209,7 @@ public static class BillingExpansionEndpoints
         [FromQuery] string? method,
         IManualPaymentPresenter presenter,
         IPayableAmountService payableAmounts,
+        LearnerDbContext db,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(quoteId))
@@ -216,13 +217,24 @@ public static class BillingExpansionEndpoints
             return new ApiErrorResult(400, "manual_payment_order_required", "quoteId is required.");
         }
 
-        var order = await presenter.OrderForQuoteAsync(http.UserId(), quoteId.Trim(), ct);
+        var userId = http.UserId();
+        var order = await presenter.OrderForQuoteAsync(userId, quoteId.Trim(), ct);
         if (order is null)
         {
             return new ApiErrorResult(404, "manual_payment_order_not_found", "We could not find this order.");
         }
 
         var dto = ManualPaymentOrderDto.From(order);
+
+        // Live status of the order (and any duplicate of it): an old e-mail link or a reopened checkout must show
+        // "payment received / receipt pending - do not pay again" instead of the payment details (owner brief 1 Dec 2026).
+        var quoteForStatus = await db.BillingQuotes.AsNoTracking()
+            .FirstOrDefaultAsync(q => q.Id == order.OrderId && q.UserId == userId, ct);
+        if (quoteForStatus is not null)
+        {
+            var paymentStatus = await DuplicatePaymentGuard.StatusAsync(db, quoteForStatus, ct);
+            dto = dto with { PaymentState = paymentStatus.Code, CoveringOrderId = paymentStatus.CoveringOrderId };
+        }
         if (!string.IsNullOrWhiteSpace(method))
         {
             // Optional (ads funnel spec 1 Dec 2026): the amount this method is paid in when it is not the order currency.
@@ -1362,7 +1374,10 @@ public sealed record ManualPaymentOrderDto(
     decimal DiscountAmount,
     decimal TotalAmount,
     string? CouponCode,
-    ManualPaymentPayableDto? Payable = null)
+    ManualPaymentPayableDto? Payable = null,
+    // open | receipt_pending | paid: what is already known about the money for this order or a duplicate of it.
+    string PaymentState = "open",
+    string? CoveringOrderId = null)
 {
     public static ManualPaymentOrderDto From(ManualPaymentOrderSummary order) => new(
         order.OrderId,

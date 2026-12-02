@@ -351,10 +351,20 @@ public sealed class ManualPaymentService : IManualPaymentService
                 : null;
             if (isPostgres)
             {
-                var lockKey = $"manual-payment-submit:{userId}:{quoteId ?? courseId ?? courseName}";
+                // One lock per candidate, not per order: a refreshed checkout opens a sibling order for the same package, and two
+                // receipts sent at the same moment against two siblings must still be seen one after the other (owner brief 1 Dec 2026).
+                var lockKey = $"manual-payment-submit:{userId}";
                 await _db.Database.ExecuteSqlInterpolatedAsync(
                     $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0));",
                     ct);
+            }
+
+            // Duplicate-payment protection: a receipt already waiting for (or a payment already verified on) another order of the
+            // SAME package by this candidate answers for this one too. A second receipt is not stored and nothing is sent twice.
+            var coverage = await DuplicatePaymentGuard.StatusAsync(_db, quote!, ct);
+            if (!coverage.IsOpen && !string.Equals(coverage.CoveringOrderId, quote!.Id, StringComparison.Ordinal))
+            {
+                throw new ManualPaymentException(coverage.ErrorCode, coverage.Message);
             }
 
             // A proof file is evidence for exactly one order. Reject it when it has already been used by anyone else,
@@ -815,6 +825,9 @@ public sealed class ManualPaymentService : IManualPaymentService
                 await transaction.CommitAsync(ct);
             }
 
+            // The buyer still gets the "payment verified" confirmation (owner brief 1 Dec 2026): it says the access is being
+            // assigned to the candidate it is for, so nobody pays twice while waiting.
+            await DispatchSafeAsync("manual_payment_confirmed_assignment", row, reason: null, ct);
             return row;
         }
 
