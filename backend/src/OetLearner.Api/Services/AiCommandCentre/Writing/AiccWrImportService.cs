@@ -232,7 +232,14 @@ public sealed class AiccWrImportService(
 
             var notes = new JsonArray();
             for (var i = 0; i < lines.Count; i++)
-                notes.Add(new JsonObject { ["n"] = i + 1, ["text"] = lines[i].Text, ["relevance"] = lines[i].Relevance });
+            {
+                var note = new JsonObject { ["n"] = i + 1, ["text"] = lines[i].Text, ["relevance"] = lines[i].Relevance };
+                // A section heading ("Past medical history:", a date-only encounter header) is layout, not a patient fact. A line the person gave a relevance label is
+                // always kept as a fact, so a wrongly recognised heading is corrected by labelling it at confirmation.
+                if (lines[i].Relevance == AiccWrConstants.RelevanceUnlabelled && AiccWrCaseNoteSplitter.IsHeading(lines[i].Text))
+                    note["kind"] = AiccWrConstants.NoteKindHeading;
+                notes.Add(note);
+            }
             var address = new JsonArray();
             foreach (var a in (request.RecipientAddress ?? Array.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x))) address.Add(a.Trim());
 

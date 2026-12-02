@@ -78,7 +78,7 @@ public static class WritingRuleProvenance
             ["yours_sincerely_vs_faithfully"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
             // --- Dates, DOB, age ------------------------------------------
-            ["date_format_consistent"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
+            ["date_format_consistent"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly), // WA-10: house consistency, never a grammar error
             ["year_not_abbreviated"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["no_date_prefix"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["dob_colon_format"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),

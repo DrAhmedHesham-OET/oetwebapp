@@ -66,6 +66,38 @@ public static partial class Tunables
         "A real-audio test shorter than this cannot be recorded as passed: too short a conversation proves nothing about disclosure rules or closure.",
         90, 10, 600, "seconds");
 
+    public static readonly Tunable<int> AiccSpLiveTestPrepSeconds = Int(
+        "aicc.speaking.live_test_prep_seconds", AreaAiccSpeaking, "Preparation time before a real-audio card test",
+        "The countdown the administrator sees before the call connects, like the candidate's preparation time in the exam. The administrator may skip it. Default 180 seconds (3 minutes); range 0 to 600; 0 = no preparation countdown.",
+        180, 0, 600, "seconds");
+
+    public static readonly Tunable<int> AiccSpLiveTestSpeakSeconds = Int(
+        "aicc.speaking.live_test_speak_seconds", AreaAiccSpeaking, "Speaking time of a real-audio card test",
+        "The speaking countdown shown during a real-audio card test. A notice appears when about one minute is left and again when the time is up; the call itself is only cut at 'Longest real-audio card test'. Default 300 seconds (5 minutes); range 60 to 900.",
+        300, 60, 900, "seconds");
+
+    // ── Card shape (one role-play must fit one page and five minutes) ────────
+
+    public static readonly Tunable<int> AiccSpMaxTasks = Int(
+        "aicc.speaking.max_tasks", AreaAiccSpeaking, "Most tasks on a candidate card",
+        "A role-play lasts five minutes, so the tasks must be prioritised. The generator is told to write no more than this many tasks and the checks report a card that has more as a blocking issue. Default 5; range 3 to 8.",
+        5, 3, 8, "tasks");
+
+    public static readonly Tunable<int> AiccSpMaxBackgroundWords = Int(
+        "aicc.speaking.max_background_words", AreaAiccSpeaking, "Longest card background",
+        "The most words the background of the candidate card and of the role-player card may each have. The generator is told this limit and the checks report a longer background as a blocking issue. Default 120; range 40 to 400.",
+        120, 40, 400, "words");
+
+    public static readonly Tunable<int> AiccSpCandidateCardMaxWords = Int(
+        "aicc.speaking.candidate_card_max_words", AreaAiccSpeaking, "Words that fit a one-page candidate card",
+        "A rough one-page check: when the setting, role, patient line, background and tasks of the candidate card together have more words than this, the checks warn that the printed card may run onto a second page. It is a warning only, counted in words, not a measurement of the printed page. Default 230; range 80 to 800.",
+        230, 80, 800, "words");
+
+    public static readonly Tunable<int> AiccSpRolePlayerCardMaxWords = Int(
+        "aicc.speaking.roleplayer_card_max_words", AreaAiccSpeaking, "Words that fit a one-page role-player card",
+        "A rough one-page check: when the setting, role, background and prompts of the role-player card together have more words than this, the checks warn that the printed card may run onto a second page. It is a warning only, counted in words, not a measurement of the printed page. Default 260; range 80 to 800.",
+        260, 80, 800, "words");
+
     // ── One-click card generation form ──────────────────────────────────────
 
     public static readonly Tunable<IReadOnlyList<string>> AiccSpProfessions = Csv(

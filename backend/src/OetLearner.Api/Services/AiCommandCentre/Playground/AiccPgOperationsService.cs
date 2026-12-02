@@ -35,9 +35,12 @@ public sealed record AiccPgCatalogueProvider(
 
 public sealed record AiccPgSpendAlert(int ThresholdPct, string Level, string Day, decimal SpentUsd, decimal CapUsd, double Pct, string Message);
 
+/// <summary>The month figures (owner cost brief, 2 Dec 2026) use the same percentage ladder against the monthly dollar limit. Display only: an alert never stops a call.</summary>
 public sealed record AiccPgSpendAlerts(
     decimal SpentTodayUsd, decimal DailyCapUsd, bool CapSet, double PctOfCap, IReadOnlyList<int> Ladder, int HighestThresholdReached,
-    IReadOnlyList<AiccPgSpendAlert> Alerts, bool Truncated, string Note);
+    IReadOnlyList<AiccPgSpendAlert> Alerts, bool Truncated, string Note,
+    decimal SpentThisMonthUsd = 0m, decimal MonthlyCapUsd = 0m, bool MonthlyCapSet = false, double PctOfMonthlyCap = 0d, int MonthlyHighestThresholdReached = 0,
+    string? MonthlyMessage = null);
 
 public sealed record AiccPgEstimate(
     string Kind, int Calls, string? Provider, string? Model, int SampleSize, int WindowCalls, decimal? AverageCostUsd, decimal? EstimateUsd,
@@ -164,10 +167,24 @@ public sealed class AiccPgOperationsService(LearnerDbContext db, IAiProviderRegi
         var todayStart = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
         var since = todayStart.AddDays(-Tunables.AiccPgAlertHistoryDays.Value);
 
+        // The month, against the monthly dollar limit, on the same ladder.
+        var monthCap = (decimal)Tunables.AiccMonthlySpendCapUsd.Value;
+        var spentMonth = await guard.SpentThisMonthAsync(ct);
+        var monthPct = monthCap > 0 ? Math.Round((double)(spentMonth / monthCap * 100m), 1) : 0d;
+        var monthHighest = monthCap > 0 ? ladder.Where(t => monthPct >= t).DefaultIfEmpty(0).Max() : 0;
+        string? monthMessage;
+        if (monthCap <= 0) monthMessage = "No monthly limit is set (Tunables: Monthly spend limit), so there are no monthly alerts.";
+        else if (monthHighest >= 100) monthMessage = "This month: the monthly limit of " + AiccSpend.Usd(monthCap) + " USD was reached (" + AiccSpend.Usd(spentMonth) + " USD).";
+        else if (monthHighest > 0)
+            monthMessage = "This month: spend reached " + monthPct.ToString("0.#", CultureInfo.InvariantCulture) + " percent of the monthly limit (" + AiccSpend.Usd(spentMonth)
+                + " of " + AiccSpend.Usd(monthCap) + " USD), past the " + monthHighest + " percent threshold.";
+        else monthMessage = null;
+
         if (cap <= 0)
         {
             return new AiccPgSpendAlerts(spentToday, 0, false, 0, ladder, 0, [], false,
-                "No daily limit is set (Tunables: Daily spend limit), so there are no spend alerts. Set a limit to get alerts at the thresholds above.");
+                "No daily limit is set (Tunables: Daily spend limit), so there are no daily spend alerts. Set a limit to get alerts at the thresholds above.",
+                spentMonth, monthCap, monthCap > 0, monthPct, monthHighest, monthMessage);
         }
 
         var rows = await db.AiccLedgerEntries.AsNoTracking()
@@ -204,7 +221,8 @@ public sealed class AiccPgOperationsService(LearnerDbContext db, IAiProviderRegi
         var pct = (double)(spentToday / cap * 100m);
         var highest = ladder.Where(t => pct >= t).DefaultIfEmpty(0).Max();
         return new AiccPgSpendAlerts(spentToday, cap, true, Math.Round(pct, 1), ladder, highest, alerts, truncated,
-            "Alerts are shown only: they never stop a call. The daily limit itself stops new calls when it is reached. Past days are compared against today's limit.");
+            "Alerts are shown only: they never stop a call. The daily and monthly limits themselves refuse new paid actions when they are reached. Past days are compared against today's limit.",
+            spentMonth, monthCap, monthCap > 0, monthPct, monthHighest, monthMessage);
     }
 
     public async Task<AiccPgEstimate> EstimateAsync(string kind, int count, string? provider, string? model, CancellationToken ct)

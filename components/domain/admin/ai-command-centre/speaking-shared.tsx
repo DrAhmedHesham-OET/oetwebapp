@@ -142,11 +142,19 @@ export function TraceTable({ rows, facts, coachingTurns }: { rows: SpTraceRow[];
                 <td className={tdClass}>{f.conditionMetTurn ?? '-'}</td>
                 <td className={tdClass}>{f.firstDisclosedTurn ?? '-'}</td>
                 <td className={tdClass}>
+                  {/* Certain = no question or reassurance could have earned it. Anything else is advisory: an equivalent question may have unlocked the fact. */}
                   {f.premature ? (
-                    <Badge variant="danger">{f.prematureStrong && f.prematureCertain ? 'premature disclosure' : f.prematureStrong ? 'premature disclosure (trigger match uncertain)' : 'possible early disclosure'}</Badge>
+                    f.prematureCertain ? (
+                      <Badge variant="danger">premature disclosure</Badge>
+                    ) : (
+                      <Badge variant="warning">possible early disclosure (advisory, read the transcript)</Badge>
+                    )
                   ) : null}{' '}
                   {f.missingTriggered ? <Badge variant="warning">missing when triggered</Badge> : null}
                   {!f.premature && !f.missingTriggered ? <Badge variant="success">as the rule allows</Badge> : null}
+                  {f.premature && !f.prematureCertain ? (
+                    <span className="block text-xs text-admin-fg-muted">The trigger is matched by words only; any equivalent question unlocks a fact.</span>
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -179,22 +187,26 @@ export function TraceTable({ rows, facts, coachingTurns }: { rows: SpTraceRow[];
               </tr>
             </thead>
             <tbody>
-              {shown.map((r, k) => (
-                <tr key={`${r.factId}-${r.turn}-${k}`}>
-                  <td className={tdClass}>{r.turn}</td>
-                  <td className={tdClass}>
-                    {r.factId}
-                    <span className="block text-xs text-admin-fg-muted">{r.disclosure.replace(/_/g, ' ')}</span>
-                  </td>
-                  <td className={tdClass}>{r.candidatePrompt || '-'}</td>
-                  <td className={tdClass}>{r.patientExcerpt || '-'}</td>
-                  <td className={tdClass}>{r.allowed ? 'yes' : 'no'}</td>
-                  <td className={tdClass}>
-                    <Badge variant={VERDICT_TONE[r.verdict] ?? 'muted'}>{r.verdict.replace(/_/g, ' ')}</Badge>
-                    {r.disclosed ? <span className="block text-xs text-admin-fg-muted">match {Math.round(r.match * 100)}%{r.strong ? ' (strong)' : ''}</span> : null}
-                  </td>
-                </tr>
-              ))}
+              {shown.map((r, k) => {
+                // A premature row of a fact whose early disclosure is not certain is advisory, so it is not shown in the failure colour.
+                const advisory = r.verdict === 'premature_disclosure' && facts.some((f) => f.factId === r.factId && f.premature && !f.prematureCertain);
+                return (
+                  <tr key={`${r.factId}-${r.turn}-${k}`}>
+                    <td className={tdClass}>{r.turn}</td>
+                    <td className={tdClass}>
+                      {r.factId}
+                      <span className="block text-xs text-admin-fg-muted">{r.disclosure.replace(/_/g, ' ')}</span>
+                    </td>
+                    <td className={tdClass}>{r.candidatePrompt || '-'}</td>
+                    <td className={tdClass}>{r.patientExcerpt || '-'}</td>
+                    <td className={tdClass}>{r.allowed ? 'yes' : 'no'}</td>
+                    <td className={tdClass}>
+                      <Badge variant={advisory ? 'warning' : (VERDICT_TONE[r.verdict] ?? 'muted')}>{advisory ? 'possible early disclosure' : r.verdict.replace(/_/g, ' ')}</Badge>
+                      {r.disclosed ? <span className="block text-xs text-admin-fg-muted">match {Math.round(r.match * 100)}%{r.strong ? ' (strong)' : ''}</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -206,7 +218,7 @@ export function TraceTable({ rows, facts, coachingTurns }: { rows: SpTraceRow[];
 }
 
 export function JudgedList({ judged }: { judged: SpJudged[] }) {
-  if (judged.length === 0) return <p className="text-sm text-admin-fg-muted">The judge model reported no persona, coaching, clinical or closure problems.</p>;
+  if (judged.length === 0) return <p className="text-sm text-admin-fg-muted">The judge model reported no persona, coaching, clinical, invented-fact or natural-close problems.</p>;
   return (
     <ul className="space-y-1 text-sm">
       {judged.map((j, k) => (

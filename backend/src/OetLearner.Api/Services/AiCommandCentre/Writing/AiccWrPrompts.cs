@@ -15,6 +15,10 @@ public sealed record AiccWrJobInput(
 /// <summary>An approved before/after example shown to the generator as style guidance. Its id is recorded on the asset. Never a rule.</summary>
 public sealed record AiccWrExampleRef(string Id, string? Note, string Before, string After, IReadOnlyList<string> RuleIds);
 
+/// <summary>A published platform Writing task shown to the case-notes generator as a layout reference: its case notes and its writing task, never its
+/// model answer. Reference DATA only: structure, density, note style and chronology. Its id is recorded on the generated draft.</summary>
+public sealed record AiccWrReferenceTask(string Id, string Title, string LetterType, string Text);
+
 /// <summary>The prompts of the Writing Factory, built in code. They are original to this module (they do not reuse the production candidate
 /// prompts), they ask for one JSON object, and every piece of supplied or retrieved text sits inside a delimited DATA block of the USER message:
 /// nothing imported is ever placed in a system prompt, and nothing inside a DATA block is an instruction. The platform grounds the system prompt in
@@ -144,7 +148,7 @@ public static class AiccWrPrompts
 
     // ── 2. Case notes (WRITE-CN-03, WRITE-CN-05) ────────────────────────────────────────────────
 
-    public static string CaseNotes(AiccWrJobInput input, string skeletonJson, string? bundlePrompt)
+    public static string CaseNotes(AiccWrJobInput input, string skeletonJson, string? bundlePrompt, IReadOnlyList<AiccWrReferenceTask>? references = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("You are writing the CASE NOTES and the WRITING TASK for an OET Writing practice item from a verified fact skeleton. Write the notes the way a clinician jots them: short note-form lines, not sentences of a letter. Never write any part of the model letter.");
@@ -155,11 +159,22 @@ public static class AiccWrPrompts
         sb.AppendLine();
         sb.AppendLine("Verified fact skeleton:");
         sb.AppendLine(Data("fact skeleton", skeletonJson));
+        if (references is { Count: > 0 })
+        {
+            sb.AppendLine();
+            sb.AppendLine("Reference: the case notes and writing task of published tasks of the same profession. Structure, density, note style and chronology reference only: write original content, never copy sentences, names or facts from it.");
+            for (var i = 0; i < references.Count; i++)
+                sb.AppendLine(Data("reference task " + (i + 1), references[i].Text));
+        }
+
         sb.AppendLine();
         sb.AppendLine("Rules:");
-        sb.AppendLine("- Number the lines 1, 2, 3 ... in order. Write between " + Tunables.AiccWrMinCaseNotes.Value + " and " + Tunables.AiccWrMaxCaseNotes.Value + " lines, the way a real set of case notes runs.");
-        sb.AppendLine("- Every medicine appears with its name, dose, unit and frequency exactly as in the skeleton. Every event appears with its date written as dd/mm/yy or as a written date. Every measurement appears with its value and unit. Nothing in the skeleton is contradicted or changed.");
-        sb.AppendLine("- Add a realistic mixture of lines the letter does not need. Label every line with the intended relevance: essential (the letter must use it), supporting (a useful detail), background (history the reader does not need for this task) or irrelevant (a distractor). Use at least " + Tunables.AiccWrMinEssentialLines.Value + " essential lines.");
+        sb.AppendLine("- Number the lines 1, 2, 3 ... in order. Write between " + Tunables.AiccWrMinCaseNotes.Value + " and " + Tunables.AiccWrMaxCaseNotes.Value + " fact lines (section headings are not counted), the way a real set of case notes runs.");
+        sb.AppendLine("- Concise note form throughout: short clinical shorthand lines, never the prose of a letter. When a reference task is supplied above, follow its layout: how it groups lines under section headings, how dense each line is, its note style and its chronology.");
+        sb.AppendLine("- A section heading (for example \"Past medical history:\" or a date-only encounter line such as \"12/03/26\") is its own numbered line with \"kind\":\"heading\" and no relevance. It holds no patient fact. Use only the headings real case notes use (the reference layout when one is supplied); never invent decorative headers. Every other line is one patient fact and carries a relevance label.");
+        sb.AppendLine("- Every medicine appears with its name, dose, unit and frequency exactly as in the skeleton. Every event appears with its date written as dd/mm/yy or as a written date (on the line itself or on the date heading it sits under). Every measurement appears with its value and unit. Nothing in the skeleton is contradicted or changed.");
+        sb.AppendLine("- Dates and ages are consistent everywhere: every date agrees with the skeleton, no encounter is dated after the letter date, and any age written in the notes equals the date of birth at that date.");
+        sb.AppendLine("- Add a realistic mixture of lines the letter does not need. Distractors are the ordinary detail a real record holds (an unrelated past illness, a routine check, social detail, an old resolved problem), never an obviously silly line. Label every fact line with the intended relevance: essential (the letter must use it), supporting (a useful detail), background (history the reader does not need for this task) or irrelevant (a distractor). Use at least " + Tunables.AiccWrMinEssentialLines.Value + " essential lines.");
         sb.AppendLine("- Do not include any unsupported medical assumption: the notes must hold enough information for a complete, realistic model answer without guessing.");
         sb.AppendLine("- task.instruction is the instruction the candidate sees: using the case notes, write a letter to the recipient, stating the purpose. task.writerRole says who the candidate is. task.todayDate is the letter date as a written date (for example 5 August 2026). task.purpose is the one-line purpose. task.expectedAction is the documented next step.");
         sb.AppendLine("- recipient.knowsPatient is true when the recipient already knows the patient (for example the patient's own GP) and false otherwise. address is a list of lines, one component per line, invented.");
@@ -167,7 +182,7 @@ public static class AiccWrPrompts
         BundleGuidance(sb, bundlePrompt);
         sb.AppendLine();
         sb.AppendLine("Reply with ONLY this JSON object:");
-        sb.AppendLine("{\"task\":{\"instruction\":\"...\",\"writerRole\":\"...\",\"todayDate\":\"...\",\"purpose\":\"...\",\"expectedAction\":\"...\"},\"recipient\":{\"name\":\"...\",\"role\":\"...\",\"knowsPatient\":true,\"address\":[\"...\"]},\"caseNotes\":[{\"n\":1,\"text\":\"...\",\"relevance\":\"essential|supporting|background|irrelevant\"}]}");
+        sb.AppendLine("{\"task\":{\"instruction\":\"...\",\"writerRole\":\"...\",\"todayDate\":\"...\",\"purpose\":\"...\",\"expectedAction\":\"...\"},\"recipient\":{\"name\":\"...\",\"role\":\"...\",\"knowsPatient\":true,\"address\":[\"...\"]},\"caseNotes\":[{\"n\":1,\"kind\":\"heading\",\"text\":\"Patient details:\"},{\"n\":2,\"text\":\"...\",\"relevance\":\"essential|supporting|background|irrelevant\"}]}");
         return sb.ToString();
     }
 
@@ -200,11 +215,25 @@ public static class AiccWrPrompts
         sb.AppendLine("- If recipient.knowsPatient is true, do not retell history, habits or unchanged medicines the recipient already holds unless it is new, changed or needed for the request.");
         sb.AppendLine("- The Re: line carries the patient's identity from the identity lines of the notes (name, date of birth, age). Cite those line numbers in the sourceRefs of the first sentence, so the identity lines count as used and are never reported as left out.");
         sb.AppendLine("- Never use a semicolon in the letter: write two sentences, or join the clauses with \"and\". The sign-off (signOff) is the professional designation only (for example Doctor), never a name that the notes do not give.");
+        sb.AppendLine("- A case-note line with \"kind\":\"heading\" is a section label, not a patient fact: never cite its number in sourceRefs. Cite the fact lines under it.");
+        // The linkers the validator flags (an admin list) are the ones the writer is told to avoid, on top of the owner's fixed five.
+        var avoided = new[] { "but", "so", "hence", "furthermore", "moreover" }
+            .Concat(Tunables.AiccWrDiscouragedConnectors.Value.Select(w => w.Trim().ToLowerInvariant()))
+            .Where(w => w.Length > 0 && w != "also" && w != "to add" && w != "in addition" && w != "additionally")
+            .Distinct()
+            .ToList();
+        sb.AppendLine("Owner-confirmed rules for the model answer (the registry id is in brackets; they bind this model answer and are never a standard for candidates):");
+        sb.AppendLine("- Linking an added point (WA-05, WA-06): use \"In addition,\", \"Additionally,\" or \"To add,\" where it is logical. Never use \"also\" as a connective (at the start of a sentence, after a comma, or as \"and also\"); the adverb \"also\" inside a clause (for example \"she was also prescribed\") is fine. Never use these as linkers: " + string.Join(", ", avoided) + ".");
+        sb.AppendLine("- Re: line (WA-07): begin with \"Re:\" and the patient's name, and give the date of birth as \"DOB:\" followed by the date the notes record. When the notes record an age and no date of birth, give that age instead. No brackets, and nothing the notes do not record.");
+        sb.AppendLine("- Numbers (WA-09): write digits for an age, a date, a vital sign, an investigation or laboratory result, a medication dose and any clinical measurement (\"6 puffs\", never \"six puffs\"). Write other descriptive numbers as words (for example twenty cigarettes daily).");
+        sb.AppendLine("- Dates (WA-10): use ONE date format family in the whole letter, the letter date included (all written dates such as 5 August 2026, or all slash dates, or all dot dates). Never mix them.");
+        sb.AppendLine("- Urgent referral structure (WA-11), when the letter type is an urgent referral: make the urgency explicit in the introduction. Give the current acute visit first, in its own paragraph. Then the relevant earlier history. Then every ongoing condition for which the patient takes current medication, with the medicine and its dose when the urgent reader needs it. Then an actionable closure.");
+        sb.AppendLine("- Naming the patient (WA-12): after the Re: line never write the patient's full first and last name again, in the introduction or anywhere else. For an adult, use the title and surname (for example Mrs Marlowe) at the first mention in the introduction and in each body paragraph, then pronouns. Keep a neutral observation the notes record, including the patient's affect when it is recorded and clinically relevant. Never add an affect or emotion the notes do not record.");
+        sb.AppendLine("- Professional output (WA-13): no brackets, no placeholders and no contractions. Use the correct sign-off for the salutation and the writer's professional designation. Do not say the same thing twice in vague words. Preserve the source's meaning exactly: dates, laterality (left or right), certainty (a suspected finding is never written as confirmed) and medication details.");
         sb.AppendLine("Preferences (house style: guidance for how to write, not rules, and never a standard for candidates):");
         sb.AppendLine("- Open with a concise introduction that states the purpose and the request at once. Then the current problem, findings and treatment, then one background paragraph if needed, then one closing request, then the contact offer as its own final paragraph.");
         sb.AppendLine("- The closing request is one different, documented next step; do not repeat the introduction's request.");
-        sb.AppendLine("- No contractions and no unnecessary brackets. Prefer however, therefore, thus, subsequently, consequently, in addition. Avoid but, so, also, furthermore and moreover. British spellings.");
-        sb.AppendLine("- Descriptive numbers are written as words (for example twenty cigarettes daily); doses, dates and measurements stay as figures with their units.");
+        sb.AppendLine("- Linkers that read well where they fit: however, therefore, thus, subsequently, consequently. British spellings.");
         sb.AppendLine("- Use a named salutation with \"Yours sincerely,\" or a role salutation with \"Yours faithfully,\". The contact offer is: Should there be any queries, kindly do not hesitate to contact me.");
         if (examples.Count > 0)
         {

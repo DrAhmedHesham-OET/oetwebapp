@@ -65,6 +65,8 @@ public sealed partial class WritingRuleEngine
         {
             if (m.Groups["ctx"].Success && !m.Groups["intens"].Success && !m.Groups["pair"].Success) continue;
             var quote = m.Value.Trim();
+            // WA-12 (owner rule W-08): an affect the case notes record is a neutral clinical finding.
+            if (AffectRecordedInNotes(input, quote)) continue;
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Minor),
                 "\"" + quote + "\" is an emotional observation, not a clinical finding. State the relevant source fact neutrally (the symptom or concern the patient reported) or omit it; a documented anxiety or depression diagnosis may be stated factually.",
                 Quote: quote, Start: bodyOffset + m.Index, End: bodyOffset + m.Index + m.Length);

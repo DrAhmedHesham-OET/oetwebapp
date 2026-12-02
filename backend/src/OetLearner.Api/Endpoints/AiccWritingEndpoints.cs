@@ -21,6 +21,7 @@ public static class AiccWritingEndpoints
     public sealed record DetectBody(string? TaskText, string? CaseNotes, string? LetterText);
     public sealed record NoteBody(string Note);
     public sealed record ReasonBody(string Reason);
+    public sealed record RelevanceDecisionBody(int Line, string? Decision, string? Note);
 
     public static RouteGroupBuilder MapAiccWriting(this RouteGroupBuilder g)
     {
@@ -40,13 +41,19 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.AnalyseAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        // A person's decision on one blind-relevance disagreement line (keep_author | accept_reviewer). A record beside the version: it changes no content, hash or status.
+        w.MapPost("/versions/{versionId}/relevance-decisions", async (string versionId, RelevanceDecisionBody body, HttpContext http, IAiccWrAnalysisService svc, CancellationToken ct)
+                => Results.Ok(await svc.RecordRelevanceDecisionAsync(versionId, body.Line, body.Decision, body.Note, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         // The website's own import shape, for an approved version only. It publishes nothing.
         w.MapGet("/versions/{versionId}/website-json", async (string versionId, IAiccWrExportService svc, CancellationToken ct)
                 => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // Exam-style teaching PDFs: kind = case-notes | model-answer | pack. An approved task gives the clean file; a draft is refused unless reviewCopy=true, which
-        // prints a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026).
+        // Exam-style teaching PDFs: kind = case-notes | model-answer | pack | review-pack. An approved task gives the clean file; a draft is refused unless reviewCopy=true, which
+        // prints a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026). review-pack is the INTERNAL - CONFIDENTIAL pack of the exact
+        // version (line numbers, labels, findings, relevance comparison, approvals): it is for reviewers, so it prints for any status and is watermarked while unapproved.
         w.MapGet("/versions/{versionId}/pdf", async (string versionId, string? kind, bool? reviewCopy, HttpContext http, IAiccOetPdfService svc, CancellationToken ct) =>
             {
                 var file = await svc.WritingAsync(versionId, kind ?? "case-notes", reviewCopy ?? false, AiccActor.FromPrincipal(http.User), ct);
@@ -125,10 +132,23 @@ public static class AiccWritingEndpoints
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, ct);
                 var paperScan = !string.Equals(form["paperScan"].ToString(), "false", StringComparison.OrdinalIgnoreCase);
-                return Results.Ok(await reader.ReadAsync(file.FileName, file.ContentType, buffer.ToArray(), form["kind"].ToString(), paperScan, AiccActor.FromPrincipal(http.User), ct));
+                // allowFallback = the administrator clicked "Try the second reader"; draftId ties this read's ledger row to the assessment it belongs to.
+                var allowFallback = string.Equals(form["allowFallback"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+                return Results.Ok(await reader.ReadAsync(file.FileName, file.ContentType, buffer.ToArray(), form["kind"].ToString(), paperScan, AiccActor.FromPrincipal(http.User), ct,
+                    allowFallback, form["draftId"].ToString()));
             })
             .DisableAntiforgery()
             .WithAdminWrite("AdminAiccEdit");
+
+        // What one page read, one letter-only assessment and one full assessment are estimated to cost, shown before each paid click. Reads the ledger only.
+        w.MapGet("/assess/estimates", async (IAiccWrAssessService svc, CancellationToken ct)
+                => Results.Ok(await svc.EstimatesAsync(ct)))
+            .WithAdminRead("AdminAiccEdit");
+
+        // "Use a platform task": up to ten Writing tasks by id, task code or part of the title. Only id, code, title, profession, letter type and status are returned.
+        w.MapGet("/assess/tasks", async (string? query, IAiccWrAssessService svc, CancellationToken ct)
+                => Results.Ok(new { items = await svc.FindTasksAsync(query, ct) }))
+            .WithAdminRead("AdminAiccEdit");
 
         // The letter type and profession the platform would choose for this text. Pure and free: no model call, nothing stored.
         w.MapPost("/assess/detect", (DetectBody body, IAiccWrAssessService svc)

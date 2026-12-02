@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { withSpendConfirmation } from '@/lib/api/ai-command-centre';
 import { aiccWritingApi, type WrEstimate, type WrGenerateNowResult, type WrGenerateRequest, type WrReadiness, type WrResolvedRequest } from '@/lib/api/aicc-writing';
 import GenerationProgress from './generation-progress';
 import { Notice, errorText, fieldClass, usd } from './shared';
@@ -148,7 +149,17 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
     setRefusal(null);
     setResult(null);
     try {
-      const started = await aiccWritingApi.generateNow(request());
+      // Above the confirmation limit the server creates nothing and asks first ("This will cost about $X. Continue?"); a yes sends the same request again
+      // with the answer. The request type lives in a file this screen does not own, so the answer is added to a copy.
+      const asked = request();
+      const started = await withSpendConfirmation((confirmSpend) => {
+        const body = { ...asked, confirmSpend };
+        return aiccWritingApi.generateNow(body);
+      });
+      if (!started) {
+        setMessage({ tone: 'info', text: 'Nothing was started and nothing was charged.' });
+        return;
+      }
       setResult(started);
       setEstimate(started.estimate);
       setBatchKey(newKey());

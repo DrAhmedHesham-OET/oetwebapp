@@ -13,11 +13,15 @@ const PDFS = {
     { kind: 'case-notes', label: 'Case Notes PDF' },
     { kind: 'model-answer', label: 'Model Answer PDF' },
     { kind: 'pack', label: 'Practice pack PDF' },
+    // For reviewers only: the exact saved version with line numbers, relevance labels, findings, the relevance comparison and approvals.
+    { kind: 'review-pack', label: 'Internal review pack (confidential)' },
   ],
   speaking: [
-    { kind: 'candidate', label: 'Candidate Card PDF' },
-    { kind: 'interlocutor', label: 'Interlocutor Card PDF' },
-    { kind: 'pack', label: 'Both cards (pack) PDF' },
+    // Three separate outputs of one scenario (owner brief, Speaking Factory): the two one-page cards, and the confidential persona as its own file.
+    { kind: 'candidate', label: '1. Candidate card PDF' },
+    { kind: 'interlocutor', label: '2. Role-player card PDF' },
+    { kind: 'persona', label: '3. Internal persona PDF (confidential)' },
+    { kind: 'pack', label: 'Cards 1 + 2 together PDF' },
   ],
 } as const;
 
@@ -60,9 +64,11 @@ export default function TeachingPdfButtons({ skill, versionId, status }: Props) 
       </div>
       <p className="text-xs text-admin-fg-muted">
         {approved
-          ? 'Original practice layouts built from this approved version, with its approval printed in the footer.'
+          ? 'Original practice layouts built from this approved version. Internal files print the approval in the footer; candidate sheets print only the version number.'
           : `This version is ${status.replace(/_/g, ' ')}, not approved. The file is marked DRAFT - NOT APPROVED on every page and is for your checking only; approve the version to print the clean file.`}
-        {skill === 'speaking' ? ' The interlocutor card holds the hidden information: keep it for tutors and role-players.' : ''}
+        {skill === 'speaking'
+          ? ' Cards 1 and 2 are the only hand-outs (the scenario checks warn when a card is too long for one page). The internal persona holds the hidden information and disclosure rules: it is confidential, is never given to a candidate and is never part of a card.'
+          : ' The Case Notes PDF is the candidate sheet: it prints no line numbers, relevance labels, content hash or approver, only the version number. The internal review pack is confidential and is never given to a candidate.'}
       </p>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
     </div>

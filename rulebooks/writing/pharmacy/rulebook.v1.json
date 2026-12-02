@@ -1,9 +1,9 @@
 {
-  "version": "2.6.0-wa-false-positive",
+  "version": "2.7.0-final-audit",
   "kind": "writing",
   "profession": "pharmacy",
-  "publishedAt": "2026-11-25T00:00:00Z",
-  "authoritySource": "OET AI Rules Master — Canonical Registry v1.5-wa-false-positive (2026-11-25: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03, the Senior Assessor Release Audit OA5-01..OA5-38, the cross-model audit OA6-01..OA6-02 and the owner false-positive rules WA-01..WA-04), sha256:cfe6b8bb6f58005536b43cc55008ed742960904968b06f83d3a954f8f5cc797b",
+  "publishedAt": "2026-12-01T00:00:00Z",
+  "authoritySource": "OET AI Rules Master — Canonical Registry v1.6-final-audit (2026-12-01: v1.1-rev8 + owner clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03, the Senior Assessor Release Audit OA5-01..OA5-38, the cross-model audit OA6-01..OA6-02, the owner false-positive rules WA-01..WA-04 and the owner final-audit rules WA-05..WA-13), sha256:1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32",
   "sections": [
     {
       "id": "official-assessment",
@@ -5480,7 +5480,7 @@
       "section": "Cohesion",
       "severity": "major",
       "title": "Linker vocabulary",
-      "body": "Generated Model Answers avoid but, so, hence, furthermore, moreover and also as routine linking devices. Prefer however, therefore, thus, consequently, subsequently, in addition, in addition to this/that, or additionally only when logically appropriate; direct sentences are preferable to unnecessary linkers (normally no more than 1-2 per paragraph).",
+      "body": "Extended by WA-05 and WA-06 (owner final audit, 1 Dec 2026): 'To add,' joins 'In addition,' and 'Additionally,' as a preferred additive linker; for candidates a grammatical but/so/hence/furthermore/moreover/also is house coaching, never a grammar error. Generated Model Answers avoid but, so, hence, furthermore, moreover and also as routine linking devices. Prefer however, therefore, thus, consequently, subsequently, in addition, in addition to this/that, or additionally only when logically appropriate; direct sentences are preferable to unnecessary linkers (normally no more than 1-2 per paragraph).",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "exemplarPhrases": [
@@ -5650,7 +5650,7 @@
       "section": "Exam task",
       "severity": "major",
       "title": "Body 180-200 words (body only)",
-      "body": "Body word-count guide remains 180-200 words, BODY ONLY (introduction to closure). Mandatory for generated Model Answers; advisory feedback for candidates.",
+      "body": "Superseded in part by WA-08 (owner final audit, 1 Dec 2026): for candidates the word count is information only, never a finding or a deduction from length alone. Body word-count guide remains 180-200 words, BODY ONLY (introduction to closure). Mandatory for generated Model Answers; advisory feedback for candidates.",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "params": {
@@ -6001,7 +6001,7 @@
       "section": "Full patient identity",
       "severity": "critical",
       "title": "Full patient identity",
-      "body": "The Re: line always uses the full source-supported patient name. Owner override: the introduction may also use the full patient name ONCE when it is syntactically part of the purpose clause (for example \"regarding Ms Isabel Garcia\"); after that, adult body references return to title + surname. Candidates are never penalised for a clear professional naming variation unless clarity/cohesion suffers.",
+      "body": "Superseded in part by WA-12 (owner final audit, 1 Dec 2026): the full patient name appears in the Re: line only; the introduction and the body use title + surname. The Re: line always uses the full source-supported patient name. Owner override: the introduction may also use the full patient name ONCE when it is syntactically part of the purpose clause (for example \"regarding Ms Isabel Garcia\"); after that, adult body references return to title + surname. Candidates are never penalised for a clear professional naming variation unless clarity/cohesion suffers.",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "params": {
@@ -6380,7 +6380,7 @@
       "section": "Full patient identity in the introduction",
       "severity": "critical",
       "title": "Full patient identity in the introduction",
-      "body": "The Re: line always carries the full source-supported patient identification. The canonical introduction may use the full name ONCE when it identifies the patient inside the purpose clause (for example \"regarding Ms Isabel Garcia\" or \"on Ms Isabel Garcia\"); every later adult reference returns to title plus surname. A date of birth or age that the case notes do not record is never written.",
+      "body": "Superseded in part by WA-12 (owner final audit, 1 Dec 2026): the full patient name appears in the Re: line only; the introduction and the body use title + surname. The Re: line always carries the full source-supported patient identification. The canonical introduction may use the full name ONCE when it identifies the patient inside the purpose clause (for example \"regarding Ms Isabel Garcia\" or \"on Ms Isabel Garcia\"); every later adult reference returns to title plus surname. A date of birth or age that the case notes do not record is never written.",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "params": {
@@ -6799,7 +6799,7 @@
       "section": "Patient reference",
       "severity": "critical",
       "title": "Introduction full-name freedom",
-      "body": "The introduction may use EITHER title + surname (\"Mr Weir\") OR the full patient name (\"Mr Michael Weir\") — both are correct and acceptable, whether or not the full name appears in the Re: line. This SUPERSEDES any older rule that prohibited repeating the full name after the Re: line (including the OA-03 purpose-clause-only allowance). After the introduction, the remaining body uses the normal adult reference (title + surname) only; a full name recurring in later body paragraphs fails. Candidate grading accepts both correct introduction forms.",
+      "body": "Superseded in part by WA-12 (owner final audit, 1 Dec 2026): the full-name allowance in the introduction is withdrawn; the full name appears in the Re: line only and a Model Answer introduction uses title + surname (a candidate who repeats the full name gets house coaching only). The introduction may use EITHER title + surname (\"Mr Weir\") OR the full patient name (\"Mr Michael Weir\") — both are correct and acceptable, whether or not the full name appears in the Re: line. This SUPERSEDES any older rule that prohibited repeating the full name after the Re: line (including the OA-03 purpose-clause-only allowance). After the introduction, the remaining body uses the normal adult reference (title + surname) only; a full name recurring in later body paragraphs fails. Candidate grading accepts both correct introduction forms.",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "params": {
@@ -7608,7 +7608,7 @@
       "section": "Register",
       "severity": "critical",
       "title": "No emotional or affective observations",
-      "body": "Model Answers do not describe the patient's emotions: no \"is/was anxious\", \"anxious and worried\", \"quite worried\", \"in distress\", \"no obvious anxiety\", \"bored\", \"feels discouraged\", \"embarrassed/embarrassing\". State the source fact neutrally (the symptom or concern reported) or omit it. Exemptions: a documented anxiety/depression diagnosis or symptom noun (\"anxiety disorder\", \"symptoms of anxiety\"); anxiety or worry tied to a stated concern (\"is anxious about coping with the baby\") unless intensified or doubled; and mental-state findings in a letter whose introduction or recipient is psychiatric/psychological/mental-health (the referred condition itself). Supersedes the 10 Sep governance for Model Answers only.",
+      "body": "Superseded in part by WA-12 (owner final audit, 1 Dec 2026): a neutral observation that the case notes record (for example 'visibly anxious') is a clinical finding and is kept; it is never removed solely because it describes affect. Model Answers do not describe the patient's emotions: no \"is/was anxious\", \"anxious and worried\", \"quite worried\", \"in distress\", \"no obvious anxiety\", \"bored\", \"feels discouraged\", \"embarrassed/embarrassing\". State the source fact neutrally (the symptom or concern reported) or omit it. Exemptions: a documented anxiety/depression diagnosis or symptom noun (\"anxiety disorder\", \"symptoms of anxiety\"); anxiety or worry tied to a stated concern (\"is anxious about coping with the baby\") unless intensified or doubled; and mental-state findings in a letter whose introduction or recipient is psychiatric/psychological/mental-health (the referred condition itself). Supersedes the 10 Sep governance for Model Answers only.",
       "appliesTo": "all",
       "enforcement": "ai-grounded",
       "exemplarPhrases": [
@@ -8069,6 +8069,230 @@
           "Owner production defect report 25 Nov 2026, rule WA-04"
         ],
         "notes": "Owner false-positive correction (WA, 25 Nov 2026). Complements OWN-W-035 and G-W-060. Enforced by candidate-grading firewall item 38, the reviewer prompt and WritingValidWordingGuard kind diagnostic_introduction; no detector check id."
+      }
+    },
+    {
+      "id": "WA-05",
+      "section": "Cohesion",
+      "severity": "major",
+      "title": "Additive linkers: In addition, Additionally, To add",
+      "body": "Use 'In addition,', 'Additionally,' or 'To add,' as the additive linker where it is logically appropriate. Additive 'also' is not the platform's preferred connective, and the existing avoidance policy for but, so, hence, furthermore and moreover stays (OWN-W-021). Model Answers are corrected to the preferred linker. For candidates this is a house rule: a grammatical 'also', 'but', 'so', 'hence', 'furthermore' or 'moreover' is correct English and is never called a grammar error; it is explained as house coaching. A real fault in the same sentence (for example a missing auxiliary in 'She also experiencing nausea') remains a real finding.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "In addition, she has been experiencing nausea. Additionally, her sodium was 128 mmol/L. To add, she has been taking sertraline."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-01.",
+        "aiGradingLogic": "MODEL ANSWER: hard; the preferred additive linker replaces additive also (linker_avoid_words). CANDIDATE: coaching only, zero score effect; the house preference is explained, never reported as a grammar error, while a genuine grammatical fault in the sentence stays score-bearing. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-01"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-01. Extends OWN-W-021 and OWN-W-022 (adds \"To add,\" to the preferred additive linkers). Enforced by WritingRev8HouseStyle (Model Answer rule 21, candidate firewall item 41), the reviewer prompt v6 and WritingValidWordingGuard kind additive_linker.",
+        "checkIds": [
+          "linker_avoid_words"
+        ]
+      }
+    },
+    {
+      "id": "WA-06",
+      "section": "Cohesion",
+      "severity": "major",
+      "title": "'To add,' is an accepted additive linker",
+      "body": "Accept 'To add,' when it is used as an additive linker with appropriate punctuation. There is no automatic vocabulary error and no score deduction solely for this phrase. An optional alternative ('In addition,') may be shown only as an optional alternative. A real fault in the sentence that follows (for example a verbless fragment after 'To add,') remains a real finding.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "To add, she has been taking sertraline 50 mg once daily."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-02.",
+        "aiGradingLogic": "MODEL ANSWER and CANDIDATE: 'To add,' is accepted. CANDIDATE: a finding against the phrase alone is ruled a false positive; an alternative may be offered as optional advisory text only. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-02"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-02. Enforced by candidate firewall item 42, the reviewer prompt v6 and WritingValidWordingGuard kind additive_linker; no detector check id."
+      }
+    },
+    {
+      "id": "WA-07",
+      "section": "Format",
+      "severity": "major",
+      "title": "Re: line and DOB layout",
+      "body": "Accept all three Re: line layouts: the patient name followed by a comma and the DOB ('Re: Mrs Ann Donoghue, DOB: 12/03/1950'); the DOB aligned to the right on the same line; and the DOB on the next line. There is no forced comma, no forced position and no automatic layout deduction for these variants. Use 'Re:' and 'DOB:'. Never add brackets and never write invented data (a DOB, age or identifier the case notes do not record).",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "Re: Mrs Ann Donoghue, DOB: 12/03/1950"
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-03.",
+        "aiGradingLogic": "MODEL ANSWER: \"Re:\" and \"DOB:\" are required; any of the three layouts is accepted (the validator reads a DOB on the next line as part of the Re: line). CANDIDATE: the layout is never a finding; an invented or wrong DOB stays a real source-fidelity finding. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-03"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-03. Complements OWN-W-004 (DOB written as \"DOB:\" + date) and OA3-03. Enforced by WritingRuleEngine.ParseLetter (a DOB continuation line joins the Re: line), candidate firewall item 43, the reviewer prompt v6 and WritingValidWordingGuard kind reference_line_layout.",
+        "checkIds": [
+          "dob_colon_format",
+          "re_line_full_name"
+        ]
+      }
+    },
+    {
+      "id": "WA-08",
+      "section": "Exam task",
+      "severity": "major",
+      "title": "Word count is information only",
+      "body": "Show the body word count and the approximate 180-200-word guide for information only. There is no score deduction from length alone, at any length. Assess missing relevant information, irrelevant detail or clarity only where the letter itself shows it; a complete, concise letter may be shorter than the guide.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "Body word count: 168 (guide: about 180-200 words). This is information only."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-04.",
+        "aiGradingLogic": "MODEL ANSWER: generated Model Answers still aim for a body of 180-200 words (OWN-W-027). CANDIDATE: the count is shown as information (letter_body_length is info level), never a finding and never a deduction; a named omission or irrelevant detail stays a real Content or Conciseness finding. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-04"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-04. Supersedes the candidate half of OWN-W-027 (\"advisory feedback\") and refines OW-027 and OW-034. Enforced by WritingRuleEngine.DetectBodyLength (candidate Info), candidate firewall items 3 and 44, the reviewer prompt v6 and WritingValidWordingGuard kind word_count_guide.",
+        "checkIds": [
+          "letter_body_length"
+        ]
+      }
+    },
+    {
+      "id": "WA-09",
+      "section": "Numbers and units",
+      "severity": "major",
+      "title": "Numeric exceptions: digits for clinical values",
+      "body": "Use digits for age, dates, vital signs, investigation and laboratory results, medication doses and clinical measurements. '6 puffs' is correct and must never be rewritten as 'six puffs'. General descriptive numbers are written as words under house style.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "Salbutamol, 6 puffs. She is aged 61. Her blood pressure was 88/70 mmHg."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-05.",
+        "aiGradingLogic": "MODEL ANSWER: hard; doses and clinical values in digits, descriptive numbers in words (OWN-W-006, OA2-15, OA5-09). CANDIDATE: a dose or clinical value in digits is never a finding; a changed dose or value stays a real accuracy finding. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-05"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-05. Reaffirms OWN-W-006, G-W-106 and DH-W-045 for doses. Enforced by Model Answer rule 18, candidate firewall item 45, the reviewer prompt v6 and WritingValidWordingGuard kind dose_digits.",
+        "checkIds": [
+          "number_style_words_vs_digits"
+        ]
+      }
+    },
+    {
+      "id": "WA-10",
+      "section": "Format",
+      "severity": "major",
+      "title": "Dates and layout: one date family per letter",
+      "body": "One date-format family per letter is the established house rule. Accept slash, written or dot dates when used consistently, and accept the address and the date in either order. A mixed date format is not a grammar error. Spacing preferences, 'a.m.' or 'am', and other layout preferences never create arbitrary candidate penalties. An abbreviated year that makes a date ambiguous, a date that differs from the case notes and a genuine punctuation error (for example an extra full stop) stay real findings.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "On 08/01/2024 ... on 10/01/2024. Or: On 8 January 2024 ... on 10 January 2024."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-06.",
+        "aiGradingLogic": "MODEL ANSWER: one date family per letter (date_format_consistent). CANDIDATE: coaching only, zero score effect; date_format_consistent is coaching-only for candidates. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-06"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-06. Enforced by WritingRuleProvenance (date_format_consistent coaching-only), Model Answer rule 6, candidate firewall item 46, the reviewer prompt v6 and WritingValidWordingGuard kind date_format_family.",
+        "checkIds": [
+          "date_format_consistent"
+        ]
+      }
+    },
+    {
+      "id": "WA-11",
+      "section": "Organisation",
+      "severity": "major",
+      "title": "Urgent referral purpose and structure",
+      "body": "In an urgent referral the urgency is clear in the introduction, the current acute visit comes first in its own paragraph, relevant earlier history follows, then the applicable active conditions and their medications, then an actionable closure. Candidate wording is never required to mirror a Model Answer: urgency may be expressed in any clear way (for example urgently, as soon as possible, at your earliest convenience, without delay).",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "I am writing to refer Mr Weir urgently for your assessment and management of his acute presentation."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-07.",
+        "aiGradingLogic": "MODEL ANSWER: hard (OWN-W-015..OWN-W-019). CANDIDATE: judged by function; any clear expression of urgency satisfies urgent_intro_contains_urgent, and the structure is judged under Organisation and Layout, never by phrase match. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-07"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-07. Complements OWN-W-016, OWN-W-017, OWN-W-018 and OWN-W-019. Enforced by WritingRuleEngine.DetectUrgentIntro (candidate urgency vocabulary), Model Answer rule 16, candidate firewall item 47 and the reviewer prompt v6.",
+        "checkIds": [
+          "urgent_intro_contains_urgent"
+        ]
+      }
+    },
+    {
+      "id": "WA-12",
+      "section": "Determiners and pronouns",
+      "severity": "major",
+      "title": "Patient reference and neutral observations",
+      "body": "For an adult, the first mention in each body paragraph is title + surname, then pronouns as appropriate. The full first + last name appears in the Re: line only and is not repeated after it, the introduction included ('regarding Ms Garcia', never 'regarding Ms Isabel Garcia'). Keep neutral factual observations: a clinically relevant finding that the case notes record (for example 'visibly anxious') is never removed solely because it describes affect. Judgemental labels and emotional commentary the notes do not record stay out.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "I am writing to refer Mr Weir ... On examination, Mr Weir was visibly anxious and short of breath."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-08.",
+        "aiGradingLogic": "MODEL ANSWER: hard; full name only in the Re: line (body_uses_last_name_only), and a source-recorded affect observation is exempt from register_colloquial. CANDIDATE: a repeated full name is coaching only (body_uses_last_name_only is coaching-only); a neutral recorded observation is never a finding. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-08"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-08. SUPERSEDES the introduction full-name allowance of OA-03, OA2-04 and OA3-01, reaffirms OWN-W-011, and adds a recorded-observation exemption to OA5-26. Enforced by WritingRuleEngine.DetectFullNameRepeated and AffectRecordedInNotes, Model Answer rules 8a, 12, 20 and 37, candidate firewall items 18 and 48, the reviewer prompt v6 and WritingValidWordingGuard kind neutral_observation.",
+        "checkIds": [
+          "body_uses_last_name_only",
+          "register_colloquial"
+        ]
+      }
+    },
+    {
+      "id": "WA-13",
+      "section": "Format",
+      "severity": "major",
+      "title": "Professional output",
+      "body": "Canonical Model Answers contain no brackets, placeholders or contractions, and carry the correct sign-off and professional designation. Avoid vague duplication, and preserve the source meaning, dates, laterality, certainty and medication details exactly.",
+      "appliesTo": "all",
+      "enforcement": "ai-grounded",
+      "exemplarPhrases": [
+        "Yours sincerely, followed by one designation line (for example Doctor), with no brackets, placeholders or contractions anywhere in the letter."
+      ],
+      "params": {
+        "classification": "Owner Override",
+        "authority": "DR_HESHAM_DIRECT",
+        "evidence": "Owner final quality audit and acceptance requirements, 1 Dec 2026, section 02 (owner Writing clarifications), audit label W-09.",
+        "aiGradingLogic": "MODEL ANSWER: hard (OWN-W-005, OWN-W-030, sign-off checks, source fidelity). CANDIDATE: a changed date, side, certainty or medication detail stays a real accuracy finding; a bracket or contraction is coaching unless it harms clarity. Model Answer similarity contributes ZERO to the candidate score.",
+        "sourceRefs": [
+          "Owner final quality audit and acceptance requirements, 1 Dec 2026, W-09"
+        ],
+        "notes": "Owner final quality audit (WA, 1 Dec 2026), audit label W-09. Reaffirms OWN-W-005, OWN-W-030, OWN-W-026 and OA5-18. Enforced by Model Answer rule 4, candidate firewall item 49 and the reviewer prompt v6; WritingRuleEngine.DetectNoBrackets ignores transcription markers such as [illegible].",
+        "checkIds": [
+          "no_brackets_in_letter"
+        ]
       }
     }
   ],

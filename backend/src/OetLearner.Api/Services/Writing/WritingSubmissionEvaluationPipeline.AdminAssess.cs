@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing.Review;
@@ -55,6 +56,10 @@ public sealed partial class WritingSubmissionEvaluationPipeline
                 "This task cannot be assessed: " + (why.Count == 0 ? preflight.Status.ToString() : string.Join(", ", why)) + ".");
         }
 
+        // A linked platform task records who the writer is; the grader is told, exactly as it is for a candidate's submission.
+        var writerRole = string.IsNullOrWhiteSpace(request.WriterRole) ? null : request.WriterRole.Trim();
+        if (writerRole is not null) preflight = preflight with { WriterRole = writerRole };
+
         // Transient objects only: they are never added to the context, so nothing below can save them.
         var scenario = new WritingScenario
         {
@@ -63,6 +68,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             Profession = preflight.Profession,
             LetterType = (request.LetterType ?? string.Empty).Trim(),
             TaskPromptMarkdown = task,
+            WriterRole = writerRole,
         };
         var submission = new WritingSubmission
         {
@@ -73,7 +79,9 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             LetterContent = letter,
             LetterContentHash = ComputeHash(letter),
             WordCount = totalWords,
-            InputSource = "typed",
+            // A letter read from a page is assessed as the Paper-Based path assesses one: the grader and the reviewer are told they read a
+            // transcript of handwriting (the existing note), and what was done to check it.
+            InputSource = request.Transcribed ? "paper-ocr" : "typed",
             GradeEpoch = 1,
             Status = "grading",
             StartedAt = now,
@@ -81,12 +89,17 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             ClaimedAt = now,
             CreatedAt = now,
         };
+        _paperNote = request.Transcribed
+            ? OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.Build(request.TranscriptConfirmed ? WritingPaperVerification.Corrected : null, null)
+            : null;
 
         // No credit reservation: an admin test never touches a candidate's credits. freeSampleGrant only lifts the plan feature list
         // for this admin's own call, exactly as the admin re-review does; the kill switch, kill list and platform budget still apply.
         var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct, freeSampleGrant: true, adminLetterTest: true);
 
         var candidateFindings = MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings);
+        // Kept as they stood before the secondary reviewer, so a stored run shows what the review changed.
+        var primaryFindings = candidateFindings;
 
         var reviewMode = gradeReviewer is null ? WritingReviewMode.Off : await gradeReviewer.GetModeAsync(ct);
         WritingReviewOutcome? review = null;
@@ -171,21 +184,32 @@ public sealed partial class WritingSubmissionEvaluationPipeline
                 evidence?.StrengthObservation ?? string.Empty, evidence?.LimitationObservation ?? string.Empty, evidence?.ImprovementAction ?? string.Empty);
         }).ToList();
 
+        IReadOnlyList<(int Start, int Length)> marks = request.Transcribed ? WritingTranscriptMarks.Find(letter) : Array.Empty<(int Start, int Length)>();
+        var reviewerGuardKinds = ReviewerGuardKinds(review);
         var findings = report.Errors
             .OrderBy(e => e.IsGroupedDuplicate)
             .ThenBy(e => e.StartOffset ?? int.MaxValue)
-            .Select(e => new WritingLetterAssessmentFinding(
-                e.PrimaryCriterionCode, e.Severity, e.Category, e.CandidateWording,
-                string.IsNullOrWhiteSpace(e.WhyItMatters) ? e.Category : e.WhyItMatters!,
-                e.Correction, e.RuleSource,
-                WritingCandidateSeverityPolicy.IsGraderRuleId(e.RuleSource) ? "grader" : "rulebook",
-                e.StartOffset, e.EndOffset, e.IsGroupedDuplicate))
+            .Select(e => AdminFinding(
+                e.PrimaryCriterionCode, e.Severity, e.Category, e.CandidateWording, e.WhyItMatters, e.Correction, e.RuleSource,
+                e.StartOffset, e.EndOffset, e.IsGroupedDuplicate, letter, request.Transcribed, marks, reviewerGuardKinds))
             .ToList();
+        // The grade and the findings as they stood before the secondary reviewer (the same classification, no reviewer flags).
+        var noReviewerKinds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var primary = new WritingLetterAssessmentPrimary(
+            new[] { rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6 },
+            rubric.C1 + rubric.C2 + rubric.C3 + rubric.C4 + rubric.C5 + rubric.C6,
+            rubric.EstimatedScaledScore,
+            primaryFindings
+                .Select(f => AdminFinding(
+                    f.PrimaryCriterionCode, f.Severity, f.Category, f.Quote, f.Message, f.FixSuggestion, f.RuleId,
+                    f.StartOffset, f.EndOffset, false, letter, request.Transcribed, marks, noReviewerKinds))
+                .ToList());
         var facts = report.Facts
             .Select(f => new WritingLetterAssessmentFact(f.Classification, f.FactText, f.SourceReference, f.CandidateStatus, f.CandidateExcerpt, f.Explanation))
             .ToList();
 
-        var body = CountWords(WritingModelAnswerWordCounter.ExtractBody(letter));
+        // A "DOB:" line under the Re: line belongs to the reference block, so it is not counted as body text.
+        var body = CountWords(WritingLetterBody.Extract(letter));
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
         var words = new WritingLetterAssessmentWords(
@@ -199,22 +223,157 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             metadata.RulebookVersion, metadata.AppliedRulesCount,
             preflight.RulePackVersion,
             await ResolveCanonVersionAsync(ct),
-            "Same grader, rulebook, rule engine, secondary reviewer and report builder as candidate Writing grading.");
+            "Same grader, rulebook, rule engine, secondary reviewer and report builder as candidate Writing grading.",
+            HouseStyleVersion: OetLearner.Api.Services.Rulebook.WritingRev8HouseStyle.Version,
+            RuleProvenanceVersion: OetLearner.Api.Services.Rulebook.WritingRuleProvenance.Version);
 
         var notes2 = new List<string>
         {
             "Nothing was saved to any candidate record, and no candidate credit, notification, streak or readiness figure was touched.",
             "The result is a fresh assessment: no earlier grade was reused.",
             "Optional tutor-review checks that are switched off on the platform (the Jev hooks) are not part of this run.",
+            "The length of the letter is information only: length alone never changes a score.",
         };
         if (!body.Equals(totalWords)) notes2.Add($"The letter has {totalWords} words in total and {body} in the body.");
+        if (request.Transcribed)
+        {
+            notes2.Add("The letter was read from a page. The grader was told it reads a transcript of handwriting, and a point that rests on a word the read could not settle is listed under \"Verify against the handwriting\", not as the candidate's error.");
+        }
+
+        var (actualCost, usageRows) = await AdminRunCostAsync(submissionId, adminUserId, now, review, ct);
 
         return new WritingLetterAssessmentResult(
             now, preflight.Profession, preflight.LetterType, criteria,
             grade.RawTotal, AssessCriteria.Sum(c => c.Max), scaled, grade.BandLabel, scaled >= OetScoring.ScaledPassGradeB,
             reviewStatus, reviewNote, findings, facts,
             JsonStrings(report.TopPrioritiesJson), JsonStrings(report.StrengthsJson),
-            words, versions, notes2);
+            words, versions, notes2,
+            Primary: primary, ActualCostUsd: actualCost, UsageRowsCounted: usageRows, Transcribed: request.Transcribed);
+    }
+
+    private static string GuardKey(string? quote, int? start)
+        => (quote ?? string.Empty).Trim() + "|" + (start is { } s ? s.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
+
+    /// <summary>The valid-wording kinds the secondary reviewer recorded ("&lt;finding id&gt;:valid_wording:&lt;kind&gt;"), by the finding they belong to.</summary>
+    private static Dictionary<string, string> ReviewerGuardKinds(WritingReviewOutcome? review)
+    {
+        var kinds = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (review is null) return kinds;
+        const string marker = ":valid_wording:";
+        foreach (var flag in review.Notes.Flags)
+        {
+            var at = flag.IndexOf(marker, StringComparison.Ordinal);
+            if (at <= 0) continue;
+            var id = flag[..at];
+            var finding = review.Findings.FirstOrDefault(f => f.Id == id)?.Finding;
+            if (finding is not null) kinds[GuardKey(finding.Quote, finding.StartOffset)] = flag[(at + marker.Length)..];
+        }
+
+        return kinds;
+    }
+
+    /// <summary>
+    /// One finding as the admin tool shows it, with the kind of point it is (owner rules, 2 Dec 2026). Only a score-bearing finding is an error
+    /// of the letter: a house preference is house style, valid wording is an acceptable alternative, and on a letter read from a page a point
+    /// that rests on a word the read could not settle is a question about the handwriting. Display only: no score is changed here.
+    /// </summary>
+    private static WritingLetterAssessmentFinding AdminFinding(
+        string criterion, string severity, string category, string? quote, string? message, string? correction, string? ruleSource,
+        int? start, int? end, bool groupedDuplicate, string letter, bool transcribed,
+        IReadOnlyList<(int Start, int Length)> marks, IReadOnlyDictionary<string, string> reviewerGuardKinds)
+    {
+        var fromGrader = WritingCandidateSeverityPolicy.IsGraderRuleId(ruleSource);
+        var info = string.Equals(severity, WritingCandidateSeverityPolicy.Info, StringComparison.OrdinalIgnoreCase);
+        string? guardKind = null;
+        // The words the valid-wording guard put on the finding, when it decided this one.
+        string? guardMessage = null;
+        if (fromGrader)
+        {
+            if (reviewerGuardKinds.TryGetValue(GuardKey(quote, start), out var recorded))
+            {
+                guardKind = recorded;
+                guardMessage = message ?? string.Empty;
+            }
+            else if (WritingValidWordingGuard.Check(quote, message, letter, correction) is { } verdict)
+            {
+                guardKind = verdict.Kind;
+                guardMessage = verdict.Message;
+            }
+            else if (info && WritingFindingClassifications.IsValidWordingMessage(message))
+            {
+                // shortcut: a grader finding the guard demoted inside the rubric parse carries the guard's neutral message and no kind, so it is
+                // recognised here by that wording. Carry the kind out of the rubric call if a guard message ever stops being recognisable.
+                guardMessage = message;
+            }
+        }
+
+        var (checkId, _) = WritingCandidateSeverityPolicy.Resolve(ruleSource);
+        string classification;
+        if (guardMessage is not null)
+        {
+            classification = WritingFindingClassifications.ForVerdict(guardMessage);
+        }
+        else if (OetLearner.Api.Services.Rulebook.WritingRuleProvenance.TryGet(checkId, out var provenance)
+                 && provenance.CandidateBehavior == OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.AcceptAlternative)
+        {
+            classification = WritingFindingClassifications.AcceptableAlternative;
+        }
+        else if (info)
+        {
+            classification = WritingFindingClassifications.HouseStyle;
+        }
+        else
+        {
+            classification = WritingCandidateSeverityPolicy.IsScoreBearing(WritingCandidateSeverityPolicy.InputFor(ruleSource, severity))
+                ? WritingFindingClassifications.Error
+                : WritingFindingClassifications.HouseStyle;
+        }
+
+        string? note = null;
+        if (transcribed && WritingTranscriptMarks.Touches(marks, quote, start, end))
+        {
+            classification = WritingFindingClassifications.VerifyTranscription;
+            severity = WritingCandidateSeverityPolicy.Info;
+            note = WritingTranscriptMarks.VerifyNote;
+        }
+
+        return new WritingLetterAssessmentFinding(
+            criterion, severity, category, quote,
+            string.IsNullOrWhiteSpace(message) ? category : message!,
+            correction, ruleSource, fromGrader ? "grader" : "rulebook", start, end, groupedDuplicate,
+            Classification: classification,
+            RuleId: guardMessage is null ? null : WritingFindingClassifications.RuleIdForVerdict(guardKind, guardMessage), Note: note);
+    }
+
+    /// <summary>
+    /// The provider cost of this run, from the AI usage rows its calls wrote. A row is counted only when it can be tied to the run: the
+    /// reviewer reported it as its own, or its operation carries this run's transient submission id. Null when no row could be tied (for
+    /// example while call coordination is switched off), so an unrelated call of the same administrator is never added to the run.
+    /// </summary>
+    private async Task<(decimal? Cost, int Rows)> AdminRunCostAsync(
+        Guid submissionId, string adminUserId, DateTimeOffset startedAt, WritingReviewOutcome? review, CancellationToken ct)
+    {
+        try
+        {
+            var idN = submissionId.ToString("N");
+            var idD = submissionId.ToString();
+            var since = startedAt.AddMinutes(-1);
+            var reviewerRows = review is null ? new List<string>() : review.Notes.UsageRecordIds.Distinct().ToList();
+            var costs = await db.AiUsageRecords.AsNoTracking()
+                .Where(u => reviewerRows.Contains(u.Id)
+                    || (u.UserId == adminUserId && u.CreatedAt >= since && u.OperationId != null
+                        && db.AiOperations.Any(o => o.Id == u.OperationId && (o.ResourceId == idN || o.ResourceId == idD))))
+                .Select(u => u.CalculatedCostUsd ?? u.CostEstimateUsd)
+                .ToListAsync(ct);
+            if (costs.Count == 0) return (null, 0);
+            return (costs.Sum(), costs.Count);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A paid grade is never lost to a cost lookup: the cost stays in AI usage.
+            logger.LogWarning(ex, "Admin letter assessment: the run's AI usage cost could not be read ({Type}).", ex.GetType().Name);
+            return (null, 0);
+        }
     }
 
     /// <summary>The text of every element of a JSON array (a string, or the string properties of an object joined), or empty when it is not an array.</summary>

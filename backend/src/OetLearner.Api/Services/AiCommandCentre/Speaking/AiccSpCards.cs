@@ -191,7 +191,14 @@ public static class AiccSpPlatformMapper
     }
 
     public static string ComposeHiddenInformation(AiccSpScenario s)
-        => string.Join("\n", s.Facts.Select(f => $"- {f.Text} [{AiccSpDisclosure.Describe(f.Disclosure, f.Trigger)}]"));
+    {
+        // The equivalent questions (alsoAccept) are written in only while the whole text still fits the script field: the rule itself already says
+        // "any question that reasonably asks about", so leaving them out never brings back an exact-phrase trigger.
+        var full = string.Join("\n", s.Facts.Select(f => "- " + f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger, f.AlsoAccept) + "]"));
+        return full.Length <= HiddenMax
+            ? full
+            : string.Join("\n", s.Facts.Select(f => "- " + f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger) + "]"));
+    }
 
     public static string ComposePatientBackground(AiccSpScenario s)
     {
@@ -208,12 +215,25 @@ public static class AiccSpPlatformMapper
             if (values.Count > 0) AddLine(label, string.Join("; ", values));
         }
 
+        // The prohibited actions and the safety-net ride along only as far as the script field has room: they are cut, never the cause of an overflow,
+        // so a scenario that fitted the platform card before these two lines existed still fits.
+        void AddBounded(string label, string value)
+        {
+            var text = (value ?? "").Trim();
+            if (text.Length == 0) return;
+            var room = BackgroundMax - sb.Length - label.Length - 3;
+            if (room < 20) return;
+            sb.Append('\n').Append(label).Append(": ").Append(text.Length <= room ? text : text[..(room - 3)].TrimEnd() + "...");
+        }
+
         AddLine("Communication style", p.CommunicationStyle);
         AddLine("Health literacy", p.HealthLiteracy);
         AddList("Fears and concerns", p.Fears);
         AddList("Points of resistance", p.ResistancePoints);
         AddList("Softens when", p.SofteningConditions);
         AddLine("Expected progress", p.ExpectedProgress);
+        AddBounded("You must never", string.Join("; ", s.ProhibitedActions));
+        AddBounded("Safety-net", p.SafetyNet);
         return sb.ToString().Trim();
     }
 
@@ -299,10 +319,16 @@ public static class AiccSpPlatformMapper
 }
 
 /// <summary>The printable form of a scenario for the export layer. Block kinds: heading, paragraph, list and keyvalue (Text is the label and the single
-/// Items entry is the value). Both cards are printed; the interlocutor card is an admin and tutor document.</summary>
+/// Items entry is the value). The export layer takes ONE document per asset version, so the three outputs are three headed sections of it: the candidate
+/// card, the role-player card (setting, role, background and prompts only) and the confidential internal persona. The three SEPARATE files are the
+/// exam-style PDFs of <c>AiccOetPdf</c> (kinds candidate, interlocutor and persona).</summary>
 public sealed class AiccSpPrintMapper : IAiccPrintMapper
 {
     public bool Handles(string skill, string assetType) => skill == AiccSkills.Speaking && assetType == AiccSp.AssetType;
+
+    /// <summary>One clinical fact as the internal persona prints it: the fact, its disclosure rule with the equivalent questions, and why it exists.</summary>
+    private static string PersonaFactLine(AiccSpFact f)
+        => f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger, f.AlsoAccept) + "]" + (f.Purpose.Length > 0 ? " Purpose: " + f.Purpose : "");
 
     public AiccPrintDocument Map(AiccAsset asset, AiccAssetVersion version)
     {
@@ -320,10 +346,15 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
             new("keyvalue", "Patient", [c.Patient]),
             new("paragraph", c.Background),
             new("list", "Tasks", c.Tasks.Select(t => t.Text).ToList()),
-            new("heading", "Interlocutor card"),
+            // The role-player card: what the role-player needs on one page, and nothing of the internal persona.
+            new("heading", "Role-player card"),
+            new("keyvalue", "Setting", [i.Setting]),
             new("keyvalue", "Role", [i.Role]),
             new("paragraph", i.Background),
             new("list", "Prompts", i.Prompts.Select(p => p.Text).ToList()),
+            // The internal persona: confidential, for the people who build and review the scenario. Never given to a candidate or printed on a card.
+            new("heading", "Internal persona (confidential)"),
+            new("paragraph", "CONFIDENTIAL - INTERNAL. Not for candidates and not part of either card."),
             new("keyvalue", "Opening line", [i.Persona.OpeningLine]),
             new("keyvalue", "Emotional stance", [i.Persona.EmotionalStance]),
             new("keyvalue", "Communication style", [i.Persona.CommunicationStyle]),
@@ -332,12 +363,14 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
             new("list", "Points of resistance", i.Persona.ResistancePoints),
             new("list", "Softens when", i.Persona.SofteningConditions),
             new("keyvalue", "Expected progress", [i.Persona.ExpectedProgress]),
-            new("keyvalue", "Ending", [i.Persona.Ending]),
-            new("list", "Hidden facts and disclosure rules",
-                i.HiddenFacts.Select(f => $"{f.Text} [{AiccSpDisclosure.Describe(f.Disclosure, f.Trigger)}]").ToList()),
+            new("keyvalue", "Likely natural close (not a script)", [i.Persona.Ending]),
+            new("list", "Clinical facts and when they are disclosed", i.HiddenFacts.Select(PersonaFactLine).ToList()),
             new("list", "Prohibited actions", i.ProhibitedActions),
             new("keyvalue", "Exam Mode", [i.ExamNoCoaching ? "No coaching, no hidden hints." : "Coaching is not forbidden: fix this before release."]),
         };
+        if (i.Persona.Branches.Count > 0) blocks.Add(new("list", "Branches", i.Persona.Branches));
+        if (i.Persona.SafetyNet.Length > 0) blocks.Add(new("keyvalue", "Safety-net", [i.Persona.SafetyNet]));
+        if (s.ClinicalReviewNotes.Count > 0) blocks.Add(new("list", "For the clinical reviewer to confirm", s.ClinicalReviewNotes));
 
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -364,7 +397,7 @@ public static class AiccSpVariantBuilder
     private static string? S(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     /// <param name="sourceJson">The source version's content.</param>
-    /// <param name="patchJson">A JSON object with a <c>persona</c> object and optional <c>factRules</c> [{id, disclosure, trigger, keywords}],
+    /// <param name="patchJson">A JSON object with a <c>persona</c> object and optional <c>factRules</c> [{id, disclosure, trigger, alsoAccept, purpose, keywords}],
     /// <c>prompts</c> [{id, text}] and <c>resistance</c> (low, medium or high). Nothing else is read.</param>
     public static Result Build(string sourceJson, string patchJson, string? title, string sourceAssetId, string sourceVersionId)
     {
@@ -397,10 +430,13 @@ public static class AiccSpVariantBuilder
                 {
                     if (factNode is not JsonObject fact || S(fact["id"]) != id) continue;
                     // Only the rule changes. The fact text and id stay exactly as approved.
-                    foreach (var key in new[] { "disclosure", "trigger", "keywords" })
+                    foreach (var key in new[] { "disclosure", "trigger", "keywords", "alsoAccept", "purpose" })
                     {
                         if (rule[key] is { } ruleValue) fact[key] = JsonNode.Parse(ruleValue.ToJsonString());
                     }
+
+                    // A new trigger without its own equivalents must not keep the source's: they were written for the old topic.
+                    if (rule["trigger"] is not null && rule["alsoAccept"] is null) fact.Remove("alsoAccept");
                 }
             }
         }

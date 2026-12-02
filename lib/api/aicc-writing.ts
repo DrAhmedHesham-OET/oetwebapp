@@ -200,6 +200,16 @@ export interface WrRelevanceReport {
   ledgerEntryIds: string[];
 }
 
+/** A person's recorded decision on one blind-relevance disagreement line. It is a record beside the version: it never changes the version's content or hash. */
+export interface WrRelevanceDecision {
+  line: number;
+  decision: 'keep_author' | 'accept_reviewer' | string;
+  note: string | null;
+  decidedBy: string;
+  decidedByName: string;
+  decidedAt: string;
+}
+
 export interface WrEditSpan {
   id: string;
   paragraphRole: string;
@@ -261,6 +271,8 @@ export interface WrAnalysis {
   ruleClassNote: string;
   /** The platform Model Answer rulebook gate (the same detectors the stored Model Answers use) run on this version's model answer. */
   engineCheck: { ran: boolean; validatorVersion: string | null; rulebookVersion: string | null; rulePack: string | null; findings: number; note: string };
+  /** The recorded human decisions on blind-relevance disagreements. A major disagreement with no decision shows as a medium finding in `issues`. */
+  relevanceDecisions?: WrRelevanceDecision[] | null;
 }
 
 /** The parts of an asset's content JSON the studio draws. Parsed on the client from `WrAnalysis.contentJson`; every field may be missing. */
@@ -271,7 +283,13 @@ export interface WrContent {
   origin?: string;
   recipient?: { name?: string; role?: string; knowsPatient?: boolean; address?: string[] };
   task?: { instruction?: string; writerRole?: string; todayDate?: string; purpose?: string; expectedAction?: string };
-  caseNotes?: Array<{ n: number; text: string; relevance?: string }>;
+  /** `kind: 'heading'` marks a section heading (layout, not a patient fact: no relevance label, never cited). A line without a kind is a fact. */
+  caseNotes?: Array<{ n: number; text: string; relevance?: string; kind?: string }>;
+  factSkeleton?: {
+    patient?: { title?: string | null; name?: string | null; dateOfBirth?: string | null; age?: number | string | null; sex?: string | null };
+    writer?: { role?: string | null };
+    writerRole?: string | null;
+  };
   modelAnswer?: {
     date?: string;
     recipientBlock?: string[];
@@ -347,6 +365,24 @@ export interface WrDetection {
 
 export type WrAssessMode = 'full' | 'letter_only';
 
+/** Why a page read ended as it did. A read that kept no words is a FAILED read with one of these reasons, never a read of nothing. */
+export type WrReadReason =
+  | 'ok'
+  | 'typed_page'
+  | 'blank'
+  | 'all_text_excluded_as_printed'
+  | 'unreadable'
+  | 'rotated_or_cropped'
+  | 'provider_error';
+
+/** A place in a page's text the reader could not settle: an unread word ([?]) or struck-through text. start and length are character positions in the page text. */
+export interface WrUncertainSpan {
+  line: number;
+  start: number;
+  length: number;
+  text: string;
+}
+
 export interface WrReadPage {
   page: number;
   text: string;
@@ -354,6 +390,23 @@ export interface WrReadPage {
   source: 'vision' | 'ocr' | 'pdf_text' | 'docx' | 'text';
   legibility: 'good' | 'fair' | 'poor' | null;
   warnings: string[];
+  reason: WrReadReason;
+  reasonText: string;
+  words: number;
+  /** typed = a typed or printed page whose text was kept; handwritten = a handwriting read; null when the reader could not tell. */
+  kind: 'typed' | 'handwritten' | null;
+  uncertain: WrUncertainSpan[] | null;
+  /** The hash and size of the uploaded file. The file itself is never stored. */
+  sha256: string | null;
+  bytes: number;
+  /** What this page's reader calls cost (the ledger's per-page rate). */
+  estimatedCostUsd: number;
+  readerCalls: number;
+  /** The second reader ran for this page. */
+  fallbackRan: boolean;
+  /** The first reader kept nothing and a second reader can be tried (one more paid read, only on a click). */
+  fallbackAvailable: boolean;
+  fallbackEstimateUsd: number;
 }
 
 /** One uploaded file, read. A photo is one page; a PDF is one entry per page. Case-note files also come back split into task and note lines. */
@@ -368,6 +421,16 @@ export interface WrReadFile {
   warnings: string[];
   injectionSignals: string[];
   split: { taskText: string; noteLines: string[] } | null;
+  /** The file's outcome: a file whose pages kept no words carries the first failed page's reason, never ok. */
+  reason: WrReadReason;
+  reasonText: string;
+  words: number;
+  sha256: string | null;
+  bytes: number;
+  estimatedCostUsd: number;
+  fallbackAvailable: boolean;
+  fallbackEstimateUsd: number;
+  draftId: string | null;
 }
 
 /** Where the letter text came from, kept so the report can show the OCR text next to the corrected text. */
@@ -377,6 +440,22 @@ export interface WrAssessSource {
   /** The text exactly as read from the pages, before any correction. */
   ocrText?: string | null;
   ocrEdited: boolean;
+}
+
+/** What is kept about one page that was read for a letter. The page image is never sent with the assessment or stored. */
+export interface WrAssessPageMeta {
+  page: number;
+  fileName?: string | null;
+  sha256?: string | null;
+  bytes: number;
+  /** vision | ocr | pdf_text | docx | text | typed (typed by the administrator). */
+  source?: string | null;
+  reason?: string | null;
+  words: number;
+  uncertainCount: number;
+  costUsd: number;
+  /** The administrator changed the text after it was read. */
+  edited: boolean;
 }
 
 /** Assess a candidate letter (admin letter test): the platform's own grader on a pasted or uploaded letter. Saves nothing about any candidate.
@@ -390,7 +469,62 @@ export interface WrAssessInput {
   todayDate?: string | null;
   label?: string | null;
   source?: WrAssessSource | null;
+  /** The letter text came from a page read; transcriptConfirmed = "I have checked the transcript against the pages" was ticked (required then). */
+  transcribed?: boolean;
+  transcriptConfirmed?: boolean;
+  pageReads?: WrAssessPageMeta[] | null;
+  /** The id of this assessment draft, made in the browser and sent with each page read, so the ledger ties the reads to the assessment. */
+  draftId?: string | null;
+  /** A platform Writing task: its stored task and case notes are used (the pasted ones are ignored). Its Model Answer is never loaded. */
+  linkedTaskId?: string | null;
+  linkedTaskTitle?: string | null;
+  linkedTaskCode?: string | null;
+  writerRole?: string | null;
+  /** The answer to "This will cost about $X. Continue?" (asked only above the confirmation limit). */
+  confirmSpend?: boolean;
 }
+
+/** What one test was estimated to cost before the click, and what it cost. actualUsd is null when the cost could not be tied to the run. */
+export interface WrAssessCost {
+  estimateUsd: number;
+  estimateBasis: string | null;
+  actualUsd: number | null;
+  actualBasis: string | null;
+  pageReadsUsd: number;
+  ledgerEntryIds: string[] | null;
+}
+
+export interface WrAssessEstimate {
+  usd: number;
+  /** Where the figure comes from: the average of recent ledger entries, or a setting. */
+  basis: string;
+  samples: number;
+}
+
+/** The estimated cost of each paid click of the letter test, shown before the click. */
+export interface WrAssessEstimates {
+  readPage: WrAssessEstimate;
+  letterOnly: WrAssessEstimate;
+  full: WrAssessEstimate;
+  /** True when a failed first read offers "Try the second reader" instead of running it automatically. */
+  secondReaderAsksFirst: boolean;
+  confirmAboveUsd: number;
+  /** Letters under this many words are refused: nothing is assessed or charged. */
+  minWords: number;
+}
+
+/** One platform Writing task offered by "Use a platform task". No task text, case notes or Model Answer is returned. */
+export interface WrAssessTask {
+  id: string;
+  code: string | null;
+  title: string;
+  profession: string;
+  letterType: string;
+  status: string;
+}
+
+/** What kind of point a finding is. Only an error is a fault of the candidate's letter. */
+export type WrFindingClassification = 'error' | 'house_style' | 'acceptable_alternative' | 'verify_transcription';
 
 export interface WrAssessRow {
   id: string;
@@ -428,6 +562,11 @@ export interface WrAssessFinding {
   startOffset: number | null;
   endOffset: number | null;
   isGroupedDuplicate: boolean;
+  /** Absent on a test stored before 2 Dec 2026 (read it as an error). */
+  classification?: WrFindingClassification;
+  /** The rulebook row the finding rests on (for example OWN-W-021, WA-06), or "criterion:<name>". */
+  ruleId?: string | null;
+  note?: string | null;
 }
 
 export interface WrAssessFact {
@@ -467,8 +606,16 @@ export interface WrAssessResult {
     rulePackVersion: string;
     canonVersion: string | null;
     method: string;
+    houseStyleVersion?: string | null;
+    ruleProvenanceVersion?: string | null;
   };
   notes: string[];
+  /** The primary grade and its findings before the secondary reviewer. Absent on older tests. */
+  primary?: { scores: number[]; rawTotal: number; estimatedScaledScore: number; findings: WrAssessFinding[] } | null;
+  /** The provider cost of this run's AI usage rows, when they could be tied to the run. */
+  actualCostUsd?: number | null;
+  usageRowsCounted?: number;
+  transcribed?: boolean;
 }
 
 /** One of the six OET criteria in a letter-only assessment. Without the case notes some cannot be judged. */
@@ -495,6 +642,11 @@ export interface WrLetterOnlyFinding {
   quote: string | null;
   correction: string | null;
   why: string;
+  /** The next four are absent on a test stored before 2 Dec 2026 (read it as an error with no rule). */
+  criterion?: string;
+  ruleId?: string;
+  classification?: WrFindingClassification;
+  note?: string | null;
 }
 
 export interface WrLetterOnlyResult {
@@ -510,12 +662,19 @@ export interface WrLetterOnlyResult {
   /** Plain statement of why there is no overall Writing Assessment Score. */
   scoreStatement: string;
   findings: WrLetterOnlyFinding[];
-  layout: Array<{ check: string; ok: boolean; detail: string }>;
+  /** info = an information-only row (the length of the body): never shown as a fault. */
+  layout: Array<{ check: string; ok: boolean; detail: string; info?: boolean }>;
   organisation: string[];
   genre: string[];
   words: { totalWords: number; bodyWords: number; guideMin: number; guideMax: number; bodyWithinGuide: boolean; convention: string };
   model: { provider: string; model: string; costUsd: number; ledgerEntryIds: string[] };
   notes: string[];
+  /** Kept so a stored test can be audited without another model call. Absent on older tests. */
+  rawReply?: string | null;
+  promptVersion?: string | null;
+  houseStyleVersion?: string | null;
+  rulebookVersion?: string | null;
+  transcribed?: boolean;
 }
 
 export interface WrAssessView {
@@ -533,6 +692,8 @@ export interface WrAssessView {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** The estimate shown before the run and the actual cost after it. Absent on a test stored before costs were recorded. */
+  cost?: WrAssessCost | null;
 }
 
 export type WrAssessFormat = 'pdf' | 'docx' | 'json';
@@ -619,6 +780,9 @@ export const aiccWritingApi = {
   readiness: () => apiClient.get<WrReadiness>(`${w}/readiness`),
   assets: (params: { status?: string; search?: string; take?: number } = {}) => apiClient.get<{ items: WrAssetRow[] }>(`${w}/assets${q(params)}`),
   analysis: (versionId: string) => apiClient.get<WrAnalysis>(`${w}/versions/${enc(versionId)}/analysis`),
+  /** Records a person's decision on one blind-relevance disagreement line (audited). It changes no label and no content; the fresh analysis comes back. */
+  relevanceDecision: (versionId: string, body: { line: number; decision: 'keep_author' | 'accept_reviewer'; note?: string }) =>
+    jsonPost<WrAnalysis>(`${w}/versions/${enc(versionId)}/relevance-decisions`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   websiteJson: (versionId: string) => apiClient.get<WrWebsiteExport>(`${w}/versions/${enc(versionId)}/website-json`),
   revalidate: (params: { scope?: string; profession?: string; flag?: string; skip?: number; take?: number } = {}) =>
     apiClient.get<WrRevalidationReport>(`${w}/revalidate-existing${q(params)}`),
@@ -644,12 +808,15 @@ export const aiccWritingApi = {
   importExtraction: (id: string) => apiClient.get<WrImportExtraction>(`${w}/import/${enc(id)}`),
   confirmImport: (id: string, body: WrImportConfirm) => jsonPost<AccAssetDetail>(`${w}/import/${enc(id)}/confirm`, body, { maxRetries: 0, timeoutMs: 60_000 }),
 
-  /** Reads ONE uploaded file (a photo, a PDF, a Word file or text) for the letter uploader. Call it once per file, in page order. */
-  readPage: (file: File, kind: 'letter' | 'notes', paperScan: boolean) => {
+  /** Reads ONE uploaded file (a photo, a PDF, a Word file or text) for the letter uploader. Call it once per file, in page order.
+   *  allowFallback = "Try the second reader" (one more paid read, straight to the second reader); draftId ties the read's ledger row to the assessment. */
+  readPage: (file: File, kind: 'letter' | 'notes', paperScan: boolean, opts: { allowFallback?: boolean; draftId?: string } = {}) => {
     const form = new FormData();
     form.append('file', file, file.name);
     form.append('kind', kind);
     form.append('paperScan', paperScan ? 'true' : 'false');
+    if (opts.allowFallback) form.append('allowFallback', 'true');
+    if (opts.draftId) form.append('draftId', opts.draftId);
     // `json: false` is load-bearing: the default Content-Type: application/json would overwrite the multipart boundary. A handwriting read can take a minute.
     return apiRequest<WrReadFile>(`${w}/assess/read-page`, { method: 'POST', body: form }, { json: false, timeoutMs: 280_000, maxRetries: 0 });
   },
@@ -657,6 +824,10 @@ export const aiccWritingApi = {
   detect: (body: { taskText?: string; caseNotes?: string; letterText?: string }) =>
     jsonPost<WrDetection>(`${w}/assess/detect`, body, { maxRetries: 0, timeoutMs: 30_000 }),
   assessStart: (body: WrAssessInput) => jsonPost<WrAssessRow>(`${w}/assess`, body, { maxRetries: 0, timeoutMs: 60_000 }),
+  /** What a page read, a letter-only assessment and a full assessment are estimated to cost, shown before each paid click. Free: reads the ledger only. */
+  assessEstimates: () => apiClient.get<WrAssessEstimates>(`${w}/assess/estimates`),
+  /** "Use a platform task": up to ten Writing tasks by id, task code or part of the title. Free. */
+  assessTaskSearch: (query: string) => apiClient.get<{ items: WrAssessTask[] }>(`${w}/assess/tasks${q({ query })}`),
   assessList: () => apiClient.get<{ items: WrAssessRow[] }>(`${w}/assess${q({ take: 30 })}`),
   assessGet: (id: string) => apiClient.get<WrAssessView>(`${w}/assess/${enc(id)}`),
   assessReport: (id: string, format: WrAssessFormat) => fetchAuthorizedBlob(`${w}/assess/${enc(id)}/report${q({ format })}`),

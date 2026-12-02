@@ -15,9 +15,9 @@ export const MAX_AUTO_RETRIES = 2;
 const WAITING = new Set(['queued', 'run_requested', 'running']);
 const RESUMABLE = new Set(['failed', 'paused', 'blocked']);
 
-// A job stopped by a switch, the provider list or the daily limit would only stop again: resuming it automatically is pointless, so the owner sees the reason.
+// A job stopped by a switch, the provider list or the daily or monthly limit would only stop again: resuming it automatically is pointless, so the owner sees the reason.
 const CONFIGURATION_STOP =
-  /switched off|not in the allowed|daily limit|spend cap|is not active|no bundle|not allowed|forbidden|paid provider calls|aicc_(generation_disabled|review_disabled|writing_paid_off|provider_not_allowed|daily_cap_reached|agent_not_active|no_bundle|bundle_no_model|not_grounded|forbidden)/i;
+  /switched off|not in the allowed|daily limit|monthly limit|spend limit|spend cap|budget_cap_reached|is not active|no bundle|not allowed|forbidden|paid provider calls|aicc_(generation_disabled|review_disabled|writing_paid_off|provider_not_allowed|daily_cap_reached|monthly_cap_reached|agent_not_active|no_bundle|bundle_no_model|not_grounded|forbidden)/i;
 
 function retryable(detail: AccJobDetail): boolean {
   if (!RESUMABLE.has(detail.job.status)) return false;
@@ -147,6 +147,7 @@ export default function GenerationProgress({ initial, stageLabels, readyText, op
               {STEP_WORD[s.status] ?? s.status}
             </Badge>
             <span>{plainStage(s.name, stageLabels)}</span>
+            {s.costUsd !== null && s.costUsd !== undefined ? <span className="text-xs text-admin-fg-muted">actual cost {usd(s.costUsd)}</span> : null}
             {s.status === 'failed' && s.errorMessage ? <span className="text-xs text-red-700 dark:text-red-300">{s.errorMessage}</span> : null}
           </li>
         ))}

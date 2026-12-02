@@ -12,7 +12,7 @@ const LEVEL_TONE: Record<PgSpendAlert['level'], 'info' | 'warning' | 'danger'> =
   limit_reached: 'danger',
 };
 
-/** Spend against the daily limit at the alert thresholds (50, 75, 90 and 100 percent by default). Shown on the Operations tab (Spend and reconciliation); it is not on the Overview. Alerts are shown only: they never stop a call. */
+/** Spend against the daily and the monthly limit at the alert thresholds (50, 75, 90 and 100 percent by default). Shown on the Operations tab (Spend and reconciliation); it is not on the Overview. Alerts are shown only: they never stop a call. */
 export default function SpendAlertsCard() {
   const { data, error, loading } = useAccData(() => aiccPlaygroundApi.spendAlerts());
 
@@ -21,7 +21,8 @@ export default function SpendAlertsCard() {
       <CardHeader>
         <CardTitle>Spend alerts</CardTitle>
         <CardDescription>
-          The Command Centre&apos;s own ledger against the daily dollar limit. The limit itself stops new calls; the alerts only warn before it is reached.
+          The Command Centre&apos;s own ledger against the daily and the monthly dollar limit. A limit itself stops new paid actions; the alerts only warn before it is
+          reached. Neither applies to live candidate marking.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -42,6 +43,17 @@ export default function SpendAlertsCard() {
                 <Badge variant="warning">no daily limit set</Badge>
               )}
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="muted">this month (UTC) {usd(data.spentThisMonthUsd ?? 0)}</Badge>
+              {data.monthlyCapSet ? (
+                <Badge variant={(data.monthlyHighestThresholdReached ?? 0) >= 90 ? 'danger' : (data.monthlyHighestThresholdReached ?? 0) >= 75 ? 'warning' : 'info'}>
+                  {data.pctOfMonthlyCap ?? 0}% of {usd(data.monthlyCapUsd)}
+                </Badge>
+              ) : (
+                <Badge variant="warning">no monthly limit set</Badge>
+              )}
+            </div>
+            {data.monthlyMessage ? <p className="text-xs text-admin-fg-default">{data.monthlyMessage}</p> : null}
             {data.alerts.length === 0 ? (
               <p className="text-xs text-admin-fg-muted">No spend alert in the period.</p>
             ) : (

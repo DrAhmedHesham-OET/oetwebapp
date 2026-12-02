@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 
 /// <summary>The deterministic code validator for a Speaking scenario (QA-02, role R6): schema and required fields, candidate-task coverage, disclosure
-/// rules, hidden-fact leakage into anything a candidate sees or hears first, Exam Mode coaching and persona completeness. Pure and fast: no I/O.
+/// rules, hidden-fact leakage into anything a candidate sees or hears first, Exam Mode coaching, persona completeness and the card-shape rules of the
+/// owner's Speaking Factory brief (five minutes, one page per card, one trigger topic per fact, no guarantees). Pure and fast: no I/O.
 /// A critical or high issue blocks the version before any paid review.</summary>
 public sealed class AiccSpScenarioValidator : IAiccAssetValidator
 {
@@ -23,8 +25,31 @@ public static class AiccSpChecks
     private static readonly Regex AiTerm = new(
         @"\bAI\b|\bA\.I\.|(?i:\b(?:artificial intelligence|chat ?bot|language model)\b)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
+    // Owner rule (Speaking Factory brief): no card or persona line gives an unqualified guarantee of an outcome.
+    private static readonly Regex Guarantee = new(
+        @"\b(?:guarantee\w*|will definitely|definitely will|will certainly|certainly will|100 per ?cent|one hundred per ?cent|completely safe|no risk at all|risk[- ]free|will cure|always works|never fails)\b|\b100\s?%",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly char[] WordBreaks = [' ', '\n', '\r', '\t'];
+
     private static AiccValidationIssue Issue(string severity, string category, string anchor, string quote, string explanation)
         => new(severity, category, anchor, quote, explanation);
+
+    private static int Words(string? text) => (text ?? "").Split(WordBreaks, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>The guarantee wording found in a line, or null.</summary>
+    private static string? GuaranteeIn(string text)
+    {
+        try
+        {
+            var match = Guarantee.Match(text);
+            return match.Success ? match.Value : null;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+    }
 
     private static bool MentionsAi(string text)
     {
@@ -73,8 +98,90 @@ public static class AiccSpChecks
         CandidateWording(s, issues);
         ExamMode(s, lines, issues);
         PersonaCompleteness(s, issues);
+        CardShape(s, issues);
+        TriggerConflicts(s, issues);
+        Guarantees(lines, issues);
         PlatformFit(s, issues);
         return issues;
+    }
+
+    /// <summary>Owner brief, Speaking Factory: a role-play lasts five minutes and each card is one clear page. Too many tasks or a long background
+    /// block the version; the one-page check is a rough word count and only warns.</summary>
+    private static void CardShape(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var maxTasks = Tunables.AiccSpMaxTasks.Value;
+        if (s.Tasks.Count > maxTasks)
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "candidateCard.tasks", "",
+                "The candidate card has " + s.Tasks.Count + " tasks. A five-minute role-play holds at most " + maxTasks + ": keep the most important ones, in priority order."));
+
+        var maxWords = Tunables.AiccSpMaxBackgroundWords.Value;
+
+        void Background(string anchor, string value, string label)
+        {
+            var words = Words(value);
+            if (words > maxWords)
+                issues.Add(Issue(AiccSeverities.High, "rule_violation", anchor, AiccSpText.Clip(value, 160),
+                    label + " is " + words + " words. Keep it to at most " + maxWords + " so the card stays short and fits one page."));
+        }
+
+        void OnePage(string anchor, int words, int max, string label)
+        {
+            if (words > max)
+                issues.Add(Issue(AiccSeverities.Low, "other", anchor, "",
+                    label + " has about " + words + " words; more than " + max + " may not fit one printed page. This is a rough word count, not a measurement of the page: check the PDF."));
+        }
+
+        Background("candidateCard.background", s.CandidateBackground, "The candidate card background");
+        Background("interlocutorCard.background", s.InterlocutorBackground, "The role-player card background");
+        OnePage("candidateCard",
+            Words(s.CandidateSetting) + Words(s.CandidateRole) + Words(s.CandidatePatient) + Words(s.CandidateBackground) + s.Tasks.Sum(t => Words(t.Text)),
+            Tunables.AiccSpCandidateCardMaxWords.Value, "The candidate card");
+        OnePage("interlocutorCard",
+            Words(s.CandidateSetting) + Words(s.InterlocutorRole) + Words(s.InterlocutorBackground) + s.Prompts.Sum(p => Words(p.Text)),
+            Tunables.AiccSpRolePlayerCardMaxWords.Value, "The role-player card");
+    }
+
+    /// <summary>No two hidden facts may be unlocked by the same topic: one question would unlock both and the role-player could not tell which rule
+    /// applies. A fact's topics are its trigger and its alsoAccept entries, compared by their significant words (word matching, so a reworded
+    /// duplicate can slip through: the reviewers still read every rule).</summary>
+    private static void TriggerConflicts(AiccSpScenario s, List<AiccValidationIssue> issues)
+    {
+        var owners = new Dictionary<string, AiccSpFact>(StringComparer.Ordinal);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fact in s.Facts.Where(f => AiccSpDisclosure.NeedsTrigger(f.Disclosure)))
+        {
+            foreach (var topic in new[] { fact.Trigger }.Concat(fact.AlsoAccept))
+            {
+                var key = string.Join(' ', AiccSpText.Tokens(topic).OrderBy(t => t, StringComparer.Ordinal));
+                if (key.Length == 0) continue;
+                if (!owners.TryGetValue(key, out var other))
+                {
+                    owners[key] = fact;
+                    continue;
+                }
+
+                if (other.Id == fact.Id || !reported.Add(other.Id + "|" + fact.Id)) continue;
+                var sameRule = other.Disclosure == fact.Disclosure;
+                issues.Add(Issue(AiccSeverities.High, "inconsistency", "hiddenFacts[" + fact.Index + "].disclosure", fact.Disclosure,
+                    "Hidden facts '" + other.Id + "' and '" + fact.Id + "' are unlocked by the same topic (" + AiccSpText.Clip(topic, 80) + ")"
+                    + (sameRule ? "" : " under different rules (" + other.Disclosure.Replace('_', ' ') + " and " + fact.Disclosure.Replace('_', ' ') + ")")
+                    + ". One question would unlock both. Give each fact its own trigger topic, or merge the facts."));
+            }
+        }
+    }
+
+    /// <summary>Guarantee wording on either card or in the persona. Medium, because a patient may fairly ASK for a promise: the reader decides.</summary>
+    private static void Guarantees(IReadOnlyList<KeyValuePair<string, string>> lines, List<AiccValidationIssue> issues)
+    {
+        foreach (var line in lines)
+        {
+            var onCardOrPersona = line.Key.StartsWith("candidateCard.", StringComparison.Ordinal)
+                                  || line.Key.StartsWith("interlocutorCard.", StringComparison.Ordinal)
+                                  || line.Key.StartsWith("persona.", StringComparison.Ordinal);
+            if (!onCardOrPersona || GuaranteeIn(line.Value) is not { } wording) continue;
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", line.Key, AiccSpText.Clip(line.Value, 160),
+                "This line uses guarantee wording (\"" + wording + "\"). No card or persona line may promise an outcome: use qualified wording (may, is likely to, usually), unless it is the patient asking for a promise the candidate must not give."));
+        }
     }
 
     private static void RequiredFields(AiccSpScenario s, string? assetProfession, List<AiccValidationIssue> issues)
@@ -196,6 +303,11 @@ public static class AiccSpChecks
             if (AiccSpDisclosure.NeedsTrigger(fact.Disclosure) && string.IsNullOrWhiteSpace(fact.Trigger))
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, quote,
                     $"Hidden fact '{fact.Id}' is {fact.Disclosure.Replace('_', ' ')} but names no trigger, so a disclosure cannot be checked against it."));
+
+            // Owner rule: a fact that is never disclosed must say why the scenario holds it, or it is removed.
+            if (fact.Disclosure == AiccSpDisclosure.Never && fact.Purpose.Length == 0)
+                issues.Add(Issue(AiccSeverities.High, "rule_violation", anchor, quote,
+                    "Hidden fact '" + fact.Id + "' is never disclosed but states no purpose. Say why the scenario holds it (purpose), or remove the fact."));
         }
     }
 
@@ -236,6 +348,21 @@ public static class AiccSpChecks
                         $"This candidate-card line is almost the same as hidden fact '{fact.Id}'. Check that it does not give the fact away."));
                     break;
                 }
+            }
+        }
+
+        // A task may name the topic to ask about, never the patient's answer: a fact's own keyword inside a task line is worth a second look.
+        // Medium, not blocking: a keyword can be a plain topic word ("sleep") that a task prompt is allowed to carry.
+        foreach (var fact in s.Facts.Where(x => x.Disclosure != AiccSpDisclosure.Volunteered && x.Keywords.Count > 0))
+        {
+            foreach (var task in s.Tasks)
+            {
+                var taskNorm = AiccSpText.Normalize(task.Text);
+                var keyword = fact.Keywords.FirstOrDefault(k => AiccSpText.ContainsPhrase(taskNorm, k));
+                if (keyword is null) continue;
+                issues.Add(Issue(AiccSeverities.Medium, AiccFindingCategories.HiddenFactLeak, "candidateCard.tasks[" + task.Index + "].text", AiccSpText.Clip(task.Text, 200),
+                    "This task contains \"" + keyword + "\", a keyword of hidden fact '" + fact.Id + "'. A task may name the topic to ask about but must never state the patient's answer: reword the task, or change the keyword if it is only a topic word."));
+                break;
             }
         }
 
@@ -298,7 +425,11 @@ public static class AiccSpChecks
         Required("healthLiteracy", p.HealthLiteracy, "health literacy");
         Required("openingLine", p.OpeningLine, "opening line");
         Required("expectedProgress", p.ExpectedProgress, "expected conversation progress");
-        Required("ending", p.Ending, "ending");
+        // The ending is a likely natural close, never a script the candidate must reach, so a missing one no longer blocks (owner brief, Speaking Factory).
+        if (p.Ending.Length == 0)
+            issues.Add(Issue(AiccSeverities.Medium, "other", "persona.ending", "", "The persona has no likely natural close. It guides the role-player; it is never a script the candidate must reach."));
+        if (p.SafetyNet.Length == 0)
+            issues.Add(Issue(AiccSeverities.Medium, "other", "persona.safetyNet", "", "The persona has no safety-net item (what the patient should watch for and what to do if it happens)."));
         Wanted("fears", p.Fears, "fears or concerns");
         Wanted("resistancePoints", p.ResistancePoints, "points of resistance");
         Wanted("softeningConditions", p.SofteningConditions, "softening conditions");

@@ -428,6 +428,11 @@ public class AiccLedgerEntry
     public string? ActorId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Per-call detail as JSON (owner cost brief, 2 Dec 2026): operation, reviewer role, asset id, cache-read / cache-write tokens, OCR pages,
+    /// started / finished times, billing account label (provider row code + key fingerprint, never the key), funding source, outcome, failure reason,
+    /// fallback-served flag and correlation id. Null on rows written before the column existed.</summary>
+    public string? DetailJson { get; set; }
 }
 
 /// <summary>A content asset (case notes + model answer, speaking scenario, reading exam, listening exam ...). Its content lives in immutable versions.</summary>

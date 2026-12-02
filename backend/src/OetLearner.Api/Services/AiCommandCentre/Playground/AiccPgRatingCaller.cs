@@ -54,7 +54,8 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
 
             var provider = string.IsNullOrWhiteSpace(result.ResolvedProvider) ? r.Provider : result.ResolvedProvider;
             var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? r.Model : result.ResolvedModel;
-            var entry = await ledger.RecordAsync(NewEntry(r, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs, "ok", null, result.UsageRecordId), ct);
+            var entry = await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, Operation, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs,
+                "ok", null, result.UsageRecordId, started, result.RetryCount, null), ct);
             return new AiccModelCallResult(result.Completion, provider, model, entry.Id, result.EstimatedCostUsd, result.LatencyMs, result.UsageRecordId);
         }
         catch (Exception ex) when (ex is not ApiException)
@@ -62,18 +63,12 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
             var timedOut = ex is OperationCanceledException && !ct.IsCancellationRequested;
             var latency = (int)Math.Min(int.MaxValue, (DateTimeOffset.UtcNow - started).TotalMilliseconds);
             logger.LogWarning(ex, "AI Command Centre Playground rating call for role {Role} on {Provider} failed.", r.Role, r.Provider);
-            await ledger.RecordAsync(NewEntry(r, r.Provider, r.Model, null, 0, latency, "error", timedOut ? "timeout" : ex.GetType().Name, null), CancellationToken.None);
+            await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, Operation, r.Provider, r.Model, null, 0, latency, "error",
+                timedOut ? "timeout" : ex.GetType().Name, null, started, 0, AiccLedgerDetail.SafeFailureReason(ex, timedOut)), CancellationToken.None);
             throw;
         }
     }
 
-    private static AiccLedgerEntry NewEntry(AiccModelCallRequest r, string provider, string model, AiUsage? usage, decimal cost, int latencyMs, string status, string? errorCode, string? usageRecordId)
-        => new()
-        {
-            Id = Guid.NewGuid().ToString("N"), JobId = r.JobId, StepId = r.StepId, AgentId = r.AgentId, AssetVersionId = r.AssetVersionId,
-            Kind = AiccPurposes.Review, Provider = provider, Model = model, ReasoningEffort = r.Effort,
-            InputUnits = usage?.PromptTokens ?? 0, OutputUnits = usage?.CompletionTokens ?? 0, CachedUnits = usage?.CacheReadTokens ?? 0,
-            LatencyMs = latencyMs, Status = status, ErrorCode = errorCode, EstimatedCostUsd = cost, UsageRecordId = usageRecordId,
-            ActorId = r.ActorId, CreatedAt = DateTimeOffset.UtcNow,
-        };
+    /// <summary>The ledger operation of this caller: a quality rating (Compare mode, the letter-only assessment), never a review of an asset version.</summary>
+    private const string Operation = "rating";
 }

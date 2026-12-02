@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre;
 
@@ -32,6 +33,36 @@ public sealed record AiccWhereUsedItem(string PublicationId, string AssetVersion
 
 public sealed record AiccPublishTarget(string Kind, string Ref);
 
+// ── Approval status of one version (owner brief /07, 2 Dec 2026). Read-only: it reports what the rules below already decide and changes none of them. ──
+
+/// <summary>One reason the version is not a clean approval, in the state machine's own words. <paramref name="NeverOverridable"/> = no override can set it aside.</summary>
+public sealed record AiccApprovalBlocker(string Message, bool NeverOverridable);
+
+/// <summary>One check behind the status. <paramref name="State"/>: ok | missing | stale | failed | pending.</summary>
+public sealed record AiccStatusCheck(string Key, string State, string Message);
+
+/// <summary>One action of the owner workflow: start_review | stop_review | approve | stage | publish | unpublish | rollback. <paramref name="Reason"/> says, in
+/// plain words, why it is not allowed now (null when it is).</summary>
+public sealed record AiccStatusAction(string Key, bool Allowed, string? Reason);
+
+public sealed record AiccRecordedApproval(
+    int Ordinal, string Approver, string ApproverName, string Decision, DateTimeOffset At, string VersionId, string ContentHash, string? OverrideReason);
+
+public sealed record AiccLatestReviewState(
+    string RunId, string Profile, int Round, string Status, string? Result, bool Degraded, string? DegradedReason, DateTimeOffset StartedAt,
+    DateTimeOffset? CompletedAt, bool FallbackWithheld);
+
+/// <summary>Everything the one-screen owner workflow shows about a version. Built from database reads only: it never calls a provider and changes nothing.
+/// <paramref name="ReviewEstimate"/> is filled by the endpoint (the estimated cost of the next paid step, "Start review").</summary>
+public sealed record AiccApprovalStatus(
+    string VersionId, string AssetId, int VersionNumber, string Status, string Label, string Meaning, string ContentHash, bool HashVerified, bool IsNewestVersion,
+    IReadOnlyList<AiccApprovalBlocker> Blockers, bool ApproveNeedsOverride, int OverrideReasonMin,
+    IReadOnlyList<AiccStatusCheck> Checks, AiccLatestReviewState? LatestReview,
+    int OpenCritical, int OpenHigh, int OpenMedium, int OpenLow,
+    IReadOnlyList<AiccStatusAction> Actions, bool IsSuperAdmin, bool CanEdit,
+    int ApprovalsRecorded, int ApprovalsRequired, IReadOnlyList<AiccRecordedApproval> Approvals,
+    AiccReviewEstimate? ReviewEstimate = null, string? ReviewEstimateNote = null);
+
 /// <summary>An extra pre-publication check (for example "the live Speaking test passed", "the export matches the approved text").
 /// Returns a refusal reason, or null to allow. Registered gates all run; any refusal blocks publication.</summary>
 public interface IAiccPublishGate
@@ -44,9 +75,13 @@ public interface IAiccAssetService
 {
     Task<AiccAssetDetail> CreateAssetAsync(AiccCreateAssetRequest request, AiccActor actor, CancellationToken ct);
     Task<AiccAssetVersionView> AddVersionAsync(string assetId, string contentJson, string? parentVersionId, string? sourceBundleId, string? rulebookVersion, AiccActor actor, CancellationToken ct);
-    Task<IReadOnlyList<AiccAssetView>> ListAsync(string? skill, string? status, string? search, int take, CancellationToken ct);
+    Task<IReadOnlyList<AiccAssetView>> ListAsync(string? skill, string? status, string? search, int take, CancellationToken ct, string? assetType = null);
     Task<AiccAssetDetail> GetAsync(string assetId, CancellationToken ct);
     Task<AiccVersionContent> GetVersionAsync(string versionId, CancellationToken ct);
+
+    /// <summary>The owner-facing status of one version: what it is, what blocks approval, which checks are missing, and which actions the caller may take
+    /// now with the reason for each one that is not allowed. Database reads only; it changes nothing and starts no paid call.</summary>
+    Task<AiccApprovalStatus> GetApprovalStatusAsync(string versionId, AiccActor actor, CancellationToken ct);
 
     /// <summary>System-driven or human-allowed move through the machine. Approved-or-later states have their own methods.</summary>
     Task<AiccAssetVersionView> TransitionAsync(string versionId, string to, AiccActor actor, string? reason, CancellationToken ct);
@@ -142,11 +177,12 @@ public sealed class AiccAssetService(
         }, ct);
     }
 
-    public async Task<IReadOnlyList<AiccAssetView>> ListAsync(string? skill, string? status, string? search, int take, CancellationToken ct)
+    public async Task<IReadOnlyList<AiccAssetView>> ListAsync(string? skill, string? status, string? search, int take, CancellationToken ct, string? assetType = null)
     {
         // QA Lab evaluation assets are test fixtures, not library content.
         var query = db.AiccAssets.AsNoTracking().Where(a => a.AssetType != "qa_case");
         if (!string.IsNullOrWhiteSpace(skill)) query = query.Where(a => a.Skill == skill);
+        if (!string.IsNullOrWhiteSpace(assetType)) query = query.Where(a => a.AssetType == assetType);
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(a => db.AiccAssetVersions.Any(v => v.Id == a.CurrentVersionId && v.Status == status));
         if (!string.IsNullOrWhiteSpace(search))
@@ -184,6 +220,203 @@ public sealed class AiccAssetService(
         var version = await db.AiccAssetVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct)
                       ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
         return new AiccVersionContent(ToVersionView(version), version.ContentJson, AiccHash.Sha256Hex(version.ContentJson) == version.ContentHash);
+    }
+
+    public async Task<AiccApprovalStatus> GetApprovalStatusAsync(string versionId, AiccActor actor, CancellationToken ct)
+    {
+        var version = await db.AiccAssetVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct)
+                      ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
+        var asset = await db.AiccAssets.AsNoTracking().FirstAsync(a => a.Id == version.AssetId, ct);
+        var status = version.Status;
+        var (label, meaning) = AiccStateMachine.Describe(status);
+        var hashOk = AiccHash.Sha256Hex(version.ContentJson) == version.ContentHash;
+        var newestNumber = await db.AiccAssetVersions.AsNoTracking().Where(v => v.AssetId == version.AssetId).MaxAsync(v => (int?)v.VersionNumber, ct) ?? version.VersionNumber;
+        var isNewest = newestNumber == version.VersionNumber;
+
+        // The same reads ApproveAsync makes, so the status can never disagree with the action.
+        var open = await db.AiccFindings.AsNoTracking()
+            .Where(f => f.AssetVersionId == versionId && f.Status == AiccFindingStatuses.Open)
+            .Select(f => new { f.Severity, f.Category }).ToListAsync(ct);
+        var pairs = open.Select(f => (f.Severity, f.Category)).ToList();
+        var runs = await db.AiccReviewRuns.AsNoTracking().Where(r => r.AssetVersionId == versionId).OrderByDescending(r => r.StartedAt).ToListAsync(ct);
+        var degraded = runs.FirstOrDefault()?.Degraded ?? false;
+        var validation = runs.FirstOrDefault(r => r.Profile == AiccReviewService.ValidatorsProfile);
+        var review = runs.FirstOrDefault(r => r.Profile != AiccReviewService.ValidatorsProfile);
+        var reviewActive = review is not null && (review.Status == "queued" || review.Status == "running");
+        var approvalRows = await db.AiccApprovals.AsNoTracking().Where(p => p.AssetVersionId == versionId).OrderBy(p => p.CreatedAt).ToListAsync(ct);
+        var signed = approvalRows.Where(p => p.Decision != "rejected").ToList();
+        var signers = signed.Select(p => p.Approver).Distinct().Count();
+        var required = asset.RequiresSecondApproval ? 2 : 1;
+        var approvedOrLater = AiccStateMachine.IsApprovedOrLater(status);
+        var reviewed = AiccStateMachine.IsReviewOutcome(status);
+
+        // Blockers, in the state machine's own words. Each open critical or high finding is asked on its own so it can carry its never-overridable flag.
+        var blockers = new List<AiccApprovalBlocker>();
+        if (!approvedOrLater)
+        {
+            var none = Array.Empty<(string Severity, string Category)>();
+            foreach (var line in AiccStateMachine.ApprovalBlockers(status, none, false)) blockers.Add(new AiccApprovalBlocker(line, false));
+            foreach (var pair in pairs)
+            {
+                var one = new[] { pair };
+                var never = AiccStateMachine.HasNeverOverridable(one);
+                foreach (var line in AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.Pass, one, false)) blockers.Add(new AiccApprovalBlocker(line, never));
+            }
+
+            foreach (var line in AiccStateMachine.ApprovalBlockers(AiccAssetStatuses.Pass, none, degraded)) blockers.Add(new AiccApprovalBlocker(line, false));
+        }
+
+        var neverOverridable = AiccStateMachine.HasNeverOverridable(pairs);
+        int Open(string severity) => open.Count(f => f.Severity == severity);
+        var critical = Open(AiccSeverities.Critical);
+        var high = Open(AiccSeverities.High);
+        var medium = Open(AiccSeverities.Medium);
+        var low = Open(AiccSeverities.Low);
+
+        // ── Checks ──
+        var checks = new List<AiccStatusCheck>();
+        if (hashOk) checks.Add(new AiccStatusCheck("content_hash", "ok", "The content matches its recorded hash."));
+        else checks.Add(new AiccStatusCheck("content_hash", "failed", "The content no longer matches its recorded hash. This version cannot be approved, staged or published."));
+
+        if (validation is null)
+            checks.Add(new("validation", "missing", "The automatic checks have not been run on this version yet."));
+        else if (validation.Status != "completed")
+            checks.Add(new("validation", "pending", "The automatic checks are still running."));
+        else if (validation.StartedAt < version.CreatedAt)
+            checks.Add(new("validation", "stale", "The automatic checks are older than this version's content. Run them again."));
+        else if (validation.Result == AiccAssetStatuses.Blocked)
+            checks.Add(new("validation", "failed", "The automatic checks stopped this version. Save a corrected version and check it again."));
+        else
+            checks.Add(new("validation", "ok", "The automatic checks passed."));
+
+        if (review is null)
+            checks.Add(new("review", "missing", "No independent review has been run on this version."));
+        else if (reviewActive)
+            checks.Add(new("review", "pending", "A " + review.Profile + " review is " + review.Status + "."));
+        else if (review.Status == "failed")
+            checks.Add(new("review", "failed", "The latest review did not finish" + (string.IsNullOrWhiteSpace(review.DegradedReason) ? "." : ": " + review.DegradedReason)));
+        else if (review.Degraded)
+            checks.Add(new("review", "failed", "The latest review was degraded" + (string.IsNullOrWhiteSpace(review.DegradedReason) ? "." : ": " + review.DegradedReason)));
+        else if (review.Result is AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings)
+            checks.Add(new("review", "ok", "The latest review passed."));
+        else
+            checks.Add(new("review", "failed", "The latest review asked for changes (" + AiccStateMachine.Describe(review.Result ?? status).Label + ")."));
+
+        var findingsLine = "Open findings: " + critical + " critical, " + high + " high, " + medium + " medium, " + low + " low.";
+        var approvalsLine = signers + " of " + required + " required human approval(s) recorded.";
+        if (critical + high > 0) checks.Add(new AiccStatusCheck("findings", "failed", findingsLine + " Critical and high findings block a clean approval."));
+        else if (open.Count == 0) checks.Add(new AiccStatusCheck("findings", "ok", "No open findings."));
+        else checks.Add(new AiccStatusCheck("findings", "ok", findingsLine + " These do not block approval."));
+
+        if (isNewest) checks.Add(new AiccStatusCheck("newest_version", "ok", "This is the newest version of the asset."));
+        else checks.Add(new AiccStatusCheck("newest_version", "stale", "A newer version (v" + newestNumber + ") of this asset exists. Actions here apply to v" + version.VersionNumber + " only."));
+
+        if (signers >= required) checks.Add(new AiccStatusCheck("approvals", "ok", approvalsLine));
+        else if (signers == 0) checks.Add(new AiccStatusCheck("approvals", "missing", approvalsLine));
+        else checks.Add(new AiccStatusCheck("approvals", "pending", approvalsLine));
+
+        // Publish gates are database reads; they are asked only once the version is approved, so the screen can say what would refuse publication.
+        // A gate that cannot answer here never breaks the status: publishing asks every gate again.
+        string? gateRefusal = null;
+        if (approvedOrLater && status != AiccAssetStatuses.Published)
+        {
+            try
+            {
+                foreach (var gate in gates)
+                {
+                    gateRefusal = await gate.CheckAsync(asset, version, ct);
+                    if (gateRefusal is not null) break;
+                }
+
+                if (gateRefusal is null) checks.Add(new AiccStatusCheck("publish_gates", "ok", "No publication check refuses this version."));
+                else checks.Add(new AiccStatusCheck("publish_gates", "failed", gateRefusal));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                gateRefusal = null;
+                checks.Add(new AiccStatusCheck("publish_gates", "pending", "A publication check could not be read just now. Every check runs again when you publish."));
+            }
+        }
+
+        // ── Actions (each mirrors the refusal order of the method that performs it) ──
+        var superAdmin = actor.IsSuperAdmin;
+        string? approvalsShort = null;
+        if (!hashOk) approvalsShort = "The version content no longer matches its recorded hash.";
+        else if (signers < required) approvalsShort = "This version has " + signers + " of the " + required + " required human approval(s).";
+        var pastPublications = await db.AiccPublications.AsNoTracking().AnyAsync(p => p.AssetVersionId == versionId, ct);
+
+        string? startReview = null;
+        if (!Tunables.AiccReviewEnabled.Value)
+            startReview = "Model reviews are switched off. Turn on 'Run independent model reviews' on the Tunables page.";
+        else if (status == AiccAssetStatuses.CodeValidated)
+        {
+            if (asset.Skill == AiccSkills.Writing && !Tunables.AiccWritingPaidCallsAllowed.Value)
+                startReview = "Paid model reviews of Writing content are off. Turn on 'Allow paid provider calls for Writing content' on the Tunables page only if you decide to.";
+        }
+        else if (status == AiccAssetStatuses.Draft || status == AiccAssetStatuses.Generated || status == AiccAssetStatuses.SchemaValidated)
+            startReview = "Run the automatic checks first: only a version that passed them can be reviewed.";
+        else if (status == AiccAssetStatuses.InReview || status == AiccAssetStatuses.ReReview)
+            startReview = "A review of this version is already queued or running.";
+        else if (status == AiccAssetStatuses.NeedsRevision || status == AiccAssetStatuses.Blocked || status == AiccAssetStatuses.Revising)
+            startReview = "This version was stopped or needs changes. Save a corrected version, run the automatic checks on it, then review that version.";
+        else if (status == AiccAssetStatuses.Pass || status == AiccAssetStatuses.PassWithMinorFindings)
+            startReview = "This version has already been reviewed. It is ready for approval.";
+        else
+            startReview = "A version that is '" + label + "' cannot be reviewed.";
+
+        string? stopReview = null;
+        if (status != AiccAssetStatuses.InReview || !reviewActive) stopReview = "No review of this version is queued or running.";
+        else if (!actor.CanEdit) stopReview = "Stopping a review needs the Content Editor role.";
+
+        string? approve = null;
+        if (!superAdmin) approve = "Only a Super Admin can approve or override.";
+        else if (!hashOk) approve = "The version content no longer matches its recorded hash; it cannot be approved.";
+        else if (approvedOrLater) approve = "This version already has all the approvals it needs.";
+        else if (!reviewed) approve = "Only a reviewed version can be approved. Run the review first.";
+        else if (signed.Any(p => p.Approver == actor.Id)) approve = "You have already signed off this version; a second, different Super Admin must sign it.";
+        else if (blockers.Count > 0 && neverOverridable)
+            approve = "An unresolved clinical error, wrong answer key, leaked hidden fact or missing listening evidence can never be overridden. Fix the version and review it again.";
+
+        string? stage = null;
+        if (!superAdmin) stage = "Only a Super Admin can stage content.";
+        else if (status == AiccAssetStatuses.Staged) stage = "This version is already staged.";
+        else if (!AiccStateMachine.CanTransition(status, AiccAssetStatuses.Staged)) stage = "Only an approved version can be staged; this one is '" + label + "'.";
+        else stage = approvalsShort;
+
+        string? publish = null;
+        if (!superAdmin) publish = "Only a Super Admin can publish content.";
+        else if (status == AiccAssetStatuses.Published) publish = "This version is already published.";
+        else if (status != AiccAssetStatuses.Staged) publish = "Only a staged version can be published. Stage it first.";
+        else publish = approvalsShort ?? gateRefusal;
+
+        string? unpublish = null;
+        if (!superAdmin) unpublish = "Only a Super Admin can unpublish content.";
+        else if (!AiccStateMachine.CanTransition(status, AiccAssetStatuses.Unpublished)) unpublish = "Only a published version can be unpublished; this one is '" + label + "'.";
+
+        string? rollback = null;
+        if (!superAdmin) rollback = "Only a Super Admin can roll content back.";
+        else if (!pastPublications) rollback = "This version was never published, so it is not a rollback target.";
+        else if (status != AiccAssetStatuses.Unpublished) rollback = "Only an unpublished version can be restored by a rollback; this one is '" + label + "'.";
+        else rollback = approvalsShort ?? gateRefusal;
+
+        AiccStatusAction Action(string key, string? refusal) => new(key, refusal is null, refusal);
+        var actions = new List<AiccStatusAction>
+        {
+            Action("start_review", startReview), Action("stop_review", stopReview), Action("approve", approve), Action("stage", stage),
+            Action("publish", publish), Action("unpublish", unpublish), Action("rollback", rollback),
+        };
+
+        AiccLatestReviewState? latest = review is null
+            ? null
+            : new AiccLatestReviewState(review.Id, review.Profile, review.Round, review.Status, review.Result, review.Degraded, review.DegradedReason, review.StartedAt,
+                review.CompletedAt,
+                review.Status == "failed" && review.Result is null && (review.DegradedReason ?? "").StartsWith(AiccReviewService.FallbackNotApproved, StringComparison.Ordinal));
+
+        return new AiccApprovalStatus(
+            version.Id, version.AssetId, version.VersionNumber, status, label, meaning, version.ContentHash, hashOk, isNewest,
+            blockers, approve is null && blockers.Count > 0, OverrideReasonMin, checks, latest, critical, high, medium, low, actions, superAdmin, actor.CanEdit,
+            signers, required,
+            approvalRows.Select(p => new AiccRecordedApproval(p.Ordinal, p.Approver, p.ApproverName, p.Decision, p.CreatedAt, version.Id, version.ContentHash, p.OverrideReason)).ToList());
     }
 
     public async Task<AiccAssetVersionView> TransitionAsync(string versionId, string to, AiccActor actor, string? reason, CancellationToken ct)

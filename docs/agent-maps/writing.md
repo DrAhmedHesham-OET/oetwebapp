@@ -36,7 +36,11 @@ Pass marks, rulebook loading and provider order are in [scoring-and-grounding.md
   the reviewer's reply and at read time; `WritingReReviewService.cs` + `WritingSubmissionEvaluationPipeline.ReReviewAsync` — the Writing hub's Re-review panel (reviewer on the stored first-stage grade, admin click only); `WritingGradingParityCheck.cs` — the per-profession parity rows of the admin
   validator self-check. Record: `docs/WRITING-GRADING-PARITY-2026-11-06.md`. The owner-taught wording (at/of, HbA1c and LDL-C, family history,
   "suggestive of / consistent with", WA-01..WA-04, firewall items 35-38) is also decided by the guard's `clinical_value_wording`,
-  `family_history_wording` and `diagnostic_introduction` kinds; record: `docs/WRITING-FALSE-POSITIVE-WA-2026-11-25.md`.
+  `family_history_wording` and `diagnostic_introduction` kinds; record: `docs/WRITING-FALSE-POSITIVE-WA-2026-11-25.md`. The owner
+  final-audit house rules (additive linkers and "To add,", Re:/DOB layout, word count, doses in digits, date family, urgent referrals,
+  patient reference and neutral observations, professional output; WA-05..WA-13, firewall items 41-49, never double-counting) are
+  decided by the kinds `additive_linker`, `reference_line_layout`, `word_count_guide`, `dose_digits`, `date_format_family` and
+  `neutral_observation`; record: `docs/WRITING-SPEAKING-FINAL-AUDIT-2026-12-01.md`.
 - `backend/src/OetLearner.Api/Services/Writing/WritingResultRelease.cs` — the 15-minute release hold;
   `WritingGradePriority.cs` — the OET Mastery priority lane (never shortens the hold).
 - `backend/src/OetLearner.Api/Services/Rulebook/WritingRuleEngine.cs` and its partial files — the deterministic

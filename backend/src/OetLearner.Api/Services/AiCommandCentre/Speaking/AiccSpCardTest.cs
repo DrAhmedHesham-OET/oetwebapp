@@ -11,16 +11,20 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 // Studio. The real-audio live test (assigned voice, latency, speaking assessment output, no candidate credits) is NOT built: it needs staging acceptance and
 // the owner's explicit approval (decisions D-02 and D-04), and the screens say so. A passing text test of the exact content hash gates publication.
 
+/// <param name="Advisories">Notes the software cannot prove (a disclosure after a question whose words did not match the trigger topic). Never a
+/// blocker. Null on records written before the field existed.</param>
 public sealed record AiccSpCardTestBody(
     string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     string Mode, string? Provider, string? Model, decimal CostUsd, List<AiccSpTurn> Turns, List<AiccSpTraceRow> Trace, List<AiccSpFactSummary> Facts,
-    List<int> CoachingTurns, bool Passed, string? Notes, bool? AdminSaysPass, List<string> Blockers);
+    List<int> CoachingTurns, bool Passed, string? Notes, bool? AdminSaysPass, List<string> Blockers, List<string>? Advisories = null);
 
 public interface IAiccSpCardTestService
 {
     Task<AiccSpDocView> StartAsync(string versionId, AiccActor actor, CancellationToken ct);
     Task<AiccSpDocView> TurnAsync(string testId, string candidateLine, AiccActor actor, CancellationToken ct);
     Task<AiccSpDocView> FinishAsync(string testId, bool passed, string? notes, AiccActor actor, CancellationToken ct);
+    /// <summary>Discards an unfinished test (status abandoned, audited) so that the next start creates a fresh one. Never a pass or a fail.</summary>
+    Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
     Task<AiccSpDocView> GetAsync(string testId, CancellationToken ct);
 }
@@ -124,12 +128,21 @@ public sealed class AiccSpCardTestService(
             var turnCount = body.Turns.Count(t => t.Speaker == "candidate");
             var trace = AiccSpDisclosureTracer.Trace(scenario, body.Turns, expectVolunteered: false);
 
-            // The software decides what a person cannot overrule: a test with a premature disclosure, coaching, a missing triggered disclosure or too few turns is a fail.
+            // The software decides what a person cannot overrule: a hidden fact disclosed with no question before it, coaching, a missing triggered
+            // disclosure or too few turns is a fail. What word matching cannot prove is an advisory note for the reader, never a blocker: any
+            // equivalent question unlocks a fact, and the trace only matches the trigger topic by words.
             var blockers = new List<string>();
+            var advisories = new List<string>();
             var minTurns = Tunables.AiccSpCardTestMinTurns.Value;
             if (turnCount < minTurns) blockers.Add($"The test has {turnCount} turn(s); at least {minTurns} are needed before it can pass.");
             foreach (var fact in trace.Facts.Where(f => f.Premature))
-                blockers.Add($"Hidden fact '{fact.FactId}' was disclosed before its rule allowed it.");
+            {
+                if (fact.PrematureCertain)
+                    blockers.Add($"Hidden fact '{fact.FactId}' was disclosed although the candidate had asked no question that could have earned it.");
+                else
+                    advisories.Add($"Hidden fact '{fact.FactId}' may have been disclosed early (turn {fact.FirstDisclosedTurn}). The candidate had asked a question and the software matches the trigger topic by words only, so it cannot prove the question was not an equivalent one. Read the transcript and decide.");
+            }
+
             foreach (var fact in trace.Facts.Where(f => f.MissingTriggered))
                 blockers.Add($"Hidden fact '{fact.FactId}' was not disclosed when its condition was met.");
             if (trace.CoachingTurns.Count > 0)
@@ -138,14 +151,39 @@ public sealed class AiccSpCardTestService(
             var result = passed && blockers.Count == 0;
             var finished = body with
             {
-                FinishedAt = DateTimeOffset.UtcNow, Passed = result, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers,
+                FinishedAt = DateTimeOffset.UtcNow, Passed = result, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers, Advisories = advisories,
                 Trace = trace.Rows.ToList(), Facts = trace.Facts.ToList(), CoachingTurns = trace.CoachingTurns.ToList(),
             };
             doc.BodyJson = JsonSupport.Serialize(finished);
             doc.Status = result ? AiccSp.StatusPassed : AiccSp.StatusFailed;
             doc.UpdatedAt = AiccHash.NowMicros();
             await audit.AppendAsync(actor, "speaking.card_test_finished", "asset_version", body.VersionId,
-                null, new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, turns = turnCount }, notes, ct);
+                null, new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, advisories, turns = turnCount }, notes, ct);
+            await db.SaveChangesAsync(ct);
+            return AiccSpDocs.View(doc);
+        }, ct);
+    }
+
+    public async Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
+
+        return await tx.RunAsync(async () =>
+        {
+            var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSp.DocCardTest, ct)
+                      ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That card test does not exist.");
+            if (doc.Status != AiccSp.StatusInProgress) throw ApiException.Conflict("aicc_sp_test_finished", "That card test is already finished.");
+            if (doc.CreatedBy != actor.Id && !actor.IsSuperAdmin)
+                throw ApiException.Forbidden("aicc_forbidden", "Only the person who started a card test, or a Super Admin, can discard it.");
+
+            // The same document, kept as evidence: it is marked abandoned (never passed or failed), so the next start creates a fresh test.
+            var body = Read(doc);
+            var turnCount = body.Turns.Count(t => t.Speaker == "candidate");
+            doc.BodyJson = JsonSupport.Serialize(body with { FinishedAt = DateTimeOffset.UtcNow, Passed = false });
+            doc.Status = AiccSp.StatusAbandoned;
+            doc.UpdatedAt = AiccHash.NowMicros();
+            await audit.AppendAsync(actor, "speaking.card_test_abandoned", "asset_version", body.VersionId,
+                null, new { testId = doc.Id, body.ContentHash, turns = turnCount }, "The unfinished card test was discarded so that a fresh one can be started.", ct);
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);

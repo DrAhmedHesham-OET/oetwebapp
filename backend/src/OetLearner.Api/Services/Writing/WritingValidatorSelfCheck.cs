@@ -78,7 +78,32 @@ public static class WritingValidatorSelfCheck
         new("Result wording", "WA-02: a headless 'HbA1c 10%' is held in a Model Answer", "HbA1c 10%", "Mrs Jones had HbA1c 10%.", "result_at_wording", true, ExpectFix: "HbA1c at ..."),
         new("Result wording", "WA-02: 'HbA1c at 10%' passes", "HbA1c 10%", "Mrs Jones had HbA1c at 10%.", "result_at_wording", false),
         new("Result wording", "WA-02: 'an HbA1c level of 10%' passes", "HbA1c 10%", "Mrs Jones had an HbA1c level of 10%.", "result_at_wording", false),
+        // Owner final quality audit (1 Dec 2026, WA-05..WA-13), Model Answer lane.
+        new("Final audit", "WA-12: the full name in the introduction is held in a Model Answer", "Mrs Mary Jones, aged 78", "I am writing regarding Mrs Mary Jones, who requires a review of her medication.", "body_uses_last_name_only", true, ExpectFix: "Mrs Jones"),
+        new("Final audit", "WA-12: title + surname in the introduction passes", "Mrs Mary Jones, aged 78", "I am writing regarding Mrs Jones, who requires a review of her medication.", "body_uses_last_name_only", false),
+        new("Final audit", "WA-12: an observation of affect the case notes record is kept", "On examination: visibly anxious and short of breath", "On examination, Mrs Jones was visibly anxious and short of breath.", "register_colloquial", false),
+        new("Final audit", "WA-12: an observation of affect the case notes do not record is held", "On examination: short of breath", "On examination, Mrs Jones was visibly anxious and short of breath.", "register_colloquial", true),
+        new("Final audit", "WA-05: a connective 'and also' is held in a Model Answer", "Hypertension", "Mrs Jones has hypertension and also has asthma.", "linker_avoid_words", true),
+        new("Final audit", "WA-06: 'To add,' passes in a Model Answer", "Hypertension", "To add, Mrs Jones has hypertension.", "linker_avoid_words", false),
+        new("Final audit", "WA-05: 'In addition,' passes in a Model Answer", "Hypertension", "In addition, Mrs Jones has hypertension.", "linker_avoid_words", false),
+        new("Final audit", "WA-09: '6 puffs' in digits passes", "Salbutamol 6 puffs PRN", "Mrs Jones uses salbutamol, 6 puffs as needed.", "number_style_words_vs_digits", false),
+        new("Final audit", "WA-13: a transcription marker is not a bracket in the letter", "Amoxicillin 500mg TDS", "Mrs Jones was prescribed amoxicillin [illegible] 500 mg three times daily.", "no_brackets_in_letter", false),
+        new("Final audit", "WA-13: a placeholder is still held", "Amoxicillin 500mg TDS", "Mrs Jones was prescribed amoxicillin by [Name].", "no_brackets_in_letter", true),
     ];
+
+    // WA-07 (owner rule W-03): the three accepted Re: line layouts. A DOB on the next line belongs to the Re: line.
+    private static readonly (string Name, string ReLine, bool ExpectFinding)[] ReLineLayouts =
+    [
+        ("WA-07: the DOB after a comma on the Re: line passes", "Re: Mrs Mary Jones, DOB: 12/03/1950", false),
+        ("WA-07: the DOB aligned to the right on the same line passes", "Re: Mrs Mary Jones                DOB: 12/03/1950", false),
+        ("WA-07: the DOB on the next line passes", "Re: Mrs Mary Jones\nDOB: 12/03/1950", false),
+        ("WA-07: a Re: line with no DOB is still held when the notes record one", "Re: Mrs Mary Jones", true),
+    ];
+
+    private const string ReLineLayoutLetter =
+        "The Registrar\nAdverse Drug Reactions Data Bank\nCentreville\n\n1 March 2010\n\nDear Sir/Madam,\n{0}\n\nI am writing to report an adverse reaction to amoxicillin in Mrs Jones.\n\nYours faithfully,\n\nPharmacist";
+
+    private const string ReLineLayoutNotes = "Mrs Mary Jones\nDOB: 12/03/1950\nAdverse reaction to amoxicillin";
 
     // ---------------------------------------------------------------------------------------------------------
     // Source grounding + source precedence (the Physiotherapy live-test regression and the CASE NOTES > MODEL ANSWER rule)
@@ -360,6 +385,29 @@ public static class WritingValidatorSelfCheck
             catch (Exception ex)
             {
                 results.Add(new CaseResult(c.Group, c.Name, c.CheckId, c.ExpectFinding, false, false, "check crashed: " + ex.GetType().Name));
+            }
+        }
+        foreach (var (name, reLine, expect) in ReLineLayouts)
+        {
+            try
+            {
+                var findings = engine.Lint(new WritingLintInput(
+                    LetterText: string.Format(ReLineLayoutLetter, reLine),
+                    LetterType: "LT-OT",
+                    CaseNotesText: ReLineLayoutNotes,
+                    TodayDate: "1 March 2010",
+                    DateAnchor: LetterDateAnchor.Day,
+                    Profession: ExamProfession.Medicine,
+                    IsModelAnswer: true))
+                    .Where(f => IsCheck(engine, f, "re_line_dob_priority"))
+                    .ToList();
+                var actual = findings.Count > 0;
+                results.Add(new CaseResult("Final audit", name, "re_line_dob_priority", expect, actual, actual == expect,
+                    actual ? string.Join(" | ", findings.Select(f => f.Quote ?? "?")) : "no finding"));
+            }
+            catch (Exception ex)
+            {
+                results.Add(new CaseResult("Final audit", name, "re_line_dob_priority", expect, false, false, "check crashed: " + ex.GetType().Name));
             }
         }
         foreach (var p in Probes)

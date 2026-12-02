@@ -257,25 +257,21 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // OWN-W-011 — full-name repetition. Owner override (15 Sep 2026, OA3-01):
-    // the INTRODUCTION may use EITHER title + surname OR the full patient
-    // name — both are correct, whether or not the full name is already in
-    // the Re: line ("Mr Weir" / "Mr Michael Weir", "Mrs Weston" /
-    // "Mrs Betty Weston"). Only the remaining body is restricted to the
-    // normal adult reference (title + surname); a full name used in any
-    // later paragraph still fails.
+    // OWN-W-011 — full-name repetition. Owner rule W-08 (WA-12, 1 Dec 2026)
+    // supersedes the OA3-01 introduction allowance: the full first + last
+    // name appears only in the Re: line; the introduction and every later
+    // paragraph use title + surname. Candidates: coaching only (the
+    // provenance of body_uses_last_name_only), never a grammar error.
     private static IEnumerable<LintFinding> DetectFullNameRepeated(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         var name = ResolvePatientName(input, s);
         if (name is null || !name.HasFullName || s.Body.Length == 0) yield break;
         var re = new Regex($@"(?:(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+)?{Regex.Escape(name.First!)}\s+{Regex.Escape(name.Last!)}");
-        var introLength = s.BodyParagraphs.Count > 0 ? s.BodyParagraphs[0].Length : 0;
         foreach (Match m in re.Matches(s.Body))
         {
-            if (m.Index <= introLength) continue;
             var approved = name.Child ? name.First : $"{name.Title ?? "Mr/Ms"} {name.Last}";
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
-                $"The full name \"{m.Value}\" appears after the introduction. After the opening, use the normal adult reference \"{approved}\" throughout the body (the full name is welcome in the introduction; it must not recur later).",
+                $"The full name \"{m.Value}\" is repeated after the Re: line. The full name belongs in the Re: line only; from the introduction onwards use \"{approved}\" (house rule WA-12).",
                 Quote: m.Value, Start: BodyOffset(s) + m.Index, End: BodyOffset(s) + m.Index + m.Length,
                 FixSuggestion: approved);
             yield break;
@@ -693,10 +689,25 @@ public sealed partial class WritingRuleEngine
     // term" ("has long been overweight" is the approved form). A Model
     // Answer must render case-note wording in premium clinical English
     // ("fatigue", "lethargy"), never copy colloquial source words verbatim —
-    // so there is deliberately NO case-notes exemption here.
+    // so there is no case-notes exemption for the colloquial words. Owner rule
+    // W-08 (WA-12, 1 Dec 2026) is the one exception: an observation of affect
+    // ("appeared anxious") that the case notes record is a neutral clinical
+    // finding and is never flagged (AffectRecordedInNotes).
     private static readonly Regex ColloquialRe = new(
         @"\bMRI imaging\b|\bCT scan imaging\b|\bfelt something\s+['‘’]?pop['‘’]?|\bsomething\s+['‘’]pop['‘’]|\bsluggish\b|\bwith no GP\b|\bno GP\b|\bkids?\b|\bguys?\b|\ba lot of\b|\blots of\b|\bpretty (?:bad|severe|good|much)\b|\bokay\b|\bOK\b|\bgot (?:better|worse)\b|\bstuff\b|\btired\b|\bfeeling down\b|\bup and down\b|\btummy\b|\bpee\b|\bpoo\b|\bfor a long time\b|\boverweight\s+long\s+term\b|\bbruising\s+to\s+(?:his|her|their|the)\b|\b(?:appeared|seemed)\s+(?:anxious|agitated|confused|distressed)\b",
         RegexOptions.None);
+
+    // WA-12 (owner rule W-08, 1 Dec 2026): keep a neutral factual observation; never remove a clinically
+    // relevant finding only because it describes affect. A candidate letter graded without case notes is
+    // never penalised for an observation nobody can check.
+    private static readonly Regex AffectWordRe = new(@"anxi|worr|distress|agitat|confus|bored|discourag|embarrass", RegexOptions.IgnoreCase);
+
+    private static bool AffectRecordedInNotes(WritingLintInput input, string quote)
+    {
+        if (string.IsNullOrWhiteSpace(input.CaseNotesText)) return !input.IsModelAnswer;
+        var stem = AffectWordRe.Match(quote);
+        return stem.Success && input.CaseNotesText.Contains(stem.Value, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static IEnumerable<LintFinding> DetectColloquialRegister(OetRule rule, WritingLintInput input, LetterStructure s)
     {
@@ -705,6 +716,7 @@ public sealed partial class WritingRuleEngine
         var count = 0;
         foreach (Match m in ColloquialRe.Matches(s.Body))
         {
+            if (AffectWordRe.IsMatch(m.Value) && AffectRecordedInNotes(input, m.Value)) continue;
             yield return new LintFinding(rule.Id, input.IsModelAnswer ? RuleSeverity.Critical : RuleSeverity.Minor,
                 $"\"{m.Value}\" is informal, vague or judgmental for a clinical letter. Use precise, neutral professional wording (e.g. fatigue, lethargy, long-term obesity, MRI).",
                 Quote: m.Value, Start: bodyOffset + m.Index, End: bodyOffset + m.Index + m.Length);

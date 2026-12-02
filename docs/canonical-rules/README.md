@@ -32,10 +32,10 @@ correct English and is not flagged. `classification`/`authority` were promoted t
 ## Shared-core packs (6 Nov 2026, owner brief 5 Nov 2026: one grading standard for every profession)
 
 Veterinary, Optometry, Occupational Therapy, Speech Pathology, Podiatry and Dietetics no longer run the legacy `1.2.0` pack.
-`build-canonical-writing-rulebooks.mjs` now builds them too (`SHARED_CORE_PROFESSIONS`): the 350 profession-neutral rows of the
+`build-canonical-writing-rulebooks.mjs` now builds them too (`SHARED_CORE_PROFESSIONS`): the 359 profession-neutral rows of the
 Medicine pack, byte for byte (OW, DH-W, G-W, OWN-W, OA..OA6, WA), plus their own `PRD-*` rows where Medicine has its `MED-W` block, at
-version `2.6.0-wa-false-positive` (it was 346 rows at `2.5.0-cross-model-audit` before WA-01..WA-04). Rule counts: Veterinary 351, Optometry, Occupational
-Therapy, Speech Pathology and Podiatry 358, Dietetics 359. The `R01-R16` block is retired from them (68 of its rows only re-wired detectors the engine runs anyway, several at
+version `2.7.0-final-audit` (350 rows at `2.6.0-wa-false-positive` before WA-05..WA-13, 346 at `2.5.0-cross-model-audit` before WA-01..WA-04). Rule counts: Veterinary 360, Optometry, Occupational
+Therapy, Speech Pathology and Podiatry 367, Dietetics 368. The `R01-R16` block is retired from them (68 of its rows only re-wired detectors the engine runs anyway, several at
 a stricter severity and some flagging a letter twice). `PRD-*` rows keep their `PROFESSION_RESOURCE_DERIVED` authority and are all
 `major`, like every canonical profession row, except the Veterinary scope note. Modified Allied Health stays hand-maintained under its 16 Oct 2026 owner decision, minus R06.9, R07.9 and R12.21, which
 contradicted firewall items 29 and 30. The sections below that call these six "legacy" describe the earlier state.
@@ -55,6 +55,38 @@ and the bytes equal `JSON.stringify(book, null, 2)`. Run `node scripts/rulebooks
 The candidate-grading prompt (firewall items 35-38) prevails over any rulebook row, so these rows add traceability and the grounded rule list; they change no stored
 Model Answer (a Model Answer's visibility depends on the validator version only).
 
+## Owner final-audit rules WA-05..WA-13 (1 Dec 2026)
+
+Source: owner brief "OET Writing & Speaking final quality audit and acceptance requirements" (1 Dec 2026), section 02, audit labels W-01..W-09 (audit labels, not
+production ids); record `docs/WRITING-SPEAKING-FINAL-AUDIT-2026-12-01.md`. Nine rows appended after `WA-04`, same shape as WA-01..WA-04 (`profession: "Medicine"`,
+`Owner Override`, `DR_HESHAM_DIRECT`, explicit `severity: "major"`, `applies_to: "all"`), all in existing sections, so no section was added:
+
+| Id | Audit label | Section | Rule |
+|---|---|---|---|
+| WA-05 | W-01 | Cohesion | Additive linkers: In addition, / Additionally, / To add,; the avoidance of but, so, hence, furthermore, moreover stays; candidates get house coaching, never a grammar error |
+| WA-06 | W-02 | Cohesion | "To add," is an accepted additive linker: no automatic vocabulary error or deduction |
+| WA-07 | W-03 | Format | Re: line and DOB: comma, right-aligned or next line all accepted; "Re:" and "DOB:"; no brackets or invented data |
+| WA-08 | W-04 | Exam task | Word count is information only: no deduction from length alone |
+| WA-09 | W-05 | Numbers and units | Digits for age, dates, vitals, results, doses and measurements: "6 puffs", never "six puffs" |
+| WA-10 | W-06 | Format | One date family per letter is house consistency, never a grammar error; address/date either order; spacing and a.m./am never penalised |
+| WA-11 | W-07 | Organisation | Urgent referral judged by function, never by Model Answer wording |
+| WA-12 | W-08 | Determiners and pronouns | Title + surname at each paragraph's first mention; full name in the Re: line only; a neutral, source-recorded observation of affect is kept |
+| WA-13 | W-09 | Format | No brackets, placeholders or contractions in Model Answers; correct sign-off and designation; preserve source meaning, dates, laterality, certainty, medication |
+
+Reconciliation (the existing "Superseded in part by" convention, written at the start of `canonical_rule`): `OA-03`, `OA2-04` and `OA3-01` (the introduction full-name
+allowance is withdrawn by WA-12), `OA5-26` (a recorded neutral observation is kept, WA-12), `OWN-W-027` (candidate word count is information only, WA-08; six
+profession copies) and `OWN-W-021` ("To add," joins the preferred additive linkers, WA-05/WA-06; six profession copies). Consistent and not edited: `OWN-W-011`
+(full name not repeated after the Re: line, reaffirmed by WA-12), `OWN-W-004`, `OWN-W-005`, `OWN-W-006`, `OWN-W-016`..`OWN-W-019`, `OWN-W-026`, `OWN-W-029`, `OWN-W-030`,
+`OA5-10`, `OA5-18`. Registry release `v1.6-final-audit`, 2596 lines, SHA-256 `1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32`; pack version
+`2.7.0-final-audit`, `publishedAt` `2026-12-01T00:00:00Z`; the builder's `REGISTRY_SHA256`, version, `authoritySource` and "359 profession-neutral rules" moved together.
+The 13 packs were updated by a scratch script that applies the builder's own row mapping (the builder itself was not run, AGENTS.md compute rule); every pack's diff is
+identical in size (233 added, 9 removed lines), the twelve generated packs equal the registry mapping in registry order, and Modified Allied Health received the same rows
+after `WA-04` plus a dated `authoritySource` note. Run `node scripts/rulebooks/build-canonical-writing-rulebooks.mjs --check` wherever compute is allowed to confirm.
+Enforcement lives in code, not in the rows: Model Answer rules and candidate firewall items 41-49 in `WritingRev8HouseStyle`, reviewer prompt `writing-review.v6`,
+`WritingValidWordingGuard` kinds `additive_linker`, `reference_line_layout`, `word_count_guide`, `dose_digits`, `date_format_family`, `neutral_observation`, and the
+validator changes listed in the record. `WritingRuleEngine.ValidatorVersion` is unchanged, so no stored Model Answer is hidden; a Model Answer whose introduction repeats
+the full name now fails a re-validation (WA-12) and is listed in the record as an owner item.
+
 ## Revision 8 (11 Sep 2026)
 
 Source: owner *Writing Rule Enforcement & Model Answer Validation Addendum, Revision 8*
@@ -64,9 +96,9 @@ addendum's precedence rule (§7) the latest owner rule wins over older conflicti
 
 | Item | Value |
 |---|---|
-| Registry release | `v1.4-cross-model-audit` = v1.1-rev8 + OA-01..OA-15 + OA2-01..OA2-20 + OA3-01..OA3-05 + OA4-01..OA4-03 + OA5-01..OA5-38 (Senior Assessor Release Audit, 16 Sep 2026) + OA6-01..OA6-02 (cross-model audit, 17 Sep 2026) + WA-01..WA-04 (owner false-positive rules, 25 Nov 2026; registry release `v1.5-wa-false-positive`) |
-| `OET_AI_Rules_Master.jsonl` SHA-256 | `cfe6b8bb6f58005536b43cc55008ed742960904968b06f83d3a954f8f5cc797b` (2587 lines, LF), pinned as `REGISTRY_SHA256` in the build script (`49ccef51...` before WA-01..WA-04, 2583 lines) |
-| Canonical rulebook version (6 built packs) | `2.6.0-wa-false-positive`, `publishedAt` `2026-11-25T00:00:00Z`; active Writing rows per pack: Medicine 355, Nursing 362, Dentistry 362, Pharmacy 365, Physiotherapy 365, Radiography 362 (Medicine: 84 sections, 156 critical). Every one of the 13 Writing packs carries the same version |
+| Registry release | `v1.4-cross-model-audit` = v1.1-rev8 + OA-01..OA-15 + OA2-01..OA2-20 + OA3-01..OA3-05 + OA4-01..OA4-03 + OA5-01..OA5-38 (Senior Assessor Release Audit, 16 Sep 2026) + OA6-01..OA6-02 (cross-model audit, 17 Sep 2026) + WA-01..WA-04 (owner false-positive rules, 25 Nov 2026; registry release `v1.5-wa-false-positive`) + WA-05..WA-13 (owner final audit, 1 Dec 2026; registry release `v1.6-final-audit`) |
+| `OET_AI_Rules_Master.jsonl` SHA-256 | `1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32` (2596 lines, LF), pinned as `REGISTRY_SHA256` in the build script (`cfe6b8bb...` before WA-05..WA-13, 2587 lines; `49ccef51...` before WA-01..WA-04, 2583 lines) |
+| Canonical rulebook version (6 built packs) | `2.7.0-final-audit`, `publishedAt` `2026-12-01T00:00:00Z`; active Writing rows per pack: Medicine 364, Nursing 371, Dentistry 371, Pharmacy 374, Physiotherapy 374, Radiography 371 (Medicine: 84 sections, 156 critical). Every one of the 13 Writing packs carries the same version (Modified Allied Health 439) |
 | Legacy rulebook version (7 hand-maintained packs) | `1.1.0-rev8` |
 | Deterministic validator | `WritingRuleEngine.ValidatorVersion` = `writing-rules.cross-profession.2026-09-19.1` (128 check-ids; the constant in `WritingRuleEngine.Rev8.cs` is authoritative) |
 

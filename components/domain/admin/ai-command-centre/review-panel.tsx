@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
@@ -8,7 +8,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import {
   aiCommandCentreApi,
-  type AccFinding,
+  withSpendConfirmation,
   type AccInboxItem,
   type AccReviewDetail,
   type AccSelfCheckReport,
@@ -26,8 +26,9 @@ import {
   useCanEdit,
   useIsSuperAdmin,
 } from './shared';
-
-const SEVERITY_TONE = { critical: 'danger', high: 'danger', medium: 'warning', low: 'muted' } as const;
+import AssetActionBar from './asset-action-bar';
+import { useAccUrlState } from './url-state';
+import { FindingsTable, ReviewRunList } from './version-findings';
 
 /** Review Centre: the inbox of versions waiting for a decision, independent reviewer findings with their evidence, human adjudication and
  *  the engine's own on-demand self-check (spec sections 05 and 11). */
@@ -36,17 +37,18 @@ export default function ReviewPanel() {
   const isSuper = useIsSuperAdmin();
   const readiness = useAccData(() => aiCommandCentreApi.readiness());
   const inbox = useAccData(() => aiCommandCentreApi.inbox());
-  const [versionId, setVersionId] = useState<string | null>(null);
+  // The open version lives in the address (`?version=`), so a refresh or a link from another tab opens the same one.
+  const url = useAccUrlState();
+  const versionId = url.get('version');
   const [showInputs, setShowInputs] = useState(false);
+  const [stateTick, setStateTick] = useState(0);
   const detail = useAccData<{ vid: string; d: AccReviewDetail } | null>(
     async () => (versionId ? { vid: versionId, d: await (showInputs && isSuper ? aiCommandCentreApi.reviewSnapshots(versionId) : aiCommandCentreApi.reviews(versionId)) } : null),
     `${versionId ?? 'none'}|${showInputs}`,
   );
   // The detail belongs to the version that was asked for; never show the previous version's findings under a new selection.
   const det: AccReviewDetail | null = detail.data && detail.data.vid === versionId ? detail.data.d : null;
-  const [upheld, setUpheld] = useState<Set<string>>(new Set());
   const [profile, setProfile] = useState<'light' | 'standard' | 'deep'>('standard');
-  const [reason, setReason] = useState('');
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selfCheck, setSelfCheck] = useState<AccSelfCheckReport | null>(null);
@@ -83,6 +85,11 @@ export default function ReviewPanel() {
     }, 15000);
     return () => clearInterval(t);
   }, [anyRunning, reloadInbox, reloadDetail]);
+
+  const detailRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (versionId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [versionId]);
 
   return (
     <div className="space-y-4">
@@ -147,14 +154,14 @@ export default function ReviewPanel() {
                     </td>
                     <td className={tdClass}>v{i.versionNumber}</td>
                     <td className={tdClass}>
-                      <StatusBadge status={i.status} />
+                      <StatusBadge status={i.status} kind="version" />
                     </td>
                     <td className={tdClass}>
                       {i.critical} / {i.high} / {i.medium} / {i.low}
                     </td>
                     <td className={tdClass}>
                       <div className="flex flex-wrap gap-1">
-                        <Button variant="outline" size="sm" onClick={() => { setVersionId(i.versionId); setShowInputs(false); setReason(''); setMessage(null); }}>
+                        <Button variant="outline" size="sm" onClick={() => { url.set({ version: i.versionId, asset: i.assetId }); setShowInputs(false); setMessage(null); }}>
                           Open
                         </Button>
                         {canEdit && i.status === 'draft' ? (
@@ -188,8 +195,8 @@ export default function ReviewPanel() {
                             disabled={busy || r?.reviewEnabled === false}
                             onClick={() =>
                               void act('Review request', async () => {
-                                await aiCommandCentreApi.startReview(i.versionId, profile);
-                                return 'Review queued. The ai-worker runs it; this list refreshes by itself.';
+                                const started = await withSpendConfirmation((confirmSpend) => aiCommandCentreApi.startReview(i.versionId, profile, undefined, { confirmSpend }));
+                                return started ? 'Review queued. It runs in the background; this list refreshes by itself.' : 'Nothing was started and nothing was charged.';
                               })
                             }
                           >
@@ -207,6 +214,7 @@ export default function ReviewPanel() {
         </CardContent>
       </Card>
 
+      <div ref={detailRef} className="space-y-4">
       {detail.error ? <Notice tone="error">{detail.error}</Notice> : null}
       {versionId && !det && detail.loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
       {det && versionId ? (
@@ -219,97 +227,24 @@ export default function ReviewPanel() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
-            <ul className="space-y-1">
-              {det.runs.map((run) => (
-                <li key={run.id} className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{run.profile}</Badge>
-                  <span className="text-admin-fg-muted">round {run.round}</span>
-                  <StatusBadge status={run.status} />
-                  {run.result ? <StatusBadge status={run.result} /> : null}
-                  {run.degraded ? <Badge variant="danger">degraded</Badge> : null}
-                  <span className="text-xs text-admin-fg-muted">{formatTime(run.startedAt)}</span>
-                  {run.degradedReason ? <span className="text-xs text-admin-fg-muted">{run.degradedReason}</span> : null}
-                </li>
-              ))}
-            </ul>
-
-            {canEdit ? (
-              <label className="block text-xs font-medium text-admin-fg-muted">
-                Reason for a decision (10 characters or more; 20 to dismiss a critical or high finding)
-                <input className={`${fieldClass} mt-1`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} />
-              </label>
-            ) : null}
-
-            <div className="overflow-x-auto">
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th className={thClass}>Severity</th>
-                    <th className={thClass}>Reviewer</th>
-                    <th className={thClass}>Where and what</th>
-                    <th className={thClass}>Status</th>
-                    <th className={thClass} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {det.findings
-                    .filter((f: AccFinding) => f.status !== 'duplicate')
-                    .map((f: AccFinding) => (
-                      <tr key={f.id}>
-                        <td className={tdClass}>
-                          <Badge variant={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
-                        </td>
-                        <td className={tdClass}>
-                          {f.reviewerRole.replace(/_/g, ' ')}
-                          {f.provider ? <span className="block text-xs text-admin-fg-muted">{f.provider}</span> : null}
-                        </td>
-                        <td className={tdClass}>
-                          <code className="text-xs">{f.locationSpan}</code> <span className="text-xs text-admin-fg-muted">({f.category})</span>
-                          {!f.quoteVerified ? <Badge variant="warning" className="ml-2">check quote</Badge> : null}
-                          <p className="mt-1">{f.explanation}</p>
-                          {f.evidenceQuote ? <p className="mt-1 text-xs text-admin-fg-muted">&quot;{f.evidenceQuote}&quot;</p> : null}
-                          {f.suggestedFix ? <p className="mt-1 text-xs">Suggested fix: {f.suggestedFix}</p> : null}
-                        </td>
-                        <td className={tdClass}>
-                          <StatusBadge status={f.status} />
-                        </td>
-                        <td className={tdClass}>
-                          {canEdit && f.status === 'open' ? (
-                            <div className="flex flex-wrap gap-1">
-                              {upheld.has(f.id) ? (
-                                <Badge variant="info">upheld</Badge>
-                              ) : (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={busy || reason.trim().length < 10}
-                                  onClick={() =>
-                                    void act('Decision', async () => {
-                                      await aiCommandCentreApi.adjudicate(f.id, 'upheld', reason.trim());
-                                      setUpheld((prev) => new Set(prev).add(f.id));
-                                    })
-                                  }
-                                >
-                                  Uphold
-                                </Button>
-                              )}
-                              <Button variant="outline" size="sm" disabled={busy || reason.trim().length < 10} onClick={() => void act('Decision', () => aiCommandCentreApi.adjudicate(f.id, 'resolved', reason.trim()))}>
-                                Resolved
-                              </Button>
-                              {f.severity === 'medium' || f.severity === 'low' || isSuper ? (
-                                <Button variant="destructive" size="sm" disabled={busy || reason.trim().length < (f.severity === 'medium' || f.severity === 'low' ? 10 : 20)} onClick={() => void act('Dismissal', () => aiCommandCentreApi.adjudicate(f.id, 'dismissed', reason.trim()))}>
-                                  Dismiss
-                                </Button>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-              {det.findings.length === 0 ? <p className="py-3 text-admin-fg-muted">No findings.</p> : null}
-            </div>
+            <AssetActionBar
+              versionId={versionId}
+              here="review"
+              refreshKey={stateTick}
+              onChanged={() => {
+                inbox.reload();
+                detail.reload();
+              }}
+            />
+            <ReviewRunList runs={det.runs} />
+            <FindingsTable
+              findings={det.findings}
+              onChanged={() => {
+                inbox.reload();
+                detail.reload();
+                setStateTick((t) => t + 1);
+              }}
+            />
 
             {isSuper ? (
               <div className="space-y-2">
@@ -334,6 +269,7 @@ export default function ReviewPanel() {
           </CardContent>
         </Card>
       ) : null}
+      </div>
 
       <Card>
         <CardHeader>

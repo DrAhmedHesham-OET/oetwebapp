@@ -12,6 +12,11 @@ public sealed record AiccWrRelevanceReport(
     string Status, string? SkippedReason, string? Provider, string? Model, IReadOnlyList<AiccWrRelevanceLabel> Labels,
     IReadOnlyList<AiccWrRelevanceDisagreement> Disagreements, int Compared, int Agreed, IReadOnlyList<string> LedgerEntryIds);
 
+/// <summary>A person's recorded decision on one disagreement line: keep the author's label (keep_author) or accept the blind reviewer's (accept_reviewer).
+/// It is a record beside the version (an <c>AiccDocument</c>), never a change to the version's content or hash: accepting the reviewer still needs the
+/// person to change the label in the case-note editor, which creates a new version.</summary>
+public sealed record AiccWrRelevanceDecision(int Line, string Decision, string? Note, string DecidedBy, string DecidedByName, DateTimeOffset DecidedAt);
+
 /// <summary>F02 / WRITE-CN-04: a blind reviewer labels each case-note line without seeing the author's labels; any disagreement is flagged for a
 /// person to inspect. Pure comparison and reply checking; the model call itself is a job step.</summary>
 public static class AiccWrRelevance
@@ -19,6 +24,10 @@ public static class AiccWrRelevance
     public const string StatusCompleted = "completed";
     public const string StatusSkipped = "skipped";
     public const string StatusFailed = "failed";
+
+    public const string LevelMajor = "major";
+    public const string DecisionKeepAuthor = "keep_author";
+    public const string DecisionAcceptReviewer = "accept_reviewer";
 
     private static int Rank(string label) => label switch
     {
@@ -29,8 +38,9 @@ public static class AiccWrRelevance
         _ => -1,
     };
 
-    /// <summary>Problems in a blind-reviewer reply: one valid label per line number, no invented line numbers.</summary>
-    public static IReadOnlyList<string> CheckReply(JsonElement root, int noteCount)
+    /// <summary>Problems in a blind-reviewer reply: one valid label per line number it was sent (the fact lines; a section heading is never sent and
+    /// needs no label), no invented line numbers.</summary>
+    public static IReadOnlyList<string> CheckReply(JsonElement root, IReadOnlyCollection<int> lineNumbers)
     {
         var problems = new List<string>();
         var items = AiccWrJson.Items(root, "labels");
@@ -40,12 +50,12 @@ public static class AiccWrRelevance
         {
             var n = AiccWrJson.Int(item, "n");
             var relevance = (AiccWrJson.Str(item, "relevance") ?? "").Trim().ToLowerInvariant();
-            if (n is null || n < 1 || n > noteCount) problems.Add($"A label names the line number '{AiccWrJson.Str(item, "n")}', which is not a case-note line.");
+            if (n is null || !lineNumbers.Contains(n.Value)) problems.Add($"A label names the line number '{AiccWrJson.Str(item, "n")}', which is not a case-note line.");
             else if (!seen.Add(n.Value)) problems.Add($"Line {n} is labelled twice.");
             if (!AiccWrConstants.Relevances.Contains(relevance)) problems.Add($"The label '{relevance}' is not essential, supporting, background or irrelevant.");
         }
 
-        for (var n = 1; n <= noteCount; n++)
+        foreach (var n in lineNumbers)
             if (!seen.Contains(n)) problems.Add($"Line {n} has no label.");
         return problems.Take(12).ToList();
     }
@@ -69,6 +79,8 @@ public static class AiccWrRelevance
         var agreed = 0;
         foreach (var note in authored)
         {
+            // A section heading is layout, not a patient fact: it has no relevance to compare.
+            if (note.IsHeading) continue;
             if (!byN.TryGetValue(note.N, out var label)) continue;
             if (note.Relevance == AiccWrConstants.RelevanceUnlabelled)
             {

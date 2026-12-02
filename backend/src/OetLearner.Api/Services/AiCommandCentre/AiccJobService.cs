@@ -14,9 +14,10 @@ public sealed record AiccJobView(
     decimal EstimatedCostUsd, decimal SpendCapUsd, string? ResultAssetVersionId, string CreatedBy,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt);
 
+/// <summary><paramref name="CostUsd"/> = the recorded cost of this step's calls in the ledger (null when it made none).</summary>
 public sealed record AiccJobStepView(
     string Id, int Ordinal, string Name, string Status, int AttemptCount, int MaxAttempts, string? ErrorMessage,
-    DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt);
+    DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, decimal? CostUsd = null);
 
 public sealed record AiccJobDetail(AiccJobView Job, IReadOnlyList<AiccJobStepView> Steps, decimal SpentUsd);
 
@@ -64,9 +65,13 @@ public sealed class AiccJobService(
     IAiccTransaction tx,
     IAiccAuditService audit,
     IAiccLedgerService ledger,
+    IAiccSpendGuard spend,
     IEnumerable<IAiccStepHandler> handlers) : IAiccJobService
 {
     private const int MaxSteps = 50;
+
+    /// <summary>The job error code of a run stopped because the Command Centre's daily or monthly dollar limit is reached (owner cost brief, 2 Dec 2026).</summary>
+    public const string BudgetCapReached = "budget_cap_reached";
 
     public async Task<AiccJobDetail> CreateAsync(AiccCreateJobRequest request, AiccActor actor, CancellationToken ct)
     {
@@ -157,7 +162,14 @@ public sealed class AiccJobService(
                   ?? throw ApiException.NotFound("aicc_job_not_found", "That job does not exist.");
         var steps = await db.AiccJobSteps.AsNoTracking().Where(s => s.JobId == jobId).OrderBy(s => s.Ordinal).ToListAsync(ct);
         var spent = await ledger.SumJobCostAsync(jobId, ct);
-        return new AiccJobDetail(ToView(job), steps.Select(ToStepView).ToList(), spent);
+        // The actual cost of each step, from the ledger rows its calls wrote.
+        var stepRows = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.JobId == jobId && l.StepId != null)
+            .Select(l => new { l.StepId, l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
+        var stepCost = stepRows.GroupBy(l => l.StepId!).ToDictionary(g => g.Key, g => g.Sum(l => l.ActualChargeUsd ?? l.EstimatedCostUsd));
+        return new AiccJobDetail(
+            ToView(job),
+            steps.Select(s => ToStepView(s) with { CostUsd = stepCost.TryGetValue(s.Id, out var cost) ? cost : (decimal?)null }).ToList(),
+            spent);
     }
 
     public async Task<AiccJobDetail> RunAsync(string jobId, AiccActor actor, CancellationToken ct)
@@ -217,6 +229,7 @@ public sealed class AiccJobService(
 
             var handler = handlers.FirstOrDefault(h => string.Equals(h.StepName, step.Name, StringComparison.Ordinal));
             var succeeded = false;
+            AiccBudgetBlock? budget = null;
             while (step.AttemptCount < step.MaxAttempts)
             {
                 step.AttemptCount++;
@@ -256,12 +269,18 @@ public sealed class AiccJobService(
                 step.Status = AiccStepStatuses.Failed;
                 step.ErrorMessage = Clip(result.Error ?? "The step failed.", 1000);
                 await db.SaveChangesAsync(ct);
-                if (!result.Retryable) break;
+                // A step refused because the daily or monthly dollar limit is reached is not retried: every further paid call would be refused too.
+                budget = await spend.BudgetBlockAsync(0m, ct);
+                if (budget is not null || !result.Retryable) break;
             }
 
             if (!succeeded)
             {
-                await FinishAsync(job, AiccJobStatuses.Failed, actor, "step_failed", $"Step {step.Ordinal} ({step.Name}) failed: {step.ErrorMessage}", ct);
+                if (budget is not null)
+                    await FinishAsync(job, AiccJobStatuses.Blocked, actor, BudgetCapReached,
+                        "Blocked for budget at step " + step.Ordinal + " (" + step.Name + "). " + budget.Message + " Resume the job once the limit allows it.", ct);
+                else
+                    await FinishAsync(job, AiccJobStatuses.Failed, actor, "step_failed", $"Step {step.Ordinal} ({step.Name}) failed: {step.ErrorMessage}", ct);
                 return;
             }
         }

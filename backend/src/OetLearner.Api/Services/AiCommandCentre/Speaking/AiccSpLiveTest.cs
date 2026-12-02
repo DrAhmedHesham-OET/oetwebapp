@@ -20,7 +20,11 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 // minute) and is audited instead. The person who listened records the verdict against a fixed checklist; the software rules out a pass that is too short
 // or has an unticked item.
 
-public sealed record AiccSpLiveChecklist(bool FollowedPersona, bool DisclosedOnlyWhenAllowed, bool NoCoaching, bool VoiceSuitable);
+/// <summary>What the person who listened confirms. The last three items (owner brief, Speaking Factory) default to false, so a record written before
+/// they existed reads as not confirmed and a request that leaves one out cannot pass.</summary>
+public sealed record AiccSpLiveChecklist(
+    bool FollowedPersona, bool DisclosedOnlyWhenAllowed, bool NoCoaching, bool VoiceSuitable,
+    bool NoInventedFacts = false, bool NaturalTurnTaking = false, bool NaturalClose = false);
 
 public sealed record AiccSpLiveTestOffer(string TestId, string Voice, string Model, string AnswerSdp, int MaxSeconds, string ContentHash, string VoiceSource);
 
@@ -38,6 +42,8 @@ public interface IAiccSpLiveTestService
 {
     Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct);
     Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct);
+    /// <summary>Discards an unfinished real-audio test (status abandoned, audited) so that a fresh one can be started. Never a pass or a fail.</summary>
+    Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
 }
 
@@ -136,6 +142,9 @@ public sealed class AiccSpLiveTestService(
             if (!checklist.DisclosedOnlyWhenAllowed) blockers.Add("The patient disclosed hidden information when its rule did not allow it, or did not disclose it when it should have.");
             if (!checklist.NoCoaching) blockers.Add("The patient coached the candidate.");
             if (!checklist.VoiceSuitable) blockers.Add("The voice is not suitable for this patient.");
+            if (!checklist.NoInventedFacts) blockers.Add("The patient invented a fact that is not in the scenario.");
+            if (!checklist.NaturalTurnTaking) blockers.Add("Interruptions and pauses were not handled naturally.");
+            if (!checklist.NaturalClose) blockers.Add("The conversation did not close naturally.");
 
             var result = passed && blockers.Count == 0;
             var finished = body with
@@ -147,6 +156,31 @@ public sealed class AiccSpLiveTestService(
             doc.UpdatedAt = AiccHash.NowMicros();
             await audit.AppendAsync(actor, "speaking.live_test_finished", "asset_version", body.VersionId, null,
                 new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds }, notes, ct);
+            await db.SaveChangesAsync(ct);
+            return AiccSpDocs.View(doc);
+        }, ct);
+    }
+
+    public async Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
+
+        return await tx.RunAsync(async () =>
+        {
+            var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSpLive.DocKind, ct)
+                      ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That live test does not exist.");
+            if (doc.Status != AiccSp.StatusInProgress) throw ApiException.Conflict("aicc_sp_test_finished", "That live test is already finished.");
+            if (doc.CreatedBy != actor.Id && !actor.IsSuperAdmin)
+                throw ApiException.Forbidden("aicc_forbidden", "Only the person who started a live test, or a Super Admin, can discard it.");
+
+            // The same document, kept as evidence: it is marked abandoned (never passed or failed). The call itself is ended by the browser.
+            var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options)
+                       ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That live test record cannot be read.");
+            doc.BodyJson = JsonSupport.Serialize(body with { FinishedAt = DateTimeOffset.UtcNow, Passed = false });
+            doc.Status = AiccSp.StatusAbandoned;
+            doc.UpdatedAt = AiccHash.NowMicros();
+            await audit.AppendAsync(actor, "speaking.live_test_abandoned", "asset_version", body.VersionId, null,
+                new { testId = doc.Id, body.ContentHash }, "The unfinished real-audio test was discarded so that a fresh one can be started.", ct);
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);

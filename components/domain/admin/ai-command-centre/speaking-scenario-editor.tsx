@@ -11,7 +11,8 @@ import { CARD_TYPES, PROFESSIONS, fromLines, newId, toLines } from './speaking-s
 
 interface TaskRow { id: string; text: string }
 interface PromptRow { id: string; text: string; covers: string[] }
-interface FactRow { id: string; fact: string; disclosure: string; trigger: string; keywords: string }
+/** `alsoAccept` is one equivalent question or topic per line; `purpose` says why the fact exists (required for a "never" fact). */
+interface FactRow { id: string; fact: string; disclosure: string; trigger: string; keywords: string; purpose: string; alsoAccept: string }
 
 interface EditorState {
   cardType: string;
@@ -44,6 +45,8 @@ interface EditorState {
   softening: string;
   progress: string;
   ending: string;
+  safetyNet: string;
+  branches: string;
   facts: FactRow[];
   prohibited: string;
   noCoaching: boolean;
@@ -99,6 +102,8 @@ export const BLANK_SCENARIO = {
     softeningConditions: [],
     expectedProgress: '',
     ending: '',
+    safetyNet: '',
+    branches: [],
   },
   hiddenFacts: [],
   behaviour: { prohibitedActions: [], examMode: { noCoaching: true }, teachingMode: { supportLines: [] } },
@@ -124,8 +129,16 @@ function parse(json: string): { state: EditorState; original: Obj } | null {
   );
   const facts: FactRow[] = arr(root.hiddenFacts).map((f, i) =>
     isObj(f)
-      ? { id: str(f.id) || `f${i + 1}`, fact: str(f.fact) || str(f.text), disclosure: str(f.disclosure) || 'open_question', trigger: str(f.trigger), keywords: arr(f.keywords).map(str).filter(Boolean).join(', ') }
-      : { id: `f${i + 1}`, fact: str(f), disclosure: 'open_question', trigger: '', keywords: '' },
+      ? {
+          id: str(f.id) || `f${i + 1}`,
+          fact: str(f.fact) || str(f.text),
+          disclosure: str(f.disclosure) || 'open_question',
+          trigger: str(f.trigger),
+          keywords: arr(f.keywords).map(str).filter(Boolean).join(', '),
+          purpose: str(f.purpose),
+          alsoAccept: fromLines(f.alsoAccept),
+        }
+      : { id: `f${i + 1}`, fact: str(f), disclosure: 'open_question', trigger: '', keywords: '', purpose: '', alsoAccept: '' },
   );
 
   return {
@@ -161,6 +174,8 @@ function parse(json: string): { state: EditorState; original: Obj } | null {
       softening: fromLines(persona.softeningConditions),
       progress: str(persona.expectedProgress),
       ending: str(persona.ending),
+      safetyNet: str(persona.safetyNet),
+      branches: fromLines(persona.branches),
       facts,
       prohibited: fromLines(behaviour.prohibitedActions),
       noCoaching: obj(behaviour.examMode).noCoaching !== false,
@@ -197,6 +212,29 @@ function build(s: EditorState, original: Obj): Obj {
   if (s.resistanceLevel) nextBehaviour.resistance = s.resistanceLevel;
   else delete nextBehaviour.resistance;
 
+  // Every persona key the editor does not show is carried over unchanged. The two optional keys are written only when filled in, so an older
+  // scenario does not gain empty fields just by being saved.
+  const nextPersona: Obj = {
+    ...persona,
+    patientOrRelative: s.pType,
+    emotionalStance: s.stance.trim(),
+    communicationStyle: s.style.trim(),
+    healthLiteracy: s.literacy.trim(),
+    name: s.pName.trim(),
+    age: s.pAge.trim(),
+    openingLine: s.opening.trim(),
+    fears: toLines(s.fears),
+    resistancePoints: toLines(s.resistance),
+    softeningConditions: toLines(s.softening),
+    expectedProgress: s.progress.trim(),
+    ending: s.ending.trim(),
+  };
+  if (s.safetyNet.trim()) nextPersona.safetyNet = s.safetyNet.trim();
+  else delete nextPersona.safetyNet;
+  const branches = toLines(s.branches);
+  if (branches.length > 0) nextPersona.branches = branches;
+  else delete nextPersona.branches;
+
   return {
     ...original,
     cardType: s.cardType.trim(),
@@ -215,31 +253,23 @@ function build(s: EditorState, original: Obj): Obj {
       background: s.intBackground.trim(),
       prompts: s.prompts.map((p) => ({ id: p.id.trim(), text: p.text.trim(), coversTaskIds: p.covers })),
     },
-    persona: {
-      ...persona,
-      patientOrRelative: s.pType,
-      emotionalStance: s.stance.trim(),
-      communicationStyle: s.style.trim(),
-      healthLiteracy: s.literacy.trim(),
-      name: s.pName.trim(),
-      age: s.pAge.trim(),
-      openingLine: s.opening.trim(),
-      fears: toLines(s.fears),
-      resistancePoints: toLines(s.resistance),
-      softeningConditions: toLines(s.softening),
-      expectedProgress: s.progress.trim(),
-      ending: s.ending.trim(),
-    },
-    hiddenFacts: s.facts.map((f) => ({
-      id: f.id.trim(),
-      fact: f.fact.trim(),
-      disclosure: f.disclosure,
-      trigger: f.trigger.trim(),
-      keywords: f.keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean),
-    })),
+    persona: nextPersona,
+    hiddenFacts: s.facts.map((f) => {
+      const fact: Obj = {
+        id: f.id.trim(),
+        fact: f.fact.trim(),
+        disclosure: f.disclosure,
+        trigger: f.trigger.trim(),
+        keywords: f.keywords
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean),
+      };
+      if (f.purpose.trim()) fact.purpose = f.purpose.trim();
+      const alsoAccept = toLines(f.alsoAccept);
+      if (alsoAccept.length > 0) fact.alsoAccept = alsoAccept;
+      return fact;
+    }),
     behaviour: nextBehaviour,
   };
 }
@@ -349,7 +379,8 @@ export default function SpeakingScenarioEditor({
       <CardHeader>
         <CardTitle>{assetId ? 'Edit as a new version' : 'New scenario'}</CardTitle>
         <CardDescription>
-          One record produces the candidate card, the interlocutor card and the live patient&apos;s script. Hidden facts never appear on the candidate card. Versions are immutable: saving
+          One record produces three separate outputs: the candidate card (one page), the role-player card (one page: setting, background and response prompts only) and the confidential
+          internal persona that sets up the practice patient. Hidden facts and persona details never appear on either card. Versions are immutable: saving
           creates a new draft version. Use Check to see the rendered cards, the task coverage and every deterministic issue before saving.
         </CardDescription>
       </CardHeader>
@@ -445,7 +476,10 @@ export default function SpeakingScenarioEditor({
           </div>
         </Section>
 
-        <Section title="Interlocutor card" description="Private. Each prompt says which candidate tasks it covers; every task must be covered by at least one prompt.">
+        <Section
+          title="Role-player card"
+          description="Printed on the role-player card: a short background and concise response prompts that mirror the candidate's tasks. Each prompt says which candidate tasks it covers; every task must be covered by at least one prompt. Keep persona details and hidden facts out of it."
+        >
           <Field label="What the patient or relative knows about themselves" hint="At most 4000 characters, together with the persona details.">
             <Area value={state.intBackground} rows={3} onChange={(v) => set('intBackground', v)} />
           </Field>
@@ -480,7 +514,7 @@ export default function SpeakingScenarioEditor({
           </Button>
         </Section>
 
-        <Section title="Persona and behaviour">
+        <Section title="Internal persona and behaviour (confidential)" description="Printed only in the internal persona document, never on a card.">
           <div className="grid gap-2 md:grid-cols-3">
             <Field label="Speaker">
               <select className={fieldClass} value={state.pType} onChange={(e) => set('pType', e.target.value)}>
@@ -522,8 +556,14 @@ export default function SpeakingScenarioEditor({
             <Field label="Expected conversation progress">
               <Area value={state.progress} rows={2} onChange={(v) => set('progress', v)} />
             </Field>
-            <Field label="Ending" hint="At most 500 characters.">
+            <Field label="Likely natural close" hint="Guidance only: how the conversation would probably end. Never a script the candidate must reach. At most 500 characters.">
               <Area value={state.ending} rows={2} maxLength={500} onChange={(v) => set('ending', v)} />
+            </Field>
+            <Field label="Safety-net" hint="What the patient should be told to watch for or do if things change. The patient never says it first.">
+              <Area value={state.safetyNet} rows={2} maxLength={500} onChange={(v) => set('safetyNet', v)} />
+            </Field>
+            <Field label="Branches (one per line)" hint="How the patient reacts when the candidate takes the conversation another way.">
+              <Area value={state.branches} rows={2} onChange={(v) => set('branches', v)} />
             </Field>
           </div>
           <div className="grid gap-2 md:grid-cols-3">
@@ -547,7 +587,7 @@ export default function SpeakingScenarioEditor({
           </div>
         </Section>
 
-        <Section title="Hidden facts and disclosure rules" description="Stored on the server only and never sent to a candidate. Keywords are short phrases that would appear if the patient disclosed the fact.">
+        <Section title="Hidden facts and disclosure rules" description="Stored on the server only and never sent to a candidate. Each fact has one trigger topic; two facts must not share a trigger. Keywords are short phrases that would appear if the patient disclosed the fact.">
           {state.facts.map((f, i) => (
             <div key={i} className="space-y-1 rounded-admin-lg border border-admin-border p-2">
               <div className="flex flex-wrap items-start gap-2">
@@ -567,16 +607,30 @@ export default function SpeakingScenarioEditor({
                     ))}
                   </select>
                 </Field>
-                <Field label="Trigger" hint="Required unless volunteered or never.">
+                <Field label="Trigger" hint="The topic that unlocks the fact, not an exact phrase: any equivalent question counts. Required unless volunteered or never.">
                   <Txt value={f.trigger} onChange={(v) => set('facts', state.facts.map((x, k) => (k === i ? { ...x, trigger: v } : x)))} />
                 </Field>
                 <Field label="Keywords (comma separated)">
                   <Txt value={f.keywords} onChange={(v) => set('facts', state.facts.map((x, k) => (k === i ? { ...x, keywords: v } : x)))} />
                 </Field>
               </div>
+              <div className="grid gap-2 md:grid-cols-2">
+                <Field label="Also accept (one per line)" hint="Other questions or topics that unlock the same fact.">
+                  <Area value={f.alsoAccept} rows={2} onChange={(v) => set('facts', state.facts.map((x, k) => (k === i ? { ...x, alsoAccept: v } : x)))} />
+                </Field>
+                <Field label="Purpose" hint="Why the fact exists. Required for a never fact: one with no purpose must be removed.">
+                  <Area value={f.purpose} rows={2} maxLength={500} onChange={(v) => set('facts', state.facts.map((x, k) => (k === i ? { ...x, purpose: v } : x)))} />
+                </Field>
+              </div>
             </div>
           ))}
-          <Button variant="outline" size="sm" onClick={() => set('facts', [...state.facts, { id: newId('f', state.facts.map((f) => f.id)), fact: '', disclosure: 'open_question', trigger: '', keywords: '' }])}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              set('facts', [...state.facts, { id: newId('f', state.facts.map((f) => f.id)), fact: '', disclosure: 'open_question', trigger: '', keywords: '', purpose: '', alsoAccept: '' }])
+            }
+          >
             Add a hidden fact
           </Button>
         </Section>

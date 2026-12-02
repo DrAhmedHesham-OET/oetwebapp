@@ -8,27 +8,69 @@ using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.AiCommandCentre.Knowledge;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.TunableConfig;
+using OetLearner.Api.Services.Writing;
 using OetLearner.Api.Services.Writing.Paper;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
-public sealed record AiccWrReadPage(int Page, string Text, string Source, string? Legibility, IReadOnlyList<string> Warnings);
+/// <summary>Why a page read ended the way it did. A read that kept no words is never reported as a successful read: it carries one of these reasons.</summary>
+public static class AiccWrReadReasons
+{
+    public const string Ok = "ok";
+    public const string TypedPage = "typed_page";
+    public const string Blank = "blank";
+    public const string AllPrinted = "all_text_excluded_as_printed";
+    public const string Unreadable = "unreadable";
+    public const string RotatedOrCropped = "rotated_or_cropped";
+    public const string ProviderError = "provider_error";
+
+    public static string Text(string reason) => reason switch
+    {
+        Ok => "The page was read.",
+        TypedPage => "This is a typed or printed page, so its text was kept as the letter.",
+        Blank => "No writing was found on this page: it looks blank.",
+        AllPrinted => "Only printed answer-booklet text was found on this page, so nothing was kept. If the page holds the candidate's writing, retake the photo or type the page.",
+        RotatedOrCropped => "The page looks rotated or cut off, so no text could be read. Turn it upright or retake the photo with the whole page in the picture, then read it again.",
+        ProviderError => "The reader did not answer for this page. Try again, or type the page.",
+        _ => "No text could be read on this page. Retake the photo in good light, flat and in focus, or type the page.",
+    };
+}
+
+/// <summary>A place in a page's text where the reader could not read a word ([?]) or the writer struck text through ([crossed out: ...]).</summary>
+public sealed record AiccWrUncertainSpan(int Line, int Start, int Length, string Text);
+
+/// <summary>One page of one uploaded file. <c>Reason</c> is one of <see cref="AiccWrReadReasons"/>; <c>Kind</c> is typed | handwritten when the reader could tell;
+/// <c>Sha256</c> and <c>Bytes</c> describe the uploaded file (the bytes themselves are never stored).</summary>
+public sealed record AiccWrReadPage(
+    int Page, string Text, string Source, string? Legibility, IReadOnlyList<string> Warnings,
+    string Reason = AiccWrReadReasons.Ok, string ReasonText = "", int Words = 0, string? Kind = null,
+    IReadOnlyList<AiccWrUncertainSpan>? Uncertain = null, string? Sha256 = null, long Bytes = 0,
+    decimal EstimatedCostUsd = 0m, int ReaderCalls = 0, bool FallbackRan = false,
+    bool FallbackAvailable = false, decimal FallbackEstimateUsd = 0m);
 
 public sealed record AiccWrSplitView(string TaskText, IReadOnlyList<string> NoteLines);
 
 /// <summary>One uploaded file, read. A photo is one page and a PDF one entry per page; <c>Text</c> is the pages joined in order after printed answer-booklet
-/// lines were removed. A case-notes file also comes back split into the writing task and the note lines.</summary>
+/// lines were removed. A case-notes file also comes back split into the writing task and the note lines. <c>Reason</c> is the file's outcome: a file whose pages kept
+/// no words carries the first page's reason, never "ok".</summary>
 public sealed record AiccWrReadFile(
     string FileName, string Format, string Kind, IReadOnlyList<AiccWrReadPage> Pages, string Text, IReadOnlyList<AiccWrImportRemoved> RemovedBookletLines,
-    IReadOnlyList<string> Warnings, IReadOnlyList<string> InjectionSignals, AiccWrSplitView? Split);
+    IReadOnlyList<string> Warnings, IReadOnlyList<string> InjectionSignals, AiccWrSplitView? Split,
+    string Reason = AiccWrReadReasons.Ok, string ReasonText = "", int Words = 0, string? Sha256 = null, long Bytes = 0,
+    decimal EstimatedCostUsd = 0m, bool FallbackAvailable = false, decimal FallbackEstimateUsd = 0m, string? DraftId = null);
 
 /// <summary>Reads the files an owner uploads for a letter test: photos (JPG, PNG, WEBP, HEIC), PDF, Word and text. Validation is this workflow's own (by the
 /// real bytes, never by the Knowledge centre's file-type list), and the file text is untrusted data: it is never obeyed. A handwriting photo is read once, page by page; printed
-/// answer-booklet lines are removed by provenance before anything is assessed. Every paid read passes the Command Centre's spend guard (the model-review switch,
-/// the Writing paid-calls switch and the daily dollar limit) and writes one ledger entry. Nothing is stored except an audit entry.</summary>
+/// answer-booklet lines are removed by provenance before anything is assessed, and a typed page is kept as typed text. Every paid read passes the Command Centre's spend guard
+/// (the model-review switch, the Writing paid-calls switch and the dollar limits) and writes one ledger entry. Nothing is stored except an audit entry (file hash and size,
+/// never the bytes).</summary>
 public interface IAiccWrLetterReader
 {
-    Task<AiccWrReadFile> ReadAsync(string fileName, string contentType, ReadOnlyMemory<byte> bytes, string kind, bool paperScan, AiccActor actor, CancellationToken ct);
+    /// <param name="allowFallback">The administrator chose "Try the second reader": the page goes straight to the second reader (one more paid read).</param>
+    /// <param name="draftId">The assessment draft this page belongs to (made in the browser), written to the ledger as the correlation id.</param>
+    Task<AiccWrReadFile> ReadAsync(
+        string fileName, string contentType, ReadOnlyMemory<byte> bytes, string kind, bool paperScan, AiccActor actor, CancellationToken ct,
+        bool allowFallback = false, string? draftId = null);
 }
 
 public sealed class AiccWrLetterReader(
@@ -45,17 +87,45 @@ public sealed class AiccWrLetterReader(
     public const string KindLetter = "letter";
     public const string KindNotes = "notes";
 
+    /// <summary>The operation name of a page read in the Command Centre ledger detail.</summary>
+    public const string LedgerOperation = "page_read";
+
     /// <summary>The file types the uploader accepts, as extensions without the dot.</summary>
     public static readonly IReadOnlyList<string> Formats = ["jpg", "jpeg", "png", "heic", "heif", "webp", "pdf", "docx", "txt"];
 
     private static readonly Regex MarkdownImage = new(@"^\s*!\[[^\]]*\]\([^)]*\)\s*$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex DraftIdShape = new(@"^[A-Za-z0-9_-]{8,64}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private sealed record Sniffed(string Format, string Mime);
 
-    public async Task<AiccWrReadFile> ReadAsync(string fileName, string contentType, ReadOnlyMemory<byte> bytes, string kind, bool paperScan, AiccActor actor, CancellationToken ct)
+    /// <summary>What one reader made of one photo. A null read (not this record) means the reader did not answer at all.</summary>
+    private sealed record PageRead(
+        string Text, string Source, string? Legibility, string Reason, string? PageKind, int Calls, List<string> Warnings, List<AiccWrImportRemoved> Removed);
+
+    // One file is read per request (the service is scoped), so the correlation id of that request is kept here for the ledger rows.
+    private string? _draftId;
+
+    /// <summary>A draft id is made in the browser, so only a plain token is accepted; anything else is ignored.</summary>
+    public static string? CleanDraftId(string? draftId)
+    {
+        var value = (draftId ?? string.Empty).Trim();
+        try
+        {
+            return value.Length > 0 && DraftIdShape.IsMatch(value) ? value : null;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<AiccWrReadFile> ReadAsync(
+        string fileName, string contentType, ReadOnlyMemory<byte> bytes, string kind, bool paperScan, AiccActor actor, CancellationToken ct,
+        bool allowFallback = false, string? draftId = null)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Reading a letter needs the Content Editor role.");
         kind = string.Equals(kind, KindNotes, StringComparison.OrdinalIgnoreCase) ? KindNotes : KindLetter;
+        _draftId = CleanDraftId(draftId);
         var safeName = SafeFileName(fileName);
         if (bytes.Length == 0) throw ApiException.Validation("aicc_letter_empty", "The file is empty.");
         var maxMb = Tunables.AiccWrLetterMaxFileMb.Value;
@@ -64,6 +134,7 @@ public sealed class AiccWrLetterReader(
 
         var extension = Path.GetExtension(safeName).TrimStart('.').ToLowerInvariant();
         var sniffed = Sniff(bytes.Span, extension);
+        var sha256 = Convert.ToHexString(SHA256.HashData(bytes.Span));
         var warnings = new List<string>();
         var removed = new List<AiccWrImportRemoved>();
         var signals = new List<string>();
@@ -92,7 +163,7 @@ public sealed class AiccWrLetterReader(
                 pages = await ReadPdfAsync(bytes.ToArray(), kind, safeName, actor, warnings, ct);
                 break;
             default:
-                pages = [await ReadImageAsync(bytes.ToArray(), sniffed.Mime, kind, safeName, actor, removed, warnings, ct)];
+                pages = [await ReadImageAsync(bytes.ToArray(), sniffed.Mime, kind, actor, removed, warnings, allowFallback, ct)];
                 break;
         }
 
@@ -103,6 +174,7 @@ public sealed class AiccWrLetterReader(
         foreach (var page in pages)
         {
             var text = page.Text;
+            var hadWords = CountWords(text) > 0;
             if (filterBooklet && page.Source != "vision")
             {
                 var stripped = WritingPaperBookletFilter.Strip(text);
@@ -111,12 +183,32 @@ public sealed class AiccWrLetterReader(
                 foreach (var s in stripped.Suspicious) warnings.Add($"Kept a booklet-like line because it may be handwritten; check it: {Clip(s, 120)}");
             }
 
-            finished.Add(page with { Text = TidyBlankLines(text) });
+            text = TidyBlankLines(text);
+            var words = CountWords(text);
+            // A page that kept no words is a failed read with a reason, never a successful read of nothing.
+            var reason = page.Reason;
+            if (words == 0 && (reason == AiccWrReadReasons.Ok || reason == AiccWrReadReasons.TypedPage))
+            {
+                reason = hadWords ? AiccWrReadReasons.AllPrinted
+                    : page.Source is "text" or "docx" or "pdf_text" ? AiccWrReadReasons.Blank
+                    : AiccWrReadReasons.Unreadable;
+            }
+
+            finished.Add(page with
+            {
+                Text = text, Words = words, Reason = reason, ReasonText = AiccWrReadReasons.Text(reason),
+                Uncertain = UncertainSpans(text), Sha256 = sha256, Bytes = bytes.Length,
+            });
         }
 
         var joined = string.Join("\n\n", finished.Select(p => p.Text).Where(t => t.Length > 0));
+        var totalWords = finished.Sum(p => p.Words);
+        var failedPage = finished.FirstOrDefault(p => p.Words == 0);
+        var fileReason = totalWords > 0
+            ? (finished.All(p => p.Reason == AiccWrReadReasons.TypedPage) ? AiccWrReadReasons.TypedPage : AiccWrReadReasons.Ok)
+            : failedPage?.Reason ?? AiccWrReadReasons.Unreadable;
         signals.AddRange(AiccWrInjectionSignals.Scan(joined));
-        if (joined.Length == 0) warnings.Add("No readable text was found. Check the photo is sharp, upright and fully in the picture, then read it again.");
+        if (totalWords == 0) warnings.Add(AiccWrReadReasons.Text(fileReason));
         if (signals.Count > 0) warnings.Add("Some wording looks like an instruction. It is treated as the document's text, never obeyed.");
 
         AiccWrSplitView? split = null;
@@ -127,21 +219,45 @@ public sealed class AiccWrLetterReader(
             split = new AiccWrSplitView(s.TaskText, s.NoteLines);
         }
 
+        var offer = finished.FirstOrDefault(p => p.FallbackAvailable);
         var result = new AiccWrReadFile(
-            safeName, sniffed.Format, kind, finished, joined, removed, warnings.Distinct().ToList(), signals.Distinct().ToList(), split);
+            safeName, sniffed.Format, kind, finished, joined, removed, warnings.Distinct().ToList(), signals.Distinct().ToList(), split,
+            Reason: fileReason, ReasonText: AiccWrReadReasons.Text(fileReason), Words: totalWords, Sha256: sha256, Bytes: bytes.Length,
+            EstimatedCostUsd: finished.Sum(p => p.EstimatedCostUsd), FallbackAvailable: totalWords == 0 && offer is not null,
+            FallbackEstimateUsd: totalWords == 0 && offer is not null ? offer.FallbackEstimateUsd : 0m, DraftId: _draftId);
 
         await tx.RunAsync(async () =>
         {
             await audit.AppendAsync(actor, "writing.letter_file_read", "letter_read", Guid.NewGuid().ToString("N"), null,
                 new
                 {
-                    fileName = safeName, format = sniffed.Format, kind, bytes = bytes.Length, sha256 = Convert.ToHexString(SHA256.HashData(bytes.Span)),
-                    pages = finished.Count, characters = joined.Length, sources = finished.Select(p => p.Source).Distinct().ToArray(), removedBookletLines = removed.Count,
-                    injectionSignals = result.InjectionSignals.Count,
+                    fileName = safeName, format = sniffed.Format, kind, bytes = bytes.Length, sha256,
+                    pages = finished.Count, characters = joined.Length, words = totalWords, reason = fileReason,
+                    sources = finished.Select(p => p.Source).Distinct().ToArray(), removedBookletLines = removed.Count,
+                    injectionSignals = result.InjectionSignals.Count, secondReader = allowFallback, draftId = _draftId,
                 }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
         return result;
+    }
+
+    /// <summary>Where a page's text holds a mark of doubt: an unread word ([?]) or struck-through text ([crossed out: ...]).</summary>
+    internal static IReadOnlyList<AiccWrUncertainSpan> UncertainSpans(string text)
+    {
+        var spans = new List<AiccWrUncertainSpan>();
+        var line = 1;
+        var counted = 0;
+        foreach (var (start, length) in WritingTranscriptMarks.Find(text))
+        {
+            for (; counted < start; counted++)
+            {
+                if (text[counted] == '\n') line++;
+            }
+
+            spans.Add(new AiccWrUncertainSpan(line, start, length, text.Substring(start, length)));
+        }
+
+        return spans;
     }
 
     // ── Files ───────────────────────────────────────────────────────────────
@@ -196,7 +312,7 @@ public sealed class AiccWrLetterReader(
         }
 
         // A scanned PDF: no text layer, so it is read as an image set. That is a paid call, so it passes the same guard as a photo.
-        await EnsureCanSpendAsync(ct);
+        await EnsureCanSpendAsync(ct, Math.Clamp(textPages.Count, 1, maxPages));
         var feature = kind == KindLetter ? AiFeatureCodes.OcrWritingHandwriting : AiFeatureCodes.OcrContentPdfFallback;
         var clock = Stopwatch.StartNew();
         OcrPagesResult read;
@@ -208,27 +324,31 @@ public sealed class AiccWrLetterReader(
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                await RecordAsync("mistral-ocr", 0, "error", "timeout", clock, actor);
+                await RecordAsync("mistral-ocr", 0, 0, "error", "timeout", clock, actor, "ocr", false, "The reader did not answer within the time limit.");
                 throw TimedOut();
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not ApiException)
             {
-                await RecordAsync("mistral-ocr", 0, "error", ex.GetType().Name, clock, actor);
+                await RecordAsync("mistral-ocr", 0, 0, "error", ex.GetType().Name, clock, actor, "ocr", false, "The read failed (" + ex.GetType().Name + ").");
                 logger.LogWarning(ex, "Scanned letter PDF read failed.");
                 throw ApiException.ServiceUnavailable("aicc_letter_read_failed", "The scanned PDF could not be read right now. Try again, or upload photos of the pages instead.", retryable: true);
             }
         }
 
-        await RecordAsync("mistral-ocr", read.PagesProcessed, "ok", null, clock, actor);
         var list = read.Pages.Select(CleanMarkdown).ToList();
         if (list.Count == 0 && !string.IsNullOrWhiteSpace(read.Markdown)) list = [CleanMarkdown(read.Markdown)];
+        // A read that found no words anywhere is recorded as failed with its reason; the provider still answered, so it is still costed.
+        var anyWords = list.Any(t => CountWords(t) > 0);
+        await RecordAsync("mistral-ocr", read.PagesProcessed, 0, anyWords ? "ok" : "failed", anyWords ? null : AiccWrReadReasons.Unreadable, clock, actor, "ocr", false,
+            anyWords ? null : AiccWrReadReasons.Text(AiccWrReadReasons.Unreadable));
         if (list.Count > maxPages) warnings.Add($"The PDF has {list.Count} pages; only the first {maxPages} were kept (Tunables: Most pages in one uploaded letter).");
         warnings.Add("The PDF has no text layer, so it was read by OCR. OCR can misread handwriting: compare the text with the original.");
-        return list.Take(maxPages).Select((t, i) => new AiccWrReadPage(i + 1, Clip(t), "ocr", null, [])).ToList();
+        var rate = (decimal)Tunables.AiccWrLetterReadEstimatedUsdPerPage.Value;
+        return list.Take(maxPages).Select((t, i) => new AiccWrReadPage(i + 1, Clip(t), "ocr", null, [], EstimatedCostUsd: rate, ReaderCalls: 1)).ToList();
     }
 
     private async Task<AiccWrReadPage> ReadImageAsync(
-        byte[] bytes, string mime, string kind, string fileName, AiccActor actor, List<AiccWrImportRemoved> removed, List<string> warnings, CancellationToken ct)
+        byte[] bytes, string mime, string kind, AiccActor actor, List<AiccWrImportRemoved> removed, List<string> warnings, bool allowFallback, CancellationToken ct)
     {
         await EnsureCanSpendAsync(ct);
         var visionReady = await vision.IsConfiguredAsync(ct);
@@ -239,45 +359,45 @@ public sealed class AiccWrLetterReader(
             throw ApiException.Validation("aicc_letter_heic_unreadable",
                 "This HEIC photo can only be read by the handwriting reader, which is not set up (see the readiness checklist). Save the photo as JPG and upload it again.");
 
-        string? text = null;
-        string source = "vision";
-        string? legibility = null;
-        var pageWarnings = new List<string>();
+        // The second reader of this page: OCR after the handwriting reader (OCR cannot open HEIC), the handwriting reader after OCR.
+        var secondExists = visionFirst ? !heic : visionReady;
+        // No silent second paid read (owner cost brief, 2 Dec 2026): unless the tunable says otherwise, the second reader runs only when the administrator asks for it.
+        var askFirst = Tunables.AiccWrReadFallbackRequiresConfirm.Value;
+        // "Try the second reader" goes straight to that reader, so the first one is not paid for again.
+        var secondOnly = allowFallback && secondExists;
 
-        if (visionFirst)
+        PageRead? first = null;
+        if (!secondOnly) first = visionFirst ? await VisionAsync(bytes, mime, kind, actor, false, ct) : await OcrAsync(bytes, mime, kind, actor, false, ct);
+        var firstEmpty = first is null || CountWords(first.Text) == 0;
+        var ranSecond = secondOnly || (firstEmpty && secondExists && !askFirst);
+        PageRead? second = null;
+        if (ranSecond) second = visionFirst ? await OcrAsync(bytes, mime, kind, actor, true, ct) : await VisionAsync(bytes, mime, kind, actor, true, ct);
+
+        var chosen = second is not null && CountWords(second.Text) > 0 ? second : first ?? second;
+        var calls = (first?.Calls ?? 0) + (second?.Calls ?? 0);
+        var cost = calls * (decimal)Tunables.AiccWrLetterReadEstimatedUsdPerPage.Value;
+        var secondEstimate = (decimal)Tunables.AiccWrReadPageEstimateUsd.Value;
+        if (chosen is null)
         {
-            var read = await VisionAsync(bytes, mime, kind, actor, pageWarnings, removed, ct);
-            if (read is not null) (text, legibility) = (read.Value.Text, read.Value.Legibility);
+            // No reader answered. The page comes back as failed with its reason (never as a read of nothing), so it can be retried, read by the second reader or typed.
+            var triedVision = visionFirst != ranSecond;
+            var canOffer = !ranSecond && secondExists;
+            return new AiccWrReadPage(1, string.Empty, triedVision ? "vision" : "ocr", null, [],
+                Reason: AiccWrReadReasons.ProviderError, ReaderCalls: calls, EstimatedCostUsd: cost, FallbackRan: ranSecond,
+                FallbackAvailable: canOffer, FallbackEstimateUsd: canOffer ? secondEstimate : 0m);
         }
 
-        if (text is null && !heic)
-        {
-            text = await OcrAsync(bytes, mime, kind, actor, ct);
-            source = "ocr";
-        }
-
-        if (text is null && !visionFirst && visionReady)
-        {
-            var read = await VisionAsync(bytes, mime, kind, actor, pageWarnings, removed, ct);
-            if (read is not null)
-            {
-                (text, legibility) = (read.Value.Text, read.Value.Legibility);
-                source = "vision";
-            }
-        }
-
-        if (text is null)
-            throw ApiException.ServiceUnavailable("aicc_letter_read_failed",
-                $"The page \"{fileName}\" could not be read right now: no reader answered. Check the readiness checklist, then try this page again.", retryable: true);
-
-        if (source == "ocr") pageWarnings.Add("Read by OCR, which can misread handwriting. Compare the text with the photo before you assess it.");
-        warnings.AddRange(pageWarnings);
-        return new AiccWrReadPage(1, Clip(text), source, legibility, pageWarnings);
+        warnings.AddRange(chosen.Warnings);
+        removed.AddRange(chosen.Removed);
+        var offer = CountWords(chosen.Text) == 0 && !ranSecond && secondExists;
+        return new AiccWrReadPage(1, Clip(chosen.Text), chosen.Source, chosen.Legibility, chosen.Warnings,
+            Reason: chosen.Reason, Kind: chosen.PageKind, ReaderCalls: calls, EstimatedCostUsd: cost, FallbackRan: ranSecond,
+            FallbackAvailable: offer, FallbackEstimateUsd: offer ? secondEstimate : 0m);
     }
 
-    /// <summary>The vision read of one photo. For a handwritten letter only the handwritten lines are the text, and the printed ones are reported as removed.</summary>
-    private async Task<(string Text, string? Legibility)?> VisionAsync(
-        byte[] bytes, string mime, string kind, AiccActor actor, List<string> pageWarnings, List<AiccWrImportRemoved> removed, CancellationToken ct)
+    /// <summary>The vision read of one photo. For a handwritten letter only the handwritten lines are the text, and the printed ones are reported as removed. A page with
+    /// no handwriting at all is a typed page: its lines are kept.</summary>
+    private async Task<PageRead?> VisionAsync(byte[] bytes, string mime, string kind, AiccActor actor, bool secondReader, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
         PaperSecondRead? read;
@@ -289,12 +409,12 @@ public sealed class AiccWrLetterReader(
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                await RecordAsync(vision.ProviderCode, 0, "error", "timeout", clock, actor);
+                await RecordAsync(vision.ProviderCode, 0, 0, "error", "timeout", clock, actor, "vision", secondReader, "The reader did not answer within the time limit.");
                 throw TimedOut();
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not ApiException)
             {
-                await RecordAsync(vision.ProviderCode, 0, "error", ex.GetType().Name, clock, actor);
+                await RecordAsync(vision.ProviderCode, 0, 0, "error", ex.GetType().Name, clock, actor, "vision", secondReader, "The read failed (" + ex.GetType().Name + ").");
                 logger.LogWarning(ex, "Letter photo vision read failed.");
                 return null;
             }
@@ -302,22 +422,70 @@ public sealed class AiccWrLetterReader(
 
         if (read is null)
         {
-            await RecordAsync(vision.ProviderCode, 0, "error", "no_read", clock, actor);
+            await RecordAsync(vision.ProviderCode, 0, 0, "error", "no_read", clock, actor, "vision", secondReader, "The reader returned nothing for this page.");
             return null;
         }
 
-        await RecordAsync(vision.ProviderCode, Math.Max(1, read.Calls), "ok", null, clock, actor);
+        var pageWarnings = new List<string>();
+        var pageRemoved = new List<AiccWrImportRemoved>();
+        var lines = read.Lines ?? [];
+        var reason = AiccWrReadReasons.Ok;
+        string? pageKind = null;
         string text;
         if (kind == KindLetter)
         {
-            text = read.Text;
-            foreach (var line in (read.Lines ?? []).Where(l => l.Origin == "printed"))
-                removed.Add(new AiccWrImportRemoved(line.Text, "printed", WritingPaperBookletFilter.ReasonPrintedByRead));
+            var printed = lines.Where(l => l.Origin == "printed").ToList();
+            var handwritten = lines.Count(l => l.Origin == "handwritten");
+            if (printed.Count > 0 && handwritten == 0)
+            {
+                // The typed-letter fix (owner audit, 2 Dec 2026). The reader labels every typed line "printed" and builds its text from the other lines only, so a typed
+                // letter came back as an empty text and was shown as "Read: 0 words". A page with no handwriting at all is a typed page: every line is kept, and only
+                // known answer-booklet lines are taken out. A page the reader itself calls blank stays empty.
+                if (read.Page is { Kind: "blank" })
+                {
+                    text = string.Empty;
+                    reason = AiccWrReadReasons.Blank;
+                    foreach (var line in printed) pageRemoved.Add(new AiccWrImportRemoved(line.Text, "printed", WritingPaperBookletFilter.ReasonPrintedByRead));
+                }
+                else
+                {
+                    var stripped = WritingPaperBookletFilter.Strip(JoinTypedLines(lines));
+                    text = stripped.Text;
+                    pageRemoved.AddRange(stripped.Removed.Select(r => new AiccWrImportRemoved(r.Line, r.Family, r.Reason)));
+                    if (CountWords(text) > 0)
+                    {
+                        reason = AiccWrReadReasons.TypedPage;
+                        pageKind = "typed";
+                        pageWarnings.Add(read.Page is { Kind: "case_notes" }
+                            ? "This page is typed or printed and looks like case notes, not a letter. Its text was kept: check it is the candidate's letter."
+                            : "This page is typed or printed, so its text was kept as the letter. Check it against the page.");
+                    }
+                    else
+                    {
+                        reason = EmptyReason(read.Page, printedOnly: true);
+                    }
+                }
+            }
+            else
+            {
+                text = read.Text;
+                pageKind = "handwritten";
+                foreach (var line in printed) pageRemoved.Add(new AiccWrImportRemoved(line.Text, "printed", WritingPaperBookletFilter.ReasonPrintedByRead));
+                var leftOut = printed.Sum(l => CountWords(l.Text));
+                if (leftOut > CountWords(text))
+                    pageWarnings.Add($"{printed.Count} printed line(s) ({leftOut} words) were left out as printed text and are listed below. If part of the letter is typed, type or paste that part.");
+            }
         }
         else
         {
-            text = read.Lines is { Count: > 0 } ? string.Join('\n', read.Lines.Select(l => l.Text)) : read.Text;
+            text = lines.Count > 0 ? string.Join('\n', lines.Select(l => l.Text)) : read.Text;
         }
+
+        var words = CountWords(text);
+        if (words == 0 && reason == AiccWrReadReasons.Ok) reason = EmptyReason(read.Page, printedOnly: false);
+        // Extra reader calls for the same page are retries, not extra pages. A read that kept no words is recorded as failed with its reason.
+        await RecordAsync(vision.ProviderCode, 1, Math.Max(0, read.Calls - 1), words > 0 ? "ok" : "failed", words > 0 ? null : reason, clock, actor, "vision", secondReader,
+            words > 0 ? null : AiccWrReadReasons.Text(reason));
 
         if (!read.Complete) pageWarnings.Add("The reader stopped before the end of the page, so the last lines may be missing. Read this page again.");
         if (read.Page is { } info)
@@ -327,10 +495,60 @@ public sealed class AiccWrLetterReader(
         }
 
         var legibility = read.Page is null ? null : read.Page.Readable ? (read.Complete ? "good" : "fair") : "poor";
-        return (text, legibility);
+        return new PageRead(text, "vision", legibility, reason, pageKind, Math.Max(1, read.Calls), pageWarnings, pageRemoved);
     }
 
-    private async Task<string?> OcrAsync(byte[] bytes, string mime, string kind, AiccActor actor, CancellationToken ct)
+    /// <summary>Why a page the reader answered for kept no words, from what the reader said about the page.</summary>
+    private static string EmptyReason(PaperPageInfo? info, bool printedOnly)
+    {
+        if (info is not null)
+        {
+            if (info.Kind == "blank") return AiccWrReadReasons.Blank;
+            if (info.Issues.Any(i => i.Contains("rotat", StringComparison.Ordinal) || i.Contains("cut", StringComparison.Ordinal) || i.Contains("partial", StringComparison.Ordinal)))
+                return AiccWrReadReasons.RotatedOrCropped;
+            if (!info.Readable) return AiccWrReadReasons.Unreadable;
+        }
+
+        return printedOnly ? AiccWrReadReasons.AllPrinted : AiccWrReadReasons.Unreadable;
+    }
+
+    /// <summary>Every line of a typed page in reading order. The reader marks paragraph breaks for handwriting only, so on a typed page a gap clearly larger than the
+    /// page's usual gap between two lines is read as a blank line.</summary>
+    private static string JoinTypedLines(IReadOnlyList<PaperReadLine> lines)
+    {
+        // shortcut: paragraph breaks come from the line boxes (a gap above 1.8 times the page's median gap and above half a line's height); a page whose lines carry no
+        // boxes keeps single line breaks. Upgrade to a layout-aware reader if typed letters lose their paragraphs.
+        var gaps = new List<int>();
+        for (var i = 1; i < lines.Count; i++)
+        {
+            if (lines[i - 1].Box is { Length: 4 } above && lines[i].Box is { Length: 4 } below) gaps.Add(below[0] - above[2]);
+        }
+
+        gaps.Sort();
+        var median = gaps.Count == 0 ? 0 : gaps[gaps.Count / 2];
+        var sb = new StringBuilder();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i > 0)
+            {
+                var paragraph = lines[i].NewParagraph;
+                if (!paragraph && lines[i - 1].Box is { Length: 4 } above && lines[i].Box is { Length: 4 } below)
+                {
+                    var gap = below[0] - above[2];
+                    var height = Math.Max(1, above[2] - above[0]);
+                    paragraph = gap * 2 > height && gap * 10 > Math.Max(1, median) * 18;
+                }
+
+                sb.Append(paragraph ? "\n\n" : "\n");
+            }
+
+            sb.Append(lines[i].Text);
+        }
+
+        return sb.ToString();
+    }
+
+    private async Task<PageRead?> OcrAsync(byte[] bytes, string mime, string kind, AiccActor actor, bool secondReader, CancellationToken ct)
     {
         var feature = kind == KindLetter ? AiFeatureCodes.OcrWritingHandwriting : AiFeatureCodes.OcrContentPdfFallback;
         var clock = Stopwatch.StartNew();
@@ -338,17 +556,22 @@ public sealed class AiccWrLetterReader(
         try
         {
             var markdown = await ocr.OcrToMarkdownAsync(bytes, mime, feature, actor.Id, cts.Token);
-            await RecordAsync("mistral-ocr", 1, "ok", null, clock, actor);
-            return string.IsNullOrWhiteSpace(markdown) ? string.Empty : CleanMarkdown(markdown);
+            var text = string.IsNullOrWhiteSpace(markdown) ? string.Empty : CleanMarkdown(markdown);
+            // A letter photo's booklet lines are taken out afterwards (ReadAsync); the outcome written to the ledger already allows for that.
+            var words = CountWords(kind == KindLetter ? WritingPaperBookletFilter.Strip(text).Text : text);
+            await RecordAsync("mistral-ocr", 1, 0, words > 0 ? "ok" : "failed", words > 0 ? null : AiccWrReadReasons.Unreadable, clock, actor, "ocr", secondReader,
+                words > 0 ? null : AiccWrReadReasons.Text(AiccWrReadReasons.Unreadable));
+            var pageWarnings = new List<string> { "Read by OCR, which can misread handwriting. Compare the text with the photo before you assess it." };
+            return new PageRead(text, "ocr", null, AiccWrReadReasons.Ok, null, 1, pageWarnings, new List<AiccWrImportRemoved>());
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            await RecordAsync("mistral-ocr", 0, "error", "timeout", clock, actor);
+            await RecordAsync("mistral-ocr", 0, 0, "error", "timeout", clock, actor, "ocr", secondReader, "The reader did not answer within the time limit.");
             throw TimedOut();
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not ApiException)
         {
-            await RecordAsync("mistral-ocr", 0, "error", ex.GetType().Name, clock, actor);
+            await RecordAsync("mistral-ocr", 0, 0, "error", ex.GetType().Name, clock, actor, "ocr", secondReader, "The read failed (" + ex.GetType().Name + ").");
             logger.LogWarning(ex, "Letter photo OCR failed.");
             return null;
         }
@@ -356,9 +579,10 @@ public sealed class AiccWrLetterReader(
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    /// <summary>A paid read is part of assessing a letter, so it follows the review rules: the model-review switch, the Writing paid-calls switch and room under the daily
-    /// dollar limit. The refusal names the control to change.</summary>
-    private Task EnsureCanSpendAsync(CancellationToken ct) => guard.EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, ct);
+    /// <summary>A paid read is part of assessing a letter, so it follows the review rules: the model-review switch, the Writing paid-calls switch and room under the
+    /// dollar limits for one more page read. The refusal names the control to change.</summary>
+    private Task EnsureCanSpendAsync(CancellationToken ct, int pages = 1)
+        => guard.EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, (decimal)Tunables.AiccWrReadPageEstimateUsd.Value * pages, ct);
 
     private static CancellationTokenSource TimeLimited(CancellationToken ct)
     {
@@ -371,10 +595,16 @@ public sealed class AiccWrLetterReader(
         => ApiException.ServiceUnavailable("aicc_letter_read_timeout",
             $"Reading this page took longer than {Tunables.AiccWrLetterReadTimeoutSeconds.Value} seconds. Try this page again.", retryable: true);
 
-    private async Task RecordAsync(string provider, int pages, string status, string? errorCode, Stopwatch clock, AiccActor actor)
+    /// <summary>One ledger row per reader call group for one page. <paramref name="tier"/> is the reader that ran (vision | ocr), <paramref name="secondReader"/> says it ran
+    /// as the second reader of the page, <paramref name="retries"/> counts extra calls for the same page, and the correlation id is the assessment draft the page belongs to.</summary>
+    private async Task RecordAsync(
+        string provider, int pages, int retries, string status, string? errorCode, Stopwatch clock, AiccActor actor, string tier, bool secondReader, string? failureReason)
     {
         try
         {
+            var finished = DateTimeOffset.UtcNow;
+            var latency = (int)Math.Min(int.MaxValue, clock.ElapsedMilliseconds);
+            var extra = Math.Max(0, retries);
             await ledger.RecordAsync(new AiccLedgerEntry
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -382,12 +612,17 @@ public sealed class AiccWrLetterReader(
                 Kind = "ocr",
                 Provider = provider.Length <= 64 ? provider : provider[..64],
                 InputUnits = pages,
-                LatencyMs = (int)Math.Min(int.MaxValue, clock.ElapsedMilliseconds),
+                Retries = extra,
+                LatencyMs = latency,
                 Status = status,
                 ErrorCode = errorCode is null ? null : (errorCode.Length <= 64 ? errorCode : errorCode[..64]),
-                EstimatedCostUsd = status == "ok" ? pages * (decimal)Tunables.AiccWrLetterReadEstimatedUsdPerPage.Value : 0m,
+                // A read the provider answered is paid even when it kept no words; only a call that never answered is recorded at zero.
+                EstimatedCostUsd = status == "error" ? 0m : (pages + extra) * (decimal)Tunables.AiccWrLetterReadEstimatedUsdPerPage.Value,
                 ActorId = actor.Id,
-                CreatedAt = DateTimeOffset.UtcNow,
+                CreatedAt = finished,
+                DetailJson = new AiccLedgerDetail(
+                    Operation: LedgerOperation, Role: tier, OcrPages: pages, StartedAt: finished.AddMilliseconds(-latency), FinishedAt: finished,
+                    Outcome: status, FailureReason: failureReason, FallbackServed: secondReader, CorrelationId: _draftId).ToJson(),
             }, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -406,6 +641,8 @@ public sealed class AiccWrLetterReader(
 
     private static string TidyBlankLines(string text)
         => Regex.Replace((text ?? string.Empty).Trim(), @"\n{3,}", "\n\n", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static int CountWords(string? text) => (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     private static string Clip(string text) => text.Length <= AiccWrCaseNoteParser.MaxTextChars ? text : text[..AiccWrCaseNoteParser.MaxTextChars];
 

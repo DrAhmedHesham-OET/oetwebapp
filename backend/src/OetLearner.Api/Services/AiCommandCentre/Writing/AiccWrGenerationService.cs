@@ -7,11 +7,12 @@ using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
-/// <summary>A generation request. Profession and letter type are optional: blank or <c>auto</c> means "work it out from the case idea in <c>Brief</c>". Setting is never required.</summary>
+/// <summary>A generation request. Profession and letter type are optional: blank or <c>auto</c> means "work it out from the case idea in <c>Brief</c>". Setting is never required.
+/// <c>ConfirmSpend</c> = the person answered yes to "This will cost about $X. Continue?" (needed only when the estimate is above the admin's confirmation limit).</summary>
 public sealed record AiccWrGenerateRequest(
     string? Profession, string? LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
     string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Count, string? BatchKey, decimal? ItemSpendCapUsd,
-    string? Mode, string? SourceVersionId, string? Brief = null);
+    string? Mode, string? SourceVersionId, string? Brief = null, bool? ConfirmSpend = null);
 
 /// <summary>What the platform decided for the fields the owner left on Auto, and why.</summary>
 public sealed record AiccWrResolvedRequest(
@@ -274,6 +275,19 @@ public sealed class AiccWrGenerationService(
         if (request.ItemSpendCapUsd is < 0) throw ApiException.Validation("aicc_cap_invalid", "The spend cap cannot be negative.");
 
         var estimate = await EstimateForAsync(resolved.Count, resolved.Mode, request.ItemSpendCapUsd, ct);
+
+        // Spend controls (owner cost brief, 2 Dec 2026). Nothing has been created yet: the request is refused when the spend already recorded plus this
+        // estimate would pass the daily or the monthly dollar limit, and an estimate above the confirmation limit needs the person's explicit yes.
+        // A repeated request with a batch key whose jobs already exist only returns those jobs, so it is not asked again.
+        var firstKey = "wr:" + batchKey + ":1";
+        if (!await db.AiccJobs.AsNoTracking().AnyAsync(j => j.IdempotencyKey == firstKey, ct))
+        {
+            var block = await spend.BudgetBlockAsync(estimate.TotalUsd, ct);
+            if (block is not null) throw ApiException.Conflict(block.Code, block.Message);
+            AiccSpend.RequireConfirmation(estimate.TotalUsd, request.ConfirmSpend ?? false,
+                "generating " + resolved.Count + " Writing item(s), about $" + AiccSpend.Usd(estimate.PerItemUsd) + " each");
+        }
+
         var steps = resolved.Mode == AiccWrConstants.JobKindModelAnswerOnly ? AiccWrConstants.ModelAnswerOnlySteps : AiccWrConstants.FullSteps;
         var results = new List<AiccJobDetail>();
         for (var index = 1; index <= resolved.Count; index++)

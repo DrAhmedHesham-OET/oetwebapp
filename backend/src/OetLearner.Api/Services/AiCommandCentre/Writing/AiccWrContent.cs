@@ -26,6 +26,13 @@ public static class AiccWrConstants
     public const string DocEditPreview = "edit_preview";
     public const string DocGenerationResult = "wr_generation_result";
     public const string DocImportExtraction = "wr_import_extraction";
+    /// <summary>The recorded human decisions on blind-relevance disagreements of one version (RefId = version id). Never part of the version content or its hash.</summary>
+    public const string DocRelevanceDecisions = "wr_relevance_decisions";
+
+    /// <summary>Kinds of a case-note line. A heading ("Past medical history:", a date-only encounter header) is layout, not a patient fact: it carries
+    /// no relevance label and is never counted, compared or cited. A stored line without a kind is a fact, so older versions read exactly as before.</summary>
+    public const string NoteKindFact = "fact";
+    public const string NoteKindHeading = "heading";
 
     public const string ExampleProposed = "proposed";
     public const string ExampleApproved = "approved";
@@ -73,7 +80,10 @@ public static class AiccWrConstants
 
 public sealed record AiccWrStructureProblem(string Anchor, string Message);
 
-public sealed record AiccWrNote(int N, string Text, string Relevance);
+public sealed record AiccWrNote(int N, string Text, string Relevance, string Kind = AiccWrConstants.NoteKindFact)
+{
+    public bool IsHeading => Kind == AiccWrConstants.NoteKindHeading;
+}
 
 public sealed record AiccWrSentence(string Id, string ParagraphRole, string Text, IReadOnlyList<int> SourceRefs, int? Paragraph);
 
@@ -300,7 +310,8 @@ public static class AiccWrContentReader
             if (n is null) problems.Add(new AiccWrStructureProblem($"caseNotes[{i}].n", "The line has no number 'n'."));
             var text = AiccWrJson.Str(items[i], "text") ?? "";
             var relevance = (AiccWrJson.Str(items[i], "relevance") ?? AiccWrConstants.RelevanceUnlabelled).Trim().ToLowerInvariant();
-            notes.Add(new AiccWrNote(n ?? i + 1, text, relevance));
+            var heading = string.Equals(AiccWrJson.Str(items[i], "kind")?.Trim(), AiccWrConstants.NoteKindHeading, StringComparison.OrdinalIgnoreCase);
+            notes.Add(new AiccWrNote(n ?? i + 1, text, relevance, heading ? AiccWrConstants.NoteKindHeading : AiccWrConstants.NoteKindFact));
         }
 
         return notes;

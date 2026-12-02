@@ -54,8 +54,8 @@ export default function SpeakingAnalysisView({ analysis }: { analysis: SpAnalysi
           </ol>
         </section>
 
-        <section aria-label="Interlocutor card" className="space-y-2 rounded-admin-lg border border-dashed border-admin-border bg-admin-bg-surface p-3 text-sm">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Interlocutor card (private: never sent to a candidate)</h4>
+        <section aria-label="Role-player card and internal persona" className="space-y-2 rounded-admin-lg border border-dashed border-admin-border bg-admin-bg-surface p-3 text-sm">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Role-player card and internal AI persona (private: never sent to a candidate)</h4>
           <p>
             <span className="text-admin-fg-muted">Role:</span> {interlocutor.role} / <span className="text-admin-fg-muted">stance:</span> {interlocutor.persona.emotionalStance}
           </p>

@@ -80,7 +80,7 @@ public static partial class Tunables
 
     public static readonly Tunable<IReadOnlyList<string>> AiccPgAlertLadderPct = Csv(
         "aicc.ops.alert_ladder_pct", AreaAiccPlayground, "Spend alert thresholds (percent of the daily limit)",
-        "Percentages (comma separated, each from 1 to 1000) of the daily spend limit at which the Command Centre shows a spend alert. The shipped ladder is 50, 75, 90, 100. Alerts are shown only: they never stop a call (the daily limit itself does that).",
+        "Percentages (comma separated, each from 1 to 1000) of the daily spend limit at which the Command Centre shows a spend alert. The shipped ladder is 50, 75, 90, 100. The same percentages are shown against the monthly spend limit when one is set. Alerts are shown only: they never stop a call (the limits themselves do that).",
         "50,75,90,100");
 
     public static readonly Tunable<int> AiccPgAlertHistoryDays = Int(

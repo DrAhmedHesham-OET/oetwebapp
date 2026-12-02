@@ -2302,7 +2302,7 @@ private async Task AttachTaskModelAnswerAsync(
     /// also keys every stored Model Answer), so identical letters are graded afresh after a behaviour change and never
     /// served a grade produced under the old doctrine. Bump it whenever candidate-facing grading changes.
     /// </summary>
-    private const string CandidateGradingVersion = "2026-11-25.1";
+    private const string CandidateGradingVersion = "2026-12-01.1";
 
     /// <summary>Reuse-key tag of the secondary review: only a grade produced WITH review is reusable while it is enforced.</summary>
     private string ReviewTagFor(WritingReviewMode mode)

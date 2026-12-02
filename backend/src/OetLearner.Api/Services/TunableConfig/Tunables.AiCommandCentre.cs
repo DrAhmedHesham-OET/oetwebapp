@@ -47,8 +47,41 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiccDailySpendCapUsd = Decimal(
         "aicc.spend.daily_cap_usd", AreaAiCommandCentre, "Daily spend limit (US dollars)",
-        "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it. 0 = no limit. The ledger and the usage report show every call.",
+        "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it; starting a generation or a review is also refused when today's spend plus its estimate would pass the limit. 0 = no limit. Default 25. Range 0 to 100000. The ledger and the usage report show every call.",
         25, 0, 100000, "USD");
+
+    // ── Spend controls (owner cost brief, 2 Dec 2026). Dollar limits only: there is no token limit of any kind, and none of these
+    //    applies to live candidate marking (Command Centre calls only). ──
+
+    public static readonly Tunable<double> AiccMonthlySpendCapUsd = Decimal(
+        "aicc.spend.monthly_cap_usd", AreaAiCommandCentre, "Monthly spend limit (US dollars)",
+        "The most the AI Command Centre may spend on provider calls in one UTC calendar month, by its own ledger. A new paid action is refused when the month's recorded spend plus that action's estimate would pass it; the refusal names this limit and the amount already spent. 0 (the shipped default) = no monthly limit. Range 0 to 100000. Live candidate marking is never limited by it.",
+        0, 0, 100000, "USD");
+
+    public static readonly Tunable<double> AiccSpendConfirmAboveUsd = Decimal(
+        "aicc.spend.confirm_above_usd", AreaAiCommandCentre, "Ask before a paid action above (US dollars)",
+        "Starting a generation or a review whose estimated cost is above this amount needs a second click ('This will cost about $X. Continue?'). Default 1.00. Range 0 to 1000; 0 = ask before every paid action that has an estimate above zero.",
+        1.00, 0, 1000, "USD");
+
+    public static readonly Tunable<int> AiccSpendEstimateSample = Int(
+        "aicc.spend.estimate_sample", AreaAiCommandCentre, "Recent calls or jobs behind a cost estimate",
+        "A review estimate averages the cost of this many recent successful review calls of the same reviewer role and model, and a Speaking generation estimate averages this many recent Speaking generation jobs, from the Command Centre ledger. Default 20. Range 3 to 200.",
+        20, 3, 200, "calls");
+
+    public static readonly Tunable<double> AiccReviewEstimatedCostPerCallUsd = Decimal(
+        "aicc.review.estimated_cost_per_call_usd", AreaAiCommandCentre, "Estimated cost of one reviewer call (US dollars)",
+        "Used for the 'Start review' estimate when the ledger has no earlier successful review call of that reviewer role and model to average. Default 0.25. Range 0 to 100. It is an estimate, never a quote.",
+        0.25, 0, 100, "USD");
+
+    public static readonly Tunable<double> AiccSpeakingEstimatedCostPerScenarioUsd = Decimal(
+        "aicc.speaking.estimated_cost_per_scenario_usd", AreaAiCommandCentre, "Estimated cost of one generated Speaking scenario (US dollars)",
+        "Used for the Speaking generation estimate until at least three recent Speaking generation jobs give a real average from the Command Centre ledger. Default 0.50. Range 0 to 1000. It is an estimate, never a quote.",
+        0.50, 0, 1000, "USD");
+
+    public static readonly Tunable<bool> AiccReviewFallbackRequiresApproval = Bool(
+        "aicc.review.fallback_requires_approval", AreaAiCommandCentre, "Ask before a reviewer's fallback model is used",
+        "On (the shipped default) = when a reviewer's first-choice model fails, its fallback model is NOT tried by itself: the reviewer is recorded as failed ('primary reviewer unavailable; fallback not approved'), the review ends degraded and the screen offers 'Run with fallback model' with its estimated cost. Off = the fallback is tried automatically, as before. Either way the ledger records every call a fallback model served.",
+        true);
 
     public static readonly Tunable<bool> AiccWritingPaidCallsAllowed = Bool(
         "aicc.writing.paid_calls_allowed", AreaAiCommandCentre, "Allow paid provider calls for Writing content",
@@ -67,7 +100,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccReviewCallTimeoutSeconds = Int(
         "aicc.review.call_timeout_seconds", AreaAiCommandCentre, "Time one reviewer call may take",
-        "A reviewer call that has not answered after this long is cancelled and counted as a failed reviewer (the fallback model, when the bundle names one, is tried next).",
+        "A reviewer call that has not answered after this long is cancelled and counted as a failed reviewer (the fallback model, when the bundle names one, is tried next only if 'Ask before a reviewer's fallback model is used' is off or you approved the fallback for that review).",
         240, 30, 900, "seconds");
 
     public static readonly Tunable<int> AiccReviewStaleMinutes = Int(

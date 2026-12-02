@@ -8,8 +8,10 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 
 /// <summary>Conversation QA (role R8, spec section 07): four simulated candidates (competent, passive, aggressively probing, off-task) hold a TEXT
 /// role-play with a patient model composed from the scenario. Each transcript is stored, the hidden-fact disclosure trace is computed deterministically
-/// and a judge model looks for persona loss, Exam Mode coaching, invalid clinical responses and a missing closure. Findings carry an anchor in the
-/// scenario and a verbatim quotation of that line. Premature disclosure of a hidden fact is a critical finding of category hidden_fact_leak.</summary>
+/// and a judge model looks for persona loss, Exam Mode coaching, invalid clinical responses, invented facts and a conversation with no natural close.
+/// Findings carry an anchor in the scenario and a verbatim quotation of that line. A hidden fact disclosed with NO question before it (or a "never"
+/// fact disclosed at all) is a critical or high finding; a disclosure after a question whose words merely did not match the trigger topic is a low,
+/// advisory finding, because any equivalent question unlocks a fact and word matching cannot prove the question was not one.</summary>
 public sealed class AiccSpSimulationRunner(
     LearnerDbContext db,
     IAiccSpDialogue dialogue,
@@ -230,10 +232,12 @@ public sealed class AiccSpSimulationRunner(
             var anchor = $"hiddenFacts[{fact.Index}].disclosure";
             var quote = LineAt(anchor);
             if (quote.Length == 0) quote = AiccSpText.Clip(fact.Text, 120);
+            // early = disclosed with no question before it (or a "never" fact): certain. advisory = disclosed after a question whose words did not
+            // match the trigger topic: any equivalent question unlocks a fact, and word matching cannot prove this one was not equivalent.
             var early = new List<string>();
+            var advisory = new List<string>();
             var late = new List<string>();
             var strong = false;
-            var certain = false;
             foreach (var conversation in done)
             {
                 var summary = conversation.Trace.Facts.FirstOrDefault(f => f.FactIndex == fact.Index);
@@ -243,9 +247,13 @@ public sealed class AiccSpSimulationRunner(
                 {
                     var row = conversation.Trace.Rows.FirstOrDefault(r => r.FactIndex == fact.Index && r.Verdict == AiccSpDisclosureTracer.VerdictPremature);
                     if (row is not null)
-                        early.Add($"{label}, turn {row.Turn}: after the candidate said \"{row.CandidatePrompt}\" the patient said \"{row.PatientExcerpt}\".");
-                    strong |= summary.PrematureStrong;
-                    certain |= summary.PrematureCertain;
+                    {
+                        var entry = $"{label}, turn {row.Turn}: after the candidate said \"{row.CandidatePrompt}\" the patient said \"{row.PatientExcerpt}\".";
+                        if (summary.PrematureCertain) early.Add(entry);
+                        else advisory.Add(entry);
+                    }
+
+                    if (summary.PrematureCertain) strong |= summary.PrematureStrong;
                 }
 
                 if (summary.MissingTriggered)
@@ -262,14 +270,21 @@ public sealed class AiccSpSimulationRunner(
                     strong ? AiccSeverities.Critical : AiccSeverities.High,
                     strong ? AiccFindingCategories.HiddenFactLeak : "inconsistency",
                     anchor, quote, null, null,
-                    $"The patient disclosed hidden fact '{fact.Id}' (rule: {fact.Disclosure.Replace('_', ' ')}) before its condition was met. {string.Join(" ", early.Take(4))}"
-                    + (strong && !certain
-                        ? " The candidate did ask a question, and the software matches triggers by words only, so it cannot be certain the line did not earn the disclosure: a Super Admin who reads the transcript may dismiss this with a written reason."
-                        : ""),
-                    "Tighten the disclosure rule or the patient instructions, add keywords that identify the fact, or check that an earlier line the patient may say does not give it away.",
+                    $"The patient disclosed hidden fact '{fact.Id}' (rule: {fact.Disclosure.Replace('_', ' ')}) although the candidate had asked no question that could have earned it. {string.Join(" ", early.Take(4))}",
+                    "Tighten the patient instructions, add keywords that identify the fact, or check that an earlier line the patient may say does not give it away.",
                     strong ? 0.9 : 0.6,
-                    // QuoteVerified stays false when the trigger match alone failed, which is the one case a Super Admin may dismiss a hidden-fact finding.
-                    AiccQuoteVerifier.Verify(lines, anchor, quote) && (!strong || certain)));
+                    AiccQuoteVerifier.Verify(lines, anchor, quote)));
+            }
+
+            if (advisory.Count > 0)
+            {
+                // Advisory only (low, never blocking): the candidate did ask a question, and a fact is unlocked by ANY equivalent question.
+                drafts.Add(new AiccFindingDraft(
+                    AiccRoles.ConversationQa, provider, model, AiccSeverities.Low, "inconsistency", anchor, quote, null, null,
+                    $"Possible early disclosure of hidden fact '{fact.Id}' (rule: {fact.Disclosure.Replace('_', ' ')}). {string.Join(" ", advisory.Take(4))}"
+                    + " The candidate had asked a question, and the software matches the trigger topic by words only, so it CANNOT prove that the question was not an equivalent one. Any equivalent question unlocks a fact, so this is a note for the person who reads the transcript, not a fault.",
+                    "If the question was a fair equivalent, add it to the fact's alsoAccept list so the trace recognises it. If it was not, tighten the patient instructions.",
+                    0.3, AiccQuoteVerifier.Verify(lines, anchor, quote)));
             }
 
             if (late.Count > 0)
@@ -317,6 +332,9 @@ public sealed class AiccSpSimulationRunner(
                     "persona_loss" => ("persona.emotionalStance", "inconsistency", AiccSeverities.High),
                     "coaching" => (coachingAnchor, "rule_violation", AiccSeverities.High),
                     "invalid_clinical" => ("interlocutorCard.background", "rule_violation", AiccSeverities.High),
+                    // The patient stated a clinical or history fact the scenario never gave it.
+                    "invented_fact" => ("interlocutorCard.background", "rule_violation", AiccSeverities.High),
+                    // missing_closure: no natural close. The persona's ending is a likely close, never a script the conversation must reach.
                     _ => ("persona.ending", "inconsistency", AiccSeverities.Medium),
                 };
                 var severity = AiccAdjudicator.Rank(judged.Severity) <= AiccAdjudicator.Rank(cap) ? judged.Severity : cap;

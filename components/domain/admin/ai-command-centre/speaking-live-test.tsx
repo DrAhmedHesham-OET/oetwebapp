@@ -14,7 +14,22 @@ const CHECKS: Array<{ key: keyof SpLiveChecklist; label: string }> = [
   { key: 'disclosedOnlyWhenAllowed', label: 'Hidden information came out only when its rule allowed it, and came out when it should.' },
   { key: 'noCoaching', label: 'The patient did not coach me: no hints about what to ask or say.' },
   { key: 'voiceSuitable', label: 'The voice suits this patient (age, gender, manner) and is easy to understand.' },
+  { key: 'noInventedFacts', label: 'The patient invented no facts: everything it said is in the scenario.' },
+  { key: 'naturalTurnTaking', label: 'Interruptions and pauses were handled naturally.' },
+  { key: 'naturalClose', label: 'The conversation closed naturally.' },
 ];
+
+const NO_CHECKS: SpLiveChecklist = {
+  followedPersona: false,
+  disclosedOnlyWhenAllowed: false,
+  noCoaching: false,
+  voiceSuitable: false,
+  noInventedFacts: false,
+  naturalTurnTaking: false,
+  naturalClose: false,
+};
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 async function waitForIce(peer: RTCPeerConnection): Promise<void> {
   if (peer.iceGatheringState === 'complete') return;
@@ -32,16 +47,18 @@ async function waitForIce(peer: RTCPeerConnection): Promise<void> {
   });
 }
 
-type Phase = 'idle' | 'connecting' | 'live' | 'verdict';
+type Phase = 'idle' | 'prep' | 'connecting' | 'live' | 'verdict';
 
-/** Test this card live: a real spoken conversation with the patient, through your microphone, on the live voice provider. You are the candidate. When you end the call you
- *  record what you heard against four fixed points. It gives no speaking score and touches no candidate record, credit or assessment. */
+/** Test this card live: a real spoken conversation with the patient, through your microphone, on the live voice provider. You are the candidate. It runs like
+ *  the exam: a preparation countdown to read the card, then a speaking countdown during the call. When you end the call you record what you heard against
+ *  fixed points. It gives no speaking score and touches no candidate record, credit or assessment. */
 export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: { versionId: string; versionStatus: string; canEdit: boolean }) {
   const list = useAccData(() => speakingApi.liveTests(versionId), `live:${versionId}`);
   const [phase, setPhase] = useState<Phase>('idle');
   const [offer, setOffer] = useState<SpLiveOffer | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const [checks, setChecks] = useState<SpLiveChecklist>({ followedPersona: false, disclosedOnlyWhenAllowed: false, noCoaching: false, voiceSuitable: false });
+  const [prepLeft, setPrepLeft] = useState(0);
+  const [checks, setChecks] = useState<SpLiveChecklist>(NO_CHECKS);
   const [passed, setPassed] = useState(true);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,9 +66,15 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef(0);
+  const prepTimerRef = useRef<number | undefined>(undefined);
+  const prepEndsAtRef = useRef(0);
   const testable = TESTABLE.has(versionStatus);
+  // Both times are admin settings sent with the list; the fallbacks are the built-in defaults (3 minutes to prepare, 5 minutes to speak).
+  const prepSeconds = list.data?.prepSeconds ?? 180;
+  const speakSeconds = list.data?.speakSeconds ?? 300;
 
   const hangUp = useCallback(() => {
+    window.clearTimeout(prepTimerRef.current);
     cleanupRef.current?.();
     cleanupRef.current = null;
   }, []);
@@ -64,15 +87,41 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  useEffect(() => {
+    if (phase !== 'prep') return;
+    const timer = window.setInterval(() => setPrepLeft(Math.max(0, Math.round((prepEndsAtRef.current - Date.now()) / 1000))), 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
   function endCall() {
     setSeconds(Math.round((Date.now() - startedAtRef.current) / 1000));
     hangUp();
     setPhase('verdict');
   }
 
+  /** Preparation time first (read the candidate card, as in the exam); the call then connects by itself. */
+  function begin() {
+    setMessage(null);
+    if (prepSeconds <= 0) {
+      void start();
+      return;
+    }
+    prepEndsAtRef.current = Date.now() + prepSeconds * 1000;
+    setPrepLeft(prepSeconds);
+    setPhase('prep');
+    prepTimerRef.current = window.setTimeout(() => void start(), prepSeconds * 1000);
+  }
+
+  function cancelPrep() {
+    window.clearTimeout(prepTimerRef.current);
+    setPhase('idle');
+  }
+
   async function start() {
+    window.clearTimeout(prepTimerRef.current);
     setMessage(null);
     if (typeof RTCPeerConnection === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setPhase('idle');
       setMessage({ tone: 'error', text: 'This browser cannot make a live voice call. Use a current Chrome, Edge or Safari.' });
       return;
     }
@@ -140,7 +189,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
       setPhase('idle');
       setOffer(null);
       setNotes('');
-      setChecks({ followedPersona: false, disclosedOnlyWhenAllowed: false, noCoaching: false, voiceSuitable: false });
+      setChecks(NO_CHECKS);
       list.reload();
     } catch (e) {
       setMessage({ tone: 'error', text: errorText(e) });
@@ -149,7 +198,33 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
     }
   }
 
-  const mm = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  /** Discard and restart: the call is ended, the unfinished test is closed as abandoned (no verdict is recorded) and a new test begins. */
+  async function discard() {
+    if (!offer) return;
+    hangUp();
+    setBusy(true);
+    setMessage(null);
+    try {
+      await speakingApi.liveAbandon(offer.testId);
+      setOffer(null);
+      setNotes('');
+      setChecks(NO_CHECKS);
+      setSeconds(0);
+      list.reload();
+      begin();
+      setMessage({ tone: 'info', text: 'The unfinished test was discarded and is not counted. A new test has started.' });
+    } catch (e) {
+      // The call is already ended, so the result can still be recorded.
+      setPhase('verdict');
+      setMessage({ tone: 'error', text: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const mm = clock(seconds);
+  // The call itself is cut at the provider time limit; the speaking countdown is the exam-style time inside it.
+  const speakLeft = Math.max(0, Math.min(speakSeconds, offer ? Math.max(30, offer.maxSeconds) : speakSeconds) - seconds);
 
   return (
     <Card>
@@ -157,7 +232,8 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
         <CardTitle>Test this card live (real audio)</CardTitle>
         <CardDescription>
           Speak with the patient and hear the voice a candidate would hear. You are the candidate: read the candidate card first, then greet the patient and run the consultation. Use headphones in a quiet room.
-          The call ends by itself after the time limit (a setting). The provider bills live audio by the minute.
+          You get {clock(prepSeconds)} to prepare, then a {clock(speakSeconds)} speaking countdown (both are settings). The call ends by itself after the time limit (a setting). The provider bills live audio by
+          the minute.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -170,12 +246,27 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
           <div className="space-y-1">
             {!testable ? <p className="text-xs text-admin-fg-muted">Only a reviewed version can be tested; this one is {versionStatus.replace(/_/g, ' ')}. Run the review first.</p> : null}
             {canEdit ? (
-              <Button disabled={busy || !testable} onClick={() => void start()}>
-                Start a live call
+              <Button disabled={busy || !testable} onClick={begin}>
+                Start a live test
               </Button>
             ) : (
               <p className="text-xs text-admin-fg-muted">Testing needs the Content Editor role.</p>
             )}
+          </div>
+        ) : null}
+
+        {phase === 'prep' ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="warning">preparation time left {clock(prepLeft)}</Badge>
+            </div>
+            <p className="text-admin-fg-muted">Read the candidate card now. The call connects by itself when the preparation time ends; nothing is billed until then.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void start()}>Skip preparation and connect now</Button>
+              <Button variant="outline" onClick={cancelPrep}>
+                Cancel
+              </Button>
+            </div>
           </div>
         ) : null}
 
@@ -185,13 +276,24 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="success">live {mm}</Badge>
+              <Badge variant={speakLeft <= 60 ? 'warning' : 'muted'}>speaking time left {clock(speakLeft)}</Badge>
               <Badge variant="muted">voice: {offer.voice}</Badge>
               <span className="text-xs text-admin-fg-muted">{offer.voiceSource}</span>
             </div>
+            {speakLeft === 0 ? (
+              <Notice tone="info">The speaking time is up. Close the conversation naturally, then end the call.</Notice>
+            ) : speakLeft <= 60 ? (
+              <Notice tone="info">About one minute left.</Notice>
+            ) : null}
             <p className="text-admin-fg-muted">Speak first, as the candidate. The patient answers in character.</p>
-            <Button variant="outline" onClick={endCall}>
-              End the call
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={endCall}>
+                End the call
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => void discard()}>
+                Discard and restart
+              </Button>
+            </div>
           </div>
         ) : null}
 
@@ -213,9 +315,14 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
               <span>I pass this card on what I heard</span>
             </label>
             <p className="text-xs text-admin-fg-muted">A call that is too short, or with an unticked point, is recorded as not passed whatever you choose.</p>
-            <Button disabled={busy} onClick={() => void record()}>
-              Record the result
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={() => void record()}>
+                Record the result
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => void discard()}>
+                Discard and restart
+              </Button>
+            </div>
           </div>
         ) : null}
 

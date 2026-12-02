@@ -2,7 +2,15 @@
 
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
-import type { WrAssessFormat, WrAssessResult, WrAssessView, WrLetterOnlyCriterion, WrLetterOnlyResult } from '@/lib/api/aicc-writing';
+import type {
+  WrAssessCost,
+  WrAssessFormat,
+  WrAssessResult,
+  WrAssessView,
+  WrFindingClassification,
+  WrLetterOnlyCriterion,
+  WrLetterOnlyResult,
+} from '@/lib/api/aicc-writing';
 import { Notice, tableClass, tdClass, thClass } from './shared';
 import { percent } from './writing-assess-detect';
 
@@ -11,7 +19,40 @@ const SEVERITY_TONE = (s: string) => (['critical', 'major', 'high'].includes(s) 
 const CRITERION_STATUS: Record<WrLetterOnlyCriterion['status'], { label: string; variant: 'success' | 'warning' | 'muted' }> = {
   assessed: { label: 'Assessed', variant: 'success' },
   provisional: { label: 'Provisional', variant: 'warning' },
-  unavailable: { label: 'Not assessed', variant: 'muted' },
+  unavailable: { label: 'Not assessed: no case notes', variant: 'muted' },
+};
+
+// The same words the PDF and Word reports print, so the screen and the downloads agree.
+const CLASSIFICATION_LABEL: Record<WrFindingClassification, string> = {
+  error: 'Error',
+  house_style: 'House style (not an error)',
+  acceptable_alternative: 'Acceptable alternative (not an error)',
+  verify_transcription: 'Verify against the handwriting',
+};
+
+const POINT_GROUPS: Array<{ title: string; lead: string | null; empty: string | null; has: (c: WrFindingClassification) => boolean }> = [
+  { title: 'Errors', lead: null, empty: 'No errors were identified.', has: (c) => c === 'error' },
+  {
+    title: 'House style and acceptable alternatives',
+    lead: "These are not errors. A house-style point is the platform's own preference; an acceptable alternative is correct as written.",
+    empty: null,
+    has: (c) => c === 'house_style' || c === 'acceptable_alternative',
+  },
+  {
+    title: 'Verify against the handwriting',
+    lead: "These rest on a word the page read could not settle. Check the handwriting before treating any of them as the candidate's error.",
+    empty: null,
+    has: (c) => c === 'verify_transcription',
+  },
+];
+
+const READER_LABEL: Record<string, string> = {
+  vision: 'the handwriting reader',
+  ocr: 'OCR',
+  pdf_text: "the PDF's own text",
+  docx: "the Word file's own text",
+  text: 'the text file',
+  typed: 'typed by the administrator',
 };
 
 interface Props {
@@ -22,11 +63,106 @@ interface Props {
   onDelete: () => void;
 }
 
+/** One point about the letter, in the shape both kinds of assessment show. */
+interface Point {
+  key: string;
+  severity: string;
+  heading: string;
+  quote: string | null;
+  correction: string | null;
+  text: string;
+  ruleId: string | null;
+  classification: WrFindingClassification;
+  note: string | null;
+}
+
+/** A test stored before points were classified has no classification: it reads as an error, as it was shown then. */
+function classificationOf(value: string | null | undefined): WrFindingClassification {
+  return value === 'house_style' || value === 'acceptable_alternative' || value === 'verify_transcription' ? value : 'error';
+}
+
+/** Dollars as the reports print them (two to four decimal places). */
+function money(value: number): string {
+  return `$${value.toFixed(4).replace(/0{1,2}$/, '')}`;
+}
+
+/** The points in three groups, so an error is never mixed with a house preference, an acceptable alternative or a question about the handwriting. */
+function Points({ points }: { points: Point[] }) {
+  return (
+    <>
+      {POINT_GROUPS.map((group) => {
+        const rows = points.filter((p) => group.has(p.classification));
+        if (rows.length === 0 && group.empty === null) return null;
+        return (
+          <div key={group.title}>
+            <p className="mb-1 font-medium">
+              {group.title} ({rows.length})
+            </p>
+            {rows.length === 0 ? (
+              <p className="text-admin-fg-muted">{group.empty}</p>
+            ) : (
+              <>
+                {group.lead ? <p className="mb-1 text-admin-fg-muted">{group.lead}</p> : null}
+                <div className="overflow-x-auto">
+                  <table className={tableClass}>
+                    <thead>
+                      <tr>
+                        <th className={thClass}>Written</th>
+                        <th className={thClass}>Suggested</th>
+                        <th className={thClass}>Why</th>
+                        <th className={thClass}>Rule</th>
+                        <th className={thClass}>Classification</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((p) => (
+                        <tr key={p.key}>
+                          <td className={tdClass}>
+                            {/* Only an error carries a severity colour: a preference or a question about the handwriting is never shown as a serious fault. */}
+                            <Badge variant={p.classification === 'error' ? SEVERITY_TONE(p.severity) : 'muted'} size="sm">
+                              {p.severity}
+                            </Badge>{' '}
+                            {p.quote ?? '-'}
+                            <span className="block text-xs text-admin-fg-muted">{p.heading}</span>
+                          </td>
+                          <td className={tdClass}>{p.correction ?? '-'}</td>
+                          <td className={tdClass}>
+                            {p.text}
+                            {p.note ? <span className="block text-admin-fg-muted">{p.note}</span> : null}
+                          </td>
+                          <td className={tdClass}>{p.ruleId || 'not recorded'}</td>
+                          <td className={tdClass}>{CLASSIFICATION_LABEL[p.classification]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function Words({ words }: { words: { totalWords: number; bodyWords: number; guideMin: number; guideMax: number; bodyWithinGuide: boolean; convention: string } }) {
   return (
     <p>
-      <span className="font-medium">Words:</span> {words.totalWords} in total, {words.bodyWords} in the body (guide {words.guideMin} to {words.guideMax}: {words.bodyWithinGuide ? 'within' : 'outside'}).{' '}
-      <span className="text-admin-fg-muted">{words.convention}</span>
+      <span className="font-medium">Word count (information only):</span> {words.totalWords} in total, {words.bodyWords} in the body. The approximate guide is {words.guideMin} to {words.guideMax} words, for
+      information only; length alone never changes a score. <span className="text-admin-fg-muted">{words.convention}</span>
+    </p>
+  );
+}
+
+function LinkedTask({ view }: { view: WrAssessView }) {
+  const input = view.input;
+  if (!input.linkedTaskId) return null;
+  return (
+    <p>
+      <span className="font-medium">Platform task:</span> {input.linkedTaskTitle ?? 'untitled'}
+      {input.linkedTaskCode ? ` (${input.linkedTaskCode})` : ''}, id {input.linkedTaskId}.{' '}
+      <span className="text-admin-fg-muted">The task and the case notes are the platform task&apos;s stored ones. Its Model Answer was not read.</span>
     </p>
   );
 }
@@ -56,7 +192,66 @@ function SourceBlock({ view }: { view: WrAssessView }) {
   );
 }
 
+/** What was kept about each page that was read: which reader answered, how the read ended, the hash and size of the file. The page itself is not stored. */
+function PagesRead({ view }: { view: WrAssessView }) {
+  const reads = view.input.pageReads ?? [];
+  if (reads.length === 0) return null;
+  return (
+    <details className="rounded-admin-lg border border-admin-border p-3">
+      <summary className="cursor-pointer font-medium">Pages read ({reads.length})</summary>
+      <p className="mt-2 text-xs text-admin-fg-muted">
+        {view.input.transcriptConfirmed ? 'The administrator confirmed the transcript against the pages before the assessment. ' : ''}The pages themselves are not stored: only the records below.
+      </p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+        {reads.map((p, i) => (
+          <li key={`${p.page}-${i}`}>
+            Page {p.page}
+            {p.fileName ? ` (${p.fileName})` : ''}: {READER_LABEL[p.source ?? ''] ?? 'not recorded'}, outcome {p.reason ?? 'not recorded'}, {p.words} words, {p.uncertainCount} uncertain mark(s)
+            {p.bytes > 0 ? `, ${(p.bytes / 1024).toFixed(1)} KB` : ''}
+            {p.costUsd > 0 ? `, about ${money(p.costUsd)}` : ''}
+            {p.edited ? ', text corrected by hand afterwards' : ''}.{p.sha256 ? <span className="block break-all text-admin-fg-muted">SHA-256 {p.sha256}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The estimate shown before the run and what the run cost. A test stored before costs were recorded has none. */
+function CostBox({ cost, finished }: { cost: WrAssessCost | null | undefined; finished: boolean }) {
+  if (!cost) return null;
+  const actual = cost.actualUsd;
+  return (
+    <div className="rounded-admin-lg border border-admin-border p-3 text-xs">
+      <p className="font-medium">Cost</p>
+      <p>
+        Estimate shown before the run: {money(cost.estimateUsd)}
+        {cost.estimateBasis ? ` (${cost.estimateBasis})` : ''}
+      </p>
+      <p>
+        Actual cost of the assessment:{' '}
+        {actual !== null && actual !== undefined ? money(actual) : finished ? 'recorded in AI usage for this run' : 'shown here when the assessment finishes'}
+      </p>
+      {cost.actualBasis ? <p className="text-admin-fg-muted">{cost.actualBasis}</p> : null}
+      {cost.pageReadsUsd > 0 ? <p>Page reads of this letter: about {money(cost.pageReadsUsd)} (from the ledger)</p> : null}
+    </div>
+  );
+}
+
 function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
+  const points: Point[] = r.findings
+    .filter((f) => !f.isGroupedDuplicate)
+    .map((f, i) => ({
+      key: `${f.ruleSource}-${i}`,
+      severity: f.severity,
+      heading: `${f.category} - ${f.criterion.replace(/_/g, ' ')}`,
+      quote: f.quote,
+      correction: f.correction,
+      text: f.message,
+      ruleId: f.ruleId ?? f.ruleSource ?? null,
+      classification: classificationOf(f.classification),
+      note: f.note ?? null,
+    }));
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -107,39 +302,7 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
         </div>
       ) : null}
 
-      <div>
-        <p className="mb-1 font-medium">Mistakes and suggested corrections ({r.findings.filter((f) => !f.isGroupedDuplicate).length})</p>
-        <div className="overflow-x-auto">
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th className={thClass}>Written</th>
-                <th className={thClass}>Suggested</th>
-                <th className={thClass}>Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.findings
-                .filter((f) => !f.isGroupedDuplicate)
-                .map((f, i) => (
-                  <tr key={`${f.ruleSource}-${i}`}>
-                    <td className={tdClass}>
-                      <Badge variant={SEVERITY_TONE(f.severity)} size="sm">
-                        {f.severity}
-                      </Badge>{' '}
-                      {f.quote ?? '-'}
-                      <span className="block text-xs text-admin-fg-muted">
-                        {f.category} - {f.criterion.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td className={tdClass}>{f.correction ?? '-'}</td>
-                    <td className={tdClass}>{f.message}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Points points={points} />
 
       <div>
         <p className="mb-1 font-medium">Case-note coverage (the evidence the assessment was made against)</p>
@@ -157,16 +320,24 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
 
       <Words words={r.words} />
       <SourceBlock view={view} />
+      <PagesRead view={view} />
       <div className="rounded-admin-lg border border-admin-border p-3 text-xs text-admin-fg-muted">
         <p>Grading model: {r.versions.gradingModel}</p>
         <p>
           Secondary review: {r.reviewStatus}
           {r.versions.reviewModel ? ` (${r.versions.reviewProvider} / ${r.versions.reviewModel}, reviewer ${r.versions.reviewerVersion})` : ''}
         </p>
+        {r.primary ? (
+          <p>
+            Primary grade before the review: {r.primary.rawTotal} / {r.rawMax} raw, {r.primary.estimatedScaledScore} / 500, {r.primary.findings.length} finding(s)
+          </p>
+        ) : null}
         <p>
           Rulebook {r.versions.rulebookVersion} ({r.versions.rulebookRulesApplied} rules applied) - rule pack {r.versions.rulePackVersion}
           {r.versions.canonVersion ? ` - canon ${r.versions.canonVersion}` : ''}
         </p>
+        {r.versions.houseStyleVersion ? <p>House style and valid-wording rules: {r.versions.houseStyleVersion}</p> : null}
+        {r.versions.ruleProvenanceVersion ? <p>Rule provenance register: {r.versions.ruleProvenanceVersion}</p> : null}
         {r.notes.map((n, i) => (
           <p key={`${n}-${i}`}>{n}</p>
         ))}
@@ -176,7 +347,17 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
 }
 
 function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessView }) {
-  const subtotal = lo.assessedSubtotal;
+  const points: Point[] = lo.findings.map((f, i) => ({
+    key: `${f.category}-${i}`,
+    severity: f.severity,
+    heading: f.criterion ? `${f.category} - ${f.criterion.replace(/_/g, ' ')}` : f.category,
+    quote: f.quote,
+    correction: f.correction,
+    text: f.why,
+    ruleId: f.ruleId ?? null,
+    classification: classificationOf(f.classification),
+    note: f.note ?? null,
+  }));
   return (
     <>
       <div className="space-y-2">
@@ -194,11 +375,6 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
             <span className="font-medium">Purpose the letter appears to serve:</span> {lo.identifiedPurpose}
           </p>
         ) : null}
-        {subtotal ? (
-          <p className="text-admin-fg-muted">
-            Criteria that could be judged: {subtotal.score} of {subtotal.max} across {subtotal.criteria} criteri{subtotal.criteria === 1 ? 'on' : 'a'} - not an overall score.
-          </p>
-        ) : null}
       </div>
 
       <div className="overflow-x-auto">
@@ -207,7 +383,7 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
             <tr>
               <th className={thClass}>Criterion</th>
               <th className={thClass}>Status</th>
-              <th className={thClass}>Level</th>
+              <th className={thClass}>Quality level (not a score)</th>
               <th className={thClass}>What to know</th>
             </tr>
           </thead>
@@ -222,10 +398,8 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
                       {status.label}
                     </Badge>
                   </td>
-                  <td className={tdClass}>
-                    {c.score !== null ? `${c.score} / ${c.maxScore}` : c.level ? <span className="capitalize">{c.level}</span> : 'Not judged'}
-                    {c.level && c.score === null ? <span className="block text-xs text-admin-fg-muted">quality level, not an OET score</span> : null}
-                  </td>
+                  {/* Quality levels only, as in the reports: a letter-only assessment never shows a criterion score, a total or a /500 figure. */}
+                  <td className={tdClass}>{c.level ? <span className="capitalize">{c.level}</span> : 'Not judged'}</td>
                   <td className={tdClass}>
                     {c.note ? <span className="block text-admin-fg-muted">{c.note}</span> : null}
                     {c.strength ? <span className="block">Strength: {c.strength}</span> : null}
@@ -239,52 +413,33 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
         </table>
       </div>
 
-      <div>
-        <p className="mb-1 font-medium">Mistakes and suggested corrections ({lo.findings.length})</p>
-        {lo.findings.length === 0 ? (
-          <p className="text-admin-fg-muted">No mistakes were identified.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th className={thClass}>Written</th>
-                  <th className={thClass}>Suggested</th>
-                  <th className={thClass}>Why</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lo.findings.map((f, i) => (
-                  <tr key={`${f.category}-${i}`}>
-                    <td className={tdClass}>
-                      <Badge variant={SEVERITY_TONE(f.severity)} size="sm">
-                        {f.severity}
-                      </Badge>{' '}
-                      {f.quote ?? '-'}
-                      <span className="block text-xs text-admin-fg-muted">{f.category}</span>
-                    </td>
-                    <td className={tdClass}>{f.correction ?? '-'}</td>
-                    <td className={tdClass}>{f.why}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <Points points={points} />
 
       {lo.layout.length > 0 ? (
         <div>
           <p className="mb-1 font-medium">Layout checks</p>
           <ul className="space-y-1">
-            {lo.layout.map((l, i) => (
-              <li key={`${l.check}-${i}`}>
-                <span aria-hidden="true" className={l.ok ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                  {l.ok ? '✓' : '✗'}
-                </span>
-                <span className="sr-only">{l.ok ? 'Passed:' : 'Needs attention:'}</span> <span className="font-medium">{l.check}</span> <span className="text-admin-fg-muted">{l.detail}</span>
-              </li>
-            ))}
+            {lo.layout.map((l, i) => {
+              // The length of the body is information only, also on a test stored before the row carried that mark: never a cross, never "needs attention".
+              const info = l.info === true || l.check === 'Body length';
+              return (
+                <li key={`${l.check}-${i}`}>
+                  {info ? (
+                    <Badge variant="muted" size="sm">
+                      Information
+                    </Badge>
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className={l.ok ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
+                        {l.ok ? '✓' : '✗'}
+                      </span>
+                      <span className="sr-only">{l.ok ? 'Passed:' : 'Needs attention:'}</span>
+                    </>
+                  )}{' '}
+                  <span className="font-medium">{l.check}</span> <span className="text-admin-fg-muted">{l.detail}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -312,10 +467,14 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
 
       <Words words={lo.words} />
       <SourceBlock view={view} />
+      <PagesRead view={view} />
       <div className="rounded-admin-lg border border-admin-border p-3 text-xs text-admin-fg-muted">
         <p>
           Model: {lo.model.provider} / {lo.model.model}
         </p>
+        {lo.promptVersion ? <p>Letter-only instructions: {lo.promptVersion}</p> : null}
+        {lo.houseStyleVersion ? <p>House style and valid-wording rules: {lo.houseStyleVersion}</p> : null}
+        {lo.rulebookVersion ? <p>Rulebook version: {lo.rulebookVersion}</p> : null}
         {lo.notes.map((n, i) => (
           <p key={`${n}-${i}`}>{n}</p>
         ))}
@@ -324,19 +483,26 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
   );
 }
 
-/** The finished test: a full assessment (score out of 500, six criteria, evidence) or a letter-only assessment (no overall score), with the downloads. */
+/** The test: its cost in every state, and when it has finished a full assessment (score out of 500, six criteria, evidence) or a letter-only assessment
+ *  (quality levels, no overall score), with the downloads. */
 export default function AssessResults({ view, busy, canEdit, onDownload, onDelete }: Props) {
   const full = view.mode === 'full' ? view.result : null;
   const letterOnly = view.mode === 'letter_only' ? view.letterOnly : null;
+  const active = view.status === 'queued' || view.status === 'running';
   if (!full && !letterOnly) {
     // A failed test has no result to show, but it must still be deletable. A test that is still running is not.
-    if (view.status === 'queued' || view.status === 'running') return null;
     return (
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" disabled={!canEdit || busy !== null} onClick={onDelete}>
-          Delete this test
-        </Button>
-      </div>
+      <>
+        <LinkedTask view={view} />
+        <CostBox cost={view.cost} finished={!active} />
+        {active ? null : (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" disabled={!canEdit || busy !== null} onClick={onDelete}>
+              Delete this test
+            </Button>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -356,8 +522,10 @@ export default function AssessResults({ view, busy, canEdit, onDownload, onDelet
           Delete this test
         </Button>
       </div>
+      <LinkedTask view={view} />
       {full ? <FullResult r={full} view={view} /> : null}
       {letterOnly ? <LetterOnlyView lo={letterOnly} view={view} /> : null}
+      <CostBox cost={view.cost} finished />
     </>
   );
 }

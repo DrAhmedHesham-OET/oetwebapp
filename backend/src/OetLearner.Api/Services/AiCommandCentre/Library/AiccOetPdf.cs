@@ -24,23 +24,28 @@ public sealed record AiccOetPdfFile(byte[] Bytes, string FileName);
 /// </summary>
 public interface IAiccOetPdfService
 {
-    /// <param name="kind">case-notes, model-answer or pack.</param>
+    /// <param name="kind">case-notes, model-answer, pack or review-pack. The first is the candidate's sheet (no line numbers, labels, hash or approver). The
+    /// review-pack is INTERNAL - CONFIDENTIAL: the exact saved version with its line numbers, relevance labels, findings, rulebook check, blind relevance
+    /// comparison and approvals. It is for reviewers, so it is available for any status (a draft carries the DRAFT mark) without reviewCopy.</param>
     /// <param name="reviewCopy">True to allow an unapproved version, printed as a watermarked review copy. An approved version always gives the clean file.</param>
     Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct);
 
-    /// <param name="kind">candidate, interlocutor or pack.</param>
+    /// <param name="kind">candidate (the candidate card), interlocutor (the role-player card), persona (the confidential internal persona document) or
+    /// pack (the candidate card and the role-player card only: no cover page and nothing from the internal persona).</param>
     /// <param name="reviewCopy">True to allow an unapproved version, printed as a watermarked review copy. An approved version always gives the clean file.</param>
     Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct);
 }
 
-public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit) : IAiccOetPdfService
+public sealed class AiccOetPdfService(
+    IAiccLibExporter exporter, LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IAiccWrAnalysisService writingAnalysis) : IAiccOetPdfService
 {
     public async Task<AiccOetPdfFile> WritingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct)
     {
         var k = (kind ?? string.Empty).Trim().ToLowerInvariant();
-        if (k is not ("case-notes" or "model-answer" or "pack"))
-            throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose case-notes, model-answer or pack.");
-        var ctx = reviewCopy ? await exporter.LoadReviewContextAsync(versionId, ct) : await exporter.LoadApprovedContextAsync(versionId, ct);
+        if (k is not ("case-notes" or "model-answer" or "pack" or "review-pack"))
+            throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose case-notes, model-answer, pack or review-pack.");
+        // The internal review pack exists to check a version BEFORE approval, so it loads any status; an unapproved one is watermarked like every review copy.
+        var ctx = reviewCopy || k == "review-pack" ? await exporter.LoadReviewContextAsync(versionId, ct) : await exporter.LoadApprovedContextAsync(versionId, ct);
         if (ctx.Asset.Skill != AiccSkills.Writing || ctx.Asset.AssetType != AiccWrConstants.AssetType)
             throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Writing task.");
         var content = AiccWrContentReader.Read(ctx.Version.ContentJson);
@@ -52,6 +57,8 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
         {
             "case-notes" => AiccOetPdf.WritingCaseNotes(content, ctx),
             "model-answer" => AiccOetPdf.WritingModelAnswer(content, ctx),
+            // The same analysis the Writing studio shows for this exact version: no model call, nothing written.
+            "review-pack" => AiccOetPdf.WritingReviewPack(content, ctx, await writingAnalysis.AnalyseAsync(versionId, ct)),
             _ => AiccOetPdf.WritingPack(content, ctx),
         };
         await RecordAsync(actor, versionId, "writing", k, AiccOetPdf.IsDraft(ctx), ct);
@@ -61,8 +68,8 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
     public async Task<AiccOetPdfFile> SpeakingAsync(string versionId, string kind, bool reviewCopy, AiccActor actor, CancellationToken ct)
     {
         var k = (kind ?? string.Empty).Trim().ToLowerInvariant();
-        if (k is not ("candidate" or "interlocutor" or "pack"))
-            throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose candidate, interlocutor or pack.");
+        if (k is not ("candidate" or "interlocutor" or "persona" or "pack"))
+            throw ApiException.Validation("aicc_pdf_kind_invalid", "Choose candidate, interlocutor (the role-player card), persona or pack.");
         var ctx = reviewCopy ? await exporter.LoadReviewContextAsync(versionId, ct) : await exporter.LoadApprovedContextAsync(versionId, ct);
         if (ctx.Asset.Skill != AiccSkills.Speaking || ctx.Asset.AssetType != AiccSp.AssetType)
             throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Speaking scenario.");
@@ -74,10 +81,18 @@ public sealed class AiccOetPdfService(IAiccLibExporter exporter, LearnerDbContex
         {
             "candidate" => AiccOetPdf.SpeakingCandidate(scenario, pair.Candidate, ctx),
             "interlocutor" => AiccOetPdf.SpeakingInterlocutor(scenario, pair.Interlocutor, ctx),
+            "persona" => AiccOetPdf.SpeakingPersona(scenario, pair.Interlocutor, ctx),
             _ => AiccOetPdf.SpeakingPack(scenario, pair, ctx),
         };
         await RecordAsync(actor, versionId, "speaking", k, AiccOetPdf.IsDraft(ctx), ct);
-        return new AiccOetPdfFile(bytes, FileName(ctx, k));
+        // The file name says which of the three outputs it is, so the confidential one is never mistaken for a hand-out card.
+        var fileKind = k switch
+        {
+            "interlocutor" => "role-player-card",
+            "persona" => "internal-persona-CONFIDENTIAL",
+            _ => k,
+        };
+        return new AiccOetPdfFile(bytes, FileName(ctx, fileKind));
     }
 
     private Task RecordAsync(AiccActor actor, string versionId, string skill, string kind, bool reviewCopy, CancellationToken ct)
@@ -132,28 +147,71 @@ internal static class AiccOetPdf
             d.Page(page => AddModelAnswer(page, c, ctx));
         }).GeneratePdf();
 
+    public static byte[] WritingReviewPack(AiccWrContent c, AiccLibVersionContext ctx, AiccWrVersionAnalysis analysis)
+        => Build(ctx, "Writing internal review pack (confidential)", d => d.Page(page => AddReviewPack(page, c, ctx, analysis))).GeneratePdf();
+
+    /// <summary>The candidate's sheet, laid out like an exam paper: the profession, the two times, who the candidate is, the patient, the notes under their
+    /// headings and the task. It never prints a line number, a relevance label, the model answer, a content hash or an approver's name: the candidate must
+    /// choose the relevant information unaided.</summary>
     private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx)
     {
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
-        Frame(page, "Writing", Profession(c, ctx), "Case notes and task", ctx, col =>
+        var profession = Profession(c, ctx);
+        Frame(page, "Writing", profession, "Case notes and task", ctx, col =>
         {
-            col.Spacing(12);
+            col.Spacing(10);
+            col.Item().Text(profession.Length == 0 ? "Writing practice task" : "Writing practice task: " + profession).FontSize(14).Bold().FontColor(Deep);
+            col.Item().Row(r =>
+            {
+                r.Spacing(24);
+                r.AutoItem().Text(t => { t.Span("Reading time: ").Bold(); t.Span(Minutes(AiccWrWebsiteJson.ReadingTimeSeconds)); });
+                r.AutoItem().Text(t => { t.Span("Writing time: ").Bold(); t.Span(Minutes(AiccWrWebsiteJson.WritingTimeSeconds)); });
+            });
             col.Item().Text("Read the case notes below, then complete the writing task that follows.").Italic().FontColor(Grey);
             col.Item().Element(e => Box(e, "Case notes", body =>
             {
                 body.Spacing(4);
-                foreach (var note in c.Notes) body.Item().Row(r =>
+                var role = FirstText(c.Task.WriterRole, c.Skeleton?.WriterRole);
+                if (role.Length > 0) body.Item().Text(role.StartsWith("You are", StringComparison.OrdinalIgnoreCase) ? role : "Your role: " + role);
+                if (!string.IsNullOrWhiteSpace(c.Task.TodayDate)) body.Item().Text(t => { t.Span("Today's date: ").Bold(); t.Span(c.Task.TodayDate!.Trim()); });
+                // The patient block comes from the fact skeleton. Notes that already open with their own patient heading carry it themselves, so it is not printed twice.
+                var ownPatientHeading = c.Notes.Any(n => n.IsHeading && n.Text.Contains("patient", StringComparison.OrdinalIgnoreCase));
+                var patient = PatientLines(ownPatientHeading ? null : c.Skeleton?.Patient);
+                if (patient.Count > 0)
                 {
-                    r.ConstantItem(14).Text("•");
-                    r.RelativeItem().Text(note.Text).LineHeight(1.3f);
-                });
+                    body.Item().PaddingTop(6).Text("Patient details").Bold().FontColor(Deep);
+                    foreach (var (label, value) in patient) body.Item().Text(t => { t.Span(label + ": ").Bold(); t.Span(value); });
+                }
+
+                foreach (var note in c.Notes)
+                {
+                    // A section heading is layout: a sub-header, never a bullet.
+                    if (note.IsHeading)
+                    {
+                        body.Item().PaddingTop(6).Text(note.Text).Bold().FontColor(Deep);
+                        continue;
+                    }
+
+                    body.Item().Row(r =>
+                    {
+                        r.ConstantItem(14).Text("•");
+                        r.RelativeItem().Text(note.Text).LineHeight(1.3f);
+                    });
+                }
             }));
             col.Item().Element(e => Box(e, "Writing task", body =>
             {
                 body.Spacing(6);
                 if (!string.IsNullOrWhiteSpace(c.Task.Instruction)) body.Item().Text(c.Task.Instruction!).LineHeight(1.35f);
-                if (!string.IsNullOrWhiteSpace(c.Task.TodayDate)) body.Item().Text(t => { t.Span("Today's date: ").Bold(); t.Span(c.Task.TodayDate!); });
+                var recipient = RecipientLines(c);
+                if (recipient.Count > 0)
+                {
+                    body.Item().Text("Write to:").Bold();
+                    body.Item().PaddingLeft(14).Text(string.Join('\n', recipient)).LineHeight(1.3f);
+                }
+
+                if (!string.IsNullOrWhiteSpace(c.Task.Purpose)) body.Item().Text(t => { t.Span("Purpose of the letter: ").Bold(); t.Span(c.Task.Purpose!.Trim()); });
                 body.Item().PaddingTop(4).Text("In your answer:").Bold();
                 foreach (var line in new[]
                 {
@@ -168,7 +226,42 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(line);
                     });
             }));
-        });
+        }, candidate: true);
+    }
+
+    private static string Minutes(int seconds) => (seconds / 60).ToString(CultureInfo.InvariantCulture) + " minutes";
+
+    private static string FirstText(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? string.Empty;
+
+    private static string Words(string? value) => (value ?? string.Empty).Replace('_', ' ');
+
+    /// <summary>The recipient as the lines of an address block: name, role, then each address line.</summary>
+    private static List<string> RecipientLines(AiccWrContent c)
+    {
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(c.Recipient.Name)) lines.Add(c.Recipient.Name!.Trim());
+        if (!string.IsNullOrWhiteSpace(c.Recipient.Role)) lines.Add(c.Recipient.Role!.Trim());
+        lines.AddRange(c.Recipient.Address.Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()));
+        return lines;
+    }
+
+    /// <summary>The patient's identity from the fact skeleton. The date of birth wins over the age (the age is printed only when no date of birth is recorded),
+    /// so the sheet never states an age the notes do not.</summary>
+    private static List<(string Label, string Value)> PatientLines(AiccWrPatient? patient)
+    {
+        var lines = new List<(string Label, string Value)>();
+        if (patient is null) return lines;
+        var name = (patient.Name ?? string.Empty).Trim();
+        var title = (patient.Title ?? string.Empty).Trim();
+        if (name.Length > 0 && title.Length > 0 && !name.StartsWith(title, StringComparison.OrdinalIgnoreCase)) name = title + " " + name;
+        if (name.Length > 0) lines.Add(("Name", name));
+        var born = (patient.DateOfBirth ?? string.Empty).Trim();
+        if (DateOnly.TryParseExact(born, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            born = date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        if (born.Length > 0) lines.Add(("Date of birth", born));
+        else if (patient.Age is { } age) lines.Add(("Age", age.ToString(CultureInfo.InvariantCulture) + " years"));
+        if (!string.IsNullOrWhiteSpace(patient.Sex)) lines.Add(("Sex", patient.Sex!.Trim()));
+        return lines;
     }
 
     private static void AddAnswerSheet(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx)
@@ -178,7 +271,7 @@ internal static class AiccOetPdf
             col.Item().PaddingBottom(8).Text("Write your answer on the lines below.").Italic().FontColor(Grey);
             // A review copy carries a banner, so it has fewer lines and still fits one page.
             for (var i = 0; i < (IsDraft(ctx) ? 28 : 31); i++) col.Item().Height(22).BorderBottom(0.5f).BorderColor(Edge);
-        });
+        }, candidate: true);
 
     private static void AddModelAnswer(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx)
     {
@@ -233,10 +326,249 @@ internal static class AiccOetPdf
                         table.Cell().Element(BodyCell).Text(notes);
                     }
                 });
-                col.Item().Text("The case-note lines are numbered in the order they appear on the case-notes sheet.").FontSize(8.5f).FontColor(Grey);
+                col.Item().Text("Line numbers count every line of the case notes from the top, section headings included. The candidate's case-notes sheet does not print them; the internal review pack lists each line with its number.").FontSize(8.5f).FontColor(Grey);
             }
         });
     }
+
+    private static void Section(ColumnDescriptor col, string heading) => col.Item().PaddingTop(6).Text(heading).Bold().FontColor(Deep);
+
+    private static void Fact(ColumnDescriptor body, string label, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var text = value!.Trim();
+        body.Item().Text(t => { t.Span(label + ": ").Bold(); t.Span(text); });
+    }
+
+    /// <summary>The INTERNAL review pack of one exact saved version: everything a reviewer needs on paper and nothing a candidate may see. Every figure comes
+    /// from the stored version and the same analysis the Writing studio shows; nothing is generated for it.</summary>
+    private static void AddReviewPack(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, AiccWrVersionAnalysis analysis)
+        => Frame(page, "Writing", Profession(c, ctx), "INTERNAL REVIEW PACK - CONFIDENTIAL", ctx, col =>
+        {
+            col.Spacing(10);
+            col.Item().Background(AlertBg).Border(1).BorderColor(Alert).Padding(8)
+                .Text("INTERNAL - CONFIDENTIAL. For reviewers and approvers only. It shows line numbers, relevance labels and the model answer: never give it to a candidate. It is a record for review, not an approval.").Bold().FontColor(Alert);
+
+            col.Item().Element(e => Box(e, "Version", body =>
+            {
+                body.Spacing(3);
+                Fact(body, "Task", ctx.Asset.Title);
+                Fact(body, "Version", ctx.Version.VersionNumber.ToString(CultureInfo.InvariantCulture));
+                Fact(body, "Status", Words(ctx.Version.Status) + (IsDraft(ctx) ? " (not approved)" : string.Empty));
+                Fact(body, "Content hash", ctx.Version.ContentHash);
+                Fact(body, "Letter type", AiccWrPrompts.LetterTypeLabel(c.LetterType));
+                Fact(body, "Origin", analysis.Origin);
+                Fact(body, "Printed", DateTimeOffset.UtcNow.ToString("d MMMM yyyy HH:mm", CultureInfo.InvariantCulture) + " UTC");
+            }));
+
+            Section(col, "Case notes: every line with its number, relevance label and use in the model answer");
+            var evidence = analysis.Evidence.Notes.GroupBy(item => item.N).ToDictionary(g => g.Key, g => g.First());
+            col.Item().Table(table =>
+            {
+                table.ColumnsDefinition(cols =>
+                {
+                    cols.ConstantColumn(36);
+                    cols.RelativeColumn(5);
+                    cols.RelativeColumn(1.6f);
+                    cols.RelativeColumn(2.4f);
+                });
+                table.Header(h =>
+                {
+                    h.Cell().Element(HeadCell).Text("Line").Bold();
+                    h.Cell().Element(HeadCell).Text("Text").Bold();
+                    h.Cell().Element(HeadCell).Text("Relevance").Bold();
+                    h.Cell().Element(HeadCell).Text("In the model answer").Bold();
+                });
+                foreach (var note in c.Notes)
+                {
+                    table.Cell().Element(BodyCell).Text(note.N.ToString(CultureInfo.InvariantCulture));
+                    if (note.IsHeading)
+                    {
+                        table.Cell().Element(BodyCell).Text(note.Text).Bold();
+                        table.Cell().Element(BodyCell).Text("section heading").FontColor(Grey);
+                        table.Cell().Element(BodyCell).Text("not a patient fact").FontColor(Grey);
+                        continue;
+                    }
+
+                    var use = "-";
+                    if (evidence.TryGetValue(note.N, out var found))
+                        use = Words(found.Status) + (found.UsedBySentences.Count == 0 ? string.Empty : " (" + string.Join(", ", found.UsedBySentences) + ")");
+                    table.Cell().Element(BodyCell).Text(note.Text);
+                    table.Cell().Element(BodyCell).Text(note.Relevance);
+                    table.Cell().Element(BodyCell).Text(use);
+                }
+            });
+
+            col.Item().Element(e => Box(e, "Writing task", body =>
+            {
+                body.Spacing(3);
+                if (!string.IsNullOrWhiteSpace(c.Task.Instruction)) body.Item().Text(c.Task.Instruction!).LineHeight(1.35f);
+                Fact(body, "Today's date", c.Task.TodayDate);
+                Fact(body, "Writer", FirstText(c.Task.WriterRole, c.Skeleton?.WriterRole));
+                Fact(body, "Recipient", string.Join(", ", RecipientLines(c)));
+                Fact(body, "Purpose", c.Task.Purpose);
+                Fact(body, "Expected action", c.Task.ExpectedAction);
+            }));
+
+            Section(col, "Model answer: sentence ids and the case-note lines each sentence cites");
+            if (c.ModelAnswer is not { Sentences.Count: > 0 } letter)
+            {
+                col.Item().Text("There is no model answer in this version.").Italic().FontColor(Grey);
+            }
+            else
+            {
+                var opening = letter.RecipientBlock.ToList();
+                if (!string.IsNullOrWhiteSpace(letter.Date)) opening.Add(letter.Date!);
+                if (!string.IsNullOrWhiteSpace(letter.Salutation)) opening.Add(letter.Salutation!);
+                if (!string.IsNullOrWhiteSpace(letter.ReLine)) opening.Add(letter.ReLine!);
+                if (opening.Count > 0) col.Item().Text(string.Join('\n', opening)).LineHeight(1.3f);
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(cols =>
+                    {
+                        cols.ConstantColumn(34);
+                        cols.RelativeColumn(1.6f);
+                        cols.RelativeColumn(6);
+                        cols.RelativeColumn(1.4f);
+                    });
+                    table.Header(h =>
+                    {
+                        h.Cell().Element(HeadCell).Text("Id").Bold();
+                        h.Cell().Element(HeadCell).Text("Paragraph").Bold();
+                        h.Cell().Element(HeadCell).Text("Sentence").Bold();
+                        h.Cell().Element(HeadCell).Text("Lines cited").Bold();
+                    });
+                    foreach (var sentence in letter.Sentences)
+                    {
+                        table.Cell().Element(BodyCell).Text(sentence.Id);
+                        table.Cell().Element(BodyCell).Text(Words(sentence.ParagraphRole));
+                        table.Cell().Element(BodyCell).Text(sentence.Text);
+                        table.Cell().Element(BodyCell).Text(sentence.SourceRefs.Count == 0 ? "none" : string.Join(", ", sentence.SourceRefs));
+                    }
+                });
+                var ending = new List<string>();
+                if (!string.IsNullOrWhiteSpace(letter.Closing)) ending.Add(letter.Closing!);
+                if (!string.IsNullOrWhiteSpace(letter.SignOff)) ending.Add(letter.SignOff!);
+                if (ending.Count > 0) col.Item().Text(string.Join('\n', ending)).LineHeight(1.3f);
+                col.Item().Text("Body words (platform convention): " + AiccWrWordCount.BodyWords(letter).ToString(CultureInfo.InvariantCulture)).FontColor(Grey);
+            }
+
+            Section(col, "Validation findings (" + analysis.Issues.Count.ToString(CultureInfo.InvariantCulture) + ")");
+            if (analysis.Issues.Count == 0)
+            {
+                col.Item().Text("The automatic checks raised no finding. That is not a review and not an approval.").Italic().FontColor(Grey);
+            }
+            else
+            {
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(cols =>
+                    {
+                        cols.ConstantColumn(58);
+                        cols.RelativeColumn(2);
+                        cols.RelativeColumn(1.8f);
+                        cols.RelativeColumn(2);
+                        cols.RelativeColumn(5);
+                    });
+                    table.Header(h =>
+                    {
+                        h.Cell().Element(HeadCell).Text("Severity").Bold();
+                        h.Cell().Element(HeadCell).Text("Class").Bold();
+                        h.Cell().Element(HeadCell).Text("Code").Bold();
+                        h.Cell().Element(HeadCell).Text("Where").Bold();
+                        h.Cell().Element(HeadCell).Text("Message").Bold();
+                    });
+                    foreach (var issue in analysis.Issues)
+                    {
+                        table.Cell().Element(BodyCell).Text(issue.Severity);
+                        table.Cell().Element(BodyCell).Text(Words(issue.RuleClass));
+                        table.Cell().Element(BodyCell).Text(Words(issue.Category));
+                        table.Cell().Element(BodyCell).Text(issue.Anchor);
+                        table.Cell().Element(BodyCell).Text(string.IsNullOrWhiteSpace(issue.Quote) ? issue.Explanation : issue.Explanation + " [" + issue.Quote + "]");
+                    }
+                });
+            }
+
+            col.Item().Text(analysis.RuleClassNote).FontSize(8.5f).FontColor(Grey);
+
+            col.Item().Element(e => Box(e, "Platform rulebook check", body =>
+            {
+                body.Spacing(3);
+                var check = analysis.EngineCheck;
+                Fact(body, "Result", check.Ran ? check.Findings.ToString(CultureInfo.InvariantCulture) + " finding(s)" : "not run");
+                Fact(body, "Validator version", check.ValidatorVersion);
+                Fact(body, "Rulebook version", check.RulebookVersion);
+                Fact(body, "Rule pack", check.RulePack);
+                if (!string.IsNullOrWhiteSpace(check.Note)) body.Item().Text(check.Note).FontColor(Grey);
+                body.Item().Text("This check reads the model answer against the platform's Model Answer rulebook. It does not judge clinical accuracy or relevance, it does not replace the independent review, and it is not an approval.").FontSize(8.5f).FontColor(Grey);
+            }));
+
+            Section(col, "Blind relevance comparison");
+            var relevance = analysis.Relevance;
+            if (relevance is null)
+            {
+                col.Item().Text("No blind relevance comparison is stored for this version.").Italic().FontColor(Grey);
+            }
+            else
+            {
+                col.Item().Text("Status: " + relevance.Status + (string.IsNullOrWhiteSpace(relevance.SkippedReason) ? string.Empty : " (" + relevance.SkippedReason + ")")
+                                + ". Lines compared: " + relevance.Compared.ToString(CultureInfo.InvariantCulture)
+                                + ", agreed: " + relevance.Agreed.ToString(CultureInfo.InvariantCulture)
+                                + ", disagreements: " + relevance.Disagreements.Count.ToString(CultureInfo.InvariantCulture) + ".");
+                if (relevance.Disagreements.Count > 0)
+                {
+                    var decisions = (analysis.RelevanceDecisions ?? Array.Empty<AiccWrRelevanceDecision>()).GroupBy(item => item.Line).ToDictionary(g => g.Key, g => g.Last());
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cols =>
+                        {
+                            cols.ConstantColumn(36);
+                            cols.RelativeColumn(1.4f);
+                            cols.RelativeColumn(1.4f);
+                            cols.RelativeColumn(1.2f);
+                            cols.RelativeColumn(3);
+                            cols.RelativeColumn(3);
+                        });
+                        table.Header(h =>
+                        {
+                            h.Cell().Element(HeadCell).Text("Line").Bold();
+                            h.Cell().Element(HeadCell).Text("Author").Bold();
+                            h.Cell().Element(HeadCell).Text("Blind reviewer").Bold();
+                            h.Cell().Element(HeadCell).Text("Level").Bold();
+                            h.Cell().Element(HeadCell).Text("Reviewer's reason").Bold();
+                            h.Cell().Element(HeadCell).Text("Recorded human decision").Bold();
+                        });
+                        foreach (var gap in relevance.Disagreements)
+                        {
+                            var decided = "none recorded";
+                            if (decisions.TryGetValue(gap.N, out var made))
+                                decided = (made.Decision == AiccWrRelevance.DecisionAcceptReviewer ? "Accept the reviewer's label" : "Keep the author's label")
+                                          + ", " + made.DecidedByName + ", " + made.DecidedAt.UtcDateTime.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture) + " UTC"
+                                          + (string.IsNullOrWhiteSpace(made.Note) ? string.Empty : ". " + made.Note);
+                            else if (gap.Level == AiccWrRelevance.LevelMajor)
+                                decided = "NOT DECIDED: a person must record a decision";
+                            table.Cell().Element(BodyCell).Text(gap.N.ToString(CultureInfo.InvariantCulture));
+                            table.Cell().Element(BodyCell).Text(gap.Authored);
+                            table.Cell().Element(BodyCell).Text(gap.Blind);
+                            table.Cell().Element(BodyCell).Text(gap.Level);
+                            table.Cell().Element(BodyCell).Text(gap.Reason ?? string.Empty);
+                            table.Cell().Element(BodyCell).Text(decided);
+                        }
+                    });
+                }
+            }
+
+            Section(col, "Approvals and overrides recorded for this version");
+            if (ctx.Approvals.Count == 0)
+                col.Item().Text("No approval, rejection or override is recorded for this version.").Italic().FontColor(Grey);
+            foreach (var approval in ctx.Approvals.OrderBy(item => item.Ordinal).ThenBy(item => item.CreatedAt))
+            {
+                var line = approval.ApproverName + ", " + approval.CreatedAt.UtcDateTime.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture) + " UTC"
+                           + (string.IsNullOrWhiteSpace(approval.OverrideReason) ? string.Empty : ". Override reason: " + approval.OverrideReason)
+                           + (approval.OpenLowFindingsJson is { Length: > 2 } ? ". Open low findings were recorded with this decision." : string.Empty);
+                col.Item().Text(t => { t.Span(approval.Ordinal.ToString(CultureInfo.InvariantCulture) + ". " + Words(approval.Decision) + ": ").Bold(); t.Span(line); });
+            }
+        });
 
     // ── Speaking ────────────────────────────────────────────────────────────
 
@@ -244,37 +576,16 @@ internal static class AiccOetPdf
         => Build(ctx, "Speaking candidate card", d => d.Page(page => AddCandidateCard(page, s, card, ctx))).GeneratePdf();
 
     public static byte[] SpeakingInterlocutor(AiccSpScenario s, AiccSpInterlocutorCardView card, AiccLibVersionContext ctx)
-        => Build(ctx, "Speaking interlocutor card", d => d.Page(page => AddInterlocutorCard(page, s, card, ctx))).GeneratePdf();
+        => Build(ctx, "Speaking role-player card", d => d.Page(page => AddInterlocutorCard(page, s, card, ctx))).GeneratePdf();
 
+    /// <summary>The confidential internal persona document. It is a separate file on purpose: it is never part of a card or of the pack.</summary>
+    public static byte[] SpeakingPersona(AiccSpScenario s, AiccSpInterlocutorCardView card, AiccLibVersionContext ctx)
+        => Build(ctx, "Speaking internal persona (confidential)", d => d.Page(page => AddPersonaDocument(page, s, card, ctx))).GeneratePdf();
+
+    /// <summary>The two hand-out cards only: the candidate card, then the role-player card. No cover page and nothing from the internal persona.</summary>
     public static byte[] SpeakingPack(AiccSpScenario s, AiccSpCardPair pair, AiccLibVersionContext ctx)
-        => Build(ctx, "Speaking practice pack", d =>
+        => Build(ctx, "Speaking role-play cards", d =>
         {
-            d.Page(page => Frame(page, "Speaking", s.Profession, "Role-play practice pack", ctx, col =>
-            {
-                col.Spacing(10);
-                col.Item().Text(s.Title).FontSize(18).Bold().FontColor(Deep);
-                col.Item().Text($"{s.Setting} - {s.CardType.Replace('_', ' ')} - {s.Difficulty}").FontColor(Grey);
-                col.Item().Element(e => Box(e, "How to use this pack", body =>
-                {
-                    body.Spacing(4);
-                    foreach (var step in new[]
-                    {
-                        "Give the candidate card to the candidate. Keep the interlocutor card for yourself: it is for tutors and role-players only.",
-                        "Suggested timing: about 3 minutes for the candidate to read the card and prepare, then about 5 minutes for the role play.",
-                        "The role-player follows the interlocutor card: stays in character, answers what is asked and reveals hidden information only as the card allows.",
-                        "Do not coach during the role play. Give feedback afterwards.",
-                    })
-                        body.Item().Row(r =>
-                        {
-                            r.ConstantItem(14).Text("•");
-                            r.RelativeItem().Text(step).LineHeight(1.3f);
-                        });
-                }));
-                col.Item().Element(e => Box(e, "In this pack", body =>
-                {
-                    body.Item().Text("Page 2: candidate card (hand out).\nPage 3: interlocutor card (confidential).").LineHeight(1.4f);
-                }));
-            }));
             d.Page(page => AddCandidateCard(page, s, pair.Candidate, ctx));
             d.Page(page => AddInterlocutorCard(page, s, pair.Interlocutor, ctx));
         }).GeneratePdf();
@@ -299,62 +610,54 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(task.Text).LineHeight(1.35f);
                     });
             }));
-        });
+        }, candidate: true);
 
+    /// <summary>The role-player card: one page with the setting, the role, the background and the response prompts that mirror the candidate's tasks.
+    /// Nothing from the internal persona is printed here (no opening cue, disclosure rules, hidden facts or "do not" list): that is the separate
+    /// confidential persona document.</summary>
     private static void AddInterlocutorCard(PageDescriptor page, AiccSpScenario s, AiccSpInterlocutorCardView card, AiccLibVersionContext ctx)
-        => Frame(page, "Speaking", s.Profession, "Role play: interlocutor card", ctx, col =>
+        => Frame(page, "Speaking", s.Profession, "Role play: role-player card", ctx, col =>
         {
             col.Spacing(10);
-            col.Item().Background(AlertBg).Border(1).BorderColor(Alert).Padding(8)
-                .Text("Confidential. For tutors and role-players only. Never give this card to the candidate.").Bold().FontColor(Alert);
-            col.Item().Element(e => Box(e, "Interlocutor card", body =>
+            col.Item().Text("For the role-player only. Do not show this card to the candidate.").Italic().FontColor(Grey);
+            col.Item().Element(e => Box(e, "Role-player card", body =>
             {
-                body.Spacing(6);
+                body.Spacing(8);
                 body.Item().Text(t => { t.Span("Setting: ").Bold(); t.Span(card.Setting); });
                 body.Item().Text(t => { t.Span("You play: ").Bold(); t.Span(card.Role); });
                 body.Item().Text(card.Background).LineHeight(1.4f);
-                body.Item().PaddingTop(4).Text("Prompts to cover:").Bold();
-                var n = 0;
+                body.Item().PaddingTop(4).Text("Your task:").Bold();
                 foreach (var prompt in card.Prompts)
                     body.Item().Row(r =>
                     {
-                        r.ConstantItem(18).Text($"{++n}.");
+                        r.ConstantItem(14).Text("•");
                         r.RelativeItem().Text(prompt.Text).LineHeight(1.35f);
                     });
             }));
+        });
+
+    /// <summary>The confidential internal persona: everything the practice patient is set up with. It is never a hand-out, so it may run past one page.</summary>
+    private static void AddPersonaDocument(PageDescriptor page, AiccSpScenario s, AiccSpInterlocutorCardView card, AiccLibVersionContext ctx)
+        => Frame(page, "Speaking", s.Profession, "Internal persona: confidential", ctx, col =>
+        {
+            var p = card.Persona;
+            col.Spacing(10);
+            col.Item().Background(AlertBg).Border(1).BorderColor(Alert).Padding(8)
+                .Text("CONFIDENTIAL - INTERNAL. For the content team and the practice-patient set-up only. Never give this document to a candidate and never hand it out as a role-play card.")
+                .Bold().FontColor(Alert);
+            col.Item().Text(s.Title).FontSize(14).Bold().FontColor(Deep);
             col.Item().Element(e => Box(e, "Patient persona", body =>
             {
                 body.Spacing(4);
-                void Line(string label, string? value)
-                {
-                    if (!string.IsNullOrWhiteSpace(value)) body.Item().Text(t => { t.Span(label + ": ").Bold(); t.Span(value!); });
-                }
-
-                void List(string label, IReadOnlyList<string> values)
-                {
-                    if (values.Count == 0) return;
-                    body.Item().Text(label + ":").Bold();
-                    foreach (var v in values)
-                        body.Item().Row(r =>
-                        {
-                            r.ConstantItem(14).Text("•");
-                            r.RelativeItem().Text(v);
-                        });
-                }
-
-                var p = card.Persona;
-                Line("Opening line", p.OpeningLine);
-                Line("Emotional stance", p.EmotionalStance);
-                Line("Communication style", p.CommunicationStyle);
-                Line("Health literacy", p.HealthLiteracy);
-                List("Fears and concerns", p.Fears);
-                List("Points of resistance", p.ResistancePoints);
-                List("Softens when", p.SofteningConditions);
-                Line("Expected progress", p.ExpectedProgress);
-                Line("Ending", p.Ending);
+                SpLine(body, "Plays", card.Role);
+                SpLine(body, "Opening cue", p.OpeningLine);
+                SpLine(body, "Affect", p.EmotionalStance);
+                SpLine(body, "Communication style", p.CommunicationStyle);
+                SpLine(body, "Health literacy", p.HealthLiteracy);
+                SpList(body, "Fears and concerns", p.Fears);
             }));
             if (card.HiddenFacts.Count > 0)
-                col.Item().Element(e => Box(e, "Hidden information and when to reveal it", body =>
+                col.Item().Element(e => Box(e, "Clinical facts and when they are disclosed", body =>
                 {
                     body.Spacing(4);
                     foreach (var fact in card.HiddenFacts)
@@ -364,22 +667,56 @@ internal static class AiccOetPdf
                             r.RelativeItem().Text(t =>
                             {
                                 t.Span(fact.Text);
-                                t.Span("  [" + AiccSpDisclosure.Describe(fact.Disclosure, fact.Trigger) + "]").FontColor(Grey);
+                                t.Span("  [" + AiccSpDisclosure.Describe(fact.Disclosure, fact.Trigger, fact.AlsoAccept) + "]").FontColor(Grey);
+                                if (!string.IsNullOrWhiteSpace(fact.Purpose)) t.Span("  Purpose: " + fact.Purpose).FontColor(Grey);
                             });
                         });
+                    body.Item().PaddingTop(2).Text("A rule names a topic, never a sentence: any question that reasonably asks about it unlocks the fact.").Italic().FontColor(Grey);
+                }));
+            if (p.ResistancePoints.Count + p.SofteningConditions.Count + p.Branches.Count > 0)
+                col.Item().Element(e => Box(e, "Resistance, softening and branching", body =>
+                {
+                    body.Spacing(4);
+                    SpList(body, "Points of resistance", p.ResistancePoints);
+                    SpList(body, "Softens when", p.SofteningConditions);
+                    SpList(body, "If the conversation goes another way", p.Branches);
+                }));
+            if (!string.IsNullOrWhiteSpace(p.SafetyNet + p.ExpectedProgress + p.Ending))
+                col.Item().Element(e => Box(e, "Safety-net and ending", body =>
+                {
+                    body.Spacing(4);
+                    SpLine(body, "Safety-net", p.SafetyNet);
+                    SpLine(body, "Expected progress", p.ExpectedProgress);
+                    SpLine(body, "Likely natural close (guidance, never a script the candidate must reach)", p.Ending);
                 }));
             if (card.ProhibitedActions.Count > 0)
-                col.Item().Element(e => Box(e, "Do not", body =>
+                col.Item().Element(e => Box(e, "The patient must never", body => SpList(body, "Do not", card.ProhibitedActions)));
+            if (s.ClinicalReviewNotes.Count > 0)
+                col.Item().Element(e => Box(e, "For the clinical reviewer to confirm", body =>
                 {
-                    foreach (var action in card.ProhibitedActions)
-                        body.Item().Row(r =>
-                        {
-                            r.ConstantItem(14).Text("•");
-                            r.RelativeItem().Text(action);
-                        });
+                    body.Spacing(4);
+                    body.Item().Text("These timing, dose or monitoring points were not taken from a source. A clinical reviewer must confirm or correct each one before approval.").Italic().FontColor(Grey);
+                    SpList(body, "To confirm", s.ClinicalReviewNotes);
                 }));
             col.Item().Text(card.ExamNoCoaching ? "Exam mode: no coaching and no hidden hints." : "Coaching is not forbidden on this card: fix this before release.").Italic().FontColor(Grey);
         });
+
+    private static void SpLine(ColumnDescriptor body, string label, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) body.Item().Text(t => { t.Span(label + ": ").Bold(); t.Span(value!); });
+    }
+
+    private static void SpList(ColumnDescriptor body, string label, IReadOnlyList<string> values)
+    {
+        if (values.Count == 0) return;
+        body.Item().Text(label + ":").Bold();
+        foreach (var v in values)
+            body.Item().Row(r =>
+            {
+                r.ConstantItem(14).Text("•");
+                r.RelativeItem().Text(v);
+            });
+    }
 
     // ── Shared layout ───────────────────────────────────────────────────────
 
@@ -398,7 +735,9 @@ internal static class AiccOetPdf
 
     private static string Profession(AiccWrContent c, AiccLibVersionContext ctx) => string.IsNullOrWhiteSpace(c.Profession) ? ctx.Asset.Profession ?? string.Empty : c.Profession!;
 
-    private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content)
+    /// <param name="candidate">True for a page a candidate is handed (the Writing case-notes sheet and answer sheet, the Speaking candidate card): its footer names the version only,
+    /// never the content hash or an approver.</param>
+    private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content, bool candidate = false)
     {
         page.Size(PageSizes.A4);
         page.Margin(34);
@@ -429,7 +768,7 @@ internal static class AiccOetPdf
                 r.RelativeItem().Text(t =>
                 {
                     t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Grey));
-                    t.Span($"{Brand}. {Disclaimer} {Provenance(ctx)}");
+                    t.Span($"{Brand}. {Disclaimer} {Provenance(ctx, candidate)}");
                 });
                 r.AutoItem().Text(t =>
                 {
@@ -443,8 +782,11 @@ internal static class AiccOetPdf
         });
     }
 
-    private static string Provenance(AiccLibVersionContext ctx)
+    private static string Provenance(AiccLibVersionContext ctx, bool candidate = false)
     {
+        // A candidate's page carries a neutral version label only: no content hash, no status and no approver's name.
+        if (candidate)
+            return (IsDraft(ctx) ? "DRAFT FOR REVIEW, NOT APPROVED. " : string.Empty) + "Version " + ctx.Version.VersionNumber.ToString(CultureInfo.InvariantCulture) + ".";
         if (IsDraft(ctx))
         {
             var draftHash = ctx.Version.ContentHash.Length >= 10 ? ctx.Version.ContentHash[..10] : ctx.Version.ContentHash;

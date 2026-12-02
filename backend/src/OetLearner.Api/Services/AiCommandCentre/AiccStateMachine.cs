@@ -117,6 +117,29 @@ public static class AiccStateMachine
         return reasons;
     }
 
+    /// <summary>The owner-facing name of a status and one line saying what it means (owner brief /07, 2 Dec 2026). Read-only: it names the existing
+    /// states and adds none. The admin screen's status badge uses the same wording.</summary>
+    public static (string Label, string Meaning) Describe(string status) => status switch
+    {
+        AiccAssetStatuses.Draft => ("Draft", "Saved, but the automatic checks have not been run on this version yet."),
+        AiccAssetStatuses.Generated => ("Generated - not checked", "Generated, but the automatic checks have not finished on this version."),
+        AiccAssetStatuses.SchemaValidated => ("Structure checked", "The structure check passed; the remaining automatic checks have not finished."),
+        AiccAssetStatuses.CodeValidated => ("Automatic checks passed - not reviewed", "The automatic checks passed. No independent review has been run on this version yet."),
+        AiccAssetStatuses.InReview => ("In review", "An independent review of this version is queued or running."),
+        AiccAssetStatuses.Revising => ("Being revised", "A person is correcting this version after its review."),
+        AiccAssetStatuses.ReReview => ("In review (after revision)", "The corrected version is being reviewed again."),
+        AiccAssetStatuses.Pass => ("Review passed - ready for approval", "The review found nothing that blocks approval. A Super Admin can approve this exact version."),
+        AiccAssetStatuses.PassWithMinorFindings => ("Review passed - ready for approval", "The review passed with low-priority comments only. A Super Admin can approve this exact version."),
+        AiccAssetStatuses.NeedsRevision => ("Changes needed", "The review found problems. Save a corrected version and check it again, or a Super Admin may override with a written reason."),
+        AiccAssetStatuses.Blocked => ("Changes needed (blocked)", "A check or the review stopped this version. Save a corrected version and check it again."),
+        AiccAssetStatuses.Approved => ("Approved - not published", "A Super Admin approved this exact version. It is not live: stage it, then publish it."),
+        AiccAssetStatuses.Staged => ("Staged", "Approved and staged. It is not live until a Super Admin publishes it."),
+        AiccAssetStatuses.Published => ("Published", "This exact version is live."),
+        AiccAssetStatuses.Unpublished => ("Unpublished / withdrawn", "This version was live and has been taken down. It can be restored by a rollback."),
+        AiccAssetStatuses.Archived => ("Archived", "Put away. Restoring it returns it to Draft, so it is checked and reviewed again."),
+        _ => (status, "This status is not one the Command Centre names."),
+    };
+
     /// <summary>True when any open finding is in a category an override can never set aside.</summary>
     public static bool HasNeverOverridable(IEnumerable<(string Severity, string Category)> openFindings)
         => openFindings.Any(f => (f.Severity is AiccSeverities.Critical or AiccSeverities.High)

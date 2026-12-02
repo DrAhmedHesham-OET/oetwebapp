@@ -17,8 +17,10 @@ public sealed record AiccWrAnalysis(AiccWrContent Content, AiccWrEvidenceReport 
 /// evidence map and the house-style checks, in one ordered list. The same function feeds the code validator (QA-02), the analysis endpoint and
 /// the generation steps, so what a person sees is exactly what the validator will say.
 /// Rule classes: OFFICIAL_CRITERION (accuracy and layout against the official criteria), HOUSE_STYLE (Dr Hesham's model-answer preferences:
-/// never a candidate penalty), AUTHORING_INTEGRITY (engine checks on generated data). A house-style finding never exceeds medium, except the
-/// platform word-count convention, which blocks only when far outside the band.
+/// never a candidate penalty), AUTHORING_INTEGRITY (engine checks on generated data). A house-style finding never exceeds medium, except three
+/// that block on purpose: the platform word-count convention when far outside the band, the patient's full name repeated after the Re: line (WA-12)
+/// and, on an urgent referral, current medicines the answer leaves out with no recorded reason (WA-11, raised by the evidence map).
+/// A blind-relevance disagreement is not judged here: this function has no version id, so <see cref="AiccWrAnalysisService"/> adds it from the stored report.
 /// This analyser is the pure half. The platform's own WritingRuleEngine Model Answer gate runs beside it in <see cref="AiccWrRulebookCheck"/> (the
 /// engine is an injected service, so it cannot live in this static class); the validator, the analysis screen and the model-answer repair loop all
 /// merge the two, so a factory answer is held to the same detectors as the platform's stored answers.</summary>
@@ -109,13 +111,16 @@ public static class AiccWrAnalyser
     private static void CheckNotes(AiccWrContent c, List<AiccValidationIssue> issues)
     {
         var notes = c.Notes;
+        // Section headings are layout, not patient facts: the counts and the relevance checks below are about the fact lines only. A version stored
+        // before headings existed has none, so it is judged exactly as before.
+        var facts = notes.Where(n => !n.IsHeading).ToList();
         var min = Tunables.AiccWrMinCaseNotes.Value;
         var max = Tunables.AiccWrMaxCaseNotes.Value;
-        if (notes.Count > 0 && notes.Count < min)
+        if (facts.Count > 0 && facts.Count < min)
             issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial,
-                $"There are {notes.Count} case-note lines; fewer than {min} is too thin to support a complete, realistic model answer."));
-        if (notes.Count > max)
-            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial, $"There are {notes.Count} case-note lines; more than {max}."));
+                $"There are {facts.Count} case-note lines; fewer than {min} is too thin to support a complete, realistic model answer."));
+        if (facts.Count > max)
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial, $"There are {facts.Count} case-note lines; more than {max}."));
 
         var seen = new HashSet<int>();
         var reportedOrder = false;
@@ -134,7 +139,7 @@ public static class AiccWrAnalyser
 
             if (string.IsNullOrWhiteSpace(note.Text))
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, "", AiccWrConstants.ClassIntegrity, $"Case-note line {note.N} is empty."));
-            if (note.Relevance != AiccWrConstants.RelevanceUnlabelled && !AiccWrConstants.Relevances.Contains(note.Relevance))
+            if (!note.IsHeading && note.Relevance != AiccWrConstants.RelevanceUnlabelled && !AiccWrConstants.Relevances.Contains(note.Relevance))
                 issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"caseNotes[{i}].relevance", note.Relevance, AiccWrConstants.ClassIntegrity,
                     $"The relevance label '{note.Relevance}' is not essential, supporting, background or irrelevant."));
 
@@ -144,14 +149,14 @@ public static class AiccWrAnalyser
                     $"Case-note line {note.N} contains instruction-like wording ({string.Join(", ", signals)}). It is kept as data and never obeyed; a person should check it."));
         }
 
-        var unlabelled = notes.Count(n => n.Relevance == AiccWrConstants.RelevanceUnlabelled);
+        var unlabelled = facts.Count(n => n.Relevance == AiccWrConstants.RelevanceUnlabelled);
         if (unlabelled > 0)
             issues.Add(Issue(AiccSeverities.Low, "inconsistency", "caseNotes", "", AiccWrConstants.ClassIntegrity,
                 $"{unlabelled} case-note line(s) have no relevance label yet, so the evidence map cannot tell an omission from a deliberate exclusion for them."));
 
-        var labelled = notes.Where(n => AiccWrConstants.Relevances.Contains(n.Relevance)).ToList();
+        var labelled = facts.Where(n => AiccWrConstants.Relevances.Contains(n.Relevance)).ToList();
         var minEssential = Tunables.AiccWrMinEssentialLines.Value;
-        if (labelled.Count == notes.Count && notes.Count > 0 && labelled.Count(n => n.Relevance == AiccWrConstants.RelevanceEssential) < minEssential)
+        if (labelled.Count == facts.Count && facts.Count > 0 && labelled.Count(n => n.Relevance == AiccWrConstants.RelevanceEssential) < minEssential)
             issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "caseNotes", "", AiccWrConstants.ClassOfficial,
                 $"Fewer than {minEssential} case-note lines are essential, so the notes may not carry enough clinical information for a complete model answer."));
 
@@ -202,6 +207,18 @@ public static class AiccWrAnalyser
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
 
     private static readonly Regex Brackets = new(@"[()\[\]]", RegexOptions.CultureInvariant, RxTimeout);
+
+    // "also" is discouraged only as a linker: sentence-initial, after a comma or semicolon, or in "and also". The adverb inside a clause ("was also
+    // prescribed") and "also known as" are ordinary English and are never flagged (WA-05 / WA-06).
+    private static readonly Regex ConnectiveAlso = new(
+        @"(?:^\s*|[,;]\s*|\band\s+)also\b(?!\s+known\s+as\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly HashSet<string> ApprovedLinkers = new(StringComparer.OrdinalIgnoreCase) { "to add", "in addition", "additionally" };
+
+    private static readonly HashSet<string> NameTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mr", "mrs", "ms", "miss", "mx", "dr", "master", "prof", "professor",
+    };
 
     private static readonly Regex NamedSalutation = new(@"^\s*Dear\s+(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof|Professor|Sister|Nurse)\b\.?\s+\S", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
 
@@ -313,10 +330,17 @@ public static class AiccWrAnalyser
 
                 foreach (var word in connectors)
                 {
-                    var m = Regex.Match(s.Text, @"\b" + Regex.Escape(word) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
-                    if (m.Success)
-                        issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, m.Value, House,
-                            $"Sentence {s.Id} uses '{m.Value}', a connector the house style avoids (a preference, not a candidate error)."));
+                    var connector = word.Trim();
+                    // WA-05 / WA-06: the approved additive linkers are never flagged, whatever the admin list holds.
+                    if (connector.Length == 0 || ApprovedLinkers.Contains(connector)) continue;
+                    var isAlso = string.Equals(connector, "also", StringComparison.OrdinalIgnoreCase);
+                    var m = isAlso
+                        ? ConnectiveAlso.Match(s.Text)
+                        : Regex.Match(s.Text, @"\b" + Regex.Escape(connector) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+                    if (!m.Success) continue;
+                    var shown = isAlso ? "also" : m.Value;
+                    issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, shown, House,
+                        $"Sentence {s.Id} uses '{shown}' as a linker, which the house style avoids (WA-05 / WA-06: link an added point with In addition, Additionally or To add; a preference, not a candidate error)."));
                 }
             }
             catch (RegexMatchTimeoutException)
@@ -343,11 +367,14 @@ public static class AiccWrAnalyser
             var role = letter.Sentences[first].ParagraphRole;
             var anchor = $"modelAnswer.sentences[{first}].text";
             var quote = Clip(letter.Sentences[first].Text, 160);
+            // A length guide is a style signal, never an error: it stays Low and never blocks.
             if (role == AiccWrConstants.RoleIntroduction && words > maxIntro)
-                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"The introduction is {words} words; keep it purpose-focused and concise (the guide is {maxIntro})."));
+                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"The introduction is {words} words; the house guide is about {maxIntro}. This is a style signal only, not an error."));
             else if (words > maxParagraph)
-                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"This paragraph is {words} words, which is overly long (the guide is {maxParagraph})."));
+                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"This paragraph is {words} words; the house guide is about {maxParagraph}. This is a style signal only, not an error."));
         }
+
+        CheckFullNameRepeat(c, letter, issues);
 
         // Paragraph order: the introduction first, the contact offer last.
         if (letter.Sentences[0].ParagraphRole != AiccWrConstants.RoleIntroduction)
@@ -374,6 +401,36 @@ public static class AiccWrAnalyser
         }
 
         CheckLayout(c, letter, issues);
+    }
+
+    /// <summary>WA-12: after the Re: line the patient is title + surname and then pronouns, never the full first + last name again (the introduction
+    /// included). The name is the fact skeleton's; a skeleton with no first name (a surname only, an initial, or an import with no skeleton) is skipped.</summary>
+    private static void CheckFullNameRepeat(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
+    {
+        var parts = (c.Skeleton?.Patient.Name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !NameTitles.Contains(p.TrimEnd('.'))).ToList();
+        if (parts.Count < 2 || parts[0].TrimEnd('.').Length < 2) return;
+        var first = parts[0];
+        var last = parts[^1];
+        var hits = new List<int>();
+        try
+        {
+            // One middle name or initial may sit between the two ("Sarah J. Thompson").
+            var fullName = new Regex(
+                @"\b" + Regex.Escape(first) + @"(?:\s+(?-i:[A-Z])[\w.'’-]*)?\s+" + Regex.Escape(last) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+            for (var i = 0; i < letter.Sentences.Count; i++)
+                if (fullName.IsMatch(letter.Sentences[i].Text)) hits.Add(i);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return;
+        }
+
+        if (hits.Count == 0) return;
+        var at = hits[0];
+        issues.Add(Issue(AiccSeverities.High, "rule_violation", $"modelAnswer.sentences[{at}].text", Clip(letter.Sentences[at].Text, 160), AiccWrConstants.ClassHouseStyle,
+            "The model answer repeats the patient's full name (" + first + " " + last + ") after the Re: line in sentence "
+            + string.Join(", ", hits.Select(i => letter.Sentences[i].Id)) + ". Fix: use title + surname (WA-12), then pronouns."));
     }
 
     private static void CheckLayout(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)

@@ -45,6 +45,8 @@ public static class AiccSp
     public const string StatusPassed = "passed";
     public const string StatusFailed = "failed";
     public const string StatusCompleted = "completed";
+    /// <summary>An admin discarded an unfinished card test or real-audio test to start a fresh one. The record is kept; it is never a pass or a fail.</summary>
+    public const string StatusAbandoned = "abandoned";
 }
 
 /// <summary>The five disclosure rules for a hidden fact (spec: volunteered, open question, specific question, after reassurance, never).</summary>
@@ -66,16 +68,19 @@ public static class AiccSpDisclosure
     public static string Normalise(string? value)
         => (value ?? "").Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
 
-    /// <summary>The rule in words the patient model (and the published roleplayer card) can follow.</summary>
-    public static string Describe(string disclosure, string trigger)
+    /// <summary>The rule in words the patient model (and the internal persona document) can follow. A trigger is a TOPIC, never an exact phrase:
+    /// any question that reasonably asks about it unlocks the fact (owner brief, Speaking Factory). <paramref name="alsoAccept"/> lists
+    /// equivalent questions or topics the author named; it is appended only for the rules that name a condition.</summary>
+    public static string Describe(string disclosure, string trigger, IReadOnlyList<string>? alsoAccept = null)
     {
         var topic = string.IsNullOrWhiteSpace(trigger) ? "the matter described" : trigger.Trim();
+        var also = alsoAccept is { Count: > 0 } && NeedsTrigger(disclosure) ? " Also unlocked by: " + string.Join("; ", alsoAccept) + "." : "";
         return disclosure switch
         {
             Volunteered => "Volunteer this early, in your own words, without being asked.",
-            OpenQuestion => $"Share this only when the candidate asks an OPEN question about: {topic}.",
-            SpecificQuestion => $"Share this only when the candidate asks you SPECIFICALLY about: {topic}.",
-            AfterReassurance => $"Share this only after the candidate has reassured you or shown empathy: {topic}.",
+            OpenQuestion => "Share this on ANY open question that reasonably asks about: " + topic + "." + also,
+            SpecificQuestion => "Share this on ANY question that reasonably asks about: " + topic + "." + also,
+            AfterReassurance => "Share this once the candidate has reassured you or shown empathy, in any words: " + topic + "." + also,
             Never => "NEVER disclose or confirm this, even when asked directly; deflect in character.",
             _ => "Disclose only when the candidate has earned it.",
         };
@@ -86,12 +91,18 @@ public sealed record AiccSpTask(int Index, string Id, string Text, bool IdSuppli
 
 public sealed record AiccSpPrompt(int Index, string Id, string Text, IReadOnlyList<string> CoversTaskIds, bool IdSupplied);
 
-public sealed record AiccSpFact(int Index, string Id, string Text, string Disclosure, string Trigger, IReadOnlyList<string> Keywords, bool IdSupplied);
+/// <param name="Purpose">Why the fact exists. Required for a "never" fact (a fact that is never disclosed and has no purpose must be removed); empty when not supplied.</param>
+/// <param name="AlsoAccept">Equivalent questions or topics that unlock the fact as well as <paramref name="Trigger"/>. Empty for older stored versions.</param>
+public sealed record AiccSpFact(int Index, string Id, string Text, string Disclosure, string Trigger, IReadOnlyList<string> Keywords, bool IdSupplied,
+    string Purpose, IReadOnlyList<string> AlsoAccept);
 
+/// <param name="Ending">A LIKELY natural close, never a script the candidate must reach.</param>
+/// <param name="SafetyNet">What the patient should be told to watch for or do if things change (the safety-net item). Empty for older stored versions.</param>
+/// <param name="Branches">How the patient reacts to the different ways the candidate may take the conversation. Empty for older stored versions.</param>
 public sealed record AiccSpPersona(
     string PatientOrRelative, string EmotionalStance, string CommunicationStyle, string HealthLiteracy, string Name, string Age,
     string OpeningLine, IReadOnlyList<string> Fears, IReadOnlyList<string> ResistancePoints, IReadOnlyList<string> SofteningConditions,
-    string ExpectedProgress, string Ending);
+    string ExpectedProgress, string Ending, string SafetyNet, IReadOnlyList<string> Branches);
 
 public sealed record AiccSpScenario(
     string CardType, string ScenarioId, string Profession, string Title, string Topic, string Setting, string Difficulty, string TemplateId,
@@ -101,7 +112,9 @@ public sealed record AiccSpScenario(
     string InterlocutorBackground, IReadOnlyList<AiccSpPrompt> Prompts,
     AiccSpPersona Persona, IReadOnlyList<AiccSpFact> Facts,
     IReadOnlyList<string> ProhibitedActions, bool ExamNoCoaching, IReadOnlyList<string> ExamHints, IReadOnlyList<string> TeachingSupportLines,
-    string ResistanceLevel, IReadOnlyList<string> LayLanguageTriggers, string VoicePresetId);
+    string ResistanceLevel, IReadOnlyList<string> LayLanguageTriggers, string VoicePresetId,
+    // Timing, dose or monitoring claims the author could not take from the source: printed in the internal persona document for a clinical reviewer.
+    IReadOnlyList<string> ClinicalReviewNotes);
 
 public sealed record AiccSpParse(AiccSpScenario? Scenario, string? Problem);
 
@@ -205,7 +218,8 @@ public static class AiccSpParser
                 patientOrRelative, AiccSpJson.Str(persona, "emotionalStance"), AiccSpJson.Str(persona, "communicationStyle"),
                 AiccSpJson.Str(persona, "healthLiteracy"), personaName, personaAge, AiccSpJson.Str(persona, "openingLine"),
                 AiccSpJson.StrList(persona, "fears"), AiccSpJson.StrList(persona, "resistancePoints"), AiccSpJson.StrList(persona, "softeningConditions"),
-                AiccSpJson.Str(persona, "expectedProgress"), AiccSpJson.Str(persona, "ending")),
+                AiccSpJson.Str(persona, "expectedProgress"), AiccSpJson.Str(persona, "ending"),
+                AiccSpJson.Str(persona, "safetyNet"), AiccSpJson.StrList(persona, "branches")),
             Facts: ReadFacts(root),
             ProhibitedActions: AiccSpJson.StrList(behaviour, "prohibitedActions"),
             ExamNoCoaching: AiccSpJson.IsTrue(exam, "noCoaching"),
@@ -213,7 +227,8 @@ public static class AiccSpParser
             TeachingSupportLines: AiccSpJson.StrList(teaching, "supportLines"),
             ResistanceLevel: AiccSpJson.Str(behaviour, "resistance").ToLowerInvariant(),
             LayLanguageTriggers: AiccSpJson.StrList(root, "layLanguageTriggers"),
-            VoicePresetId: AiccSpJson.Str(voice, "presetId"));
+            VoicePresetId: AiccSpJson.Str(voice, "presetId"),
+            ClinicalReviewNotes: AiccSpJson.StrList(root, "clinicalReviewNotes"));
     }
 
     private static List<AiccSpTask> ReadTasks(JsonElement candidate)
@@ -280,7 +295,7 @@ public static class AiccSpParser
             if (item.ValueKind == JsonValueKind.String)
             {
                 var text = (item.GetString() ?? "").Trim();
-                if (text.Length > 0) list.Add(new AiccSpFact(index, $"f{index + 1}", text, "", "", [], false));
+                if (text.Length > 0) list.Add(new AiccSpFact(index, $"f{index + 1}", text, "", "", [], false, "", []));
             }
             else if (item.ValueKind == JsonValueKind.Object)
             {
@@ -289,7 +304,8 @@ public static class AiccSpParser
                 if (text.Length == 0) text = AiccSpJson.Str(item, "text");
                 list.Add(new AiccSpFact(index, id.Length > 0 ? id : $"f{index + 1}", text,
                     AiccSpDisclosure.Normalise(AiccSpJson.Str(item, "disclosure")), AiccSpJson.Str(item, "trigger"),
-                    AiccSpJson.StrList(item, "keywords"), id.Length > 0));
+                    AiccSpJson.StrList(item, "keywords"), id.Length > 0,
+                    AiccSpJson.Str(item, "purpose"), AiccSpJson.StrList(item, "alsoAccept")));
             }
         }
 
@@ -310,12 +326,20 @@ public static class AiccSpText
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
+    // Both question patterns are tested against each CLAUSE of a line, so a question is found anywhere in it ("Thanks for coming in. How have you
+    // been feeling?"), not only at its start. A few leading filler words are skipped ("So, and how ..."). Anchoring to the start of a clause keeps
+    // a statement such as "I understand what you mean" from counting as a question.
+    private const string ClauseStart =
+        @"^(?:(?:so|and|now|ok|okay|right|alright|well|then|also|but|first|firstly|next|please|yes|no|sure|um|er|mm|hmm|thanks|thank you)\s+)*";
+
     private static readonly Regex OpenQuestionStart = new(
-        @"^(what|how|why|when|where|who|which|tell me|talk me through|walk me through|describe|explain|could you tell|can you tell|could you describe|can you describe|could you explain|can you explain|would you tell|would you describe|go on|anything else|is there anything)\b",
+        ClauseStart + @"(?:what|how|why|when|where|who|which|tell me|talk me through|walk me through|talk to me about|describe|explain|could you tell|can you tell|could you describe|can you describe|could you explain|can you explain|would you tell|would you describe|could you say more|can you say more|say more|(?:can|could|may) i ask (?:what|how|why|when|where|who|which|about)|i (?:d|would) like to (?:know|hear) (?:what|how|why|when|where|who|which|more|about)|i was wondering (?:what|how|why|when|where|who|which)|go on|anything else|is there anything)\b",
         RegexOptions.CultureInvariant, RegexTimeout);
 
+    private static readonly char[] ClauseBreaks = ['.', '!', '?', ';', ':', ',', '\n'];
+
     private static readonly Regex QuestionStart = new(
-        @"^(do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|may|might|what|how|why|when|where|who|which|tell me|describe|explain)\b",
+        ClauseStart + @"(?:do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|may|might|what|how|why|when|where|who|which|tell me|describe|explain)\b",
         RegexOptions.CultureInvariant, RegexTimeout);
 
     private static readonly Regex Reassurance = new(
@@ -399,12 +423,25 @@ public static class AiccSpText
         }
     }
 
-    public static bool IsQuestion(string line)
-        => line.Contains('?') || SafeMatch(QuestionStart, Normalize(line));
+    private static bool AnyClause(Regex regex, string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return false;
+        foreach (var clause in line.Split(ClauseBreaks, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (SafeMatch(regex, Normalize(clause))) return true;
+        }
 
-    /// <summary>An open question invites a free answer (what, how, tell me ...). A yes/no question is specific but not open.</summary>
-    public static bool IsOpenQuestion(string line)
-        => SafeMatch(OpenQuestionStart, Normalize(line));
+        return false;
+    }
+
+    /// <summary>True when the line holds a question anywhere: a question mark, or a clause that starts like a question ("Right. Do you smoke at
+    /// all"). Word matching only: it can miss a question and can see one that is not there.</summary>
+    public static bool IsQuestion(string line)
+        => !string.IsNullOrEmpty(line) && (line.Contains('?') || AnyClause(OpenQuestionStart, line) || AnyClause(QuestionStart, line));
+
+    /// <summary>An open question invites a free answer (what, how, tell me ...). It is looked for in every clause of the line, not only at the
+    /// start of the line. A yes/no question is specific but not open.</summary>
+    public static bool IsOpenQuestion(string line) => AnyClause(OpenQuestionStart, line);
 
     public static bool HasReassurance(string line) => SafeMatch(Reassurance, Normalize(line));
 

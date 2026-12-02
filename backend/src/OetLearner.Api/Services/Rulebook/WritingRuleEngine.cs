@@ -520,7 +520,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
 
     private static LetterStructure ParseLetter(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var lines = MergeDobContinuationLine(text.Replace("\r\n", "\n").Split('\n'));
         int? Find(Regex re)
         {
             for (int i = 0; i < lines.Length; i++)
@@ -564,6 +564,21 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         }
 
         return new LetterStructure(lines, dateIdx, salutationIdx, reLineIdx, yoursIdx, body, bodyParagraphs);
+    }
+
+    // WA-07 (owner rule W-03, 1 Dec 2026): "Re: Mrs Ann Lee" with "DOB: 12/03/1950" on the next line is one
+    // reference line, exactly like the comma and right-aligned layouts. Joined with one space, so every
+    // character offset of the letter stays the same.
+    private static readonly Regex DobContinuationLineRe = new(@"^\s*(?:DOB|D\.\s?O\.\s?B\.?|Date\s+of\s+birth)\b", RegexOptions.IgnoreCase);
+
+    private static string[] MergeDobContinuationLine(string[] lines)
+    {
+        var re = Array.FindIndex(lines, l => Regex.IsMatch(l, @"^\s*Re\s*:", RegexOptions.IgnoreCase));
+        if (re < 0 || re + 1 >= lines.Length || !DobContinuationLineRe.IsMatch(lines[re + 1])) return lines;
+        var merged = lines.ToList();
+        merged[re] = lines[re] + " " + lines[re + 1];
+        merged.RemoveAt(re + 1);
+        return merged.ToArray();
     }
 
     private static int SeverityRank(RuleSeverity s) => s switch
@@ -657,7 +672,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         "urgent_intro_contains_urgent" => DetectUrgentIntro,
         "discharge_intro_no_identity" => DetectDischargeNoIdentity,
         "body_forbidden_phrase_next_visit" => DetectNoOp,
-        "body_forbidden_phrase_yesterday" => DetectForbidden(@"\byesterday\b", "'Yesterday' is never used in medical letters."),
+        "body_forbidden_phrase_yesterday" => DetectForbidden(@"\byesterday\b", "House style: give precise timing (\"one day prior\" or the date) instead of \"yesterday\". For a candidate this is coaching only: \"yesterday\" is correct English."),
         "body_no_todays_date" => DetectTodaysDateInBody,
         "urgent_closure_phrase" => DetectUrgentClosure,
         "urgent_token_not_repeated" => DetectUrgentTokenNotRepeated,
@@ -813,20 +828,18 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         if (!input.IsModelAnswer && count < 80) yield break;
         if (count >= min && count <= max) yield break;
 
-        var direction = count < min ? "short" : "long";
         if (input.IsModelAnswer)
         {
             yield return new LintFinding(rule.Id, RuleSeverity.Critical,
                 $"Model Answer body is {count} word(s); it must be {min}–{max} words (introduction to closure, body only).");
             yield break;
         }
-        var hint = direction == "short"
-            ? "you may be missing relevant data"
-            : "you may be including semi-relevant data";
+        // WA-08 (owner rule W-04, 1 Dec 2026): for a candidate the count and the guide are information only;
+        // length alone never costs marks, and a complete, concise letter may be shorter.
         yield return new LintFinding(
             rule.Id,
-            RuleSeverity.Minor,
-            $"Letter body is {count} word(s) (target {min}–{max}). Too {direction} — {hint}.");
+            RuleSeverity.Info,
+            $"Body word count: {count} (guide: about {min}–{max} words). This is information only: length alone never affects the score.");
     }
 
     private static IEnumerable<LintFinding> DetectParagraphCount(OetRule rule, WritingLintInput input, LetterStructure s)
@@ -1074,7 +1087,9 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
             var word = m.Groups[1].Value;
             reported.Add(m.Groups[1].Index);
             yield return new LintFinding(rule.Id, input.IsModelAnswer ? RuleSeverity.Critical : rule.Severity,
-                $"Avoid starting a sentence with \"{word}\" as a connective — prefer however/therefore/thus/subsequently/consequently/in addition, or a direct sentence.",
+                input.IsModelAnswer
+                    ? $"Avoid starting a sentence with \"{word}\" as a connective — prefer however/therefore/thus/subsequently/consequently, or \"In addition,\" / \"Additionally,\" / \"To add,\" for an added point (WA-05), or a direct sentence."
+                    : $"House style (WA-05): \"{word}\" at the start of a sentence is correct English, not a grammar error. The house prefers however/therefore/thus/subsequently/consequently, or \"In addition,\" / \"Additionally,\" / \"To add,\" for an added point.",
                 Quote: word, Start: m.Groups[1].Index, End: m.Groups[1].Index + word.Length);
         }
         if (input.IsModelAnswer)
@@ -1085,7 +1100,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
                 if (reported.Contains(g.Index)) continue;
                 reported.Add(g.Index);
                 yield return new LintFinding(rule.Id, RuleSeverity.Critical,
-                    $"Model Answers avoid \"{g.Value}\" as a linking device — use however/therefore/thus/consequently/subsequently/in addition/additionally where logically appropriate, or a direct sentence.",
+                    $"Model Answers avoid \"{g.Value}\" as a linking device — use however/therefore/thus/consequently/subsequently, or \"In addition,\" / \"Additionally,\" / \"To add,\" for an added point (WA-05), where logically appropriate, or a direct sentence.",
                     Quote: g.Value, Start: g.Index, End: g.Index + g.Length);
             }
             foreach (Match m in AlsoConnectiveRe.Matches(s.Body))
@@ -1093,7 +1108,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
                 var g = m.Groups[1];
                 if (!reported.Add(g.Index)) continue;
                 yield return new LintFinding(rule.Id, RuleSeverity.Critical,
-                    "Model Answers avoid \"also\" as a linking device — use \"in addition\"/\"additionally\" or a direct sentence. (An adverbial \"also\" inside a clause, as in \"were also noted\", is correct English and is not flagged.)",
+                    "Model Answers avoid \"also\" as a linking device — use \"In addition,\", \"Additionally,\" or \"To add,\" (WA-05) or a direct sentence. (An adverbial \"also\" inside a clause, as in \"were also noted\", is correct English and is not flagged.)",
                     Quote: g.Value, Start: g.Index, End: g.Index + g.Length);
             }
             yield break;
@@ -1103,14 +1118,14 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
             var g = m.Groups[1].Success ? m.Groups[1] : m.Groups[2].Success ? m.Groups[2] : m.Groups[3];
             if (!reported.Add(g.Index)) continue;
             yield return new LintFinding(rule.Id, rule.Severity,
-                $"\"{g.Value}\" is a routine connective that reads informally here. Prefer however/therefore/thus/consequently/subsequently/in addition (with correct punctuation), or a direct sentence.",
+                $"House style (WA-05): \"{g.Value}\" is correct English, not a grammar error. The house prefers however/therefore/thus/consequently/subsequently, or \"In addition,\" / \"Additionally,\" / \"To add,\" for an added point.",
                 Quote: g.Value, Start: g.Index, End: g.Index + g.Length);
         }
         foreach (Match m in AlsoRe.Matches(s.Body))
         {
             if (!reported.Add(m.Index)) continue;
             yield return new LintFinding(rule.Id, RuleSeverity.Minor,
-                "Style preference: avoid \"also\" as a routine linking word; \"in addition\"/\"additionally\" or a direct sentence reads more formally.",
+                "House style (WA-05): \"also\" is correct English, not a grammar error. To add a point the house prefers \"In addition,\", \"Additionally,\" or \"To add,\".",
                 Quote: m.Value, Start: m.Index, End: m.Index + m.Length);
         }
     }
@@ -1250,13 +1265,25 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     private static RuleSeverity CandidateAtMostMajor(WritingLintInput input, RuleSeverity severity)
         => !input.IsModelAnswer && severity == RuleSeverity.Critical ? RuleSeverity.Major : severity;
 
+    private static readonly Regex CandidateUrgencyRe = new(
+        @"\burgen(?:t|tly|cy)\b|\bearliest\s+(?:convenience|opportunity|possible)\b|\bas\s+soon\s+as\s+possible\b|\bwithout\s+delay\b|\bimmediate(?:ly)?\b|\bpromptly?\b|\bsame[\s-]day\b|\bemergency\b",
+        RegexOptions.IgnoreCase);
+
     private static IEnumerable<LintFinding> DetectUrgentIntro(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!string.Equals(input.LetterType, "urgent_referral", StringComparison.OrdinalIgnoreCase)) yield break;
         var intro = s.BodyParagraphs.Count > 0 ? s.BodyParagraphs[0] : "";
-        if (!Regex.IsMatch(intro, @"\burgent", RegexOptions.IgnoreCase))
-            yield return new LintFinding(rule.Id, rule.Severity,
-                "Urgent referral introduction MUST contain the word 'urgent'.");
+        if (input.IsModelAnswer)
+        {
+            if (!Regex.IsMatch(intro, @"\burgent", RegexOptions.IgnoreCase))
+                yield return new LintFinding(rule.Id, rule.Severity,
+                    "Urgent referral introduction MUST contain the word 'urgent'.");
+            yield break;
+        }
+        // WA-11 (owner rule W-07, 1 Dec 2026): a candidate's urgency may be worded in any clear way.
+        if (!CandidateUrgencyRe.IsMatch(intro))
+            yield return new LintFinding(rule.Id, CandidateAtMostMajor(input, rule.Severity),
+                "The introduction does not make the urgency clear. Say in the opening that the assessment is needed urgently (any clear wording is accepted, for example \"urgent\", \"as a matter of urgency\" or \"at your earliest convenience\").");
     }
 
     private static IEnumerable<LintFinding> DetectDischargeNoIdentity(OetRule rule, WritingLintInput input, LetterStructure s)
@@ -1923,7 +1950,9 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         var styles = (hasSlash ? 1 : 0) + (hasDot ? 1 : 0) + (hasDash ? 1 : 0) + (hasDayFirstLong ? 1 : 0) + (hasMonthFirstLong ? 1 : 0);
         if (styles > 1)
             yield return new LintFinding(rule.Id, RuleSeverity.Major,
-                "Date format must be consistent throughout the letter. Pick ONE style (fully written, slash, or dot) and use it for every date.");
+                input.IsModelAnswer
+                    ? "Date format must be consistent throughout the letter. Pick ONE style (fully written, slash, or dot) and use it for every date."
+                    : "House consistency (WA-10): this letter mixes date styles. Slash, written and dot styles are all acceptable; using one of them for every date reads more consistently. This is not a grammar error.");
     }
 
     // ---------------------------------------------------------------------
@@ -1943,7 +1972,11 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     private static IEnumerable<LintFinding> DetectNoBrackets(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         var count = 0;
-        foreach (Match m in Regex.Matches(input.LetterText, @"[()\[\]{}]"))
+        // Paper-Based transcripts carry the reader's own markers ("[?]", "[crossed out: ...]"); they are not
+        // the candidate's brackets. Blanked with spaces of the same length so offsets stay true.
+        var scan = Regex.Replace(input.LetterText, @"\[(?:\?|illegible|unclear)\]", m => new string(' ', m.Length));
+        scan = Regex.Replace(scan, @"\[crossed out:[^\]]*\]", m => new string(' ', m.Length), RegexOptions.IgnoreCase);
+        foreach (Match m in Regex.Matches(scan, @"[()\[\]{}]"))
         {
             var start = Math.Max(0, m.Index - 20);
             var end = Math.Min(input.LetterText.Length, m.Index + 20);

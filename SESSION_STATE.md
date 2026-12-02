@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: recalls-word-lists-2026-12-01
-Goal: Owner (30 Nov 2026 PDF "Listening Recalls Implementation Updates"): accurate filter counts, merge repeated words, add Compound Words and Hyphenated Words, preserve all data and access; then add the 1 Oct to 30 Nov 2026 occurrence file without double counting; ship, apply, verify live, report.
-Mode: done
-Updated: 2026-11-30T21:15:00Z
+Session: writing-speaking-final-audit-2026-12-01
+Goal: Owner (1 Dec 2026 PDF "OET Writing and Speaking Final Quality Audit and Acceptance Requirements"): implement every fix in sections 01-09 (owner rules W-01..W-09, letter assessment, Writing Factory, Speaking Factory, one-screen workflow, cost ledger and budgets), record evidence per gate, ship, verify live.
+Mode: verify
+Updated: 2026-12-02T12:00:00Z
 Branch: main
-HEAD: 2fb80f40e
+HEAD: d3893a758
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,37 +26,38 @@ Rules
 
 ## Objective
 
-Listening Recalls: counts from the same data as the list, one word once, two new word lists, nothing lost.
+Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on production.
 
 ## Acceptance criteria
 
-- [x] AC-1 Every filter number equals the list it opens (run 46503308779: 336 passed, 0 failed).
-- [x] AC-2 57 pairs merged (run 46503124861); per-set occurrences unchanged; no learner data lost (snapshots).
-- [x] AC-3 66 Compound and 23 Hyphenated Words live; access tables identical; Resume checks 34/34 (run 46503644749); report written.
-- [x] AC-4 Increment applied once: 156 to 119 existing words, 73 to 54 new words (run 46511819208); counts check 336/336 (run 46512418516); learner data and access identical (snapshots).
+- [x] AC-1 W-01..W-09 are registry rows WA-05..WA-13 in all 13 packs; firewall, guard, validator and self-check rows updated.
+- [x] AC-2 Letter assessment: 0-word read fixed, transcript check, classifications, letter-only without score, spend estimate.
+- [x] AC-3 Writing Factory and Speaking Factory fixes of sections 05-07 built.
+- [x] AC-4 One-screen workflow and cost ledger with budgets built.
+- [ ] AC-5 Build images and Deploy production green for this SHA; live health green.
 
 ## Decisions (do not revisit)
 
-- D-1 Owner popup 1 Dec: merge pairs sharing recall set AND category; keep the most recalled form (tie: singular).
-- D-2 `sore=sores` kept apart (different meanings), admin tunable.
-- D-3 Pre-change backup: VPS /root/oet-backups/recalls-word-lists/recalls-20261130T192521Z.dump.
-- D-4 Increment counts are added, never replaced; `antimalaria` on Antimalarial, `vibrates` on vibrate (owner popup 1 Dec). Backup: recalls-20261130T205743Z.dump.
+- D-1 Owner rules keep the audit labels W-01..W-09 as registry ids WA-05..WA-13 (WA-nn already marks global owner rules).
+- D-2 WA-12 removes the introduction full-name allowance (OA3-01/OA2-04/OA-03); validator version not bumped, published answers listed by the read-only revalidation report.
+- D-3 Cost optimisation (batch, cheaper routing, cache tuning) not built: needs a benchmark and owner approval.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend Services/Recalls/**, VocabularyService, AdminService.ContentAdmin, endpoints, migration 20270319090000 | edit + new |
-| app recalls/vocabulary pages, admin vocabulary pages, lib | edit |
-| scripts/qa/recalls-word-lists-check.mjs, recalls-learner-check.yml, docs, AGENTS.md | new + edit |
+| backend Services/Rulebook/**, Services/Writing/**, Services/AiCommandCentre/**, endpoints, tunables, migration 20270321090000 | edit + new |
+| components/domain/admin/ai-command-centre/**, lib/api/ai-command-centre.ts, aicc-*.ts | edit + new |
+| docs/canonical-rules/**, rulebooks/writing/*/rulebook.v1.json, scripts/rulebooks/build-canonical-writing-rulebooks.mjs | edit |
+| docs/WRITING-SPEAKING-FINAL-AUDIT-2026-12-01.md, docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md, AGENTS.md, docs | new + edit |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| build | build-images.yml | run 46509762662 | PASS |
-| deploy | production-deploy.yml | run 46510676236 | PASS |
+| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
+| build | build-images.yml | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
@@ -64,5 +65,5 @@ Listening Recalls: counts from the same data as the list, one word once, two new
 
 ## Next action
 
-1. Wait for the owner's screen check of the new counts and words; open decisions are listed in
-   `docs/reports/2026-11-30-listening-recalls-counts-duplicates-word-lists-report.pdf`.
+1. Ship, confirm Deploy production and live health for this SHA, then the owner runs the guide in
+   `docs/WRITING-SPEAKING-FINAL-AUDIT-2026-12-01.md` section 8.

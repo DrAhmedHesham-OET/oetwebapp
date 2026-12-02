@@ -49,6 +49,21 @@ public static partial class Tunables
         "How many approved before/after examples for the same profession and letter type are retrieved and shown to the model as style guidance. Their identifiers are recorded on the asset. An example is guidance only; it is never a rule. 0 = none.",
         3, 0, 8, "examples");
 
+    public static readonly Tunable<bool> AiccWrReferenceTasksEnabled = Bool(
+        "aicc.wr.reference_tasks_enabled", AreaAiccWriting, "Show the generator a published task as a layout reference",
+        "On (the default) = when case notes are generated, the case notes of published platform Writing tasks of the same profession (the same letter type first) are shown to the model as a reference for structure, density, note style and chronology only. The model is told to write original content and never to copy sentences, names or facts. A task's model answer is never shown. Off = no reference is shown. No extra model call is made either way.",
+        true);
+
+    public static readonly Tunable<int> AiccWrReferenceTasksCount = Int(
+        "aicc.wr.reference_tasks_count", AreaAiccWriting, "Published tasks shown as a layout reference",
+        "How many published tasks of the same profession are shown to the case-notes generator as a layout reference. Default 1, valid range 0 to 3. 0 = none.",
+        1, 0, 3, "tasks");
+
+    public static readonly Tunable<int> AiccWrReferenceTaskMaxChars = Int(
+        "aicc.wr.reference_task_max_chars", AreaAiccWriting, "Longest reference task shown to the generator",
+        "The case notes of each reference task are cut to this many characters before they reach the model. Default 6000, valid range 1000 to 20000.",
+        6000, 1000, 20000, "characters");
+
     public static readonly Tunable<bool> AiccWrBlindRelevanceEnabled = Bool(
         "aicc.wr.blind_relevance_enabled", AreaAiccWriting, "Run the blind relevance check during generation",
         "A second model call labels each case-note line essential, supporting, background or irrelevant without seeing the author's labels; disagreements are flagged for a person. On (the shipped default) = the check runs as part of generation and uses the model review switch. Off = it is skipped and the report says so.",
@@ -85,18 +100,18 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccWrMaxParagraphWords = Int(
         "aicc.wr.max_paragraph_words", AreaAiccWriting, "House style: longest paragraph",
-        "A model-answer paragraph longer than this many words is flagged as overly long (low priority).",
+        "A model-answer paragraph longer than this many words gets a low-priority note that names the guide. It is a style signal only, never an error, and never blocks a version.",
         90, 30, 400, "words");
 
     public static readonly Tunable<int> AiccWrIntroMaxWords = Int(
         "aicc.wr.intro_max_words", AreaAiccWriting, "House style: longest introduction",
-        "An introduction longer than this many words is flagged: keep it purpose-focused and concise (low priority).",
+        "An introduction longer than this many words gets a low-priority note that names the guide. It is a style signal only, never an error, and never blocks a version.",
         45, 20, 150, "words");
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrDiscouragedConnectors = Csv(
         "aicc.wr.discouraged_connectors", AreaAiccWriting, "House style: connectors to avoid",
-        "Words the house style avoids in a model answer (comma separated). Each use is a low-priority house-style comment, never a candidate penalty. Empty = no check.",
-        "but,so,also,furthermore,moreover");
+        "Words the house style avoids as linkers in a model answer (comma separated). Default: but, so, also, hence, furthermore, moreover. Each use is a low-priority house-style comment, never a candidate penalty. 'also' is flagged only as a linker (at the start of a sentence, after a comma or in 'and also'), never as an adverb inside a clause. In addition, Additionally and To add are the approved linkers and are never flagged, even if listed here. The generator is told the same list. Empty = no check.",
+        "but,so,also,hence,furthermore,moreover");
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrBritishSpellingPairs = Csv(
         "aicc.wr.british_spelling_pairs", AreaAiccWriting, "House style: American spellings to catch",
@@ -240,4 +255,31 @@ public static partial class Tunables
         "aicc.wr.letter_only_max_findings", AreaAiccWriting, "Most corrections in a letter-only assessment",
         "A letter-only assessment (no case notes) lists at most this many corrections, most serious first. The rest are counted but not listed.",
         40, 5, 200, "corrections");
+
+    // ── Assess a candidate letter: cost shown before the click, shortest letter, second reader ──
+
+    public static readonly Tunable<double> AiccWrReadPageEstimateUsd = Decimal(
+        "aicc.wr.read_page_estimate_usd", AreaAiccWriting, "Estimated cost of one page read, shown before the click (US dollars)",
+        "Shown beside Read page, and beside Try the second reader, when no history exists: the Command Centre ledger holds no page read with a provider-measured cost yet. Default 0.02, range 0 to 10. It is only a notice; the ledger and the provider's bill are the truth.",
+        0.02, 0, 10, "USD");
+
+    public static readonly Tunable<double> AiccWrAssessLetterOnlyEstimateUsd = Decimal(
+        "aicc.wr.assess_letter_only_estimate_usd", AreaAiccWriting, "Estimated cost of a letter-only assessment, shown before the click (US dollars)",
+        "Shown beside Assess when no history exists: the Command Centre ledger holds no letter-only assessment call yet. Once it does, the average of the last 20 calls is shown instead. Default 0.05, range 0 to 50.",
+        0.05, 0, 50, "USD");
+
+    public static readonly Tunable<double> AiccWrAssessFullEstimateUsd = Decimal(
+        "aicc.wr.assess_full_estimate_usd", AreaAiccWriting, "Estimated cost of a full assessment, shown before the click (US dollars)",
+        "Shown beside Assess when no history exists, and written to the Command Centre ledger as the estimated cost of each full assessment so the daily dollar limit sees it. The measured cost of a run is the sum of its AI usage rows and is shown on the result when those rows can be identified. Default 0.40, range 0 to 50.",
+        0.40, 0, 50, "USD");
+
+    public static readonly Tunable<int> AiccWrAssessMinWords = Int(
+        "aicc.wr.assess_min_words", AreaAiccWriting, "Shortest letter that is assessed",
+        "A letter with fewer words than this is refused before anything is queued or charged (an empty or failed page read is the usual cause). Default 30, range 1 to 150.",
+        30, 1, 150, "words");
+
+    public static readonly Tunable<bool> AiccWrReadFallbackRequiresConfirm = Bool(
+        "aicc.wr.read_fallback_requires_confirm", AreaAiccWriting, "Ask before the second reader reads a page",
+        "On (the default): when the first reader returns nothing for a page, the page is reported as failed with its reason and the administrator chooses Try the second reader, which is a second paid read. Off: the second reader runs automatically, as before. Default on.",
+        true);
 }

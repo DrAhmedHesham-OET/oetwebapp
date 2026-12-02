@@ -28,6 +28,35 @@ public static class AiccWrCaseNoteSplitter
         @"^\s*(?:writing sub-?test|writing|time allowed.*|read the case notes.*|candidate'?s? (?:name|number).*|page \d+(?: of \d+)?|oet\b.*|occupational english test.*)\s*[:\-]?\s*$",
         Opts, Timeout);
 
+    // A date standing alone on a line is an encounter header ("12/03/2024", "12 March 2024:", "March 2024", "2024-03-12"), not a patient fact.
+    private const string Month = @"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?";
+
+    private static readonly Regex DateOnlyLine = new(
+        @"^\(?(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+" + Month + @",?\s+\d{2,4}|" + Month + @"\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|" + Month + @"\s+\d{4})\)?\s*[:\-]?$",
+        Opts, Timeout);
+
+    /// <summary>Whether a case-note line is a section heading rather than a patient fact. Deliberately narrow, so a fact is never hidden from the relevance
+    /// checks: (1) a short line (at most 60 characters and 6 words) that ends in a colon with nothing after it and holds no digit ("Past medical history:"),
+    /// or (2) a line that is only a date (an encounter header). Anything else is a fact. Pure.</summary>
+    public static bool IsHeading(string? line)
+    {
+        var text = (line ?? string.Empty).Trim();
+        if (text.Length < 2 || text.Length > 60) return false;
+        try
+        {
+            if (DateOnlyLine.IsMatch(text)) return true;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+
+        if (!text.EndsWith(':')) return false;
+        var label = text[..^1].Trim();
+        if (label.Length == 0 || label.Contains(':') || label.Any(char.IsDigit)) return false;
+        return label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 6;
+    }
+
     private static string CleanLine(string raw)
     {
         var line = raw.Trim();

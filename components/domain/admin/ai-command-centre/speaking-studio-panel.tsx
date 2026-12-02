@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi, type AccAssetDetail } from '@/lib/api/ai-command-centre';
 import { speakingApi, voiceApi, type SpAnalysis, type SpExposureReport, type SpReadiness } from '@/lib/api/aicc-speaking';
-import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
+import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin, versionStatusLabel } from './shared';
+import { VersionWorkflow, type ReviewProfile } from './asset-action-bar';
 import SpeakingAnalysisView from './speaking-analysis';
 import SetupChecklist from './setup-checklist';
 import SpeakingCardTest from './speaking-card-test';
@@ -16,8 +17,8 @@ import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
 import SpeakingSimulationsView from './speaking-simulations';
 import SpeakingVariants from './speaking-variants';
-import StopReviewButton from './stop-review-button';
 import TeachingPdfButtons from './teaching-pdf-buttons';
+import { useAccUrlState } from './url-state';
 
 type Tab = 'cards' | 'edit' | 'simulations' | 'variants' | 'test' | 'publish';
 
@@ -29,6 +30,13 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'test', label: 'Test this card' },
   { id: 'publish', label: 'Publish' },
 ];
+
+/** A Speaking review adds simulated candidates to the Standard and Deep profiles. */
+const SPEAKING_PROFILES = {
+  light: 'Light: two reviewers, no simulation',
+  standard: 'Standard: three reviewers, two providers, four simulations',
+  deep: 'Deep: five reviewers, two providers, four simulations',
+} as const;
 
 function VoiceAssign({ versionId, status, canEdit, onAssigned }: { versionId: string; status: string; canEdit: boolean; onAssigned: (versionId: string) => void }) {
   const presets = useAccData(() => voiceApi.presets(), 'presets');
@@ -85,19 +93,42 @@ function VoiceAssign({ versionId, status, canEdit, onAssigned }: { versionId: st
   );
 }
 
-function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readiness: SpReadiness | null; onOpenAsset: (assetId: string) => void }) {
+function Workbench({
+  assetId,
+  readiness,
+  scrollKey,
+  onOpenAsset,
+}: {
+  assetId: string;
+  readiness: SpReadiness | null;
+  /** Changes each time Open is pressed, so the scenario is brought into view even when it was already open. */
+  scrollKey: number;
+  onOpenAsset: (assetId: string) => void;
+}) {
   const canEdit = useCanEdit();
   const isSuper = useIsSuperAdmin();
   const detail = useAccData<AccAssetDetail | null>(() => aiCommandCentreApi.asset(assetId), assetId);
-  const [pickedVersion, setPickedVersion] = useState<string | null>(null);
+  // The open version lives in the address (`?version=`), so a refresh or a link opens the same one.
+  const url = useAccUrlState();
+  const urlVersion = url.get('version');
+  const setPickedVersion = (id: string) => url.set({ version: id });
   const [tab, setTab] = useState<Tab>('cards');
-  const [profile, setProfile] = useState<'light' | 'standard' | 'deep'>('standard');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
 
-  const versions = detail.data?.versions ?? [];
-  const current = pickedVersion ?? detail.data?.asset.currentVersionId ?? versions[0]?.id ?? null;
-  const ver = versions.find((v) => v.id === current) ?? null;
+  const asset = detail.data && detail.data.asset.id === assetId ? detail.data.asset : null;
+  const versions = asset ? (detail.data?.versions ?? []) : [];
+  const isScenario = !asset || asset.assetType === 'speaking_scenario';
+  // The version in the address, else the scenario's current version, else its newest one.
+  const ver = !isScenario ? null : (versions.find((v) => v.id === urlVersion) ?? versions.find((v) => v.id === asset?.currentVersionId) ?? versions[0] ?? null);
+  const current = ver?.id ?? null;
+  // A version that was just saved is in the address before the reloaded list has it: that is not "missing".
+  const versionMissing = Boolean(asset && urlVersion && !detail.loading && !versions.some((v) => v.id === urlVersion));
+
+  const topRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [assetId, scrollKey]);
   const analysis = useAccData<{ id: string; a: SpAnalysis } | null>(async () => (current ? { id: current, a: await speakingApi.analysis(current) } : null), `an:${current ?? 'none'}`);
   const content = useAccData(async () => (current ? { id: current, c: await aiCommandCentreApi.version(current) } : null), `ct:${current ?? 'none'}`);
   const shownAnalysis = analysis.data && analysis.data.id === current ? analysis.data.a : null;
@@ -119,15 +150,23 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
   }
 
   return (
-    <div className="space-y-3">
-      {detail.error ? <Notice tone="error">{detail.error}</Notice> : null}
-      {detail.data ? (
+    <div ref={topRef} className="space-y-3">
+      {detail.error ? <Notice tone="error">This scenario could not be opened: {detail.error}</Notice> : null}
+      {!asset && detail.loading ? <p className="text-sm text-admin-fg-muted">Opening the scenario...</p> : null}
+      {asset && !isScenario ? (
+        <Notice tone="info">
+          This is not a Speaking scenario (it is a {asset.skill} {asset.assetType.replace(/_/g, ' ')}), so it cannot be shown here. Open it on the Library and publishing tab.
+        </Notice>
+      ) : null}
+      {asset && isScenario && versions.length === 0 ? <Notice tone="info">This scenario has no saved version yet, so there is nothing to open.</Notice> : null}
+      {versionMissing && ver ? <Notice tone="info">The version in the address was not found on this scenario. Version {ver.versionNumber} is shown instead.</Notice> : null}
+      {asset && isScenario ? (
         <Card>
           <CardHeader>
-            <CardTitle>{detail.data.asset.title}</CardTitle>
+            <CardTitle>{asset.title}</CardTitle>
             <CardDescription>
-              {detail.data.asset.profession ?? 'no profession'} / {detail.data.asset.topic ?? 'no topic'} / {detail.data.asset.difficulty ?? 'no difficulty'}
-              {detail.data.asset.requiresSecondApproval ? ' / needs two different Super Admin approvals' : ''}
+              {asset.profession ?? 'no profession'} / {asset.topic ?? 'no topic'} / {asset.difficulty ?? 'no difficulty'}
+              {asset.requiresSecondApproval ? ' / needs two different Super Admin approvals' : ''}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -143,22 +182,12 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
                 >
                   {versions.map((v) => (
                     <option key={v.id} value={v.id}>
-                      v{v.versionNumber} ({v.status.replace(/_/g, ' ')}) {formatTime(v.createdAt)}
+                      v{v.versionNumber} ({versionStatusLabel(v.status)}) {formatTime(v.createdAt)}
                     </option>
                   ))}
                 </select>
               </label>
-              {ver ? <StatusBadge status={ver.status} /> : null}
-              {ver && canEdit && ver.status === 'in_review' ? (
-                <StopReviewButton
-                  versionId={ver.id}
-                  onStopped={() => {
-                    detail.reload();
-                    analysis.reload();
-                    content.reload();
-                  }}
-                />
-              ) : null}
+              {ver ? <StatusBadge status={ver.status} kind="version" /> : null}
               {ver && canEdit && ver.status === 'draft' ? (
                 <Button
                   size="sm"
@@ -166,37 +195,32 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
                   onClick={() =>
                     void act(async () => {
                       const o = await aiCommandCentreApi.validate(ver.id);
-                      return `Validated: the version is now ${o.status.replace(/_/g, ' ')} (${o.issues} issue(s)).`;
+                      return `Automatic checks finished: the version is now "${versionStatusLabel(o.status)}" (${o.issues} issue(s)).`;
                     })
                   }
                 >
-                  Validate
+                  Run the automatic checks
                 </Button>
               ) : null}
-              {ver && ver.status === 'code_validated' ? (
-                <>
-                  <select aria-label="Review profile" className={`${fieldClass} w-auto`} value={profile} onChange={(e) => setProfile(e.target.value as 'light' | 'standard' | 'deep')}>
-                    <option value="light">Light: two reviewers, no simulation</option>
-                    <option value="standard">Standard: three reviewers, two providers, four simulations</option>
-                    <option value="deep">Deep: five reviewers, two providers, four simulations</option>
-                  </select>
-                  <Button
-                    size="sm"
-                    disabled={busy || readiness?.reviewEnabled === false || (profile !== 'light' && readiness?.generationEnabled === false)}
-                    onClick={() =>
-                      void act(async () => {
-                        await aiCommandCentreApi.startReview(ver.id, profile);
-                        return 'Review queued. The ai-worker runs it; open the Review Centre tab to follow it.';
-                      })
-                    }
-                  >
-                    Start review
-                  </Button>
-                </>
-              ) : null}
             </div>
-            {ver && ver.status === 'code_validated' && profile !== 'light' && readiness?.generationEnabled === false ? (
-              <p className="text-xs text-admin-fg-muted">A Standard or Deep review includes the simulations, which are paid generation calls: switch paid generation on first, or use the Light profile.</p>
+            {ver ? (
+              <VersionWorkflow
+                key={ver.id}
+                versionId={ver.id}
+                refreshKey={ver.status}
+                profileLabels={SPEAKING_PROFILES}
+                startBlock={(profile: ReviewProfile) =>
+                  profile !== 'light' && readiness?.generationEnabled === false
+                    ? 'A Standard or Deep review includes the simulations, which are paid generation calls: switch paid generation on first, or use the Light profile.'
+                    : null
+                }
+                publishVia={{ label: 'Open the Publish section', onOpen: () => setTab('publish') }}
+                onChanged={() => {
+                  detail.reload();
+                  analysis.reload();
+                  content.reload();
+                }}
+              />
             ) : null}
             <div role="tablist" aria-label="Scenario sections" className="flex flex-wrap gap-1 border-b border-admin-border pb-2">
               {TABS.map((t) => (
@@ -215,7 +239,7 @@ function Workbench({ assetId, readiness, onOpenAsset }: { assetId: string; readi
             <Card>
               <CardHeader>
                 <CardTitle>Paired cards, coverage and checks</CardTitle>
-                <CardDescription>Both cards are rendered from this one version. Findings from the independent reviewers appear in the Review Centre tab.</CardDescription>
+                <CardDescription>Both cards are rendered from this one version. Findings from the independent reviewers are listed in the version workflow above.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {analysis.error ? <Notice tone="error">{analysis.error}</Notice> : null}
@@ -340,15 +364,23 @@ export default function SpeakingStudioPanel() {
   const canEdit = useCanEdit();
   const readiness = useAccData(() => speakingApi.readiness());
   const [status, setStatus] = useState('');
-  const list = useAccData(() => aiCommandCentreApi.assets({ skill: 'speaking', status: status || undefined, take: 100 }), status);
-  const [assetId, setAssetId] = useState<string | null>(null);
+  // The server returns Speaking scenarios only, so other Speaking assets can never crowd them out of the list.
+  const list = useAccData(() => aiCommandCentreApi.assets({ skill: 'speaking', assetType: 'speaking_scenario', status: status || undefined, take: 100 }), status);
+  // The open scenario lives in the address (`?asset=`), so a refresh or a link from another tab opens the same one.
+  const url = useAccUrlState();
+  const assetId = url.get('asset');
+  const [openTick, setOpenTick] = useState(0);
+  const setAssetId = (id: string) => {
+    url.set({ asset: id, version: null });
+    setOpenTick((t) => t + 1);
+  };
   const [mode, setMode] = useState<'none' | 'new' | 'generate'>('none');
   // Bumped when a generation is refused, so the checklist at the top reads the fresh state.
   const [checklistKey, setChecklistKey] = useState(0);
   // The generate card is mounted the first time it is opened and then kept (hidden), so the typed description and a running generation survive opening a scenario.
   const [generateOpened, setGenerateOpened] = useState(false);
 
-  const scenarios = (list.data?.items ?? []).filter((a) => a.assetType === 'speaking_scenario');
+  const scenarios = list.data?.items ?? [];
   const r = readiness.data ?? null;
 
   return (
@@ -412,7 +444,7 @@ export default function SpeakingStudioPanel() {
                     <td className={tdClass}>{a.profession ?? '-'}</td>
                     <td className={tdClass}>{a.difficulty ?? '-'}</td>
                     <td className={tdClass}>
-                      v{a.currentVersionNumber ?? '-'} <StatusBadge status={a.currentStatus} />
+                      v{a.currentVersionNumber ?? '-'} <StatusBadge status={a.currentStatus} kind="version" />
                     </td>
                     <td className={tdClass}>{a.publishedVersionId ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">-</span>}</td>
                     <td className={tdClass}>{formatTime(a.updatedAt)}</td>
@@ -456,7 +488,7 @@ export default function SpeakingStudioPanel() {
         />
       ) : null}
 
-      {assetId && mode === 'none' ? <Workbench key={assetId} assetId={assetId} readiness={r} onOpenAsset={(id) => { setAssetId(id); list.reload(); }} /> : null}
+      {assetId && mode === 'none' ? <Workbench key={assetId} assetId={assetId} readiness={r} scrollKey={openTick} onOpenAsset={(id) => { setAssetId(id); list.reload(); }} /> : null}
 
       <ExposureCard />
     </div>

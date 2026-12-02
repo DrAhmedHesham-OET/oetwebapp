@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.TunableConfig;
+using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
@@ -45,7 +46,21 @@ public static class AiccWrEvidenceMap
         var issues = new List<AiccValidationIssue>();
         var letter = content.ModelAnswer;
         var ctx = new Ctx();
-        foreach (var note in content.Notes) ctx.Notes.TryAdd(note.N, note);
+        // A section heading is layout, not a patient fact: it is never a source a sentence can rest on and is not counted as included, excluded or missing.
+        // A date-only encounter header still dates the lines under it, so its date is one a sentence may state.
+        var headings = new HashSet<int>();
+        foreach (var note in content.Notes)
+        {
+            if (!note.IsHeading)
+            {
+                ctx.Notes.TryAdd(note.N, note);
+                continue;
+            }
+
+            headings.Add(note.N);
+            ctx.AllowedDates.AddRange(AiccWrQuantities.Dates(note.Text));
+        }
+
         foreach (var (n, note) in ctx.Notes)
         {
             ctx.Dates[n] = AiccWrQuantities.Dates(note.Text);
@@ -62,6 +77,7 @@ public static class AiccWrEvidenceMap
         if (letter is null || letter.Sentences.Count == 0)
         {
             var idle = content.Notes
+                .Where(n => !n.IsHeading)
                 .Select(n => new AiccWrNoteEvidence(n.N, n.Relevance, "not_evaluated", "There is no model answer yet.", []))
                 .ToList();
             return new AiccWrEvidenceReport([], idle, [], [], [], 0, 0, 0, AiccWrWordCount.Report(0), issues);
@@ -90,7 +106,9 @@ public static class AiccWrEvidenceMap
             {
                 flags.Add($"invalid_ref_{r}");
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", anchor, quote, AiccWrConstants.ClassIntegrity,
-                    $"Sentence {s.Id} cites case-note line {r}, which does not exist."));
+                    headings.Contains(r)
+                        ? $"Sentence {s.Id} cites case-note line {r}, which is a section heading, not a patient fact: cite the fact line(s) under it."
+                        : $"Sentence {s.Id} cites case-note line {r}, which does not exist."));
             }
 
             var supported = valid.Count > 0 || s.ParagraphRole == AiccWrConstants.RoleContact;
@@ -133,6 +151,7 @@ public static class AiccWrEvidenceMap
         for (var idx = 0; idx < content.Notes.Count; idx++)
         {
             var note = content.Notes[idx];
+            if (note.IsHeading) continue;
             if (usedBy.TryGetValue(note.N, out var users))
             {
                 noteEvidence.Add(new AiccWrNoteEvidence(note.N, note.Relevance, "included", "Cited by " + string.Join(", ", users) + ".", users));
@@ -177,6 +196,7 @@ public static class AiccWrEvidenceMap
         }
 
         CheckDuplicatedRequest(content, letter, issues);
+        CheckUrgentOngoingTreatment(content, letter, usedBy, issues);
 
         return new AiccWrEvidenceReport(
             sentenceEvidence, noteEvidence, missing, includedIrrelevant, unsupported,
@@ -356,6 +376,94 @@ public static class AiccWrEvidenceMap
                 issues.Add(Issue(AiccSeverities.Medium, "house_style", $"modelAnswer.sentences[{index}].text", Clip(sentence.Text, 160), AiccWrConstants.ClassHouseStyle,
                     $"The closure request in {sentence.Id} may repeat the introduction's request ({string.Join(", ", shared)}). The house rule is one functional request, never in both (heuristic: a person decides)."));
         }
+    }
+
+    // ── Urgent referral: ongoing treated conditions and current medicines (owner rule OWN-W-019 / WA-11) ─
+
+    private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(1);
+
+    private static readonly Regex MedicationHeading = new(
+        @"\b(?:medications?|medicines?|drugs?|meds|current treatment|regular treatment)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly Regex DoseForm = new(
+        @"\b\d+(?:\.\d+)?\s*(?:puffs?|tablets?|tabs?|capsules?|caps?|drops?|sprays?|patch(?:es)?|sachets?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly HashSet<string> DoseUnits = new(StringComparer.Ordinal) { "mg", "mcg", "g", "ml", "iu", "units" };
+
+    private static bool Matches(Regex pattern, string text)
+    {
+        try
+        {
+            return pattern.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasDose(string text)
+        => AiccWrQuantities.Measures(text).Any(m => DoseUnits.Contains(m.Unit)) || Matches(DoseForm, text);
+
+    /// <summary>An urgent reader usually needs the conditions the patient is being treated for and the current medicines with their doses (WA-11). This
+    /// lists every current medicine the model answer neither names nor cites, once: High when its case-note line is not labelled background or
+    /// irrelevant (a person reviews it: never insert irrelevant history blindly), Low and informational when the label already records why it was left out.
+    /// Which medicines are current: the fact skeleton's medication list (status current, changed or not stated). A version with no skeleton medication
+    /// list (an import) falls back to a heuristic on the notes: fact lines under a medications heading, or fact lines that carry a dose.</summary>
+    private static void CheckUrgentOngoingTreatment(AiccWrContent content, AiccWrLetter letter, Dictionary<int, List<string>> usedBy, List<AiccValidationIssue> issues)
+    {
+        if (WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(content.LetterType) != WritingLetterTypeTaxonomy.UrgentReferral) return;
+
+        var candidates = new List<(string Label, IReadOnlyList<AiccWrNote> Lines)>();
+        var heuristic = content.Skeleton is null || content.Skeleton.Medications.Count == 0;
+        if (!heuristic)
+        {
+            var facts = content.Notes.Where(n => !n.IsHeading).ToList();
+            var letterText = string.Join(' ', letter.Sentences.Select(s => s.Text));
+            foreach (var med in content.Skeleton!.Medications)
+            {
+                if (string.IsNullOrWhiteSpace(med.Name) || !(med.Status is null or "" or "current" or "changed")) continue;
+                var firstWord = med.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+                if (letterText.Contains(firstWord, StringComparison.OrdinalIgnoreCase)) continue;
+                var carrying = facts.Where(n => n.Text.Contains(firstWord, StringComparison.OrdinalIgnoreCase)).ToList();
+                // A medicine no case-note line carries is already reported by the coverage check; one whose line a sentence cites is covered.
+                if (carrying.Count == 0 || carrying.Any(n => usedBy.ContainsKey(n.N))) continue;
+                var dose = string.Join(' ', new[] { med.Dose, med.Unit, med.Frequency }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                candidates.Add((dose.Length == 0 ? med.Name : med.Name + " " + dose, carrying));
+            }
+        }
+        else
+        {
+            var underMedications = false;
+            foreach (var note in content.Notes)
+            {
+                if (note.IsHeading)
+                {
+                    underMedications = Matches(MedicationHeading, note.Text);
+                    continue;
+                }
+
+                if ((underMedications || HasDose(note.Text)) && !usedBy.ContainsKey(note.N)) candidates.Add((Clip(note.Text, 80), new[] { note }));
+            }
+        }
+
+        if (candidates.Count == 0) return;
+
+        static bool LeftOutByLabel(AiccWrNote n) => n.Relevance is AiccWrConstants.RelevanceBackground or AiccWrConstants.RelevanceIrrelevant;
+        static string Describe((string Label, IReadOnlyList<AiccWrNote> Lines) c, bool withLabel)
+            => c.Label + " (line " + string.Join(", ", c.Lines.Select(n => withLabel ? n.N + " labelled " + n.Relevance : n.N.ToString(CultureInfo.InvariantCulture))) + ")";
+
+        var review = candidates.Where(c => !c.Lines.All(LeftOutByLabel)).ToList();
+        var recorded = candidates.Where(c => c.Lines.All(LeftOutByLabel)).ToList();
+        if (review.Count > 0)
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer", "", AiccWrConstants.ClassHouseStyle,
+                "Urgent referral: the model answer does not mention " + string.Join("; ", review.Select(c => Describe(c, false)))
+                + ". Review whether the urgent reader needs these ongoing treated conditions and current medicines with doses (rule OWN-W-019 / WA-11). Do not insert irrelevant history blindly."
+                + (heuristic ? " These lines were found by a medications heading or a dose in the notes (this version has no fact skeleton medication list), so a person confirms each one." : "")));
+        if (recorded.Count > 0)
+            issues.Add(Issue(AiccSeverities.Low, "house_style", "modelAnswer", "", AiccWrConstants.ClassHouseStyle,
+                "Urgent referral, information only: the model answer leaves out " + string.Join("; ", recorded.Select(c => Describe(c, true)))
+                + ". The relevance label of each line is the recorded reason for leaving it out (rule OWN-W-019 / WA-11)."));
     }
 
     private static readonly HashSet<string> Stop = new(StringComparer.Ordinal)

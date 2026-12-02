@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { aiccWritingApi, type WrReadFile } from '@/lib/api/aicc-writing';
+import { aiccWritingApi, type WrAssessPageMeta, type WrReadFile } from '@/lib/api/aicc-writing';
 import { PaperImageError, preparePaperFile, rotatePaperImage, type PreparedPaperImage } from '@/lib/writing/paper-image';
 import { errorText } from './shared';
 import { newKey } from './writing-ui';
@@ -20,10 +20,18 @@ export interface LetterCard {
   canRotate: boolean;
   quality: 'ok' | 'warn' | 'retake';
   qualityMessage: string | null;
+  /** read = the page has text (read by the server, or typed here). failed = the read kept no words, or the call failed: the page has NO text. */
   status: CardStatus;
   words: number;
   error: string | null;
+  /** What the server answered for this file, kept for a failed read too (its reason, the printed lines it removed). */
   read: WrReadFile | null;
+  /** The text typed here for this page ("Type this page instead"). When set it is the page's text, whatever was read. */
+  typedText: string | null;
+  /** The photo was turned after it was read, so what was read no longer matches it. */
+  needsReread: boolean;
+  /** A second reader can be tried for this page (one more paid read, only on a click), with its estimated cost. */
+  fallbackUsd: number | null;
 }
 
 export interface CardLimits {
@@ -72,18 +80,40 @@ function jpegName(name: string): string {
 }
 
 const REJECTED = 'is not accepted. Use a photo (JPG, PNG, HEIC or WEBP), a PDF, a Word file or a text file.';
+const NO_TEXT = 'No text could be read on this page.';
 
-/** The pages of one upload (letter or case notes): adding, reordering, rotating, removing and reading them. Reading is one server call per card, in order,
- *  so one failed page can be retried alone. Nothing is sent until the person presses Read. */
-export function useLetterCards(kind: CardKind, limits: CardLimits) {
+/** The id of one assessment draft: sent with every page read and with the assessment, so the cost ledger ties them together. */
+export function newDraftId(): string {
+  return `d${newKey()}`;
+}
+
+/** What a finished read means for its card. A read that kept no words is a FAILED read with the server's reason, never "Read: 0 words". */
+function readOutcome(result: WrReadFile): Pick<LetterCard, 'status' | 'read' | 'words' | 'error' | 'needsReread' | 'fallbackUsd'> {
+  const words = result.words ?? countWords(result.text);
+  if (words > 0) return { status: 'read', read: result, words, error: null, needsReread: false, fallbackUsd: null };
+  return {
+    status: 'failed',
+    read: result,
+    words: 0,
+    error: result.reasonText || NO_TEXT,
+    needsReread: false,
+    fallbackUsd: result.fallbackAvailable ? (result.fallbackEstimateUsd ?? 0) : null,
+  };
+}
+
+/** The pages of one upload (letter or case notes): adding, reordering, rotating, removing, reading and typing them. Reading is one server call per card, in
+ *  order, so one failed page can be retried alone. Nothing is sent until the person presses Read. */
+export function useLetterCards(kind: CardKind, limits: CardLimits, draftId: string) {
   const [cards, setCards] = useState<LetterCard[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  /** Counts every change to the set of pages or their order, so the screen can tell the text no longer matches the pages. */
+  /** Counts every change to the set of pages, their order or their typed text, so the screen can tell the text no longer matches the pages. */
   const [changes, setChanges] = useState(0);
+  const changesRef = useRef(0);
   const cardsRef = useRef<LetterCard[]>([]);
   const limitsRef = useRef(limits);
+  const draftRef = useRef(draftId);
   const urlsRef = useRef<Set<string>>(new Set());
   /** False once the screen is gone, so a running read stops calling the paid server route and no new object URL is created. */
   const aliveRef = useRef(true);
@@ -93,6 +123,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
   }, [cards]);
   useEffect(() => {
     limitsRef.current = limits;
+    draftRef.current = draftId;
   });
   useEffect(() => {
     aliveRef.current = true;
@@ -103,6 +134,14 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
       urls.clear();
     };
   }, []);
+
+  const bump = useCallback(() => {
+    changesRef.current += 1;
+    setChanges(changesRef.current);
+  }, []);
+
+  /** The change count as it stands now (the `changes` value of a render can be one step behind inside the same click). */
+  const changeCount = useCallback(() => changesRef.current, []);
 
   const makeUrl = useCallback((file: File): string => {
     const url = URL.createObjectURL(file);
@@ -128,6 +167,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
       const accepted = new Set(formats.map((f) => f.replace(/^\./, '').toLowerCase()));
       const maxMb = Math.round(maxBytes / (1024 * 1024));
       const base = cardsRef.current.length;
+      const blank = { status: 'waiting' as const, words: 0, error: null, read: null, typedText: null, needsReread: false, fallbackUsd: null };
       let added = 0;
       setPreparing(true);
       try {
@@ -158,14 +198,14 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
               if (!aliveRef.current) break;
               card = {
                 id: newKey(), file: jpeg, originalName: file.name, isImage: true, previewUrl: makeUrl(jpeg), canRotate: true,
-                quality: page.quality, qualityMessage: page.qualityMessage, status: 'waiting', words: 0, error: null, read: null,
+                quality: page.quality, qualityMessage: page.qualityMessage, ...blank,
               };
             } catch (error) {
               if (error instanceof PaperImageError && error.code === 'heic_unsupported' && file.size <= maxBytes) {
                 // The browser cannot decode this HEIC photo, so there is nothing to preview or rotate. The server still reads the original.
                 card = {
                   id: newKey(), file, originalName: file.name, isImage: true, previewUrl: null, canRotate: false,
-                  quality: 'ok', qualityMessage: null, status: 'waiting', words: 0, error: null, read: null,
+                  quality: 'ok', qualityMessage: null, ...blank,
                 };
               } else {
                 problems.push(`${file.name}: ${error instanceof Error ? error.message : 'the photo could not be opened.'}`);
@@ -179,7 +219,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
             }
             card = {
               id: newKey(), file, originalName: file.name, isImage: false, previewUrl: null, canRotate: false,
-              quality: 'ok', qualityMessage: null, status: 'waiting', words: 0, error: null, read: null,
+              quality: 'ok', qualityMessage: null, ...blank,
             };
           }
 
@@ -187,7 +227,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
           added += 1;
           const next: LetterCard = card;
           setCards((prev) => [...prev, next]);
-          setChanges((n) => n + 1);
+          bump();
         }
       } finally {
         setPreparing(false);
@@ -195,21 +235,24 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
 
       return problems;
     },
-    [makeUrl],
+    [bump, makeUrl],
   );
 
-  const moveTo = useCallback((fromId: string, toId: string) => {
-    setCards((prev) => {
-      const from = prev.findIndex((c) => c.id === fromId);
-      const to = prev.findIndex((c) => c.id === toId);
-      if (from < 0 || to < 0 || from === to) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      return next;
-    });
-    setChanges((n) => n + 1);
-  }, []);
+  const moveTo = useCallback(
+    (fromId: string, toId: string) => {
+      setCards((prev) => {
+        const from = prev.findIndex((c) => c.id === fromId);
+        const to = prev.findIndex((c) => c.id === toId);
+        if (from < 0 || to < 0 || from === to) return prev;
+        const next = [...prev];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        return next;
+      });
+      bump();
+    },
+    [bump],
+  );
 
   const move = useCallback(
     (id: string, delta: -1 | 1) => {
@@ -226,18 +269,19 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
       const card = cardsRef.current.find((c) => c.id === id);
       dropUrl(card?.previewUrl ?? null);
       setCards((prev) => prev.filter((c) => c.id !== id));
-      setChanges((n) => n + 1);
+      bump();
     },
-    [dropUrl],
+    [bump, dropUrl],
   );
 
   const clear = useCallback(() => {
     cardsRef.current.forEach((c) => dropUrl(c.previewUrl));
     setCards([]);
-    setChanges((n) => n + 1);
-  }, [dropUrl]);
+    bump();
+  }, [bump, dropUrl]);
 
-  /** Rotates a photo and discards what was read from it. Returns a message when it could not be rotated. */
+  /** Turns a photo. What was read from it no longer matches the picture, so the page is marked "needs reading again" (a typed page keeps its typed text).
+   *  Reading it again is one more paid read. Returns a message when the photo could not be rotated. */
   const rotate = useCallback(
     async (id: string, degrees: 90 | -90 | 180): Promise<string | null> => {
       const card = cardsRef.current.find((c) => c.id === id);
@@ -252,27 +296,50 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
       if (!aliveRef.current) return null;
       const rotated = new File([page.blob], card.file.name, { type: 'image/jpeg' });
       const url = makeUrl(rotated);
-      if (!cardsRef.current.some((c) => c.id === id)) {
+      const current = cardsRef.current.find((c) => c.id === id);
+      if (!current) {
         dropUrl(url);
         return null;
       }
 
       dropUrl(card.previewUrl);
+      const typed = current.typedText !== null;
+      const wasRead = current.read !== null || current.needsReread;
       patch(id, null, {
-        file: rotated, previewUrl: url, quality: page.quality, qualityMessage: page.qualityMessage, status: 'waiting', words: 0, error: null, read: null,
+        file: rotated, previewUrl: url, quality: page.quality, qualityMessage: page.qualityMessage,
+        status: typed ? 'read' : 'waiting', words: typed ? current.words : 0, error: null, read: null, fallbackUsd: null, needsReread: !typed && wasRead,
       });
-      setChanges((n) => n + 1);
+      bump();
       return null;
     },
-    [dropUrl, makeUrl, patch],
+    [bump, dropUrl, makeUrl, patch],
   );
 
-  /** Reads the pages that are not read yet (or the named ones, or every page when forced), one call each, in order. Returns the cards as they stand. */
+  /** Uses text typed here as this page's text (free: nothing is sent or read). Empty text takes the typed text away again. */
+  const typePage = useCallback(
+    (id: string, text: string) => {
+      const typed = text.trim();
+      const next = cardsRef.current.map((c): LetterCard => {
+        if (c.id !== id) return c;
+        if (typed) return { ...c, typedText: typed, status: 'read', words: countWords(typed), error: null, needsReread: false, fallbackUsd: null };
+        const back = c.read ? readOutcome(c.read) : { status: 'waiting' as const, read: null, words: 0, error: null, needsReread: false, fallbackUsd: null };
+        return { ...c, typedText: null, ...back };
+      });
+      // The ref is set at once so a rebuild of the text in the same click sees the typed page.
+      cardsRef.current = next;
+      setCards(next);
+      bump();
+    },
+    [bump],
+  );
+
+  /** Reads the pages that have no text yet (or the named ones, or every page when forced), one call each, in order. `secondReader` sends the named pages
+   *  straight to the second reader (one more paid read each). Returns the cards as they stand. */
   const read = useCallback(
-    async (opts: { ids?: string[]; force?: boolean } = {}): Promise<LetterCard[]> => {
+    async (opts: { ids?: string[]; force?: boolean; secondReader?: boolean } = {}): Promise<LetterCard[]> => {
       const snapshot = cardsRef.current;
-      const todo = snapshot.filter((c) => (opts.ids ? opts.ids.includes(c.id) : opts.force ? true : c.status !== 'read'));
-      const results = new Map<string, WrReadFile>();
+      const todo = snapshot.filter((c) => (opts.ids ? opts.ids.includes(c.id) : opts.force ? c.typedText === null : c.status !== 'read'));
+      const outcomes = new Map<string, Partial<LetterCard>>();
       if (todo.length > 0) {
         setReading(true);
         setProgress({ done: 0, total: todo.length });
@@ -282,14 +349,19 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
             // The screen was closed: stop here, so no more paid reads are made for text nobody will see.
             if (!aliveRef.current) break;
             patch(card.id, card.file, { status: 'reading', error: null });
+            let outcome: Partial<LetterCard>;
             try {
-              const result = await aiccWritingApi.readPage(card.file, kind, kind === 'letter' && card.isImage);
-              results.set(card.id, result);
-              patch(card.id, card.file, { status: 'read', read: result, words: countWords(result.text), error: null });
+              const result = await aiccWritingApi.readPage(card.file, kind, kind === 'letter' && card.isImage, {
+                allowFallback: opts.secondReader === true,
+                draftId: draftRef.current,
+              });
+              outcome = { ...readOutcome(result), typedText: null };
             } catch (error) {
-              patch(card.id, card.file, { status: 'failed', read: null, words: 0, error: errorText(error) });
+              outcome = { status: 'failed', read: null, words: 0, error: errorText(error), needsReread: false, fallbackUsd: null, typedText: null };
             }
 
+            outcomes.set(card.id, outcome);
+            patch(card.id, card.file, outcome);
             done += 1;
             setProgress({ done, total: todo.length });
           }
@@ -300,28 +372,74 @@ export function useLetterCards(kind: CardKind, limits: CardLimits) {
       }
 
       return snapshot.map((c) => {
-        const result = results.get(c.id);
-        if (result) return { ...c, status: 'read' as const, read: result, words: countWords(result.text), error: null };
+        const outcome = outcomes.get(c.id);
+        if (outcome) return { ...c, ...outcome };
+        // Not reached because the screen was closed: the page still has no text.
         return todo.some((t) => t.id === c.id) ? { ...c, status: 'failed' as const, read: null, words: 0 } : c;
       });
     },
     [kind, patch],
   );
 
-  return { cards, preparing, reading, progress, changes, addFiles, move, moveTo, remove, clear, rotate, read };
+  return { cards, preparing, reading, progress, changes, changeCount, addFiles, move, moveTo, remove, clear, rotate, typePage, read };
 }
 
 export type LetterCardsApi = ReturnType<typeof useLetterCards>;
 
 // ── What the pages say, once read ──────────────────────────────────────────
 
-/** The letter text: every read page, in page order, separated by a blank line. A page that is not read is left out. */
+/** The text one page puts into the letter: what was typed here for it, else what was read. A page that failed or is not read has none. */
+export function cardText(card: LetterCard): string {
+  if (card.typedText !== null) return card.typedText.trim();
+  return card.status === 'read' ? (card.read?.text ?? '').trim() : '';
+}
+
+/** The letter text: every page that has text, in page order, separated by a blank line. A page without text is NOT in it: `pagesWithoutText` names those
+ *  pages, and the letter cannot be assessed until each is retried, typed or removed. */
 export function composeLetterText(cards: LetterCard[]): string {
-  return cards
-    .filter((c) => c.read)
-    .map((c) => (c.read?.text ?? '').trim())
-    .filter(Boolean)
-    .join('\n\n');
+  return cards.map(cardText).filter(Boolean).join('\n\n');
+}
+
+/** The page numbers (1 = the first card) that are on screen but have no text: a failed read, a page not read yet, or one that needs reading again. */
+export function pagesWithoutText(cards: LetterCard[]): number[] {
+  const pages: number[] = [];
+  cards.forEach((card, index) => {
+    if (!cardText(card)) pages.push(index + 1);
+  });
+  return pages;
+}
+
+/** True when any of the text came from a reader that can misread (a handwriting or OCR read), so the transcript must be checked against the pages. */
+export function wasTranscribed(cards: LetterCard[]): boolean {
+  return cards.some((c) => c.typedText === null && c.status === 'read' && (c.read?.pages ?? []).some((p) => p.source === 'vision' || p.source === 'ocr'));
+}
+
+/** What is kept about each page with the assessment: its number, the hash and size of the file, which reader answered and how, the words and uncertain marks,
+ *  the cost of the read, and whether the text was changed afterwards. The page image itself is never sent.
+ *  shortcut: `edited` is one flag for the whole letter (the text box is one text); track edits per page if the report must say which page was corrected. */
+export function pageMetas(cards: LetterCard[], edited: boolean): WrAssessPageMeta[] {
+  const metas: WrAssessPageMeta[] = [];
+  for (const card of cards) {
+    const result = card.read;
+    if (card.typedText !== null) {
+      metas.push({
+        page: metas.length + 1, fileName: card.originalName, sha256: result?.sha256 ?? null, bytes: result?.bytes || card.file.size,
+        source: 'typed', reason: result?.reason ?? null, words: countWords(card.typedText), uncertainCount: 0, costUsd: 0, edited,
+      });
+      continue;
+    }
+
+    if (!result || card.status !== 'read') continue;
+    for (const page of result.pages) {
+      metas.push({
+        page: metas.length + 1, fileName: card.originalName, sha256: page.sha256 ?? result.sha256 ?? null, bytes: page.bytes || result.bytes || card.file.size,
+        source: page.source, reason: page.reason ?? null, words: page.words ?? countWords(page.text), uncertainCount: page.uncertain?.length ?? 0,
+        costUsd: page.estimatedCostUsd ?? 0, edited,
+      });
+    }
+  }
+
+  return metas;
 }
 
 /** The writing task and the case-note lines from every read case-notes file. A file with no split is treated as note lines only. */
@@ -329,8 +447,13 @@ export function composeNotes(cards: LetterCard[]): { taskText: string; notes: st
   const tasks: string[] = [];
   const lines: string[] = [];
   for (const card of cards) {
+    if (card.typedText !== null) {
+      lines.push(...card.typedText.split('\n').map((l) => l.trim()).filter(Boolean));
+      continue;
+    }
+
     const result = card.read;
-    if (!result) continue;
+    if (!result || card.status !== 'read') continue;
     if (result.split) {
       if (result.split.taskText.trim()) tasks.push(result.split.taskText.trim());
       lines.push(...result.split.noteLines.map((l) => l.trim()).filter(Boolean));
@@ -349,20 +472,31 @@ export interface ReadSummary {
   warnings: string[];
   signals: string[];
   failed: number;
+  /** Places the reader could not settle ([?], struck-through text) across the pages that were read. */
+  uncertain: number;
+  /** What the reads on screen were recorded at (the ledger's page rate). An earlier failed read of a page that was read again is in the ledger, not here. */
+  costUsd: number;
 }
 
 export function summariseReads(cards: LetterCard[]): ReadSummary {
-  const summary: ReadSummary = { files: [], pages: 0, removed: [], warnings: [], signals: [], failed: cards.filter((c) => c.status === 'failed').length };
+  const summary: ReadSummary = {
+    files: [], pages: 0, removed: [], warnings: [], signals: [], failed: cards.filter((c) => c.status === 'failed' && c.typedText === null).length, uncertain: 0,
+    costUsd: 0,
+  };
   for (const card of cards) {
     const result = card.read;
     if (!result) continue;
+    summary.costUsd += result.estimatedCostUsd ?? 0;
     summary.files.push(card.originalName);
     summary.pages += Math.max(1, result.pages.length);
     summary.removed.push(...result.removedBookletLines);
     for (const w of result.warnings) summary.warnings.push(`${card.originalName}: ${w}`);
     for (const page of result.pages) {
       if (page.legibility === 'poor') summary.warnings.push(`${card.originalName}, page ${page.page}: hard to read, so check this part of the text carefully.`);
+      // A page inside a file that kept no words is named with its reason, even when other pages of the file were read.
+      if ((page.words ?? 1) === 0 && card.status === 'read') summary.warnings.push(`${card.originalName}, page ${page.page}: no text was kept. ${page.reasonText ?? ''}`.trim());
       for (const w of page.warnings) summary.warnings.push(`${card.originalName}, page ${page.page}: ${w}`);
+      if (card.status === 'read' && card.typedText === null) summary.uncertain += page.uncertain?.length ?? 0;
     }
     for (const s of result.injectionSignals) if (!summary.signals.includes(s)) summary.signals.push(s);
   }

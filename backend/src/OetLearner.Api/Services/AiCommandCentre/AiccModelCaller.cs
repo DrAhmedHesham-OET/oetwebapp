@@ -45,12 +45,42 @@ public static class AiccGrounding
 public interface IAiccSpendGuard
 {
     Task EnsureCanSpendAsync(string skill, string purpose, CancellationToken ct);
+
+    /// <summary>The same checks for an action with a known estimate: it is refused when the spend already recorded plus the estimate would pass the daily or the monthly limit.</summary>
+    Task EnsureCanSpendAsync(string skill, string purpose, decimal estimateUsd, CancellationToken ct);
     Task<decimal> SpentTodayAsync(CancellationToken ct);
+    Task<decimal> SpentThisMonthAsync(CancellationToken ct);
+
+    /// <summary>Null while the spend recorded plus <paramref name="estimateUsd"/> is inside both dollar limits; otherwise the refusal (which limit, how much is spent, which tunable).</summary>
+    Task<AiccBudgetBlock?> BudgetBlockAsync(decimal estimateUsd, CancellationToken ct);
+}
+
+public sealed record AiccBudgetBlock(string Code, string Message);
+
+/// <summary>The "this will cost about $X, continue?" rule (owner cost brief, 2 Dec 2026). Pure: the start services call it with their own estimate.</summary>
+public static class AiccSpend
+{
+    public const string ConfirmCode = "aicc_confirm_spend";
+
+    public static string Usd(decimal value) => value.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Throws a 409 <c>aicc_confirm_spend</c> that carries the estimate when it is above the admin's confirmation limit and the request did not confirm it.</summary>
+    public static void RequireConfirmation(decimal estimateUsd, bool confirmed, string what)
+    {
+        var limit = (decimal)Tunables.AiccSpendConfirmAboveUsd.Value;
+        if (confirmed || estimateUsd <= limit) return;
+        throw ApiException.Conflict(ConfirmCode,
+            "This will cost about $" + Usd(estimateUsd) + " (" + what + "). Continue? Actions estimated above $" + Usd(limit)
+            + " need this confirmation (Tunables: Ask before a paid action above).",
+            [new ApiFieldError("estimateUsd", ConfirmCode, Usd(estimateUsd))]);
+    }
 }
 
 public sealed class AiccSpendGuard(LearnerDbContext db) : IAiccSpendGuard
 {
-    public async Task EnsureCanSpendAsync(string skill, string purpose, CancellationToken ct)
+    public Task EnsureCanSpendAsync(string skill, string purpose, CancellationToken ct) => EnsureCanSpendAsync(skill, purpose, 0m, ct);
+
+    public async Task EnsureCanSpendAsync(string skill, string purpose, decimal estimateUsd, CancellationToken ct)
     {
         if (purpose == AiccPurposes.Review)
         {
@@ -66,19 +96,55 @@ public sealed class AiccSpendGuard(LearnerDbContext db) : IAiccSpendGuard
             throw ApiException.Conflict("aicc_writing_paid_off",
                 "Paid provider calls for Writing content are off (the $0 Writing rule). Turn on 'Allow paid provider calls for Writing content' only if you decide to.");
 
-        var cap = (decimal)Tunables.AiccDailySpendCapUsd.Value;
-        if (cap > 0)
+        var block = await BudgetBlockAsync(estimateUsd, ct);
+        if (block is not null) throw ApiException.Conflict(block.Code, block.Message);
+    }
+
+    public async Task<AiccBudgetBlock?> BudgetBlockAsync(decimal estimateUsd, CancellationToken ct)
+    {
+        var estimate = Math.Max(0m, estimateUsd);
+        var daily = (decimal)Tunables.AiccDailySpendCapUsd.Value;
+        if (daily > 0)
         {
             var spent = await SpentTodayAsync(ct);
-            if (spent >= cap)
-                throw ApiException.Conflict("aicc_daily_cap_reached",
-                    $"Today's recorded spend ({spent:0.####} USD) has reached the daily limit of {cap:0.####} USD. Raise 'Daily spend limit' on the Tunables page, or wait for the next UTC day.");
+            if (spent >= daily || spent + estimate > daily)
+                return new AiccBudgetBlock("aicc_daily_cap_reached", Refusal("daily", "today", spent, estimate, daily,
+                    "'Daily spend limit' (aicc.spend.daily_cap_usd)", "wait for the next UTC day"));
         }
+
+        var monthly = (decimal)Tunables.AiccMonthlySpendCapUsd.Value;
+        if (monthly > 0)
+        {
+            var spent = await SpentThisMonthAsync(ct);
+            if (spent >= monthly || spent + estimate > monthly)
+                return new AiccBudgetBlock("aicc_monthly_cap_reached", Refusal("monthly", "this UTC month", spent, estimate, monthly,
+                    "'Monthly spend limit' (aicc.spend.monthly_cap_usd)", "wait for the next UTC month"));
+        }
+
+        return null;
+    }
+
+    private static string Refusal(string cap, string period, decimal spent, decimal estimate, decimal limit, string tunable, string wait)
+    {
+        var projected = estimate > 0
+            ? " and this action is estimated at " + AiccSpend.Usd(estimate) + " USD, which would pass"
+            : ", which has reached";
+        return "Refused by the " + cap + " spend limit: " + AiccSpend.Usd(spent) + " USD is already recorded " + period + projected
+            + " the limit of " + AiccSpend.Usd(limit) + " USD. Raise " + tunable + " on the Tunables page, or " + wait + ".";
     }
 
     public async Task<decimal> SpentTodayAsync(CancellationToken ct)
     {
         var since = new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero);
+        var rows = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= since)
+            .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
+        return rows.Sum(r => r.ActualChargeUsd ?? r.EstimatedCostUsd);
+    }
+
+    public async Task<decimal> SpentThisMonthAsync(CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
         var rows = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= since)
             .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
         return rows.Sum(r => r.ActualChargeUsd ?? r.EstimatedCostUsd);
@@ -162,7 +228,8 @@ public sealed class AiccModelCaller(IAiGatewayService gateway, IAiccLedgerServic
 
             var provider = string.IsNullOrWhiteSpace(result.ResolvedProvider) ? r.Provider : result.ResolvedProvider;
             var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? r.Model : result.ResolvedModel;
-            var entry = await ledger.RecordAsync(NewEntry(r, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs, "ok", null, result.UsageRecordId), ct);
+            var entry = await ledger.RecordAsync(NewEntry(r, r.Purpose, OperationOf(r), provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs, "ok", null,
+                result.UsageRecordId, started, result.RetryCount, null), ct);
             return new AiccModelCallResult(result.Completion, provider, model, entry.Id, result.EstimatedCostUsd, result.LatencyMs, result.UsageRecordId);
         }
         catch (Exception ex) when (ex is not ApiException)
@@ -170,7 +237,8 @@ public sealed class AiccModelCaller(IAiGatewayService gateway, IAiccLedgerServic
             var timedOut = ex is OperationCanceledException && !ct.IsCancellationRequested;
             var latency = (int)Math.Min(int.MaxValue, (DateTimeOffset.UtcNow - started).TotalMilliseconds);
             logger.LogWarning(ex, "AI Command Centre {Purpose} call for role {Role} on {Provider} failed.", r.Purpose, r.Role, r.Provider);
-            await ledger.RecordAsync(NewEntry(r, r.Provider, r.Model, null, 0, latency, "error", timedOut ? "timeout" : ex.GetType().Name, null), CancellationToken.None);
+            await ledger.RecordAsync(NewEntry(r, r.Purpose, OperationOf(r), r.Provider, r.Model, null, 0, latency, "error", timedOut ? "timeout" : ex.GetType().Name, null,
+                started, 0, AiccLedgerDetail.SafeFailureReason(ex, timedOut)), CancellationToken.None);
             throw;
         }
     }
@@ -179,13 +247,32 @@ public sealed class AiccModelCaller(IAiGatewayService gateway, IAiccLedgerServic
     internal static string FitColumn(string value, int max)
         => value.Length <= max ? value : value[..(max - 9)] + "~" + AiccHash.Sha256Hex(value)[..8];
 
-    private static AiccLedgerEntry NewEntry(AiccModelCallRequest r, string provider, string model, AiUsage? usage, decimal cost, int latencyMs, string status, string? errorCode, string? usageRecordId)
-        => new()
+    /// <summary>What the call was for, for the cost ledger: a generation step of a job, a one-off generation, an edit, a simulation or a review.</summary>
+    private static string OperationOf(AiccModelCallRequest r)
+        => r.Purpose != AiccPurposes.Generation ? r.Purpose
+            : r.Role.Contains("edit", StringComparison.OrdinalIgnoreCase) ? "edit"
+            : r.StepId is not null ? "generation_step" : "generation";
+
+    /// <summary>One ledger row for one physical call. The detail (operation, role, cache-write tokens, start and finish, outcome, a safe failure reason, whether another
+    /// provider than the one asked for served it, the correlation id) goes in <see cref="AiccLedgerEntry.DetailJson"/>; the ledger service adds the billing account and funding source.</summary>
+    internal static AiccLedgerEntry NewEntry(
+        AiccModelCallRequest r, string kind, string operation, string provider, string model, AiUsage? usage, decimal cost, int latencyMs,
+        string status, string? errorCode, string? usageRecordId, DateTimeOffset started, int retries, string? failureReason)
+    {
+        var finished = DateTimeOffset.UtcNow;
+        return new AiccLedgerEntry
         {
             Id = Guid.NewGuid().ToString("N"), JobId = r.JobId, StepId = r.StepId, AgentId = r.AgentId, AssetVersionId = r.AssetVersionId,
-            Kind = r.Purpose, Provider = provider, Model = model, ReasoningEffort = r.Effort,
+            Kind = kind, Provider = provider, Model = model, ReasoningEffort = r.Effort,
             InputUnits = usage?.PromptTokens ?? 0, OutputUnits = usage?.CompletionTokens ?? 0, CachedUnits = usage?.CacheReadTokens ?? 0,
-            LatencyMs = latencyMs, Status = status, ErrorCode = errorCode, EstimatedCostUsd = cost, UsageRecordId = usageRecordId,
-            ActorId = r.ActorId, CreatedAt = DateTimeOffset.UtcNow,
+            Retries = Math.Max(0, retries), LatencyMs = latencyMs, Status = status, ErrorCode = errorCode, EstimatedCostUsd = cost, UsageRecordId = usageRecordId,
+            ActorId = r.ActorId, CreatedAt = finished,
+            DetailJson = new AiccLedgerDetail(
+                Operation: operation, Role: r.Role, CacheWriteTokens: usage?.CacheWriteTokens ?? 0, StartedAt: started, FinishedAt: finished,
+                Outcome: status, FailureReason: failureReason,
+                FallbackServed: !string.Equals(provider, r.Provider, StringComparison.OrdinalIgnoreCase),
+                RequestedModel: string.Equals(model, r.Model, StringComparison.OrdinalIgnoreCase) ? null : r.Model,
+                CorrelationId: r.ResourceKey).ToJson(),
         };
+    }
 }

@@ -4,11 +4,41 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { saveBlob } from '@/lib/api/aicc-library';
 import { playBase64Audio, speakingApi, type SpCardTestBody, type SpDoc } from '@/lib/api/aicc-speaking';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, usd } from './shared';
 import { LiveTestPending, TraceTable, Transcript } from './speaking-shared';
 
 const TESTABLE = new Set(['pass', 'pass_with_minor_findings', 'approved', 'staged', 'published', 'unpublished']);
+
+/** Saves the conversation as a plain text file, built in the page from the turns already loaded (no server call). */
+function downloadTranscript(doc: SpDoc<SpCardTestBody>) {
+  const head = [
+    `Card test ${doc.id}`,
+    `Version ${doc.body.versionId} (content ${doc.body.contentHash.slice(0, 12)})`,
+    `Tester: ${doc.body.testerName}`,
+    `Started: ${doc.body.startedAt}`,
+    `Status: ${(doc.status ?? 'unknown').replace(/_/g, ' ')}`,
+    '',
+  ];
+  const lines = doc.body.turns.map((t) => `${t.n}. ${t.speaker === 'candidate' ? 'Candidate' : 'Patient'}: ${t.text}`);
+  saveBlob(new Blob([[...head, ...lines].join('\r\n')], { type: 'text/plain;charset=utf-8' }), `card-test-${doc.id}.txt`);
+}
+
+/** Possible early disclosures the software could not prove. They are shown for a human to judge and never fail a test. */
+function Advisories({ items }: { items: string[] | null | undefined }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <Notice tone="info">
+      <span className="font-medium">For your judgement (does not fail the test):</span>
+      {items.map((a, k) => (
+        <span key={k} className="block text-xs">
+          {a}
+        </span>
+      ))}
+    </Notice>
+  );
+}
 
 /** Test this card (AT-S4). A TEXT test: you play the candidate against the patient the scenario describes, with the hidden-fact trace updating after each line.
  *  A passing test of the exact version is required to publish. The real-audio live test is not built (see the notice). */
@@ -75,10 +105,27 @@ export default function SpeakingCardTest({
       const doc = await speakingApi.finishCardTest(inProgress.id, passed, notes.trim() || undefined);
       setLive(doc);
       setNotes('');
+      const advisory = doc.body.advisories?.length ? ` For your judgement (not a failure): ${doc.body.advisories.join(' ')}` : '';
       setMessage({
         tone: doc.status === 'passed' ? 'ok' : 'error',
-        text: doc.status === 'passed' ? 'The card test passed. This exact version can now be published (voice licence permitting).' : `The card test is recorded as failed. ${doc.body.blockers.join(' ')}`,
+        text:
+          doc.status === 'passed'
+            ? `The card test passed. This exact version can now be published (voice licence permitting).${advisory}`
+            : `The card test is recorded as failed. ${doc.body.blockers.join(' ')}${advisory}`,
       });
+      list.reload();
+    });
+  };
+
+  /** Discard and restart: the unfinished test is closed as abandoned (kept on record, never a pass or a fail) and a fresh one starts on this version. */
+  const discard = () => {
+    if (!inProgress) return;
+    void run(async () => {
+      setLive(await speakingApi.abandonCardTest(inProgress.id));
+      setLine('');
+      setNotes('');
+      list.reload();
+      setLive(await speakingApi.startCardTest(versionId));
       list.reload();
     });
   };
@@ -96,7 +143,9 @@ export default function SpeakingCardTest({
         <CardTitle>Test this card</CardTitle>
         <CardDescription>
           Play the candidate against the patient this exact version describes. The patient is composed from the scenario by this module (the live runtime is not called), every turn is a
-          paid call on the Speaking Factory bundle&apos;s model, and a premature disclosure, coaching, a missed trigger or too short a conversation cannot be passed.
+          paid call on the Speaking Factory bundle&apos;s model, and a clear premature disclosure (one that no question or reassurance could have earned), coaching, a missed trigger or
+          too short a conversation cannot be passed. A possible early disclosure the software cannot prove is shown for your judgement and does not fail the test: any equivalent
+          question may unlock a fact.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -158,9 +207,18 @@ export default function SpeakingCardTest({
                 Notes (what you saw)
                 <textarea className={`${fieldClass} mt-1`} rows={2} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
               </label>
-              <Button disabled={busy} onClick={finish}>
-                Finish the test
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={finish}>
+                  Finish the test
+                </Button>
+                <Button variant="outline" disabled={busy || inProgress.body.turns.length === 0} onClick={() => downloadTranscript(inProgress)}>
+                  Download transcript
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={discard}>
+                  Discard and restart
+                </Button>
+              </div>
+              <p className="text-xs text-admin-fg-muted">Discard and restart closes this test without a verdict (it stays on record as abandoned) and starts a new one.</p>
             </div>
           </div>
         )}
@@ -207,8 +265,12 @@ export default function SpeakingCardTest({
               <StatusBadge status={viewing.status} />
               {viewing.body.adminSaysPass === false ? <Badge variant="muted">the tester judged it a fail</Badge> : null}
               <span className="text-xs text-admin-fg-muted">content {viewing.body.contentHash.slice(0, 12)}</span>
+              <Button variant="outline" size="sm" disabled={viewing.body.turns.length === 0} onClick={() => downloadTranscript(viewing)}>
+                Download transcript
+              </Button>
             </div>
             {viewing.body.notes ? <p className="text-xs text-admin-fg-muted">Notes: {viewing.body.notes}</p> : null}
+            <Advisories items={viewing.body.advisories} />
             <Transcript turns={viewing.body.turns} />
             <TraceTable rows={viewing.body.trace} facts={viewing.body.facts} coachingTurns={viewing.body.coachingTurns} />
           </div>

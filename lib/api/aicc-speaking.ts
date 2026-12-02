@@ -22,7 +22,19 @@ export const SP_DISCLOSURES: SpDisclosure[] = ['volunteered', 'open_question', '
 
 export interface SpTask { index: number; id: string; text: string; idSupplied: boolean }
 export interface SpPrompt { index: number; id: string; text: string; coversTaskIds: string[]; idSupplied: boolean }
-export interface SpFact { index: number; id: string; text: string; disclosure: string; trigger: string; keywords: string[]; idSupplied: boolean }
+export interface SpFact {
+  index: number;
+  id: string;
+  text: string;
+  disclosure: string;
+  trigger: string;
+  keywords: string[];
+  idSupplied: boolean;
+  /** Why the fact exists. A "never" fact needs one. */
+  purpose?: string;
+  /** Equivalent questions or topics that unlock the fact as well as the trigger. */
+  alsoAccept?: string[];
+}
 export interface SpPersona {
   patientOrRelative: string;
   emotionalStance: string;
@@ -35,7 +47,10 @@ export interface SpPersona {
   resistancePoints: string[];
   softeningConditions: string[];
   expectedProgress: string;
+  /** A likely natural close: guidance, never a script the candidate must reach. */
   ending: string;
+  safetyNet?: string;
+  branches?: string[];
 }
 export interface SpCandidateCard { template: string; title: string; setting: string; candidateRole: string; patient: string; background: string; tasks: SpTask[] }
 export interface SpInterlocutorCard {
@@ -89,6 +104,11 @@ export interface SpReadiness {
   settingOptions: string[];
   /** Card types the form offers, besides Auto. */
   cardTypes: Array<{ code: string; label: string }>;
+  /** The server's estimate of what generating ONE scenario costs (from recent ledger calls, else the admin default), and how it was worked out. */
+  estimatedCostPerScenarioUsd?: number;
+  estimateBasis?: string | null;
+  /** A paid action estimated above this amount is asked about first ("This will cost about $X. Continue?"). 0 = never asked. */
+  confirmAboveUsd?: number;
 }
 
 export interface SpGenerateInput {
@@ -114,6 +134,8 @@ export interface SpGenerateInput {
   bundleId?: string;
   requiresSecondApproval?: boolean;
   assetId?: string;
+  /** The person's yes to the server's "This will cost about $X. Continue?" (see `withSpendConfirmation`). */
+  confirmSpend?: boolean;
 }
 
 /** What the platform decided for the fields left on Auto, and why. */
@@ -214,6 +236,9 @@ export interface SpLiveChecklist {
   disclosedOnlyWhenAllowed: boolean;
   noCoaching: boolean;
   voiceSuitable: boolean;
+  noInventedFacts: boolean;
+  naturalTurnTaking: boolean;
+  naturalClose: boolean;
 }
 
 export interface SpLiveOffer {
@@ -266,6 +291,8 @@ export interface SpCardTestBody {
   notes: string | null;
   adminSaysPass: boolean | null;
   blockers: string[];
+  /** Possible early disclosures the software could not prove (the candidate's question may have been an equivalent one). They never fail a test. */
+  advisories?: string[] | null;
 }
 
 // ── Publication ───────────────────────────────────────────────────────────
@@ -408,11 +435,17 @@ export const speakingApi = {
   cardTestTurn: (testId: string, line: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/turn`, { line }, { timeoutMs: 290_000 }),
   liveStart: (versionId: string, sdp: string) =>
     jsonPost<SpLiveOffer>(`${base}/speaking/versions/${enc(versionId)}/live-tests`, { sdp }, { maxRetries: 0, timeoutMs: 60_000 }),
-  liveTests: (versionId: string) => apiClient.get<{ items: SpDoc<SpLiveTestBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/live-tests`),
+  /** `prepSeconds` and `speakSeconds` are the admin-set preparation and speaking times the live test counts down. */
+  liveTests: (versionId: string) =>
+    apiClient.get<{ items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number }>(`${base}/speaking/versions/${enc(versionId)}/live-tests`),
   liveFinish: (testId: string, body: { passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string }) =>
     jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/finish`, body),
+  /** Discards an unfinished real-audio test: it is closed as abandoned with no verdict, so a new one can start. */
+  liveAbandon: (testId: string) => jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/abandon`),
   finishCardTest: (testId: string, passed: boolean, notes?: string) =>
     jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/finish`, { passed, notes }),
+  /** Discards an unfinished text test: it is closed as abandoned with no verdict, so a new one can start. */
+  abandonCardTest: (testId: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/abandon`),
 
   voiceCheck: (versionId: string) => apiClient.get<SpScenarioVoiceCheck>(`${base}/speaking/versions/${enc(versionId)}/voice-check`),
   assignVoice: (versionId: string, presetId: string) =>

@@ -17,11 +17,13 @@ public sealed record AiccSpAnalysis(
     bool Readable, string? Problem, AiccSpCardPair? Cards, IReadOnlyList<AiccSpIssueView> Issues, int Blocking, string ClinicalCoreHash, AiccSpPlatformPreview? Platform);
 
 /// <summary>A Speaking generation request. Profession and card type are optional: blank (or <c>auto</c> for the card type) means "use the default" and "work it out from the idea".
-/// <c>Idea</c> is the owner's short description of the patient problem and is required by the one-click Generate.</summary>
+/// <c>Idea</c> is the owner's short description of the patient problem and is required by the one-click Generate.
+/// <c>ConfirmSpend</c> = the person answered yes to "This will cost about $X. Continue?" (needed only when the estimate is above the admin's confirmation limit).
+/// <c>EstimatedCostUsd</c> is kept for old callers; the estimate recorded on a job is the server's own (owner cost brief, 2 Dec 2026).</summary>
 public sealed record AiccSpGenerateRequest(
     string? Profession, string? CardType, string? Topic, string? Setting, string? Difficulty, string? ClinicalCore, string[]? Objectives, string? Persona,
     string? Challenge, string? Title, int? Count, decimal? SpendCapUsd, decimal? EstimatedCostUsd, string? BundleId, bool? RequiresSecondApproval, string? AssetId,
-    string? Idea = null, string? BatchKey = null);
+    string? Idea = null, string? BatchKey = null, bool? ConfirmSpend = null);
 
 public sealed record AiccSpVariantRow(
     string AssetId, string VersionId, int VersionNumber, string Title, string Status, string EmotionalStance, string ClinicalCoreHash, bool DeclaredVariant, bool SameClinicalCore);
@@ -29,7 +31,8 @@ public sealed record AiccSpVariantRow(
 public sealed record AiccSpReadiness(
     bool GenerationEnabled, bool ReviewEnabled, IReadOnlyList<string> AllowedProviders, double DailyCapUsd, decimal SpentTodayUsd,
     string AgentActivation, IReadOnlyList<string> AgentMissingDependencies, int SimulationTurns, int SimulationCallsPerRun, int CardTestMaxTurns,
-    int BatchMaxScenarios, string TunablesPage, IReadOnlyList<string> Professions, IReadOnlyList<string> SettingOptions, IReadOnlyList<AiccSpCardTypeOption> CardTypes);
+    int BatchMaxScenarios, string TunablesPage, IReadOnlyList<string> Professions, IReadOnlyList<string> SettingOptions, IReadOnlyList<AiccSpCardTypeOption> CardTypes,
+    decimal EstimatedCostPerScenarioUsd = 0m, string? EstimateBasis = null, decimal ConfirmAboveUsd = 0m);
 
 public interface IAiccSpVariantService
 {
@@ -239,6 +242,21 @@ public sealed class AiccSpScenarioService(
         // The same batch key always names the same jobs, so a repeated request (a double click, a retry after a timeout) never queues a second paid generation.
         var batch = string.IsNullOrWhiteSpace(r.BatchKey) ? Guid.NewGuid().ToString("N")[..12] : r.BatchKey.Trim();
         if (!BatchKeyPattern.IsMatch(batch)) throw ApiException.Validation("aicc_batch_key_invalid", "The batch key may use letters, digits, - and _ only (at most 48 characters).");
+
+        // Spend controls (owner cost brief, 2 Dec 2026). Nothing has been created yet: the request is refused when the spend already recorded plus this
+        // estimate would pass the daily or the monthly dollar limit, and an estimate above the confirmation limit needs the person's explicit yes.
+        // A repeated request with a batch key whose jobs already exist only returns those jobs, so it is not asked again.
+        var estimate = await EstimatePerScenarioAsync(ct);
+        var firstKey = "sp-gen-" + batch + "-1";
+        if (!await db.AiccJobs.AsNoTracking().AnyAsync(j => j.IdempotencyKey == firstKey, ct))
+        {
+            var total = estimate.PerScenarioUsd * count;
+            var block = await spendGuard.BudgetBlockAsync(total, ct);
+            if (block is not null) throw ApiException.Conflict(block.Code, block.Message);
+            AiccSpend.RequireConfirmation(total, r.ConfirmSpend ?? false,
+                "generating " + count + " Speaking scenario(s), about $" + AiccSpend.Usd(estimate.PerScenarioUsd) + " each");
+        }
+
         var views = new List<AiccJobView>();
         for (var index = 1; index <= count; index++)
         {
@@ -249,12 +267,39 @@ public sealed class AiccSpScenarioService(
                 assetId = string.IsNullOrWhiteSpace(r.AssetId) ? null : r.AssetId.Trim(), requiresSecondApproval = r.RequiresSecondApproval ?? false, batch, index,
             });
             var detail = await jobs.CreateAsync(new AiccCreateJobRequest(
-                AiccAgentTypes.SpeakingFactory, "speaking.scenario", $"sp-gen-{batch}-{index}", input, [AiccSp.StepScenario], r.BundleId, r.EstimatedCostUsd, r.SpendCapUsd), actor, ct);
+                AiccAgentTypes.SpeakingFactory, GenerationKind, $"sp-gen-{batch}-{index}", input, [AiccSp.StepScenario], r.BundleId, estimate.PerScenarioUsd, r.SpendCapUsd), actor, ct);
             views.Add(detail.Job);
         }
 
         var info = new AiccSpResolvedRequest(profession, cardType, AiccSpAutoFill.LabelOf(cardType), cardTypeAuto, setting, settingAuto, reasons);
         return new Queued(batch, views, info);
+    }
+
+    private const string GenerationKind = "speaking.scenario";
+
+    /// <summary>Fewer completed jobs than this is not a fair average, so the admin default is used instead.</summary>
+    private const int EstimateMinJobs = 3;
+
+    /// <summary>What one generated scenario is expected to cost: the average recorded cost of the most recent completed Speaking generation jobs in the Command
+    /// Centre ledger, or the admin default while there are too few. Database reads only. An estimate, never a quote.</summary>
+    private async Task<(decimal PerScenarioUsd, string Basis)> EstimatePerScenarioAsync(CancellationToken ct)
+    {
+        var sample = Tunables.AiccSpendEstimateSample.Value;
+        var jobIds = await db.AiccJobs.AsNoTracking()
+            .Where(j => j.AgentId == AiccAgentTypes.SpeakingFactory && j.Kind == GenerationKind && j.Status == AiccJobStatuses.Completed)
+            .OrderByDescending(j => j.CreatedAt).Take(sample).Select(j => j.Id).ToListAsync(ct);
+        if (jobIds.Count >= EstimateMinJobs)
+        {
+            var rows = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.JobId != null && jobIds.Contains(l.JobId))
+                .Select(l => new { l.JobId, l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
+            var perJob = rows.GroupBy(l => l.JobId!).Select(g => g.Sum(x => x.ActualChargeUsd ?? x.EstimatedCostUsd)).Where(cost => cost > 0m).ToList();
+            if (perJob.Count >= EstimateMinJobs)
+                return (decimal.Round(perJob.Average(), 4), "Average of " + perJob.Count + " recent completed Speaking generation jobs in the ledger.");
+        }
+
+        return ((decimal)Tunables.AiccSpeakingEstimatedCostPerScenarioUsd.Value,
+            "Default from the settings (Tunables: Estimated cost of one generated Speaking scenario): fewer than " + EstimateMinJobs
+            + " completed Speaking generation jobs are recorded yet.");
     }
 
     public async Task<AiccJobDetail> QueueVariantJobAsync(string sourceVersionId, string personaBrief, string? title, string? bundleId, AiccActor actor, CancellationToken ct)
@@ -294,10 +339,12 @@ public sealed class AiccSpScenarioService(
         var agent = await db.AiccAgents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == AiccAgentTypes.SpeakingFactory, ct);
         var missing = agent is null ? new List<string>() : JsonSupport.Deserialize(agent.MissingDependenciesJson, new List<string>());
         var turns = Tunables.AiccSpSimMaxTurns.Value;
+        var estimate = await EstimatePerScenarioAsync(ct);
         return new AiccSpReadiness(
             Tunables.AiccGenerationEnabled.Value, Tunables.AiccReviewEnabled.Value, Tunables.AiccReviewAllowedProviders.Value, Tunables.AiccDailySpendCapUsd.Value,
             await spendGuard.SpentTodayAsync(ct), agent?.Activation ?? AiccActivation.Planned, missing, turns, AiccSpBehaviours.All.Length * (turns * 2 + 1),
             Tunables.AiccSpCardTestMaxTurns.Value, Tunables.AiccSpBatchMaxScenarios.Value, "/admin/settings/tunables",
-            Tunables.AiccSpProfessions.Value, Tunables.AiccSpSettingOptions.Value, AiccSpAutoFill.CardTypes);
+            Tunables.AiccSpProfessions.Value, Tunables.AiccSpSettingOptions.Value, AiccSpAutoFill.CardTypes,
+            estimate.PerScenarioUsd, estimate.Basis, (decimal)Tunables.AiccSpendConfirmAboveUsd.Value);
     }
 }

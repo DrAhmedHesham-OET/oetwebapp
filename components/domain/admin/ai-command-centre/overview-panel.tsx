@@ -35,7 +35,7 @@ export default function OverviewPanel() {
         <Stat
           label="Provider calls, last 24 h"
           value={data.ledgerLast24h.calls}
-          hint={`${usd(data.ledgerLast24h.estimatedCostUsd)} estimated, ${data.ledgerLast24h.failures} failed`}
+          hint={`${usd(data.ledgerLast24h.costUsd ?? data.ledgerLast24h.estimatedCostUsd)} recorded (charge, else estimate), ${data.ledgerLast24h.failures} failed`}
         />
       </div>
 

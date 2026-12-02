@@ -1,6 +1,8 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services;
 using OetLearner.Api.Services.AiCommandCentre;
 using OetLearner.Api.Services.TunableConfig;
 
@@ -29,7 +31,8 @@ public static class AiCommandCentreEndpoints
     public sealed record PublishRequest(AiccPublishTarget[]? Targets);
     public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
     public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
-    public sealed record ReviewRequest(string? Profile, string? BundleId);
+    /// <summary><c>ConfirmSpend</c> = the person accepted the "this will cost about $X" question; <c>AllowFallback</c> = the person approved the reviewers' fallback models for this one review.</summary>
+    public sealed record ReviewRequest(string? Profile, string? BundleId, bool? ConfirmSpend = null, bool? AllowFallback = null);
     public sealed record StopReviewRequest(string? Reason);
     public sealed record AdjudicateRequest(string Decision, string Reason);
 
@@ -51,7 +54,8 @@ public static class AiCommandCentreEndpoints
                                          group v by v.Status into grp
                                          select new { status = grp.Key, count = grp.Count() }).ToListAsync(ct);
                 var ledgerToday = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= since)
-                    .GroupBy(l => 1).Select(x => new { calls = x.Count(), cost = x.Sum(l => l.EstimatedCostUsd), failures = x.Count(l => l.Status != "ok") })
+                    // The provider's own charge wins over the platform's estimate wherever it was reported (the same rule as the spend limits and the ledger totals).
+                    .GroupBy(l => 1).Select(x => new { calls = x.Count(), cost = x.Sum(l => l.ActualChargeUsd ?? l.EstimatedCostUsd), failures = x.Count(l => l.Status != "ok") })
                     .FirstOrDefaultAsync(ct);
                 var openCritical = await db.AiccFindings.AsNoTracking().CountAsync(f => f.Status == AiccFindingStatuses.Open
                     && (f.Severity == AiccSeverities.Critical || f.Severity == AiccSeverities.High), ct);
@@ -63,7 +67,8 @@ public static class AiCommandCentreEndpoints
                     jobs = new { byStatus = jobCounts, completedLast24h = recentDone },
                     assets = new { byCurrentStatus = assetCounts, awaitingApproval = assetCounts.Where(a => a.status is AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings).Sum(a => a.count) },
                     review = new { openCriticalOrHigh = openCritical },
-                    ledgerLast24h = new { calls = ledgerToday?.calls ?? 0, estimatedCostUsd = ledgerToday?.cost ?? 0m, failures = ledgerToday?.failures ?? 0 },
+                    // costUsd = charge where reported, otherwise the estimate. estimatedCostUsd keeps its name for the existing screen and now carries the same figure.
+                    ledgerLast24h = new { calls = ledgerToday?.calls ?? 0, costUsd = ledgerToday?.cost ?? 0m, estimatedCostUsd = ledgerToday?.cost ?? 0m, failures = ledgerToday?.failures ?? 0 },
                 });
             })
             .WithAdminRead("AdminAiccReview");
@@ -156,9 +161,26 @@ public static class AiCommandCentreEndpoints
             })
             .WithAdminRead("AdminAiccReview");
 
+        // One page of the calls in a range, newest first, each with every recorded field (never a key).
+        g.MapGet("/ledger/calls", async (DateTimeOffset? from, DateTimeOffset? to, int? skip, int? take, IAiccLedgerService ledger, CancellationToken ct) =>
+            {
+                var range = LedgerRange(from, to);
+                return Results.Ok(await ledger.CallsAsync(range.Start, range.End, skip ?? 0, take ?? 50, ct));
+            })
+            .WithAdminRead("AdminAiccReview");
+
+        // Every call of a range as a CSV file, streamed in batches. Super Admin only. Cells a spreadsheet would read as a formula are written as text; no secret is in it.
+        g.MapGet("/ledger/export.csv", (DateTimeOffset? from, DateTimeOffset? to, IAiccLedgerService ledger, CancellationToken ct) =>
+            {
+                var range = LedgerRange(from, to);
+                var name = "aicc-ledger-" + range.Start.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "-" + range.End.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + ".csv";
+                return Results.Stream(stream => ledger.WriteCsvAsync(stream, range.Start, range.End, ct), "text/csv; charset=utf-8", name);
+            })
+            .WithAdminRead("AdminSystemAdmin");
+
         // ── Assets and versions ─────────────────────────────────────────────
-        g.MapGet("/assets", async (string? skill, string? status, string? search, int? take, IAiccAssetService assets, CancellationToken ct)
-                => Results.Ok(new { items = await assets.ListAsync(skill, status, search, take ?? 50, ct) }))
+        g.MapGet("/assets", async (string? skill, string? status, string? search, int? take, string? assetType, IAiccAssetService assets, CancellationToken ct)
+                => Results.Ok(new { items = await assets.ListAsync(skill, status, search, take ?? 50, ct, assetType) }))
             .WithAdminRead("AdminAiccReview");
 
         g.MapGet("/assets/{assetId}", async (string assetId, IAiccAssetService assets, CancellationToken ct)
@@ -171,6 +193,28 @@ public static class AiCommandCentreEndpoints
 
         g.MapGet("/versions/{versionId}", async (string versionId, IAiccAssetService assets, CancellationToken ct)
                 => Results.Ok(await assets.GetVersionAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Everything the one-screen workflow shows about a version: the state in plain words, the exact approval blockers, the checks, every action with the reason it
+        // is not allowed now, the recorded approval and the estimated cost of the next paid step. Database reads only: it never starts a model call.
+        g.MapGet("/versions/{versionId}/approval-status", async (string versionId, string? profile, HttpContext http, IAiccAssetService assets, IAiccReviewService reviews, CancellationToken ct) =>
+            {
+                var status = await assets.GetApprovalStatusAsync(versionId, AiccActor.FromPrincipal(http.User), ct);
+                try
+                {
+                    var estimate = await reviews.EstimateReviewAsync(versionId, profile ?? AiccReviewProfiles.Standard, null, ct);
+                    return Results.Ok(status with { ReviewEstimate = estimate });
+                }
+                catch (ApiException ex)
+                {
+                    // No review can be planned for this version as it stands (for example no bundle or no review policy). "Start review" would be refused for the same
+                    // reason, so the button says so instead of the whole status failing.
+                    var actions = status.Actions
+                        .Select(a => a.Key == "start_review" && a.Allowed ? a with { Allowed = false, Reason = ex.Message } : a)
+                        .ToList();
+                    return Results.Ok(status with { Actions = actions, ReviewEstimateNote = ex.Message });
+                }
+            })
             .WithAdminRead("AdminAiccReview");
 
         g.MapPost("/assets", async (AssetRequest body, HttpContext http, IAiccAssetService assets, CancellationToken ct)
@@ -215,7 +259,8 @@ public static class AiCommandCentreEndpoints
             .WithAdminWrite("AdminAiccEdit");
 
         g.MapPost("/versions/{versionId}/review", async (string versionId, ReviewRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
-                => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct)))
+                => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct,
+                    body.ConfirmSpend ?? false, body.AllowFallback ?? false)))
             .WithAdminWrite("AdminAiccReview");
 
         // Stops a queued or running review (for example one orphaned by a restart) and returns the version to code-validated so a review can start again.
@@ -295,5 +340,14 @@ public static class AiCommandCentreEndpoints
         g.MapAiccSpeaking();
 
         return admin;
+    }
+
+    /// <summary>The range of a ledger read: up to now and the seven days before it unless the request says otherwise. Refused before anything is streamed when it runs backwards.</summary>
+    private static (DateTimeOffset Start, DateTimeOffset End) LedgerRange(DateTimeOffset? since, DateTimeOffset? until)
+    {
+        var end = (until ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        var start = (since ?? end.AddDays(-7)).ToUniversalTime();
+        if (end < start) throw ApiException.Validation("aicc_range_invalid", "The end of the range is before its start.");
+        return (start, end);
     }
 }

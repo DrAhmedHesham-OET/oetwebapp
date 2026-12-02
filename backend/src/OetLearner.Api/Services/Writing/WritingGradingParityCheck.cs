@@ -85,11 +85,39 @@ public static class WritingGradingParityCheck
             ForLetter: "Human Resources Manager\nAcme Pty Ltd\n\nDear Ms Lee,\nRe: Mr Kim\n\nI am writing about Mr Kim. His HbA1c at 10% was reviewed.\n\nYours sincerely,\nDoctor"),
         new("WA-T03d", "WA-02: the same request to a clinician recipient is optional coaching only", "HbA1c at 10%", "Expand HbA1c on first use.", Wording,
             ForLetter: "Dr Anne Rao\nEndocrinologist\nCity Hospital\n\nDear Dr Rao,\nRe: Mr Kim\n\nI am writing about Mr Kim. His HbA1c at 10% was reviewed.\n\nYours sincerely,\nDoctor"),
+        // Owner final quality audit 1 Dec 2026 (WA-05..WA-12 = W-01..W-08), Gate A: the rejected Donoghue and Sullivan
+        // findings come back as coaching; every negative control keeps its finding.
+        new("AU-W01a", "WA-06 (Donoghue 9): 'To add,' is an accepted linker, never an error", "To add, she has been taking sertraline.", "'To add' is not a standard linker; use 'In addition'.", Linker),
+        new("AU-W01b", "WA-05: a grammatical additive 'also' is a house preference, shown as coaching", "She also has hypertension.", "Avoid 'also' as a linking word.", Linker, Fix: "In addition, she has hypertension."),
+        new("AU-W01c", "WA-06: a 'Grammar error' label on 'To add' is still the rejected claim", "To add, her sodium was 128 mmol/L.", "Grammar error: 'To add' is incorrect here.", Linker),
+        new("AU-W03a", "WA-07 (Donoghue 11): the DOB without a comma on the Re: line is accepted", "Re: Mrs Ann Donoghue DOB: 12/03/1950", "The DOB should follow the name after a comma on the Re: line.", Reference),
+        new("AU-W03b", "WA-07: the DOB on the next line is accepted", "DOB: 12/03/1950", "Place the date of birth on the same line as the patient name.", Reference),
+        new("AU-W04", "WA-08 (Donoghue, 168 words): length alone is information only", "", "The letter body is 168 words, below the recommended 180-200-word range, so relevant information may be missing.", Length),
+        new("AU-W05", "WA-09 (Sullivan 19): 'Salbutamol, 6 puffs' stays in digits", "Salbutamol, 6 puffs", "Numbers under ten should be written in words.", Dose, Fix: "Salbutamol, six puffs"),
+        new("AU-W06a", "WA-10 (Donoghue 5): a mixed date family is house consistency only", "On 01 January 2024", "Mixed date formats: use the same style as 08/01/2024 elsewhere in the letter.", DateFamily),
+        new("AU-W06b", "WA-10 (Sullivan 18): 'a.m.' and 'am' are both accepted", "at 2 a.m.", "Use 'am' without full stops.", DateFamily),
+        new("AU-W08", "WA-12 (Sullivan 20): a neutral observation of affect is a clinical finding", "He was visibly anxious and short of breath.", "'Visibly anxious' is an emotional observation; keep the letter neutral and remove it.", Observation),
+        new("AU-N01", "Negative control (Donoghue 1): a missing auxiliary next to 'also' keeps its finding", "She also experiencing nausea.", "Missing auxiliary verb: write 'She has also been experiencing nausea' or 'In addition, she has been experiencing nausea'.", null),
+        new("AU-N02", "Negative control (Sullivan 13): a fragment after 'To add,' keeps its finding", "To add, episode subsiding", "Sentence fragment: 'episode subsiding' has no verb; write 'To add, the episode subsided'.", null),
+        new("AU-N03", "Negative control: a DOB that contradicts the case notes keeps its finding", "Re: Mrs Ann Lee DOB: 12/03/1950", "The case notes record DOB 12/03/1951; the year is wrong.", null),
+        new("AU-N04", "Negative control: a named omission keeps its finding whatever the length", "", "At 168 words the letter leaves out the allergy to penicillin recorded in the case notes.", null),
+        new("AU-N05", "Negative control: a changed dose keeps its finding", "Salbutamol, 6 puffs", "The case notes record 2 puffs; the dose is wrong.", null),
+        new("AU-N06", "Negative control: a date that differs from the case notes keeps its finding", "On 01 January 2024", "The case notes date this visit 02 January 2024.", null),
+        new("AU-N07", "Negative control: an affect the case notes do not record keeps its finding", "She was visibly anxious.", "This observation is not recorded in the case notes.", null),
+        new("AU-N08", "Negative control: a judgemental label keeps its finding", "an anxious woman", "Judgemental label; describe the finding neutrally.", null),
+        new("AU-N09", "Negative control: a sentence that is too long is a clarity point, not a word-count point", "She was reviewed in the clinic, her sodium was low, her bruising was noted and her medicines were changed.", "This sentence is too long and hard to follow; split it.", null),
+        new("AU-N10", "Negative control: an extra full stop after 'a.m.' keeps its finding", "at 2 a.m. .", "Remove the extra full stop after a.m.", null),
     ];
 
     private const string Wording = "clinical_value_wording";
     private const string FamilyWording = "family_history_wording";
     private const string Diagnostic = "diagnostic_introduction";
+    private const string Linker = "additive_linker";
+    private const string Reference = "reference_line_layout";
+    private const string Length = "word_count_guide";
+    private const string Dose = "dose_digits";
+    private const string DateFamily = "date_format_family";
+    private const string Observation = "neutral_observation";
 
     // The grader and reviewer text every profession must carry unchanged.
     private static readonly string[] ContractMarkers =
@@ -107,6 +135,16 @@ public static class WritingGradingParityCheck
         "38. WA-04 Clinical introductions and diagnostic certainty",
         "39. Already-done actions",
         "40. Quote only the candidate's own text",
+        "41. WA-05 Additive linkers",
+        "42. WA-06 \"To add,\"",
+        "43. WA-07 Re: line and DOB layout",
+        "44. WA-08 Word count",
+        "45. WA-09 Numbers",
+        "46. WA-10 Dates and layout",
+        "47. WA-11 Urgent referrals",
+        "48. WA-12 Patient reference and neutral observations",
+        "49. WA-13 Professional output",
+        "Never double-count",
         "SOURCE-GROUNDING CHECK",
         "ADDENDUM FIVE",
         "severity advisory",
@@ -288,7 +326,7 @@ public static class WritingGradingParityCheck
     private static WritingValidatorSelfCheck.CaseResult ContractRow(
         ExamProfession profession, Func<AiGroundingContext, AiGroundedPrompt>? buildPrompt, HashSet<string> allProfessions)
     {
-        var name = $"{profession}: one candidate-grading contract (firewall 28-38, source-grounding, advisory severity) in the real grading prompt";
+        var name = $"{profession}: one candidate-grading contract (firewall 28-49, source-grounding, advisory severity) in the real grading prompt";
         if (buildPrompt is null) return new(Group, name, "grading_contract", true, false, false, "prompt builder not available");
         try
         {
@@ -392,6 +430,8 @@ public static class WritingGradingParityCheck
             var ok = doctrine.Count == 1
                 && texts.All(t => t.Contains("Valid English is never a fault, in any profession", StringComparison.Ordinal)
                     && t.Contains("Owner-taught clinical wording is valid English", StringComparison.Ordinal)
+                    && t.Contains("Owner rules of 1 Dec 2026 (WA-05..WA-13)", StringComparison.Ordinal)
+                    && t.Contains("Never double-count", StringComparison.Ordinal)
                     && t.Contains("wording check (computed)", StringComparison.Ordinal)
                     && t.Contains("Apply the SAME standard to every profession", StringComparison.Ordinal));
             return new(Group, name, "reviewer_contract", true, ok, ok,

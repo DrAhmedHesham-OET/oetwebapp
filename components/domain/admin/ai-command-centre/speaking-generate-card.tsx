@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
-import { aiCommandCentreApi, type AccJobDetail } from '@/lib/api/ai-command-centre';
+import { aiCommandCentreApi, withSpendConfirmation, type AccJobDetail } from '@/lib/api/ai-command-centre';
 import { speakingApi, type SpGenerateInput, type SpGenerateNowResult, type SpReadiness, type SpResolvedRequest } from '@/lib/api/aicc-speaking';
 import GenerationProgress from './generation-progress';
-import { Notice, errorText, fieldClass } from './shared';
+import { Notice, errorText, fieldClass, usd } from './shared';
 import { CARD_TYPES, PROFESSIONS, toLines } from './speaking-shared';
 import { Field, newKey } from './writing-ui';
 
@@ -23,7 +23,7 @@ interface Props {
 const SAMPLE_IDEA = 'Medicine, outpatient clinic. An anxious patient with shortness of breath is reluctant to undergo investigations.';
 const MIN_IDEA_CHARS = 10;
 const OTHER = '__other__';
-const STAGES: Record<string, string> = { 'sp.scenario': 'Writing the candidate card, interlocutor card, persona, facts and response rules' };
+const STAGES: Record<string, string> = { 'sp.scenario': 'Writing the candidate card, role-player card, internal persona, facts and response rules' };
 
 /** What the platform chose for the fields left on Auto, and why. */
 function ResolvedNote({ resolved }: { resolved: SpResolvedRequest }) {
@@ -76,6 +76,9 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
   const ideaOk = form.idea.trim().length >= MIN_IDEA_CHARS;
   const cap = form.spendCapUsd.trim() === '' ? undefined : Number(form.spendCapUsd);
   const capInvalid = cap !== undefined && (Number.isNaN(cap) || cap < 0);
+  const count = Math.max(1, Math.min(max, Number.parseInt(form.count, 10) || 1));
+  // The server's own estimate of one scenario, shown before the button is pressed. The server checks it again and asks before a large spend.
+  const perScenario = readiness?.estimatedCostPerScenarioUsd;
 
   async function generate() {
     setBusy(true);
@@ -95,12 +98,18 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
         persona: form.persona.trim() || undefined,
         challenge: form.challenge.trim() || undefined,
         title: form.title.trim() || undefined,
-        count: Math.max(1, Math.min(max, Number.parseInt(form.count, 10) || 1)),
+        count,
         spendCapUsd: cap,
         requiresSecondApproval: form.secondApproval,
         batchKey,
       };
-      setResult(await speakingApi.generateNow(input));
+      // Above the confirmation limit the server creates nothing and asks first; a yes sends the same request again with the answer.
+      const started = await withSpendConfirmation((confirmSpend) => speakingApi.generateNow({ ...input, confirmSpend }));
+      if (!started) {
+        setMessage({ tone: 'info', text: 'Nothing was started and nothing was charged.' });
+        return;
+      }
+      setResult(started);
       setBatchKey(newKey());
     } catch (e) {
       // A refusal means nothing was created: the reason below and the readiness checklist at the top say exactly what to switch on.
@@ -128,9 +137,9 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Generate Candidate and Interlocutor cards</CardTitle>
+          <CardTitle>Generate Candidate and Role-player cards</CardTitle>
           <CardDescription>
-            Describe the patient problem in a sentence or two. You get a paired Candidate Card and Interlocutor Card, the patient persona, the facts that may be disclosed and the conditional
+            Describe the patient problem in a sentence or two. You get a paired Candidate Card and Role-player Card, the internal AI persona, the facts that may be disclosed and the conditional
             response rules, as a draft. Nothing is approved or published automatically, and no candidate credit is used.
           </CardDescription>
         </CardHeader>
@@ -230,10 +239,17 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
 
           <div className="flex flex-wrap items-center gap-2">
             <Button className="min-h-11" disabled={busy || !ideaOk || capInvalid} loading={busy} onClick={() => void generate()}>
-              Generate Candidate and Interlocutor cards
+              Generate Candidate and Role-player cards
             </Button>
             {!ideaOk ? <span className="text-xs text-admin-fg-muted">Describe the patient problem first (at least {MIN_IDEA_CHARS} characters).</span> : null}
           </div>
+          {perScenario !== undefined ? (
+            <p className="text-xs text-admin-fg-muted">
+              Estimated cost: about {usd(perScenario * count)}
+              {count > 1 ? ` (${count} scenarios at about ${usd(perScenario)} each)` : ''}. {readiness?.estimateBasis ?? ''} An estimate, not a quote: the actual cost of each step is shown
+              when it finishes.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -259,7 +275,7 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
                 initial={j}
                 stageLabels={STAGES}
                 heading={result.items.length === 1 ? 'Progress' : `Scenario ${i + 1} of ${result.items.length}`}
-                readyText="Candidate card, interlocutor card, patient persona, facts that may be disclosed and conditional response rules are ready."
+                readyText="Candidate card, role-player card, internal persona, facts that may be disclosed and conditional response rules are ready."
                 openLabel="Open the scenario"
                 onOpen={(d) => void openFinished(d)}
               />

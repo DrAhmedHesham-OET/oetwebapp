@@ -14,7 +14,16 @@ public sealed record AiccFindingView(
 
 public sealed record AiccReviewRunView(
     string Id, string AssetVersionId, string Profile, int Round, string Status, string? Result, bool Degraded, string? DegradedReason,
-    IReadOnlyList<string> RequiredRoles, string? ReportJson, string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt);
+    IReadOnlyList<string> RequiredRoles, string? ReportJson, string StartedBy, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt,
+    decimal? CostUsd = null, bool FallbackWithheld = false);
+
+/// <summary>What one reviewer of a planned review is expected to cost: the average of its recent successful calls in the ledger, or the admin default when there are none.</summary>
+public sealed record AiccReviewRoleEstimate(string Role, string Provider, string Model, decimal PerCallUsd, int SampleSize, string? FallbackModel, decimal? FallbackUsd);
+
+/// <summary>The estimate shown before "Start review" (owner cost brief, 2 Dec 2026). <see cref="TotalUsd"/> is one call per reviewer on its first-choice model;
+/// <see cref="FallbackExtraUsd"/> is what the fallback models would add if every first choice failed. An estimate, never a quote.</summary>
+public sealed record AiccReviewEstimate(
+    string Profile, int Reviewers, decimal TotalUsd, decimal FallbackExtraUsd, int DynamicRolesNotEstimated, string Basis, IReadOnlyList<AiccReviewRoleEstimate> Roles);
 
 public sealed record AiccSnapshotView(
     string Id, string ReviewRunId, string Role, string Provider, string Model, string? ReasoningEffort, string InputText, string InputHash,
@@ -30,7 +39,13 @@ public sealed record AiccValidationOutcome(string Status, int Issues, IReadOnlyL
 public interface IAiccReviewService
 {
     Task<AiccValidationOutcome> ValidateAsync(string versionId, AiccActor actor, CancellationToken ct);
-    Task<AiccReviewRunView> StartReviewAsync(string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct);
+    /// <summary><paramref name="confirmSpend"/>: null = an internal caller that does not use the "this will cost about $X" confirmation; false = refuse with
+    /// <c>aicc_confirm_spend</c> when the estimate is above the admin's limit; true = the person confirmed. <paramref name="allowFallback"/> = the person approved
+    /// the reviewers' fallback models for this one review (only needed while 'Ask before a reviewer's fallback model is used' is on).</summary>
+    Task<AiccReviewRunView> StartReviewAsync(string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false);
+
+    /// <summary>The estimated cost of reviewing a version with a profile. Database reads only: it never calls a provider.</summary>
+    Task<AiccReviewEstimate> EstimateReviewAsync(string versionId, string profile, string? bundleId, CancellationToken ct);
 
     /// <summary>Stops the queued or running review of a version that is IN REVIEW (for example one orphaned by a restart of the worker) and returns the version to
     /// CODE VALIDATED, so a review can be started again at once. The stopped run is kept, marked as stopped by the person and the reason; nothing it might still
@@ -57,7 +72,8 @@ public sealed class AiccReviewService(
     IEnumerable<IAiccAssetValidator> validators,
     ILogger<AiccReviewService> logger) : IAiccReviewService
 {
-    private const string ValidatorsProfile = "validators";
+    /// <summary>The profile of an automatic-checks run (not a model review). Read by the approval status too.</summary>
+    internal const string ValidatorsProfile = "validators";
     private const int MaxAssetChars = 150_000;
     private const int ReviewerMaxTokens = 16_000;
 
@@ -66,7 +82,12 @@ public sealed class AiccReviewService(
 
     private sealed record ReviewerCfg(string Provider, string Model, string? Effort, ReviewerCfg? Fallback);
 
-    private sealed record RoleOutcome(string Role, string? Provider, string? Model, bool Ok, IReadOnlyList<AiccFindingDraft> Drafts, string? Error);
+    /// <summary>The recorded reason of a reviewer whose first-choice model failed while its fallback was not approved. A run ended this way starts with it.</summary>
+    public const string FallbackNotApproved = "Primary reviewer unavailable; fallback not approved";
+
+    /// <summary><paramref name="FallbackServed"/> = a fallback model answered; <paramref name="FallbackWithheld"/> = the first choice failed and the fallback was not approved.</summary>
+    private sealed record RoleOutcome(
+        string Role, string? Provider, string? Model, bool Ok, IReadOnlyList<AiccFindingDraft> Drafts, string? Error, bool FallbackServed = false, bool FallbackWithheld = false);
 
     // ── Validators (QA-01, QA-02) ───────────────────────────────────────────
 
@@ -147,7 +168,67 @@ public sealed class AiccReviewService(
 
     // ── Review start (QA-03) ────────────────────────────────────────────────
 
-    public async Task<AiccReviewRunView> StartReviewAsync(string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct)
+    public async Task<AiccReviewEstimate> EstimateReviewAsync(string versionId, string profile, string? bundleId, CancellationToken ct)
+    {
+        var version = await db.AiccAssetVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct)
+                      ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
+        var asset = await db.AiccAssets.AsNoTracking().FirstAsync(a => a.Id == version.AssetId, ct);
+        var plan = AiccReviewPolicies.PlanFor(profile, asset.Skill);
+        var bundle = await ResolveBundleAsync(asset, version, bundleId, ct);
+        var (reviewers, _) = ParsePolicy(bundle.ReviewPolicyJson);
+        return await EstimateAsync(plan, reviewers, ct);
+    }
+
+    /// <summary>One call per model reviewer, each priced at the average of its recent successful calls of the same role and model in the ledger, or at the admin default
+    /// when there is no such call yet. Dynamic roles (simulations) are counted but not priced: their cost depends on how long the simulated conversation runs.</summary>
+    private async Task<AiccReviewEstimate> EstimateAsync(AiccReviewPlan plan, Dictionary<string, ReviewerCfg> reviewers, CancellationToken ct)
+    {
+        var sample = Tunables.AiccSpendEstimateSample.Value;
+        var unmeasured = (decimal)Tunables.AiccReviewEstimatedCostPerCallUsd.Value;
+        var roles = new List<AiccReviewRoleEstimate>();
+        decimal total = 0m;
+        decimal fallbackExtra = 0m;
+        foreach (var role in plan.ModelRoles)
+        {
+            if (!reviewers.TryGetValue(role, out var cfg)) continue;
+            var primary = await AverageCallCostAsync(role, cfg, sample, ct);
+            var perCall = primary.Average ?? unmeasured;
+            total += perCall;
+            decimal? fallbackUsd = null;
+            if (cfg.Fallback is { } fallback)
+            {
+                fallbackUsd = (await AverageCallCostAsync(role, fallback, sample, ct)).Average ?? unmeasured;
+                fallbackExtra += fallbackUsd.Value;
+            }
+
+            roles.Add(new AiccReviewRoleEstimate(role, cfg.Provider, cfg.Model, decimal.Round(perCall, 4), primary.Sample, cfg.Fallback?.Model,
+                fallbackUsd is null ? null : decimal.Round(fallbackUsd.Value, 4)));
+        }
+
+        var measured = roles.Count(r => r.SampleSize > 0);
+        var basis = "Estimate only: one call per reviewer. " + measured + " of " + roles.Count + " reviewer(s) are priced from their last successful calls in the ledger (up to "
+            + sample + " each); the rest use the default of $" + AiccSpend.Usd(unmeasured) + " per call (Tunables: Estimated cost of one reviewer call). A repair call adds to it."
+            + (plan.DynamicRoles.Count > 0 ? " " + plan.DynamicRoles.Count + " simulation role(s) of this profile are not priced here." : "");
+        return new AiccReviewEstimate(plan.Profile, roles.Count, decimal.Round(total, 4), decimal.Round(fallbackExtra, 4), plan.DynamicRoles.Count, basis, roles);
+    }
+
+    private async Task<(decimal? Average, int Sample)> AverageCallCostAsync(string role, ReviewerCfg cfg, int sample, CancellationToken ct)
+    {
+        var provider = cfg.Provider;
+        var model = cfg.Model;
+        // The snapshot keeps the model the provider reported, which may be a dated form of the model that was asked for.
+        var ids = await db.AiccReviewerInputSnapshots.AsNoTracking()
+            .Where(s => s.Role == role && s.Status == "ok" && s.LedgerEntryId != null && s.Provider == provider && (s.Model == model || s.Model.StartsWith(model)))
+            .OrderByDescending(s => s.CreatedAt).Take(sample).Select(s => s.LedgerEntryId!).ToListAsync(ct);
+        if (ids.Count == 0) return (null, 0);
+        var costs = await db.AiccLedgerEntries.AsNoTracking().Where(l => ids.Contains(l.Id))
+            .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
+        if (costs.Count == 0) return (null, 0);
+        return (costs.Average(c => c.ActualChargeUsd ?? c.EstimatedCostUsd), costs.Count);
+    }
+
+    public async Task<AiccReviewRunView> StartReviewAsync(
+        string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false)
     {
         if (!actor.IsHuman) throw ApiException.Forbidden("aicc_forbidden", "A review is started by a person.");
         if (!Tunables.AiccReviewEnabled.Value)
@@ -203,17 +284,28 @@ public sealed class AiccReviewService(
                 throw ApiException.Conflict("aicc_no_rulebook", $"No approved rulebook can ground a {asset.Skill} review for {ground.Profession}: {ex.Message}");
             }
 
+            // Spend controls (owner cost brief, 2 Dec 2026): the dollar limits are checked against what is already spent PLUS this review's estimate, and an
+            // estimate above the admin's confirmation limit needs the person's explicit yes. Nothing has been queued or paid for yet.
+            var estimate = await EstimateAsync(plan, reviewers, ct);
+            var fallbackAllowed = allowFallback || !Tunables.AiccReviewFallbackRequiresApproval.Value;
+            var planned = estimate.TotalUsd + (fallbackAllowed ? estimate.FallbackExtraUsd : 0m);
+            await spend.EnsureCanSpendAsync(asset.Skill, AiccPurposes.Review, planned, ct);
+            if (confirmSpend is { } confirmed)
+                AiccSpend.RequireConfirmation(planned, confirmed,
+                    "a " + profile + " review by " + estimate.Reviewers + " reviewer(s)" + (fallbackAllowed && estimate.FallbackExtraUsd > 0 ? ", fallback models included" : ""));
+
             var round = await RoundForAsync(version, ct);
             var now = AiccHash.NowMicros();
             var run = new AiccReviewRun
             {
                 Id = Guid.NewGuid().ToString("N"), AssetVersionId = versionId, Profile = profile, Round = round, Status = "queued",
-                RequiredRolesJson = JsonSupport.Serialize(new { roles = plan.AllRoles, bundleId = bundle.Id, loops = policyLoops }),
+                RequiredRolesJson = JsonSupport.Serialize(new { roles = plan.AllRoles, bundleId = bundle.Id, loops = policyLoops, allowFallback }),
                 StartedBy = actor.Id, StartedAt = now,
             };
             db.AiccReviewRuns.Add(run);
             await assets.TransitionAsync(versionId, AiccAssetStatuses.InReview, AiccActor.System(), $"Review requested by {actor.Name}", ct);
-            await audit.AppendAsync(actor, "review.queued", "review_run", run.Id, null, new { versionId, profile, round, bundleId = bundle.Id, roles = plan.AllRoles }, null, ct);
+            await audit.AppendAsync(actor, "review.queued", "review_run", run.Id, null,
+                new { versionId, profile, round, bundleId = bundle.Id, roles = plan.AllRoles, allowFallback, estimateUsd = planned }, null, ct);
             await db.SaveChangesAsync(ct);
             return ToRunView(run);
         }, ct);
@@ -420,14 +512,20 @@ public sealed class AiccReviewService(
 
         string? bundleId = null;
         int? policyLoops = null;
+        var fallbackApproved = false;
         using (var doc = JsonDocument.Parse(run.RequiredRolesJson))
         {
             if (doc.RootElement.ValueKind == JsonValueKind.Object)
             {
                 if (doc.RootElement.TryGetProperty("bundleId", out var b) && b.ValueKind == JsonValueKind.String) bundleId = b.GetString();
                 if (doc.RootElement.TryGetProperty("loops", out var l) && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out var n)) policyLoops = n;
+                if (doc.RootElement.TryGetProperty("allowFallback", out var f) && f.ValueKind == JsonValueKind.True) fallbackApproved = true;
             }
         }
+
+        // No unapproved paid fallback (owner cost brief, 2 Dec 2026): a reviewer's fallback model runs only when the person approved it for this review,
+        // or when the admin switched the approval rule off.
+        var allowFallback = fallbackApproved || !Tunables.AiccReviewFallbackRequiresApproval.Value;
 
         var bundle = await db.AiccReleaseBundles.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bundleId, ct)
                      ?? throw new InvalidOperationException("The bundle this review was queued with no longer exists.");
@@ -464,7 +562,14 @@ public sealed class AiccReviewService(
                 continue;
             }
 
-            outcomes.Add(await RunRoleAsync(run, version, bundle.AgentId, asset.Skill, role, cfg, lines, rendered, ground, () => ++callNo, ct));
+            var outcome = await RunRoleAsync(run, version, bundle.AgentId, asset.Skill, role, cfg, lines, rendered, ground, () => ++callNo, allowFallback, ct);
+            outcomes.Add(outcome);
+            if (outcome.FallbackWithheld)
+            {
+                // Stop before the remaining reviewers are paid for: without this reviewer the review could only end degraded.
+                await EndWithoutFallbackAsync(run, version.Id, outcome, outcomes, ct);
+                return;
+            }
         }
 
         foreach (var dynamicRole in plan.DynamicRoles)
@@ -534,7 +639,8 @@ public sealed class AiccReviewService(
         var reportJson = JsonSupport.Serialize(new
         {
             reasons,
-            rolesCompleted = ok.Select(o => new { o.Role, o.Provider, o.Model }),
+            rolesCompleted = ok.Select(o => new { o.Role, o.Provider, o.Model, Fallback = o.FallbackServed }),
+            fallbackServed = ok.Where(o => o.FallbackServed).Select(o => o.Role),
             rolesFailed = outcomes.Where(o => !o.Ok).Select(o => new { o.Role, o.Error }),
             rolesMissing = missing,
             providers = ok.Where(o => o.Provider is not null).Select(o => o.Provider).Distinct(),
@@ -567,6 +673,41 @@ public sealed class AiccReviewService(
         }, ct);
     }
 
+    /// <summary>Ends a run whose reviewer needed a fallback model that was not approved. Like a run a person stopped, it carries no verdict and saves no findings,
+    /// and the version returns to CODE VALIDATED, so the review can be started again at once (with the fallback, if the person approves it). A BLOCKED verdict
+    /// could not be reviewed again. The calls already made stay in the ledger and in the run's report.</summary>
+    private async Task EndWithoutFallbackAsync(AiccReviewRun run, string versionId, RoleOutcome withheld, IReadOnlyList<RoleOutcome> outcomes, CancellationToken ct)
+    {
+        var reason = FallbackNotApproved + " (" + AiccRoles.Label(withheld.Role) + "). No verdict was reached and nothing was saved: start the review again, "
+            + "with the fallback model if you approve it.";
+        var cost = await ledger.SumRunCostAsync(run.Id, ct);
+        var reportJson = JsonSupport.Serialize(new
+        {
+            reasons = new[] { reason },
+            rolesCompleted = outcomes.Where(o => o.Ok).Select(o => new { o.Role, o.Provider, o.Model, Fallback = o.FallbackServed }),
+            rolesFailed = outcomes.Where(o => !o.Ok).Select(o => new { o.Role, o.Error }),
+            fallbackWithheld = new[] { withheld.Role },
+            round = run.Round,
+            estimatedCostUsd = cost,
+        });
+        await tx.RunAsync(async () =>
+        {
+            // The reaper or a person may have ended this run meanwhile: if so, nothing here may overwrite that.
+            await db.Entry(run).ReloadAsync(ct);
+            if (run.Status != "running") return;
+            run.Status = "failed";
+            run.Result = null;
+            run.Degraded = true;
+            run.DegradedReason = Clip(reason, 512);
+            run.CompletedAt = AiccHash.NowMicros();
+            run.ReportJson = reportJson;
+            await assets.TransitionAsync(versionId, AiccAssetStatuses.CodeValidated, AiccActor.System(), Clip(reason, 200), ct);
+            await audit.AppendAsync(AiccActor.System(), "review.fallback_withheld", "review_run", run.Id, null,
+                new { versionId, role = withheld.Role, versionStatus = AiccAssetStatuses.CodeValidated }, reason, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+    }
+
     private sealed record Grounding(RuleKind Kind, ExamProfession Profession, string? LetterType, string? CardType);
 
     private static Grounding BuildGrounding(AiccAsset asset, AiccAssetVersion version)
@@ -593,21 +734,25 @@ public sealed class AiccReviewService(
 
     private async Task<RoleOutcome> RunRoleAsync(
         AiccReviewRun run, AiccAssetVersion version, string agentId, string skill, string role, ReviewerCfg cfg,
-        IReadOnlyList<KeyValuePair<string, string>> lines, string rendered, Grounding ground, Func<int> nextCall, CancellationToken ct)
+        IReadOnlyList<KeyValuePair<string, string>> lines, string rendered, Grounding ground, Func<int> nextCall, bool allowFallback, CancellationToken ct)
     {
         string? lastError = null;
+        var hop = 0;
         foreach (var c in Chain(cfg))
         {
+            var isFallback = hop++ > 0;
+            if (isFallback && !allowFallback)
+                return new RoleOutcome(role, null, null, false, [], FallbackNotApproved + ". First choice: " + (lastError ?? "no answer") + ".", FallbackWithheld: true);
             try
             {
                 var userInput = AiccReviewerPrompts.Build(role, skill, rendered);
-                var first = await CallProviderAsync(run, version, agentId, role, c, ground, userInput, nextCall(), ct);
+                var first = await CallProviderAsync(run, version, agentId, role, c, ground, userInput, nextCall(), isFallback, ct);
                 var parsed = AiccFindingParser.Parse(first.Completion);
                 if (!parsed.Ok)
                 {
                     // MODEL-03: one bounded repair attempt, then a clear failure (never prose treated as data).
                     var repairInput = userInput + "\n\n" + AiccReviewerPrompts.RepairInstruction + "\n\nYour previous reply:\n" + Clip(first.Completion, 4000);
-                    var second = await CallProviderAsync(run, version, agentId, role, c, ground, repairInput, nextCall(), ct);
+                    var second = await CallProviderAsync(run, version, agentId, role, c, ground, repairInput, nextCall(), isFallback, ct);
                     parsed = AiccFindingParser.Parse(second.Completion);
                     first = second;
                 }
@@ -621,7 +766,7 @@ public sealed class AiccReviewService(
                 var drafts = parsed.Findings.Select(f => new AiccFindingDraft(
                     role, first.Provider, first.Model, f.Severity, f.Category, f.Anchor, f.Quote, f.SourceRef, f.RuleId, f.Explanation, f.SuggestedFix,
                     f.Confidence, AiccQuoteVerifier.Verify(lines, f.Anchor, f.Quote))).ToList();
-                return new RoleOutcome(role, first.Provider, first.Model, true, drafts, null);
+                return new RoleOutcome(role, first.Provider, first.Model, true, drafts, null, FallbackServed: isFallback);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -641,7 +786,8 @@ public sealed class AiccReviewService(
 
     /// <summary>One physical reviewer call: the exact visible input and the output are stored for the Super Admin, and one ledger row is written whether it worked or not.</summary>
     private async Task<ProviderAnswer> CallProviderAsync(
-        AiccReviewRun run, AiccAssetVersion version, string agentId, string role, ReviewerCfg cfg, Grounding ground, string userInput, int callNo, CancellationToken ct)
+        AiccReviewRun run, AiccAssetVersion version, string agentId, string role, ReviewerCfg cfg, Grounding ground, string userInput, int callNo, bool fallback,
+        CancellationToken ct)
     {
         // Switches and the daily dollar limit are checked before every single paid call, not only when the review starts.
         await spend.EnsureCanSpendAsync(ground.Kind.ToString().ToLowerInvariant(), AiccPurposes.Review, ct);
@@ -684,8 +830,8 @@ public sealed class AiccReviewService(
 
             var provider = string.IsNullOrWhiteSpace(result.ResolvedProvider) ? cfg.Provider : result.ResolvedProvider;
             var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? cfg.Model : result.ResolvedModel;
-            var entry = await ledger.RecordAsync(NewLedger(run, version, agentId, role, provider, model, cfg.Effort, result.Usage, result.EstimatedCostUsd,
-                result.LatencyMs, "ok", null, result.UsageRecordId), ct);
+            var entry = await ledger.RecordAsync(NewLedger(run, version, agentId, role, provider, model, cfg, result.Usage, result.EstimatedCostUsd,
+                result.LatencyMs, "ok", null, result.UsageRecordId, started, result.RetryCount, fallback, null), ct);
             snapshot.Status = "ok";
             snapshot.OutputText = result.Completion;
             snapshot.LatencyMs = result.LatencyMs;
@@ -700,7 +846,8 @@ public sealed class AiccReviewService(
             var timedOut = ex is OperationCanceledException && !ct.IsCancellationRequested;
             var latency = (int)Math.Min(int.MaxValue, (DateTimeOffset.UtcNow - started).TotalMilliseconds);
             var code = timedOut ? "timeout" : ex.GetType().Name;
-            var entry = await ledger.RecordAsync(NewLedger(run, version, agentId, role, cfg.Provider, cfg.Model, cfg.Effort, null, 0, latency, "error", code, null), CancellationToken.None);
+            var entry = await ledger.RecordAsync(NewLedger(run, version, agentId, role, cfg.Provider, cfg.Model, cfg, null, 0, latency, "error", code, null,
+                started, 0, fallback, AiccLedgerDetail.SafeFailureReason(ex, timedOut)), CancellationToken.None);
             snapshot.Status = "error";
             snapshot.ErrorMessage = Clip(timedOut ? "The reviewer did not answer in time." : ex.Message, 1000);
             snapshot.LatencyMs = latency;
@@ -710,17 +857,29 @@ public sealed class AiccReviewService(
         }
     }
 
+    /// <summary>One ledger row for one physical reviewer call. <paramref name="fallback"/> = the call went to the reviewer's fallback model, which the row records
+    /// (a provider other than the one configured answering counts as a fallback too).</summary>
     private static AiccLedgerEntry NewLedger(
-        AiccReviewRun run, AiccAssetVersion version, string agentId, string role, string provider, string model, string? effort,
-        AiUsage? usage, decimal cost, int latencyMs, string status, string? errorCode, string? usageRecordId)
-        => new()
+        AiccReviewRun run, AiccAssetVersion version, string agentId, string role, string provider, string model, ReviewerCfg cfg,
+        AiUsage? usage, decimal cost, int latencyMs, string status, string? errorCode, string? usageRecordId,
+        DateTimeOffset started, int retries, bool fallback, string? failureReason)
+    {
+        var finished = DateTimeOffset.UtcNow;
+        return new AiccLedgerEntry
         {
             Id = Guid.NewGuid().ToString("N"), ReviewRunId = run.Id, AgentId = agentId, AssetVersionId = version.Id, Kind = "review",
-            Provider = provider, Model = model, ReasoningEffort = effort,
+            Provider = provider, Model = model, ReasoningEffort = cfg.Effort,
             InputUnits = usage?.PromptTokens ?? 0, OutputUnits = usage?.CompletionTokens ?? 0, CachedUnits = usage?.CacheReadTokens ?? 0,
-            LatencyMs = latencyMs, Status = status, ErrorCode = errorCode, EstimatedCostUsd = cost, UsageRecordId = usageRecordId,
-            ActorId = run.StartedBy, CreatedAt = DateTimeOffset.UtcNow,
+            Retries = Math.Max(0, retries), LatencyMs = latencyMs, Status = status, ErrorCode = errorCode, EstimatedCostUsd = cost, UsageRecordId = usageRecordId,
+            ActorId = run.StartedBy, CreatedAt = finished,
+            DetailJson = new AiccLedgerDetail(
+                Operation: "review", Role: role, AssetId: version.AssetId, CacheWriteTokens: usage?.CacheWriteTokens ?? 0, StartedAt: started, FinishedAt: finished,
+                Outcome: status, FailureReason: failureReason,
+                FallbackServed: fallback || !string.Equals(provider, cfg.Provider, StringComparison.OrdinalIgnoreCase),
+                RequestedModel: string.Equals(model, cfg.Model, StringComparison.OrdinalIgnoreCase) ? null : cfg.Model,
+                CorrelationId: run.Id).ToJson(),
         };
+    }
 
     // ── Reading the results ─────────────────────────────────────────────────
 
@@ -737,7 +896,16 @@ public sealed class AiccReviewService(
                 s.OutputText, s.Status, s.ErrorMessage, s.LatencyMs, s.CreatedAt)).ToList();
         }
 
-        return new AiccReviewDetail(runs.Select(ToRunView).ToList(), findings.Select(ToFindingView).ToList(), snapshots);
+        // What each run actually cost, from the ledger (the provider's own charge where it reported one, otherwise the platform's estimate).
+        var allRunIds = runs.Select(r => r.Id).ToList();
+        var costRows = await db.AiccLedgerEntries.AsNoTracking()
+            .Where(l => l.ReviewRunId != null && allRunIds.Contains(l.ReviewRunId))
+            .Select(l => new { l.ReviewRunId, l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
+        var costs = costRows.GroupBy(c => c.ReviewRunId!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(c => c.ActualChargeUsd ?? c.EstimatedCostUsd), StringComparer.Ordinal);
+
+        return new AiccReviewDetail(
+            runs.Select(r => ToRunView(r, costs.TryGetValue(r.Id, out var cost) ? cost : (decimal?)null)).ToList(), findings.Select(ToFindingView).ToList(), snapshots);
     }
 
     public async Task<IReadOnlyList<AiccInboxItem>> InboxAsync(CancellationToken ct)
@@ -821,7 +989,7 @@ public sealed class AiccReviewService(
         => new(f.Id, f.ReviewRunId, f.AssetVersionId, f.ReviewerRole, f.Provider, f.Model, f.Severity, f.Category, f.LocationSpan, f.EvidenceQuote,
             f.SourceRef, f.RuleId, f.Explanation, f.SuggestedFix, f.Confidence, f.QuoteVerified, f.Status, f.DuplicateOfId, f.CreatedAt);
 
-    private static AiccReviewRunView ToRunView(AiccReviewRun r)
+    private static AiccReviewRunView ToRunView(AiccReviewRun r, decimal? costUsd = null)
     {
         var roles = new List<string>();
         try
@@ -839,7 +1007,8 @@ public sealed class AiccReviewService(
         }
 
         return new AiccReviewRunView(r.Id, r.AssetVersionId, r.Profile, r.Round, r.Status, r.Result, r.Degraded, r.DegradedReason, roles, r.ReportJson,
-            r.StartedBy, r.StartedAt, r.CompletedAt);
+            r.StartedBy, r.StartedAt, r.CompletedAt, costUsd,
+            r.Status == "failed" && r.Result is null && (r.DegradedReason ?? "").StartsWith(FallbackNotApproved, StringComparison.Ordinal));
     }
 }
 

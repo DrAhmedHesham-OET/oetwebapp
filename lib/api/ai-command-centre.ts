@@ -3,9 +3,21 @@
  * The server returns identifiers, versions, statuses and findings only: no provider key material, ever. The API enforces every
  * permission and every state transition; this client only mirrors them for the screens.
  */
-import { apiClient } from '@/lib/api';
+import { apiClient, fetchAuthorizedBlob, isApiError } from '@/lib/api';
 
 const base = '/v1/admin/ai-command-centre';
+
+/** Runs a paid start. When the server answers 409 `aicc_confirm_spend` ("This will cost about $X. Continue?") it asks the person and, on yes, sends the
+ * same request again with the confirmation. Resolves with null when the person says no. Every other error is thrown as it is. */
+export async function withSpendConfirmation<T>(run: (confirmSpend: boolean) => Promise<T>): Promise<T | null> {
+  try {
+    return await run(false);
+  } catch (e) {
+    if (!isApiError(e) || e.code !== 'aicc_confirm_spend') throw e;
+    if (typeof window === 'undefined' || !window.confirm(e.message)) return null;
+    return run(true);
+  }
+}
 
 export type AccActivation = 'active' | 'planned' | 'disabled';
 export type AccEnvironment = 'draft' | 'staging' | 'production';
@@ -115,6 +127,8 @@ export interface AccJobStep {
   errorMessage: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  /** What the step's paid calls cost (the provider's charge where reported, else the estimate). Null when the step made no paid call. */
+  costUsd?: number | null;
 }
 
 export interface AccJobDetail {
@@ -135,6 +149,8 @@ export interface AccLedgerRow {
   failures: number;
   retries: number;
   averageLatencyMs: number;
+  /** Per call: the charge the provider reported, else the platform's estimate. The figure the dollar limits add up. */
+  costUsd?: number;
 }
 
 export interface AccLedgerReport {
@@ -145,6 +161,121 @@ export interface AccLedgerReport {
   total: AccLedgerRow;
   truncated: boolean;
   reconciliationNote: string;
+}
+
+/** One physical call with every recorded field. Never a key: `billingAccount` is the provider row code and a key fingerprint. */
+export interface AccLedgerCall {
+  id: string;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  jobId: string | null;
+  stepId: string | null;
+  stepName: string | null;
+  reviewRunId: string | null;
+  agentId: string | null;
+  assetId: string | null;
+  assetVersionId: string | null;
+  kind: string;
+  operation: string;
+  reviewerRole: string | null;
+  provider: string;
+  model: string | null;
+  requestedModel: string | null;
+  reasoningEffort: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  ocrPages: number;
+  audioSeconds: number;
+  retries: number;
+  latencyMs: number;
+  estimatedCostUsd: number;
+  actualChargeUsd: number | null;
+  billingAccount: string;
+  /** api_credit | cash | subscription | unverified | (not recorded) */
+  funding: string;
+  outcome: string;
+  errorCode: string | null;
+  failureReason: string | null;
+  fallbackServed: boolean;
+  correlationId: string | null;
+  usageRecordId: string | null;
+  actorId: string | null;
+}
+
+export interface AccLedgerCallPage {
+  from: string;
+  to: string;
+  total: number;
+  skip: number;
+  take: number;
+  items: AccLedgerCall[];
+}
+
+/** The estimate shown before "Start review": one call per reviewer on its first-choice model. An estimate, never a quote. */
+export interface AccReviewEstimate {
+  profile: string;
+  reviewers: number;
+  totalUsd: number;
+  /** What the fallback models would add if every first choice failed. */
+  fallbackExtraUsd: number;
+  dynamicRolesNotEstimated: number;
+  basis: string;
+  roles: Array<{ role: string; provider: string; model: string; perCallUsd: number; sampleSize: number; fallbackModel: string | null; fallbackUsd: number | null }>;
+}
+
+export type AccActionKey = 'start_review' | 'stop_review' | 'approve' | 'stage' | 'publish' | 'unpublish' | 'rollback';
+
+/** Everything the one-screen workflow shows about a version. The server builds it from database reads only and decides every `allowed`. */
+export interface AccApprovalStatus {
+  versionId: string;
+  assetId: string;
+  versionNumber: number;
+  status: string;
+  label: string;
+  meaning: string;
+  contentHash: string;
+  hashVerified: boolean;
+  isNewestVersion: boolean;
+  blockers: Array<{ message: string; neverOverridable: boolean }>;
+  approveNeedsOverride: boolean;
+  overrideReasonMin: number;
+  checks: Array<{ key: string; state: 'ok' | 'missing' | 'stale' | 'failed' | 'pending'; message: string }>;
+  latestReview: {
+    runId: string;
+    profile: string;
+    round: number;
+    status: string;
+    result: string | null;
+    degraded: boolean;
+    degradedReason: string | null;
+    startedAt: string;
+    completedAt: string | null;
+    fallbackWithheld: boolean;
+  } | null;
+  openCritical: number;
+  openHigh: number;
+  openMedium: number;
+  openLow: number;
+  actions: Array<{ key: AccActionKey; allowed: boolean; reason: string | null }>;
+  isSuperAdmin: boolean;
+  canEdit: boolean;
+  approvalsRecorded: number;
+  approvalsRequired: number;
+  approvals: Array<{
+    ordinal: number;
+    approver: string;
+    approverName: string;
+    decision: string;
+    at: string;
+    versionId: string;
+    contentHash: string;
+    overrideReason: string | null;
+  }>;
+  reviewEstimate: AccReviewEstimate | null;
+  reviewEstimateNote: string | null;
 }
 
 export interface AccAsset {
@@ -217,7 +348,8 @@ export interface AccOverview {
   jobs: { byStatus: Array<{ status: string; count: number }>; completedLast24h: number };
   assets: { byCurrentStatus: Array<{ status: string; count: number }>; awaitingApproval: number };
   review: { openCriticalOrHigh: number };
-  ledgerLast24h: { calls: number; estimatedCostUsd: number; failures: number };
+  /** `costUsd` and `estimatedCostUsd` carry the same figure: the provider's charge where it was reported, otherwise the estimate. */
+  ledgerLast24h: { calls: number; costUsd?: number; estimatedCostUsd: number; failures: number };
 }
 
 export interface AccAuditRow {
@@ -280,6 +412,10 @@ export interface AccReviewRun {
   startedBy: string;
   startedAt: string;
   completedAt: string | null;
+  /** What the run's calls cost so far (charge where reported, else estimate). Null for a run that made no paid call. */
+  costUsd?: number | null;
+  /** True when the run ended because a reviewer's first-choice model failed and its fallback model was not approved. */
+  fallbackWithheld?: boolean;
 }
 
 export interface AccSnapshot {
@@ -407,8 +543,13 @@ export const aiCommandCentreApi = {
 
   ledger: (params: { groupBy?: string; since?: string; until?: string } = {}) =>
     apiClient.get<{ groupKeys: string[]; report: AccLedgerReport }>(`${base}/ledger${q(params)}`),
+  /** One page of the calls in a range (ISO instants), newest first, each with every recorded field. */
+  ledgerCalls: (params: { from?: string; to?: string; skip?: number; take?: number } = {}) =>
+    apiClient.get<AccLedgerCallPage>(`${base}/ledger/calls${q(params)}`),
+  /** Every call of a range as a CSV file (Super Admin). */
+  ledgerCsv: (params: { from?: string; to?: string } = {}) => fetchAuthorizedBlob(`${base}/ledger/export.csv${q(params)}`),
 
-  assets: (params: { skill?: string; status?: string; search?: string; take?: number } = {}) =>
+  assets: (params: { skill?: string; status?: string; search?: string; take?: number; assetType?: string } = {}) =>
     apiClient.get<{ items: AccAsset[] }>(`${base}/assets${q(params)}`),
   asset: (assetId: string) => apiClient.get<AccAssetDetail>(`${base}/assets/${encodeURIComponent(assetId)}`),
   version: (versionId: string) =>
@@ -446,8 +587,14 @@ export const aiCommandCentreApi = {
 
   validate: (versionId: string) =>
     apiClient.post<{ status: string; issues: number; findings: AccFinding[] }>(`${base}/versions/${encodeURIComponent(versionId)}/validate`),
-  startReview: (versionId: string, profile: 'light' | 'standard' | 'deep', bundleId?: string) =>
-    apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review`, { profile, bundleId }),
+  /** The owner-facing status of a version: state, blockers, checks, allowed actions with the reason for each refused one, the recorded approval and the
+   * estimated cost of a review with `profile`. Reads only; it never starts a paid call. */
+  approvalStatus: (versionId: string, profile?: 'light' | 'standard' | 'deep') =>
+    apiClient.get<AccApprovalStatus>(`${base}/versions/${encodeURIComponent(versionId)}/approval-status${q({ profile })}`),
+  /** `confirmSpend` answers the server's "this will cost about $X" question (see `withSpendConfirmation`); `allowFallback` approves the reviewers' fallback
+   * models for this one review. */
+  startReview: (versionId: string, profile: 'light' | 'standard' | 'deep', bundleId?: string, opts: { confirmSpend?: boolean; allowFallback?: boolean } = {}) =>
+    apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review`, { profile, bundleId, ...opts }),
   /** Stops a queued or running review (for example one lost when the worker restarted) and returns the version to code-validated so a review can start again. */
   stopReview: (versionId: string, reason?: string) =>
     apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review/stop`, { reason }),

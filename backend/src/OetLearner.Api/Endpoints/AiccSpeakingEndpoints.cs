@@ -46,9 +46,10 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await scenarios.AnalyseAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // Exam-style PDFs: kind = candidate | interlocutor | pack. An approved scenario gives the clean file; a draft is refused unless reviewCopy=true, which prints
-        // a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026). The interlocutor card carries the hidden information:
-        // it is an admin and tutor document and these are admin routes only.
+        // Exam-style PDFs: kind = candidate | interlocutor | persona | pack. Three separate outputs from one scenario: the candidate card, the role-player
+        // card (kind interlocutor: setting, role, background and prompts only) and the CONFIDENTIAL internal persona (kind persona: the hidden facts with
+        // their disclosure rules and the patient's behaviour). pack = the two cards. An approved scenario gives the clean file; a draft is refused unless
+        // reviewCopy=true, which prints a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026). Admin routes only.
         g.MapGet("/speaking/versions/{versionId}/pdf", async (string versionId, string? kind, bool? reviewCopy, HttpContext http, IAiccOetPdfService pdf, CancellationToken ct) =>
             {
                 var file = await pdf.SpeakingAsync(versionId, kind ?? "candidate", reviewCopy ?? false, AiccActor.FromPrincipal(http.User), ct);
@@ -117,17 +118,32 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await tests.FinishAsync(testId, body.Passed, body.Notes, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // Discard and restart: the unfinished test is marked abandoned (kept and audited, never a pass or a fail) so the next start creates a fresh one.
+        g.MapPost("/speaking/card-tests/{testId}/abandon", async (string testId, HttpContext http, IAiccSpCardTestService tests, CancellationToken ct)
+                => Results.Ok(await tests.AbandonAsync(testId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         // ── Test this card live: a real spoken conversation with the patient on the live voice provider (admin only, no candidate record or credit) ──
         g.MapPost("/speaking/versions/{versionId}/live-tests", async (string versionId, LiveStartRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
                 => Results.Ok(await live.StartAsync(versionId, body.Sdp, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // The list also carries the two countdowns of the test screen (preparation, then speaking), both admin tunables.
         g.MapGet("/speaking/versions/{versionId}/live-tests", async (string versionId, IAiccSpLiveTestService live, CancellationToken ct)
-                => Results.Ok(new { items = await live.ListAsync(versionId, ct) }))
+                => Results.Ok(new
+                {
+                    items = await live.ListAsync(versionId, ct),
+                    prepSeconds = Tunables.AiccSpLiveTestPrepSeconds.Value,
+                    speakSeconds = Tunables.AiccSpLiveTestSpeakSeconds.Value,
+                }))
             .WithAdminRead("AdminAiccReview");
 
         g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
                 => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        g.MapPost("/speaking/live-tests/{testId}/abandon", async (string testId, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
+                => Results.Ok(await live.AbandonAsync(testId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
         // ── Voice assignment and the opening-line preview of a version ─────

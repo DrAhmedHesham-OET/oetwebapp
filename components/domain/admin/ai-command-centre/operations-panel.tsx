@@ -11,6 +11,7 @@ import {
   type PgCatalogueModel,
   type PgEstimate,
   type PgFieldDef,
+  type PgMoneyLine,
   type PgProviderStatus,
 } from '@/lib/api/aicc-playground';
 import SpendAlertsCard from './spend-alerts-card';
@@ -300,6 +301,202 @@ function Estimator() {
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+// ── period totals, who pays, efficiency ────────────────────────────────────
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/** This UTC month so far, or the whole previous UTC month: the same months the monthly spend limit counts. */
+function monthPeriod(previous: boolean): { from: string; to: string } {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  return previous ? { from: isoDay(new Date(Date.UTC(y, m - 1, 1))), to: isoDay(new Date(Date.UTC(y, m, 0))) } : { from: isoDay(new Date(Date.UTC(y, m, 1))), to: isoDay(now) };
+}
+
+function MoneyLines({ title, lines }: { title: string; lines: PgMoneyLine[] }) {
+  return (
+    <div className="min-w-[18rem] flex-1 overflow-x-auto">
+      <table className={tableClass}>
+        <thead>
+          <tr>
+            <th className={thClass}>{title}</th>
+            <th className={thClass}>Calls</th>
+            <th className={thClass}>Cost</th>
+            <th className={thClass}>Estimated</th>
+            <th className={thClass}>Provider charge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.key}>
+              <td className={tdClass}>{l.key}</td>
+              <td className={tdClass}>{l.calls}</td>
+              <td className={tdClass}>{usd(l.ledgerUsd)}</td>
+              <td className={tdClass}>{usd(l.estimatedUsd)}</td>
+              <td className={tdClass}>{l.actualUsd === null ? 'not reported' : usd(l.actualUsd)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One chosen period: ledger totals against the statement figure typed for the same dates, the totals by funding source and billing account, the calls under no
+ *  job, the plain statement of what the platform can and cannot know about who pays, and the read-only efficiency figures. Reads the ledger only; calls no model. */
+function PeriodReport() {
+  const [draft, setDraft] = useState(() => ({ provider: '', ...monthPeriod(false) }));
+  const [shown, setShown] = useState(draft);
+  const { data, error, loading } = useAccData(
+    () => aiccPlaygroundApi.reconciliationPeriod({ provider: shown.provider.trim() || undefined, from: shown.from.trim(), to: shown.to.trim() }),
+    `${shown.provider}|${shown.from}|${shown.to}`,
+  );
+  const e = data?.efficiency;
+
+  function showMonth(previous: boolean) {
+    const next = { provider: draft.provider, ...monthPeriod(previous) };
+    setDraft(next);
+    setShown(next);
+  }
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Period totals and who pays</CardTitle>
+          <CardDescription>
+            The ledger totals of one period, the provider statement figure typed for exactly the same dates, and what the platform can and cannot know about the account
+            that pays. Everything here is read from the ledger: opening it calls no model.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="flex flex-wrap items-end gap-2">
+            <Button size="sm" variant="outline" onClick={() => showMonth(false)}>
+              This month
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => showMonth(true)}>
+              Last month
+            </Button>
+            <label className="text-xs font-medium text-admin-fg-muted">
+              First date (UTC, yyyy-mm-dd)
+              <input className={`${fieldClass} mt-1`} value={draft.from} maxLength={10} onChange={(ev) => setDraft({ ...draft, from: ev.target.value })} />
+            </label>
+            <label className="text-xs font-medium text-admin-fg-muted">
+              Last date (UTC, yyyy-mm-dd)
+              <input className={`${fieldClass} mt-1`} value={draft.to} maxLength={10} onChange={(ev) => setDraft({ ...draft, to: ev.target.value })} />
+            </label>
+            <label className="text-xs font-medium text-admin-fg-muted">
+              Provider code (optional)
+              <input className={`${fieldClass} mt-1`} placeholder="all providers" value={draft.provider} maxLength={64} onChange={(ev) => setDraft({ ...draft, provider: ev.target.value })} />
+            </label>
+            <Button size="sm" disabled={!DAY.test(draft.from.trim()) || !DAY.test(draft.to.trim())} onClick={() => setShown(draft)}>
+              Show period
+            </Button>
+          </div>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {loading && !data ? <p className="text-admin-fg-muted">Loading...</p> : null}
+          {data ? (
+            <>
+              <p className="text-admin-fg-default">
+                {data.periodFrom} to {data.periodTo} (UTC), {data.provider ?? 'all providers'}: <span className="font-semibold">{usd(data.ledgerUsd)}</span> in {data.calls} call(s).
+                <span className="block text-xs text-admin-fg-muted">
+                  Platform estimate {usd(data.ledgerEstimatedUsd)}; charge reported by providers {data.ledgerActualUsd === null ? 'none' : usd(data.ledgerActualUsd)}. The total
+                  counts the provider&apos;s charge where it reported one, otherwise the estimate.
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="muted">tolerance {data.tolerancePct}%</Badge>
+                {data.statementUsd !== null ? (
+                  <>
+                    <Badge variant="info">statement {usd(data.statementUsd)}</Badge>
+                    <Badge variant="muted">ledger, same provider(s) {usd(data.statementLedgerUsd)}</Badge>
+                    <Badge variant={data.flagged ? 'danger' : 'success'}>
+                      difference {(data.diffUsd ?? 0) < 0 ? '-' : '+'}
+                      {usd(Math.abs(data.diffUsd ?? 0))} ({pct(data.diffPct)})
+                    </Badge>
+                  </>
+                ) : (
+                  <Badge variant="warning">no statement figure for these dates</Badge>
+                )}
+              </div>
+              <p className="text-xs text-admin-fg-muted">{data.statementNote}</p>
+              <div className="flex flex-wrap gap-6">
+                <MoneyLines title="Funding source (as the platform reads it)" lines={data.byFunding} />
+                <MoneyLines title="Billing account (row code and key fingerprint)" lines={data.byAccount} />
+              </div>
+              <p className="text-admin-fg-default">
+                Calls with no job: <span className="font-semibold">{usd(data.noJobUsd)}</span> in {data.noJobCalls} call(s).
+                <span className="block text-xs text-admin-fg-muted">{data.noJobNote}</span>
+              </p>
+              <Notice tone="info">{data.billingNote}</Notice>
+              {data.truncated ? (
+                <p className="text-xs text-admin-fg-muted">This period has more than 100,000 calls; the oldest are not counted. Choose a shorter period for complete totals.</p>
+              ) : null}
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Efficiency</CardTitle>
+          <CardDescription>Read-only figures for the period shown above. {e?.note}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {e ? (
+            <dl className="grid gap-3 text-sm md:grid-cols-3">
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Prompt cache: share of input read from cache</dt>
+                <dd className="text-admin-fg-default">
+                  {e.cacheReadSharePct === null ? 'n/a' : `${e.cacheReadSharePct}%`}
+                  <span className="block text-xs text-admin-fg-muted">
+                    {e.cacheReadTokens.toLocaleString()} read from cache, {e.cacheWriteTokens.toLocaleString()} written to cache, {e.inputTokens.toLocaleString()} other input tokens
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Average cost of a generation job</dt>
+                <dd className="text-admin-fg-default">
+                  {e.averageCostPerGenerationJobUsd === null ? 'n/a' : usd(e.averageCostPerGenerationJobUsd)}
+                  <span className="block text-xs text-admin-fg-muted">{e.generationJobs} job(s) with a paid call</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Average cost of a review run</dt>
+                <dd className="text-admin-fg-default">
+                  {e.averageCostPerReviewRunUsd === null ? 'n/a' : usd(e.averageCostPerReviewRunUsd)}
+                  <span className="block text-xs text-admin-fg-muted">{e.reviewRuns} review run(s)</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Average cost of a letter assessment</dt>
+                <dd className="text-admin-fg-default">
+                  {e.averageCostPerAssessmentUsd === null ? 'n/a' : usd(e.averageCostPerAssessmentUsd)}
+                  <span className="block text-xs text-admin-fg-muted">{e.assessments} assessment(s)</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Retries</dt>
+                <dd className="text-admin-fg-default">{e.retries}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-admin-fg-muted">Failed calls</dt>
+                <dd className="text-admin-fg-default">
+                  {e.failedCalls}
+                  <span className="block text-xs text-admin-fg-muted">{usd(e.failedCallSpendUsd)} recorded against them</span>
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="text-sm text-admin-fg-muted">Shown once the period above has loaded.</p>
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }
 
@@ -1229,6 +1426,7 @@ export default function OperationsPanel() {
         <>
           <SpendAlertsCard />
           <Estimator />
+          <PeriodReport />
           <Reconciliation />
         </>
       ) : null}

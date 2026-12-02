@@ -5,7 +5,7 @@ using OetLearner.Api.Services.TunableConfig;
 namespace OetLearner.Api.Services.Writing;
 
 /// <summary>What the guard decided about one grader or reviewer finding.</summary>
-/// <param name="Kind">person_descriptor_register | age_notation | measurement_notation | clinical_value_wording | family_history_wording | diagnostic_introduction (admin audit only).</param>
+/// <param name="Kind">person_descriptor_register | age_notation | measurement_notation | clinical_value_wording | family_history_wording | diagnostic_introduction | additive_linker | reference_line_layout | word_count_guide | dose_digits | date_format_family | neutral_observation (admin audit only).</param>
 /// <param name="Message">Neutral candidate-facing replacement text; it never asserts a fault.</param>
 /// <param name="Criterion">A criterion the finding belongs to instead (relevance points are Conciseness &amp; Clarity), or null to keep it.</param>
 /// <param name="KeepFix">True when the original Suggested fix stays (an optional alternative); false when the fix would only change valid wording.</param>
@@ -23,6 +23,9 @@ public sealed record WritingValidWordingVerdict(string Kind, string Message, str
 /// 10%" / "an HbA1c of 10%", HBA1C and LDLC for a clinician, a family history "in", "related to" or "through" a named relative, and
 /// "who has presented with symptoms suggestive of / consistent with ..." are accepted variants, never an error and never a
 /// conciseness fault.</item>
+/// <item>(owner final quality audit 1 Dec 2026, WA-05..WA-12) "To add," and a grammatical also / but / so as house linker
+/// preferences, the three Re:/DOB layouts, length alone, dose digits ("6 puffs"), a mixed date family or "a.m." / "am", and a
+/// neutral observation of affect ("visibly anxious") are never an error.</item>
 /// </list>
 /// Pure and deterministic, so it gives the same answer on the primary grade, on the reviewer's reply and on a regrade.
 /// It is deliberately narrow: it acts only when (a) the quoted wording is demonstrably valid, (b) the message complains
@@ -98,7 +101,8 @@ public static class WritingValidWordingGuard
         {
             // The quote must be the candidate's own wording. A grader that "tidied" a faulty quote ("70kg" shown as
             // "70 kg") must not turn a real fault into valid wording.
-            if (letter is not null && !string.IsNullOrWhiteSpace(quote) && !QuoteInLetter(quote, letter)) return null;
+            // A complaint about the letter's length alone (WA-08) quotes nothing the candidate wrote ("168 words").
+            if (letter is not null && !string.IsNullOrWhiteSpace(quote) && !QuoteInLetter(quote, letter)) return WordCountGuide(message);
             return CheckInner(quote ?? string.Empty, message, fix ?? string.Empty, letter);
         }
         catch (RegexMatchTimeoutException)
@@ -132,6 +136,7 @@ public static class WritingValidWordingGuard
     {
         // The owner-taught constructions (WA-01..WA-04) carry their own defect screen: their complaints legitimately use words
         // ("abbreviation", "capitalisation", "article") that the general screen below treats as a real defect.
+        if (WordCountGuide(message) is { } length) return length;
         if (CheckOwnerTaught(quote, message, fix, letter) is { } taught) return taught;
 
         if (RealDefect.IsMatch(message)) return null;
@@ -183,7 +188,9 @@ public static class WritingValidWordingGuard
     private static WritingValidWordingVerdict? CheckOwnerTaught(string quote, string message, string fix, string? letter)
     {
         if (string.IsNullOrWhiteSpace(quote) || quote.Length > 240) return null;
-        return ClinicalValueWording(quote, message, fix, letter) ?? FamilyHistoryWording(quote, message) ?? DiagnosticIntroduction(quote, message);
+        return ClinicalValueWording(quote, message, fix, letter) ?? FamilyHistoryWording(quote, message) ?? DiagnosticIntroduction(quote, message)
+            ?? AdditiveLinker(quote, message, fix) ?? ReferenceLineLayout(quote, message, fix) ?? DoseDigits(quote, message, fix)
+            ?? DateFormatFamily(quote, message) ?? NeutralObservation(quote, message);
     }
 
     // WA-01 (at / of) and WA-02 (HbA1c, LDL-C and the article): a value, its preposition and the abbreviation notation.
@@ -395,6 +402,202 @@ public static class WritingValidWordingGuard
         return new WritingValidWordingVerdict(
             "diagnostic_introduction",
             $"Your introduction is valid: \"{used}\" is an acceptable way to introduce a clinical picture, and it keeps the level of diagnostic certainty the case notes support. Keep the uncertainty as it is; this does not lower your score.",
+            Criterion: null, KeepFix: false);
+    }
+
+    // ---- owner final quality audit (1 Dec 2026, WA-05..WA-12 = owner rules W-01..W-08) ----
+    // Same doctrine as WA-01..WA-04: the quote is the candidate's own wording, the complaint is only about the house
+    // preference, and any other defect (a structural fault in the sentence, a source contradiction, a wrong value) keeps
+    // the finding. A Suggested fix that changes ONLY the token the rule covers is proof of what the complaint is about.
+
+    private static readonly Regex SourceDefect = new(
+        @"\b(?:invent\w*|unsupported|fabricat\w*|contradict\w*|mismatch\w*|does not (?:match|appear|say|record|state|mention)|not (?:in|recorded|stated|supported|found|documented)|case[- ]?notes?|source)\b",
+        Opts, Timeout);
+
+    private static string Letters(string text)
+        => Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{N}]+", "", RegexOptions.CultureInvariant, Timeout);
+
+    private static bool Differs(string quote, string fix)
+        => !string.Equals(Squash(quote), Squash(fix), StringComparison.OrdinalIgnoreCase);
+
+    // WA-05 / WA-06 (W-01, W-02): additive linkers. "To add," is accepted; also / but / so / hence / furthermore / moreover
+    // are correct English that the house avoids as connectives.
+    private const string LinkerWords = @"to\s+add|in\s+addition|additionally|also|but|so|hence|furthermore|moreover";
+
+    private static readonly Regex LinkerToken = new(@"\b(?<w>" + LinkerWords + @")\b", Opts, Timeout);
+
+    private static readonly Regex LinkerStrip = new(
+        @"\b(?:" + LinkerWords + @"|however|therefore|thus|consequently|subsequently|nevertheless|nonetheless|whereas|although)\b",
+        Opts, Timeout);
+
+    private static readonly Regex LinkerTopic = new(
+        @"\b(?:linkers?|linking|connectives?|conjunctions?|transitions?|transitional|discourse\s+markers?|cohesive\s+devices?|signpost\w*)\b|['""“‘](?:" + LinkerWords + @"),?['""”’]",
+        Opts, Timeout);
+
+    // "'To add' is grammatically incorrect", "incorrect use of 'also'": the claim these rules reject, removed before the
+    // defect screen so that only a defect about something ELSE in the message keeps the finding.
+    private static readonly Regex LinkerTalk = new(
+        @"^\s*(?:grammar|grammatical|vocabulary|language|word\s+choice)\s+(?:error|mistake|issue|problem)?\s*[:\-–]"
+        + @"|\b(?:" + FrameFault + @"|informal|colloquial|non-?standard|unidiomatic|unusual)\b(?:\s+(?:use|usage|choice)\s+of)?\s*(?:the\s+)?(?:linker|linking\s+(?:word|phrase)|connective|conjunction|transition|phrase|expression|['""“‘](?:" + LinkerWords + @"),?['""”’])"
+        + @"|['""“‘](?:" + LinkerWords + @"),?['""”’]\s+(?:is|are|was|seems?|sounds?|reads?)\s+(?:not\s+)?(?:" + FrameFault + @"|informal|colloquial|non-?standard|unidiomatic|unusual|standard|idiomatic|appropriate|formal|correct)\b(?:\s+English)?",
+        Opts, Timeout);
+
+    // A structural fault in the same sentence ("But no fever.", "She also experiencing") is a real point, whatever the linker.
+    private static readonly Regex StructureDefect = new(
+        @"\b(?:fragment\w*|verbless|subject|finite|auxiliar\w*|comma\s+splice|run-on|incomplete|missing)\b", Opts, Timeout);
+
+    private static readonly Regex PunctuationTalk = new(@"\b(?:punctuation|commas?|full\s+stops?|semicolons?|capital\w*)\b", Opts, Timeout);
+
+    private static bool LinkerOnlyChange(string quote, string fix)
+        => fix.Length > 0 && Differs(quote, fix) && Letters(LinkerStrip.Replace(quote, " ")) == Letters(LinkerStrip.Replace(fix, " "));
+
+    private static WritingValidWordingVerdict? AdditiveLinker(string quote, string message, string fix)
+    {
+        var token = LinkerToken.Match(quote);
+        if (!token.Success || PunctuationTalk.IsMatch(message) || SourceDefect.IsMatch(message) || StructureDefect.IsMatch(message)) return null;
+        var proof = LinkerOnlyChange(quote, fix);
+        if (!proof && (!LinkerTopic.IsMatch(message) || RealDefect.IsMatch(LinkerTalk.Replace(message, " ")))) return null;
+
+        var toAdd = Regex.IsMatch(quote, @"\bto\s+add\b", Opts, Timeout);
+        if (toAdd && (Regex.IsMatch(message, @"\bto\s+add\b", Opts, Timeout) || !Regex.IsMatch(fix, @"\bto\s+add\b", Opts, Timeout)))
+        {
+            return new WritingValidWordingVerdict(
+                "additive_linker",
+                "\"To add,\" is an accepted linker for an added point (house rule WA-06): it is not an error and does not lower your score. \"In addition,\" is an equally good alternative.",
+                Criterion: null, KeepFix: false);
+        }
+
+        var word = Regex.Replace(token.Groups["w"].Value, @"\s+", " ");
+        return new WritingValidWordingVerdict(
+            "additive_linker",
+            $"House style, not an error: \"{word}\" is correct English. To add a point the house prefers \"In addition,\", \"Additionally,\" or \"To add,\", and it avoids but, so, hence, furthermore and moreover as connectives (WA-05). This is optional coaching and does not lower your score.",
+            Criterion: null, KeepFix: true);
+    }
+
+    // WA-07 (W-03): the Re: line and the DOB. A comma, a DOB aligned to the right on the same line and a DOB on the next
+    // line are all correct.
+    private static readonly Regex ReferenceToken = new(@"\bRe\s*:|\bDOB\b|\bdate\s+of\s+birth\b", Opts, Timeout);
+
+    private static readonly Regex LayoutComplaint = new(
+        @"\b(?:commas?|align\w*|position\w*|placement|placed|same\s+line|next\s+line|separate\s+line|new\s+line|own\s+line|line\s+break|right[- ]hand|right\s+side|spacing|spaced|layout|format\w*|presentation|arrangement)\b",
+        Opts, Timeout);
+
+    private static readonly Regex ReferenceDefect = new(
+        @"\b(?:spell\w*|misspel\w*|brackets?|parenthes\w*|age|aged|title|surname|first\s+name|full\s+name|colon|D\.O\.B)\b|\bmissing\s+(?:the\s+)?(?:name|date|title|surname|DOB)\b",
+        Opts, Timeout);
+
+    private static WritingValidWordingVerdict? ReferenceLineLayout(string quote, string message, string fix)
+    {
+        if (!ReferenceToken.IsMatch(quote) || SourceDefect.IsMatch(message) || ReferenceDefect.IsMatch(message)) return null;
+        var proof = fix.Length > 0 && Differs(quote, fix) && Letters(quote) == Letters(fix);
+        if (!proof && !LayoutComplaint.IsMatch(message)) return null;
+        return new WritingValidWordingVerdict(
+            "reference_line_layout",
+            "Your Re: line layout is correct: the date of birth may follow the name after a comma, sit on the right of the same line, or go on the next line (WA-07). No change is needed and your score is not affected.",
+            Criterion: null, KeepFix: false);
+    }
+
+    // WA-08 (W-04): the body word count is information only. A complaint about the letter's length alone (no quoted content,
+    // no named omission) is coaching at most; a finding that names a specific missing or irrelevant fact stays with the grader.
+    private static readonly Regex LengthComplaint = new(
+        @"\bword\s*count\b|\b\d{2,3}\s+words\b|\b(?:letter|body)\b[^.;]{0,40}?\b(?:too|slightly|rather|quite|very|overly)\s+(?:short|long|brief|lengthy)\b|\b(?:below|under|above|over|exceeds?|outside)\s+(?:the\s+)?(?:recommended\s+|suggested\s+|required\s+|target\s+|expected\s+|usual\s+)?word\s+(?:range|limit|count|guide|target)\b|\b180\s*(?:-|–|to)\s*200[-\s]*words?\b",
+        Opts, Timeout);
+
+    private static readonly Regex LengthEvidence = new(
+        @"case[- ]?notes?|\bnotes\b|\bsource\b|\bomit\w*|\bomission\b|\bmissing\s+(?!relevant\s+(?:data|information|details?)\b)\w+|\bleaves?\s+out\b|\bdoes not (?:mention|include|state)\b|\bnot (?:mentioned|included)\b|\birrelevan\w*|\bnot relevant\b|\bgramma\w*|\bspell\w*|\bpunctuation\b|\binvent\w*|['""“‘][^'""”’]{12,}['""”’]",
+        Opts, Timeout);
+
+    private static WritingValidWordingVerdict? WordCountGuide(string message)
+    {
+        if (!LengthComplaint.IsMatch(message) || LengthEvidence.IsMatch(message)) return null;
+        return new WritingValidWordingVerdict(
+            "word_count_guide",
+            "Length is information only (WA-08): the approximate 180-200-word body guide is shown for information, and length alone never affects the score. A complete, concise letter may be shorter.",
+            Criterion: null, KeepFix: false);
+    }
+
+    // WA-09 (W-05): a dose, age, date, vital sign, result or measurement stays in digits; "6 puffs" is never "six puffs".
+    private static readonly Regex DoseCount = new(
+        @"\b(?<n>\d+(?:\.\d+)?)\s+(?:puffs?|tablets?|tabs|capsules?|caps|drops|sachets?|inhalations?|actuations?|sprays?|units?|doses?|patch(?:es)?|ampoules?|vials?|pessar(?:y|ies)|suppositor(?:y|ies)|mL|ml)\b",
+        Opts, Timeout);
+
+    private static readonly string[] SmallNumbers =
+    [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    ];
+
+    private static readonly Regex DoseDefect = new(
+        @"\b(?:frequen\w*|maximum|up\s?to|per\s+day|times|wrong\s+dose|incorrect\s+dose|spell\w*|misspel\w*|gramma\w*|punctuation|commas?|capital\w*|lower[- ]?case|generic|spac\w*)\b",
+        Opts, Timeout);
+
+    private static WritingValidWordingVerdict? DoseDigits(string quote, string message, string fix)
+    {
+        if (!DoseCount.IsMatch(quote) || SourceDefect.IsMatch(message) || DoseDefect.IsMatch(message)) return null;
+        // Proof: the fix is the quote with each dose number written as a word ("6 puffs" -> "six puffs").
+        var worded = DoseCount.Replace(quote, m => int.TryParse(m.Groups["n"].Value, out var n) && n < SmallNumbers.Length
+            ? SmallNumbers[n] + m.Value[m.Groups["n"].Length..]
+            : m.Value);
+        var proof = fix.Length > 0 && Differs(quote, fix) && Letters(worded) == Letters(fix);
+        if (!proof && !(FormatComplaint.IsMatch(message) && OnlyValidToken(quote, DoseCount))) return null;
+        return new WritingValidWordingVerdict(
+            "dose_digits",
+            "The dose is written correctly in digits (for example \"6 puffs\"): medication doses, ages, dates, vital signs, results and measurements use numbers (WA-09). No change is needed and your score is not affected.",
+            Criterion: null, KeepFix: false);
+    }
+
+    // WA-10 (W-06): one date family per letter is house consistency; slash, written and dot dates, "a.m." and "am" are
+    // all accepted, and a mixed format is never a grammar error.
+    private const string MonthName = @"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?";
+
+    private static readonly Regex DateOrTime = new(
+        @"\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\b|\b\d{1,2}(?:st|nd|rd|th)?\s+" + MonthName + @",?\s+\d{4}\b|\b" + MonthName + @"\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b|\b\d{1,2}(?:[:.]\d{2})?\s*(?:a\.m\.?|p\.m\.?|am|pm)(?!\w)",
+        Opts, Timeout);
+
+    private static readonly Regex DateComplaint = new(
+        @"\bdate\s+(?:formats?|styles?|famil(?:y|ies)|presentation)\b|\bformat\w*\b|\bmixed\b|\bconsisten\w*|\binconsisten\w*|\bstyles?\b|\bslash\w*|\bdots?\b|\bwritten[- ]out\b|\ba\.m\.|\bp\.m\.|\bam\b|\bpm\b|\btime\s+format\b",
+        Opts, Timeout);
+
+    private static readonly Regex DateDefect = new(
+        @"\b(?:wrong\s+date|incorrect\s+date|date\s+(?:is|was)\s+(?:wrong|incorrect)|later\s+than|earlier\s+than|chronolog\w*|timeline|tenses?|two-digit|2-digit|abbreviated\s+year|four-digit|full\s+year|ambiguous|double|extra|spell\w*|misspel\w*|missing|articles?|prepositions?)\b",
+        Opts, Timeout);
+
+    private static WritingValidWordingVerdict? DateFormatFamily(string quote, string message)
+    {
+        if (!DateOrTime.IsMatch(quote) || !DateComplaint.IsMatch(message) || SourceDefect.IsMatch(message) || DateDefect.IsMatch(message)) return null;
+        return new WritingValidWordingVerdict(
+            "date_format_family",
+            "House consistency only (WA-10): slash, written and dot dates are all accepted, as are \"a.m.\" and \"am\". Using one date style for every date reads more consistently, but a mixed format is not a grammar error and does not lower your score.",
+            Criterion: null, KeepFix: true);
+    }
+
+    // WA-12 (W-08): a neutral, clinically relevant observation of affect ("visibly anxious") is a factual finding. A complaint
+    // only that it is emotional or subjective is demoted; a complaint that the notes do not record it, or that it is
+    // irrelevant, stays with the grader. A label that names the person ("an anxious woman", "non-compliant") is never covered.
+    private static readonly Regex AffectObservation = new(
+        @"\b(?:visibly|appeared|seemed|looked|was|were|is|became|remained)\s+(?:(?:very|quite|extremely|rather|increasingly)\s+)?(?:anxious|distressed|agitated|worried|upset|tearful|frightened|scared|nervous|restless|confused)\b|\bin\s+(?:(?:visible|obvious|considerable|significant)\s+)?distress\b",
+        Opts, Timeout);
+
+    private static readonly Regex AffectLabel = new(
+        @"\b(?:an?|the)\s+(?:anxious|nervous|worried|distressed|agitated|difficult|demanding|non-?compliant)\s+(?:woman|man|lady|gentleman|patient|person|individual)\b|\bnon-?compliant\b",
+        Opts, Timeout);
+
+    private static readonly Regex AffectComplaint = new(
+        @"\b(?:emotion\w*|subjective|judg\w*|opinion\w*|affect\w*|register|informal|unprofessional|non-?clinical|neutral|editoriali[sz]\w*|personal\s+(?:feelings?|observations?)|feelings?)\b",
+        Opts, Timeout);
+
+    private static readonly Regex AffectDefect = new(
+        @"\b(?:irrelevan\w*|not\s+relevant|no\s+(?:clinical\s+)?relevance|ambiguous|unclear|spell\w*|misspel\w*|gramma\w*|tenses?|punctuation|commas?|derogatory|demeaning|offensive)\b",
+        Opts, Timeout);
+
+    private static WritingValidWordingVerdict? NeutralObservation(string quote, string message)
+    {
+        var seen = AffectObservation.Match(quote);
+        if (!seen.Success || AffectLabel.IsMatch(quote) || !AffectComplaint.IsMatch(message)
+            || SourceDefect.IsMatch(message) || AffectDefect.IsMatch(message)) return null;
+        return new WritingValidWordingVerdict(
+            "neutral_observation",
+            $"This is a neutral clinical observation: \"{seen.Value.Trim()}\" describes what was seen, and a clinically relevant observation that the case notes record stays in the letter (WA-12). It is not emotional wording and does not lower your score.",
             Criterion: null, KeepFix: false);
     }
 

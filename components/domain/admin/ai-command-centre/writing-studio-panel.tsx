@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/
 import { aiccWritingApi } from '@/lib/api/aicc-writing';
 import { Notice, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 import SetupChecklist from './setup-checklist';
+import { useAccUrlState } from './url-state';
 import WritingAssessPanel from './writing-assess-panel';
 import WritingExamplesPanel from './writing-examples-panel';
 import WritingGeneratePanel, { type ModelAnswerTarget } from './writing-generate-panel';
@@ -32,10 +33,12 @@ export default function WritingStudioPanel() {
   const isSuper = useIsSuperAdmin();
   const readiness = useAccData(() => aiccWritingApi.readiness());
   const r = readiness.data;
-  const [section, setSection] = useState<Section>('generate');
+  // An address that names a task or a version (a refresh, a link from another tab) opens the library section, where that item is shown.
+  const url = useAccUrlState();
+  const [section, setSection] = useState<Section>(() => (url.get('asset') || url.get('version') ? 'library' : 'generate'));
   // A section is mounted the first time it is opened and then kept (hidden when another is shown), so switching tabs never loses typed text, uploaded pages or
   // a running generation. A section nobody opened is not mounted, so the page does not load every tab at once.
-  const [visited, setVisited] = useState<ReadonlySet<Section>>(() => new Set<Section>(['generate']));
+  const [visited, setVisited] = useState<ReadonlySet<Section>>(() => new Set<Section>([section]));
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
   const [answerFor, setAnswerFor] = useState<ModelAnswerTarget | null>(null);
   // Bumped when a generation is refused, so the checklist at the top reads the fresh state.
@@ -100,7 +103,7 @@ export default function WritingStudioPanel() {
       ) : null}
       {shown('library') ? (
         <div hidden={section !== 'library'}>
-          <WritingLibraryPanel key={entry.library} canEdit={canEdit} isSuper={isSuper} openRequest={openRequest} onModelAnswer={modelAnswer} />
+          <WritingLibraryPanel key={entry.library} canEdit={canEdit} isSuper={isSuper} openRequest={openRequest} onOpened={() => setOpenRequest(null)} onModelAnswer={modelAnswer} />
         </div>
       ) : null}
       {shown('import') ? (
@@ -125,8 +128,9 @@ export default function WritingStudioPanel() {
         </CardHeader>
         <CardContent className="space-y-1 text-sm text-admin-fg-muted">
           <p>
-            Approval, staging and publication happen in the Library and publishing tab, and need a Super Admin. Approved assets publish inside the Command Centre library; the website
-            import data is for the website&apos;s own admin import, and nothing is published to the live site automatically.
+            Review, approval, staging and publication are on the same screen as the task: open it in Library and analysis and use the version workflow at the top. The server decides
+            each step, and approval, staging and publication need a Super Admin. Approved assets publish inside the Command Centre library; the website import data is for the
+            website&apos;s own admin import, and nothing is published to the live site automatically.
           </p>
           <p>
             The consistency run of an approved answer through the staging Writing Assessment (acceptance test AT-W8) is not built: it needs a staging-safe entry into candidate marking,

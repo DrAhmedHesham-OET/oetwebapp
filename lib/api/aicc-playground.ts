@@ -345,6 +345,13 @@ export interface PgSpendAlerts {
   alerts: PgSpendAlert[];
   truncated: boolean;
   note: string;
+  /** The UTC month against the monthly dollar limit, on the same ladder. Display only. */
+  spentThisMonthUsd?: number;
+  monthlyCapUsd?: number;
+  monthlyCapSet?: boolean;
+  pctOfMonthlyCap?: number;
+  monthlyHighestThresholdReached?: number;
+  monthlyMessage?: string | null;
 }
 
 export interface PgFailedStep {
@@ -432,6 +439,63 @@ export interface PgReconciliation {
   days: PgProviderDay[];
   truncated: boolean;
   method: string;
+}
+
+/** One money line of a period: `ledgerUsd` is the provider's charge where it reported one, otherwise the platform's estimate. */
+export interface PgMoneyLine {
+  key: string;
+  calls: number;
+  estimatedUsd: number;
+  actualUsd: number | null;
+  ledgerUsd: number;
+}
+
+/** Read-only efficiency figures of a period, computed from the ledger alone. */
+export interface PgEfficiency {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cacheReadSharePct: number | null;
+  generationJobs: number;
+  averageCostPerGenerationJobUsd: number | null;
+  reviewRuns: number;
+  averageCostPerReviewRunUsd: number | null;
+  assessments: number;
+  averageCostPerAssessmentUsd: number | null;
+  retries: number;
+  failedCalls: number;
+  failedCallSpendUsd: number;
+  note: string;
+}
+
+/** The reconciliation of one chosen period (first and last UTC date, both included). */
+export interface PgPeriodReport {
+  provider: string | null;
+  periodFrom: string;
+  periodTo: string;
+  tolerancePct: number;
+  calls: number;
+  ledgerEstimatedUsd: number;
+  ledgerActualUsd: number | null;
+  ledgerUsd: number;
+  statementUsd: number | null;
+  /** The ledger total of the provider(s) the statement figure covers. */
+  statementLedgerUsd: number | null;
+  statementProviders: string[];
+  diffUsd: number | null;
+  diffPct: number | null;
+  flagged: boolean;
+  statementNote: string;
+  byFunding: PgMoneyLine[];
+  /** Keyed by the provider row code and a key fingerprint, never a key. */
+  byAccount: PgMoneyLine[];
+  noJobCalls: number;
+  noJobUsd: number;
+  noJobNote: string;
+  currentAccounts: string[];
+  efficiency: PgEfficiency;
+  truncated: boolean;
+  billingNote: string;
 }
 
 export interface PgStatementInput {
@@ -563,6 +627,9 @@ export const aiccPlaygroundApi = {
   estimate: (input: { kind: string; count: number; provider?: string; model?: string }) => apiClient.post<PgEstimate>(`${base}/ops/estimate`, input),
   errors: (take?: number) => apiClient.get<PgErrorView>(`${base}/ops/errors${q({ take })}`),
   reconciliation: (params: { provider?: string; days?: number; take?: number } = {}) => apiClient.get<PgReconciliation>(`${base}/ops/reconciliation${q(params)}`),
+  /** Ledger totals, the typed statement figure, funding and account lines and the efficiency figures of one period. Dates are yyyy-MM-dd (UTC). Calls no model. */
+  reconciliationPeriod: (params: { provider?: string; from: string; to: string }) =>
+    apiClient.get<PgPeriodReport>(`${base}/ops/reconciliation/period${q(params)}`),
   addStatement: (input: PgStatementInput) => apiClient.post<PgStatement>(`${base}/ops/reconciliation/statements`, input),
   explainStatement: (id: string, explanation: string) =>
     apiClient.post<PgStatement>(`${base}/ops/reconciliation/statements/${encodeURIComponent(id)}/explain`, { explanation }),

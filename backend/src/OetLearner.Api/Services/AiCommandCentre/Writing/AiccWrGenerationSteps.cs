@@ -106,7 +106,7 @@ public sealed class AiccWrSkeletonStep(AiccWrStepSupport support) : AiccWrStepHa
 
 // ── wr.case_notes: numbered case notes with author-intended relevance, plus the task and the recipient ─
 
-public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support) : AiccWrStepHandlerBase
+public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support, LearnerDbContext db) : AiccWrStepHandlerBase
 {
     public override string StepName => AiccWrConstants.StepCaseNotes;
 
@@ -116,9 +116,14 @@ public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support) : AiccWrStepH
         var state = AiccWrState.From(ctx);
         var skeleton = state.Raw("skeleton") ?? throw ApiException.Conflict("aicc_step_state_missing", "The fact skeleton step has not produced a skeleton yet.");
         var cfg = ConfigFor(ctx);
-        var prompt = AiccWrPrompts.CaseNotes(input, skeleton, ctx.Bundle.PromptText);
+        var references = await LoadReferencesAsync(input, ct);
+        var prompt = AiccWrPrompts.CaseNotes(input, skeleton, ctx.Bundle.PromptText, references);
         var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_case_notes", cfg, input, prompt, root => Check(root, input, state), ct);
         state.AddCall(StepName, reply);
+        // Which published tasks were shown as a layout reference is part of the draft's record (the version's private _generation.referenceTaskIds).
+        var referenceIds = new JsonArray();
+        foreach (var reference in references) referenceIds.Add(reference.Id);
+        state.Generation()["referenceTaskIds"] = referenceIds;
         if (reply.Json is null || reply.Problems.Count > 0)
             return new AiccStepResult(false, null,
                 "The case notes still have problems after the bounded repair: " + string.Join(" | ", reply.Problems.Take(4)) + " Resume the job to try again.", Retryable: false);
@@ -127,6 +132,51 @@ public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support) : AiccWrStepH
         foreach (var key in new[] { "task", "recipient", "caseNotes" })
             state.Set(key, Prop(doc.RootElement, key)!);
         return new AiccStepResult(true, state.Output());
+    }
+
+    /// <summary>Up to <c>aicc.wr.reference_tasks_count</c> published platform Writing tasks of the same profession (the same letter type first), as a
+    /// layout reference for the generator: each task's stored case notes and its writing task, cut to <c>aicc.wr.reference_task_max_chars</c>. Never a
+    /// model answer: the stored notes pass through the platform's own answer guard, which removes a letter pasted into them. A read only: no model
+    /// call, and nothing is shown when the switch is off or no published task of the profession has stored notes.</summary>
+    private async Task<IReadOnlyList<AiccWrReferenceTask>> LoadReferencesAsync(AiccWrJobInput input, CancellationToken ct)
+    {
+        var count = Tunables.AiccWrReferenceTasksCount.Value;
+        if (!Tunables.AiccWrReferenceTasksEnabled.Value || count <= 0) return [];
+        var profession = AiccWrContentReader.CanonicalProfession(input.Profession);
+        if (profession is null) return [];
+        var letterType = WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(input.LetterType);
+
+        var published = await db.WritingScenarios.AsNoTracking()
+            .Where(s => s.Status == "published")
+            .Select(s => new { s.Id, s.Title, s.Profession, s.LetterType, s.WriterRole, s.TaskPromptMarkdown })
+            .ToListAsync(ct);
+        // Stored profession names vary in case and spelling, so the rulebook's own parser decides which tasks are this profession.
+        var pool = published.Where(s => AiccWrContentReader.CanonicalProfession(s.Profession) == profession).OrderBy(s => s.Id).ToList();
+        var sameType = pool.Where(s => WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(s.LetterType) == letterType).ToList();
+        // A batch rotates through the same-type tasks, so its items do not all imitate one layout.
+        var start = sameType.Count == 0 ? 0 : (Math.Max(1, input.Index) - 1) % sameType.Count;
+        var ordered = sameType.Skip(start).Concat(sameType.Take(start)).Concat(pool.Except(sameType)).Take(count + 3).ToList();
+
+        var maxChars = Tunables.AiccWrReferenceTaskMaxChars.Value;
+        var references = new List<AiccWrReferenceTask>();
+        foreach (var task in ordered)
+        {
+            if (references.Count >= count) break;
+            var rows = await db.WritingScenarioStructuredSentences.AsNoTracking()
+                .Where(x => x.ScenarioId == task.Id)
+                .OrderBy(x => x.Ordinal)
+                .ToListAsync(ct);
+            var lines = WritingCaseNoteAnswerGuard.WithoutLeakedLetter(rows, x => x.SentenceText)
+                .Select(x => x.SentenceText.Trim()).Where(x => x.Length > 0).ToList();
+            // A task whose notes live only in its PDF has no stored lines to show.
+            if (lines.Count < 5) continue;
+            var text = "Case notes:\n" + string.Join('\n', lines);
+            var writingTask = string.Join(' ', new[] { task.WriterRole, task.TaskPromptMarkdown }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
+            if (writingTask.Length > 0) text += "\n\nWriting task:\n" + writingTask;
+            references.Add(new AiccWrReferenceTask(task.Id.ToString(), task.Title, task.LetterType, text.Length <= maxChars ? text : text[..maxChars]));
+        }
+
+        return references;
     }
 
     private static IReadOnlyList<string> Check(JsonElement root, AiccWrJobInput input, AiccWrState state)
@@ -248,17 +298,20 @@ public sealed class AiccWrRelevanceStep(AiccWrStepSupport support) : AiccWrStepH
 
         if (!Tunables.AiccWrBlindRelevanceEnabled.Value)
             return Done(state, AiccWrRelevance.Skipped("The blind relevance check is switched off in the Writing Factory settings."));
-        if (content.Notes.Count == 0)
+        // Section headings are layout, not patient facts: the reviewer is never asked to label one.
+        var facts = content.Notes.Where(n => !n.IsHeading).ToList();
+        if (facts.Count == 0)
             return Done(state, AiccWrRelevance.Skipped("There are no case notes to classify."));
 
         var cfg = ConfigFor(ctx, "blindRelevance");
         // The reviewer sees the line numbers and the text only: never the author's labels, and never the model answer.
-        var blind = JsonSerializer.Serialize(content.Notes.Select(n => new { n = n.N, text = n.Text }));
+        var blind = JsonSerializer.Serialize(facts.Select(n => new { n = n.N, text = n.Text }));
+        var factNumbers = facts.Select(n => n.N).ToHashSet();
         var prompt = AiccWrPrompts.BlindRelevance(state.Raw("task") ?? "{}", state.Raw("recipient") ?? "{}", blind);
         AiccWrReply reply;
         try
         {
-            reply = await support.CallJsonAsync(ctx, AiccPurposes.Review, "wr_relevance", cfg, input, prompt, root => AiccWrRelevance.CheckReply(root, content.Notes.Count), ct);
+            reply = await support.CallJsonAsync(ctx, AiccPurposes.Review, "wr_relevance", cfg, input, prompt, root => AiccWrRelevance.CheckReply(root, factNumbers), ct);
         }
         catch (ApiException ex) when (SkippableCodes.Contains(ex.ErrorCode))
         {
@@ -360,6 +413,7 @@ public sealed class AiccWrValidateStep(
             ["jobId"] = ctx.Job.Id, ["bundleId"] = ctx.Bundle.Id, ["bundleNumber"] = ctx.Bundle.Number, ["promptVersion"] = ctx.Bundle.PromptVersion,
             ["rulebookVersion"] = ctx.Bundle.RulebookVersion, ["mode"] = input.Mode,
             ["exampleIds"] = state.Generation()["exampleIds"]?.DeepClone() ?? new JsonArray(),
+            ["referenceTaskIds"] = state.Generation()["referenceTaskIds"]?.DeepClone() ?? new JsonArray(),
             ["rationale"] = state.Generation()["rationale"]?.DeepClone(),
             ["notes"] = state.Generation()["notes"]?.DeepClone(),
             ["calls"] = state.Generation()["calls"]?.DeepClone(),

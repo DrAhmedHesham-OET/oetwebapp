@@ -93,6 +93,12 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await svc.ReportAsync(provider, days ?? 14, take ?? 50, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        // One chosen period (first and last UTC date): ledger totals, the typed statement figure, funding and account totals, calls with no job, and the efficiency figures.
+        // Reads the ledger and the typed statements only; calls no provider.
+        g.MapGet("/ops/reconciliation/period", async (string? provider, string? from, string? to, IAiccPgReconciliationService svc, CancellationToken ct)
+                => Results.Ok(await svc.PeriodAsync(provider, from, to, ct)))
+            .WithAdminRead("AdminAiccReview");
+
         g.MapPost("/ops/reconciliation/statements", async (AiccPgStatementInput body, HttpContext http, IAiccPgReconciliationService svc, CancellationToken ct)
                 => Results.Ok(await svc.AddStatementAsync(body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");

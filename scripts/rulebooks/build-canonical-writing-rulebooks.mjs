@@ -24,7 +24,7 @@ const CHECK_ONLY = process.argv.includes("--check");
 // hash went stale silently after the 10 Sep 2026 G-W-116 amendment). After
 // editing the registry: update this constant, the version fields in
 // buildRulebook() and docs/canonical-rules/README.md, then rebuild.
-const REGISTRY_SHA256 = "cfe6b8bb6f58005536b43cc55008ed742960904968b06f83d3a954f8f5cc797b";
+const REGISTRY_SHA256 = "1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32";
 
 // Registry `profession` value -> repo folder name. Only these six have live
 // Writing tasks today; every other registry profession is intentionally
@@ -39,7 +39,7 @@ const SUPPORTED_PROFESSIONS = {
 };
 
 // Professions with live Writing tasks but no rows in the registry (owner brief 5 Nov 2026, one grading standard for
-// every profession). Their pack is the 350 profession-neutral rows of the Medicine pack, byte for byte, with their own
+// every profession). Their pack is the 359 profession-neutral rows of the Medicine pack, byte for byte, with their own
 // derived PRD-* rows where Medicine has its MED-W block. The legacy R01-R16 block they used to carry is retired: every
 // detector it wired runs anyway through the rule engine's always-on battery.
 const SHARED_CORE_PROFESSIONS = {
@@ -161,15 +161,15 @@ function buildRulebook(profession, folder, rules, existing) {
   });
 
   return {
-    version: "2.6.0-wa-false-positive",
+    version: "2.7.0-final-audit",
     kind: "writing",
     profession: folder,
-    publishedAt: "2026-11-25T00:00:00Z",
+    publishedAt: "2026-12-01T00:00:00Z",
     authoritySource:
-      "OET AI Rules Master — Canonical Registry v1.5-wa-false-positive (2026-11-25: v1.1-rev8 + owner " +
+      "OET AI Rules Master — Canonical Registry v1.6-final-audit (2026-12-01: v1.1-rev8 + owner " +
       "clarifications OA-01..OA-15, OA2-01..OA2-20, OA3-01..OA3-05, OA4-01..OA4-03, the Senior " +
-      "Assessor Release Audit OA5-01..OA5-38, the cross-model audit OA6-01..OA6-02 and the owner " +
-      "false-positive rules WA-01..WA-04), " +
+      "Assessor Release Audit OA5-01..OA5-38, the cross-model audit OA6-01..OA6-02, the owner " +
+      "false-positive rules WA-01..WA-04 and the owner final-audit rules WA-05..WA-13), " +
       `sha256:${REGISTRY_SHA256}`,
     sections,
     rules: mappedRules,
@@ -207,7 +207,7 @@ function buildSharedCoreRulebook(folder, label, medicine, existing) {
     profession: folder,
     publishedAt: medicine.publishedAt,
     authoritySource:
-      `${medicine.authoritySource} | ${label}: the 350 profession-neutral rules are ported by id from the Medicine book ` +
+      `${medicine.authoritySource} | ${label}: the 359 profession-neutral rules are ported by id from the Medicine book ` +
       "(owner brief 5 Nov 2026, one grading standard for every profession) and the legacy R01-R16 block is retired. The " +
       "profession block PRD-* stays PROFESSION_RESOURCE_DERIVED from the ULTIMATE FINAL handoff: it is not official OET or " +
       "Dr Hesham direct teaching, and a later approved source pack supersedes it.",

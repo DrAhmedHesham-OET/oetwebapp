@@ -23,7 +23,7 @@ export default function StopReviewButton({ versionId, onStopped }: Props) {
     setMessage(null);
     try {
       await aiCommandCentreApi.stopReview(versionId, 'Stopped from the factory screen');
-      setMessage({ tone: 'ok', text: 'The review was stopped. The version is code validated again: start a review from the Review centre.' });
+      setMessage({ tone: 'ok', text: 'The review was stopped. The automatic checks still stand: press Start review on this screen to run it again.' });
       onStopped();
     } catch (e) {
       setMessage({ tone: 'error', text: errorText(e) });
