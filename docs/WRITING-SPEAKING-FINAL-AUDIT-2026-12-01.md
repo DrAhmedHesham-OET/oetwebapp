@@ -354,9 +354,21 @@ All screens are in the admin area. Nothing below changes a candidate's result.
 
 ## 9. Unresolved issues and owner decisions
 
-- **Published Model Answers that write the full name in the introduction** now fail a re-validation (WA-12). They stay visible (validator version
-  unchanged); the Command Centre's read-only revalidation report (`GET /v1/admin/ai-command-centre/writing/revalidate-existing`) lists them
-  for targeted repair. Nothing is changed or hidden automatically.
+- **Served Model Answers repaired for WA-12 / WA-09 (2 Dec 2026).** The owner wrote in chat "fix them and sign them also on my behalf ok -- i
+  am allowing you", then chose "Fix and re-sign" for the letters whose sign-off went stale with the 1 Dec case-note corrections. Manual
+  workflow `model-answer-repair` (`scripts/qa/model-answer-wa12-repair.mjs`, stored admin login, the audited admin API): every letter was
+  validated by the live validator, its editorial flags had to match the owner's earlier written decisions, one canary letter was verified on
+  the register first, and each change was imported, signed off, approved and owner-signed on his behalf (the note quotes his instruction).
+  Runs: preview 46942221041, apply 46942915358 (75 changed: 68 name, 3 dose, 4 both), stale preview 46944028399, stale apply 46944298392
+  (43 changed: 36 name, 2 dose, 5 both). **118 letters changed and owner-signed; 223 served before and after; every changed letter verified
+  on the register.** 87 letters needed no change. Backup of all texts before the change: `docs/reports/2026-12-02-model-answers-backup-before-wa12.json`
+  (not in git). Sign-offs are recorded under the test admin account with the owner's note.
+- **Still open, owner decision:** 16 served letters fail the live check with `body_uses_last_name_only` and have no title in the Re: line, so the
+  approved "title + surname" form cannot be built without choosing a title from the notes: WR-0007, WR-0020, WR-0048, WR-0085, WR-0123,
+  WR-0131, WR-0132, WR-0145, WR-0148, WR-0189, WR-0191, WR-0200 and four letters without a code (46e31178, 681c90d4, 6832d300, 86d44848).
+  WR-0124 and WR-0126 pass the live check but their name form was not recognised, so they were left alone. 29 letters whose sign-off is stale
+  needed no change and were not re-signed; they stay served. The read-only revalidation report
+  (`GET /v1/admin/ai-command-centre/writing/revalidate-existing`) lists any letter that still fails.
 - **Existing Speaking scenarios** may newly show High findings (more than 5 tasks, background over 120 words, a shared trigger topic, a "never"
   fact without a purpose), and publishing re-runs the checks, so such a scenario is refused at publish until it is fixed. Both limits are
   admin tunables.

@@ -2,10 +2,10 @@
 
 Session: writing-speaking-final-audit-2026-12-01
 Goal: Owner (1 Dec 2026 audit PDF) round 2, 2 Dec 2026: build everything left (batch pricing, light-model routing, prompt-cache layout, reviewer resume, cost benchmark, forecast, Speaking live-call cut and countdowns, separate exports, review-copy exports, apply-correction, purpose check), fix the served Model Answers (WA-12 name, WA-09 doses) and owner-sign them on his written instruction, ship, verify live.
-Mode: execute
-Updated: 2026-12-02T22:30:00Z
+Mode: done
+Updated: 2026-12-02T19:15:00Z
 Branch: main
-HEAD: 683b5b523
+HEAD: 4bb17843c
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -36,8 +36,8 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 - [x] AC-4 One-screen workflow and cost ledger with budgets built.
 - [x] AC-5 Round 1 live as 683b5b523.
 - [x] AC-6 Round 2 cost, Speaking, Writing and export items built (FA-L04..L06, FA-S05..S06, FA-WF06, FA-GF01).
-- [ ] AC-7 Round 2 Build images and Deploy production green; live health green.
-- [ ] AC-8 Served Model Answers repaired through the manual workflow model-answer-repair (stored admin login), owner-signed on his behalf; served count unchanged.
+- [x] AC-7 Round 2 Build images and Deploy production green; live health green (50c838559 live via 6240e5423, blue slot).
+- [x] AC-8 Served Model Answers repaired through the manual workflow model-answer-repair (stored admin login), owner-signed on his behalf; served count unchanged (223/223): 75 + 43 stale = 118 changed; 16 left (body_uses_last_name_only, no title in the Re: line).
 
 ## Decisions (do not revisit)
 
@@ -45,6 +45,7 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 - D-2 WA-12 removes the introduction full-name allowance (OA3-01/OA2-04/OA-03); validator version not bumped, published answers listed by the read-only revalidation report.
 - D-3 Cost optimisation built in round 2; batch and light-model routing ship OFF until a benchmark; prompt caching and reviewer resume on.
 - D-4 Owner, 2 Dec 2026 in chat: "fix them and sign them also on my behalf ok -- i am allowing you": the served Model Answers are changed for WA-12/WA-09 and owner-signed on his behalf (note records the instruction); letters failing the live check stay untouched.
+- D-5 Owner, 2 Dec 2026 popup "Fix and re-sign": the 76 letters whose sign-off went stale with the 1 Dec case-note corrections are repaired and re-signed against the corrected notes (`include_stale`); a stale letter with nothing to change is not re-signed.
 
 ## Touched files
 
@@ -59,9 +60,9 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
-| build | build-images.yml | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| build | build-images.yml | 46931216684 | PASS |
+| deploy | production-deploy.yml | 46938138929 | PASS |
 
 ## Blockers
 
@@ -69,5 +70,5 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 
 ## Next action
 
-1. Commit round 2 (explicit paths), ship, confirm Deploy production and live health, then dispatch model-answer-repair phase=preview, then phase=apply
-   (public window held by the ship tool), confirm served count, record the result in the audit record.
+1. Owner: run Gates A-F on production (record section 7); decide the 16 letters without a title in the Re: line and the 29 stale-but-unchanged
+   letters (record section 9).
