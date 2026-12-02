@@ -101,15 +101,13 @@ public sealed class ManualPaymentService : IManualPaymentService
     /// <summary>Fallback method allowlist used only when the PaymentMethodConfigs
     /// table is empty. Mirrors the seed in 20260620120000_AddPaymentMethodConfig,
     /// as updated by 20261227090000_FinalDeveloperBriefPaymentMethods (Stripe,
-    /// PayPal Business and Monzo retired; Whop/Fawaterak manual proof and the
-    /// HSBC/Lloyds/Barclays UK+International bank-transfer routes added).</summary>
+    /// PayPal Business and Monzo retired; the HSBC/Lloyds/Barclays UK+International
+    /// bank-transfer routes added). Automatic gateways are never manual methods.</summary>
     private static readonly string[] KnownMethodKeys =
     {
         "instapay_qr_link",
         "vodafone_cash_fawry",
         "qnb_egypt",
-        "whop_manual",
-        "fawaterak_manual",
         "hsbc_uk_transfer",
         "hsbc_international_transfer",
         "lloyds_uk_transfer",
@@ -135,6 +133,9 @@ public sealed class ManualPaymentService : IManualPaymentService
         _notifications = notifications;
         _aiPackageCredits = aiPackageCredits ?? new AiPackageCreditService(db, NullLogger<AiPackageCreditService>.Instance);
     }
+
+    /// <summary>Admin note on a receipt the learner replaced with a corrected file (also how the alert scan recognises a correction).</summary>
+    public const string SupersededNote = "Superseded by a newer proof submitted by the learner.";
 
     private static readonly System.Text.RegularExpressions.Regex ProofIdPattern =
         new("^[0-9a-f]{32}$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -283,6 +284,10 @@ public sealed class ManualPaymentService : IManualPaymentService
         //    settings): a bank that is not enabled cannot be chosen. Only a table with no rows at all (a deploy-order
         //    race before the seed migration ran) falls back to the seeded keys, so a valid request is never refused
         //    for a missing seed, while a table the admin has emptied or switched off never resurrects a bank.
+        if (ManualPaymentMethods.IsAutomaticGateway(methodKey))
+        {
+            throw MethodUnavailable();
+        }
         var configs = await _db.PaymentMethodConfigs.AsNoTracking().ToListAsync(ct);
         PaymentMethodConfig? method = null;
         string canonicalMethod;
@@ -459,7 +464,7 @@ public sealed class ManualPaymentService : IManualPaymentService
             foreach (var replaced in liveClaims)
             {
                 replaced.Status = "cancelled";
-                replaced.AdminNotes = "Superseded by a newer proof submitted by the learner.";
+                replaced.AdminNotes = SupersededNote;
                 replaced.UpdatedAt = now;
                 AddAudit(userId, fullName, "manual_payment.superseded", replaced.Id,
                     $"Replaced by a new proof ({row.Id}) for order {quoteId}.", now);
@@ -490,6 +495,16 @@ public sealed class ManualPaymentService : IManualPaymentService
             if (transaction is not null)
             {
                 await transaction.CommitAsync(ct);
+            }
+
+            if (liveClaims.Count > 0)
+            {
+                // A corrected receipt for an order that is already waiting (owner QA 2 Dec 2026): the admin sees the new file in
+                // the app, the customer already has their "received" email and the page confirms the change, and the support
+                // mailbox is not told twice (AdminPaymentAlertService.ReplacesAlertedReceiptAsync).
+                await NotifyAdminsSafeAsync(row, summary, methodLabel, receivingAccount, ct,
+                    headline: "The learner replaced the receipt of an order that is already waiting for verification. Check the new file, then approve or reject. No access has been granted yet.");
+                return row;
             }
 
             await NotifyAdminsSafeAsync(row, summary, methodLabel, receivingAccount, ct);

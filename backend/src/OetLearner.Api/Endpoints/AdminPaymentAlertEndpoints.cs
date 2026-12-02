@@ -73,7 +73,8 @@ public static class AdminPaymentAlertEndpoints
         }
 
         var methods = await db.PaymentMethodConfigs.AsNoTracking().ToListAsync(ct);
-        var method = methods.FirstOrDefault(m => m.IsActive && string.Equals(m.Key, methodKey, StringComparison.OrdinalIgnoreCase));
+        var method = methods.FirstOrDefault(m => m.IsActive && !ManualPaymentMethods.IsAutomaticGateway(m.Key)
+            && string.Equals(m.Key, methodKey, StringComparison.OrdinalIgnoreCase));
         if (method is null)
         {
             return new ApiErrorResult(400, "manual_payment_method_unavailable",

@@ -467,7 +467,10 @@ export interface PaymentMethodConfigUpsertRequest {
 
 /** Active payment methods shown to learners on the manual-payment page, ordered by displayOrder. */
 export function listPublicPaymentMethods(): Promise<PaymentMethodConfigDto[]> {
-  return apiClient.get<PaymentMethodConfigDto[]>('/v1/billing/payment-methods');
+  // Manual methods only: an automatic gateway confirms its own payments and never takes a receipt (the server filters too).
+  return apiClient
+    .get<PaymentMethodConfigDto[]>('/v1/billing/payment-methods')
+    .then((rows) => (Array.isArray(rows) ? rows : []).filter((method) => !/whop|fawaterak|stripe|paypal/i.test(method.key)));
 }
 
 /**

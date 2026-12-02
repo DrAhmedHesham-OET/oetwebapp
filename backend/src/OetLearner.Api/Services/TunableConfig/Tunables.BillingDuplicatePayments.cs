@@ -11,6 +11,16 @@ public static partial class Tunables
         "While a receipt for a package is waiting for verification, or the package has just been paid, a second order for the same package by the same candidate cannot be paid again and cannot receive a second receipt: the page says the payment was already received. A genuine new purchase made after the first one was verified is never blocked. Switch off only to troubleshoot.",
         true);
 
+    public static readonly Tunable<bool> BillingQuoteReuseEnabled = Bool(
+        "billing.quote_reuse_enabled", AreaBilling, "Reuse the open order on refresh",
+        "Opening or refreshing checkout for the same package, add-ons, code and recipient answers with the order that is still open (not expired, not paid) instead of creating another one. A genuine new purchase after payment always gets a new order. Switch off only to troubleshoot.",
+        true);
+
+    public static readonly Tunable<int> BillingQuoteReuseMinSeconds = Int(
+        "billing.quote_reuse_min_remaining_seconds", AreaBilling, "Open order: minimum time left to reuse",
+        "An open order with less time than this left is not reused, so the customer never lands on an order that is about to expire.",
+        60, 0, 3600, "seconds");
+
     public static readonly Tunable<int> BillingDuplicatePaymentLookbackDays = Int(
         "billing.duplicate_payment_lookback_days", AreaBilling, "Duplicate-payment lookback",
         "How far back an earlier receipt or payment for the same package, by the same candidate, still counts when another order for it is opened.",

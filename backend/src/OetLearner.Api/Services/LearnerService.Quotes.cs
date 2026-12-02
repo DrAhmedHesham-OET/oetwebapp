@@ -487,6 +487,63 @@ public partial class LearnerService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+    /// <summary>
+    /// Identity of a quote REQUEST (not of its price): what is bought, for whom, with which code, from where. Stored on the order, so a
+    /// repeat of the same request finds it again. Hashed, so no address or code is readable from it.
+    /// </summary>
+    private static string BuildQuoteRequestKey(BillingQuoteRequest request, string productType, CartBeneficiary.Details? beneficiary)
+    {
+        static string Norm(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant();
+        var parts = new[]
+        {
+            productType,
+            Norm(request.PriceId),
+            request.Quantity.ToString(CultureInfo.InvariantCulture),
+            string.Join(",", (request.AddOnCodes ?? []).Select(Norm).Where(code => code.Length > 0).Order(StringComparer.Ordinal)),
+            Norm(request.CouponCode),
+            Norm(request.ParentSubscriptionId),
+            Norm(beneficiary?.Email),
+            Norm(request.Source),
+            Norm(request.DisplayCurrency),
+            Norm(request.Country),
+        };
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", parts)))).ToLowerInvariant()[..32];
+    }
+
+    /// <summary>
+    /// The order a repeat of the same request should get: the newest one that is still open (not expired, not paid, not waiting
+    /// for the activation gate) and whose money is not already settled or covered by another order. A genuine second purchase
+    /// finds none of these and gets a new order, exactly as before.
+    /// </summary>
+    private async Task<BillingQuoteResponse?> TryReuseOpenQuoteAsync(string userId, string requestKey, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!OetLearner.Api.Services.TunableConfig.Tunables.BillingQuoteReuseEnabled.Value)
+        {
+            return null;
+        }
+
+        var reusableUntil = now.AddSeconds(OetLearner.Api.Services.TunableConfig.Tunables.BillingQuoteReuseMinSeconds.Value);
+        var candidates = await db.BillingQuotes
+            .Where(q => q.UserId == userId
+                && !q.ActivationHeldForSetup
+                && (q.Status == BillingQuoteStatus.Created || q.Status == BillingQuoteStatus.Applied)
+                && q.ExpiresAt > reusableUntil
+                && q.SnapshotJson.Contains(requestKey))
+            .OrderByDescending(q => q.CreatedAt)
+            .Take(5)
+            .ToListAsync(ct);
+        foreach (var candidate in candidates)
+        {
+            var payment = await DuplicatePaymentGuard.StatusAsync(db, candidate, ct);
+            if (payment.IsOpen || (payment.State == OrderPaymentState.ReceiptPending && payment.CoveringOrderId == candidate.Id))
+            {
+                return DeserializeQuoteResponse(candidate);
+            }
+        }
+
+        return null;
+    }
+
     private static BillingQuoteResponse DeserializeQuoteResponse(BillingQuote quote)
     {
         var snapshot = JsonSupport.Deserialize<Dictionary<string, object?>>(quote.SnapshotJson, new Dictionary<string, object?>());
@@ -740,6 +797,10 @@ public partial class LearnerService
                 [new ApiFieldError("beneficiaryEmail", "not_supported", "Remove the other candidate's details, or buy a package or add-on instead.")]);
         }
 
+        // The same request again (a refresh, a second tab, a retry) answers with the order that is still open instead of minting
+        // another one (owner QA 2 Dec 2026). Computed before parentSubscriptionId is resolved below, from the request alone.
+        var requestKey = BuildQuoteRequestKey(request, normalizedProductType, beneficiary);
+
         if (beneficiary is not null)
         {
             parentSubscriptionId = null;
@@ -784,6 +845,12 @@ public partial class LearnerService
                     parentSubscriptionId = eligibilityResult.EligibleParents[0].SubscriptionId;
                 }
             }
+        }
+
+        if (persistQuote && normalizedProductType == "addon_purchase"
+            && await TryReuseOpenQuoteAsync(userId, requestKey, now, cancellationToken) is { } reusedAddOnQuote)
+        {
+            return reusedAddOnQuote;
         }
 
         var subscriptionQuery = db.Subscriptions.Where(x => x.UserId == userId);
@@ -900,6 +967,24 @@ public partial class LearnerService
                 ? await ResolveBundleUpgradeReferenceAsync(userId, targetPlan, normalizedProductType, cancellationToken)
                 : null;
 
+            // The Tutor Book an upgrade starts from belongs to the very subscription this order replaces, so it never blocks
+            // the upgrade (165 to 220 would otherwise be refused for already owning the TutorBook).
+            if (beneficiary is null && targetPlan.BundledTutorBook && bundleUpgradeFrom is null && await UserOwnsTutorBookAsync(userId, cancellationToken))
+            {
+                throw ApiException.Validation(
+                    "tutor_book_already_owned",
+                    "Your account already has Tutor Book access.",
+                    [new ApiFieldError("priceId", "already_owned", "Choose the course-only option or contact support.")]);
+            }
+
+            // Every refusal above has passed, so an order that is still open for this very request is the answer: no new quote and
+            // no new Draft subscription per refresh.
+            if (persistQuote && normalizedProductType == "plan_purchase"
+                && await TryReuseOpenQuoteAsync(userId, requestKey, now, cancellationToken) is { } reusedPlanQuote)
+            {
+                return reusedPlanQuote;
+            }
+
             // A pre-payment Draft scaffold may be REUSED for this quote unless one of
             // its earlier quotes still matters. Previously any quote at all — even a
             // long-dead one from an abandoned checkout — forced a brand-new Draft row,
@@ -939,16 +1024,6 @@ public partial class LearnerService
             subscription.Interval = targetPlan.Interval;
             subscription.NextRenewalAt = now.AddMonths(Math.Max(targetPlan.DurationMonths, 1));
             subscription.AccessDurationDays = Math.Max(1, targetPlan.AccessDurationDays);
-
-            // The Tutor Book an upgrade starts from belongs to the very subscription this order replaces, so it never blocks
-            // the upgrade (165 to 220 would otherwise be refused for already owning the TutorBook).
-            if (beneficiary is null && targetPlan.BundledTutorBook && bundleUpgradeFrom is null && await UserOwnsTutorBookAsync(userId, cancellationToken))
-            {
-                throw ApiException.Validation(
-                    "tutor_book_already_owned",
-                    "Your account already has Tutor Book access.",
-                    [new ApiFieldError("priceId", "already_owned", "Choose the course-only option or contact support.")]);
-            }
 
             planCode = targetPlan.Code;
             snapshotPlan = targetPlan;
@@ -1130,6 +1205,7 @@ public partial class LearnerService
         decimal discount = 0m;
         var validation = new Dictionary<string, object?>
         {
+            ["requestKey"] = requestKey,
             ["productType"] = normalizedProductType,
             ["subtotal"] = subtotal,
             ["planCode"] = planCode,

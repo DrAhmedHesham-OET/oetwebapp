@@ -1,0 +1,15 @@
+# Payment QA fixes - 2 Dec 2026
+
+Source: the production QA message to Faisal (no real payments made). Status key: BUILT = in code and shipped; CHECKED-BY-READING = verified in the code path, not run; OWNER-QA = needs a real payment or device.
+
+| # | Finding | What changed | Status |
+|---|---------|--------------|--------|
+| 1 | Every checkout refresh creates a new quote (and a new Draft subscription) | `LearnerService.TryReuseOpenQuoteAsync`: a repeat of the same request (same package, add-ons, quantity, code, recipient, source, country) answers with the open order of that customer: not expired (with `billing.quote_reuse_min_remaining_seconds` left), not paid, not held for the activation gate, and not already covered by a settled or receipt-waiting sibling (`DuplicatePaymentGuard.StatusAsync`). The request key is a hash stored in the order's `validation.requestKey`. Plan purchases and add-on purchases only; upgrades, downgrades and review credits keep creating a new order. Off switch: `billing.quote_reuse_enabled`. A genuine new purchase after payment finds no open order and gets a new one. | BUILT |
+| 2 | InstaPay payable amount unavailable | No new code: the live exchange-rate pipeline (Open Exchange Rates primary, keyless backup, locked per order, 10 s re-ask on the page, fail closed) shipped on 2 Dec in `6f0c58f7c`. The OXR key was added by the owner at 17:05 UTC; the live landing API returns a fresh EGP rate. | CHECKED LIVE (rate present); InstaPay screen OWNER-QA |
+| 3 | Automatic gateways in the manual receipt form | `ManualPaymentMethods.IsAutomaticGateway` (whop, fawaterak, stripe, paypal in a method key). Refused by the learner list endpoint, the receipt submit, the payment-instructions endpoint and the admin save (cannot be activated). The two seeded rows are switched off by migration `20270321100000`. The browser list filters them too. | BUILT |
+| 4 | Duplicate receipts / emails | Already in place (1 Dec): one live claim per order, same file returns the same claim, per-customer submit lock, sibling-order guard, one ads receipt email. New: a corrected receipt for an order that is already waiting sends no second customer email, tells the admin in the app only, and sends no second support-mailbox alert (`AdminPaymentAlertService.ReplacesAlertedReceiptAsync`). A first receipt, and a resubmission after a rejection, behave as before. Approval is one atomic claim and an order is activated once (unchanged). | BUILT |
+| 5 | Outstanding QA | See the list below. | OWNER-QA |
+| 6 | Reject the QA receipt | Done through the admin panel, never approved. | see the final report |
+
+## Not tested (owner QA, no automated QA in this project)
+Payment confirmation e-mails, automatic activation after a real Whop or Fawaterak payment, reminder stop after a real receipt, old payment links after a real verification, a real repeat purchase inside seven days, the whole ads landing payment on a phone and in the apps. Each rests on code read in this change and on the 1 Dec / 2 Dec releases, not on a run.

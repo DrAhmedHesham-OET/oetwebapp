@@ -42,7 +42,8 @@ public static class BillingExpansionV3Endpoints
             .Where(m => m.IsActive)
             .OrderBy(m => m.DisplayOrder)
             .ToListAsync(ct);
-        return TypedResults.Ok(rows.Select(PaymentMethodConfigDto.FromEntity).ToList());
+        // Only manual methods: an automatic gateway never takes a receipt (owner QA 2 Dec 2026).
+        return TypedResults.Ok(rows.Where(m => !ManualPaymentMethods.IsAutomaticGateway(m.Key)).Select(PaymentMethodConfigDto.FromEntity).ToList());
     }
 
     /// <summary>
@@ -83,6 +84,11 @@ public static class BillingExpansionV3Endpoints
         if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-z0-9_-]{1,64}$"))
         {
             return new ApiErrorResult(400, "payment_method_key_invalid", "Key must be a lowercase slug (a-z, 0-9, '_' or '-'), max 64 chars.");
+        }
+        if (request.IsActive && ManualPaymentMethods.IsAutomaticGateway(key))
+        {
+            return new ApiErrorResult(400, "payment_method_automatic_gateway",
+                "Whop, Fawaterak, Stripe and PayPal are automatic gateways: they are managed under Payment gateways and cannot take a manual receipt.");
         }
         var category = NormalizeCategory(request.Category);
         var now = DateTimeOffset.UtcNow;

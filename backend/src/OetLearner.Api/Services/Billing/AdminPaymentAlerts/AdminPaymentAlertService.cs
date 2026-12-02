@@ -37,6 +37,28 @@ public sealed class AdminPaymentAlertService(
 
     private sealed record PendingEvent(string EventKey, string Kind, DateTimeOffset At, Func<Task<AdminPaymentAlertContent>> Compose);
 
+    /// <summary>
+    /// True when <paramref name="row"/> is a corrected file for an order whose earlier receipt the support mailbox was ALREADY told
+    /// about (owner QA 2 Dec 2026): a correction is not a second payment, so it sends no second e-mail. The admin still sees it
+    /// in the app and in the pending queue, and its own SLA reminders still run. A first receipt is never suppressed.
+    /// </summary>
+    private async Task<bool> ReplacesAlertedReceiptAsync(ManualPaymentRequest row, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(row.QuoteId)) return false;
+        var replaced = await db.ManualPaymentRequests.AsNoTracking()
+            .Where(r => r.UserId == row.UserId && r.QuoteId == row.QuoteId && r.Id != row.Id
+                && r.Status == "cancelled" && r.AdminNotes == ManualPaymentService.SupersededNote)
+            .Select(r => r.Id)
+            .ToListAsync(ct);
+        foreach (var id in replaced)
+        {
+            var prefix = $"receipt:{id}";
+            if (await db.AdminPaymentAlerts.AsNoTracking().AnyAsync(a => a.DedupeKey.StartsWith(prefix), ct)) return true;
+        }
+
+        return false;
+    }
+
     // ── Scan ─────────────────────────────────────────────────────────
 
     /// <summary>Finds new payment events and queues their alerts. Returns how many events were queued.</summary>
@@ -66,7 +88,7 @@ public sealed class AdminPaymentAlertService(
         foreach (var row in submitted)
         {
             var key = $"receipt:{row.Id}";
-            if (!known.Contains(key))
+            if (!known.Contains(key) && !await ReplacesAlertedReceiptAsync(row, ct))
                 events.Add(new(key, AdminPaymentAlertKinds.ReceiptSubmitted, row.SubmittedAt,
                     () => composer.ForManualRequestAsync(row, AdminPaymentAlertKinds.ReceiptSubmitted, null, now, ct)));
         }
