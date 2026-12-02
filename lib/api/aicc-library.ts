@@ -12,6 +12,9 @@ const base = '/v1/admin/ai-command-centre';
 
 export type LibExportFormat = 'pdf' | 'docx' | 'json' | 'markdown';
 
+/** A Speaking scenario's three separate outputs (omitted = the combined file). */
+export type LibExportPart = 'candidate' | 'roleplayer' | 'persona';
+
 /** Versions in these statuses can be exported and compiled into a Tutor Book (mirrors the server rule). */
 export const EXPORTABLE_STATUSES = ['approved', 'staged', 'published'] as const;
 
@@ -467,8 +470,14 @@ export function zipBlob(result: LibBulkExport): Blob {
 
 export const aiccLibraryApi = {
   // Export and fidelity (F04)
-  downloadExport: (versionId: string, format: LibExportFormat) =>
-    download(`${base}/export/${enc(versionId)}${q({ format })}`, { method: 'GET' }, `export.${format === 'markdown' ? 'md' : format}`),
+  // part (Speaking): candidate, roleplayer or persona as its own file; omitted = the combined file. reviewCopy: a Writing or Speaking draft is exported
+  // too, marked DRAFT - NOT APPROVED in the content and the file name (an approved version always gives the clean file).
+  downloadExport: (versionId: string, format: LibExportFormat, options: { part?: LibExportPart; reviewCopy?: boolean } = {}) =>
+    download(
+      `${base}/export/${enc(versionId)}${q({ format, part: options.part, reviewCopy: options.reviewCopy ? true : undefined })}`,
+      { method: 'GET' },
+      `export.${format === 'markdown' ? 'md' : format}`,
+    ),
   // Exam-style teaching PDFs of a Writing task or Speaking scenario (one file per purpose, or a pack). An approved version gives the clean file. With
   // reviewCopy the server also accepts an unapproved draft and prints it watermarked DRAFT - NOT APPROVED (never the clean file).
   downloadTeachingPdf: (skill: 'writing' | 'speaking', versionId: string, kind: string, reviewCopy = false) =>

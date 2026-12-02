@@ -73,20 +73,30 @@ export default function WritingLibraryPanel({ canEdit, isSuper, openRequest, onO
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, wantedNonce]);
 
+  // A version that was just saved, while the task's version list is read again: it is shown as loading, never as "not found", until the new list arrives.
+  const [awaiting, setAwaiting] = useState<string | null>(null);
+  useEffect(() => {
+    if (!detail.loading) setAwaiting(null);
+  }, [detail.loading, detail.data]);
+
   // Open always shows something or says exactly why not: the version in the address, else the task's current version, else its newest one.
   const listed = urlVersion ? versions.some((v) => v.id === urlVersion) : false;
+  const awaitingList = Boolean(shown && urlVersion && !listed && urlVersion === awaiting);
   const versionMissing = Boolean(shown && urlVersion && !listed && urlVersion !== known && !detail.loading);
   const fallbackVersion = shown ? (shown.asset.currentVersionId ?? versions[0]?.id ?? null) : null;
   const isWriting = !shown || shown.asset.skill === 'writing';
   const failed = Boolean(detail.error) && !shown && !detail.loading;
-  const versionId = !assetId || !isWriting || failed ? null : urlVersion && !versionMissing ? urlVersion : fallbackVersion;
+  const versionId = !assetId || !isWriting || failed || awaitingList ? null : urlVersion && !versionMissing ? urlVersion : fallbackVersion;
 
   const reloadAsset = detail.reload;
   function selectVersion(id: string) {
     setKnown(id);
     setUrl({ version: id });
     // A version that was just created is not in the loaded list yet; re-selecting the open one means its status moved. Both need the list read again.
-    if (id === versionId || !versions.some((v) => v.id === id)) reloadAsset();
+    if (id === versionId || !versions.some((v) => v.id === id)) {
+      if (!versions.some((v) => v.id === id)) setAwaiting(id);
+      reloadAsset();
+    }
   }
 
   const detailRef = useRef<HTMLDivElement | null>(null);
@@ -167,7 +177,7 @@ export default function WritingLibraryPanel({ canEdit, isSuper, openRequest, onO
 
       <div ref={detailRef} className="space-y-4">
         {detail.error && !detail.loading ? <Notice tone="error">This task could not be opened: {detail.error}</Notice> : null}
-        {assetId && !shown && detail.loading && !versionId ? <p className="text-sm text-admin-fg-muted">Opening...</p> : null}
+        {(assetId && !shown && detail.loading && !versionId) || awaitingList ? <p className="text-sm text-admin-fg-muted">Opening...</p> : null}
         {shown && !isWriting ? (
           <Notice tone="info">
             This is not a Writing task (it is a {shown.asset.skill} {shown.asset.assetType.replace(/_/g, ' ')}), so it cannot be shown here. Open it on the Library and publishing tab.

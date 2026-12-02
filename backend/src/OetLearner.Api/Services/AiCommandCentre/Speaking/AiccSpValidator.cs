@@ -102,6 +102,100 @@ public static class AiccSpChecks
         TriggerConflicts(s, issues);
         Guarantees(lines, issues);
         PlatformFit(s, issues);
+        issues.AddRange(ClinicalReview(s));
+        return issues;
+    }
+
+    // ── Clinical review checks (owner brief 1 Dec 2026, Speaking Factory) ─────
+    // Deterministic and advisory: a medium or low issue never blocks a version. They are also printed in the persona PDF's clinical review section.
+    // They deliberately use ordinary categories (never clinical_error), so a reviewer can resolve them with a note.
+
+    private const string TimingCount = @"(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a few|a couple of|several)";
+
+    private static readonly Regex TimingPhrase = new(
+        @"\bnext (?:week|month|fortnight|few days)\b"
+        + @"|\b(?:in|within) " + TimingCount + @" (?:hours?|days?|weeks?|months?)\b"
+        + @"|\bevery (?:" + TimingCount + @"|other) (?:hours?|days?|weeks?|months?)\b"
+        + @"|\bafter " + TimingCount + @" doses?\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // A blood-test or INR line that names WHEN it happens ("INR checked weekly", "bloods tomorrow"); the timing words are the part to confirm.
+    private static readonly Regex BloodTestTiming = new(
+        @"\b(?:inr|blood tests?|bloods|blood checks?)\b[^.;]{0,50}?\b(?<when>tomorrow|next \w+|every \w+|weekly|daily|twice \w+ \w+|within \w+ \w+)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private const int MaxTimingIssues = 20;
+
+    /// <summary>One clinical review issue as a printed line: its severity, the quoted wording and what to do.</summary>
+    public static string ReviewLine(AiccValidationIssue issue)
+        => $"{issue.Severity}: {(issue.Quote.Length > 0 ? "\"" + issue.Quote + "\" " : "")}{issue.Explanation}";
+
+    private static IEnumerable<string> TimingKeys(string text)
+    {
+        var keys = new List<string>();
+        try
+        {
+            foreach (Match m in TimingPhrase.Matches(text)) keys.Add(AiccSpText.Normalize(m.Value));
+            foreach (Match m in BloodTestTiming.Matches(text)) keys.Add(AiccSpText.Normalize(m.Groups["when"].Value));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // An unreadable line is skipped: the check is advisory.
+        }
+
+        return keys.Where(k => k.Length > 0).Distinct(StringComparer.Ordinal);
+    }
+
+    /// <summary>(a) A candidate-card task that asks for specialist knowledge (diagnose, interpret results, name a specialist diagnosis; tunable
+    /// <c>aicc.speaking.specialist_task_terms</c>) is a medium issue. (b) A clinical timing statement in the cards or the persona (next week, in N days,
+    /// every N hours, after N doses, INR or blood-test timing) that the scenario's clinicalReviewNotes do not mention is a low "needs clinical
+    /// confirmation" issue. Word matching only: it can miss a phrasing and can flag a harmless one.</summary>
+    public static IReadOnlyList<AiccValidationIssue> ClinicalReview(AiccSpScenario s)
+    {
+        var issues = new List<AiccValidationIssue>();
+        var terms = Tunables.AiccSpSpecialistTaskTerms.Value;
+        foreach (var task in s.Tasks)
+        {
+            var text = AiccSpText.Normalize(task.Text);
+            var hit = terms.FirstOrDefault(t => AiccSpText.ContainsPhrase(text, t));
+            if (hit is not null)
+                issues.Add(Issue(AiccSeverities.Medium, "rule_violation", $"candidateCard.tasks[{task.Index}].text", AiccSpText.Clip(task.Text, 160),
+                    $"This task asks the candidate for specialist knowledge (\"{hit}\"). The role-play tests communication, not diagnosis or reading results: reword it as explaining, checking understanding or agreeing the next step."));
+        }
+
+        var lines = new List<(string Path, string Text)>
+        {
+            ("candidateCard.setting", s.CandidateSetting), ("candidateCard.patient", s.CandidatePatient), ("candidateCard.background", s.CandidateBackground),
+            ("interlocutorCard.background", s.InterlocutorBackground), ("persona.openingLine", s.Persona.OpeningLine),
+            ("persona.expectedProgress", s.Persona.ExpectedProgress), ("persona.ending", s.Persona.Ending), ("persona.safetyNet", s.Persona.SafetyNet),
+        };
+        foreach (var task in s.Tasks) lines.Add(($"candidateCard.tasks[{task.Index}].text", task.Text));
+        foreach (var prompt in s.Prompts) lines.Add(($"interlocutorCard.prompts[{prompt.Index}].text", prompt.Text));
+        foreach (var fact in s.Facts) lines.Add(($"hiddenFacts[{fact.Index}].fact", fact.Text));
+        void AddList(string path, IReadOnlyList<string> values)
+        {
+            for (var index = 0; index < values.Count; index++) lines.Add(($"{path}[{index}]", values[index]));
+        }
+
+        AddList("persona.fears", s.Persona.Fears);
+        AddList("persona.resistancePoints", s.Persona.ResistancePoints);
+        AddList("persona.softeningConditions", s.Persona.SofteningConditions);
+        AddList("persona.branches", s.Persona.Branches);
+        AddList("behaviour.prohibitedActions", s.ProhibitedActions);
+
+        var notes = s.ClinicalReviewNotes.Select(AiccSpText.Normalize).ToList();
+        var timingIssues = 0;
+        foreach (var (path, text) in lines)
+        {
+            if (timingIssues >= MaxTimingIssues) break;
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            var uncovered = TimingKeys(text).Where(key => !notes.Any(note => AiccSpText.ContainsPhrase(note, key))).ToList();
+            if (uncovered.Count == 0) continue;
+            timingIssues++;
+            issues.Add(Issue(AiccSeverities.Low, "other", path, AiccSpText.Clip(text, 160),
+                $"Needs clinical confirmation: the timing \"{string.Join("\", \"", uncovered)}\" is not in the scenario's clinical review notes. A clinical reviewer must confirm or correct it, or list it in clinicalReviewNotes."));
+        }
+
         return issues;
     }
 

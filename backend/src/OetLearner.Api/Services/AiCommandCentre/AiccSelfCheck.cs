@@ -162,6 +162,27 @@ public static class AiccSelfCheck
         Check("Validators", "A duplicated identifier is found", AiccCodeValidators.Code("{\"items\":[{\"id\":\"s1\"},{\"id\":\"s1\"}]}").Any(i => i.Category == "inconsistency"), "s1 twice");
         Check("Validators", "Clean content raises nothing", AiccCodeValidators.Code("{\"items\":[{\"id\":\"s1\",\"text\":\"Fine.\"},{\"id\":\"s2\"}]}").Count == 0, "no issue");
 
+        // ── Spend rules (owner audit round 2, item 6): the guard's pure decision on fixed numbers; nothing is spent or written ──
+        // Arguments: estimate, spent today, spent this month, daily cap, monthly cap, job spent, job cap, confirm-above, confirmed.
+        Check("Spend rules", "Under every limit the action is allowed",
+            AiccSpendDecision.Decide(1m, 5m, 50m, 20m, 200m, 1m, 10m, 5m, false) == AiccSpendVerdict.Allow, "$1 with $5 of $20 today, $50 of $200 this month: allowed");
+        Check("Spend rules", "The daily limit refuses an action that would pass it",
+            AiccSpendDecision.Decide(6m, 15m, 50m, 20m, 200m, 0m, 0m, 100m, null) == AiccSpendVerdict.RefuseDaily, "$15 + $6 > $20 daily: refused");
+        Check("Spend rules", "The monthly limit refuses an action that would pass it",
+            AiccSpendDecision.Decide(6m, 0m, 195m, 20m, 200m, 0m, 0m, 100m, null) == AiccSpendVerdict.RefuseMonthly, "$195 + $6 > $200 monthly: refused");
+        Check("Spend rules", "A job stops at its own spend cap",
+            AiccSpendDecision.Decide(0m, 0m, 0m, 0m, 0m, 10m, 10m, 0m, null) == AiccSpendVerdict.StopJobCap, "$10 recorded of a $10 job cap: stopped");
+        Check("Spend rules", "Above the confirmation limit, an unconfirmed action asks first",
+            AiccSpendDecision.Decide(8m, 0m, 0m, 0m, 0m, 0m, 0m, 5m, false) == AiccSpendVerdict.AskConfirm, "$8 above the $5 limit, not confirmed: asks");
+        Check("Spend rules", "Above the confirmation limit, a confirmed action goes ahead",
+            AiccSpendDecision.Decide(8m, 0m, 0m, 0m, 0m, 0m, 0m, 5m, true) == AiccSpendVerdict.Allow, "$8 above the $5 limit, confirmed: allowed");
+        Check("Spend rules", "A reviewer's fallback without approval is withheld",
+            !AiccSpendDecision.FallbackAllowed(approvedByPerson: false, approvalRequired: true)
+            && AiccSpendDecision.FallbackAllowed(approvedByPerson: true, approvalRequired: true), "not approved: withheld; approved: allowed");
+        Check("Spend rules", "Only a real limit refusal stops a job for budget",
+            AiccSpendGuard.IsCapRefusal("Refused by the daily spend limit: 20.00 USD is already recorded today") && !AiccSpendGuard.IsCapRefusal("The provider answered HTTP 529 (overloaded)."),
+            "a provider failure keeps its own reason");
+
         var failed = cases.Count(c => !c.Ok);
         return new AiccSelfCheckReport(DateTimeOffset.UtcNow, cases.Count, cases.Count - failed, failed, cases);
     }

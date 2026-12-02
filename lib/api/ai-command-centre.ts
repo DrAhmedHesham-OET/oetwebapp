@@ -135,6 +135,15 @@ export interface AccJobDetail {
   job: AccJob;
   steps: AccJobStep[];
   spentUsd: number;
+  /** While a running job waits for an Anthropic Message Batch: when its oldest waiting batch was submitted. */
+  batchWaitingSince?: string | null;
+}
+
+/** Whether "Run as batch" is offered (Anthropic Message Batches: about half price, answered within maxWaitHours). */
+export interface AccBatchStatus {
+  enabled: boolean;
+  discountPercent: number;
+  maxWaitHours: number;
 }
 
 export interface AccLedgerRow {
@@ -203,6 +212,12 @@ export interface AccLedgerCall {
   correlationId: string | null;
   usageRecordId: string | null;
   actorId: string | null;
+  /** Sent as an Anthropic Message Batch (batch price). */
+  batch?: boolean;
+  /** Why the model stopped (for example end_turn, max_tokens), when the provider said. */
+  stopReason?: string | null;
+  /** Why a call asked to run as a batch was sent normally, or how its batch ended. */
+  batchNote?: string | null;
 }
 
 export interface AccLedgerCallPage {
@@ -224,6 +239,12 @@ export interface AccReviewEstimate {
   dynamicRolesNotEstimated: number;
   basis: string;
   roles: Array<{ role: string; provider: string; model: string; perCallUsd: number; sampleSize: number; fallbackModel: string | null; fallbackUsd: number | null }>;
+  /** Reviewers that already answered in the stopped run this review would resume: kept, not paid again. */
+  resumedRoles?: number;
+  /** The cost with the fallback model approved (resuming: the fallback only for the reviewers that were withheld). */
+  withFallbackUsd?: number | null;
+  /** The estimate is at the batch price. */
+  batch?: boolean;
 }
 
 export type AccActionKey = 'start_review' | 'stop_review' | 'approve' | 'stage' | 'publish' | 'unpublish' | 'rollback';
@@ -416,6 +437,8 @@ export interface AccReviewRun {
   costUsd?: number | null;
   /** True when the run ended because a reviewer's first-choice model failed and its fallback model was not approved. */
   fallbackWithheld?: boolean;
+  /** While a queued or running review waits for an Anthropic Message Batch: when that batch was submitted. */
+  batchSubmittedAt?: string | null;
 }
 
 export interface AccSnapshot {
@@ -531,6 +554,8 @@ export const aiCommandCentreApi = {
     bundleId?: string;
     estimatedCostUsd?: number;
     spendCapUsd?: number;
+    /** Send the job's anthropic calls as Message Batches (only honoured while batchStatus().enabled). The estimate is the caller's. */
+    batch?: boolean;
   }) => apiClient.post<AccJobDetail>(`${base}/jobs`, input),
   /** Asks the ai-worker to run the job and returns at once with the job in `run_requested`. Follow it with `waitForJob`, or let the screen poll. */
   requestJobRun,
@@ -589,11 +614,16 @@ export const aiCommandCentreApi = {
     apiClient.post<{ status: string; issues: number; findings: AccFinding[] }>(`${base}/versions/${encodeURIComponent(versionId)}/validate`),
   /** The owner-facing status of a version: state, blockers, checks, allowed actions with the reason for each refused one, the recorded approval and the
    * estimated cost of a review with `profile`. Reads only; it never starts a paid call. */
-  approvalStatus: (versionId: string, profile?: 'light' | 'standard' | 'deep') =>
-    apiClient.get<AccApprovalStatus>(`${base}/versions/${encodeURIComponent(versionId)}/approval-status${q({ profile })}`),
+  approvalStatus: (versionId: string, profile?: 'light' | 'standard' | 'deep', batch?: boolean) =>
+    apiClient.get<AccApprovalStatus>(`${base}/versions/${encodeURIComponent(versionId)}/approval-status${q({ profile, batch: batch ? 'true' : undefined })}`),
   /** `confirmSpend` answers the server's "this will cost about $X" question (see `withSpendConfirmation`); `allowFallback` approves the reviewers' fallback
-   * models for this one review. */
-  startReview: (versionId: string, profile: 'light' | 'standard' | 'deep', bundleId?: string, opts: { confirmSpend?: boolean; allowFallback?: boolean } = {}) =>
+   * models for this one review; `batch` sends the reviewers' anthropic calls as Message Batches (about half price, up to the maximum wait). */
+  startReview: (
+    versionId: string,
+    profile: 'light' | 'standard' | 'deep',
+    bundleId?: string,
+    opts: { confirmSpend?: boolean; allowFallback?: boolean; batch?: boolean } = {},
+  ) =>
     apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review`, { profile, bundleId, ...opts }),
   /** Stops a queued or running review (for example one lost when the worker restarted) and returns the version to code-validated so a review can start again. */
   stopReview: (versionId: string, reason?: string) =>
@@ -604,6 +634,8 @@ export const aiCommandCentreApi = {
     apiClient.post<AccFinding>(`${base}/findings/${encodeURIComponent(findingId)}/adjudicate`, { decision, reason }),
   inbox: () => apiClient.get<{ items: AccInboxItem[] }>(`${base}/review-inbox`),
   readiness: () => apiClient.get<AccReviewReadiness>(`${base}/review-readiness`),
+  /** Whether "Run as batch" is offered, its discount and maximum wait. Reads live settings only. */
+  batchStatus: () => apiClient.get<AccBatchStatus>(`${base}/batch/status`),
   selfCheck: () => apiClient.post<AccSelfCheckReport>(`${base}/self-check`),
 
   audit: (params: { entityKind?: string; entityId?: string; beforeSeq?: number; take?: number } = {}) =>

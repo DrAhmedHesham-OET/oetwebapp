@@ -207,7 +207,10 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
         </p>
         <p className="text-admin-fg-muted">
           {formatSize(card.file.size)}
-          {card.read && card.read.estimatedCostUsd > 0 ? ` - this read cost ${usd(card.read.estimatedCostUsd)}` : ''}
+          {/* Every read of this page since the last assessment was started, so a retried page shows what all its reads cost, not only the last one. */}
+          {card.spentUsd > 0
+            ? ` - reading it cost ${usd(card.spentUsd)}${card.read && card.spentUsd > card.read.estimatedCostUsd + 0.000001 ? ' (retries included)' : ''}`
+            : ''}
         </p>
         <div className="flex flex-wrap items-center gap-1">
           <StatusChip card={card} />
@@ -505,7 +508,8 @@ export function ReadNotices({ summary }: { summary: ReadSummary }) {
       ) : null}
       {summary.costUsd > 0 ? (
         <p className="text-admin-fg-muted">
-          The reads shown above were recorded at {usd(summary.costUsd)}. A read that was repeated is counted in the cost ledger and in the assessment&apos;s cost line.
+          Reading these pages has cost {usd(summary.costUsd)} since the last assessment was started, retries and second reads included. Each assessment&apos;s cost
+          line counts the reads made for it, and the cost ledger has every read.
         </p>
       ) : null}
       {summary.removed.length > 0 ? (

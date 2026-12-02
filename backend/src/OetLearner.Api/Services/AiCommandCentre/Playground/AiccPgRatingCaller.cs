@@ -16,8 +16,11 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
     private const int MaxTokens = 16_000;
     private const int ThinkingMaxTokens = 64_000;
 
-    public async Task<AiccModelCallResult> CallAsync(AiccModelCallRequest r, CancellationToken ct)
+    public async Task<AiccModelCallResult> CallAsync(AiccModelCallRequest request, CancellationToken ct)
     {
+        // Same routing as AiccModelCaller: a benchmark or comparison profile, then light-model routing (reviews only when the admin allows it).
+        var operation = request.Operation ?? Operation;
+        var r = AiccModelCaller.RouteLight(AiccRoutingOverride.Apply(request), operation);
         if (!AiccPgProviders.Allowed().Contains(r.Provider.ToLowerInvariant()))
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{r.Provider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
         await guard.EnsureCanSpendAsync(r.Skill, AiccPurposes.Review, ct);
@@ -50,12 +53,14 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
                 ResourceType = $"aicc_{AiccPurposes.Review}",
                 ResourceId = AiccModelCaller.FitColumn(r.ResourceKey, 64),
                 ResourceVersion = r.CallNumber,
+                UserCachePrefixChars = r.UserCachePrefixChars,
+                DisablePromptCache = AiccRoutingOverride.PromptCacheDisabled,
             }, cts.Token);
 
             var provider = string.IsNullOrWhiteSpace(result.ResolvedProvider) ? r.Provider : result.ResolvedProvider;
             var model = string.IsNullOrWhiteSpace(result.ResolvedModel) ? r.Model : result.ResolvedModel;
-            var entry = await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, Operation, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs,
-                "ok", null, result.UsageRecordId, started, result.RetryCount, null), ct);
+            var entry = await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, operation, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs,
+                "ok", null, result.UsageRecordId, started, result.RetryCount, null, request.Model, stopReason: result.StopReason), ct);
             return new AiccModelCallResult(result.Completion, provider, model, entry.Id, result.EstimatedCostUsd, result.LatencyMs, result.UsageRecordId);
         }
         catch (Exception ex) when (ex is not ApiException)
@@ -63,8 +68,8 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
             var timedOut = ex is OperationCanceledException && !ct.IsCancellationRequested;
             var latency = (int)Math.Min(int.MaxValue, (DateTimeOffset.UtcNow - started).TotalMilliseconds);
             logger.LogWarning(ex, "AI Command Centre Playground rating call for role {Role} on {Provider} failed.", r.Role, r.Provider);
-            await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, Operation, r.Provider, r.Model, null, 0, latency, "error",
-                timedOut ? "timeout" : ex.GetType().Name, null, started, 0, AiccLedgerDetail.SafeFailureReason(ex, timedOut)), CancellationToken.None);
+            await ledger.RecordAsync(AiccModelCaller.NewEntry(r, AiccPurposes.Review, operation, r.Provider, r.Model, null, 0, latency, "error",
+                timedOut ? "timeout" : ex.GetType().Name, null, started, 0, AiccLedgerDetail.SafeFailureReason(ex, timedOut), request.Model), CancellationToken.None);
             throw;
         }
     }

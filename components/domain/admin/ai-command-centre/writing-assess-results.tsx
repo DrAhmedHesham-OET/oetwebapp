@@ -475,6 +475,12 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
         {lo.promptVersion ? <p>Letter-only instructions: {lo.promptVersion}</p> : null}
         {lo.houseStyleVersion ? <p>House style and valid-wording rules: {lo.houseStyleVersion}</p> : null}
         {lo.rulebookVersion ? <p>Rulebook version: {lo.rulebookVersion}</p> : null}
+        {lo.ruleIds ? (
+          <details>
+            <summary className="cursor-pointer">{lo.ruleIds.length} rules applied (the profession&apos;s rules for this letter type plus the rules for every letter type)</summary>
+            <p className="mt-1 break-words font-mono">{lo.ruleIds.join(', ') || 'none'}</p>
+          </details>
+        ) : null}
         {lo.notes.map((n, i) => (
           <p key={`${n}-${i}`}>{n}</p>
         ))}

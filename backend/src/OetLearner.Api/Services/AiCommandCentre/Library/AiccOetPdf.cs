@@ -691,12 +691,15 @@ internal static class AiccOetPdf
                 }));
             if (card.ProhibitedActions.Count > 0)
                 col.Item().Element(e => Box(e, "The patient must never", body => SpList(body, "Do not", card.ProhibitedActions)));
-            if (s.ClinicalReviewNotes.Count > 0)
+            // The author's notes plus the deterministic checks (specialist-knowledge tasks, timings the notes do not mention), so the reviewer sees both.
+            var checks = AiccSpChecks.ClinicalReview(s).Select(AiccSpChecks.ReviewLine).ToList();
+            if (s.ClinicalReviewNotes.Count > 0 || checks.Count > 0)
                 col.Item().Element(e => Box(e, "For the clinical reviewer to confirm", body =>
                 {
                     body.Spacing(4);
-                    body.Item().Text("These timing, dose or monitoring points were not taken from a source. A clinical reviewer must confirm or correct each one before approval.").Italic().FontColor(Grey);
+                    body.Item().Text("These timing, dose or monitoring points were not taken from a source, or the checks found wording to confirm. A clinical reviewer must confirm or correct each one before approval.").Italic().FontColor(Grey);
                     SpList(body, "To confirm", s.ClinicalReviewNotes);
+                    SpList(body, "Found by the checks", checks);
                 }));
             col.Item().Text(card.ExamNoCoaching ? "Exam mode: no coaching and no hidden hints." : "Coaching is not forbidden on this card: fix this before release.").Italic().FontColor(Grey);
         });

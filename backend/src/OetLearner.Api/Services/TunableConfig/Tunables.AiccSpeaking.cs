@@ -58,7 +58,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccSpLiveTestMaxSeconds = Int(
         "aicc.speaking.live_test_max_seconds", AreaAiccSpeaking, "Longest real-audio card test",
-        "A real-audio card test is a spoken conversation between an administrator and the patient the card describes, on the live voice provider. The browser ends the call after this many seconds. The provider bills the audio by the minute.",
+        "A real-audio card test is a spoken conversation between an administrator and the patient the card describes, on the live voice provider. The browser ends the call after this many seconds at the latest. While 'End a real-audio card test when the speaking time is up' is on, the limit is raised when needed to at least preparation + speaking + grace, so it never cuts the call before the exam-style end. The provider bills the audio by the minute. Default 420 seconds; range 60 to 1800.",
         420, 60, 1800, "seconds");
 
     public static readonly Tunable<int> AiccSpLiveTestMinSeconds = Int(
@@ -73,8 +73,37 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccSpLiveTestSpeakSeconds = Int(
         "aicc.speaking.live_test_speak_seconds", AreaAiccSpeaking, "Speaking time of a real-audio card test",
-        "The speaking countdown shown during a real-audio card test. A notice appears when about one minute is left and again when the time is up; the call itself is only cut at 'Longest real-audio card test'. Default 300 seconds (5 minutes); range 60 to 900.",
+        "The speaking countdown shown during a real-audio card test and, for information, during a text card test. A notice appears when about one minute is left and again when the time is up. The call ends at the time plus the grace below when 'End a real-audio card test when the speaking time is up' is on, otherwise only at 'Longest real-audio card test'. Default 300 seconds (5 minutes); range 60 to 900.",
         300, 60, 900, "seconds");
+
+    public static readonly Tunable<bool> AiccSpLiveTestEndAtTime = Bool(
+        "aicc.speaking.live_test_end_at_time", AreaAiccSpeaking, "End a real-audio card test when the speaking time is up",
+        "On (the shipped default) = the browser ends the call by itself when the speaking countdown reaches zero, after the grace below, as in the exam. Off = the call runs until the administrator ends it or 'Longest real-audio card test' is reached. Admin test tool only; nothing a candidate uses changes.",
+        true);
+
+    public static readonly Tunable<int> AiccSpLiveTestGraceSeconds = Int(
+        "aicc.speaking.live_test_grace_seconds", AreaAiccSpeaking, "Grace before a timed-out real-audio card test ends",
+        "How long the call keeps going after the speaking countdown reaches zero, so the last sentence is not cut off. Used only when 'End a real-audio card test when the speaking time is up' is on. Default 10 seconds; range 0 to 60.",
+        10, 0, 60, "seconds");
+
+    // ── Published platform card times ───────────────────────────────────────
+
+    public static readonly Tunable<int> AiccSpCardPrepSeconds = Int(
+        "aicc.speaking.card_prep_seconds", AreaAiccSpeaking, "Preparation time written on a published card",
+        "The preparation time a Speaking scenario gets when it is published to the platform's role-play cards. Cards already published keep their time. Default 180 seconds (3 minutes); range 0 to 600.",
+        180, 0, 600, "seconds");
+
+    public static readonly Tunable<int> AiccSpCardRolePlaySeconds = Int(
+        "aicc.speaking.card_roleplay_seconds", AreaAiccSpeaking, "Role-play time written on a published card",
+        "The speaking time a Speaking scenario gets when it is published to the platform's role-play cards. Cards already published keep their time. Default 300 seconds (5 minutes); range 60 to 900.",
+        300, 60, 900, "seconds");
+
+    // ── Deterministic clinical-review checks ────────────────────────────────
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccSpSpecialistTaskTerms = Csv(
+        "aicc.speaking.specialist_task_terms", AreaAiccSpeaking, "Task wording that asks for specialist knowledge",
+        "Phrases (comma separated) that, in a candidate-card task, ask the candidate to diagnose, interpret results or name a specialist diagnosis. The role-play tests language, not medical knowledge, so a task containing one is reported as a medium finding and printed in the persona PDF's clinical review section. Matched as whole words, ignoring case. Plain 'diagnosis' is deliberately not listed: 'explain the diagnosis' is a normal task.",
+        "diagnose,make a diagnosis,establish the diagnosis,differential diagnosis,work out the diagnosis,identify the condition,identify the cause,determine the cause,name the condition,interpret the results,interpret results,interpret the test,interpret the scan,interpret the ECG,interpret the X-ray,interpret the blood,read the ECG");
 
     // ── Card shape (one role-play must fit one page and five minutes) ────────
 

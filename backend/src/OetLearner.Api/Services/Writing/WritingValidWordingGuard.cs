@@ -12,6 +12,12 @@ namespace OetLearner.Api.Services.Writing;
 /// <param name="Fix">A computed replacement for the Suggested fix (the candidate's own wording in conventional notation); null keeps the rule above.</param>
 public sealed record WritingValidWordingVerdict(string Kind, string Message, string? Criterion, bool KeepFix, string? Fix = null);
 
+/// <summary>What a valid-wording verdict is, as the guard itself defines it (admin classification only).</summary>
+/// <param name="Kind">The verdict kind (see <see cref="WritingValidWordingVerdict.Kind"/>).</param>
+/// <param name="RuleId">The owner rule the verdict rests on (for example WA-06), or null when no single registry row covers it.</param>
+/// <param name="HouseStyle">True for a house preference ("House style ...", "House consistency ..."); false for an accepted alternative.</param>
+public sealed record WritingValidWordingKindInfo(string Kind, string? RuleId, bool HouseStyle);
+
 /// <summary>
 /// The valid-wording firewall in code (owner brief 5 Nov 2026, "Writing grading parity across professions").
 /// A grader or reviewer finding that calls valid, professional English a fault is coaching at most, in EVERY profession:
@@ -37,6 +43,74 @@ public static class WritingValidWordingGuard
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
     private const RegexOptions Opts = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
+
+    // ---- the guard's own message catalogue (admin classification only; no rule and no message wording depends on it) ----
+    // Every verdict message below is built from one of these openings, so the catalogue cannot drift from the messages. It lets
+    // a finding that kept the guard's message but lost the verdict kind (the rubric parse demotes a finding in place) be
+    // classified from the guard's own definition instead of a caller's reading of the wording.
+    private const string DescriptorOpening = "Optional wording choice: \"woman\" is the more neutral term";
+    private const string AgeOpening = "The age is written correctly";
+    private const string MeasurementOpening = "The value and its unit are written correctly";
+    private const string NotationOpening = "Optional notation tip: the conventional form";
+    private const string PrepositionOpening = "Both \"at\" and \"of\" are correct ways to report a result or a vital sign";
+    private const string ArticleOpening = "Forms such as \"HbA1c at 10%\", \"an HbA1c level of 10%\" and \"an HbA1c of 10%\" are all correct English";
+    private const string FamilyOpening = "Optional wording choice: \"in ";
+    private const string DiagnosticOpening = "Your introduction is valid: \"";
+    private const string ToAddOpening = "\"To add,\" is an accepted linker for an added point";
+    private const string HouseLinkerOpening = "House style, not an error: \"";
+    private const string ReferenceOpening = "Your Re: line layout is correct";
+    private const string LengthOpening = "Length is information only";
+    private const string DoseOpening = "The dose is written correctly in digits";
+    private const string DateOpening = "House consistency only";
+    private const string ObservationOpening = "This is a neutral clinical observation: \"";
+
+    // The first entry of a kind is that kind's default (additive_linker defaults to the house preference, WA-05).
+    private static readonly (string Opening, WritingValidWordingKindInfo Info)[] OwnMessages =
+    [
+        (DescriptorOpening, new WritingValidWordingKindInfo("person_descriptor_register", null, false)),
+        (AgeOpening, new WritingValidWordingKindInfo("age_notation", null, false)),
+        (MeasurementOpening, new WritingValidWordingKindInfo("measurement_notation", null, false)),
+        (NotationOpening, new WritingValidWordingKindInfo("clinical_value_wording", "WA-01", false)),
+        (PrepositionOpening, new WritingValidWordingKindInfo("clinical_value_wording", "WA-01", false)),
+        (ArticleOpening, new WritingValidWordingKindInfo("clinical_value_wording", "WA-01", false)),
+        (FamilyOpening, new WritingValidWordingKindInfo("family_history_wording", "WA-03", false)),
+        (DiagnosticOpening, new WritingValidWordingKindInfo("diagnostic_introduction", "WA-04", false)),
+        (HouseLinkerOpening, new WritingValidWordingKindInfo("additive_linker", "WA-05", true)),
+        (ToAddOpening, new WritingValidWordingKindInfo("additive_linker", "WA-06", false)),
+        (ReferenceOpening, new WritingValidWordingKindInfo("reference_line_layout", "WA-07", false)),
+        (LengthOpening, new WritingValidWordingKindInfo("word_count_guide", "WA-08", false)),
+        (DoseOpening, new WritingValidWordingKindInfo("dose_digits", "WA-09", false)),
+        (DateOpening, new WritingValidWordingKindInfo("date_format_family", "WA-10", true)),
+        (ObservationOpening, new WritingValidWordingKindInfo("neutral_observation", "WA-12", false)),
+    ];
+
+    /// <summary>What a message is when this guard wrote it (recognised by the fixed opening every guard message is built from); null for
+    /// any other message, such as a grader's or reviewer's own words.</summary>
+    public static WritingValidWordingKindInfo? KindOfOwnMessage(string? message)
+    {
+        var text = (message ?? string.Empty).TrimStart();
+        foreach (var (opening, info) in OwnMessages)
+        {
+            if (text.StartsWith(opening, StringComparison.Ordinal)) return info;
+        }
+
+        return null;
+    }
+
+    /// <summary>What a verdict is: its message's catalogue entry when that matches the kind, else the kind's default entry.</summary>
+    public static WritingValidWordingKindInfo Describe(string kind, string? message)
+    {
+        if (KindOfOwnMessage(message) is { } own && string.Equals(own.Kind, kind, StringComparison.Ordinal)) return own;
+        foreach (var (_, info) in OwnMessages)
+        {
+            if (string.Equals(info.Kind, kind, StringComparison.Ordinal)) return info;
+        }
+
+        return new WritingValidWordingKindInfo(kind, null, false);
+    }
+
+    /// <summary>What this verdict is (kind, owner rule, house preference or accepted alternative).</summary>
+    public static WritingValidWordingKindInfo Describe(WritingValidWordingVerdict verdict) => Describe(verdict.Kind, verdict.Message);
 
     // ---- shared: a message that names a genuine defect is never suppressed ----
     private static readonly Regex RealDefect = new(
@@ -145,7 +219,7 @@ public static class WritingValidWordingGuard
         if (DescriptorWord.IsMatch(message) && DescriptorWord.IsMatch(quote) && FormalityComplaint.IsMatch(message))
         {
             var relevance = RelevanceComplaint.IsMatch(message);
-            var text = "Optional wording choice: \"woman\" is the more neutral term in many clinical letters, but \"lady\" is not an error and does not lower your score."
+            var text = DescriptorOpening + " in many clinical letters, but \"lady\" is not an error and does not lower your score."
                 + (relevance
                     ? " Personal details such as marital status are worth including only when they help the reader act on the request."
                     : string.Empty);
@@ -158,7 +232,7 @@ public static class WritingValidWordingGuard
         {
             return new WritingValidWordingVerdict(
                 "age_notation",
-                "The age is written correctly (for example \"a 20-year-old woman\", \"aged 20\" or \"is 20 years old\"). Digits are the right form for a patient's age, so no change is needed.",
+                AgeOpening + " (for example \"a 20-year-old woman\", \"aged 20\" or \"is 20 years old\"). Digits are the right form for a patient's age, so no change is needed.",
                 Criterion: null,
                 KeepFix: false);
         }
@@ -172,7 +246,7 @@ public static class WritingValidWordingGuard
         {
             return new WritingValidWordingVerdict(
                 "measurement_notation",
-                "The value and its unit are written correctly (for example \"70 kg\" or \"37.8 °C\"). Digits with a space before the unit are the right form for a clinical measurement, so no change is needed.",
+                MeasurementOpening + " (for example \"70 kg\" or \"37.8 °C\"). Digits with a space before the unit are the right form for a clinical measurement, so no change is needed.",
                 Criterion: null,
                 KeepFix: false);
         }
@@ -338,18 +412,18 @@ public static class WritingValidWordingGuard
             var names = new List<string>();
             if (HbA1cToken.IsMatch(quote)) names.Add("\"HbA1c\"");
             if (LdlToken.IsMatch(quote)) names.Add("\"LDL-C\"");
-            parts.Add($"Optional notation tip: the conventional form{(names.Count > 1 ? "s are " : " is ")}{string.Join(" and ", names)}. The abbreviation is clear to a clinician, so there is no need to expand or change it, and your score is not affected.");
+            parts.Add(NotationOpening + $"{(names.Count > 1 ? "s are " : " is ")}{string.Join(" and ", names)}. The abbreviation is clear to a clinician, so there is no need to expand or change it, and your score is not affected.");
             tip = LdlToken.Replace(HbA1cToken.Replace(quote, "HbA1c"), "LDL-C");
         }
 
         if (prep)
         {
-            parts.Add("Both \"at\" and \"of\" are correct ways to report a result or a vital sign, depending on the sentence, so no change is needed. Keep the value and unit exactly as in the case notes.");
+            parts.Add(PrepositionOpening + ", depending on the sentence, so no change is needed. Keep the value and unit exactly as in the case notes.");
         }
 
         if (article)
         {
-            parts.Add("Forms such as \"HbA1c at 10%\", \"an HbA1c level of 10%\" and \"an HbA1c of 10%\" are all correct English: there is no need to add or remove \"level\" or an article.");
+            parts.Add(ArticleOpening + ": there is no need to add or remove \"level\" or an article.");
         }
 
         return new WritingValidWordingVerdict("clinical_value_wording", string.Join(' ', parts), Criterion: null, KeepFix: false, Fix: tip);
@@ -381,7 +455,7 @@ public static class WritingValidWordingGuard
         var relative = expression.Groups["own"].Value + " " + expression.Groups["rel"].Value;
         return new WritingValidWordingVerdict(
             "family_history_wording",
-            $"Optional wording choice: \"in {relative}\" is the most idiomatic form, but \"related to {relative}\" and \"through {relative}\" are also clear when the affected relative is obvious. Your wording is valid and does not lower your score.",
+            FamilyOpening + $"{relative}\" is the most idiomatic form, but \"related to {relative}\" and \"through {relative}\" are also clear when the affected relative is obvious. Your wording is valid and does not lower your score.",
             Criterion: null, KeepFix: false);
     }
 
@@ -401,7 +475,7 @@ public static class WritingValidWordingGuard
         var used = Regex.Replace(phrase.Groups["ph"].Value, @"\s+", " ");
         return new WritingValidWordingVerdict(
             "diagnostic_introduction",
-            $"Your introduction is valid: \"{used}\" is an acceptable way to introduce a clinical picture, and it keeps the level of diagnostic certainty the case notes support. Keep the uncertainty as it is; this does not lower your score.",
+            DiagnosticOpening + $"{used}\" is an acceptable way to introduce a clinical picture, and it keeps the level of diagnostic certainty the case notes support. Keep the uncertainty as it is; this does not lower your score.",
             Criterion: null, KeepFix: false);
     }
 
@@ -463,14 +537,14 @@ public static class WritingValidWordingGuard
         {
             return new WritingValidWordingVerdict(
                 "additive_linker",
-                "\"To add,\" is an accepted linker for an added point (house rule WA-06): it is not an error and does not lower your score. \"In addition,\" is an equally good alternative.",
+                ToAddOpening + " (house rule WA-06): it is not an error and does not lower your score. \"In addition,\" is an equally good alternative.",
                 Criterion: null, KeepFix: false);
         }
 
         var word = Regex.Replace(token.Groups["w"].Value, @"\s+", " ");
         return new WritingValidWordingVerdict(
             "additive_linker",
-            $"House style, not an error: \"{word}\" is correct English. To add a point the house prefers \"In addition,\", \"Additionally,\" or \"To add,\", and it avoids but, so, hence, furthermore and moreover as connectives (WA-05). This is optional coaching and does not lower your score.",
+            HouseLinkerOpening + $"{word}\" is correct English. To add a point the house prefers \"In addition,\", \"Additionally,\" or \"To add,\", and it avoids but, so, hence, furthermore and moreover as connectives (WA-05). This is optional coaching and does not lower your score.",
             Criterion: null, KeepFix: true);
     }
 
@@ -493,7 +567,7 @@ public static class WritingValidWordingGuard
         if (!proof && !LayoutComplaint.IsMatch(message)) return null;
         return new WritingValidWordingVerdict(
             "reference_line_layout",
-            "Your Re: line layout is correct: the date of birth may follow the name after a comma, sit on the right of the same line, or go on the next line (WA-07). No change is needed and your score is not affected.",
+            ReferenceOpening + ": the date of birth may follow the name after a comma, sit on the right of the same line, or go on the next line (WA-07). No change is needed and your score is not affected.",
             Criterion: null, KeepFix: false);
     }
 
@@ -512,7 +586,7 @@ public static class WritingValidWordingGuard
         if (!LengthComplaint.IsMatch(message) || LengthEvidence.IsMatch(message)) return null;
         return new WritingValidWordingVerdict(
             "word_count_guide",
-            "Length is information only (WA-08): the approximate 180-200-word body guide is shown for information, and length alone never affects the score. A complete, concise letter may be shorter.",
+            LengthOpening + " (WA-08): the approximate 180-200-word body guide is shown for information, and length alone never affects the score. A complete, concise letter may be shorter.",
             Criterion: null, KeepFix: false);
     }
 
@@ -542,7 +616,7 @@ public static class WritingValidWordingGuard
         if (!proof && !(FormatComplaint.IsMatch(message) && OnlyValidToken(quote, DoseCount))) return null;
         return new WritingValidWordingVerdict(
             "dose_digits",
-            "The dose is written correctly in digits (for example \"6 puffs\"): medication doses, ages, dates, vital signs, results and measurements use numbers (WA-09). No change is needed and your score is not affected.",
+            DoseOpening + " (for example \"6 puffs\"): medication doses, ages, dates, vital signs, results and measurements use numbers (WA-09). No change is needed and your score is not affected.",
             Criterion: null, KeepFix: false);
     }
 
@@ -567,7 +641,7 @@ public static class WritingValidWordingGuard
         if (!DateOrTime.IsMatch(quote) || !DateComplaint.IsMatch(message) || SourceDefect.IsMatch(message) || DateDefect.IsMatch(message)) return null;
         return new WritingValidWordingVerdict(
             "date_format_family",
-            "House consistency only (WA-10): slash, written and dot dates are all accepted, as are \"a.m.\" and \"am\". Using one date style for every date reads more consistently, but a mixed format is not a grammar error and does not lower your score.",
+            DateOpening + " (WA-10): slash, written and dot dates are all accepted, as are \"a.m.\" and \"am\". Using one date style for every date reads more consistently, but a mixed format is not a grammar error and does not lower your score.",
             Criterion: null, KeepFix: true);
     }
 
@@ -597,7 +671,7 @@ public static class WritingValidWordingGuard
             || SourceDefect.IsMatch(message) || AffectDefect.IsMatch(message)) return null;
         return new WritingValidWordingVerdict(
             "neutral_observation",
-            $"This is a neutral clinical observation: \"{seen.Value.Trim()}\" describes what was seen, and a clinically relevant observation that the case notes record stays in the letter (WA-12). It is not emotional wording and does not lower your score.",
+            ObservationOpening + $"{seen.Value.Trim()}\" describes what was seen, and a clinically relevant observation that the case notes record stays in the letter (WA-12). It is not emotional wording and does not lower your score.",
             Criterion: null, KeepFix: false);
     }
 

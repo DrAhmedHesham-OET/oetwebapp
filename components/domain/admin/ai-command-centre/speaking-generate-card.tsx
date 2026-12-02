@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { aiCommandCentreApi, withSpendConfirmation, type AccJobDetail } from '@/lib/api/ai-command-centre';
 import { speakingApi, type SpGenerateInput, type SpGenerateNowResult, type SpReadiness, type SpResolvedRequest } from '@/lib/api/aicc-speaking';
 import GenerationProgress from './generation-progress';
-import { Notice, errorText, fieldClass, usd } from './shared';
+import { Notice, errorText, fieldClass, useAccData, usd } from './shared';
 import { CARD_TYPES, PROFESSIONS, toLines } from './speaking-shared';
 import { Field, newKey } from './writing-ui';
 
@@ -59,7 +59,11 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
   const [form, setForm] = useState({
     idea: '', profession: '', cardType: 'auto', setting: 'auto', settingOther: '',
     difficulty: 'core', persona: '', challenge: '', objectives: '', clinicalCore: '', title: '', count: '1', spendCapUsd: '', secondApproval: false,
+    batch: false,
   });
+  // Batch processing is offered only while the Command Centre has it switched on; a failed check simply hides the option.
+  const batchStatus = useAccData(() => aiCommandCentreApi.batchStatus(), 'batch-status');
+  const batchOn = batchStatus.data?.enabled === true;
   // Any change to the form starts a new batch key; the same key always names the same jobs, so a repeated click or a retry never queues a second paid generation.
   const [batchKey, setBatchKey] = useState(() => newKey());
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -102,6 +106,7 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
         spendCapUsd: cap,
         requiresSecondApproval: form.secondApproval,
         batchKey,
+        batch: batchOn && form.batch ? true : undefined,
       };
       // Above the confirmation limit the server creates nothing and asks first; a yes sends the same request again with the answer.
       const started = await withSpendConfirmation((confirmSpend) => speakingApi.generateNow({ ...input, confirmSpend }));
@@ -236,6 +241,12 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
             </div>
           ) : null}
           {capInvalid ? <Notice tone="error">The spend cap must be a number that is not negative. It is set under Advanced options.</Notice> : null}
+          {batchOn ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.batch} onChange={(e) => set('batch', e.target.checked)} />
+              Run as batch (about half price, up to {batchStatus.data?.maxWaitHours ?? 24} h; the estimate shows the normal price, the cost ledger records the batch price charged)
+            </label>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2">
             <Button className="min-h-11" disabled={busy || !ideaOk || capInvalid} loading={busy} onClick={() => void generate()}>

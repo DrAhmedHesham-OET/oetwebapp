@@ -79,7 +79,7 @@ public sealed class AiccWrSkeletonStep(AiccWrStepSupport support) : AiccWrStepHa
         var state = AiccWrState.From(ctx);
         var cfg = ConfigFor(ctx);
         var prompt = AiccWrPrompts.Skeleton(input, ctx.Bundle.PromptText);
-        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_skeleton", cfg, input, prompt, root => Check(root, input), ct);
+        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_skeleton", StepName, cfg, input, prompt, root => Check(root, input), ct);
         state.AddCall(StepName, reply);
         if (reply.Json is null || reply.Problems.Count > 0)
             return new AiccStepResult(false, null,
@@ -118,7 +118,7 @@ public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support, LearnerDbCont
         var cfg = ConfigFor(ctx);
         var references = await LoadReferencesAsync(input, ct);
         var prompt = AiccWrPrompts.CaseNotes(input, skeleton, ctx.Bundle.PromptText, references);
-        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_case_notes", cfg, input, prompt, root => Check(root, input, state), ct);
+        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_case_notes", StepName, cfg, input, prompt, root => Check(root, input, state), ct);
         state.AddCall(StepName, reply);
         // Which published tasks were shown as a layout reference is part of the draft's record (the version's private _generation.referenceTaskIds).
         var referenceIds = new JsonArray();
@@ -219,7 +219,7 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
         var cfg = ConfigFor(ctx);
         var examples = await support.Examples.RetrieveAsync(input.Profession, input.LetterType, Tunables.AiccWrExamplesPerGeneration.Value, ct);
         var prompt = AiccWrPrompts.ModelAnswer(input, task, recipient, notes, examples, ctx.Bundle.PromptText);
-        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_model_answer", cfg, input, prompt, root => Check(root, input, state), ct);
+        var reply = await support.CallJsonAsync(ctx, AiccPurposes.Generation, "wr_model_answer", StepName, cfg, input, prompt, root => Check(root, input, state), ct);
         state.AddCall(StepName, reply);
 
         var generation = state.Generation();
@@ -311,7 +311,7 @@ public sealed class AiccWrRelevanceStep(AiccWrStepSupport support) : AiccWrStepH
         AiccWrReply reply;
         try
         {
-            reply = await support.CallJsonAsync(ctx, AiccPurposes.Review, "wr_relevance", cfg, input, prompt, root => AiccWrRelevance.CheckReply(root, factNumbers), ct);
+            reply = await support.CallJsonAsync(ctx, AiccPurposes.Review, "wr_relevance", StepName, cfg, input, prompt, root => AiccWrRelevance.CheckReply(root, factNumbers), ct);
         }
         catch (ApiException ex) when (SkippableCodes.Contains(ex.ErrorCode))
         {
@@ -417,6 +417,9 @@ public sealed class AiccWrValidateStep(
             ["rationale"] = state.Generation()["rationale"]?.DeepClone(),
             ["notes"] = state.Generation()["notes"]?.DeepClone(),
             ["calls"] = state.Generation()["calls"]?.DeepClone(),
+            // The rulebook rules every step's grounded prompt carried: the profession's rules for this letter type plus the rules for all letter types.
+            ["rules"] = state.Generation()["rules"]?.DeepClone(),
+            ["promptLayout"] = AiccWrPrompts.LayoutVersion,
         };
 
         JsonObject content;

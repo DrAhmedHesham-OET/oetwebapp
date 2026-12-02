@@ -82,6 +82,8 @@ export interface WrGenerateRequest {
   itemSpendCapUsd?: number;
   mode?: 'writing_task' | 'writing_model_answer';
   sourceVersionId?: string;
+  /** Run the jobs through the provider's batch service (about half price, results within the batch window). Honoured only while batching is on. */
+  batch?: boolean;
 }
 
 export interface WrEstimate {
@@ -273,6 +275,16 @@ export interface WrAnalysis {
   engineCheck: { ran: boolean; validatorVersion: string | null; rulebookVersion: string | null; rulePack: string | null; findings: number; note: string };
   /** The recorded human decisions on blind-relevance disagreements. A major disagreement with no decision shows as a medium finding in `issues`. */
   relevanceDecisions?: WrRelevanceDecision[] | null;
+  /** Findings with one exact wording that "Apply this correction" saves as a new draft version. Absent from older servers. */
+  corrections?: WrCorrection[] | null;
+}
+
+/** One exact correction: the named model-answer sentences before and after. */
+export interface WrCorrection {
+  id: string;
+  ruleId: string;
+  label: string;
+  edits: Array<{ sentenceId: string; before: string; after: string }>;
 }
 
 /** The parts of an asset's content JSON the studio draws. Parsed on the client from `WrAnalysis.contentJson`; every field may be missing. */
@@ -299,6 +311,8 @@ export interface WrContent {
     signOff?: string;
     sentences?: Array<{ id: string; paragraphRole: string; paragraph?: number; text: string; sourceRefs?: number[] }>;
   };
+  /** How a generated version was made. `rules` = the rulebook rules its grounded prompts carried (absent on versions made before 2 Dec 2026 and on imports). */
+  _generation?: { rules?: { rulebookVersion?: string; count?: number; ids?: string[] } | null; promptLayout?: string | null } | null;
 }
 
 export interface WrImportExtraction {
@@ -675,6 +689,8 @@ export interface WrLetterOnlyResult {
   houseStyleVersion?: string | null;
   rulebookVersion?: string | null;
   transcribed?: boolean;
+  /** The rulebook rules the rating call was grounded in: the profession's rules for this letter type plus the rules for all letter types. Absent on older tests. */
+  ruleIds?: string[] | null;
 }
 
 export interface WrAssessView {
@@ -835,6 +851,9 @@ export const aiccWritingApi = {
 
   editPreview: (versionId: string, instruction: string) => jsonPost<WrEditPreview>(`${w}/edit-preview`, { versionId, instruction }, LONG),
   editApply: (versionId: string, previewId: string) => jsonPost<WrEditApplyResult>(`${w}/edit-apply`, { versionId, previewId, confirmed: true }, { maxRetries: 0, timeoutMs: 60_000 }),
+  /** Saves one exact correction from the analysis as a new draft version. Free (no model call); the earlier version is untouched. */
+  applyCorrection: (versionId: string, correctionId: string) =>
+    jsonPost<WrEditApplyResult>(`${w}/versions/${enc(versionId)}/apply-correction`, { correctionId }, { maxRetries: 0, timeoutMs: 60_000 }),
 
   examples: (params: { profession?: string; letterType?: string; status?: string; take?: number } = {}) =>
     apiClient.get<{ items: WrExample[] }>(`${w}/examples${q(params)}`),
@@ -852,7 +871,9 @@ export const aiccWritingApi = {
   promotionNote: (id: string, note: string) => jsonPost<WrExample>(`${w}/examples/${enc(id)}/promotion-note`, { note }),
 
   /** Renders an approved version in one format through the shared export layer (the response is a file). */
-  exportFile: (versionId: string, format: WrExportFormat) => fetchAuthorizedBlob(`${base}/export/${enc(versionId)}${q({ format })}`),
+  // reviewCopy: an unapproved draft, exported marked DRAFT - NOT APPROVED (never the clean file); the server refuses it for any other status rule it enforces.
+  exportFile: (versionId: string, format: WrExportFormat, reviewCopy = false) =>
+    fetchAuthorizedBlob(`${base}/export/${enc(versionId)}${q({ format, reviewCopy: reviewCopy ? 'true' : undefined })}`),
   /** A POST under the editor tier (the shared route records its result and renders every format on the server): a GET returns 405. */
   exportFidelity: (versionId: string) => jsonPost<WrFidelityReport>(`${base}/export/${enc(versionId)}/fidelity`, {}, { maxRetries: 0, timeoutMs: 120_000 }),
 };

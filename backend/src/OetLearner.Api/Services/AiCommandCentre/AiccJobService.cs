@@ -5,9 +5,12 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre;
 
+/// <param name="Batch">Run the job's anthropic-row calls as Anthropic Message Batches (about half price, each answer up to 24 h). Ignored while
+/// aicc.batch.enabled is off. The service does not discount <paramref name="EstimatedCostUsd"/>: a caller that wants the batch price shown uses
+/// <see cref="AiccBatch.Discount"/> on the anthropic part of its own estimate.</param>
 public sealed record AiccCreateJobRequest(
     string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId,
-    decimal? EstimatedCostUsd, decimal? SpendCapUsd);
+    decimal? EstimatedCostUsd, decimal? SpendCapUsd, bool Batch = false);
 
 public sealed record AiccJobView(
     string Id, string AgentId, string BundleId, string Kind, string Status, string? ErrorCode, string? ErrorMessage,
@@ -19,7 +22,8 @@ public sealed record AiccJobStepView(
     string Id, int Ordinal, string Name, string Status, int AttemptCount, int MaxAttempts, string? ErrorMessage,
     DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, decimal? CostUsd = null);
 
-public sealed record AiccJobDetail(AiccJobView Job, IReadOnlyList<AiccJobStepView> Steps, decimal SpentUsd);
+/// <summary><paramref name="BatchWaitingSince"/> = while the job runs and one of its calls waits on an Anthropic batch: when that batch was submitted.</summary>
+public sealed record AiccJobDetail(AiccJobView Job, IReadOnlyList<AiccJobStepView> Steps, decimal SpentUsd, DateTimeOffset? BatchWaitingSince = null);
 
 /// <summary>What a step handler sees. The bundle is the exact one the job was pinned to when it was created.</summary>
 public sealed record AiccStepContext(AiccJob Job, AiccJobStep Step, AiccReleaseBundle Bundle, string? PreviousOutputJson);
@@ -65,7 +69,6 @@ public sealed class AiccJobService(
     IAiccTransaction tx,
     IAiccAuditService audit,
     IAiccLedgerService ledger,
-    IAiccSpendGuard spend,
     IEnumerable<IAiccStepHandler> handlers) : IAiccJobService
 {
     private const int MaxSteps = 50;
@@ -129,6 +132,9 @@ public sealed class AiccJobService(
                 CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
             };
             db.AiccJobs.Add(job);
+            // "Run as batch" (owner audit round 2): recorded beside the job, only while the batch switch is on; the model caller reads it for every step.
+            var batch = request.Batch && AiccBatch.Enabled;
+            if (batch) db.AiccDocuments.Add(AiccBatch.JobFlag(job.Id, actor.Id, now));
 
             var maxAttempts = Tunables.AiccJobMaxStepAttempts.Value;
             for (var i = 0; i < stepNames.Length; i++)
@@ -141,7 +147,7 @@ public sealed class AiccJobService(
             }
 
             await audit.AppendAsync(actor, "job.created", "job", job.Id, null,
-                new { job.AgentId, job.BundleId, job.Kind, steps = stepNames, job.EstimatedCostUsd, job.SpendCapUsd }, null, ct);
+                new { job.AgentId, job.BundleId, job.Kind, steps = stepNames, job.EstimatedCostUsd, job.SpendCapUsd, batch }, null, ct);
             await db.SaveChangesAsync(ct);
             return await GetAsync(job.Id, ct);
         }, ct);
@@ -166,15 +172,21 @@ public sealed class AiccJobService(
         var stepRows = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.JobId == jobId && l.StepId != null)
             .Select(l => new { l.StepId, l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
         var stepCost = stepRows.GroupBy(l => l.StepId!).ToDictionary(g => g.Key, g => g.Sum(l => l.ActualChargeUsd ?? l.EstimatedCostUsd));
+        var waiting = job.Status == AiccJobStatuses.Running
+            ? await AiccBatch.WaitingSinceAsync(db, new[] { jobId }, ct)
+            : new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         return new AiccJobDetail(
             ToView(job),
             steps.Select(s => ToStepView(s) with { CostUsd = stepCost.TryGetValue(s.Id, out var cost) ? cost : (decimal?)null }).ToList(),
-            spent);
+            spent,
+            waiting.TryGetValue(jobId, out var since) ? since : (DateTimeOffset?)null);
     }
 
     public async Task<AiccJobDetail> RunAsync(string jobId, AiccActor actor, CancellationToken ct)
     {
         if (actor.IsHuman && !actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Running a job needs the Content Editor role.");
+        // A batch job's answers can take up to 24 hours: a person's "run and wait" becomes a request the ai-worker performs.
+        if (actor.IsHuman && AiccBatch.Enabled && await AiccBatch.IsJobBatchedAsync(db, jobId, ct)) return await RequestRunAsync(jobId, actor, ct);
         var job = await ClaimAsync(jobId, [AiccJobStatuses.Queued, AiccJobStatuses.RunRequested], actor, ct);
         try
         {
@@ -219,7 +231,7 @@ public sealed class AiccJobService(
             if (job.SpendCapUsd > 0)
             {
                 var spent = await ledger.SumJobCostAsync(job.Id, ct);
-                if (spent >= job.SpendCapUsd)
+                if (AiccSpendDecision.Decide(0m, 0m, 0m, 0m, 0m, spent, job.SpendCapUsd, 0m, null) == AiccSpendVerdict.StopJobCap)
                 {
                     await FinishAsync(job, AiccJobStatuses.Blocked, actor, "spend_cap_reached",
                         $"The recorded cost ({spent:0.####} USD) reached the cap of {job.SpendCapUsd:0.####} USD.", ct);
@@ -269,9 +281,13 @@ public sealed class AiccJobService(
                 step.Status = AiccStepStatuses.Failed;
                 step.ErrorMessage = Clip(result.Error ?? "The step failed.", 1000);
                 await db.SaveChangesAsync(ct);
-                // A step refused because the daily or monthly dollar limit is reached is not retried: every further paid call would be refused too.
-                budget = await spend.BudgetBlockAsync(0m, ct);
+                // A step refused because the daily or monthly dollar limit is reached is not retried: every further paid call would be refused too. Only a real
+                // refusal by a limit is reported as one (owner audit round 2, item 4): any other failure keeps its own reason, even when a limit is also near.
+                budget = AiccSpendGuard.IsCapRefusal(result.Error) ? new AiccBudgetBlock(BudgetCapReached, result.Error!) : null;
                 if (budget is not null || !result.Retryable) break;
+                // A job cancelled while the step ran (for example while it waited on a batch) is not retried.
+                await db.Entry(job).ReloadAsync(ct);
+                if (job.Status == AiccJobStatuses.Cancelled) return;
             }
 
             if (!succeeded)

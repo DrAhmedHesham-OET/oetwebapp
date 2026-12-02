@@ -32,6 +32,9 @@ export interface LetterCard {
   needsReread: boolean;
   /** A second reader can be tried for this page (one more paid read, only on a click), with its estimated cost. */
   fallbackUsd: number | null;
+  /** What every read of this page has cost since the last assessment was started: retries, second reads and reads made before a rotation or typing
+   *  included (a retry replaces `read`, so its cost would otherwise be lost). A call that failed without an answer adds nothing: the ledger has it. */
+  spentUsd: number;
 }
 
 export interface CardLimits {
@@ -167,7 +170,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits, draftId: stri
       const accepted = new Set(formats.map((f) => f.replace(/^\./, '').toLowerCase()));
       const maxMb = Math.round(maxBytes / (1024 * 1024));
       const base = cardsRef.current.length;
-      const blank = { status: 'waiting' as const, words: 0, error: null, read: null, typedText: null, needsReread: false, fallbackUsd: null };
+      const blank = { status: 'waiting' as const, words: 0, error: null, read: null, typedText: null, needsReread: false, fallbackUsd: null, spentUsd: 0 };
       let added = 0;
       setPreparing(true);
       try {
@@ -355,7 +358,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits, draftId: stri
                 allowFallback: opts.secondReader === true,
                 draftId: draftRef.current,
               });
-              outcome = { ...readOutcome(result), typedText: null };
+              outcome = { ...readOutcome(result), typedText: null, spentUsd: card.spentUsd + (result.estimatedCostUsd ?? 0) };
             } catch (error) {
               outcome = { status: 'failed', read: null, words: 0, error: errorText(error), needsReread: false, fallbackUsd: null, typedText: null };
             }
@@ -381,7 +384,14 @@ export function useLetterCards(kind: CardKind, limits: CardLimits, draftId: stri
     [kind, patch],
   );
 
-  return { cards, preparing, reading, progress, changes, changeCount, addFiles, move, moveTo, remove, clear, rotate, typePage, read };
+  /** An assessment was started: the reads so far belong to it (its cost line and its page records), so the next assessment starts counting from zero. */
+  const settleCosts = useCallback(() => {
+    const next = cardsRef.current.map((c) => (c.spentUsd === 0 ? c : { ...c, spentUsd: 0 }));
+    cardsRef.current = next;
+    setCards(next);
+  }, []);
+
+  return { cards, preparing, reading, progress, changes, changeCount, addFiles, move, moveTo, remove, clear, rotate, typePage, read, settleCosts };
 }
 
 export type LetterCardsApi = ReturnType<typeof useLetterCards>;
@@ -415,27 +425,39 @@ export function wasTranscribed(cards: LetterCard[]): boolean {
 }
 
 /** What is kept about each page with the assessment: its number, the hash and size of the file, which reader answered and how, the words and uncertain marks,
- *  the cost of the read, and whether the text was changed afterwards. The page image itself is never sent.
- *  shortcut: `edited` is one flag for the whole letter (the text box is one text); track edits per page if the report must say which page was corrected. */
-export function pageMetas(cards: LetterCard[], edited: boolean): WrAssessPageMeta[] {
+ *  the cost of its reads (retries included), and whether its text was changed afterwards. The page image itself is never sent.
+ *  `letterText` is the text being assessed and `edited` says it differs from the text built from the pages: a page counts as edited when its own text is no
+ *  longer in the letter word for word. shortcut: a file with several pages (a PDF) is judged as one, so all its pages carry the same flag, and text added
+ *  between two pages leaves every page unflagged (the letter's own "corrected by hand" flag still records it). */
+export function pageMetas(cards: LetterCard[], letterText: string, edited: boolean): WrAssessPageMeta[] {
   const metas: WrAssessPageMeta[] = [];
   for (const card of cards) {
     const result = card.read;
+    const own = cardText(card);
+    const pageEdited = edited && own.length > 0 && !letterText.includes(own);
     if (card.typedText !== null) {
       metas.push({
         page: metas.length + 1, fileName: card.originalName, sha256: result?.sha256 ?? null, bytes: result?.bytes || card.file.size,
-        source: 'typed', reason: result?.reason ?? null, words: countWords(card.typedText), uncertainCount: 0, costUsd: 0, edited,
+        source: 'typed', reason: result?.reason ?? null, words: countWords(card.typedText), uncertainCount: 0, costUsd: card.spentUsd, edited: pageEdited,
       });
       continue;
     }
 
     if (!result || card.status !== 'read') continue;
+    // Only what this card cost since the last assessment is reported (an earlier assessment already carries the rest). Each page gets its own read's cost out
+    // of that, and earlier reads of the card (a failed read, a retry, a read before the photo was turned) go on its first page, so nothing paid is dropped.
+    const pagesCost = result.pages.reduce((sum, p) => sum + (p.estimatedCostUsd ?? 0), 0);
+    let earlier = Math.max(0, card.spentUsd - pagesCost);
+    let left = card.spentUsd - earlier;
     for (const page of result.pages) {
+      const cost = Math.min(page.estimatedCostUsd ?? 0, Math.max(0, left));
+      left -= cost;
       metas.push({
         page: metas.length + 1, fileName: card.originalName, sha256: page.sha256 ?? result.sha256 ?? null, bytes: page.bytes || result.bytes || card.file.size,
         source: page.source, reason: page.reason ?? null, words: page.words ?? countWords(page.text), uncertainCount: page.uncertain?.length ?? 0,
-        costUsd: page.estimatedCostUsd ?? 0, edited,
+        costUsd: cost + earlier, edited: pageEdited,
       });
+      earlier = 0;
     }
   }
 
@@ -474,7 +496,8 @@ export interface ReadSummary {
   failed: number;
   /** Places the reader could not settle ([?], struck-through text) across the pages that were read. */
   uncertain: number;
-  /** What the reads on screen were recorded at (the ledger's page rate). An earlier failed read of a page that was read again is in the ledger, not here. */
+  /** What reading the pages on screen has cost since the last assessment was started (the ledger's page rate), retries and second reads included. A removed
+   *  page and a call that failed without an answer are in the ledger, not here. */
   costUsd: number;
 }
 
@@ -484,9 +507,10 @@ export function summariseReads(cards: LetterCard[]): ReadSummary {
     costUsd: 0,
   };
   for (const card of cards) {
+    // Counted before the check below: a page turned after it was read has no read any more, but its read was paid.
+    summary.costUsd += card.spentUsd;
     const result = card.read;
     if (!result) continue;
-    summary.costUsd += result.estimatedCostUsd ?? 0;
     summary.files.push(card.originalName);
     summary.pages += Math.max(1, result.pages.length);
     summary.removed.push(...result.removedBookletLines);

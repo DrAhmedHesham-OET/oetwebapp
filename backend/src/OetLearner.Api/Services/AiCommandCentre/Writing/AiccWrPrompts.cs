@@ -19,12 +19,30 @@ public sealed record AiccWrExampleRef(string Id, string? Note, string Before, st
 /// model answer. Reference DATA only: structure, density, note style and chronology. Its id is recorded on the generated draft.</summary>
 public sealed record AiccWrReferenceTask(string Id, string Title, string LetterType, string Text);
 
+/// <summary>One Writing Factory prompt. <paramref name="StableChars"/> is the length of its opening part (the instructions, the rules, the reply schema and
+/// the bundle guidance), which is identical for every case of the same step, profession, letter type and bundle; the case-specific input follows it.
+/// It is passed to the platform as the prompt-cache cut (<c>UserCachePrefixChars</c>).</summary>
+public sealed record AiccWrPrompt(string Text, int StableChars);
+
 /// <summary>The prompts of the Writing Factory, built in code. They are original to this module (they do not reuse the production candidate
 /// prompts), they ask for one JSON object, and every piece of supplied or retrieved text sits inside a delimited DATA block of the USER message:
 /// nothing imported is ever placed in a system prompt, and nothing inside a DATA block is an instruction. The platform grounds the system prompt in
-/// the approved rulebook of the profession and letter type; these prompts add only the task.</summary>
+/// the approved rulebook of the profession and letter type; these prompts add only the task. Each prompt puts its stable instructions first and the
+/// case-specific input last, so the stable part can be served from the provider's prompt cache.</summary>
 public static class AiccWrPrompts
 {
+    /// <summary>Changes whenever the layout or the wording of these prompts changes; recorded on every generated draft.</summary>
+    public const string LayoutVersion = "aicc-wr-prompts.2026-12-02.1";
+
+    private const string ReplyAgain = "Reply with ONLY the JSON object described above, and nothing else.";
+
+    /// <summary>Ends the stable part: everything after this mark is the case-specific input.</summary>
+    private static AiccWrPrompt Finish(StringBuilder sb, int stable)
+    {
+        sb.AppendLine();
+        sb.AppendLine(ReplyAgain);
+        return new AiccWrPrompt(sb.ToString(), stable);
+    }
     public static int MaxBundleGuidanceChars => Tunables.AiccWrBundleGuidanceMaxChars.Value;
 
     private const string DataRule =
@@ -120,14 +138,12 @@ public static class AiccWrPrompts
 
     // ── 1. Fact skeleton (F01, WRITE-CN-01) ─────────────────────────────────────────────────────
 
-    public static string Skeleton(AiccWrJobInput input, string? bundlePrompt)
+    public static AiccWrPrompt Skeleton(AiccWrJobInput input, string? bundlePrompt)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are creating the FACT SKELETON of a brand-new, fictional OET Writing case: a structured, internally consistent clinical timeline that case notes will later be written from. Every person, place and organisation is invented. Do not write any letter.");
+        sb.AppendLine("You are creating the FACT SKELETON of a brand-new, fictional OET Writing case: a structured, internally consistent clinical timeline that case notes will later be written from. Every person, place and organisation is invented. Do not write any letter. The request parameters are at the end.");
         sb.AppendLine(DataRule);
         sb.AppendLine(WordingRule);
-        sb.AppendLine();
-        Request(sb, input);
         sb.AppendLine();
         sb.AppendLine("Rules:");
         sb.AppendLine("- letterDate is the day the letter is written: the latest documented encounter. No event is dated after it unless its kind is \"planned\".");
@@ -143,34 +159,24 @@ public static class AiccWrPrompts
         sb.AppendLine();
         sb.AppendLine("Reply with ONLY this JSON object:");
         sb.AppendLine("{\"title\":\"short descriptive title\",\"patient\":{\"title\":\"Mr|Mrs|Ms|Miss|Mx\",\"name\":\"Given Family\",\"dateOfBirth\":\"yyyy-mm-dd\",\"age\":0,\"sex\":\"male|female|other\"},\"letterDate\":\"yyyy-mm-dd\",\"writer\":{\"role\":\"...\"},\"events\":[{\"id\":\"E1\",\"date\":\"yyyy-mm-dd\",\"kind\":\"presentation\",\"text\":\"...\"}],\"medications\":[{\"id\":\"M1\",\"name\":\"...\",\"dose\":\"500\",\"unit\":\"mg\",\"frequency\":\"twice daily\",\"route\":\"oral\",\"startDate\":\"yyyy-mm-dd\",\"stopDate\":null,\"status\":\"current\"}],\"findings\":[{\"id\":\"F1\",\"text\":\"...\",\"value\":\"37.8\",\"unit\":\"°C\",\"date\":\"yyyy-mm-dd\"}],\"history\":{\"medical\":[\"...\"],\"family\":[\"...\"],\"social\":[\"...\"]},\"requestedAction\":\"...\"}");
-        return sb.ToString();
+        var stable = sb.Length;
+        sb.AppendLine();
+        Request(sb, input);
+        return Finish(sb, stable);
     }
 
     // ── 2. Case notes (WRITE-CN-03, WRITE-CN-05) ────────────────────────────────────────────────
 
-    public static string CaseNotes(AiccWrJobInput input, string skeletonJson, string? bundlePrompt, IReadOnlyList<AiccWrReferenceTask>? references = null)
+    public static AiccWrPrompt CaseNotes(AiccWrJobInput input, string skeletonJson, string? bundlePrompt, IReadOnlyList<AiccWrReferenceTask>? references = null)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are writing the CASE NOTES and the WRITING TASK for an OET Writing practice item from a verified fact skeleton. Write the notes the way a clinician jots them: short note-form lines, not sentences of a letter. Never write any part of the model letter.");
+        sb.AppendLine("You are writing the CASE NOTES and the WRITING TASK for an OET Writing practice item from a verified fact skeleton. Write the notes the way a clinician jots them: short note-form lines, not sentences of a letter. Never write any part of the model letter. The request parameters, the fact skeleton and any reference tasks are at the end.");
         sb.AppendLine(DataRule);
         sb.AppendLine(WordingRule);
         sb.AppendLine();
-        Request(sb, input);
-        sb.AppendLine();
-        sb.AppendLine("Verified fact skeleton:");
-        sb.AppendLine(Data("fact skeleton", skeletonJson));
-        if (references is { Count: > 0 })
-        {
-            sb.AppendLine();
-            sb.AppendLine("Reference: the case notes and writing task of published tasks of the same profession. Structure, density, note style and chronology reference only: write original content, never copy sentences, names or facts from it.");
-            for (var i = 0; i < references.Count; i++)
-                sb.AppendLine(Data("reference task " + (i + 1), references[i].Text));
-        }
-
-        sb.AppendLine();
         sb.AppendLine("Rules:");
         sb.AppendLine("- Number the lines 1, 2, 3 ... in order. Write between " + Tunables.AiccWrMinCaseNotes.Value + " and " + Tunables.AiccWrMaxCaseNotes.Value + " fact lines (section headings are not counted), the way a real set of case notes runs.");
-        sb.AppendLine("- Concise note form throughout: short clinical shorthand lines, never the prose of a letter. When a reference task is supplied above, follow its layout: how it groups lines under section headings, how dense each line is, its note style and its chronology.");
+        sb.AppendLine("- Concise note form throughout: short clinical shorthand lines, never the prose of a letter. When a reference task is supplied below, follow its layout: how it groups lines under section headings, how dense each line is, its note style and its chronology.");
         sb.AppendLine("- A section heading (for example \"Past medical history:\" or a date-only encounter line such as \"12/03/26\") is its own numbered line with \"kind\":\"heading\" and no relevance. It holds no patient fact. Use only the headings real case notes use (the reference layout when one is supplied); never invent decorative headers. Every other line is one patient fact and carries a relevance label.");
         sb.AppendLine("- Every medicine appears with its name, dose, unit and frequency exactly as in the skeleton. Every event appears with its date written as dd/mm/yy or as a written date (on the line itself or on the date heading it sits under). Every measurement appears with its value and unit. Nothing in the skeleton is contradicted or changed.");
         sb.AppendLine("- Dates and ages are consistent everywhere: every date agrees with the skeleton, no encounter is dated after the letter date, and any age written in the notes equals the date of birth at that date.");
@@ -183,29 +189,34 @@ public static class AiccWrPrompts
         sb.AppendLine();
         sb.AppendLine("Reply with ONLY this JSON object:");
         sb.AppendLine("{\"task\":{\"instruction\":\"...\",\"writerRole\":\"...\",\"todayDate\":\"...\",\"purpose\":\"...\",\"expectedAction\":\"...\"},\"recipient\":{\"name\":\"...\",\"role\":\"...\",\"knowsPatient\":true,\"address\":[\"...\"]},\"caseNotes\":[{\"n\":1,\"kind\":\"heading\",\"text\":\"Patient details:\"},{\"n\":2,\"text\":\"...\",\"relevance\":\"essential|supporting|background|irrelevant\"}]}");
-        return sb.ToString();
+        var stable = sb.Length;
+        if (references is { Count: > 0 })
+        {
+            sb.AppendLine();
+            sb.AppendLine("Reference: the case notes and writing task of published tasks of the same profession. Structure, density, note style and chronology reference only: write original content, never copy sentences, names or facts from it.");
+            for (var i = 0; i < references.Count; i++)
+                sb.AppendLine(Data("reference task " + (i + 1), references[i].Text));
+        }
+
+        sb.AppendLine();
+        Request(sb, input);
+        sb.AppendLine();
+        sb.AppendLine("Verified fact skeleton:");
+        sb.AppendLine(Data("fact skeleton", skeletonJson));
+        return Finish(sb, stable);
     }
 
     // ── 3. Model answer (spec section 06) ───────────────────────────────────────────────────────
 
-    public static string ModelAnswer(
+    public static AiccWrPrompt ModelAnswer(
         AiccWrJobInput input, string taskJson, string recipientJson, string notesJson, IReadOnlyList<AiccWrExampleRef> examples, string? bundlePrompt)
     {
         var sb = new StringBuilder();
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
-        sb.AppendLine("You are writing the MODEL ANSWER: a natural, professional British English OET letter for the task and case notes below. Use only facts that are in the case notes. Every sentence you write carries the numbers of the case-note lines it rests on.");
+        sb.AppendLine("You are writing the MODEL ANSWER: a natural, professional British English OET letter for the writing task and the case notes given at the end. Use only facts that are in the case notes. Every sentence you write carries the numbers of the case-note lines it rests on.");
         sb.AppendLine(DataRule);
         sb.AppendLine(WordingRule);
-        sb.AppendLine();
-        Request(sb, input);
-        sb.AppendLine();
-        sb.AppendLine("Writing task:");
-        sb.AppendLine(Data("task", taskJson));
-        sb.AppendLine("Recipient:");
-        sb.AppendLine(Data("recipient", recipientJson));
-        sb.AppendLine("Numbered case notes (each line has a number n):");
-        sb.AppendLine(Data("case notes", notesJson));
         sb.AppendLine();
         sb.AppendLine("Content rules (the notes are the source of truth, even where their wording is not ideal):");
         sb.AppendLine("- Select, do not copy: include what the reader needs for the purpose, and leave out lines that are irrelevant to this task.");
@@ -235,6 +246,13 @@ public static class AiccWrPrompts
         sb.AppendLine("- The closing request is one different, documented next step; do not repeat the introduction's request.");
         sb.AppendLine("- Linkers that read well where they fit: however, therefore, thus, subsequently, consequently. British spellings.");
         sb.AppendLine("- Use a named salutation with \"Yours sincerely,\" or a role salutation with \"Yours faithfully,\". The contact offer is: Should there be any queries, kindly do not hesitate to contact me.");
+        BundleGuidance(sb, bundlePrompt);
+        sb.AppendLine();
+        sb.AppendLine("Letter structure: recipientBlock is the recipient's address copied exactly from the recipient data, one component per line (if the recipient data has no address, leave it empty: never invent one). Sentence ids are S1, S2 ... in order. paragraphRole is one of introduction, presentation, investigations, treatment, background, request, contact, other; consecutive sentences with the same role form one paragraph (give a different integer paragraph to split two paragraphs of the same role). sourceRefs lists the case-note line numbers the sentence rests on; the contact sentence may have none.");
+        sb.AppendLine();
+        sb.AppendLine("Reply with ONLY this JSON object:");
+        sb.AppendLine("{\"modelAnswer\":{\"date\":\"...\",\"recipientBlock\":[\"...\"],\"salutation\":\"Dear ...,\",\"reLine\":\"Re: ...\",\"sentences\":[{\"id\":\"S1\",\"paragraphRole\":\"introduction\",\"paragraph\":1,\"text\":\"...\",\"sourceRefs\":[1,2]}],\"closing\":\"Yours sincerely,\",\"signOff\":\"...\"},\"whyThisWorks\":[\"one short reason per choice of what was included or left out\"]}");
+        var stable = sb.Length;
         if (examples.Count > 0)
         {
             sb.AppendLine();
@@ -243,44 +261,55 @@ public static class AiccWrPrompts
                 sb.AppendLine(Data($"example {e.Id}", $"Rules touched: {string.Join(", ", e.RuleIds)}\nBefore: {e.Before}\nAfter: {e.After}" + (string.IsNullOrWhiteSpace(e.Note) ? "" : $"\nNote: {e.Note}")));
         }
 
-        BundleGuidance(sb, bundlePrompt);
         sb.AppendLine();
-        sb.AppendLine("Letter structure: recipientBlock is the recipient's address copied exactly from the recipient data, one component per line (if the recipient data has no address, leave it empty: never invent one). Sentence ids are S1, S2 ... in order. paragraphRole is one of introduction, presentation, investigations, treatment, background, request, contact, other; consecutive sentences with the same role form one paragraph (give a different integer paragraph to split two paragraphs of the same role). sourceRefs lists the case-note line numbers the sentence rests on; the contact sentence may have none.");
+        Request(sb, input);
         sb.AppendLine();
-        sb.AppendLine("Reply with ONLY this JSON object:");
-        sb.AppendLine("{\"modelAnswer\":{\"date\":\"...\",\"recipientBlock\":[\"...\"],\"salutation\":\"Dear ...,\",\"reLine\":\"Re: ...\",\"sentences\":[{\"id\":\"S1\",\"paragraphRole\":\"introduction\",\"paragraph\":1,\"text\":\"...\",\"sourceRefs\":[1,2]}],\"closing\":\"Yours sincerely,\",\"signOff\":\"...\"},\"whyThisWorks\":[\"one short reason per choice of what was included or left out\"]}");
-        return sb.ToString();
+        sb.AppendLine("Writing task:");
+        sb.AppendLine(Data("task", taskJson));
+        sb.AppendLine("Recipient:");
+        sb.AppendLine(Data("recipient", recipientJson));
+        sb.AppendLine("Numbered case notes (each line has a number n):");
+        sb.AppendLine(Data("case notes", notesJson));
+        return Finish(sb, stable);
     }
 
     // ── 4. Blind relevance classification (F02, WRITE-CN-04) ───────────────────────────────────
 
-    public static string BlindRelevance(string taskJson, string recipientJson, string blindNotesJson)
+    public static AiccWrPrompt BlindRelevance(string taskJson, string recipientJson, string blindNotesJson)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are an independent reviewer. For the writing task below, label each numbered case-note line by how much a letter writer for this task and this reader needs it. You are not told how the notes were written or labelled, and you must decide only from the task, the reader and the line itself.");
+        sb.AppendLine("You are an independent reviewer. For the writing task given at the end, label each numbered case-note line by how much a letter writer for this task and this reader needs it. You are not told how the notes were written or labelled, and you must decide only from the task, the reader and the line itself.");
         sb.AppendLine(DataRule);
         sb.AppendLine();
         sb.AppendLine("Labels: essential = the letter must use it; supporting = a useful detail; background = history the reader does not need for this task; irrelevant = a distractor with no use for this task.");
+        sb.AppendLine();
+        sb.AppendLine("Reply with ONLY this JSON object, one entry per line number and nothing else:");
+        sb.AppendLine("{\"labels\":[{\"n\":1,\"relevance\":\"essential|supporting|background|irrelevant\",\"reason\":\"one short sentence\"}]}");
+        var stable = sb.Length;
+        sb.AppendLine();
         sb.AppendLine("Writing task:");
         sb.AppendLine(Data("task", taskJson));
         sb.AppendLine("Recipient:");
         sb.AppendLine(Data("recipient", recipientJson));
         sb.AppendLine("Case-note lines:");
         sb.AppendLine(Data("case notes", blindNotesJson));
-        sb.AppendLine();
-        sb.AppendLine("Reply with ONLY this JSON object, one entry per line number and nothing else:");
-        sb.AppendLine("{\"labels\":[{\"n\":1,\"relevance\":\"essential|supporting|background|irrelevant\",\"reason\":\"one short sentence\"}]}");
-        return sb.ToString();
+        return Finish(sb, stable);
     }
 
     // ── 5. Scoped edit with interpretation preview (F03, AT-W4) ─────────────────────────────────
 
-    public static string EditPlan(string instruction, string sentencesJson, string notesJson, int maxNew)
+    public static AiccWrPrompt EditPlan(string instruction, string sentencesJson, string notesJson, int maxNew)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are preparing a SCOPED EDIT of a model answer. An editor wrote an instruction in Arabic or English. First restate it in plain English, then say exactly which sentences it changes and what the new wording is. Change nothing the instruction does not ask for; every other sentence stays exactly as it is. Write British English. Facts come only from the case notes.");
+        sb.AppendLine("You are preparing a SCOPED EDIT of a model answer. An editor wrote an instruction in Arabic or English. First restate it in plain English, then say exactly which sentences it changes and what the new wording is. Change nothing the instruction does not ask for; every other sentence stays exactly as it is. Write British English. Facts come only from the case notes. The instruction, the current sentences and the case notes are at the end.");
         sb.AppendLine(DataRule);
         sb.AppendLine(WordingRule);
+        sb.AppendLine();
+        sb.AppendLine("Operations: \"replace\" (new wording for the targeted sentences: newTexts holds one entry per targeted id and nothing else), \"delete\" (remove the targeted sentences), or \"insert_after\" (add up to " + maxNew + " new sentences after the sentence afterId: newSentences holds them, and targetSentenceIds is empty). Use only ids that exist.");
+        sb.AppendLine();
+        sb.AppendLine("Reply with ONLY this JSON object:");
+        sb.AppendLine("{\"interpretationEnglish\":\"what you understood the editor to want\",\"operation\":\"replace|delete|insert_after\",\"targetSentenceIds\":[\"S1\"],\"newTexts\":{\"S1\":\"new wording\"},\"afterId\":null,\"newSentences\":[{\"paragraphRole\":\"introduction\",\"text\":\"...\",\"sourceRefs\":[1]}]}");
+        var stable = sb.Length;
         sb.AppendLine();
         sb.AppendLine("Editor's instruction:");
         sb.AppendLine(Data("instruction", instruction));
@@ -288,12 +317,7 @@ public static class AiccWrPrompts
         sb.AppendLine(Data("sentences", sentencesJson));
         sb.AppendLine("Case notes:");
         sb.AppendLine(Data("case notes", notesJson));
-        sb.AppendLine();
-        sb.AppendLine("Operations: \"replace\" (new wording for the targeted sentences: newTexts holds one entry per targeted id and nothing else), \"delete\" (remove the targeted sentences), or \"insert_after\" (add up to " + maxNew + " new sentences after the sentence afterId: newSentences holds them, and targetSentenceIds is empty). Use only ids that exist.");
-        sb.AppendLine();
-        sb.AppendLine("Reply with ONLY this JSON object:");
-        sb.AppendLine("{\"interpretationEnglish\":\"what you understood the editor to want\",\"operation\":\"replace|delete|insert_after\",\"targetSentenceIds\":[\"S1\"],\"newTexts\":{\"S1\":\"new wording\"},\"afterId\":null,\"newSentences\":[{\"paragraphRole\":\"introduction\",\"text\":\"...\",\"sourceRefs\":[1]}]}");
-        return sb.ToString();
+        return Finish(sb, stable);
     }
 
     // ── Repair ──────────────────────────────────────────────────────────────────────────────────

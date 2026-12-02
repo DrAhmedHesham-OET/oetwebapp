@@ -12,7 +12,9 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 public sealed record AiccWrGenerateRequest(
     string? Profession, string? LetterType, string? Speciality, string? Setting, string? PatientProfile, string? Recipient,
     string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Count, string? BatchKey, decimal? ItemSpendCapUsd,
-    string? Mode, string? SourceVersionId, string? Brief = null, bool? ConfirmSpend = null);
+    string? Mode, string? SourceVersionId, string? Brief = null, bool? ConfirmSpend = null,
+    // Run the jobs through the provider's batch service (about half price, results within the batch window). Honoured only while batching is switched on.
+    bool? Batch = null);
 
 /// <summary>What the platform decided for the fields the owner left on Auto, and why.</summary>
 public sealed record AiccWrResolvedRequest(
@@ -303,7 +305,7 @@ public sealed class AiccWrGenerationService(
             // The same batch key and index always name the same job, so a repeated request never creates a second one.
             var key = $"wr:{batchKey}:{index}";
             results.Add(await jobs.CreateAsync(new AiccCreateJobRequest(
-                AiccAgentTypes.WritingGenerator, resolved.Mode, key, input, steps, null, estimate.PerItemUsd, estimate.ItemCapUsd), actor, ct));
+                AiccAgentTypes.WritingGenerator, resolved.Mode, key, input, steps, null, estimate.PerItemUsd, estimate.ItemCapUsd, Batch: request.Batch ?? false), actor, ct));
         }
 
         await tx.RunAsync(async () =>

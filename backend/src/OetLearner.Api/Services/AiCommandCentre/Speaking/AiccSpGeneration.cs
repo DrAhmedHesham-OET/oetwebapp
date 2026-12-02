@@ -91,7 +91,11 @@ public static class AiccSpGenerationPrompt
         }
         """;
 
-    public static string Build(AiccSpGenInput input, string bundlePrompt)
+    public static string Build(AiccSpGenInput input, string bundlePrompt) => Build(input, bundlePrompt, out _);
+
+    /// <param name="stableChars">The length of the leading part that is the same for every scenario of this bundle (bundle prompt, rules, output
+    /// schema): the provider may cache it. Everything scenario-specific comes after it.</param>
+    public static string Build(AiccSpGenInput input, string bundlePrompt, out int stableChars)
     {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(bundlePrompt))
@@ -125,6 +129,7 @@ public static class AiccSpGenerationPrompt
         sb.AppendLine("OUTPUT: reply with ONLY one JSON object of exactly this shape and nothing else:");
         sb.AppendLine(Schema);
         sb.AppendLine();
+        stableChars = sb.Length;
         sb.AppendLine("BEGIN PARAMETERS");
         sb.AppendLine(JsonSupport.Serialize(new
         {
@@ -148,7 +153,10 @@ public static class AiccSpGenerationPrompt
         return sb.ToString();
     }
 
-    public static string VariantPrompt(string sourceJson, string personaBrief, string bundlePrompt)
+    public static string VariantPrompt(string sourceJson, string personaBrief, string bundlePrompt) => VariantPrompt(sourceJson, personaBrief, bundlePrompt, out _);
+
+    /// <param name="stableChars">The length of the leading instructions shared by every variant of this bundle; the brief and the scenario follow it.</param>
+    public static string VariantPrompt(string sourceJson, string personaBrief, string bundlePrompt, out int stableChars)
     {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(bundlePrompt))
@@ -163,6 +171,7 @@ public static class AiccSpGenerationPrompt
         sb.AppendLine("A trigger is ONE topic, never an exact phrase: give each rule two or three equivalent questions or topics in alsoAccept, and never let two facts share or contradict a trigger. A fact whose disclosure is never needs a purpose. The persona keeps a safetyNet item and two to four branches; its ending is a LIKELY natural close, never a script the candidate must reach. Promise no outcome (no \"definitely\", \"certainly\", \"guarantee\") and invent no clinical timing or monitoring interval.");
         sb.AppendLine("Reply with ONLY this JSON object: {\"persona\":{same fields as the scenario persona, including safetyNet and branches},\"factRules\":[{\"id\":\"existing fact id\",\"disclosure\":\"volunteered|open_question|specific_question|after_reassurance|never\",\"trigger\":\"...\",\"alsoAccept\":[\"...\"],\"purpose\":\"only for never\",\"keywords\":[\"...\"]}],\"prompts\":[{\"id\":\"existing prompt id\",\"text\":\"reworded prompt\"}],\"resistance\":\"low|medium|high\"}");
         sb.AppendLine();
+        stableChars = sb.Length;
         sb.AppendLine("BEGIN PERSONA BRIEF");
         sb.AppendLine(personaBrief);
         sb.AppendLine("END PERSONA BRIEF");
@@ -256,7 +265,8 @@ public sealed class AiccSpScenarioStepHandler(
 
         if (input.Profession.Length == 0) return new AiccStepResult(false, null, "The job names no profession.", Retryable: false);
 
-        var original = AiccSpGenerationPrompt.Build(input, context.Bundle.PromptText);
+        // Stable instructions first, the scenario's parameters last; a repair prompt starts with the same text, so the same prefix can be cached.
+        var original = AiccSpGenerationPrompt.Build(input, context.Bundle.PromptText, out var stableChars);
         var prompt = original;
         var attempts = 1 + Tunables.AiccSpGenerationRepairAttempts.Value;
         // Each retry of the step opens fresh call numbers: the platform's operation table refuses a second operation with the same resource, call number and
@@ -269,7 +279,7 @@ public sealed class AiccSpScenarioStepHandler(
         List<string> problems = [];
         for (var attempt = 1; attempt <= attempts; attempt++)
         {
-            var result = await CallAsync(context, input, route, prompt, ++callNumber, ct);
+            var result = await CallAsync(context, input, route, prompt, stableChars, ++callNumber, ct);
             provider = result.Provider;
             model = result.Model;
             spent += result.CostUsd;
@@ -369,7 +379,8 @@ public sealed class AiccSpScenarioStepHandler(
         return problems;
     }
 
-    private async Task<AiccModelCallResult> CallAsync(AiccStepContext context, AiccSpGenInput input, AiccSpModelRoute route, string prompt, int callNumber, CancellationToken ct)
+    private async Task<AiccModelCallResult> CallAsync(
+        AiccStepContext context, AiccSpGenInput input, AiccSpModelRoute route, string prompt, int stableChars, int callNumber, CancellationToken ct)
     {
         Exception? last = null;
         foreach (var hop in route.Chain())
@@ -380,7 +391,7 @@ public sealed class AiccSpScenarioStepHandler(
                 return await caller.CallAsync(new AiccModelCallRequest(
                     AiccPurposes.Generation, context.Bundle.AgentId, AiccSkills.Speaking, input.Profession, null, input.CardType.Length > 0 ? input.CardType : "other",
                     "sp_scenario", hop.Provider, hop.Model, hop.Effort, prompt, context.Job.CreatedBy, context.Step.Id,
-                    JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: callNumber), ct);
+                    JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: callNumber, UserCachePrefixChars: stableChars), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -436,7 +447,7 @@ public sealed class AiccSpVariantStepHandler(
             return new AiccStepResult(false, null, ex.Message, Retryable: false);
         }
 
-        var prompt = AiccSpGenerationPrompt.VariantPrompt(source.Version.ContentJson, brief, context.Bundle.PromptText);
+        var prompt = AiccSpGenerationPrompt.VariantPrompt(source.Version.ContentJson, brief, context.Bundle.PromptText, out var stableChars);
         Exception? last = null;
         AiccModelCallResult? answer = null;
         foreach (var hop in route.Chain())
@@ -446,7 +457,8 @@ public sealed class AiccSpVariantStepHandler(
                 answer = await caller.CallAsync(new AiccModelCallRequest(
                     AiccPurposes.Generation, context.Bundle.AgentId, AiccSkills.Speaking, AiccSpDocs.ProfessionOf(source.Asset, source.Scenario), null,
                     source.Scenario.CardType, "sp_variant", hop.Provider, hop.Model, hop.Effort, prompt, context.Job.CreatedBy,
-                    context.Step.Id, JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: Math.Max(1, context.Step.AttemptCount)), ct);
+                    context.Step.Id, JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: Math.Max(1, context.Step.AttemptCount),
+                    UserCachePrefixChars: stableChars), ct);
                 break;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

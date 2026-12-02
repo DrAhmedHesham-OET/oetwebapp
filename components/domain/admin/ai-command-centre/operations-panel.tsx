@@ -11,9 +11,11 @@ import {
   type PgCatalogueModel,
   type PgEstimate,
   type PgFieldDef,
+  type PgForecast,
   type PgMoneyLine,
   type PgProviderStatus,
 } from '@/lib/api/aicc-playground';
+import CostBenchmarkCard from './cost-benchmark-card';
 import SpendAlertsCard from './spend-alerts-card';
 import { Notice, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin, usd } from './shared';
 
@@ -346,6 +348,71 @@ function MoneyLines({ title, lines }: { title: string; lines: PgMoneyLine[] }) {
   );
 }
 
+/** The monthly forecast: the volumes set on Admin > Settings (aicc.forecast.*) times the mean and the p95 cost per unit measured in the period shown. A
+ *  forecast only: it never limits or stops anything. */
+function ForecastTable({ forecast }: { forecast: PgForecast }) {
+  const money = (v: number | null) => (v === null ? 'not measured' : usd(v));
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-admin-fg-default">Monthly forecast</h3>
+      <div className="overflow-x-auto">
+        <table className={tableClass}>
+          <thead>
+            <tr>
+              <th className={thClass}>Operation</th>
+              <th className={thClass}>Volume a month</th>
+              <th className={thClass}>Measured in period</th>
+              <th className={thClass}>Mean each</th>
+              <th className={thClass}>p95 each</th>
+              <th className={thClass}>Forecast (mean)</th>
+              <th className={thClass}>Forecast (p95)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {forecast.lines.map((l) => (
+              <tr key={l.operation}>
+                <td className={tdClass}>
+                  {l.label}
+                  <span className="block text-xs text-admin-fg-muted">{l.tunableKey}</span>
+                </td>
+                <td className={tdClass}>{l.monthlyVolume.toLocaleString()}</td>
+                <td className={tdClass}>{l.measured}</td>
+                <td className={tdClass}>{money(l.meanUsd)}</td>
+                <td className={tdClass}>{money(l.p95Usd)}</td>
+                <td className={tdClass}>{l.monthlyVolume === 0 ? '-' : money(l.forecastMeanUsd)}</td>
+                <td className={tdClass}>{l.monthlyVolume === 0 ? '-' : money(l.forecastP95Usd)}</td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td className={tdClass} colSpan={5}>
+                Forecast total
+              </td>
+              <td className={tdClass}>{usd(forecast.totalMeanUsd)}</td>
+              <td className={tdClass}>{usd(forecast.totalP95Usd)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {forecast.monthlyCapUsd > 0 ? (
+          <Badge variant={forecast.totalP95Usd > forecast.monthlyCapUsd ? 'danger' : forecast.totalMeanUsd > forecast.monthlyCapUsd ? 'warning' : 'success'}>
+            monthly limit {usd(forecast.monthlyCapUsd)}
+          </Badge>
+        ) : (
+          <Badge variant="warning">no monthly limit set</Badge>
+        )}
+        {forecast.incomplete ? (
+          <>
+            <Badge variant="warning">incomplete</Badge>
+            <span className="text-admin-fg-default">An operation with a volume has nothing measured in this period, so the total leaves it out.</span>
+          </>
+        ) : null}
+      </div>
+      <p className="text-xs text-admin-fg-muted">{forecast.note}</p>
+    </section>
+  );
+}
+
 /** One chosen period: ledger totals against the statement figure typed for the same dates, the totals by funding source and billing account, the calls under no
  *  job, the plain statement of what the platform can and cannot know about who pays, and the read-only efficiency figures. Reads the ledger only; calls no model. */
 function PeriodReport() {
@@ -446,7 +513,7 @@ function PeriodReport() {
           <CardTitle>Efficiency</CardTitle>
           <CardDescription>Read-only figures for the period shown above. {e?.note}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           {e ? (
             <dl className="grid gap-3 text-sm md:grid-cols-3">
               <div>
@@ -494,6 +561,7 @@ function PeriodReport() {
           ) : (
             <p className="text-sm text-admin-fg-muted">Shown once the period above has loaded.</p>
           )}
+          {e?.forecast ? <ForecastTable forecast={e.forecast} /> : null}
         </CardContent>
       </Card>
     </>
@@ -1427,6 +1495,7 @@ export default function OperationsPanel() {
           <SpendAlertsCard />
           <Estimator />
           <PeriodReport />
+          <CostBenchmarkCard />
           <Reconciliation />
         </>
       ) : null}

@@ -112,4 +112,48 @@ public static partial class Tunables
         "aicc.review.poll_seconds", AreaAiCommandCentre, "How often the worker looks for queued reviews",
         "The ai-worker checks for queued reviews this often while it has nothing to do.",
         15, 5, 300, "seconds");
+
+    // ── Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on. ──
+
+    public static readonly Tunable<bool> AiccBatchEnabled = Bool(
+        "aicc.batch.enabled", AreaAiCommandCentre, "Offer 'Run as batch' (about half price, up to 24 h)",
+        "Off (the shipped default) = every Command Centre call runs immediately, as before. On = a generation job or a review started with 'Run as batch' sends its calls to the anthropic API row as Anthropic Message Batches: about half price, but each answer can take up to 24 hours. Calls to any other provider still run normally and the cost ledger says why.",
+        false);
+
+    public static readonly Tunable<double> AiccBatchDiscountPercent = Decimal(
+        "aicc.batch.discount_percent", AreaAiCommandCentre, "Batch price discount used in estimates",
+        "How much cheaper a batched call is than a normal call, in percent, for the estimate and the platform's recorded cost of a batched call. Default 50 (Anthropic's published batch price). Range 0 to 90.",
+        50, 0, 90, "%");
+
+    public static readonly Tunable<int> AiccBatchPollSeconds = Int(
+        "aicc.batch.poll_seconds", AreaAiCommandCentre, "How often a waiting batch is checked",
+        "While a batched call waits for its answer, the worker asks Anthropic for the batch status this often and keeps the job or review marked alive. Keep it well under 'Stop a stuck review after' and 'Park a job left running after'. Default 60, range 15 to 600.",
+        60, 15, 600, "seconds");
+
+    public static readonly Tunable<int> AiccBatchMaxWaitHours = Int(
+        "aicc.batch.max_wait_hours", AreaAiCommandCentre, "Give up on a batch after",
+        "A batched call with no answer after this long is cancelled and the step or reviewer fails with the reason 'the batch did not finish in time'. Default 24 (Anthropic's own limit), range 1 to 24.",
+        24, 1, 24, "hours");
+
+    // ── Light-model routing (owner audit round 2). Blank model = off, so the default is today's behaviour. ──
+
+    public static readonly Tunable<string> AiccRoutingLightModel = Text(
+        "aicc.routing.light_model", AreaAiCommandCentre, "Light model for simple Command Centre work",
+        "A cheaper model id (for example claude-haiku-5-5) used for the operations listed in 'Operations that use the light model'. Blank (the shipped default) = off: every call uses the model its bundle names. Independent reviewers never use it unless 'Reviewers may use the light model' is on.",
+        "");
+
+    public static readonly Tunable<string> AiccRoutingLightProvider = Text(
+        "aicc.routing.light_provider", AreaAiCommandCentre, "Provider for the light model",
+        "The provider row that serves the light model (it must be in 'Providers the Command Centre may call'). Blank (the shipped default) = the same provider the call would have used.",
+        "");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccRoutingLightOperations = Csv(
+        "aicc.routing.light_operations", AreaAiCommandCentre, "Operations that use the light model",
+        "Comma-separated operation names that switch to the light model, for example generation_step, edit, simulation, classification. Blank (the shipped default) = none. The cost ledger records the model that was asked for on every switched call.",
+        "");
+
+    public static readonly Tunable<bool> AiccRoutingAllowReviewers = Bool(
+        "aicc.routing.allow_reviewers", AreaAiCommandCentre, "Reviewers may use the light model",
+        "Off (the shipped default) = independent reviewer roles always use the model their bundle names, never the light model. On = a review call whose operation is listed may use it too.",
+        false);
 }

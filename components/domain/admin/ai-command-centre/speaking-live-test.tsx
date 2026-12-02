@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
-import { speakingApi, type SpLiveChecklist, type SpLiveOffer } from '@/lib/api/aicc-speaking';
+import { saveBlob } from '@/lib/api/aicc-library';
+import { speakingApi, type SpDoc, type SpLiveChecklist, type SpLiveOffer, type SpLiveTestBody, type SpLiveTurn } from '@/lib/api/aicc-speaking';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData } from './shared';
 
 const TESTABLE = new Set(['pass', 'pass_with_minor_findings', 'approved', 'staged', 'published', 'unpublished']);
@@ -30,6 +31,35 @@ const NO_CHECKS: SpLiveChecklist = {
 };
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** Saves the captured lines as a plain text file, built in the page (no server call). */
+function downloadLiveTranscript(turns: SpLiveTurn[], meta: { testId: string; voice: string; when: string }) {
+  const head = [
+    `Live card test ${meta.testId}`,
+    `Voice: ${meta.voice}`,
+    `Started: ${meta.when}`,
+    "Captured from the voice provider's own transcription events during the call. The tester's lines appear only when the provider sends them.",
+    '',
+  ];
+  const lines = turns.map((t, i) => `${i + 1}. ${t.speaker === 'tester' ? 'Tester (as the candidate)' : 'Patient'}: ${t.text}`);
+  saveBlob(new Blob([[...head, ...lines].join('\r\n')], { type: 'text/plain;charset=utf-8' }), `live-card-test-${meta.testId}.txt`);
+}
+
+/** Reads one message of the provider's events channel and returns the finished line it carries, if any. Both the current and the older
+ *  event names are read. The tester's own words arrive only when the session transcribes input audio, which this test does not switch on (it would be a separate paid transcription). */
+function lineFromEvent(raw: unknown): SpLiveTurn | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const ev = JSON.parse(raw) as { type?: string; transcript?: unknown };
+    const text = typeof ev.transcript === 'string' ? ev.transcript.trim() : '';
+    if (!text) return null;
+    if (ev.type === 'response.output_audio_transcript.done' || ev.type === 'response.audio_transcript.done') return { speaker: 'patient', text };
+    if (ev.type === 'conversation.item.input_audio_transcription.completed') return { speaker: 'tester', text };
+  } catch {
+    // Not JSON: ignored.
+  }
+  return null;
+}
 
 async function waitForIce(peer: RTCPeerConnection): Promise<void> {
   if (peer.iceGatheringState === 'complete') return;
@@ -62,6 +92,9 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
   const [passed, setPassed] = useState(true);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  // True while a discard request is in flight: "End the call" is disabled and `busy` stays on through the restart.
+  const [discarding, setDiscarding] = useState(false);
+  const [turns, setTurns] = useState<SpLiveTurn[]>([]);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok' | 'info'; text: string } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -69,9 +102,12 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
   const prepTimerRef = useRef<number | undefined>(undefined);
   const prepEndsAtRef = useRef(0);
   const testable = TESTABLE.has(versionStatus);
-  // Both times are admin settings sent with the list; the fallbacks are the built-in defaults (3 minutes to prepare, 5 minutes to speak).
+  // All four are admin settings sent with the list; the fallbacks are the built-in defaults (3 minutes to prepare, 5 minutes to speak, the call ends
+  // by itself 10 seconds after the speaking countdown reaches zero).
   const prepSeconds = list.data?.prepSeconds ?? 180;
   const speakSeconds = list.data?.speakSeconds ?? 300;
+  const endAtTime = list.data?.endAtTime ?? true;
+  const graceSeconds = list.data?.graceSeconds ?? 10;
 
   const hangUp = useCallback(() => {
     window.clearTimeout(prepTimerRef.current);
@@ -93,10 +129,18 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
     return () => window.clearInterval(timer);
   }, [phase]);
 
-  function endCall() {
+  function endCall(byTime = false) {
     setSeconds(Math.round((Date.now() - startedAtRef.current) / 1000));
     hangUp();
     setPhase('verdict');
+    if (byTime) {
+      setMessage({
+        tone: 'info',
+        text: endAtTime
+          ? `The call ended by itself ${graceSeconds} seconds after the speaking time ran out, as in the exam.`
+          : 'The call ended by itself at the time limit.',
+      });
+    }
   }
 
   /** Preparation time first (read the candidate card, as in the exam); the call then connects by itself. */
@@ -128,6 +172,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
 
     setPhase('connecting');
     setBusy(true);
+    setTurns([]);
     let mic: MediaStream | null = null;
     const peer = new RTCPeerConnection();
     let timer: number | undefined;
@@ -151,8 +196,15 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
           void audioRef.current.play().catch(() => undefined);
         }
       };
-      // The provider's events channel; nothing is sent on it. The patient waits for you to speak first.
-      peer.createDataChannel('oai-events');
+      // The provider's events channel; nothing is sent on it. The patient waits for you to speak first. Finished transcript lines it reports are kept
+      // for the download and the record (no extra call: the provider sends them anyway).
+      // shortcut: lines are kept in arrival order; a tester line (only when input transcription is on) can arrive after the reply it prompted. Order by item id if that matters.
+      const events = peer.createDataChannel('oai-events');
+      events.onmessage = (event) => {
+        if (closed) return;
+        const turn = lineFromEvent(event.data);
+        if (turn) setTurns((all) => (all.length >= 400 ? all : [...all, turn]));
+      };
       await peer.setLocalDescription(await peer.createOffer());
       await waitForIce(peer);
       const sdp = peer.localDescription?.sdp;
@@ -163,7 +215,10 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
       startedAtRef.current = Date.now();
       setSeconds(0);
       setPhase('live');
-      timer = window.setTimeout(() => endCall(), Math.max(30, answer.maxSeconds) * 1000);
+      // The call ends by itself: at the speaking countdown plus the grace when that setting is on, and never later than the provider time limit.
+      const hardLimit = Math.max(30, answer.maxSeconds);
+      const endAfter = endAtTime ? Math.min(hardLimit, Math.max(1, speakSeconds + graceSeconds)) : hardLimit;
+      timer = window.setTimeout(() => endCall(true), endAfter * 1000);
     } catch (e) {
       close();
       cleanupRef.current = null;
@@ -179,7 +234,13 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
     setBusy(true);
     setMessage(null);
     try {
-      const done = await speakingApi.liveFinish(offer.testId, { passed, checklist: checks, durationSeconds: seconds, notes: notes.trim() || undefined });
+      const done = await speakingApi.liveFinish(offer.testId, {
+        passed,
+        checklist: checks,
+        durationSeconds: seconds,
+        notes: notes.trim() || undefined,
+        transcript: turns.length > 0 ? turns : undefined,
+      });
       const body = done.body;
       setMessage(
         body.passed
@@ -190,6 +251,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
       setOffer(null);
       setNotes('');
       setChecks(NO_CHECKS);
+      setTurns([]);
       list.reload();
     } catch (e) {
       setMessage({ tone: 'error', text: errorText(e) });
@@ -198,33 +260,45 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
     }
   }
 
-  /** Discard and restart: the call is ended, the unfinished test is closed as abandoned (no verdict is recorded) and a new test begins. */
+  /** Discard and restart: the call is ended, the unfinished test is closed as abandoned (no verdict is recorded) and a new test begins.
+   *  `busy` and `discarding` are set before the call is hung up, and `busy` is released only just before the restart (which sets it again at once),
+   *  so neither button can be pressed while the request is in flight. */
   async function discard() {
-    if (!offer) return;
-    hangUp();
+    if (!offer || discarding) return;
+    const testId = offer.testId;
+    setDiscarding(true);
     setBusy(true);
+    hangUp();
     setMessage(null);
+    let restart = false;
     try {
-      await speakingApi.liveAbandon(offer.testId);
+      await speakingApi.liveAbandon(testId);
       setOffer(null);
       setNotes('');
       setChecks(NO_CHECKS);
       setSeconds(0);
+      setTurns([]);
       list.reload();
-      begin();
-      setMessage({ tone: 'info', text: 'The unfinished test was discarded and is not counted. A new test has started.' });
+      restart = true;
     } catch (e) {
       // The call is already ended, so the result can still be recorded.
       setPhase('verdict');
       setMessage({ tone: 'error', text: errorText(e) });
     } finally {
+      setDiscarding(false);
       setBusy(false);
+    }
+    if (restart) {
+      begin();
+      setMessage({ tone: 'info', text: 'The unfinished test was discarded and is not counted. A new test has started.' });
     }
   }
 
   const mm = clock(seconds);
   // The call itself is cut at the provider time limit; the speaking countdown is the exam-style time inside it.
   const speakLeft = Math.max(0, Math.min(speakSeconds, offer ? Math.max(30, offer.maxSeconds) : speakSeconds) - seconds);
+  const endsIn = Math.max(0, speakSeconds + graceSeconds - seconds);
+  const items: Array<SpDoc<SpLiveTestBody>> = list.data?.items ?? [];
 
   return (
     <Card>
@@ -232,8 +306,11 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
         <CardTitle>Test this card live (real audio)</CardTitle>
         <CardDescription>
           Speak with the patient and hear the voice a candidate would hear. You are the candidate: read the candidate card first, then greet the patient and run the consultation. Use headphones in a quiet room.
-          You get {clock(prepSeconds)} to prepare, then a {clock(speakSeconds)} speaking countdown (both are settings). The call ends by itself after the time limit (a setting). The provider bills live audio by
-          the minute.
+          You get {clock(prepSeconds)} to prepare, then a {clock(speakSeconds)} speaking countdown (both are settings).{' '}
+          {endAtTime
+            ? `The call ends by itself ${graceSeconds} seconds after the speaking countdown reaches zero (settings).`
+            : 'The call ends by itself after the time limit (a setting).'}{' '}
+          The patient&apos;s lines are captured as the provider reports them, so you can download a transcript afterwards. The provider bills live audio by the minute.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -281,19 +358,24 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
               <span className="text-xs text-admin-fg-muted">{offer.voiceSource}</span>
             </div>
             {speakLeft === 0 ? (
-              <Notice tone="info">The speaking time is up. Close the conversation naturally, then end the call.</Notice>
+              <Notice tone="info">
+                {endAtTime ? `The speaking time is up. The call ends by itself in ${endsIn} seconds.` : 'The speaking time is up. Close the conversation naturally, then end the call.'}
+              </Notice>
             ) : speakLeft <= 60 ? (
               <Notice tone="info">About one minute left.</Notice>
             ) : null}
-            <p className="text-admin-fg-muted">Speak first, as the candidate. The patient answers in character.</p>
+            <p className="text-admin-fg-muted">
+              Speak first, as the candidate. The patient answers in character. Lines captured so far: {turns.length}.
+            </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={endCall}>
+              <Button variant="outline" disabled={discarding} onClick={() => endCall()}>
                 End the call
               </Button>
-              <Button variant="outline" disabled={busy} onClick={() => void discard()}>
+              <Button variant="outline" disabled={busy || discarding} onClick={() => void discard()}>
                 Discard and restart
               </Button>
             </div>
+            {discarding ? <p className="text-xs text-admin-fg-muted">Discarding this test; the buttons come back when a new test has started.</p> : null}
           </div>
         ) : null}
 
@@ -319,14 +401,26 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
               <Button disabled={busy} onClick={() => void record()}>
                 Record the result
               </Button>
-              <Button variant="outline" disabled={busy} onClick={() => void discard()}>
+              <Button
+                variant="outline"
+                disabled={turns.length === 0}
+                onClick={() => downloadLiveTranscript(turns, { testId: offer.testId, voice: offer.voice, when: new Date(startedAtRef.current).toISOString() })}
+              >
+                Download transcript
+              </Button>
+              <Button variant="outline" disabled={busy || discarding} onClick={() => void discard()}>
                 Discard and restart
               </Button>
             </div>
+            {turns.length === 0 ? (
+              <p className="text-xs text-admin-fg-muted">No transcript: the provider reported no finished lines during this call.</p>
+            ) : (
+              <p className="text-xs text-admin-fg-muted">{turns.length} captured lines are saved with the result when you record it.</p>
+            )}
           </div>
         ) : null}
 
-        {list.data && list.data.items.length > 0 ? (
+        {items.length > 0 ? (
           <div>
             <p className="mb-1 font-medium">Earlier live tests of this version</p>
             <table className={tableClass}>
@@ -337,10 +431,11 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
                   <th className={thClass}>Voice</th>
                   <th className={thClass}>Length</th>
                   <th className={thClass}>Result</th>
+                  <th className={thClass}>Transcript</th>
                 </tr>
               </thead>
               <tbody>
-                {list.data.items.map((t) => (
+                {items.map((t) => (
                   <tr key={t.id}>
                     <td className={tdClass}>{formatTime(t.createdAt)}</td>
                     <td className={tdClass}>{t.body.testerName}</td>
@@ -349,6 +444,19 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
                     <td className={tdClass}>
                       <StatusBadge status={t.status} />
                       {t.body.blockers.length > 0 ? <span className="block text-xs text-admin-fg-muted">{t.body.blockers.join(' ')}</span> : null}
+                    </td>
+                    <td className={tdClass}>
+                      {t.body.transcript && t.body.transcript.length > 0 ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => downloadLiveTranscript(t.body.transcript ?? [], { testId: t.id, voice: t.body.voice, when: t.body.startedAt })}
+                        >
+                          Download
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-admin-fg-muted">none saved</span>
+                      )}
                     </td>
                   </tr>
                 ))}

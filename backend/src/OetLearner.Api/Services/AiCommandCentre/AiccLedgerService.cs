@@ -26,7 +26,10 @@ public sealed record AiccLedgerReport(
 public sealed record AiccLedgerDetail(
     string? Operation = null, string? Role = null, string? AssetId = null, long CacheWriteTokens = 0, int OcrPages = 0,
     DateTimeOffset? StartedAt = null, DateTimeOffset? FinishedAt = null, string? BillingAccount = null, string? Funding = null,
-    string? Outcome = null, string? FailureReason = null, bool FallbackServed = false, string? RequestedModel = null, string? CorrelationId = null)
+    string? Outcome = null, string? FailureReason = null, bool FallbackServed = false, string? RequestedModel = null, string? CorrelationId = null,
+    // Sent as an Anthropic Message Batch (about half price, answered within 24 h); the provider's stop reason (end_turn, max_tokens, ...); and why a call asked to run
+    // as a batch ran normally instead (for example another provider than the anthropic API row).
+    bool Batch = false, string? StopReason = null, string? BatchNote = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
@@ -61,7 +64,7 @@ public sealed record AiccLedgerCall(
     string? AgentId, string? AssetId, string? AssetVersionId, string Kind, string Operation, string? ReviewerRole, string Provider, string? Model, string? RequestedModel,
     string? ReasoningEffort, long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens, long OcrPages, double AudioSeconds, int Retries, int LatencyMs,
     decimal EstimatedCostUsd, decimal? ActualChargeUsd, string BillingAccount, string Funding, string Outcome, string? ErrorCode, string? FailureReason, bool FallbackServed,
-    string? CorrelationId, string? UsageRecordId, string? ActorId);
+    string? CorrelationId, string? UsageRecordId, string? ActorId, bool Batch = false, string? StopReason = null, string? BatchNote = null);
 
 public sealed record AiccLedgerCallPage(DateTimeOffset From, DateTimeOffset To, int Total, int Skip, int Take, IReadOnlyList<AiccLedgerCall> Items);
 
@@ -328,7 +331,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
                 l.ReasoningEffort, ocr ? 0 : l.InputUnits, l.OutputUnits, l.CachedUnits, d.CacheWriteTokens, ocr ? Math.Max(d.OcrPages, l.InputUnits) : d.OcrPages,
                 l.AudioSeconds, l.Retries, l.LatencyMs, l.EstimatedCostUsd, l.ActualChargeUsd,
                 d.BillingAccount ?? l.Provider + " / (not recorded)", d.Funding ?? "(not recorded)", d.Outcome ?? l.Status, l.ErrorCode, d.FailureReason, d.FallbackServed,
-                d.CorrelationId, l.UsageRecordId, l.ActorId);
+                d.CorrelationId, l.UsageRecordId, l.ActorId, d.Batch, d.StopReason, d.BatchNote);
         }).ToList();
     }
 
@@ -337,7 +340,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         "id", "created_at_utc", "started_at_utc", "finished_at_utc", "job_id", "step_id", "step_name", "review_run_id", "agent_id", "asset_id", "asset_version_id",
         "kind", "operation", "reviewer_role", "provider", "model", "requested_model", "reasoning_effort", "input_tokens", "output_tokens", "cache_read_tokens",
         "cache_write_tokens", "ocr_pages", "audio_seconds", "retries", "latency_ms", "estimated_cost_usd", "actual_charge_usd", "billing_account", "funding_source",
-        "outcome", "error_code", "failure_reason", "fallback_served", "correlation_id", "usage_record_id", "actor_id",
+        "outcome", "error_code", "failure_reason", "fallback_served", "correlation_id", "usage_record_id", "actor_id", "batch", "stop_reason", "batch_note",
     ];
 
     private static string CsvLine(AiccLedgerCall c)
@@ -350,14 +353,16 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
             Cell(c.ReasoningEffort), c.InputTokens.ToString(inv), c.OutputTokens.ToString(inv), c.CacheReadTokens.ToString(inv), c.CacheWriteTokens.ToString(inv),
             c.OcrPages.ToString(inv), c.AudioSeconds.ToString("0.###", inv), c.Retries.ToString(inv), c.LatencyMs.ToString(inv), c.EstimatedCostUsd.ToString("0.######", inv),
             c.ActualChargeUsd is null ? "" : c.ActualChargeUsd.Value.ToString("0.######", inv), Cell(c.BillingAccount), Cell(c.Funding), Cell(c.Outcome), Cell(c.ErrorCode),
-            Cell(c.FailureReason), c.FallbackServed ? "yes" : "no", Cell(c.CorrelationId), Cell(c.UsageRecordId), Cell(c.ActorId));
+            Cell(c.FailureReason), c.FallbackServed ? "yes" : "no", Cell(c.CorrelationId), Cell(c.UsageRecordId), Cell(c.ActorId),
+            c.Batch ? "yes" : "no", Cell(c.StopReason), Cell(c.BatchNote));
     }
 
-    /// <summary>One CSV text cell. A value that a spreadsheet would read as a formula (it starts with = + - or @) gets a leading single quote, so it stays text.</summary>
+    /// <summary>One CSV text cell. A value that a spreadsheet would read as a formula (it starts with = + - @, a tab or a carriage return) gets a leading single quote,
+    /// so it stays text.</summary>
     private static string Cell(string? value)
     {
         var v = value ?? "";
-        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@')) v = "'" + v;
+        if (v.Length > 0 && (v[0] is '=' or '+' or '-' or '@' or '\t' or '\r')) v = "'" + v;
         return v.IndexOfAny(['"', ',', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
     }
 

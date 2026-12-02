@@ -284,34 +284,32 @@ public sealed partial class WritingSubmissionEvaluationPipeline
     {
         var fromGrader = WritingCandidateSeverityPolicy.IsGraderRuleId(ruleSource);
         var info = string.Equals(severity, WritingCandidateSeverityPolicy.Info, StringComparison.OrdinalIgnoreCase);
-        string? guardKind = null;
-        // The words the valid-wording guard put on the finding, when it decided this one.
-        string? guardMessage = null;
+        // What the valid-wording guard decided about the finding, in the guard's own terms (kind, owner rule, house preference).
+        WritingValidWordingKindInfo? guard = null;
         if (fromGrader)
         {
             if (reviewerGuardKinds.TryGetValue(GuardKey(quote, start), out var recorded))
             {
-                guardKind = recorded;
-                guardMessage = message ?? string.Empty;
+                guard = WritingValidWordingGuard.Describe(recorded, message);
             }
             else if (WritingValidWordingGuard.Check(quote, message, letter, correction) is { } verdict)
             {
-                guardKind = verdict.Kind;
-                guardMessage = verdict.Message;
+                guard = WritingValidWordingGuard.Describe(verdict);
             }
-            else if (info && WritingFindingClassifications.IsValidWordingMessage(message))
+            else if (info)
             {
-                // shortcut: a grader finding the guard demoted inside the rubric parse carries the guard's neutral message and no kind, so it is
-                // recognised here by that wording. Carry the kind out of the rubric call if a guard message ever stops being recognisable.
-                guardMessage = message;
+                // shortcut: the rubric parse (WritingSubmissionEvaluationPipeline.DemoteValidWording) demotes a grader finding in place and keeps
+                // only the guard's message, so the kind comes from the guard's own message catalogue. Carry the verdict kind on RubricAiFinding /
+                // AiGradeFinding when that file is next changed.
+                guard = WritingValidWordingGuard.KindOfOwnMessage(message);
             }
         }
 
         var (checkId, _) = WritingCandidateSeverityPolicy.Resolve(ruleSource);
         string classification;
-        if (guardMessage is not null)
+        if (guard is not null)
         {
-            classification = WritingFindingClassifications.ForVerdict(guardMessage);
+            classification = WritingFindingClassifications.For(guard);
         }
         else if (OetLearner.Api.Services.Rulebook.WritingRuleProvenance.TryGet(checkId, out var provenance)
                  && provenance.CandidateBehavior == OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.AcceptAlternative)
@@ -342,7 +340,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             string.IsNullOrWhiteSpace(message) ? category : message!,
             correction, ruleSource, fromGrader ? "grader" : "rulebook", start, end, groupedDuplicate,
             Classification: classification,
-            RuleId: guardMessage is null ? null : WritingFindingClassifications.RuleIdForVerdict(guardKind, guardMessage), Note: note);
+            RuleId: guard?.RuleId, Note: note);
     }
 
     /// <summary>

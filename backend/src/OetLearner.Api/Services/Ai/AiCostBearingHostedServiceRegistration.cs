@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OetLearner.Api.Services.AiCommandCentre;
+using OetLearner.Api.Services.AiCommandCentre.Playground;
 using OetLearner.Api.Services.AiCommandCentre.Writing;
 using OetLearner.Api.Services.AiManagement;
 using OetLearner.Api.Services.Content;
@@ -56,6 +57,7 @@ public static class AiCostBearingHostedServiceRegistration
         typeof(AiccReviewWorker),
         typeof(AiccJobWorker),
         typeof(AiccWrAssessWorker),
+        typeof(AiccPgBenchmarkWorker),
     ];
 
     public static void Add(
@@ -112,6 +114,8 @@ public static class AiCostBearingHostedServiceRegistration
             // AI Command Centre Writing Factory letter tests (an administrator's pasted letter graded by the platform's own grader): paid
             // provider calls, so ai-worker only.
             services.AddHostedService<AiccWrAssessWorker>();
+            // AI Command Centre cost benchmarks (owner quality audit brief, 1 Dec 2026, section 09): started by a Super Admin, paid runs, so ai-worker only.
+            services.AddHostedService<AiccPgBenchmarkWorker>();
         }
 
         if (isWorker)

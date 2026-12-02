@@ -23,7 +23,7 @@ public static class AiccSpeakingEndpoints
     public sealed record LineRequest(string Line);
     public sealed record FinishRequest(bool Passed, string? Notes);
     public sealed record LiveStartRequest(string Sdp);
-    public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes);
+    public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes, List<AiccSpLiveTurn>? Transcript = null);
     public sealed record ReplayRequest(string SourceTranscriptId, string VersionId);
     public sealed record VoiceIdRequest(string VoiceId);
     public sealed record PreviewRequest(string VoiceId, string Text);
@@ -102,8 +102,14 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await tests.StartAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // The two exam-style countdowns (the live test's preparation and speaking settings) travel with the list; the text test shows them for information only.
         g.MapGet("/speaking/versions/{versionId}/card-tests", async (string versionId, IAiccSpCardTestService tests, CancellationToken ct)
-                => Results.Ok(new { items = await tests.ListAsync(versionId, ct) }))
+                => Results.Ok(new
+                {
+                    items = await tests.ListAsync(versionId, ct),
+                    prepSeconds = Tunables.AiccSpLiveTestPrepSeconds.Value,
+                    speakSeconds = Tunables.AiccSpLiveTestSpeakSeconds.Value,
+                }))
             .WithAdminRead("AdminAiccReview");
 
         g.MapGet("/speaking/card-tests/{testId}", async (string testId, IAiccSpCardTestService tests, CancellationToken ct)
@@ -135,11 +141,13 @@ public static class AiccSpeakingEndpoints
                     items = await live.ListAsync(versionId, ct),
                     prepSeconds = Tunables.AiccSpLiveTestPrepSeconds.Value,
                     speakSeconds = Tunables.AiccSpLiveTestSpeakSeconds.Value,
+                    endAtTime = Tunables.AiccSpLiveTestEndAtTime.Value,
+                    graceSeconds = Tunables.AiccSpLiveTestGraceSeconds.Value,
                 }))
             .WithAdminRead("AdminAiccReview");
 
         g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
-                => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct)))
+                => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct, body.Transcript)))
             .WithAdminWrite("AdminAiccEdit");
 
         g.MapPost("/speaking/live-tests/{testId}/abandon", async (string testId, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)

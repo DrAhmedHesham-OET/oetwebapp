@@ -3,6 +3,7 @@
 import { Badge } from '@/components/admin/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiccPlaygroundApi, type PgSpendAlert } from '@/lib/api/aicc-playground';
+import CreditBalanceLine from './credit-balance-line';
 import { Notice, useAccData, usd } from './shared';
 
 const LEVEL_TONE: Record<PgSpendAlert['level'], 'info' | 'warning' | 'danger'> = {
@@ -54,6 +55,7 @@ export default function SpendAlertsCard() {
               )}
             </div>
             {data.monthlyMessage ? <p className="text-xs text-admin-fg-default">{data.monthlyMessage}</p> : null}
+            <CreditBalanceLine />
             {data.alerts.length === 0 ? (
               <p className="text-xs text-admin-fg-muted">No spend alert in the period.</p>
             ) : (

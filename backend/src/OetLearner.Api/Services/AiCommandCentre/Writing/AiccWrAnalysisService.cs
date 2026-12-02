@@ -8,7 +8,9 @@ public sealed record AiccWrVersionAnalysis(
     string VersionId, string AssetId, string AssetTitle, string? Profession, int VersionNumber, string Status, string ContentHash, bool HashVerified,
     string Origin, string ContentJson, AiccWrEvidenceReport Evidence, IReadOnlyList<AiccWrIssueView> Issues, IReadOnlyDictionary<string, int> IssueCounts,
     AiccWrRelevanceReport? Relevance, IReadOnlyList<AiccWrEditPreview> Previews, string RuleClassNote, AiccWrEngineCheckInfo EngineCheck,
-    IReadOnlyList<AiccWrRelevanceDecision>? RelevanceDecisions = null);
+    IReadOnlyList<AiccWrRelevanceDecision>? RelevanceDecisions = null,
+    // Findings with one exact wording that "Apply this correction" can save as a new draft version (added 2 Dec 2026).
+    IReadOnlyList<AiccWrCorrection>? Corrections = null);
 
 public sealed record AiccWrAssetRow(
     string Id, string Title, string? Profession, string? Topic, string? Difficulty, string? CurrentVersionId, int? CurrentVersionNumber, string? CurrentStatus,
@@ -77,7 +79,7 @@ public sealed class AiccWrAnalysisService(LearnerDbContext db, IAiccWrEditServic
         return new AiccWrVersionAnalysis(
             version.Id, asset.Id, asset.Title, asset.Profession, version.VersionNumber, version.Status, version.ContentHash,
             AiccHash.Sha256Hex(version.ContentJson) == version.ContentHash, analysis.Content.Origin, version.ContentJson, analysis.Evidence, views, counts,
-            relevance, previews, RuleClassNote, rulebook.Info(analysis.Content, engineIssues.Count), decisions);
+            relevance, previews, RuleClassNote, rulebook.Info(analysis.Content, engineIssues.Count), decisions, AiccWrCorrections.Find(analysis.Content));
     }
 
     public async Task<AiccWrVersionAnalysis> RecordRelevanceDecisionAsync(string versionId, int line, string? decision, string? note, AiccActor actor, CancellationToken ct)

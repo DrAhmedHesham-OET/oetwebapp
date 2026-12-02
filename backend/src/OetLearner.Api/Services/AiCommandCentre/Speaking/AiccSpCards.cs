@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 
@@ -274,8 +275,8 @@ public static class AiccSpPlatformMapper
             Background: Fit("The candidate background", s.CandidateBackground, BackgroundMax),
             Task1: null, Task2: null, Task3: null, Task4: null, Task5: null,
             AllowedNotes: true,
-            PrepTimeSeconds: 180,
-            RolePlayTimeSeconds: 300,
+            PrepTimeSeconds: Tunables.AiccSpCardPrepSeconds.Value,
+            RolePlayTimeSeconds: Tunables.AiccSpCardRolePlaySeconds.Value,
             PatientEmotion: s.Persona.EmotionalStance.Length > 0 ? Fit("The emotional stance", s.Persona.EmotionalStance, RoleMax) : "neutral",
             CommunicationGoal: s.Objectives.Count > 0 ? Fit("The first objective", s.Objectives[0], RoleMax) : "Inform",
             ClinicalTopic: topic.Length > 0 ? Fit("The clinical topic", topic, RoleMax) : "general",
@@ -319,9 +320,9 @@ public static class AiccSpPlatformMapper
 }
 
 /// <summary>The printable form of a scenario for the export layer. Block kinds: heading, paragraph, list and keyvalue (Text is the label and the single
-/// Items entry is the value). The export layer takes ONE document per asset version, so the three outputs are three headed sections of it: the candidate
-/// card, the role-player card (setting, role, background and prompts only) and the confidential internal persona. The three SEPARATE files are the
-/// exam-style PDFs of <c>AiccOetPdf</c> (kinds candidate, interlocutor and persona).</summary>
+/// Items entry is the value). <see cref="Map"/> is the combined document (three headed sections: the candidate card, the role-player card with setting,
+/// role, background and prompts only, and the confidential internal persona); bulk export and the Tutor Book use it. <see cref="MapPart"/> gives one of
+/// the three as its own document, which the Library export saves as three separate files. The exam-style PDFs of <c>AiccOetPdf</c> are separate again.</summary>
 public sealed class AiccSpPrintMapper : IAiccPrintMapper
 {
     public bool Handles(string skill, string assetType) => skill == AiccSkills.Speaking && assetType == AiccSp.AssetType;
@@ -330,7 +331,15 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
     private static string PersonaFactLine(AiccSpFact f)
         => f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger, f.AlsoAccept) + "]" + (f.Purpose.Length > 0 ? " Purpose: " + f.Purpose : "");
 
-    public AiccPrintDocument Map(AiccAsset asset, AiccAssetVersion version)
+    /// <summary>The three separate outputs of one scenario (owner brief 1 Dec 2026): candidate card, role-player card and internal persona.</summary>
+    public static readonly string[] Parts = ["candidate", "roleplayer", "persona"];
+
+    public AiccPrintDocument Map(AiccAsset asset, AiccAssetVersion version) => Build(asset, version, null);
+
+    /// <summary>One part only (<see cref="Parts"/>), for the separate Library export files. The combined <see cref="Map"/> is unchanged.</summary>
+    public static AiccPrintDocument MapPart(AiccAsset asset, AiccAssetVersion version, string part) => Build(asset, version, part);
+
+    private static AiccPrintDocument Build(AiccAsset asset, AiccAssetVersion version, string? part)
     {
         var parsed = AiccSpParser.Parse(version.ContentJson);
         var s = parsed.Scenario ?? throw ApiException.Validation("aicc_sp_unreadable", parsed.Problem ?? "The scenario cannot be read.");
@@ -338,7 +347,7 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
         var pair = AiccSpCardTemplate.Render(s, coreHash);
         var c = pair.Candidate;
         var i = pair.Interlocutor;
-        var blocks = new List<AiccPrintBlock>
+        var candidate = new List<AiccPrintBlock>
         {
             new("heading", "Candidate card"),
             new("keyvalue", "Setting", [c.Setting]),
@@ -346,13 +355,19 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
             new("keyvalue", "Patient", [c.Patient]),
             new("paragraph", c.Background),
             new("list", "Tasks", c.Tasks.Select(t => t.Text).ToList()),
-            // The role-player card: what the role-player needs on one page, and nothing of the internal persona.
+        };
+        // The role-player card: what the role-player needs on one page, and nothing of the internal persona.
+        var roleplayer = new List<AiccPrintBlock>
+        {
             new("heading", "Role-player card"),
             new("keyvalue", "Setting", [i.Setting]),
             new("keyvalue", "Role", [i.Role]),
             new("paragraph", i.Background),
             new("list", "Prompts", i.Prompts.Select(p => p.Text).ToList()),
-            // The internal persona: confidential, for the people who build and review the scenario. Never given to a candidate or printed on a card.
+        };
+        // The internal persona: confidential, for the people who build and review the scenario. Never given to a candidate or printed on a card.
+        var blocks = new List<AiccPrintBlock>
+        {
             new("heading", "Internal persona (confidential)"),
             new("paragraph", "CONFIDENTIAL - INTERNAL. Not for candidates and not part of either card."),
             new("keyvalue", "Opening line", [i.Persona.OpeningLine]),
@@ -371,6 +386,8 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
         if (i.Persona.Branches.Count > 0) blocks.Add(new("list", "Branches", i.Persona.Branches));
         if (i.Persona.SafetyNet.Length > 0) blocks.Add(new("keyvalue", "Safety-net", [i.Persona.SafetyNet]));
         if (s.ClinicalReviewNotes.Count > 0) blocks.Add(new("list", "For the clinical reviewer to confirm", s.ClinicalReviewNotes));
+        var checks = AiccSpChecks.ClinicalReview(s).Select(AiccSpChecks.ReviewLine).ToList();
+        if (checks.Count > 0) blocks.Add(new("list", "Found by the clinical review checks", checks));
 
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -383,7 +400,22 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
             ["difficulty"] = s.Difficulty,
             ["templateId"] = AiccSp.TemplateId,
         };
-        return new AiccPrintDocument(s.Title, $"{asset.Profession ?? s.Profession} / {s.Setting}", blocks, metadata);
+        var subtitle = $"{asset.Profession ?? s.Profession} / {s.Setting}";
+        (List<AiccPrintBlock> Blocks, string Label)? one = part switch
+        {
+            null => null,
+            "candidate" => (candidate, "Candidate card"),
+            "roleplayer" => (roleplayer, "Role-player card"),
+            "persona" => (blocks, "Internal persona (confidential)"),
+            _ => throw ApiException.Validation("aicc_export_part_invalid", "The part must be candidate, roleplayer or persona."),
+        };
+        if (one is { } chosen)
+        {
+            metadata["part"] = part!;
+            return new AiccPrintDocument($"{s.Title} - {chosen.Label}", subtitle, chosen.Blocks, metadata);
+        }
+
+        return new AiccPrintDocument(s.Title, subtitle, [.. candidate, .. roleplayer, .. blocks], metadata);
     }
 }
 

@@ -28,6 +28,10 @@ public interface IAiccWrEditService
     Task<AiccWrEditPreview> PreviewAsync(string versionId, string instruction, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccWrEditPreview>> ListPreviewsAsync(string versionId, CancellationToken ct);
     Task<AiccWrEditApplyResult> ApplyAsync(string versionId, string previewId, bool confirmed, AiccActor actor, CancellationToken ct);
+
+    /// <summary>"Apply this correction": one of the version's exact corrections (<see cref="AiccWrCorrections"/>) saved as a NEW draft version through the same
+    /// scoped-edit path (every other sentence byte-identical). Free (no model call) and audited. Refused when a newer version exists.</summary>
+    Task<AiccWrEditApplyResult> ApplyCorrectionAsync(string versionId, string correctionId, AiccActor actor, CancellationToken ct);
 }
 
 public sealed class AiccWrEditService(
@@ -91,7 +95,7 @@ public sealed class AiccWrEditService(
         var prompt = AiccWrPrompts.EditPlan(text, sentencesJson, notesJson, AiccWrEditApplier.MaxNewSentences);
 
         var maxRepairs = Tunables.AiccWrMaxRepairCalls.Value;
-        var userInput = prompt;
+        var userInput = prompt.Text;
         AiccWrEditPlan? plan = null;
         IReadOnlyList<string> problems = [];
         string provider = cfg.Provider;
@@ -108,7 +112,8 @@ public sealed class AiccWrEditService(
             callNumber++;
             var call = await caller.CallAsync(new AiccModelCallRequest(
                 AiccPurposes.Generation, AiccAgentTypes.WritingGenerator, AiccSkills.Writing, profession, letterType, null, "wr_edit",
-                cfg.Provider, cfg.Model, cfg.Effort, userInput, actor.Id, versionId, null, null, versionId, callNumber), ct);
+                cfg.Provider, cfg.Model, cfg.Effort, userInput, actor.Id, versionId, null, null, versionId, callNumber,
+                UserCachePrefixChars: prompt.StableChars, Operation: "edit"), ct);
             provider = call.Provider;
             model = call.Model;
             var json = AiccWrStepSupport.ExtractJson(call.Completion);
@@ -138,12 +143,12 @@ public sealed class AiccWrEditService(
                 if (outside == 0 || outside < outsideBefore || attempt >= maxRepairs || afterLetter is null) break;
                 var hint = AiccWrWordCount.RepairHint(afterLetter, ScopeNote);
                 if (hint is null) break;
-                userInput = AiccWrPrompts.Repair(prompt, json, [hint]);
+                userInput = AiccWrPrompts.Repair(prompt.Text, json, [hint]);
                 continue;
             }
 
             if (attempt >= maxRepairs) break;
-            userInput = AiccWrPrompts.Repair(prompt, json ?? call.Completion, problems);
+            userInput = AiccWrPrompts.Repair(prompt.Text, json ?? call.Completion, problems);
         }
 
         if (validPlan is not null)
@@ -256,6 +261,60 @@ public sealed class AiccWrEditService(
             return new AiccWrEditApplyResult(
                 newVersion, patchId, outcome.Diff, outcome.UntouchedSentences, outcome.UntouchedIdentical, wordsBefore, wordsAfter,
                 "The new version is a draft. Validate it and run the review again: an edit never carries an earlier approval over.");
+        }, ct);
+    }
+
+    public async Task<AiccWrEditApplyResult> ApplyCorrectionAsync(string versionId, string correctionId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Editing needs the Content Editor role.");
+        var id = (correctionId ?? "").Trim();
+        if (id.Length == 0 || id.Length > 128) throw ApiException.Validation("aicc_correction_invalid", "Choose a correction to apply.");
+
+        return await tx.RunAsync(async () =>
+        {
+            var (asset, version, content) = await LoadAsync(versionId, tracked: false, ct);
+            if (AiccHash.Sha256Hex(version.ContentJson) != version.ContentHash)
+                throw ApiException.Conflict("aicc_content_tampered", "The stored version does not match its content hash, so it cannot be corrected.");
+            if (await db.AiccAssetVersions.AsNoTracking().AnyAsync(v => v.AssetId == asset.Id && v.VersionNumber > version.VersionNumber, ct))
+                throw ApiException.Conflict("aicc_version_not_latest", "A newer version of this task exists. Open the newest version and apply the correction there.");
+            var correction = AiccWrCorrections.Find(content).FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.Ordinal))
+                             ?? throw ApiException.Conflict("aicc_correction_not_found", "That correction no longer applies to this version. Refresh the analysis.");
+
+            // The correction goes through the scoped-edit applier, so the same proof holds: only the named sentences change.
+            var plan = new AiccWrEditPlan(
+                correction.Label, AiccWrEditApplier.OpReplace, correction.Edits.Select(e => e.SentenceId).ToList(),
+                // A repeated sentence id is refused by Validate below ("listed twice"), not thrown here.
+                correction.Edits.GroupBy(e => e.SentenceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().After, StringComparer.Ordinal), null, []);
+            var problems = AiccWrEditApplier.Validate(content, plan);
+            if (problems.Count > 0) throw ApiException.Conflict("aicc_correction_invalid", "The correction does not fit the version: " + string.Join(" ", problems.Take(3)));
+            var outcome = AiccWrEditApplier.Apply(version.ContentJson, plan);
+            if (!outcome.UntouchedIdentical || !outcome.OtherContentIdentical)
+                throw ApiException.Conflict("aicc_edit_scope_violation", "The correction would change something it did not name, so it was not applied.");
+
+            var newVersion = await assets.AddVersionAsync(asset.Id, outcome.NewContentJson, versionId, version.SourceBundleId, version.RulebookVersion, actor, ct);
+            var wordsBefore = AiccWrWordCount.BodyWords(content.ModelAnswer);
+            var wordsAfter = AiccWrWordCount.BodyWords(AiccWrContentReader.Read(outcome.NewContentJson).ModelAnswer);
+            var now = AiccHash.NowMicros();
+            var patchId = Guid.NewGuid().ToString("N");
+            db.AiccDocuments.Add(new AiccDocument
+            {
+                Id = patchId, Kind = AiccDocumentKinds.CorrectionPatch, RefId = newVersion.Id, Status = "applied",
+                BodyJson = JsonSupport.Serialize(new
+                {
+                    findingIds = new[] { correction.Id }, ruleId = correction.RuleId, targetSpanIds = plan.TargetSentenceIds, originalHash = version.ContentHash,
+                    patchText = correction.Label, operation = plan.Operation, originalVersionId = versionId, newVersionId = newVersion.Id, diff = outcome.Diff,
+                    rerunResults = (object?)null, untouchedSentences = outcome.UntouchedSentences, untouchedIdentical = outcome.UntouchedIdentical, actor = actor.Id,
+                    modelCall = false,
+                }),
+                CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
+            });
+            await audit.AppendAsync(actor, "writing.correction_applied", "asset_version", newVersion.Id, new { fromVersionId = versionId, fromHash = version.ContentHash },
+                new { newVersionId = newVersion.Id, newVersion.ContentHash, patchId, correctionId = correction.Id, correction.RuleId, targets = plan.TargetSentenceIds },
+                correction.Label.Length <= 900 ? correction.Label : correction.Label[..900], ct);
+            await db.SaveChangesAsync(ct);
+            return new AiccWrEditApplyResult(
+                newVersion, patchId, outcome.Diff, outcome.UntouchedSentences, outcome.UntouchedIdentical, wordsBefore, wordsAfter,
+                "The correction was saved as a new draft version. Validate it and run the review again: the earlier version and its approval are unchanged.");
         }, ct);
     }
 }

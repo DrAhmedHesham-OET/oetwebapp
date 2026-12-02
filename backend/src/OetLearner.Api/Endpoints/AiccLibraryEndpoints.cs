@@ -34,11 +34,13 @@ public static class AiccLibraryEndpoints
     public static RouteGroupBuilder MapAiccLibrary(this RouteGroupBuilder g)
     {
         // ── Export and fidelity (F04, AT-X4) ────────────────────────────────
-        // Only an approved, staged or published version can be exported; a draft is refused. The file is rendered from the neutral print document of the
-        // asset's skill (or the generic mapper) and the export is audited with its fingerprint.
-        g.MapGet("/export/{versionId}", async (string versionId, string? format, HttpContext http, IAiccLibExporter exporter, CancellationToken ct) =>
+        // Only an approved, staged or published version can be exported cleanly. With reviewCopy=true a Writing or Speaking draft is exported too, marked
+        // DRAFT - NOT APPROVED in its content and file name and audited as a review copy. part (Speaking: candidate, roleplayer, persona) exports one of the
+        // three outputs as its own file. The file is rendered from the neutral print document of the asset's skill (or the generic mapper) and the export is
+        // audited with its fingerprint.
+        g.MapGet("/export/{versionId}", async (string versionId, string? format, string? part, bool? reviewCopy, HttpContext http, IAiccLibExporter exporter, CancellationToken ct) =>
             {
-                var file = await exporter.ExportAsync(versionId, format ?? "pdf", AiccActor.FromPrincipal(http.User), ct);
+                var file = await exporter.ExportAsync(versionId, format ?? "pdf", part, reviewCopy ?? false, AiccActor.FromPrincipal(http.User), ct);
                 http.Response.Headers["X-Aicc-Fingerprint"] = file.Fingerprint;
                 return Results.File(file.Bytes, file.ContentType, file.FileName);
             })

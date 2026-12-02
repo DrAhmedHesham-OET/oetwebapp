@@ -823,6 +823,9 @@ public sealed class AiGatewayService(
                 ? await ComputeCostEstimateAsync(selectedProviderCode ?? provider.Name, effectiveModel, turnUsage, CancellationToken.None)
                 : default;
             var turnCost = turnPrice.Usd;
+            // AI Command Centre batch transport: a turn Anthropic served as a Message Batch is priced at the batch discount.
+            if (completion is { Batched: true } && request.Batch is { } servedBatch && turnUsage is not null)
+                turnCost = decimal.Round(turnCost * (100m - Math.Clamp(servedBatch.DiscountPercent, 0m, 100m)) / 100m, 6);
             aggregateCostUsd += turnCost;
 
             if (usageRecorder is null)
@@ -834,7 +837,7 @@ public sealed class AiGatewayService(
             var attemptNumber = isCoordinatorDriven ? ++attemptCounter : (int?)null;
             var turnTrace = ComposeTrace(
                 ComposeTrace(resolution?.PolicyTrace, quotaDecision?.PolicyTrace),
-                extraTrace);
+                ComposeTrace(extraTrace, completion is { Batched: true } && outcome == AiCallOutcome.Success ? "anthropic_batch" : null));
 
             try
             {
@@ -968,6 +971,15 @@ public sealed class AiGatewayService(
                         LanePriority = request.LanePriority,
                         FeatureCode = featureCode,
                         UserCachePrefixChars = userCachePrefixChars,
+                        DisablePromptCache = request.DisablePromptCache,
+                        // AI Command Centre batch transport: only a single-turn, tool-free call on the platform key of the paid
+                        // Anthropic API row is ever sent as a Message Batch. Every other route ignores the request and runs normally.
+                        Batch = turn == 0
+                                && tools.Count == 0
+                                && prospectiveKeySource == AiKeySource.Platform
+                                && string.Equals(selectedProviderCode, OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.ClaudeApiProvider, StringComparison.OrdinalIgnoreCase)
+                            ? request.Batch
+                            : null,
                     },
                     circuitProviderKey,
                     circuitCredentialKey,
@@ -1293,6 +1305,8 @@ public sealed class AiGatewayService(
             EstimatedCostUsd = costEstimate,
             RetryCount = 0,
             JevAdvisory = jevAdvisory,
+            StopReason = completion.FinishReason,
+            Batched = completion.Batched,
         };
     }
 
@@ -2840,7 +2854,55 @@ public sealed record AiGatewayRequest
     /// input sends the request exactly as before.
     /// </summary>
     public int? UserCachePrefixChars { get; init; }
+
+    /// <summary>
+    /// AI Command Centre only — SERVER-ONLY. True sends the call without any prompt-cache marker or caching beta header (a
+    /// comparison run that must not read or write the cache). Not part of the request fingerprint; never bound from a request DTO.
+    /// </summary>
+    public bool DisablePromptCache { get; init; }
+
+    /// <summary>
+    /// AI Command Centre only — SERVER-ONLY. When set and the call is a single, tool-free turn on the platform key of the paid
+    /// Anthropic API row (<c>anthropic</c>), the Anthropic adapter sends it as a one-request Message Batch and waits for the answer
+    /// (about half price, up to 24 h). Every other route ignores it. Grounding, the key, the circuit breaker and the one usage row per
+    /// physical call are unchanged. Not part of the request fingerprint; never bound from a request DTO.
+    /// </summary>
+    public IAiBatchTransport? Batch { get; init; }
 }
+
+/// <summary>
+/// Where a batched call keeps its Anthropic batch id, so a retry or a restarted worker polls the SAME batch and never submits it twice
+/// (AI Command Centre, owner audit round 2, 2 Dec 2026). Implemented by the caller, which owns the job or review the call belongs to.
+/// </summary>
+public interface IAiBatchTransport
+{
+    /// <summary>The batch request's <c>custom_id</c>: 1 to 64 characters of letters, digits, '-' and '_'.</summary>
+    string CustomId { get; }
+
+    /// <summary>How long to wait between two status checks.</summary>
+    TimeSpan PollInterval { get; }
+
+    /// <summary>How long after submission the batch is cancelled and the call fails as timed out.</summary>
+    TimeSpan MaxWait { get; }
+
+    /// <summary>The batch price discount in percent, applied to the recorded cost of a call that was served as a batch.</summary>
+    decimal DiscountPercent { get; }
+
+    /// <summary>The batch already submitted for this call and still waiting, or null when none is.</summary>
+    Task<AiBatchHandle?> LoadAsync(CancellationToken ct);
+
+    /// <summary>Persists a newly submitted batch. Called before any wait.</summary>
+    Task SaveAsync(AiBatchHandle handle, CancellationToken ct);
+
+    /// <summary>Called between status checks: refreshes the owner's heartbeat and returns false when the job or review was stopped.</summary>
+    Task<bool> KeepWaitingAsync(CancellationToken ct);
+
+    /// <summary>Records how the batch ended: <c>ended</c>, <c>errored</c>, <c>canceled</c>, <c>expired</c>, <c>cancelled</c> or <c>failed</c>.</summary>
+    Task FinishAsync(string outcome, CancellationToken ct);
+}
+
+/// <summary>A submitted Anthropic Message Batch: its id and when it was submitted.</summary>
+public sealed record AiBatchHandle(string BatchId, DateTimeOffset SubmittedAt);
 
 public sealed class AiGatewayResult
 {
@@ -2889,6 +2951,12 @@ public sealed class AiGatewayResult
 
     /// <summary>Provider retry count represented by the usage-ledger row.</summary>
     public int RetryCount { get; init; }
+
+    /// <summary>The provider's stop reason for the final turn (for example <c>end_turn</c> or <c>max_tokens</c>); null when none was reported.</summary>
+    public string? StopReason { get; init; }
+
+    /// <summary>True when the final turn was served as an Anthropic Message Batch (see <see cref="AiGatewayRequest.Batch"/>).</summary>
+    public bool Batched { get; init; }
 }
 
 public sealed class AiUsage
@@ -3061,6 +3129,13 @@ public sealed class AiProviderRequest
     /// every other call.</summary>
     public int? UserCachePrefixChars { get; init; }
 
+    /// <summary>See <see cref="AiGatewayRequest.DisablePromptCache"/>: the Anthropic adapter sends no cache marker and no caching beta header.</summary>
+    public bool DisablePromptCache { get; init; }
+
+    /// <summary>See <see cref="AiGatewayRequest.Batch"/>. Set by the gateway only for a single, tool-free turn on the platform key of the
+    /// paid Anthropic API row; read only by the Anthropic adapter.</summary>
+    public IAiBatchTransport? Batch { get; init; }
+
     // Optional transport callback; never serialized into a provider payload.
     public Func<string, CancellationToken, Task>? OnTextDelta { get; init; }
     // Control-plane authorization is rechecked after any provider-lane queue.
@@ -3136,6 +3211,9 @@ public sealed class AiProviderCompletion
     /// <summary>The effort a subscription sidecar actually ran at after retrying an empty answer at a safe
     /// effort (owner directive 2026-10-21). Null when the call ran at the effort it asked for.</summary>
     public string? ServedEffortFallback { get; init; }
+
+    /// <summary>True when the Anthropic adapter served this turn as a Message Batch (<see cref="AiProviderRequest.Batch"/>).</summary>
+    public bool Batched { get; init; }
 }
 
 /// <summary>Phase 5 — chat-message envelope used by tool-calling providers.

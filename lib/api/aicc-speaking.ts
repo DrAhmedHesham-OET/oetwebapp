@@ -136,6 +136,8 @@ export interface SpGenerateInput {
   assetId?: string;
   /** The person's yes to the server's "This will cost about $X. Continue?" (see `withSpendConfirmation`). */
   confirmSpend?: boolean;
+  /** Run through the provider's batch processing (about half price, up to 24 hours). Offered only while `batchStatus().enabled`. */
+  batch?: boolean;
 }
 
 /** What the platform decided for the fields left on Auto, and why. */
@@ -269,6 +271,14 @@ export interface SpLiveTestBody {
   notes: string | null;
   adminSaysPass: boolean | null;
   blockers: string[];
+  /** Lines captured in the browser from the provider's transcription events during the call (absent on older records). */
+  transcript?: SpLiveTurn[] | null;
+}
+
+/** One captured line of a live test: `patient` is the voice, `tester` is the person speaking as the candidate. */
+export interface SpLiveTurn {
+  speaker: 'patient' | 'tester';
+  text: string;
 }
 
 export interface SpCardTestBody {
@@ -431,14 +441,19 @@ export const speakingApi = {
     jsonPost<SpDoc<SpTranscriptBody>>(`${base}/speaking/replay`, { sourceTranscriptId, versionId }, { timeoutMs: 290_000 }),
 
   startCardTest: (versionId: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
-  cardTests: (versionId: string) => apiClient.get<{ items: SpDoc<SpCardTestBody>[] }>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
+  /** `prepSeconds` and `speakSeconds` are the exam-style countdowns (the live test settings), shown by the text test for information only. */
+  cardTests: (versionId: string) =>
+    apiClient.get<{ items: SpDoc<SpCardTestBody>[]; prepSeconds?: number; speakSeconds?: number }>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
   cardTestTurn: (testId: string, line: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/turn`, { line }, { timeoutMs: 290_000 }),
   liveStart: (versionId: string, sdp: string) =>
     jsonPost<SpLiveOffer>(`${base}/speaking/versions/${enc(versionId)}/live-tests`, { sdp }, { maxRetries: 0, timeoutMs: 60_000 }),
-  /** `prepSeconds` and `speakSeconds` are the admin-set preparation and speaking times the live test counts down. */
+  /** `prepSeconds` and `speakSeconds` are the admin-set preparation and speaking times the live test counts down; with `endAtTime` the call ends
+   *  by itself `graceSeconds` after the speaking countdown reaches zero. */
   liveTests: (versionId: string) =>
-    apiClient.get<{ items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number }>(`${base}/speaking/versions/${enc(versionId)}/live-tests`),
-  liveFinish: (testId: string, body: { passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string }) =>
+    apiClient.get<{ items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number; endAtTime?: boolean; graceSeconds?: number }>(
+      `${base}/speaking/versions/${enc(versionId)}/live-tests`,
+    ),
+  liveFinish: (testId: string, body: { passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[] }) =>
     jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/finish`, body),
   /** Discards an unfinished real-audio test: it is closed as abandoned with no verdict, so a new one can start. */
   liveAbandon: (testId: string) => jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/abandon`),

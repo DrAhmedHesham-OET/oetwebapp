@@ -40,45 +40,9 @@ public static class WritingFindingClassifications
         _ => Error,
     };
 
-    /// <summary>The owner rule a valid-wording verdict rests on, by the guard's kind; null for a kind that has no single registry row.</summary>
-    public static string? RuleIdForGuardKind(string? kind) => kind switch
-    {
-        "clinical_value_wording" => "WA-01",
-        "family_history_wording" => "WA-03",
-        "diagnostic_introduction" => "WA-04",
-        "additive_linker" => "WA-06",
-        "reference_line_layout" => "WA-07",
-        "word_count_guide" => "WA-08",
-        "dose_digits" => "WA-09",
-        "date_format_family" => "WA-10",
-        "neutral_observation" => "WA-12",
-        _ => null,
-    };
-
-    /// <summary>The owner rule a valid-wording message rests on: the WA row the message itself names (the guard writes it, for example "(WA-05)"), else the
-    /// row of its kind. One kind can rest on two rows ("To add," is WA-06, the other linkers WA-05), so the message is read first.</summary>
-    public static string? RuleIdForVerdict(string? kind, string? message)
-    {
-        var text = message ?? string.Empty;
-        var at = text.IndexOf("WA-", StringComparison.Ordinal);
-        if (at >= 0 && at + 5 <= text.Length && char.IsDigit(text[at + 3]) && char.IsDigit(text[at + 4])) return text.Substring(at, 5);
-        return RuleIdForGuardKind(kind);
-    }
-
-    /// <summary>What kind of non-error a valid-wording message is: one the guard words as a house preference ("House style ...", "House consistency ...") is
-    /// house style; any other is an acceptable alternative.</summary>
-    public static string ForVerdict(string? message)
-        => (message ?? string.Empty).TrimStart().StartsWith("House ", StringComparison.OrdinalIgnoreCase) ? HouseStyle : AcceptableAlternative;
-
-    /// <summary>True when a message is the valid-wording guard's own neutral wording (it names an owner rule, or says the wording needs no change or costs no marks).</summary>
-    public static bool IsValidWordingMessage(string? message)
-    {
-        var text = message ?? string.Empty;
-        return RuleIdForVerdict(null, text) is not null
-               || text.Contains("does not lower your score", StringComparison.OrdinalIgnoreCase)
-               || text.Contains("score is not affected", StringComparison.OrdinalIgnoreCase)
-               || text.Contains("no change is needed", StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>What kind of non-error a valid-wording verdict is, from the guard's own definition of it (WritingValidWordingGuard.Describe):
+    /// a house preference is house style, anything else an acceptable alternative. Its owner rule is the info's RuleId.</summary>
+    public static string For(WritingValidWordingKindInfo guard) => guard.HouseStyle ? HouseStyle : AcceptableAlternative;
 }
 
 /// <summary>The body of a letter as the admin letter test counts it: the text between the reference block and the sign-off. A "DOB: ..." line

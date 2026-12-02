@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Writing;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Library;
 
@@ -194,7 +195,7 @@ public static class AiccLibPrintBuilder
         var mapper = mappers.FirstOrDefault(m => m.Handles(asset.Skill, asset.AssetType)) ?? AiccLibGenericPrintMapper.Instance;
         try
         {
-            return mapper.Map(asset, version) ?? AiccLibGenericPrintMapper.Instance.Map(asset, version);
+            return WithCaseNoteHeadings(asset, version, mapper.Map(asset, version) ?? AiccLibGenericPrintMapper.Instance.Map(asset, version));
         }
         catch (ApiException)
         {
@@ -205,6 +206,46 @@ public static class AiccLibPrintBuilder
             throw ApiException.Conflict("aicc_export_mapper_failed",
                 $"The print mapper for {asset.Skill} / {asset.AssetType} failed ({ex.GetType().Name}). The content cannot be exported until that is fixed.");
         }
+    }
+
+    /// <summary>A Writing case-note section heading ("Past medical history:") is layout, not a patient fact, so every export prints it as a sub-heading,
+    /// never as a numbered fact. The Writing mapper prints all notes as one list (block id "case-notes"); this splits that list at its heading lines and
+    /// keeps every fact's own line number (model-answer sentences cite them).
+    /// shortcut: done here because the Writing mapper belongs to another module; move it into AiccWrPrintMapper when that file is next changed.</summary>
+    private static AiccPrintDocument WithCaseNoteHeadings(AiccAsset asset, AiccAssetVersion version, AiccPrintDocument print)
+    {
+        if (asset.Skill != AiccSkills.Writing || asset.AssetType != AiccWrConstants.AssetType || print.Blocks is null) return print;
+        var blocks = print.Blocks.ToList();
+        var at = blocks.FindIndex(b => b is { Kind: "list", Id: "case-notes" });
+        if (at < 0) return print;
+        var notes = AiccWrContentReader.Read(version.ContentJson).Notes;
+        if (!notes.Any(n => n.IsHeading)) return print;
+
+        var replaced = new List<AiccPrintBlock>();
+        var facts = new List<string>();
+        void Flush()
+        {
+            if (facts.Count == 0) return;
+            replaced.Add(new AiccPrintBlock("list", "", facts.ToList(), "case-notes"));
+            facts.Clear();
+        }
+
+        foreach (var note in notes)
+        {
+            if (!note.IsHeading)
+            {
+                facts.Add($"{note.N}. {note.Text}");
+                continue;
+            }
+
+            Flush();
+            if (!string.IsNullOrWhiteSpace(note.Text)) replaced.Add(new AiccPrintBlock("subheading", note.Text.Trim(), null, "case-notes-heading"));
+        }
+
+        Flush();
+        blocks.RemoveAt(at);
+        blocks.InsertRange(at, replaced);
+        return print with { Blocks = blocks };
     }
 
     private sealed record Converted(AiccLibBlock Block, bool IsAnswer);
@@ -244,6 +285,10 @@ public static class AiccLibPrintBuilder
             {
                 case "heading":
                     if (text.Length > 0) result.Add(new Converted(new AiccLibBlock(headingKind, text), isAnswer));
+                    break;
+                case "subheading":
+                    // A heading inside a section (a case-note section title). It does not open or close an answer section.
+                    if (text.Length > 0) result.Add(new Converted(new AiccLibBlock(AiccLibBlockKinds.Heading2, text), isAnswer));
                     break;
                 case "keyvalue":
                     {
@@ -327,14 +372,16 @@ public static class AiccLibPrintBuilder
         return blocks;
     }
 
-    /// <summary>The render document of one stand-alone export.</summary>
-    public static AiccLibRenderDoc ForVersion(AiccPrintDocument print, AiccLibVersionContext ctx)
+    /// <summary>The render document of one stand-alone export. Without <paramref name="provenance"/> (a candidate card) the provenance section, with its
+    /// content hash, approver names and metadata, is left out and only the version number is printed.</summary>
+    public static AiccLibRenderDoc ForVersion(AiccPrintDocument print, AiccLibVersionContext ctx, bool provenance = true)
     {
         var title = string.IsNullOrWhiteSpace(print.Title) ? ctx.Asset.Title : print.Title.Trim();
         var blocks = new List<AiccLibBlock> { new(AiccLibBlockKinds.Title, title) };
         if (!string.IsNullOrWhiteSpace(print.Subtitle)) blocks.Add(new AiccLibBlock(AiccLibBlockKinds.Subtitle, print.Subtitle.Trim()));
         blocks.AddRange(BodyBlocks(print, excludeAnswerBlocks: false, AiccLibBlockKinds.Heading1));
-        blocks.AddRange(Provenance(print, ctx, AiccLibBlockKinds.Heading1));
+        if (provenance) blocks.AddRange(Provenance(print, ctx, AiccLibBlockKinds.Heading1));
+        else blocks.Add(new AiccLibBlock(AiccLibBlockKinds.Paragraph, $"Version {ctx.Version.VersionNumber.ToString(CultureInfo.InvariantCulture)}."));
         var subject = $"{ctx.Asset.Skill} / {ctx.Asset.AssetType} / version {ctx.Version.VersionNumber.ToString(CultureInfo.InvariantCulture)}";
         var keywords = $"asset:{ctx.Asset.Id} version:{ctx.Version.Id}";
         return new AiccLibRenderDoc(title, subject, keywords, blocks);

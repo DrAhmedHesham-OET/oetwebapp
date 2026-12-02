@@ -215,60 +215,60 @@ export default function ReviewPanel() {
       </Card>
 
       <div ref={detailRef} className="space-y-4">
-      {detail.error ? <Notice tone="error">{detail.error}</Notice> : null}
-      {versionId && !det && detail.loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
-      {det && versionId ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Reviews of this version</CardTitle>
-            <CardDescription>
-              {openFindings.length} unresolved finding(s). A finding whose quotation could not be found at its anchor is marked &quot;check quote&quot;: it is kept, never trusted blindly
-              and never dropped.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <AssetActionBar
-              versionId={versionId}
-              here="review"
-              refreshKey={stateTick}
-              onChanged={() => {
-                inbox.reload();
-                detail.reload();
-              }}
-            />
-            <ReviewRunList runs={det.runs} />
-            <FindingsTable
-              findings={det.findings}
-              onChanged={() => {
-                inbox.reload();
-                detail.reload();
-                setStateTick((t) => t + 1);
-              }}
-            />
+        {detail.error ? <Notice tone="error">{detail.error}</Notice> : null}
+        {versionId && !det && detail.loading ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
+        {det && versionId ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Reviews of this version</CardTitle>
+              <CardDescription>
+                {openFindings.length} unresolved finding(s). A finding whose quotation could not be found at its anchor is marked &quot;check quote&quot;: it is kept, never trusted blindly
+                and never dropped.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <AssetActionBar
+                versionId={versionId}
+                here="review"
+                refreshKey={stateTick}
+                onChanged={() => {
+                  inbox.reload();
+                  detail.reload();
+                }}
+              />
+              <ReviewRunList runs={det.runs} />
+              <FindingsTable
+                findings={det.findings}
+                onChanged={() => {
+                  inbox.reload();
+                  detail.reload();
+                  setStateTick((t) => t + 1);
+                }}
+              />
 
-            {isSuper ? (
-              <div className="space-y-2">
-                <Button variant="outline" size="sm" onClick={() => setShowInputs((v) => !v)}>
-                  {showInputs ? 'Hide reviewer inputs and outputs' : 'Show what each reviewer saw and answered (audit)'}
-                </Button>
-                {showInputs && det.snapshots
-                  ? det.snapshots.map((s) => (
-                      <details key={s.id} className="rounded-admin-lg border border-admin-border p-2">
-                        <summary className="cursor-pointer text-xs">
-                          {s.role} / {s.provider} / {s.model} / {s.status} / {s.latencyMs} ms / input {s.inputHash.slice(0, 10)}
-                        </summary>
-                        <p className="mt-2 text-xs font-medium">Visible input</p>
-                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{s.inputText}</pre>
-                        <p className="mt-2 text-xs font-medium">Output</p>
-                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{s.outputText ?? s.errorMessage ?? ''}</pre>
-                      </details>
-                    ))
-                  : null}
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-      ) : null}
+              {isSuper ? (
+                <div className="space-y-2">
+                  <Button variant="outline" size="sm" onClick={() => setShowInputs((v) => !v)}>
+                    {showInputs ? 'Hide reviewer inputs and outputs' : 'Show what each reviewer saw and answered (audit)'}
+                  </Button>
+                  {showInputs && det.snapshots
+                    ? det.snapshots.map((s) => (
+                        <details key={s.id} className="rounded-admin-lg border border-admin-border p-2">
+                          <summary className="cursor-pointer text-xs">
+                            {s.role} / {s.provider} / {s.model} / {s.status} / {s.latencyMs} ms / input {s.inputHash.slice(0, 10)}
+                          </summary>
+                          <p className="mt-2 text-xs font-medium">Visible input</p>
+                          <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{s.inputText}</pre>
+                          <p className="mt-2 text-xs font-medium">Output</p>
+                          <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{s.outputText ?? s.errorMessage ?? ''}</pre>
+                        </details>
+                      ))
+                    : null}
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
 
       <Card>

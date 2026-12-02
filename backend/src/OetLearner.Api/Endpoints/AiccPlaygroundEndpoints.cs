@@ -88,6 +88,41 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await ops.ErrorsAsync(take ?? 0, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        // The included credit left on the API-credit grants entered on AI Pipelines (read-only; never read from a provider).
+        g.MapGet("/ops/credit-balance", async (IAiccPgOperationsService ops, CancellationToken ct)
+                => Results.Ok(await ops.CreditBalanceAsync(ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // ── Cost benchmark (owner quality audit brief, 1 Dec 2026, section 09): Super Admin only, run by the ai-worker, never scheduled ──
+        g.MapGet("/ops/benchmarks/operations", (IAiccPgBenchmarkService svc)
+                => Results.Ok(svc.Catalogue()))
+            .WithAdminRead("AdminAiccReview");
+
+        // The estimate before the click. Reads the ledger and the stored inputs only; calls no provider.
+        g.MapPost("/ops/benchmarks/estimate", async (AiccPgBenchRequest body, IAiccPgBenchmarkService svc, CancellationToken ct)
+                => Results.Ok(await svc.EstimateAsync(body, ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapPost("/ops/benchmarks", async (AiccPgBenchRequest body, HttpContext http, IAiccPgBenchmarkService svc, CancellationToken ct)
+                => Results.Ok(await svc.StartAsync(body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapGet("/ops/benchmarks", async (int? take, IAiccPgBenchmarkService svc, CancellationToken ct)
+                => Results.Ok(new { items = await svc.ListAsync(take ?? 20, ct) }))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapGet("/ops/benchmarks/{id}", async (string id, IAiccPgBenchmarkService svc, CancellationToken ct)
+                => Results.Ok(await svc.GetAsync(id, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // One line per run. Cells a spreadsheet would read as a formula are written as text.
+        g.MapGet("/ops/benchmarks/{id}/export.csv", async (string id, HttpContext http, IAiccPgBenchmarkService svc, CancellationToken ct) =>
+            {
+                var file = await svc.CsvAsync(id, AiccActor.FromPrincipal(http.User), ct);
+                return Results.File(file.Bytes, "text/csv; charset=utf-8", file.FileName);
+            })
+            .WithAdminRead("AdminSystemAdmin");
+
         // ── Provider billing reconciliation (AT-G3) ─────────────────────────
         g.MapGet("/ops/reconciliation", async (string? provider, int? days, int? take, IAiccPgReconciliationService svc, CancellationToken ct)
                 => Results.Ok(await svc.ReportAsync(provider, days ?? 14, take ?? 50, ct)))

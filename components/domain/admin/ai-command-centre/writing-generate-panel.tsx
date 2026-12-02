@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
-import { withSpendConfirmation } from '@/lib/api/ai-command-centre';
+import { aiCommandCentreApi, withSpendConfirmation } from '@/lib/api/ai-command-centre';
 import { aiccWritingApi, type WrEstimate, type WrGenerateNowResult, type WrGenerateRequest, type WrReadiness, type WrResolvedRequest } from '@/lib/api/aicc-writing';
 import GenerationProgress from './generation-progress';
-import { Notice, errorText, fieldClass, usd } from './shared';
+import { Notice, errorText, fieldClass, useAccData, usd } from './shared';
 import { Field, newKey } from './writing-ui';
 
 export interface ModelAnswerTarget {
@@ -73,8 +73,11 @@ function ResolvedNote({ resolved }: { resolved: WrResolvedRequest }) {
 export default function WritingGeneratePanel({ readiness, canEdit, answerFor, onClearAnswerFor, onOpenVersion, onRefused }: Props) {
   const [form, setForm] = useState({
     brief: '', profession: '', letterType: 'auto', speciality: '', setting: '', patientProfile: '', recipient: '', complexity: 'moderate', difficulty: 'standard',
-    purpose: '', topic: '', count: 1, cap: '',
+    purpose: '', topic: '', count: 1, cap: '', batch: false,
   });
+  // The batch option is offered only while batching is switched on (Admin > Settings: the Command Centre batch switch).
+  const batchStatus = useAccData(() => aiCommandCentreApi.batchStatus());
+  const batchOn = batchStatus.data?.enabled === true;
   const [showMore, setShowMore] = useState(false);
   const [batchKey, setBatchKey] = useState(() => newKey());
   const [estimate, setEstimate] = useState<WrEstimate | null>(null);
@@ -110,8 +113,9 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
 
   function request(): WrGenerateRequest {
     const text = (v: string) => v.trim() || undefined;
+    const batch = batchOn && form.batch ? true : undefined;
     if (answerFor) {
-      return { count: 1, batchKey, itemSpendCapUsd: cap, mode: 'writing_model_answer', sourceVersionId: answerFor.versionId };
+      return { count: 1, batchKey, itemSpendCapUsd: cap, mode: 'writing_model_answer', sourceVersionId: answerFor.versionId, batch };
     }
     return {
       profession: text(form.profession),
@@ -128,6 +132,7 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
       count: form.count,
       batchKey,
       itemSpendCapUsd: cap,
+      batch,
     };
   }
 
@@ -314,6 +319,13 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
             </Field>
           ) : null}
           {capInvalid ? <Notice tone="error">The spend cap must be a number that is not negative.</Notice> : null}
+
+          {batchOn ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.batch} onChange={(e) => update({ batch: e.target.checked })} />
+              Run as batch (about half price, up to {batchStatus.data?.maxWaitHours ?? 24} h; the estimate shows the normal price, the cost ledger records the batch price charged)
+            </label>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2">
             <Button className="min-h-11" disabled={!canGenerate} loading={busy} onClick={() => void generate()}>

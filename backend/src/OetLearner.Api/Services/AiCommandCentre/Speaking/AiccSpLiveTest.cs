@@ -28,20 +28,53 @@ public sealed record AiccSpLiveChecklist(
 
 public sealed record AiccSpLiveTestOffer(string TestId, string Voice, string Model, string AnswerSdp, int MaxSeconds, string ContentHash, string VoiceSource);
 
+/// <summary>One line of a live test as the provider's own transcription events reported it in the browser (speaker "patient" or "tester").</summary>
+public sealed record AiccSpLiveTurn(string Speaker, string Text);
+
+/// <summary>Transcript (optional, last): the lines the browser captured from the provider's events during the call; null on records written before it existed.</summary>
 public sealed record AiccSpLiveTestBody(
     string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     string Voice, string VoiceSource, string Model, string ProviderSessionId, int DurationSeconds, bool Passed, AiccSpLiveChecklist? Checklist,
-    string? Notes, bool? AdminSaysPass, List<string> Blockers);
+    string? Notes, bool? AdminSaysPass, List<string> Blockers, List<AiccSpLiveTurn>? Transcript = null);
 
 public static class AiccSpLive
 {
     public const string DocKind = "live_card_test";
+
+    // Payload sanity bounds for a browser-sent transcript (not owner knobs: a 5-minute call is far below them).
+    private const int MaxTurns = 400;
+    private const int MaxTurnChars = 4000;
+
+    /// <summary>The longest a call may run. When the call ends itself at the speaking countdown (aicc.speaking.live_test_end_at_time), the limit is
+    /// never shorter than preparation + speaking + grace, so the hard cut can never land before the exam-style end.</summary>
+    public static int EffectiveMaxSeconds() => Math.Max(
+        Tunables.AiccSpLiveTestMaxSeconds.Value,
+        Tunables.AiccSpLiveTestEndAtTime.Value
+            ? Tunables.AiccSpLiveTestPrepSeconds.Value + Tunables.AiccSpLiveTestSpeakSeconds.Value + Tunables.AiccSpLiveTestGraceSeconds.Value
+            : 0);
+
+    /// <summary>Keeps a browser-sent transcript to known speakers, non-empty trimmed lines and the sanity bounds above.</summary>
+    public static List<AiccSpLiveTurn>? CleanTranscript(IReadOnlyList<AiccSpLiveTurn>? turns)
+    {
+        if (turns is null || turns.Count == 0) return null;
+        var kept = new List<AiccSpLiveTurn>();
+        foreach (var t in turns)
+        {
+            if (kept.Count >= MaxTurns) break;
+            if (t is null || string.IsNullOrWhiteSpace(t.Text)) continue;
+            var text = t.Text.Trim();
+            if (text.Length > MaxTurnChars) text = text[..MaxTurnChars];
+            kept.Add(new AiccSpLiveTurn(string.Equals(t.Speaker, "tester", StringComparison.OrdinalIgnoreCase) ? "tester" : "patient", text));
+        }
+        return kept.Count == 0 ? null : kept;
+    }
 }
 
 public interface IAiccSpLiveTestService
 {
     Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct);
-    Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct);
+    Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null);
     /// <summary>Discards an unfinished real-audio test (status abandoned, audited) so that a fresh one can be started. Never a pass or a fail.</summary>
     Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
@@ -117,10 +150,11 @@ public sealed class AiccSpLiveTestService(
                 new { testId = doc.Id, version.ContentHash, scenario = scenario.Title, voice = voiceName, model = o.OpenAiModel }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        return new AiccSpLiveTestOffer(doc.Id, voiceName, o.OpenAiModel, answerSdp, Tunables.AiccSpLiveTestMaxSeconds.Value, version.ContentHash, voiceSource);
+        return new AiccSpLiveTestOffer(doc.Id, voiceName, o.OpenAiModel, answerSdp, AiccSpLive.EffectiveMaxSeconds(), version.ContentHash, voiceSource);
     }
 
-    public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct)
+    public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         if ((notes?.Length ?? 0) > 1000) throw ApiException.Validation("aicc_sp_notes_long", "Notes may be at most 1000 characters.");
@@ -134,7 +168,7 @@ public sealed class AiccSpLiveTestService(
 
             var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options)
                        ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That live test record cannot be read.");
-            var seconds = Math.Clamp(durationSeconds, 0, Tunables.AiccSpLiveTestMaxSeconds.Value + 120);
+            var seconds = Math.Clamp(durationSeconds, 0, AiccSpLive.EffectiveMaxSeconds() + 120);
             var blockers = new List<string>();
             var min = Tunables.AiccSpLiveTestMinSeconds.Value;
             if (seconds < min) blockers.Add($"The call lasted {seconds} seconds; at least {min} are needed before it can pass.");
@@ -150,12 +184,13 @@ public sealed class AiccSpLiveTestService(
             var finished = body with
             {
                 FinishedAt = DateTimeOffset.UtcNow, DurationSeconds = seconds, Passed = result, Checklist = checklist, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers,
+                Transcript = AiccSpLive.CleanTranscript(transcript),
             };
             doc.BodyJson = JsonSupport.Serialize(finished);
             doc.Status = result ? AiccSp.StatusPassed : AiccSp.StatusFailed;
             doc.UpdatedAt = AiccHash.NowMicros();
             await audit.AppendAsync(actor, "speaking.live_test_finished", "asset_version", body.VersionId, null,
-                new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds }, notes, ct);
+                new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds, transcriptLines = finished.Transcript?.Count ?? 0 }, notes, ct);
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);

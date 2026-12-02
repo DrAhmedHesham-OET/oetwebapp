@@ -14,6 +14,8 @@ public static class AiccPlaygroundServiceCollectionExtensions
         services.AddScoped<IAiccPgReconciliationService, AiccPgReconciliationService>();
         services.AddScoped<IAiccPgGovernanceService, AiccPgGovernanceService>();
         services.AddScoped<IAiccPgIntakeService, AiccPgIntakeService>();
+        // The cost benchmark: the start, list and export. Its runs happen in AiccPgBenchmarkWorker, registered with the other cost-bearing ai-worker services.
+        services.AddScoped<IAiccPgBenchmarkService, AiccPgBenchmarkService>();
         return services;
     }
 }

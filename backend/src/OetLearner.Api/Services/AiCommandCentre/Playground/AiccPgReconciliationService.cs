@@ -45,7 +45,16 @@ public sealed record AiccPgMoneyLine(string Key, int Calls, decimal EstimatedUsd
 public sealed record AiccPgEfficiency(
     long InputTokens, long CacheReadTokens, long CacheWriteTokens, double? CacheReadSharePct,
     int GenerationJobs, decimal? AverageCostPerGenerationJobUsd, int ReviewRuns, decimal? AverageCostPerReviewRunUsd,
-    int Assessments, decimal? AverageCostPerAssessmentUsd, int Retries, int FailedCalls, decimal FailedCallSpendUsd, string Note);
+    int Assessments, decimal? AverageCostPerAssessmentUsd, int Retries, int FailedCalls, decimal FailedCallSpendUsd, string Note,
+    AiccPgForecast? Forecast = null);
+
+/// <summary>One operation of the monthly forecast: the expected monthly volume (a tunable) times the cost of one unit measured in the period shown.</summary>
+public sealed record AiccPgForecastLine(
+    string Operation, string Label, string TunableKey, int MonthlyVolume, int Measured, decimal? MeanUsd, decimal? P95Usd, decimal? ForecastMeanUsd, decimal? ForecastP95Usd);
+
+/// <summary>The monthly forecast (owner quality audit brief, 1 Dec 2026, section 09). A forecast only: it never limits or stops anything.</summary>
+public sealed record AiccPgForecast(
+    IReadOnlyList<AiccPgForecastLine> Lines, decimal TotalMeanUsd, decimal TotalP95Usd, decimal MonthlyCapUsd, bool Incomplete, string Note);
 
 /// <summary>The reconciliation of one chosen period (owner cost brief, 2 Dec 2026): ledger totals, the typed statement figure and the difference, the totals by funding
 /// source and by billing account, the calls that sit under no job, and the plain statement of what the platform can and cannot know about who pays.</summary>
@@ -77,7 +86,7 @@ public sealed class AiccPgReconciliationService(LearnerDbContext db, IAiccTransa
 
     private sealed record PeriodRow(
         string Provider, string Kind, string Status, string? JobId, string? ReviewRunId, long InputUnits, long CachedUnits, int Retries,
-        decimal EstimatedCostUsd, decimal? ActualChargeUsd, string? DetailJson)
+        decimal EstimatedCostUsd, decimal? ActualChargeUsd, string? DetailJson, string? AgentId)
     {
         public decimal LedgerUsd => ActualChargeUsd ?? EstimatedCostUsd;
     }
@@ -187,7 +196,7 @@ public sealed class AiccPgReconciliationService(LearnerDbContext db, IAiccTransa
         var query = db.AiccLedgerEntries.AsNoTracking().Where(l => l.CreatedAt >= start && l.CreatedAt < end);
         if (providerCode is not null) query = query.Where(l => l.Provider == providerCode);
         var rows = await query.OrderByDescending(l => l.CreatedAt).Take(MaxLedgerRows + 1)
-            .Select(l => new PeriodRow(l.Provider, l.Kind, l.Status, l.JobId, l.ReviewRunId, l.InputUnits, l.CachedUnits, l.Retries, l.EstimatedCostUsd, l.ActualChargeUsd, l.DetailJson))
+            .Select(l => new PeriodRow(l.Provider, l.Kind, l.Status, l.JobId, l.ReviewRunId, l.InputUnits, l.CachedUnits, l.Retries, l.EstimatedCostUsd, l.ActualChargeUsd, l.DetailJson, l.AgentId))
             .ToListAsync(ct);
         var truncated = rows.Count > MaxLedgerRows;
         if (truncated) rows = rows.Take(MaxLedgerRows).ToList();
@@ -274,7 +283,7 @@ public sealed class AiccPgReconciliationService(LearnerDbContext db, IAiccTransa
         return new AiccPgPeriodReport(
             providerCode, periodFrom, periodTo, tolerance, total.Calls, total.EstimatedUsd, total.ActualUsd, total.LedgerUsd,
             statementUsd, statementLedgerUsd, statementProviders, diffUsd, diffPct, flagged, statementNote,
-            byFunding, byAccount, noJob.Count, noJob.Sum(r => r.LedgerUsd), noJobNote, currentAccounts, EfficiencyOf(items), truncated, billingNote);
+            byFunding, byAccount, noJob.Count, noJob.Sum(r => r.LedgerUsd), noJobNote, currentAccounts, EfficiencyOf(items) with { Forecast = ForecastOf(items) }, truncated, billingNote);
     }
 
     private static AiccPgMoneyLine Line(string key, IReadOnlyCollection<PeriodRow> rows)
@@ -315,8 +324,47 @@ public sealed class AiccPgReconciliationService(LearnerDbContext db, IAiccTransa
             items.Sum(i => i.Row.Retries), failed.Count, failed.Sum(i => i.Row.LedgerUsd),
             "Read from the ledger only; nothing is called to produce these figures. A generation job is every job with at least one paid call in the period. "
             + "An assessment is one letter assessment run from the Writing Factory (letter-only, or full with case notes) recorded since this release; a full assessment is one "
-            + "ledger line holding its estimate and, where its AI usage rows could be tied to the run, their summed cost. The token figures leave out page reads, voice calls "
-            + "and full assessments (their tokens are in the platform's AI usage records). Cache-write tokens are recorded since this release, so an older period under-counts them.");
+            + "ledger line holding its estimate and, where its AI usage rows could be tied to the run, their summed cost. The token figures leave out exactly two ledger kinds: "
+            + "'ocr' (page reads, which count pages) and 'voice' (voice previews, which count characters). A full assessment (kind 'assessment_full') is included but adds 0 tokens, "
+            + "because its tokens are kept in the platform's AI usage records, not in this ledger. Cache-write tokens are recorded since this release, so an older period under-counts them.");
+    }
+
+    /// <summary>The monthly forecast: each expected monthly volume (tunables <c>aicc.forecast.*</c>) times the mean and the 95th-percentile cost of one unit measured in this period.
+    /// A unit is one letter-only assessment (its calls share a correlation id), one full assessment (one ledger line), or one generation job of the Writing or Speaking Factory.</summary>
+    private static AiccPgForecast ForecastOf(List<(PeriodRow Row, AiccLedgerDetail Detail)> items)
+    {
+        const string fullAssessment = "assessment_full";
+        // shortcut: two letter-only runs of the same page-read draft share one correlation id and count as one unit; split them by a run id if drafts are re-assessed often.
+        var letterOnly = items
+            .Where(i => i.Row.Kind != fullAssessment && i.Detail.Operation == Writing.AiccWrLetterOnlyAssessor.LedgerOperation && i.Detail.CorrelationId is not null)
+            .GroupBy(i => i.Detail.CorrelationId!, StringComparer.Ordinal).Select(g => g.Sum(i => i.Row.LedgerUsd)).ToList();
+        var full = items.Where(i => i.Row.Kind == fullAssessment).Select(i => i.Row.LedgerUsd).ToList();
+        List<decimal> JobCosts(string agent) => items.Where(i => i.Row.JobId is not null && i.Row.AgentId == agent)
+            .GroupBy(i => i.Row.JobId!, StringComparer.Ordinal).Select(g => g.Sum(i => i.Row.LedgerUsd)).ToList();
+
+        var lines = new List<AiccPgForecastLine>
+        {
+            Forecast("letter_only", "Letter-only assessment", Tunables.AiccForecastLettersLetterOnly, letterOnly),
+            Forecast("full_assessment", "Full assessment (with case notes)", Tunables.AiccForecastLettersFull, full),
+            Forecast("writing_pack", "Writing pack (one generation job)", Tunables.AiccForecastWritingPacks, JobCosts(AiccAgentTypes.WritingGenerator)),
+            Forecast("speaking_scenario", "Speaking scenario (one generation job)", Tunables.AiccForecastSpeakingScenarios, JobCosts(AiccAgentTypes.SpeakingFactory)),
+        };
+        var incomplete = lines.Any(l => l.MonthlyVolume > 0 && l.ForecastMeanUsd is null);
+        return new AiccPgForecast(
+            lines, lines.Sum(l => l.ForecastMeanUsd ?? 0m), lines.Sum(l => l.ForecastP95Usd ?? 0m), (decimal)Tunables.AiccMonthlySpendCapUsd.Value, incomplete,
+            "Forecast only: expected monthly volume (set on the Tunables page, aicc.forecast.*) times the cost of one unit measured in the period shown above. "
+            + "The mean line is the likely cost; the 95th-percentile line is a cautious upper figure. An operation with a volume but nothing measured in this period adds nothing "
+            + "and is marked; choose a longer period or run one first. A full assessment's cost is its AI usage cost where it could be tied to the run, otherwise its estimate.");
+    }
+
+    private static AiccPgForecastLine Forecast(string operation, string label, Tunable<int> volume, List<decimal> unitCosts)
+    {
+        var monthly = Math.Max(0, volume.Value);
+        decimal? mean = unitCosts.Count == 0 ? null : decimal.Round(unitCosts.Sum() / unitCosts.Count, 4);
+        var p95 = AiccPgStats.Percentile(unitCosts, 0.95);
+        return new AiccPgForecastLine(
+            operation, label, volume.Key, monthly, unitCosts.Count, mean, p95,
+            mean is null ? null : decimal.Round(mean.Value * monthly, 2), p95 is null ? null : decimal.Round(p95.Value * monthly, 2));
     }
 
     public async Task<AiccPgStatementView> AddStatementAsync(AiccPgStatementInput input, AiccActor actor, CancellationToken ct)

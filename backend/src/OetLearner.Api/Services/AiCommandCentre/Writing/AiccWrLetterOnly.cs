@@ -94,7 +94,9 @@ public sealed record AiccWrLetterOnlyResult(
     IReadOnlyList<AiccWrLetterOnlyFinding> Findings, IReadOnlyList<AiccWrLayoutCheck> Layout, IReadOnlyList<string> Organisation, IReadOnlyList<string> Genre,
     AiccWrLetterOnlyWords Words, AiccWrLetterOnlyModel Model, IReadOnlyList<string> Notes,
     // Kept so a stored run can be audited without another model call (added 2 Dec 2026; absent on older runs).
-    string? RawReply = null, string? PromptVersion = null, string? HouseStyleVersion = null, string? RulebookVersion = null, bool Transcribed = false);
+    string? RawReply = null, string? PromptVersion = null, string? HouseStyleVersion = null, string? RulebookVersion = null, bool Transcribed = false,
+    // The rulebook rules the rating call's grounded prompt carried: the profession's rules for this letter type plus the rules for all letter types (added 2 Dec 2026).
+    IReadOnlyList<string>? RuleIds = null);
 
 /// <summary>Pure layout checks of a letter (date, address block, salutation, Re: line, paragraphs, sign-off). They read the text only and make no model call, so they are
 /// reliable facts to put beside the model's observations.</summary>
@@ -228,14 +230,15 @@ public interface IAiccWrLetterOnlyAssessor
 /// </summary>
 public sealed class AiccWrLetterOnlyAssessor(
     AiccPgRatingCaller rating, IAiccRegistryService registry, IAiccSpendGuard guard, IRulebookLoader rulebooks, LearnerDbContext db,
-    ILogger<AiccWrLetterOnlyAssessor> logger) : IAiccWrLetterOnlyAssessor
+    ILogger<AiccWrLetterOnlyAssessor> logger, IAiGatewayService gateway) : IAiccWrLetterOnlyAssessor
 {
     public const string StatusAssessed = "assessed";
     public const string StatusProvisional = "provisional";
     public const string StatusUnavailable = "unavailable";
 
-    /// <summary>The version of the letter-only instructions below. Stored on every run; change it whenever the rules in <see cref="BuildPrompt"/> change.</summary>
-    public const string PromptVersion = "aicc-wr-letter-only.2026-12-02.1";
+    /// <summary>The version of the letter-only instructions below. Stored on every run; change it whenever the rules in <see cref="BuildPrompt"/> change.
+    /// .2: the stable instructions come first and the profession, the task and the letter last (prompt caching); no rule changed.</summary>
+    public const string PromptVersion = "aicc-wr-letter-only.2026-12-02.2";
 
     /// <summary>The operation name of a letter-only assessment call in the Command Centre ledger detail.</summary>
     public const string LedgerOperation = "assessment_letter_only";
@@ -291,6 +294,8 @@ public sealed class AiccWrLetterOnlyAssessor(
         var transcribed = input.Transcribed;
 
         var prompt = BuildPrompt(input, letter, maxFindings, transcribed);
+        // The rules the rating call is grounded in (the same selection the gateway makes for this profession and letter type), kept on the result.
+        var applied = AiccWrRuleSelection.For(gateway, input.Profession, input.LetterType, AiTaskMode.RateContent);
         var ledgerIds = new List<string>();
         decimal cost = 0;
         var provider = cfg.Provider;
@@ -300,7 +305,7 @@ public sealed class AiccWrLetterOnlyAssessor(
         string? rawReply = null;
         IReadOnlyList<string> problems = [];
         var maxRepairs = Tunables.AiccWrMaxRepairCalls.Value;
-        var userInput = prompt;
+        var userInput = prompt.Text;
         // A test put back on the queue by a restart asks again with the same id and text. The platform refuses a second operation with the same resource, call number and request, so each
         // run opens its own block of call numbers (the same technique the Speaking generation uses).
         var firstCall = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 1_000_000) * 10;
@@ -308,7 +313,8 @@ public sealed class AiccWrLetterOnlyAssessor(
         {
             var call = await rating.CallAsync(new AiccModelCallRequest(
                 AiccPurposes.Review, AiccAgentTypes.WritingGenerator, AiccSkills.Writing, input.Profession, input.LetterType, null, "letter_only",
-                cfg.Provider, cfg.Model, cfg.Effort, userInput, actorId, assessmentId, null, null, null, firstCall + attempt), ct);
+                cfg.Provider, cfg.Model, cfg.Effort, userInput, actorId, assessmentId, null, null, null, firstCall + attempt,
+                UserCachePrefixChars: prompt.StableChars, Operation: LedgerOperation), ct);
             ledgerIds.Add(call.LedgerEntryId);
             await TagLedgerAsync(call.LedgerEntryId, input.DraftId);
             cost += call.CostUsd;
@@ -328,7 +334,7 @@ public sealed class AiccWrLetterOnlyAssessor(
             }
 
             if (problems.Count == 0 || attempt > maxRepairs) break;
-            userInput = AiccWrPrompts.Repair(prompt, json ?? call.Completion, problems);
+            userInput = AiccWrPrompts.Repair(prompt.Text, json ?? call.Completion, problems);
         }
 
         if (parsed is null)
@@ -394,12 +400,13 @@ public sealed class AiccWrLetterOnlyAssessor(
             else if (WritingValidWordingGuard.Check(quote, why, letter, correction) is { } verdict)
             {
                 // The same valid-wording guard candidate grading uses decides in code, whatever the model said.
-                // A verdict the guard words as a house preference is house style; any other is an acceptable alternative. Neither is an error.
-                classification = WritingFindingClassifications.ForVerdict(verdict.Message);
+                // The guard's own definition of the verdict says whether it is a house preference (house style) or an acceptable alternative. Neither is an error.
+                var kind = WritingValidWordingGuard.Describe(verdict);
+                classification = WritingFindingClassifications.For(kind);
                 why = Clip(verdict.Message, 600);
                 correction = verdict.Fix ?? (verdict.KeepFix ? correction : null);
                 criterion = verdict.Criterion ?? criterion;
-                ruleId = WritingFindingClassifications.RuleIdForVerdict(verdict.Kind, verdict.Message) ?? AiccWrRuleIndex.Criterion(criterion);
+                ruleId = kind.RuleId ?? AiccWrRuleIndex.Criterion(criterion);
             }
             else if (classification == WritingFindingClassifications.VerifyTranscription)
             {
@@ -425,7 +432,8 @@ public sealed class AiccWrLetterOnlyAssessor(
             DateTimeOffset.UtcNow, input.Profession, input.LetterType, detection, Clip(Text(root, "detectedPurpose"), 600), criteria, null, ScoreStatement,
             listed, AiccWrLayoutChecks.Run(letter, body, min, max), Strings(root, "organisation"), Strings(root, "genre"), words,
             new AiccWrLetterOnlyModel(provider, model, cost, ledgerIds), notes,
-            RawReply: rawReply, PromptVersion: PromptVersion, HouseStyleVersion: WritingRev8HouseStyle.Version, RulebookVersion: rules.Version, Transcribed: transcribed);
+            RawReply: rawReply, PromptVersion: PromptVersion, HouseStyleVersion: WritingRev8HouseStyle.Version, RulebookVersion: rules.Version, Transcribed: transcribed,
+            RuleIds: applied?.Ids);
     }
 
     /// <summary>Marks a rating call's ledger row as a letter-only assessment and ties it to the assessment draft its page reads carry. Best effort: a row that cannot be
@@ -445,10 +453,12 @@ public sealed class AiccWrLetterOnlyAssessor(
         }
     }
 
-    private static string BuildPrompt(AiccWrAssessInput input, string letter, int maxFindings, bool transcribed)
+    /// <summary>The stable instructions come first (the same for every letter, so the provider can cache them) and the profession, the task and the
+    /// letter last. <see cref="AiccWrPrompt.StableChars"/> is the length of the stable part.</summary>
+    private static AiccWrPrompt BuildPrompt(AiccWrAssessInput input, string letter, int maxFindings, bool transcribed)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"You are assessing ONE letter written for the OET Writing sub-test ({input.Profession}). The case notes were NOT supplied.");
+        sb.AppendLine("You are assessing ONE letter written for the OET Writing sub-test (the profession, the task if supplied and the letter are given at the end). The case notes were NOT supplied.");
         sb.AppendLine("RULES:");
         sb.AppendLine("- Judge only what the letter itself shows. Never invent a case-note fact, a date, a dose or a name, and never say what the case notes should have contained.");
         sb.AppendLine("- Judge these five areas: purpose (does the letter state clearly why it was written and what it asks the reader to do), conciseness and clarity (wording only: you cannot know which facts were needed), genre and style (register, tone, suitability for the reader), organisation and layout, and language (grammar, spelling, punctuation, vocabulary, cohesion).");
@@ -490,6 +500,11 @@ public sealed class AiccWrLetterOnlyAssessor(
               "genre": ["a short observation about register, tone and suitability for the reader"]
             }
             """);
+
+        // shortcut: the transcribed-text rule above makes two cached variants of the stable part; move it into the tail if cache hits ever matter more.
+        var stable = sb.Length;
+        sb.AppendLine();
+        sb.AppendLine($"PROFESSION: {input.Profession}");
         if (!string.IsNullOrWhiteSpace(input.TaskText))
         {
             sb.AppendLine();
@@ -502,7 +517,9 @@ public sealed class AiccWrLetterOnlyAssessor(
         sb.AppendLine("BEGIN LETTER");
         sb.AppendLine(letter);
         sb.AppendLine("END LETTER");
-        return sb.ToString();
+        sb.AppendLine();
+        sb.AppendLine("Reply with ONLY the JSON object described above, and nothing else.");
+        return new AiccWrPrompt(sb.ToString(), stable);
     }
 
     private static IReadOnlyList<string> Check(JsonElement root)

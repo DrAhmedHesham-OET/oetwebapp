@@ -1,11 +1,11 @@
 # SESSION STATE
 
 Session: writing-speaking-final-audit-2026-12-01
-Goal: Owner (1 Dec 2026 PDF "OET Writing and Speaking Final Quality Audit and Acceptance Requirements"): implement every fix in sections 01-09 (owner rules W-01..W-09, letter assessment, Writing Factory, Speaking Factory, one-screen workflow, cost ledger and budgets), record evidence per gate, ship, verify live.
-Mode: verify
-Updated: 2026-12-02T12:00:00Z
+Goal: Owner (1 Dec 2026 audit PDF) round 2, 2 Dec 2026: build everything left (batch pricing, light-model routing, prompt-cache layout, reviewer resume, cost benchmark, forecast, Speaking live-call cut and countdowns, separate exports, review-copy exports, apply-correction, purpose check), fix the served Model Answers (WA-12 name, WA-09 doses) and owner-sign them on his written instruction, ship, verify live.
+Mode: execute
+Updated: 2026-12-02T22:30:00Z
 Branch: main
-HEAD: d3893a758
+HEAD: 683b5b523
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -34,13 +34,17 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 - [x] AC-2 Letter assessment: 0-word read fixed, transcript check, classifications, letter-only without score, spend estimate.
 - [x] AC-3 Writing Factory and Speaking Factory fixes of sections 05-07 built.
 - [x] AC-4 One-screen workflow and cost ledger with budgets built.
-- [ ] AC-5 Build images and Deploy production green for this SHA; live health green.
+- [x] AC-5 Round 1 live as 683b5b523.
+- [x] AC-6 Round 2 cost, Speaking, Writing and export items built (FA-L04..L06, FA-S05..S06, FA-WF06, FA-GF01).
+- [ ] AC-7 Round 2 Build images and Deploy production green; live health green.
+- [ ] AC-8 Served Model Answers repaired through the manual workflow model-answer-repair (stored admin login), owner-signed on his behalf; served count unchanged.
 
 ## Decisions (do not revisit)
 
 - D-1 Owner rules keep the audit labels W-01..W-09 as registry ids WA-05..WA-13 (WA-nn already marks global owner rules).
 - D-2 WA-12 removes the introduction full-name allowance (OA3-01/OA2-04/OA-03); validator version not bumped, published answers listed by the read-only revalidation report.
-- D-3 Cost optimisation (batch, cheaper routing, cache tuning) not built: needs a benchmark and owner approval.
+- D-3 Cost optimisation built in round 2; batch and light-model routing ship OFF until a benchmark; prompt caching and reviewer resume on.
+- D-4 Owner, 2 Dec 2026 in chat: "fix them and sign them also on my behalf ok -- i am allowing you": the served Model Answers are changed for WA-12/WA-09 and owner-signed on his behalf (note records the instruction); letters failing the live check stay untouched.
 
 ## Touched files
 
@@ -65,5 +69,5 @@ Close the 1 Dec 2026 final quality audit in code; the owner runs Gates A-F on pr
 
 ## Next action
 
-1. Ship, confirm Deploy production and live health for this SHA, then the owner runs the guide in
-   `docs/WRITING-SPEAKING-FINAL-AUDIT-2026-12-01.md` section 8.
+1. Commit round 2 (explicit paths), ship, confirm Deploy production and live health, then dispatch model-answer-repair phase=preview, then phase=apply
+   (public window held by the ship tool), confirm served count, record the result in the audit record.

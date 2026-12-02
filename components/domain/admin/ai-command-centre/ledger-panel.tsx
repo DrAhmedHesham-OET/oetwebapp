@@ -3,9 +3,10 @@
 import { Fragment, useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
-import { aiCommandCentreApi, type AccLedgerRow } from '@/lib/api/ai-command-centre';
+import { aiCommandCentreApi, type AccLedgerCall, type AccLedgerRow } from '@/lib/api/ai-command-centre';
 import { saveBlob } from '@/lib/api/aicc-library';
-import { Notice, errorText, fieldClass, tableClass, tdClass, thClass, useAccData, useIsSuperAdmin, usd } from './shared';
+import CreditBalanceLine from './credit-balance-line';
+import { Notice, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useIsSuperAdmin, usd } from './shared';
 
 const GROUPS = ['provider', 'model', 'agent', 'asset', 'job', 'kind', 'user', 'reviewer', 'day', 'month'];
 const RANGES = [
@@ -95,6 +96,123 @@ function TotalsTable({ title, rows }: { title: string; rows: Array<{ key: string
   );
 }
 
+const CALLS_PAGE = 50;
+
+type CallRow = AccLedgerCall;
+
+/** One line per paid call of the range, newest first, a page at a time. The server has no operation or outcome filter yet, so those two filters narrow the
+ *  loaded page only. */
+function CallsTable({ range }: { range: string }) {
+  const [page, setPage] = useState(0);
+  const [operation, setOperation] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const calls = useAccData(() => {
+    const { since, until } = rangeOf(range);
+    return aiCommandCentreApi.ledgerCalls({ from: since, to: until, skip: page * CALLS_PAGE, take: CALLS_PAGE });
+  }, `calls|${range}|${page}`);
+
+  const items = (calls.data?.items ?? []) as CallRow[];
+  const operations = Array.from(new Set(items.map((c) => c.operation))).sort();
+  const outcomes = Array.from(new Set(items.map((c) => c.outcome))).sort();
+  const shown = items.filter((c) => (!operation || c.operation === operation) && (!outcome || c.outcome === outcome));
+  const total = calls.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / CALLS_PAGE));
+
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold text-admin-fg-default">Each call</h3>
+        <select aria-label="Operation" className={`${fieldClass} w-auto`} value={operation} onChange={(e) => setOperation(e.target.value)}>
+          <option value="">every operation</option>
+          {operations.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Outcome" className={`${fieldClass} w-auto`} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+          <option value="">every outcome</option>
+          {outcomes.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+        <Button variant="outline" size="sm" disabled={page === 0 || calls.loading} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+          Newer
+        </Button>
+        <Button variant="outline" size="sm" disabled={page + 1 >= pages || calls.loading} onClick={() => setPage((p) => p + 1)}>
+          Older
+        </Button>
+        <span className="text-xs text-admin-fg-muted">
+          Page {page + 1} of {pages} ({total} call(s) in the range)
+        </span>
+      </div>
+      <p className="text-xs text-admin-fg-muted">
+        The operation and outcome filters narrow the {CALLS_PAGE} calls of this page only; use Newer and Older to see the rest, or the CSV export for the whole range.
+      </p>
+      {calls.error ? <Notice tone="error">{calls.error}</Notice> : null}
+      {calls.loading && !calls.data ? <p className="text-sm text-admin-fg-muted">Loading...</p> : null}
+      {calls.data ? (
+        <div className="overflow-x-auto">
+          <table className={tableClass}>
+            <thead>
+              <tr>
+                <th className={thClass}>Time</th>
+                <th className={thClass}>Operation</th>
+                <th className={thClass}>Role</th>
+                <th className={thClass}>Provider</th>
+                <th className={thClass}>Model</th>
+                <th className={thClass}>Tokens in / out / cached</th>
+                <th className={thClass}>Cost</th>
+                <th className={thClass}>Funding</th>
+                <th className={thClass}>Outcome</th>
+                <th className={thClass}>Failure reason</th>
+                <th className={thClass}>Batch</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.length === 0 ? (
+                <tr>
+                  <td className={tdClass} colSpan={11}>
+                    {items.length === 0 ? 'No calls in this range.' : 'No call on this page matches the filters.'}
+                  </td>
+                </tr>
+              ) : null}
+              {shown.map((c) => (
+                <tr key={c.id}>
+                  <td className={tdClass}>{formatTime(c.createdAt)}</td>
+                  <td className={tdClass}>
+                    {c.operation}
+                    {c.stepName ? <span className="block text-xs text-admin-fg-muted">{c.stepName}</span> : null}
+                  </td>
+                  <td className={tdClass}>{c.reviewerRole ?? '-'}</td>
+                  <td className={tdClass}>{c.provider}</td>
+                  <td className={tdClass}>
+                    {c.model ?? '-'}
+                    {c.fallbackServed ? <span className="block text-xs text-admin-fg-muted">fallback</span> : null}
+                  </td>
+                  <td className={tdClass}>
+                    {c.inputTokens} / {c.outputTokens} / {c.cacheReadTokens}
+                  </td>
+                  <td className={tdClass}>
+                    {usd(c.actualChargeUsd ?? c.estimatedCostUsd)}
+                    <span className="block text-xs text-admin-fg-muted">{c.actualChargeUsd === null ? 'estimate' : 'provider charge'}</span>
+                  </td>
+                  <td className={tdClass}>{c.funding}</td>
+                  <td className={tdClass}>{c.outcome}</td>
+                  <td className={tdClass}>{c.failureReason ?? c.errorCode ?? (c.stopReason || '-')}</td>
+                  <td className={tdClass}>{c.batch ? (c.batchNote ? `yes (${c.batchNote})` : 'yes') : 'no'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /** One entry per paid call (generation, review, page read, rating, voice), with the totals an owner reconciles: by day, by month, by job and step, and the
  *  calls that belong to no job. Every figure is read from the ledger; opening this tab calls no model. */
 export default function LedgerPanel() {
@@ -163,6 +281,7 @@ export default function LedgerPanel() {
             </span>
           ) : null}
         </div>
+        <CreditBalanceLine />
         {isSuper ? (
           <p className="text-xs text-admin-fg-muted">
             The CSV has one line per call of the chosen range with every recorded field (job, step, review run, model, tokens, cost, billing account, funding source, outcome).
@@ -307,6 +426,8 @@ export default function LedgerPanel() {
             </div>
           ) : null}
         </section>
+
+        <CallsTable key={range} range={range} />
       </CardContent>
     </Card>
   );

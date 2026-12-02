@@ -1,15 +1,40 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { useAuth } from '@/contexts/auth-context';
 import { saveBlob } from '@/lib/api/aicc-library';
 import { playBase64Audio, speakingApi, type SpCardTestBody, type SpDoc } from '@/lib/api/aicc-speaking';
-import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, usd } from './shared';
+import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useIsSuperAdmin, usd } from './shared';
 import { LiveTestPending, TraceTable, Transcript } from './speaking-shared';
 
 const TESTABLE = new Set(['pass', 'pass_with_minor_findings', 'approved', 'staged', 'published', 'unpublished']);
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** The exam-style countdowns of a text test, counted from when it started: preparation first, then speaking. Information only: nothing stops at zero. */
+function ExamClock({ startedAt, prepSeconds, speakSeconds }: { startedAt: string; prepSeconds: number; speakSeconds: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const started = Date.parse(startedAt);
+  const elapsed = Number.isFinite(started) ? Math.max(0, Math.round((now - started) / 1000)) : 0;
+  const prepLeft = Math.max(0, prepSeconds - elapsed);
+  const speakLeft = Math.max(0, Math.min(speakSeconds, prepSeconds + speakSeconds - elapsed));
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant={prepLeft > 0 ? 'warning' : 'muted'}>preparation time left {clock(prepLeft)}</Badge>
+      <Badge variant={prepLeft === 0 && speakLeft <= 60 ? 'warning' : 'muted'}>speaking time left {clock(speakLeft)}</Badge>
+      <span className="text-xs text-admin-fg-muted">
+        {prepLeft === 0 && speakLeft === 0 ? 'The exam time is up. ' : ''}For information only: the text test does not stop at zero.
+      </span>
+    </div>
+  );
+}
 
 /** Saves the conversation as a plain text file, built in the page from the turns already loaded (no server call). */
 function downloadTranscript(doc: SpDoc<SpCardTestBody>) {
@@ -62,9 +87,17 @@ export default function SpeakingCardTest({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const { user } = useAuth();
+  const isSuperAdmin = useIsSuperAdmin();
 
   const items: Array<SpDoc<SpCardTestBody>> = list.data?.items ?? [];
-  const inProgress = live && live.body.versionId === versionId && live.status === 'in_progress' ? live : items.find((d) => d.status === 'in_progress') ?? null;
+  // Only your own unfinished test can be continued or discarded and restarted here (the server enforces the same). `live` always came back from your own call.
+  const inProgress =
+    live && live.body.versionId === versionId && live.status === 'in_progress'
+      ? live
+      : items.find((d) => d.status === 'in_progress' && !!user?.userId && d.createdBy === user.userId) ?? null;
+  const prepSeconds = list.data?.prepSeconds ?? 180;
+  const speakSeconds = list.data?.speakSeconds ?? 300;
   const viewing = viewId ? items.find((d) => d.id === viewId) ?? null : null;
   const turnsUsed = inProgress ? inProgress.body.turns.filter((t) => t.speaker === 'candidate').length : 0;
   const testable = TESTABLE.has(versionStatus);
@@ -130,6 +163,13 @@ export default function SpeakingCardTest({
     });
   };
 
+  /** Super Admin only: closes someone else's unfinished test as abandoned (no restart, nothing is started in their name). */
+  const discardOther = (doc: SpDoc<SpCardTestBody>) =>
+    void run(async () => {
+      await speakingApi.abandonCardTest(doc.id);
+      list.reload();
+    });
+
   const hear = () =>
     run(async () => {
       audio.current?.pause();
@@ -181,6 +221,7 @@ export default function SpeakingCardTest({
                 turn {turnsUsed} of at most {maxTurns} / spent {usd(inProgress.body.costUsd)}
               </span>
             </div>
+            <ExamClock startedAt={inProgress.body.startedAt} prepSeconds={prepSeconds} speakSeconds={speakSeconds} />
             <Transcript turns={inProgress.body.turns} />
             <form onSubmit={send} className="flex flex-wrap items-start gap-2">
               <label className="min-w-[16rem] flex-1 text-xs font-medium text-admin-fg-muted">
@@ -248,9 +289,19 @@ export default function SpeakingCardTest({
                     {d.body.blockers.length === 0 ? <span className="text-admin-fg-muted">-</span> : d.body.blockers.map((b, k) => <span key={k} className="block text-xs">{b}</span>)}
                   </td>
                   <td className={tdClass}>
-                    <Button variant="outline" size="sm" onClick={() => setViewId(d.id === viewId ? null : d.id)}>
-                      {d.id === viewId ? 'Hide' : 'Open'}
-                    </Button>
+                    <div className="flex flex-wrap gap-1">
+                      <Button variant="outline" size="sm" onClick={() => setViewId(d.id === viewId ? null : d.id)}>
+                        {d.id === viewId ? 'Hide' : 'Open'}
+                      </Button>
+                      {d.status === 'in_progress' && d.id !== inProgress?.id && isSuperAdmin ? (
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => discardOther(d)}>
+                          Discard (Super Admin)
+                        </Button>
+                      ) : null}
+                    </div>
+                    {d.status === 'in_progress' && d.id !== inProgress?.id && !isSuperAdmin ? (
+                      <span className="block text-xs text-admin-fg-muted">Someone else&apos;s unfinished test: only they or a Super Admin can discard it.</span>
+                    ) : null}
                   </td>
                 </tr>
               ))}

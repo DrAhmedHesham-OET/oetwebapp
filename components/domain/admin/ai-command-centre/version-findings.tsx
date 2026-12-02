@@ -35,6 +35,7 @@ export function ReviewRunList({ runs }: { runs: AccReviewRun[] }) {
             {run.degraded ? <Badge variant="danger">degraded</Badge> : null}
             {run.costUsd !== null && run.costUsd !== undefined ? <Badge variant="muted">actual cost {usd(run.costUsd)}</Badge> : null}
             {fallback.length > 0 ? <Badge variant="warning">fallback model answered: {fallback.map((r) => r.replace(/_/g, ' ')).join(', ')}</Badge> : null}
+            {run.batchSubmittedAt ? <Badge variant="info">Waiting for batch result (submitted {formatTime(run.batchSubmittedAt)})</Badge> : null}
             <span className="text-xs text-admin-fg-muted">{formatTime(run.startedAt)}</span>
             {run.degradedReason ? <span className="text-xs text-admin-fg-muted">{run.degradedReason}</span> : null}
           </li>

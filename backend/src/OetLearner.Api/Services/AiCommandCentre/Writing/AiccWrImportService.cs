@@ -81,10 +81,13 @@ public static class AiccWrCaseNoteParser
             }
         }
 
-        if (raw.Count > maxLines)
+        // The limit counts fact lines only: a section heading is layout, not a fact. Headings and facts together are still bounded (twice the limit).
+        var keep = KeptLineCount(raw, maxLines);
+        if (keep < raw.Count)
         {
-            warnings.Add($"The text has {raw.Count} lines; only the first {maxLines} are kept (the limit is a setting).");
-            raw = raw.Take(maxLines).ToList();
+            warnings.Add($"The text has {FactLineCount(raw)} fact line(s) and {raw.Count - FactLineCount(raw)} heading(s); only the first {FactLineCount(raw.Take(keep).ToList())} fact line(s) "
+                         + $"are kept (the limit is {maxLines} fact lines, a setting; headings are not counted, but at most {MaxTotalLines(maxLines)} lines are kept in all).");
+            raw = raw.Take(keep).ToList();
         }
 
         var lines = new List<AiccWrImportLine>();
@@ -106,6 +109,26 @@ public static class AiccWrCaseNoteParser
     }
 
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
+
+    /// <summary>Headings and fact lines together, the hard bound behind the fact-line limit.</summary>
+    public static int MaxTotalLines(int maxFacts) => maxFacts * 2;
+
+    /// <summary>Fact lines: every line that is not a section heading (the same rule the confirmation uses for an unlabelled line).</summary>
+    public static int FactLineCount(IReadOnlyList<string> lines) => lines.Count(l => !AiccWrCaseNoteSplitter.IsHeading(l));
+
+    /// <summary>How many leading lines fit: at most <paramref name="maxFacts"/> fact lines and at most twice that many lines in all.</summary>
+    private static int KeptLineCount(IReadOnlyList<string> lines, int maxFacts)
+    {
+        var facts = 0;
+        var total = Math.Min(lines.Count, MaxTotalLines(maxFacts));
+        for (var i = 0; i < total; i++)
+        {
+            if (AiccWrCaseNoteSplitter.IsHeading(lines[i])) continue;
+            if (++facts > maxFacts) return i;
+        }
+
+        return total;
+    }
 }
 
 /// <summary>Import and confirm (spec section 06, AT-W6): PDF, Word or text becomes numbered case-note lines for a person to confirm. Imported text is
@@ -214,8 +237,11 @@ public sealed class AiccWrImportService(
         var max = Tunables.AiccWrMaxCaseNotes.Value;
         var lines = (request.Lines ?? Array.Empty<AiccWrImportConfirmLine>()).Select(l => new { Text = (l.Text ?? "").Trim(), Relevance = (l.Relevance ?? AiccWrConstants.RelevanceUnlabelled).Trim().ToLowerInvariant() })
             .Where(l => l.Text.Length > 0).ToList();
-        if (lines.Count == 0 || lines.Count > max)
-            throw ApiException.Validation("aicc_lines_invalid", $"Confirm 1 to {max} case-note lines.");
+        // The limit counts fact lines only. A line the person labelled is a fact; an unlabelled line that reads as a section heading is layout (the same rule as below).
+        var factLines = lines.Count(l => l.Relevance != AiccWrConstants.RelevanceUnlabelled || !AiccWrCaseNoteSplitter.IsHeading(l.Text));
+        if (factLines == 0 || factLines > max || lines.Count > AiccWrCaseNoteParser.MaxTotalLines(max))
+            throw ApiException.Validation("aicc_lines_invalid",
+                $"Confirm 1 to {max} case-note fact lines (section headings are not counted, but at most {AiccWrCaseNoteParser.MaxTotalLines(max)} lines in all). This set has {factLines} fact line(s) in {lines.Count} line(s).");
         if (lines.Any(l => l.Text.Length > AiccWrCaseNoteParser.MaxLineChars))
             throw ApiException.Validation("aicc_lines_invalid", $"A case-note line may be at most {AiccWrCaseNoteParser.MaxLineChars} characters.");
         if (lines.Any(l => l.Relevance != AiccWrConstants.RelevanceUnlabelled && !AiccWrConstants.Relevances.Contains(l.Relevance)))

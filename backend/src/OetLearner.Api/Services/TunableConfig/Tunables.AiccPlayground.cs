@@ -97,4 +97,46 @@ public static partial class Tunables
         "aicc.ops.error_view_rows", AreaAiccPlayground, "Rows in the error and trace view",
         "How many of the most recent failed jobs and the most recent failed provider calls the error view lists.",
         50, 10, 500, "rows");
+
+    // ── Cost benchmark and monthly forecast (owner quality audit brief, 1 Dec 2026, section 09) ──
+
+    public static readonly Tunable<int> AiccBenchMaxItems = Int(
+        "aicc.bench.max_items", AreaAiccPlayground, "Cost benchmark: most items",
+        "The most stored inputs (earlier letter tests or generation jobs) one cost benchmark may use. Every item runs once per repeat for each profile, and every run is paid. Default 10, from 1 to 30.",
+        10, 1, 30, "items");
+
+    public static readonly Tunable<int> AiccBenchMaxRepeats = Int(
+        "aicc.bench.max_repeats", AreaAiccPlayground, "Cost benchmark: most repeats",
+        "The most times one cost benchmark may run each item for each profile. Repeats measure consistency: whether the same input on the same profile gives the same result. Default 3, from 1 to 5.",
+        3, 1, 5, "repeats");
+
+    public static readonly Tunable<int> AiccBenchPollSeconds = Int(
+        "aicc.bench.poll_seconds", AreaAiccPlayground, "Cost benchmark: how often the worker looks for a queued benchmark",
+        "Seconds between two looks of the ai-worker for a queued cost benchmark. Default 15, from 5 to 300.",
+        15, 5, 300, "seconds");
+
+    public static readonly Tunable<int> AiccBenchStaleMinutes = Int(
+        "aicc.bench.stale_minutes", AreaAiccPlayground, "Cost benchmark: a run with no progress for this long has stopped",
+        "A running cost benchmark that has recorded no finished run for this many minutes is marked failed (the worker was restarted mid-run). It must be longer than the slowest single run (a full assessment can take about 25 minutes). Default 90, from 30 to 720.",
+        90, 30, 720, "minutes");
+
+    public static readonly Tunable<int> AiccForecastLettersLetterOnly = Int(
+        "aicc.forecast.letters_letter_only", AreaAiccPlayground, "Forecast: letter-only assessments a month",
+        "How many letter-only assessments (a letter with no case notes) you expect in a month. The Operations efficiency box multiplies it by the measured mean and 95th-percentile cost of one. A forecast only: it never limits or stops anything. Default 0 (not forecast), from 0 to 100,000.",
+        0, 0, 100000, "letters");
+
+    public static readonly Tunable<int> AiccForecastLettersFull = Int(
+        "aicc.forecast.letters_full", AreaAiccPlayground, "Forecast: full assessments a month",
+        "How many full letter assessments (with case notes) you expect in a month. Multiplied by the measured cost of one full assessment. A forecast only. Default 0 (not forecast), from 0 to 100,000.",
+        0, 0, 100000, "letters");
+
+    public static readonly Tunable<int> AiccForecastWritingPacks = Int(
+        "aicc.forecast.writing_packs", AreaAiccPlayground, "Forecast: Writing packs generated a month",
+        "How many Writing Factory generation jobs (one case-notes and model-answer pack each) you expect in a month. Multiplied by the measured cost of one job. A forecast only. Default 0 (not forecast), from 0 to 100,000.",
+        0, 0, 100000, "packs");
+
+    public static readonly Tunable<int> AiccForecastSpeakingScenarios = Int(
+        "aicc.forecast.speaking_scenarios", AreaAiccPlayground, "Forecast: Speaking scenarios generated a month",
+        "How many Speaking Factory generation jobs (one scenario each) you expect in a month. Multiplied by the measured cost of one job. A forecast only. Default 0 (not forecast), from 0 to 100,000.",
+        0, 0, 100000, "scenarios");
 }

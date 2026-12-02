@@ -38,9 +38,10 @@ export default function WritingExportPanel({ analysis }: Props) {
     setBusy(f.format);
     setMessage(null);
     try {
-      const blob = await aiccWritingApi.exportFile(analysis.versionId, f.format);
-      saveBlob(blob, `${slug}-v${analysis.versionNumber}.${f.ext}`);
-      setMessage({ tone: 'ok', text: `${f.label} downloaded.` });
+      // A draft is exported as a review copy marked DRAFT - NOT APPROVED (owner brief 1 Dec 2026, section 05); only an approved version gives the clean file.
+      const blob = await aiccWritingApi.exportFile(analysis.versionId, f.format, !approved);
+      saveBlob(blob, `${slug}-v${analysis.versionNumber}${approved ? '' : '-DRAFT'}.${f.ext}`);
+      setMessage({ tone: 'ok', text: approved ? `${f.label} downloaded.` : `${f.label} review copy downloaded (marked DRAFT - NOT APPROVED).` });
     } catch (e) {
       setMessage({ tone: 'error', text: errorText(e) });
     } finally {
@@ -90,7 +91,7 @@ export default function WritingExportPanel({ analysis }: Props) {
         <CardDescription>
           {approved
             ? 'Every export is rendered from this exact approved version, and the fidelity check compares the visible text of each format with it.'
-            : `The other formats and the website data are produced only for an approved version; this version's status is "${statusLabel(analysis.status)}". The Case Notes and Model Answer PDFs in the next card can still be printed as a review copy.`}{' '}
+            : `This version's status is "${statusLabel(analysis.status)}": every format downloads as a review copy marked DRAFT - NOT APPROVED, for checking only. The fidelity check and the website data need an approved version.`}{' '}
           Publication to the live website is not automated here: approved assets publish inside the Command Centre library, and the website JSON feeds the website&apos;s
           existing admin import.
         </CardDescription>
@@ -98,8 +99,8 @@ export default function WritingExportPanel({ analysis }: Props) {
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-2">
           {FORMATS.map((f) => (
-            <Button key={f.format} size="sm" variant="outline" disabled={!approved || busy !== null} loading={busy === f.format} onClick={() => void download(f)}>
-              {f.label}
+            <Button key={f.format} size="sm" variant="outline" disabled={busy !== null} loading={busy === f.format} onClick={() => void download(f)}>
+              {approved ? f.label : `${f.label} (review copy)`}
             </Button>
           ))}
           <Button size="sm" variant="outline" disabled={!approved || busy !== null} loading={busy === 'fidelity'} onClick={() => void checkFidelity()}>

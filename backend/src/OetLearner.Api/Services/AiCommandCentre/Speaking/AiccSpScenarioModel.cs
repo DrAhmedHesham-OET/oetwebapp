@@ -338,8 +338,17 @@ public static class AiccSpText
 
     private static readonly char[] ClauseBreaks = ['.', '!', '?', ';', ':', ',', '\n'];
 
+    // A clause (already normalised: lower case, "don't" reads "don t") is a question when it starts with a question word, "tell me" / "describe",
+    // or an auxiliary INVERTED with its subject ("do you", "is it", "can't you"). A bare auxiliary is not enough: "If you have pain, do let me know"
+    // is a request, not a question. "do" and "have" are also imperatives ("Do the exercises", "Have a seat"), so they need a personal subject.
+    // Conditional inversions ("Should you need ...", "Had I known ...", "Were you to ...") are deliberately not listed.
+    private const string Subject =
+        @"(?:i|you|we|he|she|it|they|there|your|my|his|her|our|their|this|that|these|those|the|any|anyone|anybody|anything|someone|somebody|something|everyone|everything)";
+
     private static readonly Regex QuestionStart = new(
-        ClauseStart + @"(?:do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|may|might|what|how|why|when|where|who|which|tell me|describe|explain)\b",
+        ClauseStart + @"(?:(?:what|when|how|why|where|who|which|tell me|describe)\b"
+                    + @"|(?:do|don\s+t|have|haven\s+t)\s+(?:i|you|we|they|anyone|anybody)\b"
+                    + @"|(?:(?:can|could|does|did|is|are|has|would|will|may)(?:n?\s+t)?|won\s+t)\s+" + Subject + @"\b)",
         RegexOptions.CultureInvariant, RegexTimeout);
 
     private static readonly Regex Reassurance = new(

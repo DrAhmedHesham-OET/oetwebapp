@@ -23,7 +23,7 @@ public static class AiCommandCentreEndpoints
     public sealed record PromoteRequest(string BundleId, string Environment, string Reason);
     public sealed record RollbackPointerRequest(string Environment, string Reason);
     public sealed record ActivationRequest(string Activation, string Reason);
-    public sealed record JobRequest(string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId, decimal? EstimatedCostUsd, decimal? SpendCapUsd);
+    public sealed record JobRequest(string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId, decimal? EstimatedCostUsd, decimal? SpendCapUsd, bool? Batch = null);
     public sealed record AssetRequest(string Skill, string? Profession, string AssetType, string? Topic, string? Difficulty, string Title, string ContentJson, string? SourceBundleId, string? RulebookVersion, bool RequiresSecondApproval);
     public sealed record VersionRequest(string ContentJson, string? ParentVersionId, string? SourceBundleId, string? RulebookVersion);
     public sealed record TransitionRequest(string To, string? Reason);
@@ -32,7 +32,7 @@ public static class AiCommandCentreEndpoints
     public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
     public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
     /// <summary><c>ConfirmSpend</c> = the person accepted the "this will cost about $X" question; <c>AllowFallback</c> = the person approved the reviewers' fallback models for this one review.</summary>
-    public sealed record ReviewRequest(string? Profile, string? BundleId, bool? ConfirmSpend = null, bool? AllowFallback = null);
+    public sealed record ReviewRequest(string? Profile, string? BundleId, bool? ConfirmSpend = null, bool? AllowFallback = null, bool? Batch = null);
     public sealed record StopReviewRequest(string? Reason);
     public sealed record AdjudicateRequest(string Decision, string Reason);
 
@@ -133,7 +133,8 @@ public static class AiCommandCentreEndpoints
 
         g.MapPost("/jobs", async (JobRequest body, HttpContext http, IAiccJobService jobs, CancellationToken ct)
                 => Results.Ok(await jobs.CreateAsync(
-                    new AiccCreateJobRequest(body.AgentId, body.Kind, body.IdempotencyKey, body.InputJson, body.Steps, body.BundleId, body.EstimatedCostUsd, body.SpendCapUsd),
+                    new AiccCreateJobRequest(body.AgentId, body.Kind, body.IdempotencyKey, body.InputJson, body.Steps, body.BundleId, body.EstimatedCostUsd, body.SpendCapUsd,
+                        body.Batch ?? false),
                     AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
@@ -197,12 +198,12 @@ public static class AiCommandCentreEndpoints
 
         // Everything the one-screen workflow shows about a version: the state in plain words, the exact approval blockers, the checks, every action with the reason it
         // is not allowed now, the recorded approval and the estimated cost of the next paid step. Database reads only: it never starts a model call.
-        g.MapGet("/versions/{versionId}/approval-status", async (string versionId, string? profile, HttpContext http, IAiccAssetService assets, IAiccReviewService reviews, CancellationToken ct) =>
+        g.MapGet("/versions/{versionId}/approval-status", async (string versionId, string? profile, bool? batch, HttpContext http, IAiccAssetService assets, IAiccReviewService reviews, CancellationToken ct) =>
             {
                 var status = await assets.GetApprovalStatusAsync(versionId, AiccActor.FromPrincipal(http.User), ct);
                 try
                 {
-                    var estimate = await reviews.EstimateReviewAsync(versionId, profile ?? AiccReviewProfiles.Standard, null, ct);
+                    var estimate = await reviews.EstimateReviewAsync(versionId, profile ?? AiccReviewProfiles.Standard, null, ct, batch == true);
                     return Results.Ok(status with { ReviewEstimate = estimate });
                 }
                 catch (ApiException ex)
@@ -260,7 +261,7 @@ public static class AiCommandCentreEndpoints
 
         g.MapPost("/versions/{versionId}/review", async (string versionId, ReviewRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct,
-                    body.ConfirmSpend ?? false, body.AllowFallback ?? false)))
+                    body.ConfirmSpend ?? false, body.AllowFallback ?? false, body.Batch ?? false)))
             .WithAdminWrite("AdminAiccReview");
 
         // Stops a queued or running review (for example one orphaned by a restart) and returns the version to code-validated so a review can start again.
@@ -294,6 +295,15 @@ public static class AiCommandCentreEndpoints
                 maxCorrectionLoops = Tunables.AiccReviewMaxCorrectionLoops.Value,
                 minorFindingsLimit = Tunables.AiccReviewMinorFindingsLimit.Value,
                 tunablesPage = "/admin/settings/tunables",
+            }))
+            .WithAdminRead("AdminAiccReview");
+
+        // Whether "Run as batch" is offered (Anthropic Message Batches: about half price, answered within the maximum wait). Live tunables only.
+        g.MapGet("/batch/status", () => Results.Ok(new
+            {
+                enabled = AiccBatch.Enabled,
+                discountPercent = AiccBatch.DiscountPercent,
+                maxWaitHours = Tunables.AiccBatchMaxWaitHours.Value,
             }))
             .WithAdminRead("AdminAiccReview");
 

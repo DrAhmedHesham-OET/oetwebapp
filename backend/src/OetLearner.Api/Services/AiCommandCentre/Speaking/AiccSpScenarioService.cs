@@ -23,7 +23,7 @@ public sealed record AiccSpAnalysis(
 public sealed record AiccSpGenerateRequest(
     string? Profession, string? CardType, string? Topic, string? Setting, string? Difficulty, string? ClinicalCore, string[]? Objectives, string? Persona,
     string? Challenge, string? Title, int? Count, decimal? SpendCapUsd, decimal? EstimatedCostUsd, string? BundleId, bool? RequiresSecondApproval, string? AssetId,
-    string? Idea = null, string? BatchKey = null, bool? ConfirmSpend = null);
+    string? Idea = null, string? BatchKey = null, bool? ConfirmSpend = null, bool? Batch = null);
 
 public sealed record AiccSpVariantRow(
     string AssetId, string VersionId, int VersionNumber, string Title, string Status, string EmotionalStance, string ClinicalCoreHash, bool DeclaredVariant, bool SameClinicalCore);
@@ -266,8 +266,10 @@ public sealed class AiccSpScenarioService(
                 objectives = r.Objectives ?? Array.Empty<string>(), persona = r.Persona?.Trim(), challenge = r.Challenge?.Trim(), title = count == 1 ? r.Title?.Trim() : null,
                 assetId = string.IsNullOrWhiteSpace(r.AssetId) ? null : r.AssetId.Trim(), requiresSecondApproval = r.RequiresSecondApproval ?? false, batch, index,
             });
+            // Batch (provider batch processing, about half price, up to 24 h) is chosen per request; the job layer decides whether it is available.
             var detail = await jobs.CreateAsync(new AiccCreateJobRequest(
-                AiccAgentTypes.SpeakingFactory, GenerationKind, $"sp-gen-{batch}-{index}", input, [AiccSp.StepScenario], r.BundleId, estimate.PerScenarioUsd, r.SpendCapUsd), actor, ct);
+                AiccAgentTypes.SpeakingFactory, GenerationKind, $"sp-gen-{batch}-{index}", input, [AiccSp.StepScenario], r.BundleId, estimate.PerScenarioUsd, r.SpendCapUsd,
+                Batch: r.Batch ?? false), actor, ct);
             views.Add(detail.Job);
         }
 

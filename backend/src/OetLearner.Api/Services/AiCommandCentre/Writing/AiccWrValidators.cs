@@ -53,6 +53,7 @@ public static class AiccWrAnalyser
             issues.AddRange(AiccWrFactSkeletonValidator.Validate(content.Skeleton, content.LetterType, content.Profession, content.Task.WriterRole));
         CheckNotes(content, issues);
         CheckCandidateWording(content, issues);
+        CheckPurposeSafety(content, issues);
         issues.AddRange(evidence.Issues);
         if (content.ModelAnswer is { Sentences.Count: > 0 } letter) CheckHouseStyle(content, letter, evidence, issues);
 
@@ -272,11 +273,72 @@ public static class AiccWrAnalyser
         }
     }
 
+    // The candidate sees task.purpose ("Purpose of the letter: ..."), so it must not carry authoring data. A relevance label in label form: "irrelevant"
+    // anywhere, "essential", "supporting" and "background" only bracketed or before a colon (ordinary words too: "essential follow-up"), and the word "relevance".
+    private static readonly Regex PurposeRelevance = new(
+        @"\b(?:irrelevant|relevance)\b|[\[(]\s*(?:essential|supporting|background)\s*[\])]|\b(?:essential|supporting|background)\s*:",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    // A case-note line id: "line 3", "lines 4-6", "ln 3", "#3", "caseNotes[3]", "n=3".
+    // shortcut: "L3" is not matched because it is also a spinal level (L4/L5); add it if authors start writing line ids that way.
+    private static readonly Regex PurposeLineId = new(
+        @"\b(?:lines?|ln)\.?\s*#?\d{1,3}\b|(?<![\w&])#\d{1,3}\b|\bcaseNotes\s*\[\s*\d+\s*\]|\bn\s*=\s*\d{1,3}\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    private static readonly Regex PurposeModelAnswer = new(@"\bmodel[\s-]+answers?\b|\bsample\s+(?:letter|answer)s?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+
+    // A number, date, dose or result in the purpose ("12 mg", "45", "12/03/2024", "7.2").
+    private static readonly Regex PurposeNumber = new(@"\d+(?:[.,/:-]\d+)*", RegexOptions.CultureInvariant, RxTimeout);
+
+    // A titled name in the purpose ("Mrs Patel").
+    private static readonly Regex PurposeTitledName = new(@"\b(?:Mr|Mrs|Ms|Miss|Mx|Master)\.?\s+([A-Z][A-Za-z'’-]+)", RegexOptions.CultureInvariant, RxTimeout);
+
+    /// <summary>task.purpose is shown to the candidate. A relevance label, a case-note line id, a mention of the model answer, or a patient fact (a number,
+    /// date, dose or a titled name) that is not in the case notes or the task is a Medium authoring-integrity finding: rewrite the purpose in plain words.
+    /// Pure; one finding per kind.</summary>
+    private static void CheckPurposeSafety(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        var purpose = (c.Task.Purpose ?? string.Empty).Trim();
+        if (purpose.Length == 0) return;
+        void Add(string quote, string message) =>
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "task.purpose", Clip(quote, 160), AiccWrConstants.ClassIntegrity,
+                message + " The candidate sees the purpose, so rewrite it in plain words."));
+
+        // Everything the candidate is also given, plus the skeleton's name: a fact found here is not new.
+        var source = string.Join('\n', c.Notes.Select(n => n.Text)
+            .Append(c.Task.Instruction ?? string.Empty).Append(c.Task.TodayDate ?? string.Empty).Append(c.Task.WriterRole ?? string.Empty)
+            .Append(c.Recipient.Name ?? string.Empty).Append(c.Recipient.Role ?? string.Empty).Append(c.Skeleton?.Patient.Name ?? string.Empty));
+        try
+        {
+            var label = PurposeRelevance.Match(purpose);
+            if (label.Success)
+                Add(label.Value, $"The purpose of the letter contains a relevance label ('{label.Value}'), which is authoring data.");
+            var line = PurposeLineId.Match(purpose);
+            if (line.Success)
+                Add(line.Value, $"The purpose of the letter refers to a case-note line ('{line.Value}'); the candidate's notes have no line numbers.");
+            var answer = PurposeModelAnswer.Match(purpose);
+            if (answer.Success)
+                Add(answer.Value, $"The purpose of the letter mentions the model answer ('{answer.Value}').");
+
+            // shortcut: only numbers and titled names are compared with the notes; a new fact written in words alone ("her diabetes") is left to the reviewer.
+            var newFacts = PurposeNumber.Matches(purpose).Select(m => m.Value)
+                .Concat(PurposeTitledName.Matches(purpose).Select(m => m.Groups[1].Value))
+                .Where(v => !source.Contains(v, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (newFacts.Count > 0)
+                Add(string.Join(", ", newFacts), $"The purpose of the letter states something the case notes and the task do not ({string.Join(", ", newFacts.Take(5))}).");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            Add(purpose, "The purpose of the letter could not be checked within the time limit.");
+        }
+    }
+
     private static readonly object SpellingGate = new();
     private static string _spellingKey = "";
     private static IReadOnlyList<(Regex Pattern, string American, string British)> _spellingRules = [];
 
-    private static IReadOnlyList<(Regex Pattern, string American, string British)> SpellingRules()
+    internal static IReadOnlyList<(Regex Pattern, string American, string British)> SpellingRules()
     {
         var pairs = Tunables.AiccWrBritishSpellingPairs.Value;
         var key = string.Join('|', pairs);
@@ -403,21 +465,33 @@ public static class AiccWrAnalyser
         CheckLayout(c, letter, issues);
     }
 
+    /// <summary>The WA-12 full-name pattern of the fact skeleton's patient (first name, at most one middle name or initial, surname), or null when the
+    /// skeleton has no first name. Shared by the check below and the one-click correction (<see cref="AiccWrCorrections"/>).</summary>
+    internal static (Regex Pattern, string First, string Last)? FullNamePattern(AiccWrContent c)
+    {
+        var parts = (c.Skeleton?.Patient.Name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !NameTitles.Contains(p.TrimEnd('.'))).ToList();
+        if (parts.Count < 2 || parts[0].TrimEnd('.').Length < 2) return null;
+        var first = parts[0];
+        var last = parts[^1];
+        // One middle name or initial may sit between the two ("Sarah J. Thompson").
+        return (new Regex(
+            @"\b" + Regex.Escape(first) + @"(?:\s+(?-i:[A-Z])[\w.'’-]*)?\s+" + Regex.Escape(last) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout),
+            first, last);
+    }
+
+    /// <summary>Whether a word is a personal title ("Mrs", "Dr.").</summary>
+    internal static bool IsNameTitle(string word) => NameTitles.Contains(word.TrimEnd('.'));
+
     /// <summary>WA-12: after the Re: line the patient is title + surname and then pronouns, never the full first + last name again (the introduction
     /// included). The name is the fact skeleton's; a skeleton with no first name (a surname only, an initial, or an import with no skeleton) is skipped.</summary>
     private static void CheckFullNameRepeat(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
     {
-        var parts = (c.Skeleton?.Patient.Name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => !NameTitles.Contains(p.TrimEnd('.'))).ToList();
-        if (parts.Count < 2 || parts[0].TrimEnd('.').Length < 2) return;
-        var first = parts[0];
-        var last = parts[^1];
+        if (FullNamePattern(c) is not { } name) return;
+        var (fullName, first, last) = name;
         var hits = new List<int>();
         try
         {
-            // One middle name or initial may sit between the two ("Sarah J. Thompson").
-            var fullName = new Regex(
-                @"\b" + Regex.Escape(first) + @"(?:\s+(?-i:[A-Z])[\w.'’-]*)?\s+" + Regex.Escape(last) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
             for (var i = 0; i < letter.Sentences.Count; i++)
                 if (fullName.IsMatch(letter.Sentences[i].Text)) hits.Add(i);
         }

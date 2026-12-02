@@ -18,6 +18,7 @@ public static class AiccWritingEndpoints
     public sealed record ImportTextBody(string Text, bool PaperScan);
     public sealed record EditPreviewBody(string VersionId, string Instruction);
     public sealed record EditApplyBody(string VersionId, string PreviewId, bool Confirmed);
+    public sealed record ApplyCorrectionBody(string CorrectionId);
     public sealed record DetectBody(string? TaskText, string? CaseNotes, string? LetterText);
     public sealed record NoteBody(string Note);
     public sealed record ReasonBody(string Reason);
@@ -116,6 +117,11 @@ public static class AiccWritingEndpoints
 
         w.MapPost("/edit-apply", async (EditApplyBody body, HttpContext http, IAiccWrEditService svc, CancellationToken ct)
                 => Results.Ok(await svc.ApplyAsync(body.VersionId, body.PreviewId, body.Confirmed, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
+        // "Apply this correction": one exact correction from the analysis saved as a NEW draft version. Free (no model call), audited; the earlier version is untouched.
+        w.MapPost("/versions/{versionId}/apply-correction", async (string versionId, ApplyCorrectionBody body, HttpContext http, IAiccWrEditService svc, CancellationToken ct)
+                => Results.Ok(await svc.ApplyCorrectionAsync(versionId, body.CorrectionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
         // ── Assess a candidate letter: the platform's own grader on an admin's pasted or uploaded letter. Saves nothing about any candidate. ──

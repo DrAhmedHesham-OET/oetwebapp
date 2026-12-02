@@ -8,7 +8,6 @@ import { aiCommandCentreApi, type AccAssetVersion } from '@/lib/api/ai-command-c
 import { aiccWritingApi, parseWrContent, type WrAnalysis, type WrContent, type WrNoteEvidence, type WrSentenceEvidence } from '@/lib/api/aicc-writing';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, statusLabel, tableClass, tdClass, thClass, useAccData } from './shared';
 import { VersionWorkflow } from './asset-action-bar';
-import StopReviewButton from './stop-review-button';
 import TeachingPdfButtons from './teaching-pdf-buttons';
 import WritingEditPanel from './writing-edit-panel';
 import WritingExportPanel from './writing-export-panel';
@@ -68,6 +67,8 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
   const [deciding, setDeciding] = useState<number | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [decisionMessage, setDecisionMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [correctionMessage, setCorrectionMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
 
   // The saved status comes from the version list too, so the PDFs stay reachable when the analysis cannot be loaded.
   const savedStatus = a?.status ?? versions.find((v) => v.id === versionId)?.status ?? null;
@@ -134,7 +135,24 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
     }
   }
 
+  // "Apply this correction": free (no model call), saved as a new draft version; this version and its approval do not change.
+  async function applyCorrection(correctionId: string) {
+    setCorrecting(correctionId);
+    setCorrectionMessage(null);
+    try {
+      const r = await aiccWritingApi.applyCorrection(versionId, correctionId);
+      setCorrectionMessage({ tone: 'ok', text: `Version ${r.version.versionNumber} was created as a draft. ${r.nextStep}` });
+      onSelectVersion(r.version.id);
+    } catch (e) {
+      setCorrectionMessage({ tone: 'error', text: errorText(e) });
+    } finally {
+      setCorrecting(null);
+    }
+  }
+
   const hasAnswer = sentences.length > 0;
+  const corrections = a?.corrections ?? [];
+  const newest = versions.length === 0 || versions.every((v) => v.versionNumber <= (a?.versionNumber ?? 0));
 
   return (
     <div className="space-y-4">
@@ -223,13 +241,21 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
                   findings from the deterministic validators (the same ones the code-validation stage runs); the independent model review and its findings are in the version workflow above.
                 </span>
               </div>
+              {content._generation?.rules?.ids ? (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-admin-fg-muted">
+                    {content._generation.rules.count ?? content._generation.rules.ids.length} rules applied (the profession&apos;s rules for this letter type plus the rules for
+                    every letter type, rulebook {content._generation.rules.rulebookVersion ?? 'unknown'})
+                  </summary>
+                  <p className="mt-1 break-words font-mono text-admin-fg-muted">{content._generation.rules.ids.join(', ') || 'none'}</p>
+                </details>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 {canEdit && a.status === 'draft' ? (
                   <Button size="sm" loading={busy} onClick={() => void validate()}>
                     Run the validators
                   </Button>
                 ) : null}
-                {canEdit && a.status === 'in_review' ? <StopReviewButton versionId={versionId} onStopped={() => analysis.reload()} /> : null}
                 {canEdit && !hasAnswer ? (
                   <Button size="sm" variant="outline" onClick={() => onModelAnswer({ versionId, title: a.assetTitle })}>
                     Create a model answer for these notes
@@ -456,6 +482,38 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
                 </select>
                 <span className="self-center text-xs text-admin-fg-muted">{issues.length} finding(s)</span>
               </div>
+              {corrections.length > 0 ? (
+                <div className="space-y-2 rounded-admin-lg border border-admin-border p-3 text-sm">
+                  <p className="font-medium">Corrections with one exact wording</p>
+                  <p className="text-xs text-admin-fg-muted">
+                    Applying one is free (no model call) and saves a new draft version. This version and its approval do not change; the new version must be validated and
+                    reviewed again.
+                  </p>
+                  {correctionMessage ? <Notice tone={correctionMessage.tone}>{correctionMessage.text}</Notice> : null}
+                  {corrections.map((c) => (
+                    <div key={c.id} className="space-y-1 border-t border-admin-border pt-2">
+                      <p>
+                        {c.label} <span className="font-mono text-xs text-admin-fg-muted">({c.ruleId})</span>
+                      </p>
+                      {c.edits.map((e) => (
+                        <p key={e.sentenceId} className="text-xs">
+                          <span className="font-mono text-admin-fg-muted">{e.sentenceId}</span> {clip(e.before, 160)} <span className="text-admin-fg-muted">becomes</span>{' '}
+                          {clip(e.after, 160)}
+                        </p>
+                      ))}
+                      {canEdit && newest ? (
+                        <Button size="sm" variant="outline" disabled={correcting !== null} loading={correcting === c.id} onClick={() => void applyCorrection(c.id)}>
+                          Apply this correction
+                        </Button>
+                      ) : (
+                        <p className="text-xs text-admin-fg-muted">
+                          {!canEdit ? 'Applying a correction needs the Content Editor role.' : 'A newer version of this task exists: open it to apply corrections there.'}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {issues.length === 0 ? <p className="text-sm text-admin-fg-muted">No findings match.</p> : null}
               <div className="overflow-x-auto">
                 <table className={tableClass}>

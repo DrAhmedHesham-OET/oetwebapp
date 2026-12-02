@@ -19,6 +19,7 @@ import {
   type LibDuplicateBatch,
   type LibDuplicateReport,
   type LibExportFormat,
+  type LibExportPart,
   type LibFidelityRecord,
   type LibFidelityReport,
   type LibGapRequest,
@@ -203,6 +204,9 @@ function SearchSection() {
   const versions = assetDetail.data && focus && assetDetail.data.asset.id === focus.assetId ? assetDetail.data.versions : [];
   const chosenVersion = versions.find((v) => v.id === versionId);
   const canExport = chosenVersion ? (EXPORTABLE_STATUSES as readonly string[]).includes(chosenVersion.status) : false;
+  // A Writing or Speaking draft can still be exported, as a review copy marked DRAFT - NOT APPROVED in the content and the file name.
+  const draftExport = !canExport && !!chosenVersion && (focus?.skill === 'writing' || focus?.skill === 'speaking');
+  const [exportPart, setExportPart] = useState<LibExportPart | ''>('');
 
   const whereUsed = useAccData<LibVersionWhereUsed | null>(
     () => (versionId ? aiccLibraryApi.whereUsed(versionId) : Promise.resolve(null)),
@@ -557,8 +561,23 @@ function SearchSection() {
 
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">Export</p>
-              {!canExport ? (
-                <p className="text-admin-fg-muted">Only an approved, staged or published version can be exported in these formats. A Writing or Speaking draft can still be printed as a watermarked review copy (below).</p>
+              {!canExport && !draftExport ? (
+                <p className="text-admin-fg-muted">Only an approved, staged or published version can be exported in these formats.</p>
+              ) : null}
+              {draftExport ? (
+                <Notice tone="info">
+                  This version is not approved. Every file is a review copy marked DRAFT - NOT APPROVED in its content and file name, and the export is recorded.
+                </Notice>
+              ) : null}
+              {focus.skill === 'speaking' ? (
+                <Label text="Part" className="max-w-md">
+                  <select className={fieldClass} value={exportPart} onChange={(e) => setExportPart(e.target.value as LibExportPart | '')}>
+                    <option value="">All three in one file</option>
+                    <option value="candidate">Candidate card only</option>
+                    <option value="roleplayer">Role-player card only</option>
+                    <option value="persona">Internal persona only (confidential)</option>
+                  </select>
+                </Label>
               ) : null}
               <div className="flex flex-wrap gap-2">
                 {FORMATS.map((f) => (
@@ -566,10 +585,29 @@ function SearchSection() {
                     key={f.id}
                     variant="outline"
                     size="sm"
-                    disabled={tools.busy || !canExport}
-                    onClick={() => void tools.act(`Export ${f.label}`, () => aiccLibraryApi.downloadExport(versionId, f.id), (r) => `Downloaded ${r.fileName}${r.fingerprint ? ` (text fingerprint ${r.fingerprint.slice(0, 12)})` : ''}.`)}
+                    disabled={
+                      tools.busy ||
+                      (!canExport && !draftExport) ||
+                      (focus.skill === 'speaking' && f.id === 'json' && (exportPart === 'candidate' || exportPart === 'roleplayer'))
+                    }
+                    title={
+                      focus.skill === 'speaking' && f.id === 'json' && (exportPart === 'candidate' || exportPart === 'roleplayer')
+                        ? 'A card is not exported as JSON: the JSON file carries the whole scenario, including the internal persona.'
+                        : undefined
+                    }
+                    onClick={() =>
+                      void tools.act(
+                        `Export ${f.label}`,
+                        () =>
+                          aiccLibraryApi.downloadExport(versionId, f.id, {
+                            part: focus.skill === 'speaking' && exportPart ? exportPart : undefined,
+                            reviewCopy: draftExport,
+                          }),
+                        (r) => `Downloaded ${r.fileName}${r.fingerprint ? ` (text fingerprint ${r.fingerprint.slice(0, 12)})` : ''}.`,
+                      )
+                    }
                   >
-                    {f.label}
+                    {draftExport ? `${f.label} (draft)` : f.label}
                   </Button>
                 ))}
                 <Button

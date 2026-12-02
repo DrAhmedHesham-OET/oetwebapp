@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiccWritingApi } from '@/lib/api/aicc-writing';
@@ -15,6 +15,10 @@ import WritingLibraryPanel, { type OpenRequest } from './writing-library-panel';
 import WritingRevalidationPanel from './writing-revalidation-panel';
 
 type Section = 'generate' | 'assess' | 'library' | 'import' | 'examples' | 'existing';
+
+// Where the Writing Factory was left (its section, and the open task and version) during this visit to the page. The hub's tab bar keeps only `?view=` when
+// another tab is chosen, so without this, going to another tab and back would lose the open task. Memory only: a reload or a link starts from the address.
+let lastPlace: { section: Section; asset: string | null; version: string | null } | null = null;
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'generate', label: 'Generate' },
@@ -35,7 +39,23 @@ export default function WritingStudioPanel() {
   const r = readiness.data;
   // An address that names a task or a version (a refresh, a link from another tab) opens the library section, where that item is shown.
   const url = useAccUrlState();
-  const [section, setSection] = useState<Section>(() => (url.get('asset') || url.get('version') ? 'library' : 'generate'));
+  const urlAsset = url.get('asset');
+  const urlVersion = url.get('version');
+  const [section, setSection] = useState<Section>(() => (urlAsset || urlVersion ? 'library' : (lastPlace?.section ?? 'generate')));
+  // Coming back from another hub tab: the task that was open is put back in the address (an address that names one wins).
+  const restoring = useRef(!urlAsset && !urlVersion && lastPlace?.asset ? lastPlace : null);
+  const setUrl = url.set;
+  useEffect(() => {
+    const r = restoring.current;
+    if (r) setUrl({ asset: r.asset, version: r.version });
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (restoring.current && !urlAsset && !urlVersion) return; // the address is still being put back
+    restoring.current = null;
+    lastPlace = { section, asset: urlAsset, version: urlVersion };
+  }, [section, urlAsset, urlVersion]);
   // A section is mounted the first time it is opened and then kept (hidden when another is shown), so switching tabs never loses typed text, uploaded pages or
   // a running generation. A section nobody opened is not mounted, so the page does not load every tab at once.
   const [visited, setVisited] = useState<ReadonlySet<Section>>(() => new Set<Section>([section]));

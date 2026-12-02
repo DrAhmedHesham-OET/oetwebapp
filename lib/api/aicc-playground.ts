@@ -4,7 +4,7 @@
  * The server never returns provider key material: the provider board says only whether a key exists. The API enforces every
  * permission, the privacy gate and the spend limits; this client only mirrors them for the screens.
  */
-import { apiClient, isApiError } from '@/lib/api';
+import { apiClient, fetchAuthorizedBlob, isApiError } from '@/lib/api';
 
 const base = '/v1/admin/ai-command-centre';
 
@@ -466,6 +466,198 @@ export interface PgEfficiency {
   failedCalls: number;
   failedCallSpendUsd: number;
   note: string;
+  /** The monthly forecast (absent on an older server). A forecast only: it never limits or stops anything. */
+  forecast?: PgForecast | null;
+}
+
+/** One operation of the monthly forecast: the expected monthly volume (a tunable) times the cost of one unit measured in the period. */
+export interface PgForecastLine {
+  operation: string;
+  label: string;
+  tunableKey: string;
+  monthlyVolume: number;
+  /** How many units were measured in the period. */
+  measured: number;
+  meanUsd: number | null;
+  p95Usd: number | null;
+  forecastMeanUsd: number | null;
+  forecastP95Usd: number | null;
+}
+
+export interface PgForecast {
+  lines: PgForecastLine[];
+  totalMeanUsd: number;
+  totalP95Usd: number;
+  /** 0 = no monthly limit. */
+  monthlyCapUsd: number;
+  /** An operation has a volume but nothing measured in the period. */
+  incomplete: boolean;
+  note: string;
+}
+
+/** One provider's API-credit grant in force, as entered on AI Pipelines. */
+export interface PgCreditGrantLine {
+  provider: string;
+  grantUsd: number;
+  spentUsd: number;
+  remainingUsd: number;
+  startsAt: string;
+  expiresAt: string | null;
+  expired: boolean;
+  note: string | null;
+}
+
+/** The included credit left on the API-credit grants entered on AI Pipelines. Never read from a provider. */
+export interface PgCreditBalance {
+  remainingUsd: number;
+  grants: PgCreditGrantLine[];
+  note: string;
+}
+
+// ── Cost benchmark ───────────────────────────────────────────────────────
+
+export interface PgBenchOperation {
+  code: string;
+  label: string;
+  supported: boolean;
+  itemHint: string;
+  note: string;
+}
+
+export interface PgBenchCatalogue {
+  operations: PgBenchOperation[];
+  maxItems: number;
+  maxRepeats: number;
+  allowedProviders: string[];
+}
+
+export interface PgBenchRequest {
+  operation: string;
+  itemIds: string[];
+  repeats: number;
+  candidate?: { provider?: string; model?: string; lightRouting?: boolean; disablePromptCache?: boolean } | null;
+  label?: string;
+  confirmSpend?: boolean;
+}
+
+export interface PgBenchEstimate {
+  operation: string;
+  items: number;
+  repeats: number;
+  profiles: number;
+  runs: number;
+  perRunUsd: number;
+  totalUsd: number;
+  basis: string;
+  /** Set when the whole benchmark would pass a dollar limit; it would stop cleanly there. */
+  blockMessage: string | null;
+  notes: string[];
+}
+
+export interface PgBenchProfile {
+  name: string;
+  label: string;
+  provider: string | null;
+  model: string | null;
+  lightRouting: boolean;
+  disablePromptCache: boolean;
+}
+
+export interface PgBenchRun {
+  key: string;
+  profile: string;
+  item: number;
+  repeat: number;
+  itemId: string;
+  outcome: 'ok' | 'failed' | 'budget' | 'refused' | 'interrupted' | string;
+  error: string | null;
+  calls: number;
+  costUsd: number;
+  latencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  failedCalls: number;
+  retries: number;
+  fallbacks: number;
+  jobId: string | null;
+  versionId: string | null;
+  criteria: Record<string, string> | null;
+  findingKeys: string[] | null;
+  validatorFindings: Record<string, number> | null;
+  startedAt: string;
+  finishedAt: string;
+}
+
+export interface PgBenchProfileSummary {
+  profile: string;
+  runs: number;
+  okRuns: number;
+  failedRuns: number;
+  calls: number;
+  totalCostUsd: number;
+  runCostP50Usd: number | null;
+  runCostP95Usd: number | null;
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cacheReadSharePct: number | null;
+  failedCalls: number;
+  retries: number;
+  fallbacks: number;
+  repeatCriterionAgreementPct: number | null;
+  repeatFindingOverlapPct: number | null;
+  validatorFindingsBySeverity: Record<string, number> | null;
+}
+
+export interface PgBenchSummary {
+  profiles: PgBenchProfileSummary[];
+  crossCriterionAgreementPct: number | null;
+  crossFindingOverlapPct: number | null;
+  qualityNote: string;
+}
+
+export interface PgBenchRow {
+  id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'stopped_budget' | string;
+  operation: string;
+  label: string | null;
+  items: number;
+  repeats: number;
+  profiles: number;
+  runsDone: number;
+  runsPlanned: number;
+  estimateTotalUsd: number;
+  costUsd: number;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PgBenchView {
+  id: string;
+  status: PgBenchRow['status'];
+  operation: string;
+  label: string | null;
+  itemIds: string[];
+  repeats: number;
+  profiles: PgBenchProfile[];
+  runsPlanned: number;
+  estimatePerRunUsd: number;
+  estimateTotalUsd: number;
+  estimateBasis: string;
+  runs: PgBenchRun[];
+  summary: PgBenchSummary;
+  error: string | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
 }
 
 /** The reconciliation of one chosen period (first and last UTC date, both included). */
@@ -633,6 +825,16 @@ export const aiccPlaygroundApi = {
   addStatement: (input: PgStatementInput) => apiClient.post<PgStatement>(`${base}/ops/reconciliation/statements`, input),
   explainStatement: (id: string, explanation: string) =>
     apiClient.post<PgStatement>(`${base}/ops/reconciliation/statements/${encodeURIComponent(id)}/explain`, { explanation }),
+  /** The included credit left on the API-credit grants entered on AI Pipelines (read-only, never read from a provider). */
+  creditBalance: () => apiClient.get<PgCreditBalance>(`${base}/ops/credit-balance`),
+
+  // cost benchmark (Super Admin; runs in the ai-worker)
+  benchmarkCatalogue: () => apiClient.get<PgBenchCatalogue>(`${base}/ops/benchmarks/operations`),
+  benchmarkEstimate: (input: PgBenchRequest) => apiClient.post<PgBenchEstimate>(`${base}/ops/benchmarks/estimate`, input),
+  startBenchmark: (input: PgBenchRequest) => apiClient.post<PgBenchRow>(`${base}/ops/benchmarks`, input),
+  benchmarks: (take?: number) => apiClient.get<{ items: PgBenchRow[] }>(`${base}/ops/benchmarks${q({ take })}`),
+  benchmark: (id: string) => apiClient.get<PgBenchView>(`${base}/ops/benchmarks/${encodeURIComponent(id)}`),
+  benchmarkCsv: (id: string) => fetchAuthorizedBlob(`${base}/ops/benchmarks/${encodeURIComponent(id)}/export.csv`),
 
   // governance
   governanceSchema: () => apiClient.get<{ registers: PgRegisterDef[] }>(`${base}/governance/schema`),

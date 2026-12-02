@@ -294,7 +294,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
           source,
           transcribed,
           transcriptConfirmed: transcribed && checked,
-          pageReads: fromPages ? pageMetas(letter.cards, edited) : null,
+          pageReads: fromPages ? pageMetas(letter.cards, letterText, edited) : null,
           draftId,
           linkedTaskId: task?.id ?? null,
           linkedTaskTitle: task?.title ?? null,
@@ -307,6 +307,11 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
         return;
       }
 
+      // The page reads so far belong to this run (its cost line and page records). Assessing the same pages again starts a new draft, so their cost is
+      // never shown on two runs; pages read from now on are counted with the next run.
+      setDraftId(newDraftId());
+      letter.settleCosts();
+      notes.settleCosts();
       setView(await aiccWritingApi.assessGet(row.id));
       setMessage({ tone: 'info', text: 'Queued. The assessment takes a few minutes. You can leave this page and open it again from the recent list.' });
       void reloadRecent();

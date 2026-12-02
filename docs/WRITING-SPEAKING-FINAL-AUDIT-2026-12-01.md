@@ -152,6 +152,19 @@ Endpoints (base `/v1/admin/ai-command-centre/writing`): `POST /assess/read-page`
 Tunables: `aicc.wr.reference_tasks_enabled` (on), `aicc.wr.reference_tasks_count` (1, 0-3), `aicc.wr.reference_task_max_chars` (6000, 1000-20000);
 `aicc.wr.discouraged_connectors` default now includes `also` (a saved admin value wins).
 
+Round 2 (2 Dec 2026):
+- **Apply this correction**: a finding that carries a correction has an "Apply this correction" button
+  (`POST /v1/admin/ai-command-centre/writing/versions/{versionId}/apply-correction` `{correctionId}`, editor tier, audited
+  `writing.correction_applied`). It creates a new draft version; the approved or live version is never edited in place.
+- **Rules applied are logged**: each generation records the rule ids it was given (`_generation.rules`), shown on the asset page.
+- **Purpose safety check** (`AiccWrValidators.CheckPurposeSafety`): the candidate sees `task.purpose`, so a relevance label, a case-note line id,
+  a mention of the model answer, or a number, date, dose or titled name that is not in the case notes or task is a Medium finding.
+- **Import cap counts facts only** (headings no longer count towards the import limit).
+- **Every export format as a review copy**: an unapproved draft downloads as PDF, DOCX, JSON or Markdown marked DRAFT - NOT APPROVED in the
+  content and the file name, audited as a review copy (`reviewCopy=true`); a clean export still needs the approval.
+- **Letter assessment**: each page shows whether it was edited by hand, the report sums the cost of every run, and each new run gets a new
+  draft id; house-style recognition now uses the guard's own kind (`WritingFindingClassifications.For`), not its message text.
+
 ## 5. Speaking Factory (section 07)
 
 - **Three outputs from one scenario**: candidate card PDF, role-player card PDF (setting, role, background and prompts only: no persona,
@@ -172,6 +185,21 @@ Tunables: `aicc.wr.reference_tasks_enabled` (on), `aicc.wr.reference_tasks_count
   (`aicc.speaking.live_test_speak_seconds`, 300) with a one-minute notice; three new checklist points (no invented facts, natural turn-taking,
   natural close); "Discard and restart" on both tests (`.../card-tests/{id}/abandon`, `.../live-tests/{id}/abandon`, audited); the text card test
   can download its transcript.
+
+Round 2 (2 Dec 2026):
+- **The live call ends at speaking time**: when the speaking countdown reaches zero (plus `aicc.speaking.live_test_grace_seconds`, 10) the call
+  is closed (peer connection and microphone), not left to the provider's own limit (`aicc.speaking.live_test_end_at_time`, on).
+- **Live transcript**: the patient's lines are shown as they are spoken and can be downloaded.
+- **Text card test countdowns**: preparation and role-play countdowns like the exam.
+- **Card times from tunables**: the published card times read `aicc.speaking.card_prep_seconds` (180) and `aicc.speaking.card_roleplay_seconds`
+  (300).
+- **Separate export parts**: the Library exports a scenario as the candidate card, the role-player card or the persona on its own
+  (`part=candidate|roleplayer|persona`), or all three together.
+- **Specialist and timing checks** (advisory, word matching, never blocking): a candidate task that asks for specialist knowledge
+  (`aicc.speaking.specialist_task_terms`) is a Medium finding; a clinical timing in the cards or persona (next week, in N days, every N hours,
+  INR or blood-test timing) that the clinical review notes do not mention is a Low "needs clinical confirmation" finding, also printed in the
+  persona PDF. Question detection is stricter: a clause is a question only when it starts with a question word or an inverted auxiliary with a
+  subject ("do you", "is it"), so "If you have pain, do let me know" is a request.
 
 ## 6. Owner workflow and cost (sections 08-09)
 
@@ -211,9 +239,46 @@ the version goes back to code validated, and "Run with fallback model (about $X)
 (section 3). Estimates come from the last `aicc.spend.estimate_sample` (20) calls, else `aicc.review.estimated_cost_per_call_usd` (0.25) and
 `aicc.speaking.estimated_cost_per_scenario_usd` (0.50). The monthly alert reuses the `aicc.ops.alert_ladder_pct` ladder.
 
-What the brief proposes and is **not** built here: batch (50%) processing, prompt-cache tuning of the factory prompts, a cheaper model for OCR
-cleanup or classification, and the matched baseline-versus-optimised cost test. Each changes routing or needs a benchmark on the same test set
-and the owner's approval first. The reported $1.59 / $1.65 figures predate the detail column and cannot be re-attributed; the next runs can.
+**Cost optimisation (round 2, 2 Dec 2026).** Built, and every switch that changes routing or price ships OFF until the owner turns it on
+after a benchmark:
+
+- **Batch processing** (`AiccBatch`, `IAiBatchTransport` in the gateway): a job or review started with "Run as batch" sends its calls on the
+  anthropic API row as Anthropic Message Batches (about half price, each answer within `aicc.batch.max_wait_hours`). The batch id is saved
+  (`AiccDocument` kind `aicc_batch`), so a worker restart resumes the wait instead of paying again; Stop/Cancel cancels the batch; other providers
+  run normally and the ledger says why. The ledger row records the discounted cost and `batch: yes`. Generation estimates show the normal price
+  (the ledger records the batch price charged); the review estimate prices anthropic reviewers at the batch price. Tunables
+  `aicc.batch.enabled` (off), `aicc.batch.discount_percent` (50), `aicc.batch.poll_seconds` (60), `aicc.batch.max_wait_hours` (24);
+  `GET /v1/admin/ai-command-centre/batch/status`.
+- **Cheaper-model routing**: operations on `aicc.routing.light_operations` go to `aicc.routing.light_model` (on `aicc.routing.light_provider` or
+  the same provider); reviewers only when `aicc.routing.allow_reviewers` is on. A blank light model (the default) switches it off. The ledger
+  keeps the model asked for and the model that served.
+- **Prompt caching of the factory prompts**: Writing generation, edits and the letter-only rating put the stable part of the prompt first and
+  mark it for the cache (`UserCachePrefixChars`); Speaking generation the same. The 1 Dec runs already show it working (below).
+- **Reviewer resume**: a review re-run after a withheld fallback keeps the reviewer results that already succeeded (`aicc_review_role`
+  documents) and pays only for the missing roles.
+- **Cost benchmark** (Operations tab, `AiccPgBenchmark`): re-runs stored letter tests, generation jobs or Speaking jobs under a baseline and a
+  candidate routing profile, N repeats each, and reports mean, median and p95 cost and time per profile, refusals and failures; CSV export. It
+  spends real money under the same caps, creates drafts only (never approves or publishes), and runs in the ai-worker. Tunables
+  `aicc.bench.max_items` (10), `aicc.bench.max_repeats` (3), `aicc.bench.poll_seconds`, `aicc.bench.stale_minutes`.
+- **Monthly forecast and credit balance**: the Operations tab projects the month from the measured cost per operation times the planned volumes
+  (`aicc.forecast.*`, 0 = not planned) and shows the remaining API credit from Admin > AI Pipelines > Credits & grants
+  (`GET .../ops/credit-balance`). The Usage ledger tab now lists every call on screen (batch, stop reason, requested vs served model).
+- **Spend rules as a pure function** (`AiccSpendDecision`): daily cap, monthly cap, job cap, then the confirmation question; eight self-check
+  rows ("Spend rules") prove the order on fixed numbers.
+
+**Gate F evidence: the 1 Dec 2026 test session, reconciled from production (read-only).** The Command Centre ledger has 10 rows between
+18:26 and 18:37 UTC totalling **$1.6149**; every Anthropic row has exactly one matching AI usage record with the same cost:
+
+| Work | Calls | Cost (USD) |
+|---|---|---|
+| Letter assessment: 3 page reads (Gemini) | 3 | 0.0300 (ledger estimate; the usage records say 0.0294) |
+| Letter assessment: 2 letter-only ratings (Opus) | 2 | 0.3793 + 0.1156 = 0.4949 |
+| Writing pack job `2b4c00…`: 3 generation steps + 1 review | 4 | 0.3364 + 0.0730 + 0.1905 + 0.3377 = 0.9376 (estimate shown: 1.4198) |
+| Speaking scenario job `bdefcd…`: 1 generation | 1 | 0.1523 (the job predates the Speaking estimate) |
+
+Prompt caching is visible: the second letter-only rating read 56,011 cached tokens and cost $0.12 instead of $0.38; generation steps 2 and 3
+read 55,247 cached tokens each. No row carries a provider-reported charge, so the funding and the Claude Console figure are reconciled by the
+owner (below). The earlier $1.59 / $1.65 figures cannot be split further because they predate the detail column.
 
 ## 7. Gates (section 10): PASS / FAIL / NOT TESTED
 
@@ -224,7 +289,7 @@ and the owner's approval first. The reported $1.59 / $1.65 figures predate the d
 | C. Writing generation | NOT TESTED (owner QA) | section 4 | 24 packs, independent and clinical review, melanoma re-check |
 | D. Speaking | NOT TESTED (owner QA) | section 5 | 24 cards/personas, live voice conversations, clinical review of warfarin timing |
 | E. Owner workflow | NOT TESTED (owner QA) | section 6 | desktop and mobile walk-through, screen recording |
-| F. Cost | NOT TESTED (owner QA) | section 6 | provider invoices and the linked-account balance to reconcile against |
+| F. Cost | NOT TESTED (owner QA) | section 6, incl. the 1 Dec reconciliation ($1.6149, 10 calls, one usage record per call) and the cost benchmark | provider invoices and the linked-account balance to reconcile against; a benchmark run before turning on batch or light-model routing |
 
 No gate is PASS: a PASS needs the owner's run on production evidence, and the paid Listening/Reading phase must not start on this record.
 
@@ -278,6 +343,14 @@ All screens are in the admin area. Nothing below changes a candidate's result.
    Claude Console billing page yourself; "Funding" in the ledger is the platform's inference from Admin > AI Pipelines > Credits & grants.
 3. Limits: Admin > Settings > All backend tunables, search `aicc.spend` (daily cap, monthly cap, confirm-above amount) and
    `aicc.review.fallback_requires_approval`.
+4. Before switching on a saving: AI Command Centre > Operations > **Cost benchmark**. Pick the operation (letter-only, full assessment,
+   Writing pack, Speaking scenario), paste the ids of earlier runs, choose repeats and the candidate profile (for example the light model or
+   no prompt cache), read the estimate, start. It spends real money under the caps and makes drafts only. Compare mean, median and p95 cost
+   and time, then open the outputs and judge the quality yourself. Only then set `aicc.routing.light_model` (light routing needs it set
+   before the benchmark can compare it). Batches are not part of the benchmark: they change the price and the wait, not the model or the
+   answer, so turn on `aicc.batch.enabled` when the wait is acceptable and compare the ledger's batch rows afterwards.
+5. With batches on, a "Run as batch" box appears next to Generate and Start review; the result can take up to 24 h and the page says when the
+   batch was sent.
 
 ## 9. Unresolved issues and owner decisions
 
@@ -289,10 +362,10 @@ All screens are in the admin area. Nothing below changes a candidate's result.
   admin tunables.
 - **Existing Writing Factory drafts** may newly show two High findings (urgent-referral medicines, full-name repetition); headings saved as facts
   in older drafts stay facts until re-imported or regenerated.
-- The real-audio test shows a speaking countdown but does not cut the call at the speaking time (the provider time limit still ends it).
-- The text card test has no countdown; the Library export of a scenario is still one document with three headed sections (the PDFs are separate).
-- No deterministic check for specialist diagnostic knowledge or clinical timing: prompt rule plus the clinical review notes.
-- Candidate case notes print `task.purpose` (the brief asks for the purpose); confirm it is candidate-safe for every task.
+- The specialist-knowledge and clinical-timing checks are word matching (round 2): they can miss a phrasing and can flag a harmless one;
+  the clinical reviewer still decides.
+- Candidate case notes print `task.purpose`; the round-2 purpose check catches labels, line ids, model-answer mentions and unsourced numbers or
+  names, not every wording problem.
 - The QuestPDF layouts were not rendered here: column widths and page breaks are unverified until the owner downloads them.
 
 - **Letter assessment**: the original Donoghue image was not available, so the 0-word cause was found by reading the code, not by replaying the
@@ -300,14 +373,18 @@ All screens are in the admin area. Nothing below changes a candidate's result.
   run). A page no reader answered now returns a failed page instead of an error page. A full assessment's actual cost is shown only when its
   AI usage rows can be tied to the run; otherwise "unknown". Full-mode house-style recognition partly reads the guard's message text.
 - **Ledger**: Funding is inferred from the credit grants entered on AI Pipelines, not read from Anthropic; the Claude Max 20x / Ultra account,
-  linked Console organisation, monthly grant and remaining credit must be confirmed by the owner in the Claude Console. The per-call list is in
-  the CSV, not on screen. Reports stop at 20,000 calls per range and say so. Ledger rows written before this release have no detail.
-- **Reviewer fallback**: withholding a fallback ends the review without findings; "Run with fallback model" re-runs the whole review, so
-  reviewer calls that had already succeeded are paid again.
+  linked Console organisation, monthly grant and remaining credit must be confirmed by the owner in the Claude Console. Reports stop at 20,000
+  calls per range and say so. Ledger rows written before this release have no detail.
+- **Reviewer fallback**: withholding a fallback ends the review without findings; "Run with fallback model" now pays only for the reviewer
+  roles that had not succeeded (round 2).
+- **Batches** (round 2, off by default): a batched call keeps a worker busy while it waits (up to `aicc.batch.max_wait_hours`); if the worker
+  restarts between the provider's answer and the save, the saved batch id is re-read, but a crash at exactly that moment can still pay once more.
+  Turn batches on only after a benchmark run, and keep the daily cap.
 - **Library and publishing** now shows "Open" plus the Version workflow bar instead of per-version buttons; a job step that fails for another
   reason after a cap is reached is also labelled as stopped for budget.
-- **Cost optimisation** (batch pricing, cheaper models for OCR cleanup and classification, prompt-cache tuning, the baseline-versus-optimised
-  test) is not built: each needs a benchmark on the same test set and the owner's approval (section 6).
+- **Cost optimisation** is built (section 6) but batch processing and light-model routing ship OFF: benchmark light routing on the same items
+  first and switch it on only if the quality holds; switch batches on when a wait of up to 24 h is acceptable. Prompt caching and reviewer
+  resume are on.
 
 ## 10. Rollback
 

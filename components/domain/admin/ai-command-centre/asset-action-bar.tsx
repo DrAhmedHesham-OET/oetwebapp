@@ -52,13 +52,20 @@ export interface AssetActionBarProps {
 export default function AssetActionBar({ versionId, refreshKey = '', onChanged, profileLabels, startBlock, publishVia, here }: AssetActionBarProps) {
   const url = useAccUrlState();
   const [profile, setProfile] = useState<ReviewProfile>('standard');
-  const status = useAccData<{ vid: string; profile: ReviewProfile; s: AccApprovalStatus }>(
-    async () => ({ vid: versionId, profile, s: await aiCommandCentreApi.approvalStatus(versionId, profile) }),
-    `${versionId}|${profile}|${refreshKey}`,
+  const [batch, setBatch] = useState(false);
+  // "Run as batch" is offered only while the admin switch aicc.batch.enabled is on.
+  const batchInfo = useAccData(() => aiCommandCentreApi.batchStatus(), 'batch-status');
+  const batchOffered = batchInfo.data?.enabled === true;
+  const asBatch = batch && batchOffered;
+  const batchHours = batchInfo.data?.maxWaitHours ?? 24;
+  const batchPrice = !batchInfo.data || batchInfo.data.discountPercent === 50 ? 'about half price' : `about ${batchInfo.data.discountPercent}% off`;
+  const status = useAccData<{ vid: string; profile: ReviewProfile; batch: boolean; s: AccApprovalStatus }>(
+    async () => ({ vid: versionId, profile, batch: asBatch, s: await aiCommandCentreApi.approvalStatus(versionId, profile, asBatch) }),
+    `${versionId}|${profile}|${asBatch}|${refreshKey}`,
   );
   // The status belongs to the version that was asked for; never show another version's state or buttons.
   const st = status.data && status.data.vid === versionId ? status.data.s : null;
-  const estimateIsCurrent = status.data?.profile === profile;
+  const estimateIsCurrent = status.data?.profile === profile && status.data?.batch === asBatch;
 
   const action = (key: AccActionKey) => st?.actions.find((a) => a.key === key) ?? null;
   const allowed = (key: AccActionKey) => action(key)?.allowed === true;
@@ -77,12 +84,25 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
 
   // A queued or running review finishes in the background worker: keep reading the status until it ends.
   const reviewActive = st ? st.status === 'in_review' || st.status === 're_review' || st.latestReview?.status === 'queued' || st.latestReview?.status === 'running' : false;
+  // While a review runs and batches are on: when the batch it waits for was submitted (null when it is not waiting on one).
+  const batchWait = useAccData<string | null>(
+    async () => {
+      if (!(reviewActive && batchOffered)) return null;
+      const detail = await aiCommandCentreApi.reviews(versionId);
+      return detail.runs.find((r) => r.batchSubmittedAt)?.batchSubmittedAt ?? null;
+    },
+    `bw:${versionId}|${reviewActive}|${batchOffered}`,
+  );
   const reloadStatus = status.reload;
+  const reloadBatchWait = batchWait.reload;
   useEffect(() => {
     if (!reviewActive) return;
-    const t = setInterval(reloadStatus, 10000);
+    const t = setInterval(() => {
+      reloadStatus();
+      reloadBatchWait();
+    }, 10000);
     return () => clearInterval(t);
-  }, [reviewActive, reloadStatus]);
+  }, [reviewActive, reloadStatus, reloadBatchWait]);
 
   // Tell the host once whenever the version's state moved (an action here, or a review that ended in the worker).
   const stamp = st ? `${st.status}|${st.latestReview?.status ?? ''}|${st.approvalsRecorded}` : null;
@@ -125,7 +145,8 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
   const startAction = action('start_review');
   const startReason = startAction?.allowed ? hostBlock : (startAction?.reason ?? null);
   const canStart = startAction?.allowed === true && !hostBlock;
-  const withFallbackUsd = estimate ? estimate.totalUsd + estimate.fallbackExtraUsd : null;
+  const withFallbackUsd = estimate ? (estimate.withFallbackUsd ?? estimate.totalUsd + estimate.fallbackExtraUsd) : null;
+  const resumedRoles = estimate?.resumedRoles ?? 0;
 
   const parsedTargets = targets
     .split(',')
@@ -157,11 +178,14 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
 
   const startReview = (allowFallback: boolean) =>
     run(async () => {
-      const started = await withSpendConfirmation((confirmSpend) => aiCommandCentreApi.startReview(versionId, profile, undefined, { confirmSpend, allowFallback }));
+      const started = await withSpendConfirmation((confirmSpend) =>
+        aiCommandCentreApi.startReview(versionId, profile, undefined, { confirmSpend, allowFallback, batch: asBatch }),
+      );
       if (!started) return null;
-      return allowFallback
+      const queued = allowFallback
         ? 'Review queued, with the fallback models approved for this one run. It runs in the background; the findings appear below when it ends.'
         : 'Review queued. It runs in the background; this screen follows it and the findings appear below when it ends.';
+      return asBatch ? `${queued} Its anthropic reviewer calls go as a batch, so the result can take up to ${batchHours} h.` : queued;
     });
 
   return (
@@ -217,6 +241,12 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
           <Button size="sm" variant="primary" disabled={busy || !canStart} title={startReason ?? undefined} onClick={() => void startReview(false)}>
             Start review
           </Button>
+          {batchOffered ? (
+            <label className="flex items-center gap-1 text-xs font-medium text-admin-fg-muted">
+              <input type="checkbox" checked={batch} disabled={busy} onChange={(e) => setBatch(e.target.checked)} />
+              Run as batch ({batchPrice}, up to {batchHours} h)
+            </label>
+          ) : null}
           {st.latestReview?.fallbackWithheld ? (
             <Button size="sm" variant="outline" disabled={busy || !canStart} title={startReason ?? undefined} onClick={() => void startReview(true)}>
               Run with fallback model{withFallbackUsd !== null ? ` (about ${usd(withFallbackUsd)})` : ''}
@@ -241,6 +271,16 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
           ) : null}
           {reviewActive ? <Badge variant="info">review in progress - this screen refreshes by itself</Badge> : null}
         </div>
+        {reviewActive && batchWait.data ? (
+          <Notice tone="info">
+            Waiting for batch result (submitted {formatTime(batchWait.data)}). A batch is answered within {batchHours} h; Stop review cancels it.
+          </Notice>
+        ) : null}
+        {asBatch ? (
+          <p className="text-xs text-admin-fg-muted">
+            Only reviewers on the anthropic API row run as a batch; the others run at once at the normal price. The result can take up to {batchHours} h.
+          </p>
+        ) : null}
         <p className="text-xs text-admin-fg-muted">
           {estimate
             ? `Estimated extra cost of this review: about ${usd(estimate.totalUsd)} for ${estimate.reviewers} reviewer call(s). ${estimate.basis}`
@@ -250,8 +290,10 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
         </p>
         {st.latestReview?.fallbackWithheld ? (
           <p className="text-xs text-admin-fg-muted">
-            The last review stopped because a reviewer&apos;s first-choice model failed and its fallback model needs your approval. Nothing was saved from it.
-            {estimate && estimate.fallbackExtraUsd > 0 ? ` If every first choice fails again, the fallback models would add about ${usd(estimate.fallbackExtraUsd)}.` : ''}
+            The last review stopped because a reviewer&apos;s first-choice model failed and its fallback model needs your approval. Starting the review again resumes
+            that run: the reviewers that already answered{resumedRoles > 0 ? ` (${resumedRoles})` : ''} are kept and not paid again, and only the remaining reviewers run.
+            {' '}With the fallback model approved, the withheld reviewers go straight to their fallback model.
+            {withFallbackUsd !== null ? ` The remaining reviewers cost at most about ${usd(withFallbackUsd)} that way.` : ''}
           </p>
         ) : null}
       </div>

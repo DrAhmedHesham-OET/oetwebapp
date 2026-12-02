@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { aiCommandCentreApi, type AccJobDetail } from '@/lib/api/ai-command-centre';
-import { Notice, StatusBadge, errorText, usd } from './shared';
+import { Notice, StatusBadge, errorText, formatTime, usd } from './shared';
 
 const POLL_MS = 3000;
+/** A job waiting on an Anthropic Message Batch can take hours: read it less often. */
+const BATCH_POLL_MS = 30000;
 /** A job still waiting for the ai-worker after this long, with no step started, probably has no worker to run it right now. */
 const STALL_MS = 3 * 60 * 1000;
 /** How many times a failed job is resumed for the owner before the exact error is shown with a manual button. */
@@ -69,7 +71,7 @@ export default function GenerationProgress({ initial, stageLabels, readyText, op
       setStalled(false);
       while (!cancelled) {
         if (WAITING.has(current.job.status)) {
-          await sleep(POLL_MS);
+          await sleep(current.batchWaitingSince ? BATCH_POLL_MS : POLL_MS);
           if (cancelled) return;
           try {
             current = await aiCommandCentreApi.job(current.job.id);
@@ -152,7 +154,14 @@ export default function GenerationProgress({ initial, stageLabels, readyText, op
           </li>
         ))}
       </ol>
-      {waiting ? <p className="text-xs text-admin-fg-muted">This takes a few minutes. You can leave this page: the job keeps running and also appears in the Jobs tab.</p> : null}
+      {waiting && detail.batchWaitingSince ? (
+        <Notice tone="info">
+          Waiting for batch result (submitted {formatTime(detail.batchWaitingSince)}). A batch can take up to the batch wait limit (aicc.batch.max_wait_hours, 24 hours unless changed). You can leave this page: the job keeps running
+          and also appears in the Jobs tab; cancelling the job cancels the batch.
+        </Notice>
+      ) : waiting ? (
+        <p className="text-xs text-admin-fg-muted">This takes a few minutes. You can leave this page: the job keeps running and also appears in the Jobs tab.</p>
+      ) : null}
       {waiting && stalled ? (
         <Notice tone="info">Still waiting for the background worker to pick this job up. It will run when the worker is available; you can check the Jobs tab.</Notice>
       ) : null}

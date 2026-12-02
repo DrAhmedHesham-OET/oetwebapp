@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
+using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.TunableConfig;
 
@@ -46,6 +47,13 @@ public sealed record AiccPgEstimate(
     string Kind, int Calls, string? Provider, string? Model, int SampleSize, int WindowCalls, decimal? AverageCostUsd, decimal? EstimateUsd,
     decimal DailyCapUsd, decimal SpentTodayUsd, decimal? RemainingTodayUsd, bool? ExceedsRemaining, string Label);
 
+/// <summary>One provider's API-credit grant in force: the newest grant that has started (the rule the ledger's funding label and the AI Pipelines credit guard use).</summary>
+public sealed record AiccPgCreditGrantLine(
+    string Provider, decimal GrantUsd, decimal SpentUsd, decimal RemainingUsd, DateTimeOffset StartsAt, DateTimeOffset? ExpiresAt, bool Expired, string? Note);
+
+/// <summary>The included credit left on the API-credit grants an admin entered on AI Pipelines. Entered by hand, never read from a provider.</summary>
+public sealed record AiccPgCreditBalance(decimal RemainingUsd, IReadOnlyList<AiccPgCreditGrantLine> Grants, string Note);
+
 public sealed record AiccPgFailedStep(string Name, int Ordinal, int AttemptCount, int MaxAttempts, string? ErrorMessage);
 
 public sealed record AiccPgFailedJob(
@@ -67,6 +75,9 @@ public interface IAiccPgOperationsService
     Task<IReadOnlyList<AiccPgProviderStatus>> ProviderBoardAsync(CancellationToken ct);
     Task<IReadOnlyList<AiccPgCatalogueProvider>> ModelCatalogueAsync(CancellationToken ct);
     Task<AiccPgSpendAlerts> SpendAlertsAsync(CancellationToken ct);
+
+    /// <summary>The remaining balance of the active API-credit grants entered on AI Pipelines (read-only, same "remaining" rule as AI Pipelines).</summary>
+    Task<AiccPgCreditBalance> CreditBalanceAsync(CancellationToken ct);
     Task<AiccPgEstimate> EstimateAsync(string kind, int count, string? provider, string? model, CancellationToken ct);
     Task<AiccPgErrorView> ErrorsAsync(int take, CancellationToken ct);
 }
@@ -223,6 +234,34 @@ public sealed class AiccPgOperationsService(LearnerDbContext db, IAiProviderRegi
         return new AiccPgSpendAlerts(spentToday, cap, true, Math.Round(pct, 1), ladder, highest, alerts, truncated,
             "Alerts are shown only: they never stop a call. The daily and monthly limits themselves refuse new paid actions when they are reached. Past days are compared against today's limit.",
             spentMonth, monthCap, monthCap > 0, monthPct, monthHighest, monthMessage);
+    }
+
+    public async Task<AiccPgCreditBalance> CreditBalanceAsync(CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        // Only API credits: Cloud Session Credits are a separate balance and never offset API spend (owner directive 2026-10-15).
+        var grants = await db.AiCreditGrants.AsNoTracking()
+            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit && g.StartsAt <= now)
+            .OrderByDescending(g => g.StartsAt)
+            .ToListAsync(ct);
+
+        var lines = new List<AiccPgCreditGrantLine>();
+        foreach (var grant in grants.GroupBy(g => g.ProviderCode, StringComparer.Ordinal).Select(g => g.First()).OrderBy(g => g.ProviderCode, StringComparer.Ordinal))
+        {
+            // The same computation AI Pipelines shows: the grant minus the provider's priced usage since the grant started. An expired grant is exhausted.
+            var spent = await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
+            var expired = grant.ExpiresAt is { } expiresAt && expiresAt <= now;
+            var remaining = expired ? 0m : Math.Max(0m, grant.GrantUsd - spent);
+            lines.Add(new AiccPgCreditGrantLine(
+                grant.ProviderCode, grant.GrantUsd, decimal.Round(spent, 4), decimal.Round(remaining, 4), grant.StartsAt, grant.ExpiresAt, expired,
+                expired ? "This grant has expired, so nothing is left on it." : null));
+        }
+
+        var note = lines.Count == 0
+            ? "No API-credit grant has been entered on AI Pipelines, so no included credit is known. Entered on AI Pipelines, not read from Anthropic."
+            : "Entered on AI Pipelines, not read from Anthropic. Remaining = the grant minus the provider's priced usage since the grant started, across all of the platform's "
+              + "calls on that provider (not only the Command Centre's). The provider's own billing console decides what a credit really covers.";
+        return new AiccPgCreditBalance(lines.Sum(l => l.RemainingUsd), lines, note);
     }
 
     public async Task<AiccPgEstimate> EstimateAsync(string kind, int count, string? provider, string? model, CancellationToken ct)

@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Speaking;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Library;
 
@@ -29,6 +30,12 @@ public sealed class AiccLibFidelityRecord
 public interface IAiccLibExporter : IAiccExportService
 {
     Task<AiccExportResult> ExportAsync(string versionId, string format, AiccActor actor, CancellationToken ct);
+
+    /// <param name="part">Speaking only: candidate, roleplayer or persona exports that one output as its own file; null or "all" = the combined file.</param>
+    /// <param name="reviewCopy">Writing and Speaking only (owner brief 1 Dec 2026, section 05: "distinguish a draft watermark from an approved export"):
+    /// also accept an unapproved version, marked DRAFT - NOT APPROVED in the content and the file name and audited as a review copy. An approved version
+    /// always gives the clean file.</param>
+    Task<AiccExportResult> ExportAsync(string versionId, string format, string? part, bool reviewCopy, AiccActor actor, CancellationToken ct);
 
     Task<AiccFidelityReport> VerifyFidelityAsync(string versionId, AiccActor actor, CancellationToken ct);
 
@@ -89,21 +96,64 @@ public sealed class AiccLibExportService(
 
     // ── Export ──────────────────────────────────────────────────────────────
 
-    public async Task<AiccExportResult> ExportAsync(string versionId, string format, AiccActor actor, CancellationToken ct)
+    public Task<AiccExportResult> ExportAsync(string versionId, string format, AiccActor actor, CancellationToken ct)
+        => ExportAsync(versionId, format, null, false, actor, ct);
+
+    /// <summary>The line printed under the title of a draft export, and the file-name suffix (the same words as the review-copy PDFs).</summary>
+    public const string DraftMark = "DRAFT - NOT APPROVED";
+    private const string DraftNotice = DraftMark + ". Review copy of an unapproved version for checking only: not for teaching, candidates or publication.";
+
+    public async Task<AiccExportResult> ExportAsync(string versionId, string format, string? part, bool reviewCopy, AiccActor actor, CancellationToken ct)
     {
         var chosen = NormalizeFormat(format);
-        var ctx = await LoadApprovedContextAsync(versionId, ct);
-        var print = AiccLibPrintBuilder.Map(mappers, ctx.Asset, ctx.Version);
-        var doc = AiccLibPrintBuilder.ForVersion(print, ctx);
+        var chosenPart = string.IsNullOrWhiteSpace(part) || part.Trim().Equals("all", StringComparison.OrdinalIgnoreCase) ? null : part.Trim().ToLowerInvariant();
+        if (chosenPart is not null && !AiccSpPrintMapper.Parts.Contains(chosenPart, StringComparer.Ordinal))
+            throw ApiException.Validation("aicc_export_part_invalid", "The part must be all, candidate, roleplayer or persona.");
+        // The JSON export carries the whole stored scenario (the internal persona and hidden facts included) and the approver names, so a card is never JSON.
+        if (chosenPart is "candidate" or "roleplayer" && chosen == "json")
+            throw ApiException.Validation("aicc_export_part_format",
+                "A candidate or role-player card is exported as PDF, Word or Markdown. The JSON export carries the whole scenario, including the internal persona.");
+
+        var ctx = reviewCopy ? await LoadReviewContextAsync(versionId, ct) : await LoadApprovedContextAsync(versionId, ct);
+        var draft = !AiccLibStatuses.IsExportable(ctx.Version.Status);
+        if (draft && ctx.Asset.Skill is not (AiccSkills.Writing or AiccSkills.Speaking))
+            throw ApiException.Conflict("aicc_export_not_approved",
+                $"Only a Writing or Speaking draft can be exported as a marked review copy; this {ctx.Asset.Skill} version is {ctx.Version.Status}.");
+        // An approved, staged or published version loaded through the review path still needs its approvals: it is exported clean, so the normal rules apply.
+        if (reviewCopy && !draft) ctx = await LoadApprovedContextAsync(versionId, ct);
+        if (chosenPart is not null && (ctx.Asset.Skill != AiccSkills.Speaking || ctx.Asset.AssetType != AiccSp.AssetType))
+            throw ApiException.Validation("aicc_export_part_invalid", "Only a Speaking scenario is exported in separate parts.");
+
+        var print = chosenPart is null
+            ? AiccLibPrintBuilder.Map(mappers, ctx.Asset, ctx.Version)
+            : AiccSpPrintMapper.MapPart(ctx.Asset, ctx.Version, chosenPart);
+        // A candidate card never prints the content hash, the approver names or the internal metadata (the exam-style PDF footer follows the same rule).
+        var doc = AiccLibPrintBuilder.ForVersion(print, ctx, provenance: chosenPart != "candidate");
+        if (draft)
+        {
+            // The mark is part of the content (every format and the canonical text carry it), right under the title.
+            var blocks = doc.Blocks.ToList();
+            blocks.Insert(1, new AiccLibBlock(AiccLibBlockKinds.Paragraph, DraftNotice));
+            doc = doc with { Title = $"{DraftMark}: {doc.Title}", Blocks = blocks };
+        }
+
         var canonical = AiccLibCanon.Text(doc.Blocks);
         var fingerprint = AiccLibCanon.Fingerprint(canonical);
         var bytes = RenderBytes(chosen, ctx, doc, fingerprint);
-        var fileName = $"{AiccLibText.Slug(ctx.Asset.Title)}-v{ctx.Version.VersionNumber}.{ExtensionOf(chosen)}";
+        var partName = chosenPart switch
+        {
+            "candidate" => "-candidate-card",
+            "roleplayer" => "-role-player-card",
+            "persona" => "-internal-persona-CONFIDENTIAL",
+            _ => "",
+        };
+        var fileName = $"{AiccLibText.Slug(ctx.Asset.Title)}-v{ctx.Version.VersionNumber}{partName}{(draft ? "-DRAFT-NOT-APPROVED" : "")}.{ExtensionOf(chosen)}";
 
         await tx.RunAsync(async () =>
         {
-            await audit.AppendAsync(actor, "export.created", "asset_version", versionId, null,
-                new { format = chosen, fileName, bytes = bytes.Length, fingerprint, contentHash = ctx.Version.ContentHash }, null, ct);
+            await audit.AppendAsync(actor, draft ? "export.review_copy" : "export.created", "asset_version", versionId, null,
+                new { format = chosen, part = chosenPart ?? "all", draft, fileName, bytes = bytes.Length, fingerprint, contentHash = ctx.Version.ContentHash, status = ctx.Version.Status },
+                null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
 

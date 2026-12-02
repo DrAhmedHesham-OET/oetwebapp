@@ -1,0 +1,55 @@
+---
+name: model-answer-repair
+
+# Owner-approved (Dr Hesham in chat, 2 Dec 2026: "fix them and sign them also on my behalf ok -- i am allowing you"):
+# the served Writing Model Answers get house rules WA-12 (full name only in the Re: line) and WA-09 (doses in digits),
+# re-validated, re-signed and owner-signed on his behalf through the audited admin API with the stored admin login.
+# Manual dispatch only; never on a schedule, a push or a pull request. preview writes nothing; apply changes one canary
+# letter first and stops on any failure. The log and the results file carry task codes, counts and reason codes only.
+# QA_SIGNOFF_CARRY is a temporary secret (the previous sign-offs' written dispositions, which no admin API returns):
+# set it before the run and delete it afterwards.
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'preview = validate and report only, writes nothing; apply = change, sign and owner-sign (canary first)'
+        required: true
+        type: choice
+        options:
+          - preview
+          - apply
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Model Answer WA-12 / WA-09 repair (${{ github.event.inputs.phase }})
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_SIGNOFF_CARRY: ${{ secrets.QA_SIGNOFF_CARRY }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/model-answer-wa12-repair.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: model-answer-repair-results
+          path: model-answer-repair-results.json
+          retention-days: 7

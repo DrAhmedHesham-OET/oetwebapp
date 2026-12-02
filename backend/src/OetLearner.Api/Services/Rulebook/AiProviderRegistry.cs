@@ -876,7 +876,7 @@ public sealed class AnthropicProvider(
     /// </summary>
     private static bool PromptCacheMarkersAllowed(AiProviderRequest request)
     {
-        if (request.MinimalProviderOptions || !Tunables.AiPromptCacheEnabled.Value) return false;
+        if (request.MinimalProviderOptions || request.DisablePromptCache || !Tunables.AiPromptCacheEnabled.Value) return false;
         var code = request.FeatureCode?.Trim();
         if (string.IsNullOrEmpty(code)) return true;
         // With the role-play details moved into the user message (conversation.prompt_context_placement = user) the three
@@ -1003,7 +1003,7 @@ public sealed class AnthropicProvider(
         client.DefaultRequestHeaders.Remove(VersionHeaderName);
         client.DefaultRequestHeaders.Add(VersionHeaderName, ApiVersion);
         client.DefaultRequestHeaders.Remove("anthropic-beta");
-        if (!request.MinimalProviderOptions && Tunables.AiPromptCacheLegacyBetaHeader.Value)
+        if (!request.MinimalProviderOptions && !request.DisablePromptCache && Tunables.AiPromptCacheLegacyBetaHeader.Value)
             client.DefaultRequestHeaders.Add("anthropic-beta", "prompt-caching-2024-07-31");
         // Package 32 / OET Mastery priority lane (owner directive 13 Oct 2026): ask the keyless subscription sidecar
         // (marker key only) to start this job ahead of standard jobs. The Anthropic API and every other host never get it.
@@ -1108,6 +1108,24 @@ public sealed class AnthropicProvider(
         var streamLive = request.OnTextDelta is not null && (request.MinimalProviderOptions || request.ChatSession);
         if (streamLive) payload["stream"] = true;
 
+        // AI Command Centre batch transport (owner audit round 2, 2 Dec 2026): the SAME payload as a one-request Message Batch, on a
+        // first-party Anthropic host with a real key only. Never the subscription sidecar, the OpenCode gateway or a live stream.
+        if (request.Batch is { } batch
+            && !streamLive
+            && !WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey)
+            && !OpenCodeProviderDefaults.IsOpenCodeBaseUrl(baseUrl)
+            && RetainsVendorText(baseUrl))
+        {
+            // A batch answer can take hours: the platform permit is released first so no other call waits behind this one.
+            if (held)
+            {
+                platformGate!.Release();
+                held = false;
+            }
+
+            return await CompleteViaBatchAsync(client, payload, batch, request, apiKey, baseUrl, ct);
+        }
+
         async Task<(HttpResponseMessage Response, string Body)> SendAsync()
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
@@ -1189,8 +1207,27 @@ public sealed class AnthropicProvider(
                     retainProviderText: RetainsVendorText(baseUrl)));
         }
 
+        // The Claude Max sidecar names the effort it fell back to when the requested effort answered
+        // nothing (owner directive 2026-10-21). Absent header = the call ran at the effort it asked for.
+        string? effortFallback = null;
+        if (response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.EffortFallbackHeaderName, out var fallbackHeader))
+        {
+            effortFallback = fallbackHeader.FirstOrDefault();
+        }
+
         using var doc = JsonDocument.Parse(body);
-        var root = doc.RootElement;
+        return ReadCompletion(doc.RootElement, request, effortFallback, batched: false);
+        }
+        finally
+        {
+            if (held)
+                platformGate!.Release();
+        }
+    }
+
+    /// <summary>Reads one Messages API response: a direct call's body, or the <c>message</c> of a succeeded batch result.</summary>
+    private AiProviderCompletion ReadCompletion(JsonElement root, AiProviderRequest request, string? effortFallback, bool batched)
+    {
         var contentParts = root.GetProperty("content");
         var sb = new StringBuilder();
         foreach (var part in contentParts.EnumerateArray())
@@ -1220,13 +1257,6 @@ public sealed class AnthropicProvider(
         }
 
         var finishReason = root.TryGetProperty("stop_reason", out var stopReason) ? stopReason.GetString() : null;
-        // The Claude Max sidecar names the effort it fell back to when the requested effort answered
-        // nothing (owner directive 2026-10-21). Absent header = the call ran at the effort it asked for.
-        string? effortFallback = null;
-        if (response.Headers.TryGetValues(WritingSubscriptionProviderDefaults.EffortFallbackHeaderName, out var fallbackHeader))
-        {
-            effortFallback = fallbackHeader.FirstOrDefault();
-        }
         return new AiProviderCompletion
         {
             Text = sb.ToString(), Usage = usage, ToolCalls = toolCalls, FinishReason = finishReason,
@@ -1234,13 +1264,168 @@ public sealed class AnthropicProvider(
             ServedEffortFallback = effortFallback,
             ProviderState = stateProtection is not null && !string.IsNullOrWhiteSpace(request.SessionKey)
                 ? AnthropicProviderState.Protect(stateProtection, request.SessionKey, contentParts.GetRawText()) : null,
+            Batched = batched,
         };
-        }
-        finally
+    }
+
+    /// <summary>
+    /// AI Command Centre batch transport (owner audit round 2, 2 Dec 2026). Sends <paramref name="payload"/> unchanged as a one-request
+    /// Anthropic Message Batch, saves the batch id through <paramref name="batch"/> BEFORE any wait, then polls until the batch ends, the
+    /// owner stops waiting, or the maximum wait passes (the batch is then cancelled). A retry finds the saved id and polls the same batch:
+    /// it never submits twice. Of a failed result only its allow-listed error type is kept, never the provider's text.
+    /// </summary>
+    private async Task<AiProviderCompletion> CompleteViaBatchAsync(
+        HttpClient client, Dictionary<string, object?> payload, IAiBatchTransport batch, AiProviderRequest request, string? apiKey, string? baseUrl,
+        CancellationToken ct)
+    {
+        var handle = await batch.LoadAsync(ct);
+        if (handle is null)
         {
-            if (held)
-                platformGate!.Release();
+            var create = new Dictionary<string, object?>
+            {
+                ["requests"] = new object[]
+                {
+                    new Dictionary<string, object?> { ["custom_id"] = batch.CustomId, ["params"] = payload },
+                },
+            };
+            using var createRequest = new HttpRequestMessage(HttpMethod.Post, "v1/messages/batches")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(create), Encoding.UTF8, "application/json"),
+            };
+            using var created = await client.SendAsync(createRequest, ct);
+            var createdBody = await created.Content.ReadAsStringAsync(ct);
+            if (!created.IsSuccessStatusCode) throw BatchHttpError(created, createdBody, apiKey, baseUrl);
+            string? batchId;
+            using (var createdDoc = JsonDocument.Parse(createdBody))
+            {
+                batchId = createdDoc.RootElement.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String
+                    ? idElement.GetString()
+                    : null;
+            }
+            if (string.IsNullOrWhiteSpace(batchId))
+                throw new InvalidOperationException("Anthropic accepted the batch but returned no batch id.");
+
+            handle = new AiBatchHandle(batchId, DateTimeOffset.UtcNow);
+            try
+            {
+                await batch.SaveAsync(handle, CancellationToken.None);
+            }
+            catch
+            {
+                // A batch whose id cannot be saved could be paid for twice: cancel it instead of waiting on a batch nobody can find again.
+                await TryCancelBatchAsync(client, batchId);
+                throw;
+            }
+            logger?.LogInformation("Anthropic Message Batch {BatchId} submitted for {FeatureCode}.", batchId, request.FeatureCode);
         }
+
+        var path = "v1/messages/batches/" + Uri.EscapeDataString(handle.BatchId);
+        while (true)
+        {
+            string? state;
+            using (var poll = await client.GetAsync(path, ct))
+            {
+                var pollBody = await poll.Content.ReadAsStringAsync(ct);
+                if ((int)poll.StatusCode == 404)
+                {
+                    await batch.FinishAsync("failed", CancellationToken.None);
+                    throw new InvalidOperationException("The saved Anthropic batch no longer exists; the next attempt sends the call again.");
+                }
+                if (!poll.IsSuccessStatusCode) throw BatchHttpError(poll, pollBody, apiKey, baseUrl);
+                using var pollDoc = JsonDocument.Parse(pollBody);
+                state = pollDoc.RootElement.TryGetProperty("processing_status", out var processing) && processing.ValueKind == JsonValueKind.String
+                    ? processing.GetString()
+                    : null;
+            }
+
+            if (string.Equals(state, "ended", StringComparison.Ordinal)) break;
+
+            if (DateTimeOffset.UtcNow - handle.SubmittedAt >= batch.MaxWait)
+            {
+                await TryCancelBatchAsync(client, handle.BatchId);
+                await batch.FinishAsync("expired", CancellationToken.None);
+                throw new TimeoutException(
+                    "The batch did not finish within " + Math.Round(batch.MaxWait.TotalHours, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " hours and was cancelled.");
+            }
+
+            if (!await batch.KeepWaitingAsync(ct))
+            {
+                await TryCancelBatchAsync(client, handle.BatchId);
+                await batch.FinishAsync("cancelled", CancellationToken.None);
+                throw new OperationCanceledException("The batch was cancelled because its job or review was stopped.");
+            }
+
+            await Task.Delay(batch.PollInterval, ct);
+        }
+
+        using var results = await client.GetAsync(path + "/results", ct);
+        var resultsBody = await results.Content.ReadAsStringAsync(ct);
+        if (!results.IsSuccessStatusCode) throw BatchHttpError(results, resultsBody, apiKey, baseUrl);
+        foreach (var line in resultsBody.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            using var row = JsonDocument.Parse(line);
+            if (!row.RootElement.TryGetProperty("custom_id", out var customId)
+                || !string.Equals(customId.GetString(), batch.CustomId, StringComparison.Ordinal)) continue;
+            if (!row.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object) break;
+
+            var type = result.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String ? typeElement.GetString() : null;
+            if (type == "succeeded" && result.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object)
+            {
+                var completion = ReadCompletion(message, request, effortFallback: null, batched: true);
+                await batch.FinishAsync("ended", CancellationToken.None);
+                return completion;
+            }
+
+            var outcome = type is "errored" or "canceled" or "expired" ? type : "failed";
+            await batch.FinishAsync(outcome, CancellationToken.None);
+            throw new InvalidOperationException("The Anthropic batch request " + outcome + " (" + BatchErrorType(result) + ").");
+        }
+
+        await batch.FinishAsync("failed", CancellationToken.None);
+        throw new InvalidOperationException("The Anthropic batch ended without a result for this call.");
+    }
+
+    private static AiProviderHttpException BatchHttpError(HttpResponseMessage response, string body, string? apiKey, string? baseUrl)
+    {
+        var status = (int)response.StatusCode;
+        return new AiProviderHttpException(
+            "Anthropic",
+            status,
+            response.ReasonPhrase,
+            ReadRetryAfter(response),
+            AiProviderErrorParser.Parse(AiProviderErrorDialect.Anthropic, status, body, response.Headers, apiKey, retainProviderText: RetainsVendorText(baseUrl)));
+    }
+
+    /// <summary>Best effort: asks Anthropic to cancel a batch. A failure is logged and never hides the reason the caller is stopping.</summary>
+    private async Task TryCancelBatchAsync(HttpClient client, string batchId)
+    {
+        try
+        {
+            using var cancel = new HttpRequestMessage(HttpMethod.Post, "v1/messages/batches/" + Uri.EscapeDataString(batchId) + "/cancel");
+            using var response = await client.SendAsync(cancel, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Could not cancel Anthropic Message Batch {BatchId}.", batchId);
+        }
+    }
+
+    /// <summary>The error type token of a failed batch result (letters and '_' only, at most 40), never the provider's message.</summary>
+    private static string BatchErrorType(JsonElement result)
+    {
+        static string? TypeOf(JsonElement element)
+            => element.ValueKind == JsonValueKind.Object && element.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+
+        string? token = null;
+        if (result.TryGetProperty("error", out var outer))
+        {
+            if (outer.ValueKind == JsonValueKind.Object && outer.TryGetProperty("error", out var inner)) token = TypeOf(inner);
+            token ??= TypeOf(outer);
+        }
+
+        var clean = new string((token ?? "").Where(c => c is (>= 'a' and <= 'z') or '_').Take(40).ToArray());
+        return clean.Length == 0 ? "no detail" : clean;
     }
 }
 
