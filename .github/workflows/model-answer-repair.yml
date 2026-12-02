@@ -20,6 +20,11 @@ on:
           - preview
           - apply
         default: preview
+      include_stale:
+        description: 'Only the letters whose sign-off went stale with the 1 Dec 2026 case-note corrections (owner chose "Fix and re-sign" on 2 Dec 2026)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
       - name: Model Answer WA-12 / WA-09 repair (${{ github.event.inputs.phase }})
         env:
           QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_INCLUDE_STALE: ${{ github.event.inputs.include_stale }}
           QA_SIGNOFF_CARRY: ${{ secrets.QA_SIGNOFF_CARRY }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}

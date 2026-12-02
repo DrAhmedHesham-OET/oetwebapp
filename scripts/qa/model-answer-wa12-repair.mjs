@@ -19,7 +19,10 @@
 // temporary secret QA_SIGNOFF_CARRY = base64(gzip(JSON array of { id, sha, at, rhd, note, flags: [{ key, disposition }] })),
 // read once from the database. An entry counts only when its sha and time match the register's latest sign-off. apply
 // refuses to start without it; preview without it reports the letters that would need it.
-//   QA_PHASE=preview|apply node scripts/qa/model-answer-wa12-repair.mjs
+// QA_INCLUDE_STALE=true (owner chose "Fix and re-sign" in chat on 2 Dec 2026) runs ONLY the letters whose sign-off went stale
+// when their case notes were corrected on 1 Dec 2026: same checks, run against the corrected notes, and a fresh sign-off whose
+// note says so. A stale letter with nothing to change is never re-signed.
+//   QA_PHASE=preview|apply [QA_INCLUDE_STALE=true] node scripts/qa/model-answer-wa12-repair.mjs
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -38,7 +41,10 @@ const RESTORE_NOTE = 'Previous text restored on 2 Dec 2026 after a failed automa
 const RECIPIENTS = new Set(['known_treating_doctor', 'new_doctor', 'care_home_or_known_non_gp', 'other']);
 const FUNCTIONS = new Set(['discharge_present', 'discharge_completed', 'update', 'referral', 'urgent_referral', 'transfer', 'other']);
 const SOURCE_KINDS = new Set(['pdf_text', 'ocr_reading', 'page_image']);
-const PUBLISHABLE = new Set(['owner_signed', 'independently_reviewed']);
+const STALE_ONLY = /^(1|true|yes)$/i.test(String(process.env.QA_INCLUDE_STALE ?? '').trim());
+const STALE_NOTE = " | re-signed against the case notes corrected on 1 Dec 2026 (owner chose 'Fix and re-sign' in chat on 2 Dec 2026)";
+const PUBLISHABLE = new Set(['owner_signed', 'independently_reviewed', ...(STALE_ONLY ? ['stale'] : [])]);
+const noteFor = (letter, note) => (letter.row.state === 'stale' ? note + STALE_NOTE : note);
 
 const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -381,7 +387,7 @@ async function prepare(letter, carry) {
       fixSummary: row.fixSummary ?? null,
       reviewerA: row.reviewerA,
       reviewerB: row.reviewerB,
-      note: letter.carry?.note ? letter.carry.note + ' | ' + RESTORE_NOTE : RESTORE_NOTE,
+      note: noteFor(letter, letter.carry?.note ? letter.carry.note + ' | ' + RESTORE_NOTE : RESTORE_NOTE),
     }
     : null;
   record.restorable = Boolean(letter.restorePlan);
@@ -402,7 +408,7 @@ async function prepare(letter, carry) {
         fixSummary: fixSummaryFor(row, candidate),
         reviewerA: REVIEWER_A,
         reviewerB: REVIEWER_B,
-        note: SIGNOFF_NOTE,
+        note: noteFor(letter, SIGNOFF_NOTE),
       };
       Object.assign(record, { kind: candidate.kind, names: candidate.names, doses: candidate.doses, candidateSha: letter.newSha });
       if (tried.length) record.tried = tried;
@@ -421,7 +427,7 @@ async function confirm(letter, text) {
   if (!answer?.isCandidateVisible || answer.verificationStatus !== 'verified_published') return { ok: false, reason: 'not_served' };
   if (text !== undefined && answer.modelAnswerText !== text) return { ok: false, reason: 'text_differs' };
   if (view?.answerSha256 !== sha256(answer.modelAnswerText)) return { ok: false, reason: 'sha_differs' };
-  if (view.state !== 'owner_signed') return { ok: false, reason: 'state_' + view.state };
+  if (view.state !== 'owner_signed') return { ok: false, reason: 'state_' + view.state, sha: view.answerSha256 };
   return { ok: true, sha: view.answerSha256 };
 }
 
@@ -437,7 +443,7 @@ async function publish(letter, text, plan) {
   if (signed?.state !== 'independently_reviewed') throw stepError('signoff_state', signed?.state);
   const approved = await admin.post(answerPath(id) + '/approve', {});
   if (!approved?.isCandidateVisible) throw stepError('approve_not_visible');
-  const owner = await admin.post(BASE + '/model-answers/owner-sign-off', { scenarioIds: [id], note: OWNER_NOTE });
+  const owner = await admin.post(BASE + '/model-answers/owner-sign-off', { scenarioIds: [id], note: noteFor(letter, OWNER_NOTE) });
   if (owner?.signed !== 1) throw stepError('owner_signoff', owner?.signed);
   letter.record.ownerSigned = true;
   const check = await confirm(letter, text);
@@ -452,6 +458,8 @@ async function recover(letter) {
     if (settled.sha === letter.newSha) return 'served_new';
     if (settled.sha === letter.row.answerSha256) return 'served_original';
   }
+  // A stale letter whose import never happened is still served on its original text: leave it, never re-sign it unchanged.
+  if (settled.reason === 'state_stale' && letter.row.state === 'stale' && settled.sha === letter.row.answerSha256) return 'served_original';
   const attempts = [];
   if (letter.restorePlan) attempts.push(['restored_original', () => publish(letter, letter.text, letter.restorePlan)]);
   attempts.push(['rolled_forward', () => publish(letter, letter.choice.text, letter.plan)]);
@@ -513,14 +521,17 @@ async function run() {
   if (APPLY && !carry) throw new Stop('QA_SIGNOFF_CARRY is not available: apply needs the previous sign-offs\' dispositions');
   const start = await register();
   const rows = start.rows ?? [];
-  const served = rows.filter((r) => r.servedToCandidates);
+  const servedAll = rows.filter((r) => r.servedToCandidates);
+  const served = STALE_ONLY ? servedAll.filter((r) => r.state === 'stale') : servedAll;
   Object.assign(report.summary, {
     validatorVersion: start.validatorVersion ?? null,
-    servedAtStart: served.length,
+    staleOnly: STALE_ONLY,
+    servedAtStart: servedAll.length,
     visibleAtStart: rows.filter((r) => r.isCandidateVisible).length,
     carriedSignOffs: carry ? carry.size : 0,
   });
-  console.log('phase ' + PHASE + ': ' + served.length + ' served Model Answers; carried sign-offs: ' + (carry ? carry.size : 'none'));
+  console.log('phase ' + PHASE + (STALE_ONLY ? ' (stale sign-offs only)' : '') + ': ' + served.length + ' of ' + servedAll.length
+    + ' served Model Answers; carried sign-offs: ' + (carry ? carry.size : 'none'));
   served.sort((a, b) => String(a.code ?? a.scenarioId).localeCompare(String(b.code ?? b.scenarioId)));
 
   let canary = true;
