@@ -5,18 +5,10 @@ import styles from './ads-landing.module.css';
 /**
  * Genuine results near the top of the page (owner, 2 Dec 2026). Six screenshots copied from the public success-stories
  * archive on oetwithdrhesham.co.uk (chosen with no passport, birth date or candidate number visible), and the archive's
- * own per-year counts. No Trustpilot block: the business has no Trustpilot profile yet, and no review is ever invented.
- * shortcut: counts are the archive's totals on 2 Dec 2026; update them here when the archive grows.
+. No Trustpilot block: the business has no Trustpilot profile yet, and no review is ever invented.
+ * No results count and no per-year graph (owner brief, 2 Dec 2026): never add them back.
  */
 const ARCHIVE_URL = 'https://oetwithdrhesham.co.uk/success-stories.html';
-const YEARS = [
-  ['2021', 8],
-  ['2022', 123],
-  ['2023', 292],
-  ['2024', 882],
-  ['2025', 264],
-  ['2026', 181],
-] as const;
 // Each crop keeps the score chart in view (the chart sits at a different height in each chat screenshot).
 const SHOTS = [
   { n: 1, focus: 'center 62%' },
@@ -28,31 +20,14 @@ const SHOTS = [
 ] as const;
 
 export function AdsProof() {
-  const max = Math.max(...YEARS.map(([, value]) => value));
   return (
     <section id="results" className="scroll-mt-20 border-y border-border bg-background-light">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-12 lg:py-16">
         <div className={`min-w-0 ${styles.reveal}`}>
           <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Real results, not promises</p>
-          <p className="mt-3 font-display text-6xl font-semibold leading-none tracking-[-0.03em] text-primary tabular-nums sm:text-7xl">1,750+</p>
           <h2 className="mt-3 font-display text-2xl font-semibold leading-tight text-navy text-balance sm:text-3xl">
-            official OET result screenshots, sent to us by our students.
+            Official OET result screenshots shared by our students.
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-            Every one sits unedited in our public results archive. Most arrive on WhatsApp within hours of results day.
-          </p>
-          <ul className="mt-5 grid grid-cols-6 items-end gap-1.5" aria-label="Result screenshots per year">
-            {YEARS.map(([year, value]) => (
-              <li key={year} className="flex flex-col items-center gap-1">
-                <span className="text-2xs font-extrabold tabular-nums text-navy">{value}</span>
-                <span
-                  className="w-full max-w-[2.75rem] rounded-t-md bg-gradient-to-b from-primary to-primary/60"
-                  style={{ height: `${Math.max(4, (value / max) * 72)}px` }}
-                />
-                <span className="text-2xs font-semibold text-muted">{year}</span>
-              </li>
-            ))}
-          </ul>
           <a
             href={ARCHIVE_URL}
             target="_blank"

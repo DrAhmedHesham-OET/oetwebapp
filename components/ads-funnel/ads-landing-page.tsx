@@ -29,6 +29,7 @@ import { AdsHero } from './ads-hero';
 import styles from './ads-landing.module.css';
 import { AdsPackageCard } from './ads-package-card';
 import { AdsProof } from './ads-proof';
+import { AdsTrustMetrics } from './ads-trust-metrics';
 import { AdsFaq, AdsFinalCta, AdsHowItWorks, AdsTeacher, AdsWhy } from './ads-story';
 
 const MAX_CARDS = 6;
@@ -321,6 +322,7 @@ export function AdsLandingPage() {
         <div ref={heroRef}>
           <AdsHero onViewPackages={() => scrollToSection('packages')} onViewResults={() => scrollToSection('results')} />
         </div>
+        <AdsTrustMetrics />
         <AdsProof />
         <AdsWhy />
 

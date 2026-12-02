@@ -1,11 +1,11 @@
 import Image from 'next/image';
-import { ArrowRight, BarChart3, ClipboardCheck, FileText, Mic, Stethoscope, UserRound } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, FileText, Mic } from 'lucide-react';
 import styles from './ads-landing.module.css';
 
 /**
  * Hero (owner-approved Design 1 "Consultation", 2 Dec 2026): the official logo, the portrait and the approved short bio,
  * with Live Virtual Patient Speaking and the assessments as the two lead selling points and one "View Packages &
- * Prices" action. Only substantiated claims: teaching since 2018 is 7+ years; 1,750+ is the public results archive.
+ * Prices" action. The trust metrics sit in their own section below the hero (ads-trust-metrics.tsx, 2 Dec 2026).
  * Writing copy never says "AI" (owner directive 2026-10-17), so the assessments are named by what the learner gets.
  */
 const HIGHLIGHTS = [
@@ -85,22 +85,6 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
             </button>
           </div>
 
-          <ul className={`mt-8 flex flex-wrap gap-x-6 gap-y-3 border-t border-dashed border-border pt-6 ${styles.rise}`} style={{ ['--d' as string]: '850ms' }}>
-            {[
-              { icon: BarChart3, big: '1,750+', small: 'result screenshots sent by students since 2021' },
-              { icon: UserRound, big: '7+', small: 'years teaching OET' },
-              { icon: Stethoscope, big: '5', small: 'professions, one platform' },
-            ].map(({ icon: Icon, big, small }) => (
-              <li key={big} className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lavender text-primary">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="max-w-[13rem] text-sm leading-tight text-muted">
-                  <b className="text-lg font-extrabold tabular-nums text-navy">{big}</b> {small}
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <div className="relative mx-auto aspect-[4/5] w-full max-w-[26rem]" aria-label="Dr Ahmed Hesham">
