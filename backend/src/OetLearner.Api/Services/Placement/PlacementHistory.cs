@@ -4,10 +4,10 @@ using OetLearner.Api.Services.Placement.Engine;
 
 namespace OetLearner.Api.Services.Placement;
 
-/// <summary>One skill in a history row (Language Systems is never a skill). <c>ReviewQueued</c> is true when the
-/// skill's stored report says its response is queued for a human reviewer: the history then says so, exactly
-/// like the result page, instead of calling the skill "not measured".</summary>
-public sealed record PlacementHistorySkill(string Skill, string Status, string? Band, string[]? Range, bool ReviewQueued = false);
+/// <summary>One skill in a history row (Language Systems is never a skill). <c>NotAssessed</c> is true when the
+/// skill's stored report says it has no committed result (a response that could not be assessed, or a technical outcome the
+/// candidate can retry): the history then says so, exactly like the result page, instead of calling the skill "not measured".</summary>
+public sealed record PlacementHistorySkill(string Skill, string Status, string? Band, string[]? Range, bool NotAssessed = false);
 
 /// <summary>How one skill moved since the previous attempt: up, down, same, new
 /// (first time measured) or unknown (not measured in the current attempt).</summary>
@@ -170,7 +170,7 @@ public static class PlacementHistoryBuilder
                         Str(skill, "status") ?? "not_measured",
                         Str(skill, "band"),
                         Pair(skill, "range"),
-                        notes.Contains(PlacementLimits.QueuedForReviewNote, StringComparer.Ordinal)));
+                        notes.Any(PlacementLimits.IsNoResultNote)));
                 }
             }
         }
@@ -206,7 +206,7 @@ public static class PlacementHistoryBuilder
     /// <summary>Compare an attempt with the one before it, only where the evidence is comparable: the same
     /// routing ruleset for everything; the same assessment method for Speaking and Writing (Reading and
     /// Listening are scored by the same unchanged rules under every method); neither result still being
-    /// assessed, and no skill still queued for a person. A comparison that cannot be made says so instead of
+    /// assessed, and no skill without an assessed result. A comparison that cannot be made says so instead of
     /// showing an arrow.</summary>
     private static PlacementHistoryDelta Compare(
         PlacementResult previousRow, Summary previous, PlacementResult currentRow, Summary current)
@@ -214,7 +214,7 @@ public static class PlacementHistoryBuilder
         string? note = null;
         var rulesetsMatch = string.Equals(previousRow.RulesetVersion, currentRow.RulesetVersion, StringComparison.Ordinal);
         var beingAssessed = previousRow.Status == "processing" || currentRow.Status == "processing";
-        var awaitingReview = previous.Skills.Any(s => s.ReviewQueued) || current.Skills.Any(s => s.ReviewQueued);
+        var awaitingReview = previous.Skills.Any(s => s.NotAssessed) || current.Skills.Any(s => s.NotAssessed);
         var settled = !beingAssessed && !awaitingReview;
         var methodsMatch = string.Equals(previous.MethodVersion, current.MethodVersion, StringComparison.Ordinal);
 
@@ -224,7 +224,7 @@ public static class PlacementHistoryBuilder
         }
         else if (awaitingReview)
         {
-            note = "Not compared yet: a response in this attempt is queued for human review.";
+            note = "Not compared yet: a part of this attempt has no assessed result.";
         }
         else if (!rulesetsMatch)
         {
@@ -305,7 +305,7 @@ public static class PlacementHistoryBuilder
         {
             Row("b", "2.0.0-beta", "partial",
                 "{\"methodVersion\":\"2.1.0-beta\",\"skills\":[{\"skill\":\"RD\",\"status\":\"measured\",\"band\":\"B2\"},"
-                + "{\"skill\":\"SPK\",\"status\":\"insufficient_evidence\",\"notes\":[\"" + PlacementLimits.QueuedForReviewNote + "\"]}]}"),
+                + "{\"skill\":\"SPK\",\"status\":\"insufficient_evidence\",\"notes\":[\"" + PlacementLimits.NotAssessableNote + "\"]}]}"),
             Row("a", "2.0.0-beta", "completed", Report("2.1.0-beta", "B1", "B1")),
         })[0];
 
@@ -316,10 +316,10 @@ public static class PlacementHistoryBuilder
             && !processing.Comparable && Of(processing, "RD") == "unknown"
             && awaitingReview.ChangeSincePrevious is { Comparable: false } reviewDelta
             && Of(reviewDelta, "RD") == "unknown" && reviewDelta.ComparableNote != null
-            && awaitingReview.Skills.First(s => s.Skill == "SPK").ReviewQueued;
+            && awaitingReview.Skills.First(s => s.Skill == "SPK").NotAssessed;
         return (ok,
             $"same={Of(same, "RD")}/{Of(same, "SPK")}, method shift RD={Of(methodShift, "RD")} SPK={Of(methodShift, "SPK")}, "
             + $"ruleset shift comparable={rulesetShift.Comparable}, processing comparable={processing.Comparable}, "
-            + $"review queued={awaitingReview.Skills.First(s => s.Skill == "SPK").ReviewQueued}");
+            + $"not assessed={awaitingReview.Skills.First(s => s.Skill == "SPK").NotAssessed}");
     }
 }

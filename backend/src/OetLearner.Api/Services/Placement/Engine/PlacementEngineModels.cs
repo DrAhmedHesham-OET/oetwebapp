@@ -161,8 +161,8 @@ public static class PlacementTraits
     public static readonly string[] WritingLegacy = { "task_fulfilment", "organisation", "grammar", "vocabulary", "mechanics_register" };
 
     /// <summary>Traits a usable automated rating must carry for the evidence rules to read it
-    /// honestly (the rules gate on these). A rating missing one of them is queued for a person
-    /// instead of being topped up with an invented number.</summary>
+    /// honestly (the rules gate on these). A rating missing one of them is held and
+    /// retried instead of being topped up with an invented number.</summary>
     public static readonly string[] SpeakingCore = { "intelligibility", "fluency", "grammar", "vocabulary", "communication" };
 
     public static readonly string[] WritingCore = { "task_fulfilment", "organisation", "grammar", "vocabulary" };
@@ -444,14 +444,30 @@ public static class PlacementLimits
 
     public const string ExtraTimeIgnoredFlag = "extra_time_request_ignored";
 
-    /// <summary>The one note a Speaking/Writing skill carries while a rating is
-    /// still queued for a human reviewer. The learner result card matches this
-    /// text exactly (QUEUED_FOR_REVIEW_NOTE in result-report-card.tsx).</summary>
-    public const string QueuedForReviewNote = "Queued for human review - not yet scored.";
+    /// <summary>The note a Speaking/Writing skill carries when a submitted response had nothing to assess (a blank, silent,
+    /// non-English or corrupt capture). Plain wording, no reference to any reviewer: the result is final and the candidate can
+    /// take the test again.</summary>
+    public const string NotAssessableNote = "This part could not be assessed because the response was blank, silent or unreadable. You can take this skill's test again at any time.";
+
+    /// <summary>The note a Speaking/Writing skill carries when the assessment ended in a technical problem on our side that the
+    /// candidate can retry at no cost.</summary>
+    public const string TechnicalNote = "This part could not be assessed because of a technical problem on our side. Your answer is saved: select Retry assessment to try again at no cost.";
 
     /// <summary>The note a Speaking/Writing skill carries while its automated
     /// assessment is still running.</summary>
     public const string AssessingNote = "Being assessed - your result appears here in a moment.";
+
+    /// <summary>The note the retired review step wrote into reports stored before 2 Dec 2026. It is never written any more; a
+    /// stored report that still carries it is shown to the candidate as <see cref="NotAssessableNote"/>.</summary>
+    public const string LegacyQueuedNote = "Queued for human review - not yet scored.";
+
+    /// <summary>True for the candidate note a skill carries when it has no committed result (still being assessed, a technical
+    /// outcome the candidate can retry, or a response that could not be assessed).</summary>
+    public static bool IsNoResultNote(string? text) =>
+        string.Equals(text, AssessingNote, StringComparison.Ordinal)
+        || string.Equals(text, LegacyQueuedNote, StringComparison.Ordinal)
+        || string.Equals(text, TechnicalNote, StringComparison.Ordinal)
+        || string.Equals(text, NotAssessableNote, StringComparison.Ordinal);
 
     public const string SpeakingRepeatInstruction = "Listen to the sentence, then repeat it exactly as you hear it.";
 
@@ -649,7 +665,8 @@ public sealed class PlacementProductiveRating
     /// <summary>"SPK" | "WRT".</summary>
     [JsonPropertyName("module")] public string Module { get; set; } = string.Empty;
     [JsonPropertyName("route")] public string Route { get; set; } = PlacementRoutes.B1B2;
-    /// <summary>"ai" | "human" | "pending_review".</summary>
+    /// <summary>"ai" | "system" (an honest "could not be assessed" outcome) | "human" (an old staff score, kept as it was stored).
+    /// A stored "pending_review" is the retired review placeholder and is replaced by an automatic re-assessment.</summary>
     [JsonPropertyName("rater")] public string Rater { get; set; } = "ai";
     [JsonPropertyName("model")] public string? Model { get; set; }
     [JsonPropertyName("prompt_version")] public string PromptVersion { get; set; } = string.Empty;
@@ -667,7 +684,8 @@ public sealed class PlacementProductiveRating
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
     [JsonPropertyName("superseded_by")] public string? SupersededBy { get; set; }
     [JsonPropertyName("regeneration_reason")] public string? RegenerationReason { get; set; }
-    /// <summary>"none" | "queued" | "reviewed".</summary>
+    /// <summary>Always "none" for a new rating. A stored "queued" belongs to the retired review step and is replaced by an
+    /// automatic re-assessment; "reviewed" marks an old staff score.</summary>
     [JsonPropertyName("human_review_status")] public string HumanReviewStatus { get; set; } = "none";
     /// <summary>The staff member who recorded a human score or ran a rescore (platform user id);
     /// null for automated ratings.</summary>
@@ -745,6 +763,24 @@ public sealed class PlacementTaskMeta
     /// <summary>Every automatic attempt that ended in a temporary provider error, oldest first, capped at the last 100. The admin
     /// panel shows it per task so the whole retry loop is traceable. It never changes a score.</summary>
     [JsonPropertyName("rating_attempt_log")] public List<PlacementRatingAttemptLogEntry>? RatingAttemptLog { get; set; }
+
+    /// <summary>When the retry window of this task started: the submission time, or the moment the candidate asked for a free retry.</summary>
+    [JsonPropertyName("retry_window_start_at")] public string? RetryWindowStartAt { get; set; }
+    /// <summary>True when the retry window ended with the task still unrated (a technical outcome on our side): the sweep stops
+    /// retrying it, nothing is stored as a result, and the candidate may restart it with one button at no cost.</summary>
+    [JsonPropertyName("rating_exhausted")] public bool RatingExhausted { get; set; }
+    /// <summary>The failed-attempt count when the candidate last asked for a free retry, so the fast 15-minute cadence starts afresh
+    /// without reusing an earlier operation id (<see cref="RatingAttempts"/> keeps counting).</summary>
+    [JsonPropertyName("retry_attempt_base")] public int RetryAttemptBase { get; set; }
+
+    // ── Saved intermediate output (owner brief 2 Dec 2026, B01/B02) ──
+    // The Speaking listener's report is saved as soon as it exists, so an automatic retry of the rating step reuses it and the
+    // recording is never listened to (and paid for) twice. Keyed to the recording by its hash, so a different recording never
+    // reuses it.
+
+    /// <summary>The listener model's own JSON report of the recording; never shown to anyone.</summary>
+    [JsonPropertyName("listening_report")] public string? ListeningReport { get; set; }
+    [JsonPropertyName("listening_audio_hash")] public string? ListeningAudioHash { get; set; }
 }
 
 /// <summary>One failed automatic rating attempt of a task.</summary>
@@ -828,6 +864,11 @@ public sealed class PlacementSessionState
     /// <summary>The candidate chose to finish a complete attempt with the parts they had done: what is done is
     /// reported, and every other skill is labelled as not assessed.</summary>
     [JsonPropertyName("finished_early")] public bool FinishedEarly { get; set; }
+    /// <summary>When the attempt's last part (or the stand-alone skill) was submitted: the start of the service clock. Persisted
+    /// once, so a refresh, an exit or a new sign-in never restarts the countdown (owner brief 2 Dec 2026, C01).</summary>
+    [JsonPropertyName("assessment_submitted_at")] public string? AssessmentSubmittedAt { get; set; }
+    /// <summary>The server deadline of the service target: the submission plus the target minutes in force at that moment.</summary>
+    [JsonPropertyName("results_due_at")] public string? ResultsDueAt { get; set; }
     [JsonPropertyName("device_class")] public string DeviceClass { get; set; } = "desktop";
     [JsonPropertyName("state_version")] public long StateVersion { get; set; } = 1;
     [JsonPropertyName("last_response_time")] public string? LastResponseTime { get; set; }

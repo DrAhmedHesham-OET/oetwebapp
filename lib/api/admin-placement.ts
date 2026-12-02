@@ -1,28 +1,18 @@
 import { apiRequest, toNullableString, type ApiRecord } from './client';
 
 /**
- * Admin surface for the placement test: the pending-review queue, the item-bank
+ * Admin surface for the placement test: the saved-response viewer, the item-bank
  * inventory, the engine health and the on-demand engine self-check. The
- * placement engine runs inside the OET API (native since 2026-10-20), so
- * reviewers act here and never log into anything else.
+ * placement engine runs inside the OET API (native since 2026-10-20). Every
+ * response is assessed automatically: there is no review queue and no human score.
  */
-
-export interface PlacementReviewEntry {
-  sessionId: string;
-  flagType: string;
-  module: string;
-  details: string;
-  timestamp: string;
-  /** The task the flag is about; null on an engine that predates the field. */
-  taskId: string | null;
-}
 
 /** One submitted Speaking/Writing task of a review session. */
 export interface PlacementReviewTask {
   taskId: string;
   module: string;
   taskType: string;
-  /** 'pending_review' | 'rated' | 'human_scored' | 'unusable' (kept as sent). */
+  /** 'rated' | 'not_assessed' (kept as sent). */
   status: string;
   hasRecording: boolean;
 }
@@ -43,8 +33,7 @@ export interface PlacementReviewSession {
   ratingId: string;
   rater: string;
   flags: string[];
-  /** The exact rubric trait keys for this task's module - the only valid keys
-   *  of a human score. Empty when the engine predates the field. */
+  /** The rubric trait keys for this task's module. Empty when the engine predates the field. */
   traits: string[];
   /** Every submitted task of the session; empty when the engine predates the field. */
   tasks: PlacementReviewTask[];
@@ -62,20 +51,8 @@ export interface PlacementEngineHealth {
   };
 }
 
-export async function fetchPlacementReviewQueue(): Promise<PlacementReviewEntry[]> {
-  const rows = await apiRequest<ApiRecord[]>('/v1/admin/placement/review/queue');
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    sessionId: String(row.session_id ?? ''),
-    flagType: String(row.flag_type ?? ''),
-    module: String(row.module ?? ''),
-    details: String(row.details ?? ''),
-    timestamp: String(row.timestamp ?? ''),
-    taskId: toNullableString(row.task_id),
-  }));
-}
-
-/** One review session. `taskId` picks the task to open; without it the engine
- *  opens the first task needing human attention. */
+/** One saved response. `taskId` picks the task to open; without it the engine
+ *  opens the first task that could not be assessed, else the first task. */
 export async function fetchPlacementReviewSession(
   sessionId: string,
   taskId?: string,
@@ -131,24 +108,6 @@ export async function rescorePlacementSession(
     body: JSON.stringify({
       task_id: options.taskId ?? null,
       reason: options.reason ?? 'Reviewer requested rescore',
-    }),
-  });
-}
-
-export async function humanScorePlacementSession(
-  sessionId: string,
-  taskId: string,
-  atLower: Record<string, number>,
-  atUpper: Record<string, number>,
-  rationale: string,
-): Promise<ApiRecord> {
-  return apiRequest(`/v1/admin/placement/review/${encodeURIComponent(sessionId)}/human-score`, {
-    method: 'POST',
-    body: JSON.stringify({
-      task_id: taskId,
-      at_lower: atLower,
-      at_upper: atUpper,
-      rationale,
     }),
   });
 }
@@ -1227,7 +1186,7 @@ export interface PlacementOpsRetryTask {
   sessionRef: string;
   module: string;
   taskRef: string;
-  /** waiting | pending | rated | sent_to_person */
+  /** waiting | pending | rated | not_assessed | exhausted */
   status: string;
   failedAttempts: number;
   firstFailedAt: string | null;
@@ -1242,24 +1201,21 @@ export interface PlacementOpsRetryTask {
 export interface PlacementOpsProcessing {
   pendingTasks: number | null;
   oldestPendingSeconds: number | null;
-  openReviewSessions: number | null;
-  openReviewEntries: number | null;
   assessedTasks30d: number | null;
   medianSeconds: number | null;
   p95Seconds: number | null;
-  timedOutToReview30d: number | null;
-  /** Responses held for the automatic 30-minute retry after a temporary provider error (a subset of pendingTasks). */
+  /** Responses held for an automatic retry after a temporary provider error (a subset of pendingTasks). */
   waitingForRetry: number | null;
   /** When the earliest held response is next retried (ISO), if any. */
   nextRetryAt: string | null;
   /** Last error code of each held response, counted (for example opencode_overloaded). */
   retryReasons: Record<string, number>;
-  /** Responses still unrated after a whole day of automatic retries, queued for a person (30 days). */
+  /** Responses still unrated after the whole automatic retry window: saved, waiting for the candidate's own "Retry assessment". */
   retriesExhausted30d: number | null;
-  /** Responses rated in the last 30 days, and how many ended with a person (unusable, pending review or queued). */
+  /** Responses rated in the last 30 days, and how many ended as an honest "could not be assessed" (blank, silent, unreadable). */
   ratedTasks30d: number | null;
-  humanReviewTasks30d: number | null;
-  humanReviewRate30dPercent: number | null;
+  notAssessedTasks30d: number | null;
+  notAssessedRate30dPercent: number | null;
   /** Every task with at least one failed automatic attempt (newest first): the 15-minute retry loop, traceable. */
   retryTasks: PlacementOpsRetryTask[];
 }
@@ -1306,11 +1262,11 @@ export interface PlacementOpsAttemptTrace {
   module: string;
   taskRef: string;
   submittedAt: string | null;
-  /** 'rated' | 'sent_to_person' | 'waiting' | 'pending'. */
+  /** 'rated' | 'not_assessed' | 'waiting' | 'exhausted' | 'pending'. */
   outcome: string;
   /** The listener model that heard this Speaking recording (null for Writing, or before the call). */
   listenerModel: string | null;
-  /** The model that made the stored rating, or 'human' / 'pending_review'. */
+  /** The model that made the stored rating (the automatic assessment). */
   ratedBy: string | null;
   assessmentSeconds: number | null;
   failedCalls: number;
@@ -1318,6 +1274,8 @@ export interface PlacementOpsAttemptTrace {
   /** Status of the saved final result of the session ('completed' | 'partial'); null when none is saved yet. */
   resultSaved: string | null;
   calls: PlacementOpsAttemptCall[];
+  /** The full session id (admin only): the "Open response" action needs it. Empty on a server that predates the field. */
+  sessionId: string;
 }
 
 export interface PlacementOpsRouteStat {
@@ -1549,19 +1507,16 @@ function toOpsProcessing(row: ApiRecord): PlacementOpsProcessing {
   return {
     pendingTasks: toNumberOrNull(row.pendingTasks),
     oldestPendingSeconds: toNumberOrNull(row.oldestPendingSeconds),
-    openReviewSessions: toNumberOrNull(row.openReviewSessions),
-    openReviewEntries: toNumberOrNull(row.openReviewEntries),
     assessedTasks30d: toNumberOrNull(row.assessedTasks30d),
     medianSeconds: toNumberOrNull(row.medianSeconds),
     p95Seconds: toNumberOrNull(row.p95Seconds),
-    timedOutToReview30d: toNumberOrNull(row.timedOutToReview30d),
     waitingForRetry: toNumberOrNull(row.waitingForRetry),
     nextRetryAt: toNullableString(row.nextRetryAt),
     retryReasons: toCountMap(row.retryReasons),
     retriesExhausted30d: toNumberOrNull(row.retriesExhausted30d),
     ratedTasks30d: toNumberOrNull(row.ratedTasks30d),
-    humanReviewTasks30d: toNumberOrNull(row.humanReviewTasks30d),
-    humanReviewRate30dPercent: toNumberOrNull(row.humanReviewRate30dPercent),
+    notAssessedTasks30d: toNumberOrNull(row.notAssessedTasks30d),
+    notAssessedRate30dPercent: toNumberOrNull(row.notAssessedRate30dPercent),
     retryTasks: toRecordRows(row.retryTasks).map((task) => ({
       sessionRef: toText(task.sessionRef),
       module: toText(task.module),
@@ -1623,6 +1578,7 @@ function toOpsTracking(row: ApiRecord): PlacementOpsTracking {
       openCodeCalls24h: toNumberOrNull(summary.openCodeCalls24h),
     } : null)(toSectionRecord(row.summary)),
     recentAttempts: toRecordRows(row.recentAttempts).map((trace) => ({
+      sessionId: toText(trace.sessionId),
       sessionRef: toText(trace.sessionRef),
       startedAt: toText(trace.startedAt),
       module: toText(trace.module),

@@ -381,11 +381,11 @@
         },
         {
           "option_id": "opt_1c69d3a3e6",
-          "text": "Airport"
+          "text": "Train station"
         },
         {
           "option_id": "opt_8d11e8d6f4",
-          "text": "School"
+          "text": "Hospital"
         }
       ]
     },
@@ -513,11 +513,11 @@
         },
         {
           "option_id": "opt_8d610c86d0",
-          "text": "A friend"
+          "text": "The speaker's friend"
         },
         {
           "option_id": "opt_e1a062313c",
-          "text": "A teacher"
+          "text": "The speaker's teacher"
         }
       ]
     },
@@ -777,15 +777,15 @@
         },
         {
           "option_id": "opt_bedef32a49",
-          "text": "Making the payment"
+          "text": "Completing the payment stage"
         },
         {
           "option_id": "opt_6dfac54cb2",
-          "text": "Creating a password"
+          "text": "Remembering a new password"
         },
         {
           "option_id": "opt_8983889192",
-          "text": "Finding the building"
+          "text": "Finding the right building"
         }
       ]
     },
@@ -799,7 +799,7 @@
       "options": [
         {
           "option_id": "opt_66faef979d",
-          "text": "It is impossible for new users"
+          "text": "It is unavailable to first-time users"
         },
         {
           "option_id": "opt_d3d7d218f8",
@@ -807,11 +807,11 @@
         },
         {
           "option_id": "opt_cfc1ed8f3d",
-          "text": "It should be removed entirely"
+          "text": "It should be changed as soon as possible"
         },
         {
           "option_id": "opt_48d0d325fc",
-          "text": "It takes longer than choosing"
+          "text": "It takes longer than choosing a service"
         }
       ]
     },
@@ -825,11 +825,11 @@
       "options": [
         {
           "option_id": "opt_57e8c883fa",
-          "text": "Include as many facts as possible"
+          "text": "Include as many facts as you have time for"
         },
         {
           "option_id": "opt_7d4bbfb12a",
-          "text": "Avoid giving examples"
+          "text": "Avoid giving examples during the talk"
         },
         {
           "option_id": "opt_ce9f50e41a",
@@ -837,7 +837,7 @@
         },
         {
           "option_id": "opt_deae823d2a",
-          "text": "Answer questions before presenting"
+          "text": "Answer audience questions before presenting"
         }
       ]
     },
@@ -851,15 +851,15 @@
       "options": [
         {
           "option_id": "opt_82b0b58173",
-          "text": "It may be too short"
+          "text": "It may take too long to explain"
         },
         {
           "option_id": "opt_830d11ff84",
-          "text": "Questions are not allowed"
+          "text": "Questions are not allowed afterwards"
         },
         {
           "option_id": "opt_a3ae9133b2",
-          "text": "Examples are unnecessary"
+          "text": "Examples are unnecessary in a short talk"
         },
         {
           "option_id": "opt_c9f522789f",
@@ -903,11 +903,11 @@
       "options": [
         {
           "option_id": "opt_41c14d62f8",
-          "text": "Work the whole day"
+          "text": "Work at the entrance until closing"
         },
         {
           "option_id": "opt_16c45c52d9",
-          "text": "Cancel the entrance role"
+          "text": "Close the entrance if it is too quiet"
         },
         {
           "option_id": "opt_cb9457d3bf",
@@ -915,7 +915,7 @@
         },
         {
           "option_id": "opt_81060e7ad6",
-          "text": "Arrive after noon"
+          "text": "Come in later in the afternoon"
         }
       ]
     },
@@ -955,7 +955,7 @@
       "options": [
         {
           "option_id": "opt_3a6b2e7b3b",
-          "text": "It removes all written communication"
+          "text": "It replaces written updates with spoken ones"
         },
         {
           "option_id": "opt_66d0b00227",
@@ -963,11 +963,11 @@
         },
         {
           "option_id": "opt_6abf29aa5d",
-          "text": "It guarantees everyone will read every message"
+          "text": "It ensures that people will read the updates"
         },
         {
           "option_id": "opt_5c02ec2740",
-          "text": "It makes meetings unnecessary"
+          "text": "It means meetings no longer need to be held"
         }
       ]
     },
@@ -981,11 +981,11 @@
       "options": [
         {
           "option_id": "opt_1a7dca3e02",
-          "text": "To select new office staff"
+          "text": "To choose the staff for the new office"
         },
         {
           "option_id": "opt_9466f0545d",
-          "text": "To change the transport routes"
+          "text": "To plan new transport routes to the building"
         },
         {
           "option_id": "opt_3f20f5b437",
@@ -993,7 +993,7 @@
         },
         {
           "option_id": "opt_63da8bc37b",
-          "text": "To avoid discussing housing"
+          "text": "To ask residents about the housing plan"
         }
       ]
     },
@@ -1007,15 +1007,15 @@
       "options": [
         {
           "option_id": "opt_61302ca5a3",
-          "text": "Distance from transport"
+          "text": "Poor links to public transport"
         },
         {
           "option_id": "opt_4cbc77e770",
-          "text": "Lack of public interest"
+          "text": "Lack of public interest in housing"
         },
         {
           "option_id": "opt_ad6dc90583",
-          "text": "The age of the council"
+          "text": "The cost of the conversion work"
         },
         {
           "option_id": "opt_daf23f9575",
@@ -1059,11 +1059,11 @@
       "options": [
         {
           "option_id": "opt_cbab9ff378",
-          "text": "Every section should use identical wording"
+          "text": "The sections should be edited to sound the same"
         },
         {
           "option_id": "opt_3c7306e03d",
-          "text": "The report should have one author only"
+          "text": "The report should be written by one person"
         },
         {
           "option_id": "opt_34c16ce139",
@@ -1089,15 +1089,15 @@
         },
         {
           "option_id": "opt_789598c9f9",
-          "text": "They are always harder to understand than words"
+          "text": "They can be harder for people to understand than words"
         },
         {
           "option_id": "opt_445b209f38",
-          "text": "They remove uncertainty from models"
+          "text": "They remove the uncertainty from the model itself"
         },
         {
           "option_id": "opt_632ff36e45",
-          "text": "They prevent organisations from making decisions"
+          "text": "They can stop organisations from making decisions"
         }
       ]
     },
@@ -1111,7 +1111,7 @@
       "options": [
         {
           "option_id": "opt_b5884c8d8e",
-          "text": "Models never include uncertainty"
+          "text": "Models seldom show how uncertain they are"
         },
         {
           "option_id": "opt_e8df084d9b",
@@ -1119,11 +1119,11 @@
         },
         {
           "option_id": "opt_072c2fc264",
-          "text": "Audiences prefer longer explanations"
+          "text": "Audiences may prefer longer explanations"
         },
         {
           "option_id": "opt_b64e0fbb35",
-          "text": "Organisations are not allowed to mention it"
+          "text": "Organisations may not be allowed to mention it"
         }
       ]
     },
@@ -1137,11 +1137,11 @@
       "options": [
         {
           "option_id": "opt_52474d7e56",
-          "text": "Students stopped reading all feedback"
+          "text": "Students stopped reading much of the feedback"
         },
         {
           "option_id": "opt_945856973c",
-          "text": "Teachers gave fewer examples"
+          "text": "Teachers gave fewer examples in their comments"
         },
         {
           "option_id": "opt_38948b81a8",
@@ -1149,7 +1149,7 @@
         },
         {
           "option_id": "opt_dbfee1e570",
-          "text": "Students made no corrections"
+          "text": "Students made fewer corrections than before"
         }
       ]
     },
@@ -1163,15 +1163,15 @@
       "options": [
         {
           "option_id": "opt_1605b609e8",
-          "text": "Removing all detailed comments"
+          "text": "Removing most of the detailed comments"
         },
         {
           "option_id": "opt_fb975cc8c0",
-          "text": "Giving feedback only once a year"
+          "text": "Giving feedback less often during the year"
         },
         {
           "option_id": "opt_c88d9c5d44",
-          "text": "Letting students choose their own grades"
+          "text": "Asking students to mark their own work"
         },
         {
           "option_id": "opt_68893e22a4",
@@ -1189,7 +1189,7 @@
       "options": [
         {
           "option_id": "opt_5e2380d3f7",
-          "text": "The pilot failed in the city office"
+          "text": "The pilot did not work in the city office"
         },
         {
           "option_id": "opt_1466e32e87",
@@ -1197,11 +1197,11 @@
         },
         {
           "option_id": "opt_86acaef34c",
-          "text": "Leadership does not want to expand"
+          "text": "Leadership is not ready to expand the process"
         },
         {
           "option_id": "opt_91f3e46539",
-          "text": "The core steps are unclear"
+          "text": "The core steps of the process are unclear"
         }
       ]
     },
@@ -1215,11 +1215,11 @@
       "options": [
         {
           "option_id": "opt_9a8be6cca7",
-          "text": "One identical process everywhere"
+          "text": "A single fixed process for each site"
         },
         {
           "option_id": "opt_a1f3b432fd",
-          "text": "No expansion beyond the pilot site"
+          "text": "Staying with the pilot at the city office"
         },
         {
           "option_id": "opt_0da57695fa",
@@ -1227,7 +1227,7 @@
         },
         {
           "option_id": "opt_6693eb6e6f",
-          "text": "Let each site remove any core step"
+          "text": "Letting each site change the core steps"
         }
       ]
     },
@@ -1245,15 +1245,15 @@
         },
         {
           "option_id": "opt_ad862e102e",
-          "text": "Forecasts are never based on evidence"
+          "text": "Forecasts may rest on evidence that is already out of date"
         },
         {
           "option_id": "opt_240044fc96",
-          "text": "People always ignore warnings"
+          "text": "Commuters tend to ignore warnings about congestion"
         },
         {
           "option_id": "opt_239b96e456",
-          "text": "Accuracy has no relevance in policy"
+          "text": "Accuracy matters less than speed in policy decisions"
         }
       ]
     },
@@ -1267,7 +1267,7 @@
       "options": [
         {
           "option_id": "opt_e49e9a1491",
-          "text": "Forecasts should never be published"
+          "text": "Forecasts are safer when they are not published"
         },
         {
           "option_id": "opt_d552a811f1",
@@ -1275,11 +1275,11 @@
         },
         {
           "option_id": "opt_1c992be14b",
-          "text": "Only economic forecasts affect behaviour"
+          "text": "Economic forecasts affect behaviour more than others"
         },
         {
           "option_id": "opt_7e8cf27ae6",
-          "text": "The best forecast is always the most precise"
+          "text": "A good forecast is usually the most precise one"
         }
       ]
     },
@@ -1293,11 +1293,11 @@
       "options": [
         {
           "option_id": "opt_c1d9a18517",
-          "text": "Using any technical term at all"
+          "text": "Using technical vocabulary that audiences do not know"
         },
         {
           "option_id": "opt_bfc62d157c",
-          "text": "Speaking too slowly"
+          "text": "Speaking too quickly for the audience to follow"
         },
         {
           "option_id": "opt_4d55fe6347",
@@ -1305,7 +1305,7 @@
         },
         {
           "option_id": "opt_d4983e10c9",
-          "text": "Providing too many examples"
+          "text": "Giving too many examples when explaining"
         }
       ]
     },
@@ -1345,7 +1345,7 @@
       "options": [
         {
           "option_id": "opt_258dc2e8cc",
-          "text": "That restoration affects visitor experience"
+          "text": "That restoration can affect the visitor experience"
         },
         {
           "option_id": "opt_e13d71ec18",
@@ -1353,11 +1353,11 @@
         },
         {
           "option_id": "opt_fc5632febe",
-          "text": "That the hall has changed over time"
+          "text": "That the hall has changed a great deal over time"
         },
         {
           "option_id": "opt_0106e57c7b",
-          "text": "That transparency matters"
+          "text": "That transparency matters in heritage decisions"
         }
       ]
     },
@@ -1375,7 +1375,7 @@
         },
         {
           "option_id": "opt_7cb7d20273",
-          "text": "Changes the topic completely"
+          "text": "Moves the discussion to a different topic"
         },
         {
           "option_id": "opt_59f62215ba",
@@ -1383,7 +1383,7 @@
         },
         {
           "option_id": "opt_f411bb11ba",
-          "text": "Says visitors prefer simple facts only"
+          "text": "Says visitors would prefer simple facts"
         }
       ]
     }

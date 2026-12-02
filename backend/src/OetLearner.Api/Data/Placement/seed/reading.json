@@ -318,7 +318,7 @@
         },
         {
           "option_id": "opt_5e7d192e4c",
-          "text": "A restriction"
+          "text": "A rule"
         },
         {
           "option_id": "opt_0cb881ee02",
@@ -336,11 +336,11 @@
       "options": [
         {
           "option_id": "opt_48ec34de37",
-          "text": "Airport"
+          "text": "Train station"
         },
         {
           "option_id": "opt_d697d17811",
-          "text": "School"
+          "text": "Hospital"
         },
         {
           "option_id": "opt_40d3823444",
@@ -556,7 +556,7 @@
       "options": [
         {
           "option_id": "opt_fd3a8a8f77",
-          "text": "Beginners as well as experienced learners"
+          "text": "People who are new to photography"
         },
         {
           "option_id": "opt_ad4b512305",
@@ -648,11 +648,11 @@
         },
         {
           "option_id": "opt_5e93deb63a",
-          "text": "Wait for a Friday reply"
+          "text": "Wait for the reply on Friday"
         },
         {
           "option_id": "opt_043e6cfdc8",
-          "text": "Arrange a Monday meeting"
+          "text": "Arrange a meeting with the manager"
         }
       ]
     },
@@ -692,15 +692,15 @@
         },
         {
           "option_id": "opt_5f17f365b5",
-          "text": "Employees had no internet access"
+          "text": "Employees had poor internet access at home"
         },
         {
           "option_id": "opt_9d4aed2f2c",
-          "text": "Managers cancelled the projects"
+          "text": "Managers cancelled several of the projects"
         },
         {
           "option_id": "opt_8ee8b7b33d",
-          "text": "The company reduced working hours"
+          "text": "The company cut the number of working hours"
         }
       ]
     },
@@ -792,7 +792,7 @@
       "options": [
         {
           "option_id": "opt_f90b17b146",
-          "text": "The need for complex projects"
+          "text": "The need for long sessions on complex projects"
         },
         {
           "option_id": "opt_1c47a5fd13",
@@ -800,11 +800,11 @@
         },
         {
           "option_id": "opt_3d017dde8c",
-          "text": "The length of the break"
+          "text": "The suggestion that breaks should be long"
         },
         {
           "option_id": "opt_6d71f80fbb",
-          "text": "The number of students"
+          "text": "The belief that longer study is better"
         }
       ]
     },
@@ -818,7 +818,7 @@
       "options": [
         {
           "option_id": "opt_f472964a86",
-          "text": "Why students should never study for long periods"
+          "text": "Why students should avoid long study sessions"
         },
         {
           "option_id": "opt_f96e55213a",
@@ -830,7 +830,7 @@
         },
         {
           "option_id": "opt_588a2cc350",
-          "text": "Why breaks always reduce learning"
+          "text": "Why breaks tend to reduce learning"
         }
       ]
     },
@@ -852,11 +852,11 @@
         },
         {
           "option_id": "opt_8013a63584",
-          "text": "All local businesses opposed the plan"
+          "text": "Local businesses opposed the plan"
         },
         {
           "option_id": "opt_a3771d3189",
-          "text": "Parking demand disappeared completely"
+          "text": "Parking shortages became a serious problem"
         }
       ]
     },
@@ -870,7 +870,7 @@
       "options": [
         {
           "option_id": "opt_eb187fda97",
-          "text": "The scheme clearly succeeded everywhere"
+          "text": "The scheme has largely succeeded and needs little more study"
         },
         {
           "option_id": "opt_84a82a33ae",
@@ -878,11 +878,11 @@
         },
         {
           "option_id": "opt_3990ee30a2",
-          "text": "The scheme failed because parking was reduced"
+          "text": "The scheme seems to have hurt more businesses than it helped"
         },
         {
           "option_id": "opt_17735a65ca",
-          "text": "The city should remove all seating areas immediately"
+          "text": "The scheme is probably too unpopular to be worth keeping"
         }
       ]
     },
@@ -896,11 +896,11 @@
       "options": [
         {
           "option_id": "opt_7f54e4febf",
-          "text": "Recorded lessons are always shorter than classroom lessons."
+          "text": "Recorded lessons are usually shorter than lessons given in a classroom."
         },
         {
           "option_id": "opt_c6f7eb5a00",
-          "text": "Most learners prefer exams at the end of a course."
+          "text": "Most learners prefer to take their exams at the end of the course."
         },
         {
           "option_id": "opt_48f8a12961",
@@ -908,7 +908,7 @@
         },
         {
           "option_id": "opt_b172b29788",
-          "text": "Teachers should avoid using any live sessions online."
+          "text": "Teachers often prefer to avoid live sessions when teaching online."
         }
       ]
     },
@@ -974,7 +974,7 @@
       "options": [
         {
           "option_id": "opt_c0bf5d3561",
-          "text": "In whether the guide is readable"
+          "text": "In whether the guide might confuse visitors"
         },
         {
           "option_id": "opt_bd6ceb2c81",
@@ -1004,15 +1004,15 @@
         },
         {
           "option_id": "opt_f7b1e6f6c3",
-          "text": "Technical detail always improves public understanding"
+          "text": "Technical detail improves understanding for most readers"
         },
         {
           "option_id": "opt_18cf94bf61",
-          "text": "Longer messages are necessarily more accurate"
+          "text": "Longer messages tend to be more accurate than short ones"
         },
         {
           "option_id": "opt_b91bda1380",
-          "text": "Readers should receive every available fact"
+          "text": "Readers should receive as many facts as possible"
         }
       ]
     },
@@ -1104,7 +1104,7 @@
       "options": [
         {
           "option_id": "opt_7989eb7651",
-          "text": "Every team receives the same outcome"
+          "text": "Each team gets equal results in practice"
         },
         {
           "option_id": "opt_f07f47ed4c",
@@ -1112,11 +1112,11 @@
         },
         {
           "option_id": "opt_c4ba55795d",
-          "text": "The policy is legally required"
+          "text": "The policy has been checked for legal fairness"
         },
         {
           "option_id": "opt_d98e10d18e",
-          "text": "Managers have no discretion at all"
+          "text": "Managers are not allowed to adapt the policy"
         }
       ]
     },
@@ -1130,11 +1130,11 @@
       "options": [
         {
           "option_id": "opt_55a940290c",
-          "text": "Abandon organisation-wide policies entirely"
+          "text": "Replace organisation-wide policies with team-level rules"
         },
         {
           "option_id": "opt_c2c2a4676a",
-          "text": "Apply identical procedures to every team"
+          "text": "Require the same detailed procedures in each team and department"
         },
         {
           "option_id": "opt_e8b6f1aac2",
@@ -1142,7 +1142,7 @@
         },
         {
           "option_id": "opt_79a4f449d4",
-          "text": "Let each employee design a personal policy"
+          "text": "Let each employee decide how the policy applies to them"
         }
       ]
     },
@@ -1160,15 +1160,15 @@
         },
         {
           "option_id": "opt_5ab0f1155f",
-          "text": "That attention is limited"
+          "text": "That human attention is limited when options are many"
         },
         {
           "option_id": "opt_f8d75b69fd",
-          "text": "That users have interests"
+          "text": "That users have interests that systems should respect"
         },
         {
           "option_id": "opt_4348eefa64",
-          "text": "That all selection is manipulative"
+          "text": "That showing some options and not others is unavoidable"
         }
       ]
     },
@@ -1182,7 +1182,7 @@
       "options": [
         {
           "option_id": "opt_4e8a7708c7",
-          "text": "It proves recommendation systems are harmless"
+          "text": "It makes users feel more in control of the choices they make online"
         },
         {
           "option_id": "opt_1afc2c183d",
@@ -1190,11 +1190,11 @@
         },
         {
           "option_id": "opt_4f9f2cc29d",
-          "text": "It shows users prefer simple explanations"
+          "text": "It reflects how users prefer simple explanations of technology"
         },
         {
           "option_id": "opt_4776398e8c",
-          "text": "It suggests transparency is impossible"
+          "text": "It suggests that transparency is not realistic for such systems"
         }
       ]
     },
@@ -1208,11 +1208,11 @@
       "options": [
         {
           "option_id": "opt_358837c5db",
-          "text": "Whether language changes at all"
+          "text": "Whether everyday language use changes over a period of time"
         },
         {
           "option_id": "opt_bb6e02a6d6",
-          "text": "Whether dictionaries should contain words"
+          "text": "Whether dictionaries should take account of how words are used"
         },
         {
           "option_id": "opt_89b10c7230",
@@ -1220,7 +1220,7 @@
         },
         {
           "option_id": "opt_e2784c1b58",
-          "text": "Whether people use language differently across contexts"
+          "text": "Whether people use language differently in different contexts"
         }
       ]
     },
@@ -1234,15 +1234,15 @@
       "options": [
         {
           "option_id": "opt_894b931636",
-          "text": "Formal dictionaries should ignore everyday language"
+          "text": "Formal dictionaries should give relatively little weight to everyday usage"
         },
         {
           "option_id": "opt_c3a3c6cc91",
-          "text": "Any frequent expression is appropriate in every context"
+          "text": "Frequency alone is enough to settle whether an expression is appropriate"
         },
         {
           "option_id": "opt_d0b3429d05",
-          "text": "Language change should be prevented where possible"
+          "text": "Language change should be resisted in formal publications and textbooks"
         },
         {
           "option_id": "opt_f7245636c2",
@@ -1260,7 +1260,7 @@
       "options": [
         {
           "option_id": "opt_9c2d7b141e",
-          "text": "It always refers to original materials"
+          "text": "It refers mainly to the materials a building was first made from"
         },
         {
           "option_id": "opt_9a0cf9b245",
@@ -1268,11 +1268,11 @@
         },
         {
           "option_id": "opt_4bf474847a",
-          "text": "It is too vague to be useful in any discussion"
+          "text": "It is usually too vague to be of any use in discussion"
         },
         {
           "option_id": "opt_ded69a4ede",
-          "text": "It proves restoration is preferable to preservation"
+          "text": "It suggests that restoration is usually better than preservation"
         }
       ]
     },
@@ -1286,11 +1286,11 @@
       "options": [
         {
           "option_id": "opt_e07e22e69a",
-          "text": "The word causes people to argue loudly"
+          "text": "The word can make people argue loudly"
         },
         {
           "option_id": "opt_436b970799",
-          "text": "The word is grammatically incorrect"
+          "text": "The word is often used incorrectly in debates"
         },
         {
           "option_id": "opt_fdfd224b7a",
@@ -1298,7 +1298,7 @@
         },
         {
           "option_id": "opt_78129371ef",
-          "text": "The word belongs only in academic essays"
+          "text": "The word is often limited to academic essays"
         }
       ]
     }

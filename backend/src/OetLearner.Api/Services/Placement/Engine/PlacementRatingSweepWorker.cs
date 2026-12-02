@@ -4,10 +4,10 @@ namespace OetLearner.Api.Services.Placement.Engine;
 /// Keeps the placement assessment honest when nobody is looking. A Speaking or Writing submission is
 /// stored first and rated in the background; if that background work is lost (the process restarted, the
 /// task died) the rating is otherwise only restarted when the candidate happens to poll. Every two
-/// minutes this worker restarts the rating of any submitted task that has none, and gives up - queuing
-/// the response for a person - on any task that has waited longer than
-/// <see cref="PlacementProductiveService.MaxAssessingAge"/>, so a response is never "being assessed"
-/// for ever. It calls no AI provider itself (the restarted rating goes through the normal rating
+/// minutes this worker restarts the rating of any submitted task that has none, retries the held ones when
+/// they are due, and marks a task that outlived the whole retry window as a technical outcome the candidate can retry
+/// at no cost (it never queues a response for a person). It also re-assesses, once, every response the retired review
+/// step left queued. It calls no AI provider itself (the restarted rating goes through the normal rating
 /// path). Each pass runs in its own scope; a failed pass is logged and retried, never stops the host.
 /// </summary>
 public sealed class PlacementRatingSweepWorker : BackgroundService
@@ -67,14 +67,14 @@ public sealed class PlacementRatingSweepWorker : BackgroundService
         await using var scope = _scopeFactory.CreateAsyncScope();
         var productive = scope.ServiceProvider.GetRequiredService<PlacementProductiveService>();
         var outcome = await productive.SweepPendingRatingsAsync(ct);
-        if (outcome.Restarted > 0 || outcome.QueuedForReview > 0)
+        if (outcome.Restarted > 0 || outcome.RetriesExhausted > 0)
         {
             _logger.LogInformation(
-                "Placement rating sweep: {Sessions} session(s) scanned, {Pending} task(s) waiting, {Restarted} restarted, {Queued} queued for review.",
+                "Placement rating sweep: {Sessions} session(s) scanned, {Pending} task(s) waiting, {Restarted} restarted, {Exhausted} waiting for the candidate's own retry.",
                 outcome.SessionsScanned,
                 outcome.PendingTasks,
                 outcome.Restarted,
-                outcome.QueuedForReview);
+                outcome.RetriesExhausted);
         }
     }
 }

@@ -92,7 +92,7 @@
       "options": [
         {
           "option_id": "opt_612713b4f9",
-          "text": "bluely"
+          "text": "quickly"
         },
         {
           "option_id": "opt_d0d144161b",
@@ -412,7 +412,7 @@
         },
         {
           "option_id": "opt_04654470fa",
-          "text": "stay yesterday"
+          "text": "have stayed"
         }
       ]
     },
@@ -452,11 +452,11 @@
       "options": [
         {
           "option_id": "opt_6a3d3117e1",
-          "text": "locking yesterday"
+          "text": "lock"
         },
         {
           "option_id": "opt_b5a1cd5575",
-          "text": "lock to"
+          "text": "locked"
         },
         {
           "option_id": "opt_aadb032fa9",
@@ -500,7 +500,7 @@
       "options": [
         {
           "option_id": "opt_967b9105b8",
-          "text": "ever before"
+          "text": "ever"
         },
         {
           "option_id": "opt_d59af96618",
@@ -508,7 +508,7 @@
         },
         {
           "option_id": "opt_62b81fb92e",
-          "text": "already not"
+          "text": "still"
         }
       ]
     },
@@ -892,7 +892,7 @@
         },
         {
           "option_id": "opt_58f4b1659c",
-          "text": "has starting"
+          "text": "has already started"
         },
         {
           "option_id": "opt_24a0fe4e03",
@@ -924,7 +924,7 @@
         },
         {
           "option_id": "opt_61def0e8c7",
-          "text": "be exclude"
+          "text": "be excluded"
         },
         {
           "option_id": "opt_b81918c083",
@@ -936,7 +936,7 @@
       "item_id": "LS-B2-08",
       "module": "LS",
       "band": "B2",
-      "stem": "The proposal is unlikely to be approved ___ further evidence.",
+      "stem": "The committee wants proof first, so the proposal is unlikely to be approved ___ further evidence.",
       "construct": "condition/constraint",
       "domain": "public",
       "topic_family": "approval",
@@ -948,7 +948,7 @@
         },
         {
           "option_id": "opt_101336fee6",
-          "text": "unless of"
+          "text": "unless"
         },
         {
           "option_id": "opt_00df8c6be7",
@@ -984,7 +984,7 @@
         },
         {
           "option_id": "opt_02e1e063c7",
-          "text": "did to"
+          "text": "does"
         }
       ]
     },
@@ -1040,7 +1040,7 @@
         },
         {
           "option_id": "opt_5e07989374",
-          "text": "to resolved"
+          "text": "to resolve"
         }
       ]
     },
@@ -1316,7 +1316,7 @@
         },
         {
           "option_id": "opt_746dc07b73",
-          "text": "beside the point always"
+          "text": "beside the point"
         },
         {
           "option_id": "opt_e0d09fb7e6",
@@ -1336,7 +1336,7 @@
       "options": [
         {
           "option_id": "opt_b23e43e65e",
-          "text": "comparable to only"
+          "text": "comparable"
         },
         {
           "option_id": "opt_f1a521e12e",
@@ -1348,7 +1348,7 @@
         },
         {
           "option_id": "opt_e2f67837af",
-          "text": "comprehensive of"
+          "text": "comprehensive"
         }
       ]
     },
@@ -1396,15 +1396,15 @@
         },
         {
           "option_id": "opt_196a90392f",
-          "text": "unreservedly enthusiastic"
+          "text": "highly enthusiastic"
         },
         {
           "option_id": "opt_8a94d20d0d",
-          "text": "openly hostile"
+          "text": "quietly hostile"
         },
         {
           "option_id": "opt_b489e6fb13",
-          "text": "completely indifferent"
+          "text": "rather indifferent"
         }
       ]
     }

@@ -617,15 +617,14 @@ public static class PlacementEngineSelfCheck
                 && PlacementEntryModes.Normalize(" Reading ") == PlacementEntryModes.Reading;
             return (entryOk, $"reading done={PlacementScope.IsDone(entryReadingDone)}, listening part={PlacementScope.CurrentPart(entryListeningOpen)}, finished early done={PlacementScope.IsDone(entryFinishedEarly)}");
         });
-        Check("retention: past the period is removed; an open review adds a bounded grace", () =>
+        Check("retention: past the period is removed, inside it is kept", () =>
         {
             var now = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero);
             string Ago(int days) => now.AddDays(-days).ToString("o");
-            var recent = PlacementProductiveService.RetentionShouldPrune(Ago(60), false, 90, now);
-            var old = PlacementProductiveService.RetentionShouldPrune(Ago(100), false, 90, now);
-            var oldOpen = PlacementProductiveService.RetentionShouldPrune(Ago(100), true, 90, now);
-            var veryOldOpen = PlacementProductiveService.RetentionShouldPrune(Ago(125), true, 90, now);
-            return (!recent && old && !oldOpen && veryOldOpen, $"60d={recent}, 100d={old}, 100d+review={oldOpen}, 125d+review={veryOldOpen}");
+            var recent = PlacementProductiveService.RetentionShouldPrune(Ago(60), 90, now);
+            var old = PlacementProductiveService.RetentionShouldPrune(Ago(100), 90, now);
+            var veryOld = PlacementProductiveService.RetentionShouldPrune(Ago(125), 90, now);
+            return (!recent && old && veryOld, $"60d={recent}, 100d={old}, 125d={veryOld}");
         });
         Check("history: attempts are compared only when the evidence is comparable", () =>
         {

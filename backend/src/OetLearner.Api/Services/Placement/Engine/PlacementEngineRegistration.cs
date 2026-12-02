@@ -39,7 +39,7 @@ public static class PlacementEngineRegistration
         // Retention sweep (recordings and result-less sessions).
         services.AddHostedService<PlacementRetentionWorker>();
 
-        // Rating sweep: restarts lost background ratings and queues overdue ones for a person.
+        // Rating sweep: restarts lost background ratings, retries held ones and marks the ones past the retry window as retryable.
         services.AddHostedService<PlacementRatingSweepWorker>();
 
         // Launch alerts delivered to the admins (in-app + email) for the critical rules.

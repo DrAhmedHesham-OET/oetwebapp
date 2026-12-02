@@ -241,17 +241,35 @@ public static class PlacementEndpoints
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
             Results.Ok((await gateway.GetResultsStatusAsync(http.UserId(), sessionId, ct)).RootElement));
 
+        // The candidate's own "Retry assessment": restarts the parts whose automatic retries ended, at no cost and with
+        // no new test. The saved responses are reused.
+        placement.MapPost("/session/{sessionId}/result/retry", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
+            Results.Ok((await gateway.RetryAssessmentAsync(http.UserId(), sessionId, ct)).RootElement))
+            .RequireRateLimiting("PerUserWrite");
+
+        // The candidate's downloadable report (PDF): the same sanitised data as the result screen.
+        placement.MapGet("/session/{sessionId}/result/pdf", async (
+            HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
+        {
+            var bytes = await gateway.GetResultPdfAsync(http.UserId(), sessionId, ct);
+            // A personal document: never kept by a shared cache.
+            http.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(bytes, "application/pdf", "placement-test-report.pdf");
+        })
+        .RequireRateLimiting("PerUserWrite");
+
         // Full result: proxied AND persisted into the OET-owned history so
         // engine-side retention can never erase the learner's verifiable
-        // result. Upsert keeps the freshest engine assembly (incl. human
+        // result. Upsert keeps the freshest engine assembly (incl. staff
         // rescores) under the same unique session id.
         placement.MapGet("/session/{sessionId}/result/full", async (
             HttpContext http, PlacementGateway gateway, LearnerDbContext db, string sessionId, CancellationToken ct) =>
         {
             var learnerId = http.UserId();
             var report = await gateway.GetFullResultAsync(learnerId, sessionId, ct);
-            // The stored copy keeps every rating (staff review); the candidate's copy withholds the
-            // indicators of a response still queued for a person.
+            // The stored copy keeps every rating (staff viewer); the candidate's copy withholds the
+            // indicators of a skill that has no committed result.
             // A report labelled "partial" is progress on an attempt that is still open: it never becomes a history row.
             var isProgressOnly = report.RootElement.TryGetProperty("profileType", out var profileType)
                 && profileType.ValueKind == JsonValueKind.String
@@ -409,7 +427,7 @@ public static class PlacementEndpoints
         });
 
         // A Speaking response whose recording cannot be found on the server (both attempts used, nothing
-        // stored to submit). It is closed as an unusable response queued for a person, so the candidate is
+        // stored to submit). It is closed as an honest "could not be assessed" outcome, so the candidate is
         // never stuck. A stored recording is never discarded this way: the server refuses and it is submitted.
         placement.MapPost("/session/{sessionId}/speaking/{taskId}/unavailable", async (
             HttpContext http, PlacementGateway gateway, string sessionId, string taskId, CancellationToken ct) =>
@@ -461,7 +479,7 @@ public static class PlacementEndpoints
         // Granular permissions (the group-level AdminOnly alone is not enough;
         // AdminEndpointAuthorizationInventoryTests). Every console route maps
         // to ReviewOps, matching lib/admin-permissions.ts for /admin/placement:
-        // the page loads health + inventory alongside the queue, so a
+        // the page loads health + inventory alongside the viewer, so a
         // ReviewOps-only reviewer must be able to read them (system_admin
         // passes every policy).
         adminPlacement.MapGet("/health", async (PlacementGateway gateway, CancellationToken ct) =>
@@ -489,11 +507,7 @@ public static class PlacementEndpoints
             Results.Ok(await ops.GetSnapshotAsync(ct)))
             .WithAdminRead("AdminReviewOps");
 
-        adminPlacement.MapGet("/review/queue", async (PlacementGateway gateway, CancellationToken ct) =>
-            Results.Ok((await gateway.GetReviewQueueAsync(ct)).RootElement))
-            .WithAdminRead("AdminReviewOps");
-
-        // Per-task review: an optional ?taskId= selects one submitted task and is
+        // Per-task response viewer: an optional ?taskId= selects one submitted task and is
         // forwarded to the engine as ?task_id=. Engine-issued task ids are short
         // slugs, so anything else is refused here and never reaches the engine.
         adminPlacement.MapGet("/review/{sessionId}", async (
@@ -525,16 +539,6 @@ public static class PlacementEndpoints
             var result = await gateway.RescoreAsync(sessionId, body, new PlacementActor(http.UserId(), http.AdminName()), ct);
             await AuditPlacementAsync(db, http, clock, "PlacementRescored", "PlacementSession", sessionId,
                 new { taskId = StringProperty(body, "task_id"), reason = StringProperty(body, "reason") }, ct);
-            return Results.Ok(result.RootElement);
-        }).WithAdminWrite("AdminReviewOps");
-
-        adminPlacement.MapPost("/review/{sessionId}/human-score", async (
-            HttpContext http, LearnerDbContext db, TimeProvider clock,
-            PlacementGateway gateway, string sessionId, [FromBody] JsonElement body, CancellationToken ct) =>
-        {
-            var result = await gateway.HumanScoreAsync(sessionId, body, new PlacementActor(http.UserId(), http.AdminName()), ct);
-            await AuditPlacementAsync(db, http, clock, "PlacementHumanScored", "PlacementSession", sessionId,
-                new { taskId = StringProperty(body, "task_id") }, ct);
             return Results.Ok(result.RootElement);
         }).WithAdminWrite("AdminReviewOps");
 

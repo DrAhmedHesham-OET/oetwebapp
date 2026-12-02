@@ -454,7 +454,7 @@
       "label": "Cross-text synthesis",
       "target": "150-190 words",
       "focus": "high-level mediation and synthesis",
-      "prompt": "Two commentaries disagree about whether frequent everyday usage should quickly influence dictionary definitions. Summarise the common ground and the precise disagreement without taking a side.",
+      "prompt": "Two commentaries disagree about whether frequent everyday usage should quickly influence dictionary definitions. Commentary A: 'Dictionaries record how people really use words, so a sense that is widely used deserves an entry without a long delay.' Commentary B: 'Wide use shows that a sense exists, not that it suits every context, so editors need more than frequency before they change a definition.' Summarise the common ground and the precise disagreement without taking a side.",
       "task_type": "mediation_synthesis",
       "weight": 0.3,
       "scored_in_writing_level": true,

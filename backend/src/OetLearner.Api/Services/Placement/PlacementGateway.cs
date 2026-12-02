@@ -184,11 +184,37 @@ public sealed class PlacementGateway(
             return Doc(await productive.GetResultStatusAsync(sessionId, ct));
         });
 
+    /// <summary>The candidate's own "Retry assessment": restarts, at no cost and with no new test, the parts whose automatic
+    /// retries ended. The saved responses are reused.</summary>
+    public Task<JsonDocument> RetryAssessmentAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            var restarted = await productive.RetryAssessmentAsync(sessionId, ct);
+            return Doc(new { restarted });
+        });
+
     public Task<JsonDocument> GetFullResultAsync(string uid, string sessionId, CancellationToken ct) =>
         RunAsync(async () =>
         {
             await OwnerAsync(uid, sessionId, ct);
             return Doc(await productive.ComputeFullResultAsync(sessionId, ct));
+        });
+
+    /// <summary>The candidate's downloadable Placement Test report (PDF): the same sanitised report the result screen shows. Only a
+    /// finished result has one, never progress so far or a result that is still being assessed.</summary>
+    public Task<byte[]> GetResultPdfAsync(string uid, string sessionId, CancellationToken ct) =>
+        RunAsync(async () =>
+        {
+            await OwnerAsync(uid, sessionId, ct);
+            var report = await productive.ComputeFullResultAsync(sessionId, ct);
+            if (report.Processing || string.Equals(report.ProfileType, "partial", StringComparison.Ordinal))
+            {
+                throw ApiException.Validation("placement_report_not_ready", "Your report is available once your results are ready.");
+            }
+            var candidateJson = PlacementCandidateView.Sanitise(PlacementJson.Serialize(report));
+            var candidateReport = JsonSerializer.Deserialize<PlacementResultReport>(candidateJson, PlacementJson.Options) ?? report;
+            return PlacementReportPdf.Render(candidateReport);
         });
 
     /// <summary>The report "so far" for an attempt that is still open (never stored, never finishes the attempt).</summary>
@@ -253,9 +279,9 @@ public sealed class PlacementGateway(
             return Doc(await productive.SubmitSpeakingAsync(sessionId, taskId, storagePath, uploadFailures, ct));
         });
 
-    /// <summary>A Speaking response whose recording is not on the server: it is closed as an honest unusable
-    /// response queued for a person, so the candidate is never stuck on it. A stored recording is refused
-    /// here (it must be submitted).</summary>
+    /// <summary>A Speaking response whose recording is not on the server: it is closed as an honest "could not be
+    /// assessed" outcome, so the candidate is never stuck on it. A stored recording is refused here (it must be
+    /// submitted).</summary>
     public Task<JsonDocument> ReportSpeakingRecordingUnavailableAsync(
         string uid, string sessionId, string taskId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -356,10 +382,7 @@ public sealed class PlacementGateway(
         return new PlacementAudioFile(GetAudioPath(fileName), null, "audio/mpeg");
     }
 
-    // ── Reviewer surface (OET admin / expert console) ────────────────
-
-    public Task<JsonDocument> GetReviewQueueAsync(CancellationToken ct) =>
-        RunAsync(async () => Doc(await productive.GetReviewQueueAsync(ct)));
+    // ── Staff response viewer (OET admin / expert console) ───────────
 
     public Task<JsonDocument> GetReviewSessionAsync(string sessionId, string? taskId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -393,40 +416,6 @@ public sealed class PlacementGateway(
     public Task<JsonDocument> RescoreAsync(string sessionId, JsonElement body, PlacementActor actor, CancellationToken ct) =>
         RunAsync(async () => Doc(await productive.RescoreAsync(
             sessionId, TextOf(body, "task_id"), TextOf(body, "reason"), actor, ct)));
-
-    private static Dictionary<string, int> TraitScores(JsonElement body, string name)
-    {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (body.ValueKind != JsonValueKind.Object
-            || !body.TryGetProperty(name, out var obj) || obj.ValueKind != JsonValueKind.Object)
-        {
-            throw ApiException.Validation("placement_score_invalid", $"{name} must be an object of trait scores.");
-        }
-        foreach (var prop in obj.EnumerateObject())
-        {
-            if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetInt32(out var n) || n < 0)
-            {
-                throw ApiException.Validation("placement_score_invalid",
-                    $"{name}: {prop.Name} must be a whole number from 0 to {PlacementTraits.ScoreMax}.");
-            }
-            map[prop.Name] = n;
-        }
-        return map;
-    }
-
-    public Task<JsonDocument> HumanScoreAsync(string sessionId, JsonElement body, PlacementActor actor, CancellationToken ct) =>
-        RunAsync(async () =>
-        {
-            var taskId = TextOf(body, "task_id");
-            if (string.IsNullOrWhiteSpace(taskId))
-            {
-                throw ApiException.Validation("placement_score_invalid", "task_id is required.");
-            }
-            var atLower = TraitScores(body, "at_lower");
-            var atUpper = TraitScores(body, "at_upper");
-            var rationale = TextOf(body, "rationale") ?? string.Empty;
-            return Doc(await productive.HumanScoreAsync(sessionId, taskId, atLower, atUpper, rationale, actor, ct));
-        });
 
     // ── Ops ──────────────────────────────────────────────────────────
 

@@ -132,8 +132,38 @@ public static partial class Tunables
 
     public static readonly Tunable<int> PlacementRatingRetryWindowDays = Int(
         "placement.rating_retry_window_days", AreaPlacement, "Automatic retry window",
-        "How long a held task keeps being retried automatically (default ten years: effectively until it succeeds).",
-        3650, 1, 3650, "days");
+        "How long a held task keeps being retried automatically. After it, the task ends as a plain technical outcome that the candidate can retry with one button at no cost (never a person's queue). Owner brief 2 Dec 2026: retries are bounded.",
+        7, 1, 3650, "days");
+
+    public static readonly Tunable<int> PlacementRatingFastAttempts = Int(
+        "placement.rating_fast_attempts", AreaPlacement, "Fast automatic retries",
+        "How many automatic attempts run at the normal retry interval before the retries slow down to the slow interval.",
+        8, 1, 200, "attempts");
+
+    public static readonly Tunable<int> PlacementRatingSlowRetryMinutes = Int(
+        "placement.rating_slow_retry_minutes", AreaPlacement, "Slow retry interval",
+        "After the fast attempts, a held task is retried every this many minutes until the retry window ends, so a long provider outage does not hammer the provider.",
+        60, 1, 1440, "minutes");
+
+    public static readonly Tunable<int> PlacementResultsTargetMinutes = Int(
+        "placement.results_target_minutes", AreaPlacement, "Results service target",
+        "The target the candidate is shown: results expected within this many minutes of the final submission (or of the stand-alone skill's submission). The countdown runs from a persisted server deadline, so a refresh or a new sign-in never restarts it. When it passes with the result not ready, the screen says the result is delayed and the automatic recovery goes on.",
+        20, 1, 240, "minutes");
+
+    public static readonly Tunable<int> PlacementLegacyRecoveryDays = Int(
+        "placement.legacy_recovery_days", AreaPlacement, "Old queued attempts: recovery window",
+        "Attempts started within this many days that were left 'queued' by the retired review step are assessed automatically after each release, once (the rating is repeated with the saved response, with no new test and no extra credit).",
+        90, 1, 365, "days");
+
+    public static readonly Tunable<double> PlacementSpeakingMinSeconds = Decimal(
+        "placement.speaking_min_seconds", AreaPlacement, "Shortest assessable recording",
+        "A Speaking recording shorter than this has nothing to assess and gets a plain 'could not be assessed' outcome. Anything longer is assessed, however short or weak.",
+        1.0, 0.1, 10, "seconds");
+
+    public static readonly Tunable<double> PlacementSpeakingMinSpeechShare = Decimal(
+        "placement.speaking_min_speech_share", AreaPlacement, "Least speech in a recording",
+        "When the server can measure it, a recording whose share of speech is below this has no speech to assess and gets a plain 'could not be assessed' outcome.",
+        0.08, 0, 0.5);
 
     public static readonly Tunable<int> PlacementMaxDraftChars = Int(
         "placement.max_draft_chars", AreaPlacement, "Longest Writing draft",
@@ -213,7 +243,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> PlacementMaxInlineAudioMb = Int(
         "placement.max_inline_audio_mb", AreaPlacement, "Largest recording rated automatically",
-        "A recording larger than this is queued for a person instead of being sent to the listener model.",
+        "A recording larger than this is not sent to the listener model; it gets a plain 'could not be assessed' outcome and the candidate is asked to record a shorter answer.",
         14, 1, 50, "MB");
 
     // ── Ops alert thresholds (PL-07) ──────────────────────────────────────────

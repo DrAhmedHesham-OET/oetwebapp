@@ -58,16 +58,13 @@ export const SAVE_AND_EXIT_NOTE = 'Your progress is saved. Come back any time fr
 export const PLACEMENT_EXIT_HREF = '/';
 
 /** Banner after a Speaking / Writing response is accepted. 'assessing' is the
- *  normal state and never reads as a problem; human review is mentioned only
- *  when the server says the response was queued for it. */
+ *  normal state and never reads as a problem; a response with nothing to assess says so plainly. */
 export function submissionNotice(status: PlacementSubmitStatus): string {
   switch (status) {
     case 'rated':
       return 'Response saved.';
-    case 'pending_review':
-      return 'Response saved. It is queued for human review.';
-    case 'unusable_queued_for_review':
-      return 'Response saved. It could not be assessed automatically, so it is queued for human review.';
+    case 'not_assessable':
+      return 'Response saved. It could not be assessed because it was blank, silent or unreadable.';
     default:
       return 'Response saved. It is being assessed.';
   }

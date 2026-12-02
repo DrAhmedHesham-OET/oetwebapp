@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, CheckCircle2, Download, RefreshCw, XCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
-import { EmptyState } from '@/components/admin/ui/empty-state';
 import { InfoTip } from '@/components/admin/ui/info-tip';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/form-controls';
+import { Input } from '@/components/ui/form-controls';
 import { InlineAlert } from '@/components/ui/alert';
 import { PlacementAccommodationsCard } from '@/components/admin/placement-accommodations-card';
 import {
@@ -25,15 +24,12 @@ import { fetchAuthorizedObjectUrl } from '@/lib/api/binary';
 import {
   fetchPlacementEngineHealth,
   fetchPlacementInventory,
-  fetchPlacementReviewQueue,
   fetchPlacementReviewSession,
-  humanScorePlacementSession,
   resolvePlacementReviewAudioUrl,
   rescorePlacementSession,
   runPlacementSelfCheck,
   type PlacementEngineHealth,
   type PlacementInventory,
-  type PlacementReviewEntry,
   type PlacementReviewSession,
   type PlacementSelfCheckReport,
 } from '@/lib/api/admin-placement';
@@ -43,46 +39,9 @@ const OBJECTIVE_MODULES = [
   { key: 'RD', label: 'Reading' },
   { key: 'LSN', label: 'Listening' },
 ] as const;
-/**
- * The six rubric traits per module. A human score must carry exactly the traits the
- * server names (it rejects any other set). The server sends the exact list with each
- * review session and `traitsFor` uses that; these two lists only serve a server that
- * predates the field.
- */
-const SPEAKING_TRAITS = ['intelligibility', 'fluency', 'grammar', 'vocabulary', 'coherence', 'communication'] as const;
-const WRITING_TRAITS = ['task_fulfilment', 'organisation', 'cohesion', 'grammar', 'vocabulary', 'register'] as const;
-const DEFAULT_TRAIT_SCORE = '3';
-
-/** The trait keys a human score for this task must carry. */
-function traitsFor(session: PlacementReviewSession): readonly string[] {
-  if (session.traits.length > 0) return session.traits;
-  const isWriting = session.module ? session.module === 'WRT' : session.taskId.startsWith('WRT-');
-  return isWriting ? WRITING_TRAITS : SPEAKING_TRAITS;
-}
-
-/** Reviewer-facing names for the trait keys; an unknown key falls back to a capitalised version of itself. */
-const TRAIT_LABELS: Record<string, string> = {
-  intelligibility: 'Intelligibility',
-  fluency: 'Fluency',
-  grammar: 'Grammar',
-  vocabulary: 'Vocabulary',
-  coherence: 'Coherence',
-  communication: 'Communication / task fulfilment',
-  task_fulfilment: 'Task fulfilment',
-  organisation: 'Organisation',
-  cohesion: 'Cohesion',
-  register: 'Register',
-};
-
-function traitLabel(trait: string): string {
-  return TRAIT_LABELS[trait] ?? trait.charAt(0).toUpperCase() + trait.slice(1).replace(/_/g, ' ');
-}
-
 const TASK_STATUS: Record<string, { label: string; variant: 'warning' | 'danger' | 'info' | 'success' | 'slate' }> = {
-  pending_review: { label: 'Pending review', variant: 'warning' },
-  unusable: { label: 'Unusable', variant: 'danger' },
-  rated: { label: 'Auto rated', variant: 'info' },
-  human_scored: { label: 'Human scored', variant: 'success' },
+  not_assessed: { label: 'Could not be assessed', variant: 'warning' },
+  rated: { label: 'Assessed', variant: 'info' },
 };
 
 /** Candidate recording, fetched with the admin's bearer token. */
@@ -310,25 +269,20 @@ function SelfCheckCard() {
 }
 
 /**
- * Placement review console: the placement engine's pending-review queue. The
- * engine runs inside the OET API, so reviewers act here and never log into
- * anything else. Rescore re-runs the automated rating from the stored
- * recording or text; human score records an expert judgement that supersedes
- * it (append-only). Either one resolves the task: its queue entries disappear,
- * so "Pending reviews" is the true backlog.
+ * Placement responses: every Speaking and Writing response is assessed automatically, so there is no review queue and no
+ * human score. This page shows the engine's health, the operations report, the item bank, the audio studio and the
+ * engine self-check, and opens one saved response (by session id) to read it and, if needed, re-run its automated
+ * assessment.
  */
 export default function AdminPlacementReviewPage() {
   const { role, isAuthenticated, isLoading } = useAdminAuth();
   const isReady = isAuthenticated && role === 'admin' && !isLoading;
-  const [queue, setQueue] = useState<PlacementReviewEntry[] | null>(null);
   const [health, setHealth] = useState<PlacementEngineHealth | null>(null);
   const [selected, setSelected] = useState<PlacementReviewSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rationale, setRationale] = useState('');
-  // One 0-5 score per rubric trait, keyed by trait; an untouched trait reads as the default.
-  const [scores, setScores] = useState<Record<string, string>>({});
+  const [sessionInput, setSessionInput] = useState('');
   const [inventory, setInventory] = useState<PlacementInventory | null>(null);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   // Bumped by the page Refresh button so the Operations card reloads with the rest of the page.
@@ -336,49 +290,28 @@ export default function AdminPlacementReviewPage() {
 
   const refresh = useCallback(async () => {
     setError(null);
-    // Inventory loads independently: an older engine without the report
-    // must not take the review queue down with it.
+    // Inventory loads independently: an older engine without the report must not take the page down with it.
     fetchPlacementInventory()
       .then((result) => {
         setInventory(result);
         setInventoryError(null);
       })
       .catch((err) => setInventoryError(readErrorMessage(err, 'Inventory is not available from the placement engine yet.')));
-    try {
-      const [entries, engineHealth] = await Promise.all([
-        fetchPlacementReviewQueue(),
-        fetchPlacementEngineHealth().catch(() => ({ ready: false }) as PlacementEngineHealth),
-      ]);
-      setQueue(entries);
-      setHealth(engineHealth);
-    } catch (err) {
-      setError(readErrorMessage(err, 'Could not load the review queue.'));
-    }
+    setHealth(await fetchPlacementEngineHealth().catch(() => ({ ready: false }) as PlacementEngineHealth));
   }, []);
 
   useEffect(() => {
     if (isReady) void refresh();
   }, [isReady, refresh]);
 
-  // A human score or a rescore resolves the task, so its queue entries are gone: reload only the backlog.
-  const reloadQueue = useCallback(async () => {
-    try {
-      setQueue(await fetchPlacementReviewQueue());
-    } catch (err) {
-      setError(readErrorMessage(err, 'Could not refresh the review queue.'));
-    }
-  }, []);
-
-  // Without a taskId the engine opens the first task needing human attention.
+  // Without a taskId the engine opens the first task that could not be assessed, else the first task.
   const openSession = useCallback(async (sessionId: string, taskId?: string) => {
     setNotice(null);
     setError(null);
     try {
       setSelected(await fetchPlacementReviewSession(sessionId, taskId));
-      setRationale('');
-      setScores({});
     } catch (err) {
-      setError(readErrorMessage(err, 'Could not load the review session.'));
+      setError(readErrorMessage(err, 'Could not load that response.'));
     }
   }, []);
 
@@ -390,53 +323,17 @@ export default function AdminPlacementReviewPage() {
     try {
       await rescorePlacementSession(selected.sessionId, {
         taskId: selected.taskId,
-        reason: 'Rescored from the placement review console',
+        reason: 'Re-run from the placement responses page',
       });
       // openSession clears the notice, so the notice is set after it.
       await openSession(selected.sessionId, selected.taskId);
-      await reloadQueue();
-      setNotice('Rescore recorded. The pending queue has been refreshed.');
+      setNotice('Assessment re-run and recorded.');
     } catch (err) {
-      setError(readErrorMessage(err, 'Could not rescore the session.'));
+      setError(readErrorMessage(err, 'Could not re-run the assessment.'));
     } finally {
       setBusy(false);
     }
-  }, [busy, openSession, reloadQueue, selected]);
-
-  const humanScore = useCallback(async () => {
-    if (!selected || busy) return;
-    // Not derived from selected.atLower: a pending_review rating has empty maps.
-    const values: Record<string, number> = {};
-    for (const trait of traitsFor(selected)) {
-      const raw = (scores[trait] ?? DEFAULT_TRAIT_SCORE).trim();
-      if (!/^[0-5]$/.test(raw)) {
-        setError(`${traitLabel(trait)} needs a whole-number rubric score from 0 to 5.`);
-        return;
-      }
-      values[trait] = Number(raw);
-    }
-    if (rationale.trim().length < 10) {
-      setError('A rationale of at least 10 characters is required for a human score.');
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    setError(null);
-    try {
-      // Lower and upper are the same judgement: a human scores one value per trait.
-      await humanScorePlacementSession(selected.sessionId, selected.taskId, { ...values }, { ...values }, rationale.trim());
-      // openSession clears the notice, so the notice is set after it.
-      await openSession(selected.sessionId, selected.taskId);
-      await reloadQueue();
-      setNotice('Human score recorded (append-only). The pending queue has been refreshed; the session result recomputes on next view.');
-    } catch (err) {
-      setError(readErrorMessage(err, 'Could not record the human score.'));
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, openSession, rationale, reloadQueue, scores, selected]);
-
-  const traits = selected ? traitsFor(selected) : [];
+  }, [busy, openSession, selected]);
 
   // The server's thin-band rule (9 operational items unless it says otherwise): the same one the item-bank
   // colours and the thin-cell list use, so the KPI and the list always agree.
@@ -459,7 +356,7 @@ export default function AdminPlacementReviewPage() {
     <div className="space-y-6">
       <PageHeader
         className="mb-0 sm:mb-0"
-        title="Placement review"
+        title="Placement responses"
         description={`Placement engine: ${health ? (health.ready ? 'ready' : 'not ready') : 'unknown'}`}
         icon={<Activity className="h-5 w-5" />}
         actions={
@@ -480,15 +377,7 @@ export default function AdminPlacementReviewPage() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
       {notice ? <InlineAlert variant="success">{notice}</InlineAlert> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile
-          size="sm"
-          label="Pending reviews"
-          value={queue?.length ?? '-'}
-          tone={queue ? (queue.length > 0 ? 'warning' : 'success') : 'default'}
-          hint="A task leaves the queue once it is scored or rescored"
-          loading={!queue && !error}
-        />
+      <div className="grid gap-3 sm:grid-cols-3">
         <KpiTile
           size="sm"
           label="Engine"
@@ -524,41 +413,45 @@ export default function AdminPlacementReviewPage() {
         />
       </div>
 
-      {/* Loads on its own: a failed operations report never blanks the queue or the item bank. */}
-      <PlacementOpsCard reloadSignal={opsReload} />
+      {/* Loads on its own: a failed operations report never blanks the item bank. */}
+      <PlacementOpsCard
+        reloadSignal={opsReload}
+        onOpenSession={(sessionId) => {
+          setSessionInput(sessionId);
+          void openSession(sessionId);
+        }}
+      />
 
       <Card>
         <CardHeader>
-          <CardTitle>Pending reviews</CardTitle>
+          <CardTitle>Open a saved response</CardTitle>
         </CardHeader>
-        <CardContent>
-          {!queue ? (
-            <p className="text-sm text-muted">Loading…</p>
-          ) : queue.length === 0 ? (
-            <EmptyState
-              title="No pending reviews"
-              description="A task leaves this list once it has a human score or a rescore."
-            />
-          ) : (
-            <ul className="divide-y divide-border">
-              {queue.map((entry, index) => (
-                <li key={`${entry.sessionId}-${entry.flagType}-${index}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-navy">{entry.details}</p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {entry.sessionId} · {entry.module} · {new Date(entry.timestamp).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="slate">{entry.flagType}</Badge>
-                    <Button size="sm" variant="outline" onClick={() => void openSession(entry.sessionId, entry.taskId ?? undefined)}>
-                      Review
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+        <CardContent className="space-y-3">
+          <p className="text-xs text-muted">
+            Every response is assessed automatically and there is no review queue. Use "Open response" in the Operations
+            report above, or paste a full session id, to read the saved response and, if needed, re-run its automated assessment.
+          </p>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (sessionInput.trim()) void openSession(sessionInput.trim());
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <label htmlFor="placement-open-session" className="mb-1 block text-xs font-medium text-muted">
+                Session id
+              </label>
+              <Input
+                id="placement-open-session"
+                value={sessionInput}
+                onChange={(event) => setSessionInput(event.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="outline" disabled={busy || !sessionInput.trim()}>
+              Open
+            </Button>
+          </form>
         </CardContent>
       </Card>
 
@@ -636,45 +529,10 @@ export default function AdminPlacementReviewPage() {
               </div>
             ) : null}
 
-            <div className="space-y-3 border-t border-border pt-4">
-              {/* One score per trait the server names for this task (six per module). */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {traits.map((trait) => (
-                  <div key={trait}>
-                    <label htmlFor={`placement-score-${trait}`} className="mb-1 block text-xs font-medium text-muted">
-                      {traitLabel(trait)} (0–5)
-                    </label>
-                    <Input
-                      id={`placement-score-${trait}`}
-                      value={scores[trait] ?? DEFAULT_TRAIT_SCORE}
-                      onChange={(event) => setScores((current) => ({ ...current, [trait]: event.target.value }))}
-                      inputMode="numeric"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="min-w-0 flex-1">
-                  <label htmlFor="placement-human-rationale" className="mb-1 block text-xs font-medium text-muted">
-                    Human score rationale (append-only)
-                  </label>
-                  <Textarea
-                    id="placement-human-rationale"
-                    rows={2}
-                    value={rationale}
-                    onChange={(event) => setRationale(event.target.value)}
-                    placeholder="Why this differs from the automated rating…"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => void rescore()} disabled={busy}>
-                    Re-run rating
-                  </Button>
-                  <Button onClick={() => void humanScore()} disabled={busy}>
-                    Record human score
-                  </Button>
-                </div>
-              </div>
+            <div className="border-t border-border pt-4">
+              <Button variant="outline" onClick={() => void rescore()} disabled={busy}>
+                Re-run assessment
+              </Button>
             </div>
           </CardContent>
         </Card>

@@ -222,7 +222,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
     AdminPermission.ContentPublish,
   ],
   '/admin/permissions': [AdminPermission.ManagePermissions],
-  /** Placement review queue: candidate audio playback, re-rate, human score. */
+  /** Placement responses: candidate audio playback and re-run of the automated assessment. */
   '/admin/placement': [AdminPermission.ReviewOps],
   '/admin/playbook': [AdminPermission.SystemAdmin],
   '/admin/private-speaking': [AdminPermission.ReviewOps],

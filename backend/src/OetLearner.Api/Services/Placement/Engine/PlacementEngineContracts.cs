@@ -67,12 +67,11 @@ public interface IPlacementSessionStore
 
     Task<bool> ReviewFlagExistsAsync(string sessionId, string flagType, CancellationToken ct);
 
-    /// <summary>Remove the review-queue entries of one task (or, with a null task, of the whole session)
-    /// once a person has scored or rescored it, so the queue shows only work still waiting. Returns how
-    /// many entries were removed.</summary>
+    /// <summary>Remove the flags the retired review step left on one task (or, with a null task, on the whole session).
+    /// Returns how many entries were removed.</summary>
     Task<int> ResolveReviewFlagsAsync(string sessionId, string? taskId, CancellationToken ct);
 
-    /// <summary>Remove every review-queue entry of a deleted session.</summary>
+    /// <summary>Remove every leftover review-flag row of a deleted session.</summary>
     Task<int> DeleteReviewFlagsForSessionAsync(string sessionId, CancellationToken ct);
 }
 
@@ -94,7 +93,7 @@ public sealed class PlacementWritingStart
 }
 
 /// <summary>What one rating-sweep pass saw and did.</summary>
-public sealed record PlacementSweepResult(int SessionsScanned, int PendingTasks, int Restarted, int QueuedForReview);
+public sealed record PlacementSweepResult(int SessionsScanned, int PendingTasks, int Restarted, int RetriesExhausted);
 
 /// <summary>Where candidate recordings live (the platform file storage, never a raw path).</summary>
 public interface IPlacementRecordingStore
@@ -176,7 +175,7 @@ public sealed class PlacementSubmissionResult
 {
     [JsonPropertyName("accepted")] public bool Accepted { get; set; } = true;
     [JsonPropertyName("task_id")] public string TaskId { get; set; } = string.Empty;
-    /// <summary>"rated" | "assessing" | "pending_review" | "unusable_queued_for_review".</summary>
+    /// <summary>"rated" | "assessing" | "not_assessable" (an honest outcome for a blank, silent or corrupt response).</summary>
     [JsonPropertyName("status")] public string Status { get; set; } = "assessing";
     /// <summary>True/false once a rating exists; null while the assessment is still running.</summary>
     [JsonPropertyName("usable")] public bool? Usable { get; set; }
@@ -191,6 +190,8 @@ public sealed class PlacementResultStatus
     [JsonPropertyName("complete")] public bool Complete { get; set; }
     /// <summary>True when no submitted task is still being assessed (the full report is final).</summary>
     [JsonPropertyName("assessed")] public bool Assessed { get; set; }
+    /// <summary>Tasks whose result is COMMITTED: a validated score, or an honest "could not be assessed" outcome. A task that is
+    /// queued, running or waiting for a retry is never counted (owner brief 2 Dec 2026, B01).</summary>
     [JsonPropertyName("speaking_ratings")] public int SpeakingRatings { get; set; }
     [JsonPropertyName("writing_ratings")] public int WritingRatings { get; set; }
     [JsonPropertyName("speaking_submitted")] public int SpeakingSubmitted { get; set; }
@@ -200,6 +201,31 @@ public sealed class PlacementResultStatus
     [JsonPropertyName("retrying")] public int Retrying { get; set; }
     /// <summary>When the earliest held task is tried again (ISO), if any.</summary>
     [JsonPropertyName("next_retry_at")] public string? NextRetryAt { get; set; }
+    /// <summary>The server's clock when this was read; the countdown is drawn from it, never from the browser's clock.</summary>
+    [JsonPropertyName("server_now")] public string ServerNow { get; set; } = string.Empty;
+    /// <summary>When the final submission (or the stand-alone skill's submission) was stored: the start of the service clock.</summary>
+    [JsonPropertyName("submitted_at")] public string? SubmittedAt { get; set; }
+    /// <summary>The persisted server deadline of the service target (submission plus the target minutes). A refresh, an exit or a
+    /// new sign-in never moves it.</summary>
+    [JsonPropertyName("results_due_at")] public string? ResultsDueAt { get; set; }
+    [JsonPropertyName("target_minutes")] public int TargetMinutes { get; set; }
+    /// <summary>True once the target has passed and the result is still not ready: the screen says so honestly and the automatic
+    /// recovery goes on. Never a restarted countdown.</summary>
+    [JsonPropertyName("delayed")] public bool Delayed { get; set; }
+    /// <summary>True when a task ended in a technical outcome the candidate can retry at no cost.</summary>
+    [JsonPropertyName("can_retry")] public bool CanRetry { get; set; }
+    /// <summary>Progress per skill (Speaking, Writing): how many submitted tasks have a committed result.</summary>
+    [JsonPropertyName("skills")] public List<PlacementSkillProgress> Skills { get; set; } = new();
+}
+
+public sealed class PlacementSkillProgress
+{
+    /// <summary>"SPK" | "WRT".</summary>
+    [JsonPropertyName("skill")] public string Skill { get; set; } = string.Empty;
+    [JsonPropertyName("total")] public int Total { get; set; }
+    [JsonPropertyName("committed")] public int Committed { get; set; }
+    /// <summary>"waiting" | "assessing" | "retrying" | "done".</summary>
+    [JsonPropertyName("state")] public string State { get; set; } = "waiting";
 }
 
 // ── Rating ───────────────────────────────────────────────────────────────────
@@ -221,6 +247,14 @@ public sealed class PlacementSpeakingRatingRequest
     /// <summary>"audio/wav" | "audio/mp4" | "audio/webm" | "application/octet-stream".</summary>
     public string AudioMime { get; set; } = "application/octet-stream";
     public PlacementAudioMetrics Metrics { get; set; } = new();
+    /// <summary>The listener's report from an earlier attempt at this same recording, and the hash of that recording. When both
+    /// match, the audio is not listened to (and paid for) again.</summary>
+    public string? SavedListeningReport { get; set; }
+    public string? SavedListeningAudioHash { get; set; }
+    /// <summary>Set by the rating service: the report and recording hash of the listening step that just ran, so the caller saves
+    /// them even when the rating step after it fails.</summary>
+    public string? ListeningReportToSave { get; set; }
+    public string? ListeningAudioHashToSave { get; set; }
 }
 
 public sealed class PlacementWritingRatingRequest
@@ -232,15 +266,18 @@ public sealed class PlacementWritingRatingRequest
     public string TaskType { get; set; } = string.Empty;
     public string PromptText { get; set; } = string.Empty;
     public string CandidateText { get; set; } = string.Empty;
+    /// <summary>How many automatic attempts at this task have already ended without a rating: it makes each attempt's
+    /// provider operation id its own, so two server processes cannot both run (and bill) the same attempt.</summary>
+    public int PriorFailedAttempts { get; set; }
 }
 
-/// <summary>Automated rating. Honest by construction: a rating is either grounded
-/// in the real recording / text and produced by a configured provider, or it is a
-/// <c>usable:false</c> "pending_review" placeholder. Never simulated.</summary>
+/// <summary>Automated rating. Honest by construction: a rating is grounded in the real recording / text and produced by a
+/// configured provider, or it is an honest "could not be assessed" outcome (<c>usable:false</c> with a reason), or the task is held
+/// and retried automatically. Never simulated, never a human queue.</summary>
 public interface IPlacementRatingService
 {
-    /// <summary>Never throws for provider problems (they become a pending_review
-    /// rating); only caller cancellation propagates.</summary>
+    /// <summary>Never throws for provider problems (they become a held, automatically retried rating); only caller
+    /// cancellation propagates.</summary>
     Task<PlacementProductiveRating> RateSpeakingAsync(PlacementSpeakingRatingRequest request, CancellationToken ct);
 
     Task<PlacementProductiveRating> RateWritingAsync(PlacementWritingRatingRequest request, CancellationToken ct);

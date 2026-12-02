@@ -38,23 +38,21 @@ public sealed record PlacementOpsTruth(
 public sealed record PlacementOpsProcessing(
     int PendingTasks,
     int? OldestPendingSeconds,
-    int OpenReviewSessions,
-    int OpenReviewEntries,
     int AssessedTasks30d,
     int? MedianSeconds,
     int? P95Seconds,
-    int TimedOutToReview30d,
     // Responses held for the automatic retry schedule after a temporary provider error (a subset of
     // PendingTasks): how many, when the next attempt is due, and the last error code of each.
     int WaitingForRetry,
     string? NextRetryAt,
     IReadOnlyDictionary<string, int> RetryReasons,
+    // Responses whose automatic retries ran past the retry window: saved, waiting for the candidate's own "Retry assessment".
     int RetriesExhausted30d,
-    // Of the responses rated in the last 30 days, how many ended with a person (an unusable or pending-review
-    // first rating, or a rating queued for review) and what share of the total that is.
+    // Of the responses rated in the last 30 days, how many ended as an honest "could not be assessed" outcome (blank, silent,
+    // unreadable, not English) and what share of the total that is. Never a person's queue.
     int RatedTasks30d,
-    int HumanReviewTasks30d,
-    double? HumanReviewRate30dPercent,
+    int NotAssessedTasks30d,
+    double? NotAssessedRate30dPercent,
     // Every task that has had at least one failed automatic attempt (newest first, at most 60): the retry loop, traceable.
     IReadOnlyList<PlacementOpsRetryTask> RetryTasks);
 
@@ -70,7 +68,7 @@ public sealed record PlacementOpsRetryTask(
     string? LastErrorAt,
     string? NextAttemptAt,
     IReadOnlyList<PlacementOpsRetryAttempt> Log,
-    // The full session id (admin only, the same id the review console opens): the "Retry now" action needs it.
+    // The full session id (admin only, the same id the response viewer opens): the "Retry now" action needs it.
     string SessionId = "");
 
 public sealed record PlacementOpsRetryAttempt(string At, string Reason, string? Detail);
@@ -112,7 +110,8 @@ public sealed record PlacementOpsAttemptTrace(
     int FailedCalls,
     bool FallbackUsed,
     string? ResultSaved,
-    IReadOnlyList<PlacementOpsAttemptCall> Calls);
+    IReadOnlyList<PlacementOpsAttemptCall> Calls,
+    string SessionId = "");
 
 /// <summary>One provider route (a feature on a provider): its calls, success rate, latency, tokens and cost.</summary>
 public sealed record PlacementOpsRouteStat(
@@ -364,9 +363,8 @@ public sealed class PlacementOpsService(
             WritingRaterConfigured: availability.Writing);
 
         var sessions = await store.ListUpdatedSinceAsync(now.AddDays(-31), ct);
-        var flags = await store.ListReviewFlagsAsync(ct);
 
-        var processing = BuildProcessing(sessions, flags, now);
+        var processing = BuildProcessing(sessions, now);
         var traffic = BuildTraffic(sessions, now);
         var usage = await LoadUsageAsync(now, ct);
         var cost = BuildCost(sessions, usage, now);
@@ -423,12 +421,12 @@ public sealed class PlacementOpsService(
             }
             if (!state.TaskMeta.TryGetValue(taskId, out var meta) || string.IsNullOrEmpty(meta.NextRatingAttemptAt))
             {
-                return new PlacementOpsRetryNowResult(false, "That response is not waiting for an automatic retry: it is being rated right now, or a person has it.");
+                return new PlacementOpsRetryNowResult(false, "That response is not waiting for an automatic retry: it is being rated right now, or it already has its rating.");
             }
             // An attempt another process has already claimed is pushed well past the retry interval: bringing it forward
             // would let a second process start a second rating, so it is left alone.
             if (TryParse(meta.NextRatingAttemptAt, out var dueAt) && TryParse(meta.LastRatingErrorAt, out var failedAt)
-                && dueAt > failedAt.AddMinutes(Tun.PlacementRatingRetryMinutes.Value + 2))
+                && dueAt > failedAt.AddMinutes(Math.Max(Tun.PlacementRatingRetryMinutes.Value, Tun.PlacementRatingSlowRetryMinutes.Value) + 2))
             {
                 return new PlacementOpsRetryNowResult(false, "An attempt is already running for this response.");
             }
@@ -488,16 +486,14 @@ public sealed class PlacementOpsService(
 
     private static PlacementOpsProcessing BuildProcessing(
         IReadOnlyList<PlacementSessionState> sessions,
-        IReadOnlyList<PlacementReviewFlag> flags,
         DateTimeOffset now)
     {
         var cutoff = now.AddDays(-30);
         var pending = 0;
         double? oldest = null;
         var latencies = new List<double>();
-        var timedOut = 0;
         var rated = 0;
-        var toPerson = 0;
+        var notAssessed = 0;
         var waitingForRetry = 0;
         var exhausted = 0;
         DateTimeOffset? nextRetry = null;
@@ -522,9 +518,11 @@ public sealed class PlacementOpsService(
                         if (hasLive)
                         {
                             var firstRating = ratings.OrderBy(r => r.CreatedAt, StringComparer.Ordinal).First();
-                            retryStatus = firstRating.Rater == "pending_review" || !firstRating.Usable || firstRating.HumanReviewStatus == "queued"
-                                ? "sent_to_person"
-                                : "rated";
+                            retryStatus = firstRating.Usable ? "rated" : "not_assessed";
+                        }
+                        else if (meta.RatingExhausted)
+                        {
+                            retryStatus = "exhausted";
                         }
                         else
                         {
@@ -550,6 +548,15 @@ public sealed class PlacementOpsService(
                         // in the pending count and the retry alert for as long as it is held, however old it is.
                         var retryAt = meta?.NextRatingAttemptAt;
                         var heldForRetry = !string.IsNullOrEmpty(retryAt);
+
+                        // Ran past the retry window: saved and waiting for the candidate's own retry, however old it is,
+                        // so it never counts toward the "assessments are not finishing" age.
+                        if (meta is { RatingExhausted: true })
+                        {
+                            pending++;
+                            exhausted++;
+                            continue;
+                        }
 
                         // An abandoned attempt older than the rating sweep's window is history, not a queue:
                         // counting it would raise a stuck-assessment alert for ever. A held task is never
@@ -585,48 +592,33 @@ public sealed class PlacementOpsService(
                     // The first rating of the task is the automated assessment; later ones are staff re-scores.
                     var first = ratings.OrderBy(r => r.CreatedAt, StringComparer.Ordinal).First();
                     rated++;
-                    if (first.Rater == "pending_review" || !first.Usable || first.HumanReviewStatus == "queued")
+                    if (!first.Usable)
                     {
-                        toPerson++;
+                        notAssessed++;
                     }
                     if (TryParse(first.CreatedAt, out var ratedAt))
                     {
-                        if (string.Equals(first.UnusableReason, "rating_timed_out", StringComparison.Ordinal))
-                        {
-                            timedOut++;
-                        }
-                        else if (string.Equals(first.UnusableReason, "rating_retries_exhausted", StringComparison.Ordinal))
-                        {
-                            exhausted++;
-                        }
-                        else if (first.Rater != "human")
-                        {
-                            latencies.Add(Math.Max((ratedAt - submittedAt).TotalSeconds, 0));
-                        }
+                        latencies.Add(Math.Max((ratedAt - submittedAt).TotalSeconds, 0));
                     }
                 }
             }
         }
 
         latencies.Sort();
-        var reviewSessions = flags.Select(f => f.SessionId).Distinct(StringComparer.Ordinal).Count();
 
         return new PlacementOpsProcessing(
             PendingTasks: pending,
             OldestPendingSeconds: oldest == null ? null : (int)Math.Round(oldest.Value),
-            OpenReviewSessions: reviewSessions,
-            OpenReviewEntries: flags.Count,
             AssessedTasks30d: latencies.Count,
             MedianSeconds: Percentile(latencies, 0.5),
             P95Seconds: Percentile(latencies, 0.95),
-            TimedOutToReview30d: timedOut,
             WaitingForRetry: waitingForRetry,
             NextRetryAt: nextRetry?.ToString("o", CultureInfo.InvariantCulture),
             RetryReasons: retryReasons,
             RetriesExhausted30d: exhausted,
             RatedTasks30d: rated,
-            HumanReviewTasks30d: toPerson,
-            HumanReviewRate30dPercent: rated == 0 ? null : Math.Round(100.0 * toPerson / rated, 1),
+            NotAssessedTasks30d: notAssessed,
+            NotAssessedRate30dPercent: rated == 0 ? null : Math.Round(100.0 * notAssessed / rated, 1),
             RetryTasks: retryTasks.OrderByDescending(t => t.LastErrorAt ?? string.Empty, StringComparer.Ordinal).Take(60).ToList());
     }
 
@@ -948,7 +940,7 @@ public sealed class PlacementOpsService(
             new PlacementOpsCostLever(Tun.PlacementMaxRecordingMb.Key, "Largest Speaking recording", Whole(Tun.PlacementMaxRecordingMb.Value) + " MB",
                 "Largest recording the server accepts and stores."),
             new PlacementOpsCostLever(Tun.PlacementMaxInlineAudioMb.Key, "Largest recording rated automatically", Whole(Tun.PlacementMaxInlineAudioMb.Value) + " MB",
-                "A larger recording is queued for a person instead of being sent to the listener."),
+                "A larger recording is not sent to the listener: that part shows as \"could not be assessed\" and the candidate can take the Speaking test again."),
             new PlacementOpsCostLever(Tun.PlacementRatingRetryMinutes.Key, "Automatic retry interval", Whole(Tun.PlacementRatingRetryMinutes.Value) + " minutes",
                 "A longer wait means fewer calls against a provider that is down."),
             new PlacementOpsCostLever(Tun.PlacementProviderGate.Key, "Parallel rating calls", Whole(Tun.PlacementProviderGate.Value),
@@ -1380,8 +1372,8 @@ public sealed class PlacementOpsService(
                             .FirstOrDefault();
 
                         var outcome = live is null
-                            ? (string.IsNullOrEmpty(meta?.NextRatingAttemptAt) ? "pending" : "waiting")
-                            : live.Rater == "pending_review" || !live.Usable || live.HumanReviewStatus == "queued" ? "sent_to_person" : "rated";
+                            ? (!string.IsNullOrEmpty(meta?.NextRatingAttemptAt) ? "waiting" : meta is { RatingExhausted: true } ? "exhausted" : "pending")
+                            : !live.Usable ? "not_assessed" : "rated";
                         double? seconds = live is not null && TryParse(live.CreatedAt, out var ratedAt) && TryParse(meta?.SubmittedAt, out var submittedAt) && ratedAt >= submittedAt
                             ? Math.Round((ratedAt - submittedAt).TotalSeconds)
                             : null;
@@ -1404,7 +1396,8 @@ public sealed class PlacementOpsService(
                             calls.Count(c => !c.Succeeded),
                             calls.Any(c => c.Step.StartsWith("Second rater", StringComparison.Ordinal) || c.Step.StartsWith("Listener (backup", StringComparison.Ordinal)),
                             savedStatus.GetValueOrDefault(session.SessionId),
-                            calls));
+                            calls,
+                            session.SessionId));
                     }
                 }
             }
@@ -1492,17 +1485,17 @@ public sealed class PlacementOpsService(
         }
 
         // (e2) Responses held for the automatic retry after a temporary provider error. They are not lost and not
-        // with a person: the rating sweep retries each one every 15 minutes (for up to a day) on its own.
+        // with a person: the rating sweep retries each one automatically (every 15 minutes at first, then hourly).
         if (processing.WaitingForRetry > 0)
         {
             var reasons = string.Join(", ", processing.RetryReasons.OrderByDescending(p => p.Value).Take(3).Select(p => $"{p.Key} x{p.Value}"));
             alerts.Add(new PlacementOpsAlert("placement_provider_retrying", "warning", "Waiting for the AI provider",
-                $"{processing.WaitingForRetry} response(s) are held for an automatic retry every 15 minutes after a temporary provider problem ({reasons}). Next attempt: {processing.NextRetryAt ?? "soon"}. Nothing needs doing unless this does not clear."));
+                $"{processing.WaitingForRetry} response(s) are held for an automatic retry after a temporary provider problem ({reasons}). Next attempt: {processing.NextRetryAt ?? "soon"}. Nothing needs doing unless this does not clear."));
         }
         if (processing.RetriesExhausted30d > 0)
         {
             alerts.Add(new PlacementOpsAlert("placement_retries_exhausted", "critical", "Automatic retries ran out",
-                $"{processing.RetriesExhausted30d} response(s) in the last 30 days were still unrated after a day of automatic retries and were queued for human review. Check the OpenCode provider."));
+                $"{processing.RetriesExhausted30d} response(s) were still unrated after the whole automatic retry window. Their answers are saved and the candidate can select Retry assessment at no cost. Check the OpenCode provider."));
         }
 
         // (e3) Request tracking: placement AI calls failing in the last day.
@@ -1543,7 +1536,7 @@ public sealed class PlacementOpsService(
         if (truth.Enabled && (!truth.SpeakingRaterConfigured || !truth.WritingRaterConfigured))
         {
             alerts.Add(new PlacementOpsAlert("placement_rater_missing", "warning", "Automated assessment is not fully configured",
-                "Responses are queued for human review until the OpenCode provider is active with its key (Admin > AI providers)."));
+                "Responses cannot be assessed (they are saved and retried automatically) until the OpenCode provider is active with its key (Admin > AI providers)."));
         }
         if (cost.SpeakingPriceMissing)
         {

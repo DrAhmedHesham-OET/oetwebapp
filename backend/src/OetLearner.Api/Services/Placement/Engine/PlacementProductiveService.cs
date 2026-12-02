@@ -38,8 +38,8 @@ public sealed partial class PlacementProductiveService
     /// (a second call would be billed twice).</summary>
     private static TimeSpan InFlightStaleAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementInFlightStaleMinutes.Value);
 
-    /// <summary>How long a submitted task may wait for its automated rating before the sweep
-    /// gives up and queues it for a person, so a response is never "being assessed" forever.</summary>
+    /// <summary>How long a submitted task may wait for its automated rating before the sweep stops treating it as a
+    /// normal run and puts it on the automatic retry schedule, so a response is never "being assessed" forever.</summary>
     public static TimeSpan MaxAssessingAge => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementMaxAssessingMinutes.Value);
 
     /// <summary>A submitted task with no rating after this long (and nothing in flight here) is restarted
@@ -48,14 +48,26 @@ public sealed partial class PlacementProductiveService
     /// process (a blue/green overlap) has already ended and is never started a second time.</summary>
     private static TimeSpan SweepRestartAfter => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementSweepRestartMinutes.Value);
 
-    /// <summary>Owner order 2026-10-23: after a TEMPORARY provider error (a timeout, a busy or unreachable provider ...) the
-    /// task is not sent to a person; the rating sweep retries it automatically every 15 minutes, for as long as it takes.</summary>
+    /// <summary>After a provider error (a timeout, a busy or unreachable provider ...) the task is never sent to a person; the
+    /// rating sweep retries it automatically: every 15 minutes for the first few attempts, then hourly (bounded retries,
+    /// owner brief 2 Dec 2026), until the retry window ends.</summary>
     public static TimeSpan RatingRetryInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingRetryMinutes.Value);
 
-    /// <summary>Owner order 2026-10-23: "keep retrying until the task is achieved". The window is ten years, i.e. a held task is
-    /// never sent to a person because retries ran out; only a result that is not a provider problem (an unreadable or empty
-    /// recording, the model's own verdict) ever reaches a person.</summary>
+    /// <summary>The interval after the fast attempts: a long outage does not hammer the provider.</summary>
+    private static TimeSpan SlowRetryInterval => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingSlowRetryMinutes.Value);
+
+    /// <summary>The wait before the next automatic attempt, given how many have already failed.</summary>
+    private static TimeSpan RetryDelayAfter(int failedAttempts) =>
+        failedAttempts < OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingFastAttempts.Value
+            ? RatingRetryInterval
+            : SlowRetryInterval;
+
+    /// <summary>How long a held task keeps being retried automatically. When it ends the task becomes a plain technical outcome
+    /// the candidate can retry with one button at no cost (never a person's queue, never an invented level).</summary>
     public static TimeSpan RatingRetryWindow => TimeSpan.FromDays(OetLearner.Api.Services.TunableConfig.Tunables.PlacementRatingRetryWindowDays.Value);
+
+    /// <summary>The service target shown to the candidate.</summary>
+    private static TimeSpan ResultsTarget => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.PlacementResultsTargetMinutes.Value);
 
     /// <summary>"sessionId:taskId" → when a background rating for it started.
     /// Process-wide on purpose: it stops the status poll from starting a second
@@ -204,6 +216,20 @@ public sealed partial class PlacementProductiveService
     }
 
     private static int ClampCount(int? value, int max) => Math.Min(Math.Max(value ?? 0, 0), max);
+
+    /// <summary>Starts the service clock once, the moment the attempt has nothing left to submit (the last part of the complete
+    /// test, or the stand-alone skill): the submission time and the server deadline are saved on the session, so a refresh, an
+    /// exit or a new sign-in never restarts the countdown. Must run inside a mutation.</summary>
+    private void StampServiceClock(PlacementSessionState s)
+    {
+        if (s.AssessmentSubmittedAt != null || !PlacementScope.IsDone(s))
+        {
+            return;
+        }
+        var now = _clock.GetUtcNow();
+        s.AssessmentSubmittedAt = now.ToString("o");
+        s.ResultsDueAt = now.Add(ResultsTarget).ToString("o");
+    }
 
     private static bool HasLiveRating(PlacementProductiveState state, string taskId)
     {
@@ -769,6 +795,7 @@ public sealed partial class PlacementProductiveService
                     spk.Status = "complete";
                     spk.CompletedAt ??= Now();
                 }
+                StampServiceClock(s);
                 return true;
             },
             ct);
@@ -792,10 +819,10 @@ public sealed partial class PlacementProductiveService
 
     /// <summary>A Speaking response whose recording is not on the server (both attempts are used, yet no
     /// stored file can be submitted). The candidate must never be stuck on it: the response is closed as
-    /// an honest unusable response queued for a person - never a guessed score - and the assessment goes
-    /// on. A stored recording is never discarded this way; it must be submitted. Attempts that failed in
-    /// the browser never reach the server, so it cannot count them: the screen offers this only once
-    /// both are used, and misuse costs only the caller's own response (queued, at most once per task).</summary>
+    /// an honest "could not be assessed" outcome (never a guessed score, never a person's queue) and the
+    /// assessment goes on. A stored recording is never discarded this way; it must be submitted. Attempts
+    /// that failed in the browser never reach the server, so it cannot count them: the screen offers this
+    /// only once both are used, and misuse costs only the caller's own response (closed, at most once per task).</summary>
     public async Task<PlacementSubmissionResult> ReportSpeakingRecordingUnavailableAsync(
         string sessionId,
         string taskId,
@@ -828,31 +855,32 @@ public sealed partial class PlacementProductiveService
                     spk.Status = "complete";
                     spk.CompletedAt ??= Now();
                 }
+                StampServiceClock(s);
                 return true;
             },
             ct);
 
         var route = session.SpkState.Route ?? session.ProductiveRoute ?? PlacementRoutes.B1B2;
-        var rating = BuildPendingReview(sessionId, taskId, PlacementModules.Speaking, route);
-        rating.UnusableReason = "recording_unavailable";
-        rating.Rationale = "The recording for this response could not be found, so it is queued for human review.";
-        rating.Flags = new List<string> { "recording_unavailable" };
+        var rating = BuildNotAssessable(
+            sessionId, taskId, PlacementModules.Speaking, route,
+            "no_audio_evidence", "No recording could be stored for this response, so there was nothing to assess.");
+        rating.Flags = new List<string> { "recording_unavailable", "not_assessable" };
         NormalizeRating(rating, sessionId, taskId, PlacementModules.Speaking, route);
 
         var added = await AppendRatingAsync(sessionId, taskId, PlacementModules.Speaking, rating, ct);
         if (added)
         {
             _logger.LogWarning(
-                "Placement speaking recording unavailable: session {SessionId} task {TaskId}; queued for human review",
+                "Placement speaking recording unavailable: session {SessionId} task {TaskId}; closed as not assessable",
                 sessionId, taskId);
-            await PushRatingFlagAsync(sessionId, taskId, PlacementModules.Speaking, rating, ct);
+            await FinalizeIfAssessedAsync(sessionId, ct);
         }
 
         return new PlacementSubmissionResult
         {
             Accepted = true,
             TaskId = taskId,
-            Status = "unusable_queued_for_review",
+            Status = "not_assessable",
             Usable = false,
             RatingId = rating.RatingId,
         };
@@ -1121,6 +1149,7 @@ public sealed partial class PlacementProductiveService
                     wrt.Status = "complete";
                     wrt.CompletedAt ??= now.ToString("o");
                 }
+                StampServiceClock(s);
                 return true;
             },
             ct);
@@ -1208,9 +1237,9 @@ public sealed partial class PlacementProductiveService
 
     /// <summary>Rate one submitted task and record the result. Runs in a background
     /// scope with no request cancellation token. A provider problem arrives as a
-    /// pending_review rating from the rating service; any other failure here is
-    /// logged and replaced by a locally built pending_review rating so the
-    /// candidate never waits forever.</summary>
+    /// held (retryable) rating from the rating service and is put on the automatic
+    /// retry schedule; any other failure here is logged and held the same way, so the
+    /// candidate never waits forever and nothing reaches a person.</summary>
     private async Task RateAndAppendAsync(string sessionId, string taskId, string module)
     {
         var ct = CancellationToken.None;
@@ -1239,10 +1268,9 @@ public sealed partial class PlacementProductiveService
         catch (Exception ex)
         {
             // An unexpected failure (a store or storage hiccup, not the candidate's work) is held for the
-            // automatic retry like a provider error, instead of sending the response to a person at once.
+            // automatic retry like a provider error.
             _logger.LogError(ex, "Placement rating failed unexpectedly for session {SessionId} task {TaskId}; holding it for the automatic retry", sessionId, taskId);
-            rating = BuildPendingReview(sessionId, taskId, module, route);
-            rating.UnusableReason = "rating_internal_error";
+            rating = BuildTechnicalOutcome(sessionId, taskId, module, route, "rating_internal_error");
             rating.RetryableFailure = true;
         }
 
@@ -1266,7 +1294,6 @@ public sealed partial class PlacementProductiveService
         }
         if (added)
         {
-            await PushRatingFlagAsync(sessionId, taskId, module, rating, ct);
             await FinalizeIfAssessedAsync(sessionId, ct);
         }
     }
@@ -1302,13 +1329,18 @@ public sealed partial class PlacementProductiveService
             using var document = System.Text.Json.JsonSerializer.SerializeToDocument(report, PlacementJson.Options);
             await PlacementResultStore.UpsertAsync(db, session.CandidateUid, sessionId, document.RootElement, ct);
 
+            // One notification per finished result. A result rebuilt after a re-assessment (an attempt the retired review step
+            // had left queued) rotates the earlier report into the history, so it carries its own bucket and notifies once more.
+            var stored = await _store.GetAsync(sessionId, ct);
+            var replaced = stored?.Session.PreviousReports.Count(PlacementAssessmentService.IsResultProfile) ?? 0;
+
             var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
             await notifications.CreateForLearnerAsync(
                 OetLearner.Api.Domain.NotificationEventKey.LearnerPlacementResultReady,
                 session.CandidateUid,
                 "placement_result",
                 sessionId,
-                "result",
+                replaced == 0 ? "result" : "result-" + replaced,
                 new Dictionary<string, object?> { ["actionPath"] = "/placement-test/history" },
                 ct);
             _logger.LogInformation("Placement result stored and the candidate notified for session {SessionId}.", sessionId);
@@ -1319,11 +1351,11 @@ public sealed partial class PlacementProductiveService
         }
     }
 
-    /// <summary>A temporary provider error ended the attempt: keep the task waiting and schedule the next automatic
-    /// attempt 15 minutes out (recording how many attempts failed and why, which the operations card shows). Returns
-    /// true when the task is being held. Returns false when it cannot be held any longer - it has been retried for a
-    /// whole <see cref="RatingRetryWindow"/> - in which case <paramref name="rating"/> is turned into the honest
-    /// queued-for-review row and the caller stores it.</summary>
+    /// <summary>A provider error ended the attempt: keep the task waiting and schedule the next automatic attempt (15 minutes out
+    /// for the first few attempts, then hourly), recording how many attempts failed and why, which the operations card shows.
+    /// When the retry window has passed the task is marked as a technical outcome the candidate can retry with one button at no
+    /// cost: nothing is stored as a result, nothing is invented and nothing goes to a person. Always returns true (the task
+    /// is held or marked); the caller stores nothing.</summary>
     private async Task<bool> HoldForRetryAsync(
         string sessionId,
         string taskId,
@@ -1337,8 +1369,9 @@ public sealed partial class PlacementProductiveService
         var detail = rating.FailureDetail ?? string.Empty;
         if (detail.Length > 220) detail = detail[..220];
         var held = false;
+        var exhausted = false;
         var attempts = 0;
-        var next = now.Add(RatingRetryInterval);
+        var next = now;
 
         try
         {
@@ -1347,6 +1380,7 @@ public sealed partial class PlacementProductiveService
                 s =>
                 {
                     held = false;
+                    exhausted = false;
                     attempts = 0;
                     var state = StateFor(s, module);
                     if (!state.SubmittedTasks.Contains(taskId) || HasLiveRating(state, taskId))
@@ -1366,12 +1400,15 @@ public sealed partial class PlacementProductiveService
                         meta.RatingAttemptLog.RemoveRange(0, meta.RatingAttemptLog.Count - 100);
                     }
                     s.StateVersion += 1;
-                    if (TryParseTime(meta.SubmittedAt, out var submittedAt) && now - submittedAt >= RatingRetryWindow)
+                    if (TryParseTime(meta.RetryWindowStartAt ?? meta.SubmittedAt, out var windowStart) && now - windowStart >= RatingRetryWindow)
                     {
                         meta.NextRatingAttemptAt = null;
+                        meta.RatingExhausted = true;
+                        exhausted = true;
                         return true;
                     }
 
+                    next = now.Add(RetryDelayAfter(Math.Max(meta.RatingAttempts - meta.RetryAttemptBase, 1)));
                     meta.NextRatingAttemptAt = next.ToString("o");
                     held = true;
                     return true;
@@ -1388,24 +1425,16 @@ public sealed partial class PlacementProductiveService
         if (held)
         {
             _logger.LogWarning(
-                "Placement rating for session {SessionId} task {TaskId} hit a temporary provider error ({Reason}); automatic attempt {Attempts} failed, next attempt at {Next:O}.",
+                "Placement rating for session {SessionId} task {TaskId} hit a provider error ({Reason}); automatic attempt {Attempts} failed, next attempt at {Next:O}.",
                 sessionId, taskId, reason, attempts, next);
-            return true;
         }
-
-        if (attempts == 0)
+        else if (exhausted)
         {
-            // Rated or withdrawn meanwhile: nothing to hold and nothing to store.
-            return true;
+            _logger.LogWarning(
+                "Placement rating for session {SessionId} task {TaskId} is still failing after {Attempts} automatic attempts over {Window}; marked as a technical outcome the candidate can retry (last reason {Reason}).",
+                sessionId, taskId, attempts, RatingRetryWindow, reason);
         }
-
-        _logger.LogWarning(
-            "Placement rating for session {SessionId} task {TaskId} still failing after {Attempts} automatic attempts over {Window}; queued for human review (last reason {Reason}).",
-            sessionId, taskId, attempts, RatingRetryWindow, reason);
-        rating.RetryableFailure = false;
-        rating.UnusableReason = "rating_retries_exhausted";
-        rating.Rationale = "The automated assessment could not be completed after repeated automatic retries, so this response is queued for human review.";
-        return false;
+        return true;
     }
 
     private static bool IsRatingInFlight(string sessionId, string taskId, DateTimeOffset now) =>
@@ -1413,15 +1442,29 @@ public sealed partial class PlacementProductiveService
 
     /// <summary>One pass of the rating sweep (run by <see cref="PlacementRatingSweepWorker"/>): restart
     /// the automated rating of a submitted task that has none (a lost background task, a restarted
-    /// process) even when the candidate never comes back, and queue for a person any task that has
-    /// waited past <see cref="MaxAssessingAge"/>, so nothing is "being assessed" forever.</summary>
+    /// process) even when the candidate never comes back, retry the held ones that are due, and mark a task
+    /// that outlived the whole retry window as a technical outcome the candidate can retry at no cost. It also
+    /// re-assesses, once, every response the retired review step left queued. Nothing here ever reaches a person.</summary>
     public async Task<PlacementSweepResult> SweepPendingRatingsAsync(CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
+        try
+        {
+            var recovered = await RecoverLegacyReviewQueueAsync(now, ct);
+            if (recovered > 0)
+            {
+                _logger.LogInformation("Placement sweep: {Count} attempt(s) left queued by the retired review step are being assessed automatically.", recovered);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Placement sweep could not recover the attempts left queued by the retired review step; it will try again next pass.");
+        }
+
         var sessions = await _store.ListUpdatedSinceAsync(now.AddDays(-3), ct);
         var pending = 0;
         var restarted = 0;
-        var queued = 0;
+        var exhaustedCount = 0;
 
         foreach (var session in sessions)
         {
@@ -1433,32 +1476,39 @@ public sealed partial class PlacementProductiveService
                 {
                     pending++;
                     state.TaskMeta.TryGetValue(taskId, out var meta);
+                    // A task whose retry window ended waits for the candidate's own retry button; it is not restarted again.
+                    if (meta is { RatingExhausted: true })
+                    {
+                        continue;
+                    }
                     var known = TryParseTime(meta?.SubmittedAt, out var submittedAt);
                     var age = known ? now - submittedAt : TimeSpan.Zero;
+                    var windowKnown = TryParseTime(meta?.RetryWindowStartAt ?? meta?.SubmittedAt, out var windowStart);
                     var inFlight = IsRatingInFlight(session.SessionId, taskId, now);
 
-                    // A task held for the automatic retry schedule (a temporary provider error): the sweep owns
-                    // it. It is NOT queued for a person at 30 minutes of age; it is retried when its time comes, and
-                    // only after the whole retry window has passed (a safety net for a lost attempt).
+                    // Safety net for an attempt that keeps dying without a trace: past the retry window the task stops
+                    // being restarted and becomes a technical outcome the candidate can retry at no cost.
+                    if (!inFlight && windowKnown && now - windowStart > RatingRetryWindow + InFlightStaleAfter)
+                    {
+                        try
+                        {
+                            if (await MarkRatingExhaustedAsync(session.SessionId, taskId, module, ct))
+                            {
+                                exhaustedCount++;
+                            }
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(ex, "Placement sweep could not mark session {SessionId} task {TaskId} as a technical outcome", session.SessionId, taskId);
+                        }
+                        continue;
+                    }
+
+                    // A task held for the automatic retry schedule: the sweep owns it and retries it when its time comes.
                     if (InRetryMode(state, taskId))
                     {
                         if (inFlight)
                         {
-                            continue;
-                        }
-                        if (known && age > RatingRetryWindow + InFlightStaleAfter)
-                        {
-                            try
-                            {
-                                if (await QueueTimedOutRatingAsync(session, taskId, module, ct))
-                                {
-                                    queued++;
-                                }
-                            }
-                            catch (Exception ex) when (ex is not OperationCanceledException)
-                            {
-                                _logger.LogWarning(ex, "Placement sweep could not queue session {SessionId} task {TaskId} for review", session.SessionId, taskId);
-                            }
                             continue;
                         }
                         if (TryParseTime(meta?.NextRatingAttemptAt, out var retryAt) && retryAt <= now
@@ -1473,22 +1523,6 @@ public sealed partial class PlacementProductiveService
                         continue;
                     }
 
-                    if (known && age > MaxAssessingAge && !inFlight)
-                    {
-                        try
-                        {
-                            if (await QueueTimedOutRatingAsync(session, taskId, module, ct))
-                            {
-                                queued++;
-                            }
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            _logger.LogWarning(ex, "Placement sweep could not queue session {SessionId} task {TaskId} for review", session.SessionId, taskId);
-                        }
-                        continue;
-                    }
-
                     if (!inFlight && (!known || age > SweepRestartAfter))
                     {
                         StartBackgroundRating(session.SessionId, taskId, module);
@@ -1498,7 +1532,7 @@ public sealed partial class PlacementProductiveService
             }
         }
 
-        return new PlacementSweepResult(sessions.Count, pending, restarted, queued);
+        return new PlacementSweepResult(sessions.Count, pending, restarted, exhaustedCount);
     }
 
     /// <summary>Claims one scheduled automatic attempt: pushes the task's next-attempt time out past a whole attempt
@@ -1540,24 +1574,205 @@ public sealed partial class PlacementProductiveService
         return claimed;
     }
 
-    /// <summary>Give up on a rating that never arrived: an honest, unusable, queued-for-review row (never
-    /// a guessed score). Idempotent - a rating that landed meanwhile wins.</summary>
-    private async Task<bool> QueueTimedOutRatingAsync(PlacementSessionState session, string taskId, string module, CancellationToken ct)
+    /// <summary>The retry window ended with the task still unrated: stop retrying and mark it as a technical outcome on our side.
+    /// Nothing is stored as a result (never a guessed score, never a person's queue) and the candidate is told they can retry
+    /// at no cost. Idempotent - a rating that landed meanwhile wins. Returns true when this call marked it.</summary>
+    private async Task<bool> MarkRatingExhaustedAsync(string sessionId, string taskId, string module, CancellationToken ct)
     {
-        var route = StateFor(session, module).Route ?? session.ProductiveRoute ?? PlacementRoutes.B1B2;
-        var rating = BuildPendingReview(session.SessionId, taskId, module, route);
-        rating.UnusableReason = "rating_timed_out";
-        rating.Rationale = "The automated assessment did not finish in time; this response is queued for human review.";
-        NormalizeRating(rating, session.SessionId, taskId, module, route);
-
-        var added = await AppendRatingAsync(session.SessionId, taskId, module, rating, ct);
-        if (added)
+        var marked = false;
+        await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                marked = false;
+                var state = StateFor(s, module);
+                if (!state.SubmittedTasks.Contains(taskId) || HasLiveRating(state, taskId))
+                {
+                    return false;
+                }
+                var meta = MetaFor(state, taskId);
+                if (meta.RatingExhausted)
+                {
+                    return false;
+                }
+                meta.RatingExhausted = true;
+                meta.NextRatingAttemptAt = null;
+                s.StateVersion += 1;
+                marked = true;
+                return true;
+            },
+            ct);
+        if (marked)
         {
-            _logger.LogWarning("Placement rating timed out for session {SessionId} task {TaskId}; queued for human review", session.SessionId, taskId);
-            await PushRatingFlagAsync(session.SessionId, taskId, module, rating, ct);
-            await FinalizeIfAssessedAsync(session.SessionId, ct);
+            _logger.LogWarning("Placement rating for session {SessionId} task {TaskId} never completed within the retry window; marked as a technical outcome the candidate can retry.", sessionId, taskId);
         }
-        return added;
+        return marked;
+    }
+
+    /// <summary>The candidate's own "Retry assessment" button (owner brief 2 Dec 2026, B01): restarts, at no cost and with no new
+    /// test, every submitted task of the session whose automatic retries ended. The saved response and the saved listening report
+    /// are reused. Returns how many tasks were restarted.</summary>
+    public async Task<int> RetryAssessmentAsync(string sessionId, CancellationToken ct)
+    {
+        var restarted = new List<(string Module, string TaskId)>();
+        var now = _clock.GetUtcNow();
+        await MutateIfAsync(
+            sessionId,
+            s =>
+            {
+                restarted.Clear();
+                var changed = false;
+                foreach (var module in new[] { PlacementModules.Speaking, PlacementModules.Writing })
+                {
+                    var state = StateFor(s, module);
+                    foreach (var taskId in PendingTaskIds(state))
+                    {
+                        if (!state.TaskMeta.TryGetValue(taskId, out var meta) || !meta.RatingExhausted)
+                        {
+                            continue;
+                        }
+                        meta.RatingExhausted = false;
+                        meta.NextRatingAttemptAt = null;
+                        meta.RetryWindowStartAt = now.ToString("o");
+                        meta.RetryAttemptBase = meta.RatingAttempts;
+                        restarted.Add((module, taskId));
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    s.StateVersion += 1;
+                }
+                return changed;
+            },
+            ct);
+
+        foreach (var (module, taskId) in restarted)
+        {
+            StartBackgroundRating(sessionId, taskId, module);
+        }
+        return restarted.Count;
+    }
+
+    // ── Responses the retired review step left queued ────────────────────────
+
+    private static int _legacyScanDone;
+
+    /// <summary>A stored rating that belongs to the retired human-review step: the "pending_review" placeholder, or any rating
+    /// whose review status is still "queued".</summary>
+    private static bool IsLegacyReviewRating(PlacementProductiveRating r) =>
+        r.SupersededBy == null
+        && (string.Equals(r.Rater, "pending_review", StringComparison.Ordinal)
+            || string.Equals(r.HumanReviewStatus, "queued", StringComparison.Ordinal));
+
+    private static bool HasLegacyReview(PlacementSessionState session) =>
+        session.SpkState.Ratings.Any(IsLegacyReviewRating) || session.WrtState.Ratings.Any(IsLegacyReviewRating);
+
+    /// <summary>Replaces what the retired review step left behind, on the session, without any new test or credit: a scored rating
+    /// that was merely flagged keeps its score (its review status becomes "none"); an unscored one is superseded so the saved
+    /// response is assessed again automatically; the stored result is set aside (kept in the history) so the new one is built from the
+    /// new ratings. Runs inside a mutation; returns true when it changed the session.</summary>
+    private bool NormalizeLegacyReview(PlacementSessionState s)
+    {
+        var changed = false;
+        var now = Now();
+        foreach (var module in new[] { PlacementModules.Speaking, PlacementModules.Writing })
+        {
+            var state = StateFor(s, module);
+            foreach (var rating in state.Ratings.Where(IsLegacyReviewRating).ToList())
+            {
+                changed = true;
+                if (rating.Usable && !string.Equals(rating.Rater, "pending_review", StringComparison.Ordinal))
+                {
+                    rating.HumanReviewStatus = "none";
+                    continue;
+                }
+                rating.SupersededBy = "auto_recovery";
+                var meta = MetaFor(state, rating.TaskId);
+                meta.NextRatingAttemptAt = null;
+                meta.RatingExhausted = false;
+                meta.RetryWindowStartAt = now;
+            }
+        }
+        if (changed)
+        {
+            if (s.ResultReport != null)
+            {
+                s.PreviousReports.Add(s.ResultReport);
+                while (s.PreviousReports.Count > MaxPreviousReports)
+                {
+                    s.PreviousReports.RemoveAt(0);
+                }
+                s.ResultReport = null;
+            }
+            s.StateVersion += 1;
+        }
+        return changed;
+    }
+
+    /// <summary>The first pass after a release looks at every attempt in the recovery window (one scan per process); every later
+    /// pass looks only at the attempts that still carry a review flag, then deletes those flags. Returns how many sessions were
+    /// recovered.</summary>
+    private async Task<int> RecoverLegacyReviewQueueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var candidates = new List<string>();
+        if (Volatile.Read(ref _legacyScanDone) == 0)
+        {
+            var days = OetLearner.Api.Services.TunableConfig.Tunables.PlacementLegacyRecoveryDays.Value;
+            var scanned = await _store.ListUpdatedSinceAsync(now.AddDays(-days), ct);
+            candidates.AddRange(scanned.Where(HasLegacyReview).Select(x => x.SessionId));
+            // Marked done only once the scan has really run: a failed read is tried again on the next pass.
+            Volatile.Write(ref _legacyScanDone, 1);
+        }
+        var flags = await _store.ListReviewFlagsAsync(ct);
+        foreach (var id in flags.Select(f => f.SessionId).Distinct(StringComparer.Ordinal))
+        {
+            if (!candidates.Contains(id, StringComparer.Ordinal))
+            {
+                candidates.Add(id);
+            }
+        }
+
+        var recovered = 0;
+        foreach (var id in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            var changed = false;
+            try
+            {
+                await MutateIfAsync(id, s => changed = NormalizeLegacyReview(s), ct);
+            }
+            catch (PlacementEngineException ex) when (ex.Kind == "not_found")
+            {
+                changed = false;
+            }
+            // The review queue no longer exists: its flags are removed whether or not the session needed a change.
+            await _store.ResolveReviewFlagsAsync(id, null, ct);
+            if (changed)
+            {
+                recovered++;
+                var loaded = await _store.GetAsync(id, ct);
+                if (loaded is not null)
+                {
+                    var pendingSpeaking = PendingTaskIds(loaded.Session.SpkState);
+                    var pendingWriting = PendingTaskIds(loaded.Session.WrtState);
+                    foreach (var taskId in pendingSpeaking)
+                    {
+                        StartBackgroundRating(id, taskId, PlacementModules.Speaking);
+                    }
+                    foreach (var taskId in pendingWriting)
+                    {
+                        StartBackgroundRating(id, taskId, PlacementModules.Writing);
+                    }
+                    if (pendingSpeaking.Count == 0 && pendingWriting.Count == 0)
+                    {
+                        // Every response already had its score (it was only flagged): rebuild the stored result and notify now.
+                        await FinalizeIfAssessedAsync(id, ct);
+                    }
+                }
+            }
+        }
+        return recovered;
     }
 
     private async Task<PlacementProductiveRating> RateTaskAsync(
@@ -1640,9 +1855,57 @@ public sealed partial class PlacementProductiveService
             AudioBytes = audio,
             AudioMime = mime,
             Metrics = metrics,
-            PriorFailedAttempts = spk.TaskMeta.TryGetValue(taskId, out var attemptMeta) ? attemptMeta.RatingAttempts : 0,
+            PriorFailedAttempts = AttemptNumber(spk, taskId),
         };
-        return await _ratingService.RateSpeakingAsync(request, ct);
+        // What the listening model already wrote for this exact recording is reused on a retry: the paid listening pass runs once.
+        if (spk.TaskMeta.TryGetValue(taskId, out var savedMeta))
+        {
+            request.SavedListeningReport = savedMeta.ListeningReport;
+            request.SavedListeningAudioHash = savedMeta.ListeningAudioHash;
+        }
+
+        var rating = await _ratingService.RateSpeakingAsync(request, ct);
+
+        if (!string.IsNullOrWhiteSpace(request.ListeningReportToSave) && request.ListeningReportToSave!.Length <= MaxSavedListeningReportChars)
+        {
+            try
+            {
+                await MutateIfAsync(
+                    session.SessionId,
+                    s =>
+                    {
+                        var meta = MetaFor(s.SpkState, taskId);
+                        if (string.Equals(meta.ListeningAudioHash, request.ListeningAudioHashToSave, StringComparison.Ordinal)
+                            && string.Equals(meta.ListeningReport, request.ListeningReportToSave, StringComparison.Ordinal))
+                        {
+                            return false;
+                        }
+                        meta.ListeningReport = request.ListeningReportToSave;
+                        meta.ListeningAudioHash = request.ListeningAudioHashToSave;
+                        s.StateVersion += 1;
+                        return true;
+                    },
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Only a saving: the rating itself is already in hand.
+                _logger.LogWarning(ex, "Could not save the listening report for session {SessionId} task {TaskId}", session.SessionId, taskId);
+            }
+        }
+        return rating;
+    }
+
+    private const int MaxSavedListeningReportChars = 16000;
+
+    /// <summary>The number of the next automatic attempt for a task: earlier failed attempts plus every rating already stored for it
+    /// (the live one and any set aside), so every provider call - including an admin re-run of a task that rated cleanly the first
+    /// time - carries its own operation id and a replayed id never serves a stale answer or is refused as a duplicate.</summary>
+    private static int AttemptNumber(PlacementProductiveState state, string taskId)
+    {
+        var failed = state.TaskMeta.TryGetValue(taskId, out var meta) ? meta.RatingAttempts : 0;
+        var rated = state.Ratings.Count(r => string.Equals(r.TaskId, taskId, StringComparison.Ordinal));
+        return failed + rated;
     }
 
     private async Task<PlacementProductiveRating> RateWritingTaskAsync(
@@ -1664,22 +1927,15 @@ public sealed partial class PlacementProductiveService
             TaskType = task != null ? task.TaskType : "extended_response",
             PromptText = task != null ? task.Prompt : "Write an essay.",
             CandidateText = text,
+            PriorFailedAttempts = AttemptNumber(session.WrtState, taskId),
         };
-        var rating = await _ratingService.RateWritingAsync(request, ct);
-
-        // Behavioural check (engine docs 05 section 2.4): flag boilerplate-style text for a human.
-        if (text.Length > 150
-            && text.Contains("Furthermore, it is indisputable", StringComparison.Ordinal)
-            && !rating.Flags.Contains("ai_suspect_review"))
-        {
-            rating.Flags.Add("ai_suspect_review");
-        }
-        return rating;
+        return await _ratingService.RateWritingAsync(request, ct);
     }
 
-    /// <summary>A rating row built locally when the automated rating could not be
-    /// produced at all: unusable, queued for a human, never a guessed score.</summary>
-    private PlacementProductiveRating BuildPendingReview(string sessionId, string taskId, string module, string route)
+    /// <summary>A held placeholder built locally when the automated rating failed on our side (a store or storage error, not the
+    /// candidate's work): it is never stored as a result, it only puts the task on the automatic retry schedule. Never a guessed
+    /// score and never a person's queue.</summary>
+    private PlacementProductiveRating BuildTechnicalOutcome(string sessionId, string taskId, string module, string route, string reason)
     {
         return new PlacementProductiveRating
         {
@@ -1688,16 +1944,41 @@ public sealed partial class PlacementProductiveService
             TaskId = taskId,
             Module = module,
             Route = route,
-            Rater = "pending_review",
+            Rater = "system",
             Model = null,
-            PromptVersion = "pending_review",
+            PromptVersion = "system",
             RubricVersion = PlacementMethod.Version,
             Usable = false,
-            UnusableReason = "rating_failed",
-            Rationale = "The automated assessment could not be completed; this response is queued for human review.",
-            Flags = new List<string> { "pending_review" },
+            UnusableReason = reason,
+            Rationale = PlacementLimits.TechnicalNote,
+            Flags = new List<string> { "assessment_retry" },
             CreatedAt = Now(),
-            HumanReviewStatus = "queued",
+            HumanReviewStatus = "none",
+            RetryableFailure = true,
+        };
+    }
+
+    /// <summary>The honest, final outcome for evidence that cannot be assessed (no recording was made, the file is unreadable):
+    /// the rubric states it as "not assessed", never an invented level.</summary>
+    private PlacementProductiveRating BuildNotAssessable(string sessionId, string taskId, string module, string route, string reason, string rationale)
+    {
+        return new PlacementProductiveRating
+        {
+            RatingId = NewRatingId(),
+            SessionId = sessionId,
+            TaskId = taskId,
+            Module = module,
+            Route = route,
+            Rater = "system",
+            Model = null,
+            PromptVersion = "system",
+            RubricVersion = PlacementMethod.Version,
+            Usable = false,
+            UnusableReason = reason,
+            Rationale = rationale,
+            Flags = new List<string> { "not_assessable" },
+            CreatedAt = Now(),
+            HumanReviewStatus = "none",
         };
     }
 
@@ -1723,11 +2004,8 @@ public sealed partial class PlacementProductiveService
         {
             rating.CreatedAt = Now();
         }
-        // An unusable rating always goes to the review queue, so it is queued.
-        if (!rating.Usable && rating.HumanReviewStatus == "none")
-        {
-            rating.HumanReviewStatus = "queued";
-        }
+        // There is no review queue: nothing a rating carries ever waits for a person.
+        rating.HumanReviewStatus = "none";
     }
 
     /// <summary>Add the rating to the session unless the task already has a live one
@@ -1765,52 +2043,6 @@ public sealed partial class PlacementProductiveService
         return added;
     }
 
-    private async Task PushRatingFlagAsync(
-        string sessionId,
-        string taskId,
-        string module,
-        PlacementProductiveRating rating,
-        CancellationToken ct)
-    {
-        // Human review only for uncertain or technical cases (brief P0): the informational
-        // audio_metrics_partial flag alone, which every browser recording carries, queues nothing.
-        if (rating.Usable && !PlacementRatingService.NeedsHumanReview(rating.Flags))
-        {
-            return;
-        }
-
-        try
-        {
-            string flagType;
-            var reviewFlag = rating.Flags.FirstOrDefault(f => !string.Equals(f, "audio_metrics_partial", StringComparison.Ordinal));
-            if (reviewFlag != null)
-            {
-                flagType = reviewFlag;
-            }
-            else
-            {
-                flagType = module == PlacementModules.Speaking ? "unusable_audio" : "flagged_writing";
-            }
-
-            await _store.PushReviewFlagAsync(
-                new PlacementReviewFlag
-                {
-                    SessionId = sessionId,
-                    TaskId = taskId,
-                    FlagType = flagType,
-                    Module = module,
-                    Details = "Task " + taskId + ": " + rating.Rationale,
-                    Timestamp = Now(),
-                },
-                ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // The rating is already stored; a failed queue push must not undo it.
-            _logger.LogWarning(ex, "Could not queue the review flag for session {SessionId} task {TaskId}", sessionId, taskId);
-        }
-    }
-
     /// <summary>Restart the rating of every submitted task that still has none
     /// (a crashed process, a lost background task). Returns the session as loaded.</summary>
     private async Task<PlacementSessionState> EnsureRatingsAsync(string sessionId, CancellationToken ct)
@@ -1818,18 +2050,35 @@ public sealed partial class PlacementProductiveService
         var loaded = await LoadAsync(sessionId, ct);
         var session = loaded.Session;
 
+        // An attempt the retired review step left queued is assessed automatically, once, before anything else is read.
+        if (HasLegacyReview(session))
+        {
+            try
+            {
+                session = await MutateIfAsync(sessionId, s => NormalizeLegacyReview(s), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Could not re-assess the responses the retired review step left queued for session {SessionId}", sessionId);
+            }
+        }
+
         // A task held for the automatic retry schedule is left to the sweep: starting it here on every status
-        // poll would hammer a provider that just failed and break the 15-minute rhythm.
+        // poll would hammer a provider that just failed and break the 15-minute rhythm. A task whose retry window
+        // ended waits for the candidate's own retry button.
         foreach (var pendingSpeaking in PendingTaskIds(session.SpkState))
         {
-            if (InRetryMode(session.SpkState, pendingSpeaking)) continue;
+            if (InRetryMode(session.SpkState, pendingSpeaking) || IsExhausted(session.SpkState, pendingSpeaking)) continue;
             StartBackgroundRating(sessionId, pendingSpeaking, PlacementModules.Speaking);
         }
         foreach (var pendingWriting in PendingTaskIds(session.WrtState))
         {
-            if (InRetryMode(session.WrtState, pendingWriting)) continue;
+            if (InRetryMode(session.WrtState, pendingWriting) || IsExhausted(session.WrtState, pendingWriting)) continue;
             StartBackgroundRating(sessionId, pendingWriting, PlacementModules.Writing);
         }
         return session;
     }
+
+    private static bool IsExhausted(PlacementProductiveState state, string taskId) =>
+        state.TaskMeta.TryGetValue(taskId, out var meta) && meta.RatingExhausted;
 }

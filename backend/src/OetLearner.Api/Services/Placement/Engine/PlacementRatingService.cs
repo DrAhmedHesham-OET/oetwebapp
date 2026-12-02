@@ -29,22 +29,23 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //       - Speaking: DeepSeek cannot hear audio (measured), so MiMo V2.6 Flash (backup MiMo V2.5) first
 //         LISTENS to the recording (re-encoded to mp3 by ffmpeg) and writes a structured listening
 //         report; DeepSeek then rates that report. Two physical calls, two usage rows
-//         (placement.speaking.listen / .rate). The report is transient: it is never stored or logged.
+//         (placement.speaking.listen / .rate). The listener's report is saved on the task (never logged) so an automatic
+//         retry of the rating step reuses it and the audio is never paid for twice.
 //       - If DeepSeek fails (no answer, or an answer that is not a readable rating), GLM-5.3 Flash rates
 //         the same text as the second rater (admin settings: Placement second rater). It never hears
 //         audio and never sees anything DeepSeek did not.
 //   * The listening report carries the acoustic evidence (pauses, fillers, unclear words, intelligibility,
 //     pronunciation/clarity, delivery, fluency). The rater is told that anything the report does not
 //     state was not observed, and that it may never invent an acoustic observation.
-//   * Failures are classified (opencode_overloaded, opencode_timeout, ...). A TEMPORARY provider error comes
-//     back as a pending_review placeholder flagged RetryableFailure: the caller keeps the task waiting
-//     and the rating sweep retries it every 15 minutes (PlacementProductiveService), so a provider blip
-//     never sends a candidate's response to a person. Every physical call is recorded in the usage row,
-//     with the attempt number in its policy trace.
-//   * Honesty contract: a rating is either grounded in the real recording / text and
-//     produced by a configured provider, or it is a usable:false "pending_review"
-//     placeholder queued for a human. Scores are never simulated. Only caller
-//     cancellation escapes this class; every provider problem becomes pending_review.
+//   * Failures are classified (opencode_overloaded, opencode_timeout, ...). A provider error comes back as a
+//     held placeholder flagged RetryableFailure: the caller keeps the task waiting and the rating sweep
+//     retries it on a schedule (PlacementProductiveService), so a provider blip never loses a candidate's
+//     response and never sends it to a person. Every physical call is recorded in the usage row, with the
+//     attempt number in its policy trace and a deterministic per-attempt operation id.
+//   * Honesty contract: a rating is grounded in the real recording / text and produced by a configured provider, or it is
+//     an honest usable:false "could not be assessed" outcome that names why (blank, silent, corrupt), or the task is held
+//     and retried automatically. Scores are never simulated and nothing waits for a person. Only caller cancellation
+//     escapes this class; every provider problem becomes a held retry.
 //   * The rubric (seed/rubrics.json speaking.descriptors / writing.descriptors) is
 //     embedded below as constants and sent with every call.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -89,10 +90,10 @@ public sealed class PlacementRatingService(
     public const string SpeakingAudioFallbackProviderCode = AiProviderRegistry.SpeakingAudioProviderCode;
     public static string SpeakingAudioFallbackDefaultModel => OetLearner.Api.Services.TunableConfig.Tunables.PlacementAudioFallbackModel.Value;
 
-    public const string SpeakingPromptVersion = "speaking_rater@v2.2";
-    public const string SpeakingAudioPromptVersion = "speaking_rater@v2.2-audio";
+    public const string SpeakingPromptVersion = "speaking_rater@v2.3";
+    public const string SpeakingAudioPromptVersion = "speaking_rater@v2.3-audio";
     public const string ListenerPromptVersion = "speaking_listener@v1.0";
-    public const string WritingPromptVersion = "writing_rater@v2.1";
+    public const string WritingPromptVersion = "writing_rater@v2.2";
     public const string RatingRubricVersion = PlacementMethod.Version;
     public const string RatingBenchmarkSet = "pilot-v2";
 
@@ -126,31 +127,55 @@ public sealed class PlacementRatingService(
     private const string AudioUnreadableReason = "audio_unreadable";
     private const string ListeningUnreadableReason = "listening_report_unreadable";
 
+    // Every outcome below is automated. A response is either rated, or it gets an honest "could not be assessed" outcome
+    // that names why (a silent, corrupt or blank capture), or it is held and retried automatically (a provider problem).
+    // None of it ever waits for a person (owner brief 2 Dec 2026, B01).
     private const string SpeakingGateRationale =
-        "Audio recording did not pass technical usability gate (too short, clipped, or silent).";
+        "The recording could not be assessed: it was too short, too distorted or contained no speech.";
     private const string WritingGateRationale =
-        "Text sample did not pass usability gate (fewer than 5 words or copied prompt text).";
+        "The response could not be assessed: it was blank or only repeated the task text.";
 
     private const string SpeakingNotConfiguredRationale =
-        "No automated rater is configured for this deployment - this recording is queued for human review and has not been scored.";
+        "The automated assessment is not available right now - this recording is saved and will be assessed automatically.";
     private const string SpeakingUnavailableRationale =
-        "The automated rater could not be reached - this recording is queued for human review and has not been scored.";
+        "The automated assessment could not be reached - this recording is saved and will be assessed automatically.";
     private const string SpeakingNoAudioRationale =
-        "No audio recording was attached to this submission - queued for human review instead of an evidence-free rating.";
+        "No audio recording was stored for this task, so there is nothing to assess. Record the task again.";
     private const string SpeakingTooLargeRationale =
-        "The recording is too large to rate automatically - it is queued for human review and has not been scored.";
+        "The recording is too large to assess automatically. Record the task again with a shorter answer.";
     private const string SpeakingUnreadableRationale =
-        "The recording could not be decoded - it is queued for human review and has not been scored.";
+        "The recording could not be decoded, so it could not be assessed. Record the task again.";
     private const string SpeakingNoSpeechRationale =
-        "No speech was heard in the recording - it is queued for human review and has not been scored.";
+        "No speech was heard in the recording, so it could not be assessed.";
     private const string SpeakingNonEnglishRationale =
-        "The recording was not in English - it is queued for human review and has not been scored.";
+        "The recording was not in English, so it could not be assessed.";
     private const string RatingIncompleteRationale =
-        "The automated assessment returned an incomplete rating - this response is queued for human review and has not been scored.";
+        "The automated assessment returned an incomplete rating - it will be repeated automatically.";
     private const string WritingNotConfiguredRationale =
-        "No automated rater is configured for this deployment - this text is queued for human review and has not been scored.";
+        "The automated assessment is not available right now - this text is saved and will be assessed automatically.";
     private const string WritingUnavailableRationale =
-        "The automated rater could not be reached - this text is queued for human review and has not been scored.";
+        "The automated assessment could not be reached - this text is saved and will be assessed automatically.";
+
+    /// <summary>Why a response gets an honest "could not be assessed" outcome instead of a score. Everything else is
+    /// scored (a weak, short or off-topic response is rated low, never set aside).</summary>
+    internal static readonly string[] EvidenceReasons =
+    {
+        "technical_too_short", "technical_clipped", "empty_recording", "no_audio_evidence",
+        "audio_too_large_for_inline_rating", "audio_unreadable", "non_english", "blank_response", "copied_prompt",
+    };
+
+    /// <summary>The model's own usable:false reasons that are accepted as an honest outcome (nothing was said or written,
+    /// or it was not English or not readable). Any other reason is the model second-guessing a real response, so it is
+    /// repeated instead of dropping the candidate's work.</summary>
+    private static bool IsEvidenceVerdict(string? reason)
+    {
+        var text = (reason ?? string.Empty).ToLowerInvariant();
+        foreach (var key in new[] { "empty", "blank", "silent", "silence", "no_speech", "no speech", "inaudible", "non_english", "not english", "non-english", "unintelligible", "gibberish", "unreadable", "copied", "no_response", "no response", "corrupt" })
+        {
+            if (text.Contains(key, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
 
     /// <summary>At most three provider calls in flight per process, so a burst of submissions cannot
     /// starve the platform's other AI traffic.</summary>
@@ -173,10 +198,10 @@ public sealed class PlacementRatingService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Placement Speaking rating failed unexpectedly for task {TaskId}; queued for human review.", request.TaskId);
-            return PendingReview(
+            logger.LogWarning(ex, "Placement Speaking rating failed unexpectedly for task {TaskId}; held for the automatic retry.", request.TaskId);
+            return HeldForRetry(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, EffectiveRoute(request.Route),
-                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, RatingModel, retryable: true);
+                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, RatingModel);
         }
     }
 
@@ -193,10 +218,10 @@ public sealed class PlacementRatingService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Placement Writing rating failed unexpectedly for task {TaskId}; queued for human review.", request.TaskId);
-            return PendingReview(
+            logger.LogWarning(ex, "Placement Writing rating failed unexpectedly for task {TaskId}; held for the automatic retry.", request.TaskId);
+            return HeldForRetry(
                 request.SessionId, request.TaskId, PlacementModules.Writing, EffectiveRoute(request.Route),
-                WritingPromptVersion, UnavailableReason, WritingUnavailableRationale, RatingModel, retryable: true);
+                WritingPromptVersion, UnavailableReason, WritingUnavailableRationale, RatingModel);
         }
     }
 
@@ -255,8 +280,7 @@ public sealed class PlacementRatingService(
                 atLower: new Dictionary<string, int>(),
                 atUpper: new Dictionary<string, int>(),
                 rationale: SpeakingGateRationale,
-                flags: new List<string>(gate.Flags),
-                humanReviewStatus: "queued");
+                flags: new List<string>(gate.Flags));
         }
 
         // 2. A configured rater is required: an unconfigured one never produces a rating. The row being off or
@@ -268,22 +292,22 @@ public sealed class PlacementRatingService(
         }
         if (row is null || !row.IsActive || string.IsNullOrWhiteSpace(apiKey))
         {
-            return PendingReview(
+            return HeldForRetry(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-                SpeakingPromptVersion, NotConfiguredReason, SpeakingNotConfiguredRationale, model, retryable: true);
+                SpeakingPromptVersion, NotConfiguredReason, SpeakingNotConfiguredRationale, model);
         }
 
         // 3. The rating is grounded in the real audio, or it does not happen.
         var audio = request.AudioBytes;
         if (audio is null || audio.Length == 0)
         {
-            return PendingReview(
+            return NotAssessable(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
                 SpeakingPromptVersion, "no_audio_evidence", SpeakingNoAudioRationale, model);
         }
         if (audio.Length > PlacementLimits.MaxInlineAudioBytes)
         {
-            return PendingReview(
+            return NotAssessable(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
                 SpeakingPromptVersion, "audio_too_large_for_inline_rating", SpeakingTooLargeRationale, model);
         }
@@ -292,9 +316,9 @@ public sealed class PlacementRatingService(
         if (baseUrl is not null && AiProviderConnectionTester.GetUnsafeBaseUrlReason(baseUrl) is { } unsafeReason)
         {
             logger.LogWarning("Placement Speaking rating skipped: provider base URL refused ({Reason}).", unsafeReason);
-            return PendingReview(
+            return HeldForRetry(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, model, retryable: true);
+                SpeakingPromptVersion, UnavailableReason, SpeakingUnavailableRationale, model);
         }
 
         // 4. The listening model takes mp3 or wav. Browser recordings (webm / mp4) are re-encoded to a small mono mp3 with
@@ -308,15 +332,15 @@ public sealed class PlacementRatingService(
         }
         catch (SpeakingAudioTranscoderUnavailableException ex)
         {
-            // A missing or hung ffmpeg is an infrastructure state (retry later); a clip ffmpeg cannot decode is the
-            // candidate's file (a person looks at it).
+            // A missing or hung ffmpeg is an infrastructure state (retry later); a clip ffmpeg cannot decode is a corrupt
+            // capture, which gets an honest "could not be assessed" outcome (the candidate can record it again).
             var infrastructure = IsTranscoderInfrastructureFailure(ex.Message);
             logger.LogWarning("Placement Speaking audio could not be re-encoded for task {TaskId}: {Message}", request.TaskId, ex.Message);
             return infrastructure
-                ? PendingReview(
+                ? HeldForRetry(
                     request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-                    SpeakingPromptVersion, TranscoderUnavailableReason, SpeakingUnavailableRationale, model, retryable: true)
-                : PendingReview(
+                    SpeakingPromptVersion, TranscoderUnavailableReason, SpeakingUnavailableRationale, model)
+                : NotAssessable(
                     request.SessionId, request.TaskId, PlacementModules.Speaking, route,
                     SpeakingPromptVersion, AudioUnreadableReason, SpeakingUnreadableRationale, model);
         }
@@ -343,16 +367,25 @@ public sealed class PlacementRatingService(
     {
         var model = RatingModel;
         var userId = NormalizeUserId(request.CandidateUid);
-        var resourceId = BuildResourceId(request.SessionId, request.TaskId);
+        var resourceId = BuildResourceId(request.SessionId, request.TaskId, request.PriorFailedAttempts);
         var audioHash = Convert.ToHexString(SHA256.HashData(audio));
 
         // 5. Listen: MiMo writes a structured report of what it hears (it never rates); the backup model is tried in the same run.
         // An admin live check of the primary route (allowFallback: false) proves the configured listener itself, not the backup.
+        // A report already saved for this recording (the previous attempt listened, then the rating step failed) is reused: the audio
+        // is never paid for twice (owner brief 2 Dec 2026, B02).
         ProviderOutcome heard = null!;
         var hop = 0;
         var listenerModels = allowFallback
             ? new[] { ListenerModel, ListenerBackupModel }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             : new[] { ListenerModel };
+        if (!string.IsNullOrWhiteSpace(request.SavedListeningReport)
+            && string.Equals(request.SavedListeningAudioHash, audioHash, StringComparison.Ordinal)
+            && ParseListeningReport(request.SavedListeningReport) is not null)
+        {
+            heard = new ProviderOutcome { Text = request.SavedListeningReport };
+            listenerModels = Array.Empty<string>();
+        }
         foreach (var listenerModel in listenerModels)
         {
             hop++;
@@ -397,10 +430,13 @@ public sealed class PlacementRatingService(
         if (report is null)
         {
             logger.LogWarning("Placement Speaking listening report for task {TaskId} was not readable.", request.TaskId);
-            return PendingReview(
+            return HeldForRetry(
                 request.SessionId, request.TaskId, PlacementModules.Speaking, route,
-                SpeakingPromptVersion, ListeningUnreadableReason, SpeakingUnavailableRationale, model, retryable: true);
+                SpeakingPromptVersion, ListeningUnreadableReason, SpeakingUnavailableRationale, model);
         }
+        // The listening step is paid for: keep its report so an automatic retry of the rating step reuses it.
+        request.ListeningReportToSave = heard.Text;
+        request.ListeningAudioHashToSave = audioHash;
         if (!report.SpeechPresent || report.Transcript.Length == 0)
         {
             return BuildRating(
@@ -416,8 +452,7 @@ public sealed class PlacementRatingService(
                 atLower: new Dictionary<string, int>(),
                 atUpper: new Dictionary<string, int>(),
                 rationale: SpeakingNoSpeechRationale,
-                flags: new List<string> { "too_short" },
-                humanReviewStatus: "queued");
+                flags: new List<string> { "too_short" });
         }
         if (!report.IsEnglish)
         {
@@ -434,8 +469,7 @@ public sealed class PlacementRatingService(
                 atLower: new Dictionary<string, int>(),
                 atUpper: new Dictionary<string, int>(),
                 rationale: SpeakingNonEnglishRationale,
-                flags: new List<string> { "non_english" },
-                humanReviewStatus: "queued");
+                flags: new List<string> { "non_english" });
         }
 
         // 6. Rate: DeepSeek V4.1 Flash rates the listener's report against the rubric; GLM-5.3 Flash rates the same
@@ -1291,7 +1325,7 @@ public sealed class PlacementRatingService(
             return;
         }
 
-        step.Detail = rating.Rater == "pending_review"
+        step.Detail = rating.Rater == "system"
             ? $"{label} was not rated ({rating.UnusableReason ?? "unknown"}){(rating.RetryableFailure ? "; a temporary provider problem, the automation would retry" : string.Empty)}."
             : $"{label} came back unusable ({rating.UnusableReason ?? "unknown"}).";
     }
@@ -1307,7 +1341,8 @@ public sealed class PlacementRatingService(
         var row = await registry.FindByCodeAsync(WritingProviderCode, ct);
         var model = RatingModel;
 
-        // 1. Usability gate (fewer than 5 words, or the prompt copied back).
+        // 1. Usability gate: only a blank response, or the task text copied back, is set aside (with an honest reason).
+        // A weak, very short or off-topic response is assessed and scored low.
         var gate = CheckWritingUsability(candidateText, promptText);
         if (!gate.Usable)
         {
@@ -1324,8 +1359,7 @@ public sealed class PlacementRatingService(
                 atLower: new Dictionary<string, int>(),
                 atUpper: new Dictionary<string, int>(),
                 rationale: WritingGateRationale,
-                flags: new List<string>(gate.Flags),
-                humanReviewStatus: "queued");
+                flags: new List<string>(gate.Flags));
         }
 
         var lowerBand = PlacementRoutes.LowerBand(route);
@@ -1335,14 +1369,14 @@ public sealed class PlacementRatingService(
         var userPrompt = BuildWritingUserPrompt(request, route, lowerBand, upperBand, preparedText);
         var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WritingPromptVersion + "\n" + route + "\n" + preparedText)));
         var userId = NormalizeUserId(request.CandidateUid);
-        var resourceId = BuildResourceId(request.SessionId, request.TaskId);
+        var resourceId = BuildResourceId(request.SessionId, request.TaskId, request.PriorFailedAttempts);
 
         // 2. DeepSeek V4.1 Flash at max reasoning on the OpenCode subscription, GLM-5.3 Flash as the second rater if it fails.
         // Null only when the OpenCode row is not active with a key; the task then waits for the retry.
         var rated = await RateWritingViaOpenCodeAsync(request, route, systemPrompt, userPrompt, requestHash, userId, resourceId, ct, allowFallback);
-        return rated ?? PendingReview(
+        return rated ?? HeldForRetry(
             request.SessionId, request.TaskId, PlacementModules.Writing, route,
-            WritingPromptVersion, NotConfiguredReason, WritingNotConfiguredRationale, model, retryable: true);
+            WritingPromptVersion, NotConfiguredReason, WritingNotConfiguredRationale, model);
     }
 
     /// <summary>The Writing rating on the OpenCode subscription: DeepSeek V4.1 Flash, then the second rater.
@@ -2174,31 +2208,29 @@ public sealed class PlacementRatingService(
         };
     }
 
-    /// <summary>duration under 3 s, clipping over 1 percent, or speech under 25 percent rejects. A property
-    /// the server could not measure (null) never fails the gate.</summary>
+    /// <summary>Only a recording with nothing to assess is set aside: shorter than a spoken word, or with almost no speech in it. A
+    /// short, quiet or distorted recording is still assessed (distortion lowers confidence, it is not a reason to refuse).
+    /// A property the server could not measure (null) never fails the gate.</summary>
     private static UsabilityGate CheckSpeakingUsability(double? durationSec, double? clippingRatio, double? speechRatio)
     {
-        if (durationSec.HasValue && durationSec.Value < 3.0)
+        if (durationSec.HasValue && durationSec.Value < OetLearner.Api.Services.TunableConfig.Tunables.PlacementSpeakingMinSeconds.Value)
         {
             return UsabilityGate.Reject("technical_too_short", "technical_audio");
         }
-        if (clippingRatio.HasValue && clippingRatio.Value > 0.01)
-        {
-            return UsabilityGate.Reject("technical_clipped", "technical_audio");
-        }
-        if (speechRatio.HasValue && speechRatio.Value < 0.25)
+        if (speechRatio.HasValue && speechRatio.Value < OetLearner.Api.Services.TunableConfig.Tunables.PlacementSpeakingMinSpeechShare.Value)
         {
             return UsabilityGate.Reject("empty_recording", "too_short");
         }
         return UsabilityGate.Pass();
     }
 
-    /// <summary>Fewer than 5 words, or the text is a substring of the prompt (copied) and longer than 15 characters.</summary>
+    /// <summary>A blank response (no letter or digit at all), or text that is only a copy of the task (a substring of the
+    /// prompt longer than 15 characters). Every other response is assessed, however short, weak or off-topic.</summary>
     private static UsabilityGate CheckWritingUsability(string text, string prompt)
     {
-        if (CountWords(text) < 5)
+        if (!text.Any(char.IsLetterOrDigit))
         {
-            return UsabilityGate.Reject("too_short", "too_short");
+            return UsabilityGate.Reject("blank_response", "blank");
         }
         var trimmed = text.Trim().ToLowerInvariant();
         var promptLower = prompt.ToLowerInvariant();
@@ -2257,7 +2289,18 @@ public sealed class PlacementRatingService(
         if (output is null || (output.Usable && !HasAnyExpectedTrait(output, traits)))
         {
             logger.LogWarning("Placement {Module} rating for task {TaskId} did not return a readable rating object.", module, taskId);
-            return PendingReview(sessionId, taskId, module, route, promptVersion, UnavailableReason, unavailableRationale, configuredModel, retryable: true);
+            return HeldForRetry(sessionId, taskId, module, route, promptVersion, UnavailableReason, unavailableRationale, configuredModel);
+        }
+
+        // A model that calls a real response "unusable" because it is weak, short or off-topic is wrong by the brief: every valid
+        // response is scored. Only a blank, silent, non-English or unreadable verdict is accepted as an honest outcome; any other
+        // is repeated automatically (the second rater, then the retry schedule) instead of dropping the candidate's work.
+        if (!output.Usable && !IsEvidenceVerdict(output.UnusableReason))
+        {
+            logger.LogWarning(
+                "Placement {Module} rating for task {TaskId} was refused as unusable ({Reason}) although a response exists; repeating it.",
+                module, taskId, output.UnusableReason);
+            return HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
         }
 
         var flags = new List<string>();
@@ -2268,10 +2311,10 @@ public sealed class PlacementRatingService(
             var coreComplete = SanitizeScores(output, traits, PlacementTraits.CoreForModule(module), atLower, atUpper, flags);
             if (!coreComplete)
             {
-                // A trait the band rules read is missing: topping it up with an invented number
-                // would fabricate evidence, so the response goes to a person instead.
-                logger.LogWarning("Placement {Module} rating for task {TaskId} left out a core trait; queued for human review.", module, taskId);
-                return PendingReview(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel, retryable: true);
+                // A trait the band rules read is missing: topping it up with an invented number would fabricate
+                // evidence, so the rating is repeated automatically.
+                logger.LogWarning("Placement {Module} rating for task {TaskId} left out a core trait; repeating it.", module, taskId);
+                return HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
             }
         }
         if (audioMetricsPartial)
@@ -2281,11 +2324,6 @@ public sealed class PlacementRatingService(
         foreach (var flag in output.Flags)
         {
             AddFlag(flags, flag);
-        }
-        if (!output.Usable && flags.Count == 0)
-        {
-            // An unusable verdict is never left unreviewed.
-            AddFlag(flags, "other");
         }
 
         string? unusableReason = null;
@@ -2309,27 +2347,7 @@ public sealed class PlacementRatingService(
             atLower: atLower,
             atUpper: atUpper,
             rationale: CleanRationale(output.Rationale, output.Usable),
-            flags: flags,
-            humanReviewStatus: NeedsHumanReview(flags) ? "queued" : "none");
-    }
-
-    /// <summary>
-    /// Brief P0: human review only for uncertain or technical cases. Browser recordings (webm / mp4) can
-    /// only be measured for duration, so EVERY such recording carries the informational
-    /// <c>audio_metrics_partial</c> flag; on its own it is not a reason to involve a person. Any other
-    /// flag (rater disagreement, off-topic, incomplete scores, technical audio ...) still queues the
-    /// response for review.
-    /// </summary>
-    internal static bool NeedsHumanReview(IReadOnlyCollection<string> flags)
-    {
-        foreach (var flag in flags)
-        {
-            if (!string.Equals(flag, "audio_metrics_partial", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-        return false;
+            flags: flags);
     }
 
     /// <summary>Takes the substring from the first '{' to the last '}', then reads it tolerantly:
@@ -2508,10 +2526,10 @@ public sealed class PlacementRatingService(
 
     /// <summary>Integers clamped to 0..5, atUpper clamped to atLower (flag rater_inconsistent when it
     /// exceeded atLower by more than one). A trait the model left out is OMITTED, never topped up
-    /// with an invented number: the rating is flagged rater_incomplete so a person sees it, and the
+    /// with an invented number: the rating is flagged rater_incomplete (for the audit trail), and the
     /// band rules average only the traits that were really scored. Returns false when a core trait
-    /// (one the band rules read directly) is missing, in which case the caller queues the response
-    /// for human review instead of keeping the rating.</summary>
+    /// (one the band rules read directly) is missing, in which case the caller holds the response for an
+    /// automatic retry instead of keeping the rating.</summary>
     private static bool SanitizeScores(
         RatingModelOutput output,
         string[] traits,
@@ -2592,8 +2610,7 @@ public sealed class PlacementRatingService(
         Dictionary<string, int> atLower,
         Dictionary<string, int> atUpper,
         string rationale,
-        List<string> flags,
-        string humanReviewStatus)
+        List<string> flags)
     {
         return new PlacementProductiveRating
         {
@@ -2617,14 +2634,16 @@ public sealed class PlacementRatingService(
             CreatedAt = clock.GetUtcNow().ToString("o"),
             SupersededBy = null,
             RegenerationReason = null,
-            HumanReviewStatus = humanReviewStatus,
+            // Never a human queue: a rating is final, or held for the automatic retry, or an honest "could not be assessed".
+            HumanReviewStatus = "none",
         };
     }
 
-    /// <summary>The honest "cannot rate right now" placeholder: usable false keeps it out of every band
-    /// calculation, human_review_status queued routes the session to a reviewer. The candidate's work is
-    /// never lost and never invented.</summary>
-    private PlacementProductiveRating PendingReview(
+    /// <summary>The "cannot rate right now" placeholder for a provider problem: usable false keeps it out of every band
+    /// calculation and <see cref="PlacementProductiveRating.RetryableFailure"/> makes the caller hold the task and retry it
+    /// automatically. It is never stored as a result and never reaches a person. The candidate's work is never lost and
+    /// never invented.</summary>
+    private PlacementProductiveRating HeldForRetry(
         string sessionId,
         string taskId,
         string module,
@@ -2632,8 +2651,7 @@ public sealed class PlacementRatingService(
         string promptVersion,
         string unusableReason,
         string rationale,
-        string? model,
-        bool retryable = false)
+        string? model)
     {
         var rating = BuildRating(
             sessionId: sessionId,
@@ -2641,22 +2659,47 @@ public sealed class PlacementRatingService(
             module: module,
             route: route,
             promptVersion: promptVersion,
-            rater: "pending_review",
+            rater: "system",
             model: model,
             usable: false,
             unusableReason: unusableReason,
             atLower: new Dictionary<string, int>(),
             atUpper: new Dictionary<string, int>(),
             rationale: rationale,
-            flags: new List<string> { "pending_review" },
-            humanReviewStatus: "queued");
-        // A temporary provider problem: the caller keeps the task waiting and retries it on a schedule.
-        rating.RetryableFailure = retryable;
+            flags: new List<string> { "assessment_retry" });
+        rating.RetryableFailure = true;
         return rating;
     }
 
-    /// <summary>The placeholder for a provider call that produced no text; the failure's own code is the reason and
-    /// its temporary flag decides between the 30-minute automation and a person.</summary>
+    /// <summary>The honest outcome for evidence that cannot be assessed (nothing stored, a corrupt or unreadable
+    /// recording): a stored, final, plainly worded result that names why. Not a provider problem, so it is not retried.</summary>
+    private PlacementProductiveRating NotAssessable(
+        string sessionId,
+        string taskId,
+        string module,
+        string route,
+        string promptVersion,
+        string unusableReason,
+        string rationale,
+        string? model)
+    {
+        return BuildRating(
+            sessionId: sessionId,
+            taskId: taskId,
+            module: module,
+            route: route,
+            promptVersion: promptVersion,
+            rater: "system",
+            model: model,
+            usable: false,
+            unusableReason: unusableReason,
+            atLower: new Dictionary<string, int>(),
+            atUpper: new Dictionary<string, int>(),
+            rationale: rationale,
+            flags: new List<string> { "not_assessable" });
+    }
+
+    /// <summary>The held placeholder for a provider call that produced no text; the failure's own code is the reason.</summary>
     private PlacementProductiveRating PendingFromFailure(
         string sessionId,
         string taskId,
@@ -2667,10 +2710,9 @@ public sealed class PlacementRatingService(
         string rationale,
         string? model)
     {
-        var pending = PendingReview(
+        var pending = HeldForRetry(
             sessionId, taskId, module, route, promptVersion,
-            outcome.FailureReason, rationale, model,
-            retryable: outcome.Failure?.Temporary ?? true);
+            outcome.FailureReason, rationale, model);
         pending.FailureDetail = outcome.Failure?.Detail;
         return pending;
     }
@@ -2690,9 +2732,6 @@ public sealed class PlacementRatingService(
         return trimmed.Length <= 64 ? trimmed : trimmed.Substring(0, 64);
     }
 
-    /// <summary>At most 64 characters: a deterministic prefix per session and task, plus a per-call suffix
-    /// so a re-rating (an admin regeneration, a retry after a pending_review) is a new operation instead
-    /// of a refused duplicate.</summary>
     /// <summary>A request hash for a second call of the same payload (the listening step, a fallback model). The operation
     /// table's RequestHash column holds 64 characters, so a tag is mixed INTO the hash, never appended to it (an appended
     /// ":listen" made 71 characters and the control plane refused every one of those calls).</summary>
@@ -2707,8 +2746,13 @@ public sealed class PlacementRatingService(
         return "plc:" + key.Substring(0, 16);
     }
 
-    private static string BuildResourceId(string? sessionId, string? taskId) =>
-        ResourcePrefix(sessionId, taskId) + ":" + Guid.NewGuid().ToString("N").Substring(0, 12);
+    /// <summary>The provider operation id of one attempt. With an attempt number it is deterministic (the same task and attempt
+    /// always map to the same id, so a second server process, a double click or a duplicate job cannot start and bill the same
+    /// attempt twice); without one (the admin live checks) it carries a random suffix so a repeated check is a new operation.</summary>
+    private static string BuildResourceId(string? sessionId, string? taskId, int attempt = -1) =>
+        ResourcePrefix(sessionId, taskId) + ":" + (attempt >= 0
+            ? "a" + attempt.ToString(CultureInfo.InvariantCulture)
+            : Guid.NewGuid().ToString("N").Substring(0, 12));
 
     /// <summary>The container is read from the bytes, never trusted from the client.</summary>
     private static string ResolveAudioMime(byte[] audio, string? claimedMime)
@@ -2759,8 +2803,10 @@ public sealed class PlacementRatingService(
         "The report is your only evidence of how the speech sounded. Use its pauses, fillers, unclear words, intelligibility, pronunciation/clarity, delivery and fluency observations as given. " +
         "A field marked \"not reported\" was NOT observed: do not assume it was fine or poor, do not infer it from the wording of the transcript, and do not mention it as a strength or weakness. " +
         "Never state a pause, filler, mispronunciation, unclear word or any other acoustic observation that the report does not give. In your rationale, cite only what the report states.\n" +
-        "If the report shows the response is empty, inaudible, off-language or off-task, say so in the flags and set usable=false\n" +
-        "rather than guessing.\n" +
+        "If the report shows the response is empty, inaudible or not in English, say so in the flags and set usable=false\n" +
+        "rather than guessing. EVERY other response is usable and MUST be rated, however short, hesitant, weak or off-topic: " +
+        "give the lowest descriptors where the report shows no evidence, and use the off_topic or too_short flag to say so. " +
+        "Never set usable=false because a response is poor.\n" +
         "You produce TWO independent trait profiles for the same response:\n" +
         "- atLower: judged against what a typical <LOWER_BAND> speaker produces on this task (3 = meets that expectation)\n" +
         "- atUpper: judged against what a typical <UPPER_BAND> speaker produces on this task (3 = meets that expectation)\n" +
@@ -2772,6 +2818,10 @@ public sealed class PlacementRatingService(
         "You rate against the rubric provided. Traits scored: task_fulfilment, organisation, cohesion, grammar, vocabulary, register.\n" +
         "Do not penalise length outside the guidance unless it reduces task fulfilment. Copying the prompt or sources\n" +
         "verbatim reduces task fulfilment and vocabulary evidence. Do not attempt to detect AI authorship; that is handled elsewhere.\n" +
+        "EVERY response that contains writing is usable and MUST be rated on every trait, however short, weak, unfinished or off-topic: " +
+        "a very short or off-topic response simply scores low on task_fulfilment and on the traits it gives no evidence for, and you say so " +
+        "with the off_topic or too_short flag. Set usable=false ONLY when the response is empty, contains no words in English, or is just the " +
+        "task text copied back. Never set usable=false because a response is poor.\n" +
         "You produce TWO independent trait profiles for the same response:\n" +
         "- atLower: judged against what a typical <LOWER_BAND> writer produces on this task (3 = meets that expectation)\n" +
         "- atUpper: judged against what a typical <UPPER_BAND> writer produces on this task (3 = meets that expectation)\n" +
@@ -2783,8 +2833,9 @@ public sealed class PlacementRatingService(
         "You are an experienced, calibrated rater of spoken English for a low-stakes placement assessment.\n" +
         "You rate against the rubric provided. You NEVER reward or penalise accent similarity to any native variety;\n" +
         "you rate intelligibility and communicative effect. Disfluency that reads as a speech difference is not a proficiency\n" +
-        "signal. You rate only what is in the recording. If the recording is empty, inaudible, off-language or off-task,\n" +
-        "say so in the flags and set usable=false rather than guessing.\n" +
+        "signal. You rate only what is in the recording. If the recording is empty, inaudible or not in English,\n" +
+        "say so in the flags and set usable=false rather than guessing. Every other response is usable and must be rated, however\n" +
+        "short, weak or off-topic (lowest descriptors where there is no evidence; flag it off_topic or too_short).\n" +
         "You produce TWO independent trait profiles for the same response:\n" +
         "- atLower: judged against what a typical <LOWER_BAND> speaker produces on this task (3 = meets that expectation)\n" +
         "- atUpper: judged against what a typical <UPPER_BAND> speaker produces on this task (3 = meets that expectation)\n" +
@@ -2913,7 +2964,8 @@ public sealed class PlacementRatingService(
             "atLower and atUpper must each contain exactly these keys: " + string.Join(", ", traits) + ".\n" +
             "Allowed flags: off_topic, too_short, non_english, memorised_or_read, possible_speech_difference, " +
             "technical_audio, copied_prompt, register_mismatch, other.\n" +
-            "If the response is empty, inaudible, off-language or off-task, set usable to false and give the reason.";
+            "Set usable to false ONLY when the response is empty, inaudible, contains no English or is just the task copied back, and give that reason. " +
+            "A short, weak or off-topic response is usable: rate every trait (lowest descriptors where it shows no evidence) and add the flag.";
     }
 
     // ── Embedded rubric (method 2.1.0-beta: six traits per productive skill) ──
@@ -2964,7 +3016,7 @@ public sealed class PlacementRatingService(
         "  3 = Main task achieved; development may be uneven\n" +
         "  2 = Partial task; important elements missing\n" +
         "  1 = Minimal relevant communication\n" +
-        "  0 = Off-topic / empty / non-English / unusable capture\n";
+        "  0 = No relevant communication (off-topic, empty or non-English)\n";
 
     private const string WritingRubric =
         "task_fulfilment:\n" +
@@ -2973,7 +3025,7 @@ public sealed class PlacementRatingService(
         "  3 = Main purpose achieved; some underdevelopment\n" +
         "  2 = Partially fulfils task; important content missing\n" +
         "  1 = Minimal relevant content\n" +
-        "  0 = No usable response / copied or unrelated\n" +
+        "  0 = No relevant content (copied or entirely unrelated to the task)\n" +
         "organisation:\n" +
         "  (the structure of the whole text: paragraphing, sequencing and progression of ideas)\n" +
         "  5 = Highly effective structure for the task; flexible and purposeful\n" +

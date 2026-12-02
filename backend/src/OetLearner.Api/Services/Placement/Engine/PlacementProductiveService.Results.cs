@@ -85,14 +85,14 @@ public sealed partial class PlacementProductiveService
         Flags = new List<string>(),
     };
 
-    /// <summary>True when a live rating still waiting on a human reviewer is why a
-    /// productive skill lacks evidence: not usable and queued. A flagged-but-usable
-    /// rating already counts toward the band, so it does not trigger the note.</summary>
-    private static bool HasQueuedReview(PlacementProductiveState state)
+    /// <summary>True when a live rating is an honest "could not be assessed" outcome (blank, silent, unreadable, not English):
+    /// that response is why a productive skill lacks evidence. A scored rating already counts toward the band, so it never
+    /// triggers the note.</summary>
+    private static bool HasUnassessedResponse(PlacementProductiveState state)
     {
         foreach (var r in state.Ratings)
         {
-            if (r.SupersededBy == null && !r.Usable && r.HumanReviewStatus == "queued")
+            if (r.SupersededBy == null && !r.Usable)
             {
                 return true;
             }
@@ -100,15 +100,14 @@ public sealed partial class PlacementProductiveService
         return false;
     }
 
-    /// <summary>The skill's notes, led by the queued-for-review note when a queued
-    /// rating is why the skill is not measured (leading, so a client that only shows
-    /// the first note still shows the review line).</summary>
-    private static List<string> WithReviewNote(List<string> notes, string status, bool queued)
+    /// <summary>The skill's notes, led by the "could not be assessed" note when an unassessable response is why the skill is not
+    /// measured (leading, so a client that only shows the first note still shows it).</summary>
+    private static List<string> WithAssessmentNote(List<string> notes, string status, bool unassessed)
     {
         var result = new List<string>(notes);
-        if (queued && status != "measured" && !result.Contains(PlacementLimits.QueuedForReviewNote))
+        if (unassessed && status != "measured" && !result.Contains(PlacementLimits.NotAssessableNote))
         {
-            result.Insert(0, PlacementLimits.QueuedForReviewNote);
+            result.Insert(0, PlacementLimits.NotAssessableNote);
         }
         return result;
     }
@@ -129,7 +128,10 @@ public sealed partial class PlacementProductiveService
                 Status = "processing",
                 Band = null,
                 Range = null,
-                Notes = new List<string> { PlacementLimits.AssessingNote },
+                Notes = new List<string>
+                {
+                    PendingTaskIds(state).Any(t => IsExhausted(state, t)) ? PlacementLimits.TechnicalNote : PlacementLimits.AssessingNote,
+                },
                 Flags = new List<string>(),
             };
         }
@@ -140,7 +142,7 @@ public sealed partial class PlacementProductiveService
             Status = decision.Status,
             Band = decision.Band,
             Range = null,
-            Notes = WithReviewNote(decision.Notes, decision.Status, HasQueuedReview(state)),
+            Notes = WithAssessmentNote(decision.Notes, decision.Status, HasUnassessedResponse(state)),
             Flags = new List<string>(decision.Flags),
         };
     }
@@ -496,34 +498,6 @@ public sealed partial class PlacementProductiveService
         }
     }
 
-    /// <summary>Queue a profile-inconsistency review flag once per session. A queue
-    /// problem is logged and never costs the candidate their result.</summary>
-    private async Task QueueProfileInconsistencyAsync(string sessionId, CancellationToken ct)
-    {
-        try
-        {
-            if (await _store.ReviewFlagExistsAsync(sessionId, ProfileInconsistencyFlag, ct))
-            {
-                return;
-            }
-            await _store.PushReviewFlagAsync(
-                new PlacementReviewFlag
-                {
-                    SessionId = sessionId,
-                    TaskId = null,
-                    FlagType = ProfileInconsistencyFlag,
-                    Module = "FULL",
-                    Details = "Productive vs receptive mismatch >= 2 bands detected",
-                    Timestamp = Now(),
-                },
-                ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Could not queue the profile-inconsistency flag for session {SessionId}", sessionId);
-        }
-    }
-
     /// <param name="refresh">True only for an explicit staff action (rescore, human score): rebuild the
     /// report from the current ratings even when a finished result is already stored. A candidate
     /// reading their result never refreshes it.</param>
@@ -534,7 +508,6 @@ public sealed partial class PlacementProductiveService
 
         var bank = _banks.Bank;
         var box = new PlacementResultReport?[1];
-        var mismatchSeen = false;
 
         await MutateIfAsync(
             sessionId,
@@ -543,31 +516,23 @@ public sealed partial class PlacementProductiveService
                 if (!refresh && IsFinalFullReport(s))
                 {
                     box[0] = s.ResultReport;
-                    mismatchSeen = false;
                     return false;
                 }
 
                 var flagsBefore = s.Flags.Count;
-                var report = BuildFullReport(s, bank, out var mismatch);
+                var report = BuildFullReport(s, bank, out _);
                 box[0] = report;
-                mismatchSeen = mismatch;
                 // An attempt that is not finished is never stored as a result: a candidate who left a part undone
                 // keeps an open attempt to return to. (A complete attempt that covered every skill is "full".)
                 if (report.ProfileType != "full" && !PlacementScope.IsDone(s))
                 {
                     // Labelled as progress, so the history is not given a row for an attempt that is still open.
                     report.ProfileType = "partial";
-                    mismatchSeen = false;
                     return false;
                 }
                 return StoreReport(s, report, s.Flags.Count != flagsBefore);
             },
             ct);
-
-        if (mismatchSeen)
-        {
-            await QueueProfileInconsistencyAsync(sessionId, ct);
-        }
 
         return box[0] ?? throw new InvalidOperationException("The full result was not computed.");
     }
@@ -599,6 +564,7 @@ public sealed partial class PlacementProductiveService
                     return false;
                 }
                 s.FinishedEarly = true;
+                StampServiceClock(s);
                 s.StateVersion += 1;
                 return true;
             },
@@ -613,18 +579,30 @@ public sealed partial class PlacementProductiveService
 
     // ── Progress ─────────────────────────────────────────────────────────────
 
+    /// <summary>Progress of the automatic assessment. Counts are COMMITTED results only (a validated score or an honest "could
+    /// not be assessed" outcome); a queued, running or held task is never counted. The deadline is the persisted server clock.</summary>
     public async Task<PlacementResultStatus> GetResultStatusAsync(string sessionId, CancellationToken ct)
     {
         var session = await EnsureRatingsAsync(sessionId, ct);
+        var now = _clock.GetUtcNow();
 
         var pending = PendingTaskIds(session.SpkState).Count + PendingTaskIds(session.WrtState).Count;
         var retrying = 0;
+        var canRetry = false;
         DateTimeOffset? nextRetry = null;
         foreach (var state in new[] { session.SpkState, session.WrtState })
         {
             foreach (var taskId in PendingTaskIds(state))
             {
-                if (state.TaskMeta.TryGetValue(taskId, out var meta) && !string.IsNullOrEmpty(meta.NextRatingAttemptAt))
+                if (!state.TaskMeta.TryGetValue(taskId, out var meta))
+                {
+                    continue;
+                }
+                if (meta.RatingExhausted)
+                {
+                    canRetry = true;
+                }
+                else if (!string.IsNullOrEmpty(meta.NextRatingAttemptAt))
                 {
                     retrying++;
                     if (TryParseTime(meta.NextRatingAttemptAt, out var at) && (nextRetry is null || at < nextRetry))
@@ -634,21 +612,88 @@ public sealed partial class PlacementProductiveService
                 }
             }
         }
+
+        var complete = PlacementScope.IsDone(session);
+        var skills = new List<PlacementSkillProgress>();
+        if (PlacementScope.Includes(session, 4))
+        {
+            skills.Add(SkillProgress("SPK", session.SpkState));
+        }
+        if (PlacementScope.Includes(session, 5))
+        {
+            skills.Add(SkillProgress("WRT", session.WrtState));
+        }
+
+        // The service clock: stamped on the session at the final submission. An attempt submitted before the clock existed
+        // derives it from its last stored submission, so the same deadline is shown on every read.
+        DateTimeOffset? submittedAt = TryParseTime(session.AssessmentSubmittedAt, out var stamped) ? stamped : null;
+        DateTimeOffset? dueAt = TryParseTime(session.ResultsDueAt, out var due) ? due : null;
+        if (complete && dueAt is null)
+        {
+            foreach (var meta in session.SpkState.TaskMeta.Values.Concat(session.WrtState.TaskMeta.Values))
+            {
+                if (TryParseTime(meta.SubmittedAt, out var t) && (submittedAt is null || t > submittedAt))
+                {
+                    submittedAt = t;
+                }
+            }
+            if (submittedAt is not null)
+            {
+                dueAt = submittedAt.Value.Add(ResultsTarget);
+            }
+        }
+
         return new PlacementResultStatus
         {
             SessionId = sessionId,
             // Every part of the attempt was submitted in full (for a complete test: both productive modules after
             // the objective parts; for a stand-alone test: its one part), or the candidate chose to finish early.
-            Complete = PlacementScope.IsDone(session),
+            Complete = complete,
             // True when no submitted task is still waiting for its rating.
             Assessed = pending == 0,
-            SpeakingRatings = session.SpkState.Ratings.Count(r => r.SupersededBy == null),
-            WritingRatings = session.WrtState.Ratings.Count(r => r.SupersededBy == null),
+            SpeakingRatings = CommittedCount(session.SpkState),
+            WritingRatings = CommittedCount(session.WrtState),
             SpeakingSubmitted = session.SpkState.SubmittedTasks.Count,
             WritingSubmitted = session.WrtState.SubmittedTasks.Count,
             PendingAssessment = pending,
             Retrying = retrying,
             NextRetryAt = nextRetry?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            ServerNow = now.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            SubmittedAt = submittedAt?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            ResultsDueAt = dueAt?.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+            TargetMinutes = (int)Math.Round(ResultsTarget.TotalMinutes),
+            Delayed = complete && pending > 0 && dueAt is not null && now > dueAt,
+            CanRetry = canRetry,
+            Skills = skills,
         };
+    }
+
+    /// <summary>Live ratings that are real results: a stored placeholder of the retired review step is not one.</summary>
+    private static int CommittedCount(PlacementProductiveState state) =>
+        state.Ratings.Count(r => r.SupersededBy == null && !IsLegacyReviewRating(r));
+
+    private static PlacementSkillProgress SkillProgress(string skill, PlacementProductiveState state)
+    {
+        var total = state.SubmittedTasks.Count;
+        var committed = Math.Min(CommittedCount(state), total);
+        var pendingIds = PendingTaskIds(state);
+        string label;
+        if (total == 0)
+        {
+            label = "waiting";
+        }
+        else if (pendingIds.Count == 0)
+        {
+            label = "done";
+        }
+        else if (pendingIds.Any(t => state.TaskMeta.TryGetValue(t, out var m) && (m.RatingExhausted || !string.IsNullOrEmpty(m.NextRatingAttemptAt))))
+        {
+            label = "retrying";
+        }
+        else
+        {
+            label = "assessing";
+        }
+        return new PlacementSkillProgress { Skill = skill, Total = total, Committed = committed, State = label };
     }
 }

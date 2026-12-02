@@ -246,7 +246,7 @@ export function OverviewCard({
         </li>
         <li className="flex items-start gap-2">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> Speaking and Writing are assessed
-          automatically. A response that is unusual or fails technically may be reviewed by a person.
+          automatically. If a response is blank or cannot be heard, that part shows as not assessed and you can take it again.
         </li>
       </ul>
 

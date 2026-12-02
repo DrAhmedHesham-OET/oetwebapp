@@ -670,7 +670,11 @@ public static class PlacementEvidenceRules
             return new Decision { Status = "measured", Band = prev, Notes = notes, Flags = flags, ConfidenceCap = cap };
         }
 
-        return Insufficient("evidence below route thresholds and insufficient for below-route estimate", "insufficient_evidence");
+        // Enough usable spontaneous responses were rated and all of them are weak: that is a measured result at the floor
+        // (owner brief 2 Dec 2026: every valid response is assessed, a weak one is never "insufficient evidence").
+        notes.Add("below_route");
+        flags.Add("below_route");
+        return new Decision { Status = "measured", Band = PlacementBands.PreA1, Notes = notes, Flags = flags, ConfidenceCap = "Low" };
     }
 
     public static Decision EvaluateWriting(
@@ -743,7 +747,10 @@ public static class PlacementEvidenceRules
             return new Decision { Status = "measured", Band = prev, Notes = notes, Flags = flags, ConfidenceCap = cap };
         }
 
-        return Insufficient("evidence below route thresholds", "insufficient_evidence");
+        // Enough usable scored writing was rated and it is weak: a measured result at the floor, never "insufficient evidence".
+        notes.Add("below_route");
+        flags.Add("below_route");
+        return new Decision { Status = "measured", Band = PlacementBands.PreA1, Notes = notes, Flags = flags, ConfidenceCap = "Low" };
     }
 }
 

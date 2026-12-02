@@ -9,6 +9,8 @@ verified by compiling in `Build images`, the post-deploy health proof, the on-de
 and the owner's own testing. Every row below that says **Owner QA** is built but not tested. Root causes marked
 **proven from code** were read in the source; **hypothesis** means the code allows it but only a real-device run can confirm it.
 
+> **Follow-up (2 Dec 2026):** the owner's next brief (no human marking, one audio regeneration, bank corrections, timer, PDF report) is recorded in `PLACEMENT-FOLLOW-UP-2026-12-02.md`; the bank changes are in `PLACEMENT-QUESTION-BANK-CHANGELOG.md`.
+
 ## 1. Status at a glance
 
 | Brief item | Priority | State |

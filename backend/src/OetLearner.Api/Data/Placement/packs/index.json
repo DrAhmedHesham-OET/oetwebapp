@@ -4,7 +4,7 @@
     {
       "pack_id": "ls-blueprint-1",
       "file": "ls-blueprint-1.json",
-      "sha256": "e7009c9dabac66db6da03370e190616f9442746ac7b2d16c27d3a30fca7a6895",
+      "sha256": "dd5fd707263ad8fde62f8568e2ac8cc49e04c0db33a4e0f75b06cd21f036d37d",
       "title": "Language Systems blueprint coverage",
       "purpose": "Adds the constructs the pilot bank did not test (articles, agreement, questions and negatives, countability, reported speech, word formation, ellipsis, clefts, register and more) and gives every band a second non-overlapping confirmation block for retests. Grammar and vocabulary stay a diagnostic and never a fifth skill.",
       "authored": "2026-10-21",
@@ -20,7 +20,7 @@
     {
       "pack_id": "rd-parallel-1",
       "file": "rd-parallel-1.json",
-      "sha256": "db1bb7b24bf775c8a3c102f9b819389d17d7084e595cf62fcb489c37cd04d8a7",
+      "sha256": "c5fa83f4eb1d234f36a64933e1c68fdc3571212dea4ea3ce09e58fb28e39a740",
       "title": "Reading parallel forms",
       "purpose": "Two more texts (four questions) at every band, so a retest meets different passages, and more gist, cohesion, inference and stance evidence where the pilot bank had little.",
       "authored": "2026-10-21",

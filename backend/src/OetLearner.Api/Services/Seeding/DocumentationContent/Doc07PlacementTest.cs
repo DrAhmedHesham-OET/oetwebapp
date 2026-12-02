@@ -81,10 +81,10 @@ internal static class Doc07PlacementTest
                 "browser-supplied header value cannot crash the upload path (EV-PLACE-006)."),
             new DocumentationSectionBlock(
                 "Reviewer and admin oversight",
-                "The gateway exposes a distinct reviewer/admin surface, separate from the candidate path: a review " +
-                "queue, per-session review detail with the ability to select a specific submitted task, a review-only " +
-                "audio playback route, and explicit rescore and human-score actions that a staff reviewer can apply " +
-                "to a session's result (EV-PLACE-001). Upstream failures from the engine are mapped to different, " +
+                "The gateway exposes a distinct admin surface, separate from the candidate path: a per-session " +
+                "response viewer with the ability to select a specific submitted task, a staff-only audio playback " +
+                "route, and an explicit re-run of the automated assessment. Every response is assessed automatically: " +
+                "there is no review queue and no human score (EV-PLACE-001). Upstream failures from the engine are mapped to different, " +
                 "role-appropriate messages depending on whether the caller is a candidate or a staff reviewer — for " +
                 "example a 403 on a candidate route is reported as \"that session belongs to another account\", while " +
                 "the same status on a staff route is reported as an engine-connection problem for an administrator " +

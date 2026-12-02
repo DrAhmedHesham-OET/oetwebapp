@@ -1,5 +1,5 @@
 import { apiRequest, asRecord, isApiError, type ApiRecord } from './client';
-import { fetchAuthorizedObjectUrl } from './binary';
+import { fetchAuthorizedBlob, fetchAuthorizedObjectUrl } from './binary';
 
 /**
  * Placement test (free General-English assessment). The engine runs inside the
@@ -306,6 +306,7 @@ export interface PlacementGoalGuidance {
  */
 export interface PlacementResultReport {
   session_id: string;
+  sessionId?: string;
   profile_type?: string;
   profileType?: string;
   rulesetVersion?: string;
@@ -354,6 +355,21 @@ export interface PlacementResultReport {
   };
 }
 
+/** The exact notes the engine leads a non-measured Speaking/Writing skill with (kept equal to `PlacementLimits` in the backend).
+ *  Matched exactly: any other insufficient-evidence note is a real evidence gap and is shown as-is. */
+export const PLACEMENT_ASSESSING_NOTE = 'Being assessed - your result appears here in a moment.';
+export const PLACEMENT_TECHNICAL_NOTE =
+  'This part could not be assessed because of a technical problem on our side. Your answer is saved: select Retry assessment to try again at no cost.';
+export const PLACEMENT_NOT_ASSESSABLE_NOTE =
+  "This part could not be assessed because the response was blank, silent or unreadable. You can take this skill's test again at any time.";
+
+/** True when a part ended in a technical problem the candidate can retry (it arrives as a skill still "processing"). */
+export function placementReportNeedsRetry(report: PlacementResultReport | null | undefined): boolean {
+  return (report?.skills ?? []).some(
+    (skill) => skill.status !== 'measured' && (skill.notes ?? []).includes(PLACEMENT_TECHNICAL_NOTE),
+  );
+}
+
 /** True while any part of the report is still being assessed. */
 export function isPlacementReportProcessing(report: PlacementResultReport | null | undefined): boolean {
   if (!report) return false;
@@ -368,8 +384,9 @@ export interface PlacementHistorySkill {
   band: string | null;
   /** Display text such as "B1-B2"; null when the skill has a single band. */
   range: string | null;
-  /** True when this skill's response is queued for a human reviewer: not measured yet, not a gap. */
-  reviewQueued?: boolean;
+  /** True when this skill has no assessed result (a response that could not be assessed, or a technical outcome the
+   *  candidate can retry): not measured, not a gap. */
+  notAssessed?: boolean;
 }
 
 export type PlacementChangeKind = 'up' | 'down' | 'same' | 'new' | 'unknown';
@@ -786,6 +803,27 @@ export interface PlacementResultStatus {
   /** Pending responses waiting for an automatic retry after a provider problem. */
   retrying: number;
   nextRetryAt: string | null;
+  /** The server's clock when this was read: the countdown is drawn from it, never from the browser's clock. */
+  serverNow: string | null;
+  /** When the final submission was stored (the start of the service clock). */
+  submittedAt: string | null;
+  /** The persisted server deadline of the service target. A refresh, an exit or a new sign-in never moves it. */
+  resultsDueAt: string | null;
+  /** The service target in minutes (an admin setting; 20 by default). */
+  targetMinutes: number;
+  /** True once the target has passed and the result is still not ready (never a restarted countdown). */
+  delayed: boolean;
+  /** True when a part ended in a technical outcome the candidate can retry at no cost. */
+  canRetry: boolean;
+  /** Committed results per skill (a validated score or an honest "could not be assessed" outcome). */
+  skills: PlacementSkillProgress[];
+}
+
+export interface PlacementSkillProgress {
+  skill: 'SPK' | 'WRT';
+  total: number;
+  committed: number;
+  state: 'waiting' | 'assessing' | 'retrying' | 'done';
 }
 
 export async function fetchPlacementResultStatus(sessionId: string): Promise<PlacementResultStatus> {
@@ -803,13 +841,44 @@ export async function fetchPlacementResultStatus(sessionId: string): Promise<Pla
     pendingAssessment: firstNumber(status.pending_assessment, status.pendingAssessment) ?? 0,
     retrying: firstNumber(status.retrying) ?? 0,
     nextRetryAt: typeof (status.next_retry_at ?? status.nextRetryAt) === 'string' ? String(status.next_retry_at ?? status.nextRetryAt) : null,
+    serverNow: asString(status.server_now ?? status.serverNow),
+    submittedAt: asString(status.submitted_at ?? status.submittedAt),
+    resultsDueAt: asString(status.results_due_at ?? status.resultsDueAt),
+    targetMinutes: firstNumber(status.target_minutes, status.targetMinutes) ?? 20,
+    delayed: status.delayed === true,
+    canRetry: (status.can_retry ?? status.canRetry) === true,
+    skills: (Array.isArray(status.skills) ? (status.skills as unknown[]) : []).map((entry) => {
+      const item = asRecord(entry);
+      const state = String(item.state ?? 'waiting');
+      return {
+        skill: item.skill === 'WRT' ? 'WRT' : 'SPK',
+        total: firstNumber(item.total) ?? 0,
+        committed: firstNumber(item.committed) ?? 0,
+        state: (['waiting', 'assessing', 'retrying', 'done'].includes(state) ? state : 'waiting') as PlacementSkillProgress['state'],
+      };
+    }),
   };
+}
+
+/** The candidate's own "Retry assessment": restarts, at no cost and with no new test, the parts whose automatic retries
+ *  ended. The saved responses are reused. */
+export async function retryPlacementAssessment(sessionId: string): Promise<void> {
+  await apiRequest<ApiRecord>(
+    `/v1/placement/session/${encodeURIComponent(sessionId)}/result/retry`,
+    { method: 'POST' },
+    { maxRetries: 0 },
+  );
 }
 
 export async function fetchPlacementReceptiveResult(sessionId: string): Promise<PlacementResultReport> {
   return apiRequest<PlacementResultReport>(
     `/v1/placement/session/${encodeURIComponent(sessionId)}/result/receptive`,
   );
+}
+
+/** The candidate's downloadable Placement Test report (PDF): the same data as the result screen. */
+export async function fetchPlacementResultPdf(sessionId: string): Promise<Blob> {
+  return fetchAuthorizedBlob(`/v1/placement/session/${encodeURIComponent(sessionId)}/result/pdf`);
 }
 
 export async function fetchPlacementFullResult(sessionId: string): Promise<PlacementResultReport> {
@@ -872,7 +941,7 @@ function readHistorySkills(value: unknown): PlacementHistorySkill[] {
       status: String(skill.status ?? ''),
       band: asString(skill.band),
       range: rangeText(skill.range),
-      reviewQueued: skill.reviewQueued === true,
+      notAssessed: skill.notAssessed === true,
     };
   });
 }
@@ -1079,7 +1148,7 @@ export async function uploadPlacementRecording(
 }
 
 /** What the server did with a submitted Speaking / Writing response. */
-export type PlacementSubmitStatus = 'assessing' | 'rated' | 'pending_review' | 'unusable_queued_for_review';
+export type PlacementSubmitStatus = 'assessing' | 'rated' | 'not_assessable';
 
 export interface PlacementSubmitResult {
   accepted: boolean;
@@ -1090,7 +1159,7 @@ export interface PlacementSubmitResult {
   ratingId: string | null;
 }
 
-const SUBMIT_STATUSES: ReadonlySet<string> = new Set(['assessing', 'rated', 'pending_review', 'unusable_queued_for_review']);
+const SUBMIT_STATUSES: ReadonlySet<string> = new Set(['assessing', 'rated', 'not_assessable']);
 
 function readSubmitResult(payload: ApiRecord): PlacementSubmitResult {
   const raw = String(payload.status ?? '');
@@ -1128,7 +1197,7 @@ export async function submitPlacementSpeaking(
 
 /**
  * A Speaking response whose recording cannot be found on the server (both attempts used, nothing stored to
- * submit). The server closes it as an unusable response queued for a person and the test goes on, so the
+ * submit). The server closes it as a response that could not be assessed (an honest outcome) and the test goes on, so the
  * candidate is never stuck. A stored recording is refused here: it has to be submitted instead.
  */
 export async function reportPlacementSpeakingUnavailable(

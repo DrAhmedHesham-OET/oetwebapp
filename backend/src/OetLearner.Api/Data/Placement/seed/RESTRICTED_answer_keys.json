@@ -141,7 +141,7 @@
       "answer_text": "has",
       "option_count": 3,
       "evidence_focus": "present simple",
-      "rationale": "Basic third-person"
+      "rationale": "Basic third-person singular form: 'she' takes 'has', not 'have' or 'having'."
     },
     "LS-A1-08": {
       "module": "LS",
@@ -251,7 +251,7 @@
       "answer_text": "make",
       "option_count": 4,
       "evidence_focus": "collocation",
-      "rationale": "High-frequency verb- noun collocation."
+      "rationale": "High-frequency verb-noun collocation."
     },
     "LS-B1-03": {
       "module": "LS",
@@ -311,7 +311,7 @@
       "answer_text": "launch",
       "option_count": 4,
       "evidence_focus": "lexical precision",
-      "rationale": "Common abstract verb in a business- neutral context."
+      "rationale": "Common abstract verb in a business-neutral context."
     },
     "LS-B2-01": {
       "module": "LS",
@@ -331,7 +331,7 @@
       "answer_text": "which",
       "option_count": 4,
       "evidence_focus": "non-defining relative",
-      "rationale": "Non-defining relative clause; meaning"
+      "rationale": "Non-defining relative clause after a comma: 'which' refers back to the proposal, while 'that' cannot follow a comma and 'what' and 'where' do not fit."
     },
     "LS-B2-03": {
       "module": "LS",
@@ -391,7 +391,7 @@
       "answer_text": "without",
       "option_count": 4,
       "evidence_focus": "condition/constraint",
-      "rationale": "Constraint expressed concisely."
+      "rationale": "'Without' fits because the committee wants proof first, so no further evidence means no approval. 'Despite' would contradict that, and 'unless' and 'whereas' do not fit before a noun phrase."
     },
     "LS-C1-01": {
       "module": "LS",
@@ -561,17 +561,17 @@
       "answer_text": "Workers",
       "option_count": 3,
       "evidence_focus": "literal recognition",
-      "rationale": null
+      "rationale": "The sign says 'STAFF ONLY', so only workers may go in. Visitors and children are not staff."
     },
     "RD-PRE-02": {
       "module": "RD",
       "band": "Pre-A1",
       "key_option_id": "opt_5e7d192e4c",
       "authoring_letter": "B",
-      "answer_text": "A restriction",
+      "answer_text": "A rule",
       "option_count": 3,
       "evidence_focus": "basic purpose",
-      "rationale": null
+      "rationale": "'STAFF ONLY' tells people who may enter, so it is a rule. It is not a price, because there is no number, and it is not a greeting."
     },
     "RD-PRE-03": {
       "module": "RD",
@@ -581,7 +581,7 @@
       "answer_text": "City centre",
       "option_count": 3,
       "evidence_focus": "literal recognition",
-      "rationale": null
+      "rationale": "The notice says 'CITY CENTRE', so that is where the bus goes. A train station and a hospital are not mentioned."
     },
     "RD-PRE-04": {
       "module": "RD",
@@ -591,7 +591,7 @@
       "answer_text": "08:40",
       "option_count": 3,
       "evidence_focus": "number recognition",
-      "rationale": null
+      "rationale": "The notice ends with '08:40', which is the time shown. 09:20 and 07:15 do not appear on it."
     },
     "RD-PRE-05": {
       "module": "RD",
@@ -601,7 +601,7 @@
       "answer_text": "A passport and a pen",
       "option_count": 3,
       "evidence_focus": "literal recognition",
-      "rationale": null
+      "rationale": "The message says 'bring your passport and a pen'. A phone and food are not mentioned."
     },
     "RD-PRE-06": {
       "module": "RD",
@@ -611,7 +611,7 @@
       "answer_text": "A pen",
       "option_count": 3,
       "evidence_focus": "word recognition",
-      "rationale": null
+      "rationale": "The message says 'a passport and a pen', so a pen is the item mentioned. A cup and a key are not in the message."
     },
     "RD-A1-01": {
       "module": "RD",
@@ -621,7 +621,7 @@
       "answer_text": "Tuesday evening",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "Nina writes 'On Tuesday evening I study English'. She works at the cafe on Monday and Friday, and she does not say she studies then."
     },
     "RD-A1-02": {
       "module": "RD",
@@ -631,7 +631,7 @@
       "answer_text": "Saturday afternoon",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "Nina says 'I am free on Saturday afternoon'. She works on Wednesday, and Sunday is not mentioned."
     },
     "RD-A1-03": {
       "module": "RD",
@@ -641,7 +641,7 @@
       "answer_text": "Sunday",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The notice says 'Sunday closed'. The library is open on Friday and, on Saturday, from 10:00 to 14:00."
     },
     "RD-A1-04": {
       "module": "RD",
@@ -651,7 +651,7 @@
       "answer_text": "10:00",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The notice says 'Saturday 10:00-14:00', so the library opens at 10:00 on Saturday. 09:00 is the weekday opening time and 14:00 is the Saturday closing time."
     },
     "RD-A1-05": {
       "module": "RD",
@@ -661,7 +661,7 @@
       "answer_text": "Room 4",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The email says 'Your English class is in Room 4 today'. Room 5 and an online class are not mentioned."
     },
     "RD-A1-06": {
       "module": "RD",
@@ -671,17 +671,17 @@
       "answer_text": "The lesson starts at 6:00",
       "option_count": 3,
       "evidence_focus": "simple reason",
-      "rationale": null
+      "rationale": "The email says 'Please arrive by 5:45. The lesson starts at 6:00', so students come early to be ready for the start. The room is not said to close at 5:45, and the class does not end then."
     },
     "RD-A2-01": {
       "module": "RD",
       "band": "A2",
       "key_option_id": "opt_fd3a8a8f77",
       "authoring_letter": "A",
-      "answer_text": "Beginners as well as experienced learners",
+      "answer_text": "People who are new to photography",
       "option_count": 3,
       "evidence_focus": "simple purpose/detail",
-      "rationale": null
+      "rationale": "The notice says 'Beginners are welcome' and asks people to 'Bring a phone or camera'. It does not limit the course to professionals or to people with expensive cameras."
     },
     "RD-A2-02": {
       "module": "RD",
@@ -691,7 +691,7 @@
       "answer_text": "Only four places are left",
       "option_count": 3,
       "evidence_focus": "simple inference",
-      "rationale": null
+      "rationale": "The notice says 'Four places are still available', so someone who wants a place should register soon. The course starts on one date, not every day, and people must bring their own phone or camera."
     },
     "RD-A2-03": {
       "module": "RD",
@@ -701,7 +701,7 @@
       "answer_text": "The platform number",
       "option_count": 3,
       "evidence_focus": "explicit change",
-      "rationale": null
+      "rationale": "The update says the train 'will leave from Platform 6 instead of Platform 4', so the platform number changed. The destination (Lakeside) and the ticket price are not changed."
     },
     "RD-A2-04": {
       "module": "RD",
@@ -711,7 +711,7 @@
       "answer_text": "10:25",
       "option_count": 3,
       "evidence_focus": "explicit temporal detail",
-      "rationale": null
+      "rationale": "The update says the train 'is expected to depart at 10:25'. 10:15 is the original time, and 10:05 is not mentioned."
     },
     "RD-A2-05": {
       "module": "RD",
@@ -721,7 +721,7 @@
       "answer_text": "Send the update by Thursday afternoon",
       "option_count": 3,
       "evidence_focus": "sequence",
-      "rationale": null
+      "rationale": "The email says 'Please send your weekly update before Thursday afternoon', so sending it is the first step. The reply comes later, on Friday, and no meeting is mentioned."
     },
     "RD-A2-06": {
       "module": "RD",
@@ -731,7 +731,7 @@
       "answer_text": "By the end of Friday",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The writer says they will 'reply before the end of the day' after reading the updates on Friday morning, so replies come by the end of Friday. The updates themselves are due before Thursday afternoon, and Saturday is not mentioned."
     },
     "RD-B1-01": {
       "module": "RD",
@@ -741,7 +741,7 @@
       "answer_text": "Staff were not always available at the same time",
       "option_count": 4,
       "evidence_focus": "reason",
-      "rationale": null
+      "rationale": "The text says team projects slowed because 'people were not always available at the same time'. Internet access, cancelled projects and shorter working hours are not mentioned."
     },
     "RD-B1-02": {
       "module": "RD",
@@ -751,7 +751,7 @@
       "answer_text": "They improved coordination",
       "option_count": 4,
       "evidence_focus": "simple inference",
-      "rationale": null
+      "rationale": "After the shared online hours began, 'project delays fell', which suggests people could now work together more easily. The text does not say the hours hurt individual productivity or were unpopular, and staff still worked from home."
     },
     "RD-B1-03": {
       "module": "RD",
@@ -761,7 +761,7 @@
       "answer_text": "Festival visitor support",
       "option_count": 4,
       "evidence_focus": "cross-text matching",
-      "rationale": null
+      "rationale": "Notice A says 'Training is provided on Friday evening', while Notice B says 'No training is required'. So only the festival visitor support role involves training."
     },
     "RD-B1-04": {
       "module": "RD",
@@ -771,7 +771,7 @@
       "answer_text": "Community kitchen",
       "option_count": 4,
       "evidence_focus": "cross-text matching",
-      "rationale": null
+      "rationale": "Notice B says volunteers 'must be able to lift boxes safely', which is a physical requirement. Notice A mentions none, so only the community kitchen has one."
     },
     "RD-B1-05": {
       "module": "RD",
@@ -781,7 +781,7 @@
       "answer_text": "The idea that shorter sessions can be effective",
       "option_count": 4,
       "evidence_focus": "reference resolution",
-      "rationale": null
+      "rationale": "The sentence 'This does not mean long study sessions are useless' follows the point that 'shorter sessions with a clear goal can be more effective', so 'This' refers to that idea. The other options come from other places or are not in the text, such as the first sentence's belief about longer study and an idea about long breaks."
     },
     "RD-B1-06": {
       "module": "RD",
@@ -791,7 +791,7 @@
       "answer_text": "Quality of study matters more than time alone",
       "option_count": 4,
       "evidence_focus": "gist",
-      "rationale": null
+      "rationale": "The text argues that 'time alone is a poor measure of useful study', so a heading about quality mattering more than time fits. It says long sessions are not 'useless' and that returning after a break can help, so the other headings contradict it."
     },
     "RD-B2-01": {
       "module": "RD",
@@ -801,7 +801,7 @@
       "answer_text": "The business effects were inconsistent",
       "option_count": 4,
       "evidence_focus": "inference",
-      "rationale": null
+      "rationale": "The surveys showed that 'the effect on nearby businesses varied greatly by street', so the city wanted more evidence before expanding. The seating areas were well used, and the text does not say that businesses opposed the plan or that parking shortages became a serious problem."
     },
     "RD-B2-02": {
       "module": "RD",
@@ -811,7 +811,7 @@
       "answer_text": "The scheme shows promise but evidence is still incomplete",
       "option_count": 4,
       "evidence_focus": "stance",
-      "rationale": null
+      "rationale": "The city decided to keep the scheme 'while collecting more evidence', and the seating was well used, so the writer's position is promise with incomplete evidence. The other statements claim success that needs little study, harm to businesses or unpopularity, none of which the text supports."
     },
     "RD-B2-03": {
       "module": "RD",
@@ -821,7 +821,7 @@
       "answer_text": "Learners can choose when to watch them and can pause or repeat difficult sections.",
       "option_count": 4,
       "evidence_focus": "cohesion/sentence insertion",
-      "rationale": null
+      "rationale": "The next sentence begins 'This flexibility', so the missing sentence must describe a flexible feature of recorded lessons: choosing when to watch and repeating difficult sections. The other sentences are about lesson length, exams and live sessions, and say nothing about flexibility."
     },
     "RD-B2-04": {
       "module": "RD",
@@ -831,7 +831,7 @@
       "answer_text": "Flexibility versus the need for self-management",
       "option_count": 4,
       "evidence_focus": "discourse relation",
-      "rationale": null
+      "rationale": "The paragraph says flexible access 'can help learners with irregular schedules' but 'places more responsibility on them to plan their own study', so the contrast is flexibility against self-management. Travel abroad, printed textbooks and examination boards are not discussed."
     },
     "RD-B2-05": {
       "module": "RD",
@@ -841,7 +841,7 @@
       "answer_text": "Accessibility for general visitors",
       "option_count": 4,
       "evidence_focus": "cross-text synthesis",
-      "rationale": null
+      "rationale": "Review 1 calls the guide 'concise and easy to follow' and Review 2 says it 'avoids overwhelming visitors', so both value accessibility for general visitors. Neither review asks for a critical tone or for long explanations of every exhibit."
     },
     "RD-B2-06": {
       "module": "RD",
@@ -851,7 +851,7 @@
       "answer_text": "In why the guide may be limited",
       "option_count": 4,
       "evidence_focus": "comparison",
-      "rationale": null
+      "rationale": "Review 1 says the guide 'simplifies debates', while Review 2 says it may be 'too cautious' for people who already know the subject, so they give different reasons for its limits. Both reviews find the guide easy to use, and neither questions whether the museum should have one."
     },
     "RD-C1-01": {
       "module": "RD",
@@ -861,7 +861,7 @@
       "answer_text": "A simple message can still be unclear about uncertainty",
       "option_count": 4,
       "evidence_focus": "argument/qualification",
-      "rationale": null
+      "rationale": "The writer says 'simplicity is not the same as clarity': removing detail can 'hide uncertainty that matters'. The other options go against the text, which says the challenge 'is not to include every available fact' and that a short explanation may be more informative than a longer one."
     },
     "RD-C1-02": {
       "module": "RD",
@@ -871,7 +871,7 @@
       "answer_text": "It illustrates the principle stated earlier",
       "option_count": 4,
       "evidence_focus": "discourse function",
-      "rationale": null
+      "rationale": "The final sentence says a short explanation that signals uncertainty 'may therefore be more informative' than a longer one with 'unjustified confidence', so it illustrates the principle stated earlier. It does not add an unrelated example, reject concise writing or say that uncertainty cannot be shown briefly."
     },
     "RD-C1-03": {
       "module": "RD",
@@ -881,7 +881,7 @@
       "answer_text": "The independent performance task in Abstract B",
       "option_count": 4,
       "evidence_focus": "evidence evaluation",
-      "rationale": null
+      "rationale": "Abstract B 'finds a small improvement on an independent performance task', which is evidence about performance and not only confidence. A larger sample and measuring confidence say nothing about performance, and the short duration does not show that training changed it."
     },
     "RD-C1-04": {
       "module": "RD",
@@ -891,7 +891,7 @@
       "answer_text": "No comparison group is mentioned",
       "option_count": 4,
       "evidence_focus": "cross-text detail",
-      "rationale": null
+      "rationale": "Abstract A 'had no comparison group', which is not mentioned for Abstract B. Both studies measured confidence, and the larger sample and the performance task belong to Abstract B."
     },
     "RD-C1-05": {
       "module": "RD",
@@ -901,7 +901,7 @@
       "answer_text": "The same rule applies even if its effects differ",
       "option_count": 4,
       "evidence_focus": "pragmatic meaning",
-      "rationale": null
+      "rationale": "The text says a policy may be 'formally equal while producing unequal practical effects', so 'formally equal' means the same rule applies even if its effects differ. It does not say the policy is legally required, that teams get equal results or that managers cannot adapt it."
     },
     "RD-C1-06": {
       "module": "RD",
@@ -911,7 +911,7 @@
       "answer_text": "Keep shared principles but permit some context-sensitive flexibility",
       "option_count": 4,
       "evidence_focus": "main argument",
-      "rationale": null
+      "rationale": "The last sentence recommends 'common principles while allowing limited local adaptation', which is shared principles with some flexibility. The other options go too far, by replacing policies or leaving rules to individuals, or ignore the warning that uniform procedures can mislead."
     },
     "RD-C2-01": {
       "module": "RD",
@@ -921,7 +921,7 @@
       "answer_text": "That recommendation systems only discover pre-existing preferences",
       "option_count": 4,
       "evidence_focus": "unstated assumption",
-      "rationale": null
+      "rationale": "The writer says that describing these systems as tools that 'reveal what people want' is 'incomplete', because the system 'helps shape the preferences it later claims merely to measure'. The writer accepts that attention is limited, that selection is unavoidable and that users have interests, so those are not challenged."
     },
     "RD-C2-02": {
       "module": "RD",
@@ -931,7 +931,7 @@
       "answer_text": "It allows people to imagine influence can be separated neatly from prediction",
       "option_count": 4,
       "evidence_focus": "rhetorical purpose",
-      "rationale": null
+      "rationale": "The writer calls the distinction 'comforting' because it lets people imagine that 'neutral prediction' and 'active influence' can be kept apart. The writer does not say that the distinction makes users feel more in control or that users prefer simple explanations, and asks for transparency rather than calling it unrealistic."
     },
     "RD-C2-03": {
       "module": "RD",
@@ -941,7 +941,7 @@
       "answer_text": "Whether frequency is sufficient evidence for all kinds of dictionary decisions",
       "option_count": 4,
       "evidence_focus": "cross-text nuance",
-      "rationale": null
+      "rationale": "Commentary B 'agrees that usage matters' but says 'frequency alone cannot settle questions of meaning, register or appropriateness', so the precise disagreement is whether frequency is enough for every kind of dictionary decision. Neither commentary denies that language changes or that dictionaries should reflect how words are used."
     },
     "RD-C2-04": {
       "module": "RD",
@@ -951,7 +951,7 @@
       "answer_text": "Actual usage is relevant evidence, but it may require interpretation",
       "option_count": 4,
       "evidence_focus": "synthesis",
-      "rationale": null
+      "rationale": "Commentary A says usage should 'influence formal dictionaries' and Commentary B 'agrees that usage matters' while adding that frequency alone is not enough, so both would accept that usage is relevant evidence that may need interpretation. Neither commentary asks for everyday usage to be given little weight, for frequency alone to decide, or for change to be resisted."
     },
     "RD-C2-05": {
       "module": "RD",
@@ -961,7 +961,7 @@
       "answer_text": "It can hide a value judgement unless its meaning is specified",
       "option_count": 4,
       "evidence_focus": "pragmatic/argumentative meaning",
-      "rationale": null
+      "rationale": "The writer says the term is 'not useless, but it is argumentative': without a specified sense it 'can make a preference appear like a neutral fact'. So it can hide a value judgement unless its meaning is specified. The text lists several senses of the word, does not call it useless and does not claim that restoration is better than preservation."
     },
     "RD-C2-06": {
       "module": "RD",
@@ -971,7 +971,7 @@
       "answer_text": "The word can carry a position within a debate",
       "option_count": 4,
       "evidence_focus": "lexical nuance",
-      "rationale": null
+      "rationale": "In the last sentence 'argumentative' means the word can carry a position, because it can 'make a preference appear like a neutral fact'. It does not mean that the word causes arguments, is often used incorrectly or is limited to academic essays."
     },
     "LSN-PRE-01": {
       "module": "LSN",
@@ -981,7 +981,7 @@
       "answer_text": "Town centre",
       "option_count": 3,
       "evidence_focus": "explicit place",
-      "rationale": null
+      "rationale": "The speaker says 'The bus to the town centre'. A train station and a hospital are not mentioned."
     },
     "LSN-PRE-02": {
       "module": "LSN",
@@ -991,7 +991,7 @@
       "answer_text": "Stop three",
       "option_count": 3,
       "evidence_focus": "explicit number",
-      "rationale": null
+      "rationale": "The speaker says 'from stop three'. Stop one and stop five are not mentioned."
     },
     "LSN-PRE-03": {
       "module": "LSN",
@@ -1001,7 +1001,7 @@
       "answer_text": "Water",
       "option_count": 3,
       "evidence_focus": "explicit choice",
-      "rationale": null
+      "rationale": "The second speaker answers 'Water, please'. Tea is the other choice offered, and coffee is not mentioned."
     },
     "LSN-PRE-04": {
       "module": "LSN",
@@ -1011,7 +1011,7 @@
       "answer_text": "Two",
       "option_count": 3,
       "evidence_focus": "basic listening",
-      "rationale": null
+      "rationale": "One speaker asks 'Would you like tea or water?' and the other replies 'Water, please'. Only two people speak."
     },
     "LSN-PRE-05": {
       "module": "LSN",
@@ -1021,7 +1021,7 @@
       "answer_text": "Room six",
       "option_count": 3,
       "evidence_focus": "explicit place",
-      "rationale": null
+      "rationale": "The speaker says 'Your class is in room six today'. Room four and room eight are not mentioned."
     },
     "LSN-PRE-06": {
       "module": "LSN",
@@ -1031,7 +1031,7 @@
       "answer_text": "Four o clock",
       "option_count": 3,
       "evidence_focus": "explicit time",
-      "rationale": null
+      "rationale": "The speaker says 'It starts at four o clock'. Six is the room number, and five o clock is not mentioned."
     },
     "LSN-A1-01": {
       "module": "LSN",
@@ -1041,7 +1041,7 @@
       "answer_text": "The speaker's sister",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The speaker says 'I need a birthday gift for my sister'. The speaker's friend and teacher are not mentioned."
     },
     "LSN-A1-02": {
       "module": "LSN",
@@ -1051,7 +1051,7 @@
       "answer_text": "Cooking",
       "option_count": 3,
       "evidence_focus": "explicit detail",
-      "rationale": null
+      "rationale": "The speaker says 'She likes cooking'. Running and painting are not mentioned."
     },
     "LSN-A1-03": {
       "module": "LSN",
@@ -1061,7 +1061,7 @@
       "answer_text": "Thursday at 2:30",
       "option_count": 3,
       "evidence_focus": "explicit time",
-      "rationale": null
+      "rationale": "The reminder says 'your appointment is on Thursday at half past two'. Tuesday is not mentioned, and half past three is not the time given."
     },
     "LSN-A1-04": {
       "module": "LSN",
@@ -1071,7 +1071,7 @@
       "answer_text": "Arrive ten minutes early",
       "option_count": 3,
       "evidence_focus": "instruction",
-      "rationale": null
+      "rationale": "The speaker says 'Please arrive ten minutes early'. The listener is not asked to phone or to bring two people."
     },
     "LSN-A1-05": {
       "module": "LSN",
@@ -1081,7 +1081,7 @@
       "answer_text": "The bus arrives at 6:40",
       "option_count": 3,
       "evidence_focus": "simple reason",
-      "rationale": null
+      "rationale": "The second speaker says 'I may be a little late because my bus arrives at six forty'. The class starts at seven, not at 6:40, and the speaker does have a bus."
     },
     "LSN-A1-06": {
       "module": "LSN",
@@ -1091,7 +1091,7 @@
       "answer_text": "Seven o clock",
       "option_count": 3,
       "evidence_focus": "explicit time",
-      "rationale": null
+      "rationale": "The first speaker says 'The class starts at seven'. Six forty is when the bus arrives, and eight o clock is not mentioned."
     },
     "LSN-A2-01": {
       "module": "LSN",
@@ -1101,7 +1101,7 @@
       "answer_text": "The departure time",
       "option_count": 3,
       "evidence_focus": "explicit change",
-      "rationale": null
+      "rationale": "The announcement says the service 'is delayed by about fifteen minutes', so the departure time has changed. The destination is still Greenford, and the platform stays the same."
     },
     "LSN-A2-02": {
       "module": "LSN",
@@ -1111,7 +1111,7 @@
       "answer_text": "The platform",
       "option_count": 3,
       "evidence_focus": "contrast/detail",
-      "rationale": null
+      "rationale": "The announcement says 'It will still leave from Platform 2', so the platform has not changed. The delay and its reason, a signalling problem, are new information."
     },
     "LSN-A2-03": {
       "module": "LSN",
@@ -1121,7 +1121,7 @@
       "answer_text": "Friday at 3:30",
       "option_count": 3,
       "evidence_focus": "simple inference",
-      "rationale": null
+      "rationale": "Speaker B says 'Friday morning is difficult for me, but I am free after three', and Speaker A suggests 'three thirty'. So they will probably meet on Friday at 3:30, not on Thursday."
     },
     "LSN-A2-04": {
       "module": "LSN",
@@ -1131,7 +1131,7 @@
       "answer_text": "One speaker is not free",
       "option_count": 3,
       "evidence_focus": "reason",
-      "rationale": null
+      "rationale": "Speaker B says 'Friday morning is difficult for me', so one speaker is not free then. The office is not said to be closed, and the call is only moved, not cancelled."
     },
     "LSN-A2-05": {
       "module": "LSN",
@@ -1141,7 +1141,7 @@
       "answer_text": "Buy food",
       "option_count": 3,
       "evidence_focus": "instruction",
-      "rationale": null
+      "rationale": "The speaker says 'The cafe will close at seven thirty, so please buy food before then'. The main hall is only for rain, and nobody is told to leave."
     },
     "LSN-A2-06": {
       "module": "LSN",
@@ -1151,7 +1151,7 @@
       "answer_text": "The film will move indoors",
       "option_count": 3,
       "evidence_focus": "simple condition",
-      "rationale": null
+      "rationale": "The speaker says 'If it rains, the film will move into the main hall', so it will move indoors. The film still begins at eight, and the cafe still closes at seven thirty."
     },
     "LSN-B1-01": {
       "module": "LSN",
@@ -1161,7 +1161,7 @@
       "answer_text": "Choosing the correct service",
       "option_count": 4,
       "evidence_focus": "main point",
-      "rationale": null
+      "rationale": "The second speaker says 'first-time users seem to spend longer choosing' and that 'Most delays happen before people reach' the payment stage. Passwords and finding the building are not mentioned."
     },
     "LSN-B1-02": {
       "module": "LSN",
@@ -1171,7 +1171,7 @@
       "answer_text": "It is not the main source of delay",
       "option_count": 4,
       "evidence_focus": "simple inference",
-      "rationale": null
+      "rationale": "Asked whether 'the problem is not the payment stage', the second speaker replies 'Not really. Most delays happen before people reach it', so payment is not the main source of delay. The speaker does not say it is unavailable, that it should be changed or that it takes longer than choosing."
     },
     "LSN-B1-03": {
       "module": "LSN",
@@ -1181,7 +1181,7 @@
       "answer_text": "Build the presentation around one clear message",
       "option_count": 4,
       "evidence_focus": "gist",
-      "rationale": null
+      "rationale": "The speaker advises 'Decide on one main message and choose two or three examples that support it'. The speaker does not advise including everything, avoiding examples or answering questions first, because 'You can always answer questions afterwards'."
     },
     "LSN-B1-04": {
       "module": "LSN",
@@ -1191,7 +1191,7 @@
       "answer_text": "It may not support the main message",
       "option_count": 4,
       "evidence_focus": "reason",
-      "rationale": null
+      "rationale": "The speaker says 'If a detail is interesting but does not help that message, leave it out'. The other reasons are not given, and the speaker encourages both examples and questions."
     },
     "LSN-B1-05": {
       "module": "LSN",
@@ -1201,7 +1201,7 @@
       "answer_text": "Speaker C will take over",
       "option_count": 4,
       "evidence_focus": "turn tracking",
-      "rationale": null
+      "rationale": "Speaker C says 'I am free from eleven, so I could take over at noon', and Speaker A replies 'Perfect'. Speaker B leaves after twelve, and the entrance stays covered."
     },
     "LSN-B1-06": {
       "module": "LSN",
@@ -1211,7 +1211,7 @@
       "answer_text": "Cover briefly if someone is late",
       "option_count": 4,
       "evidence_focus": "pragmatic function",
-      "rationale": null
+      "rationale": "Speaker A says 'I will cover the first few minutes if traffic makes anyone late', so A will cover briefly if someone is late. A is not said to work at the entrance until closing, to close it or to come in later."
     },
     "LSN-B2-01": {
       "module": "LSN",
@@ -1221,7 +1221,7 @@
       "answer_text": "Written updates may be ignored",
       "option_count": 4,
       "evidence_focus": "attitude/risk",
-      "rationale": null
+      "rationale": "Speaker A says 'sending every update in writing could create another problem. People may stop reading them', so the risk is that written updates may be ignored. Longer meetings, undocumented decisions and banned questions are not mentioned."
     },
     "LSN-B2-02": {
       "module": "LSN",
@@ -1231,7 +1231,7 @@
       "answer_text": "It balances a written record with focused meetings",
       "option_count": 4,
       "evidence_focus": "inference",
-      "rationale": null
+      "rationale": "Speaker A accepts the idea because it 'keeps the record without turning the inbox into a report archive', balancing written updates with meetings used only for decisions or questions. The plan keeps both written updates and meetings, and it does not ensure that people read the updates."
     },
     "LSN-B2-03": {
       "module": "LSN",
@@ -1241,7 +1241,7 @@
       "answer_text": "To test whether the conversion is practical",
       "option_count": 4,
       "evidence_focus": "purpose",
-      "rationale": null
+      "rationale": "The speaker says the council 'has therefore commissioned a feasibility study before making a final decision', so the study tests whether the conversion is practical. It is not about staff, transport routes or residents' views."
     },
     "LSN-B2-04": {
       "module": "LSN",
@@ -1251,7 +1251,7 @@
       "answer_text": "Suitability of the building layout",
       "option_count": 4,
       "evidence_focus": "detail/stance",
-      "rationale": null
+      "rationale": "The speaker says critics argue 'the internal layout was never designed for long-term living', so their concern is the suitability of the building layout. It is the supporters who mention the transport links, and cost and public interest are not mentioned."
     },
     "LSN-B2-05": {
       "module": "LSN",
@@ -1261,7 +1261,7 @@
       "answer_text": "The report lacks a unified argument",
       "option_count": 4,
       "evidence_focus": "discourse",
-      "rationale": null
+      "rationale": "Speaker A says 'our final report sounds like three separate documents', and Speaker B suggests they 'agree on the argument first', so the problem is that the report lacks a unified argument. The topics were divided on purpose, and no section or source problem is mentioned."
     },
     "LSN-B2-06": {
       "module": "LSN",
@@ -1271,7 +1271,7 @@
       "answer_text": "Consistency should not erase useful differences",
       "option_count": 4,
       "evidence_focus": "qualification",
-      "rationale": null
+      "rationale": "Speaker C says 'we should keep some differences in perspective rather than forcing every section to sound identical', so consistency should not erase useful differences. Speaker C rejects identical wording and removing perspectives, and a single author is not suggested."
     },
     "LSN-C1-01": {
       "module": "LSN",
@@ -1281,7 +1281,7 @@
       "answer_text": "They can imply more certainty than the evidence supports",
       "option_count": 4,
       "evidence_focus": "qualification",
-      "rationale": null
+      "rationale": "The speaker says numbers 'can create an impression of precision that the underlying evidence does not justify', so they can imply more certainty than the evidence supports. The speaker does not say numbers are harder to understand than words, that they remove a model's uncertainty or that they stop decisions."
     },
     "LSN-C1-02": {
       "module": "LSN",
@@ -1291,7 +1291,7 @@
       "answer_text": "People may interpret it as lack of competence",
       "option_count": 4,
       "evidence_focus": "pragmatic reason",
-      "rationale": null
+      "rationale": "The speaker says 'people mistake uncertainty for incompetence', so people may read it as a lack of competence. The talk does not say that models seldom show how uncertain they are, that audiences prefer longer explanations or that organisations may not mention it."
     },
     "LSN-C1-03": {
       "module": "LSN",
@@ -1301,7 +1301,7 @@
       "answer_text": "Students lost sight of the main priorities",
       "option_count": 4,
       "evidence_focus": "inference",
-      "rationale": null
+      "rationale": "Speaker A says students 'focused on correcting every small error and missed the two priorities we wanted them to work on', so longer feedback made them lose sight of the main priorities. They did make corrections, and nothing is said about students ceasing to read the feedback or about fewer examples."
     },
     "LSN-C1-04": {
       "module": "LSN",
@@ -1311,7 +1311,7 @@
       "answer_text": "Distinguishing essential from optional feedback",
       "option_count": 4,
       "evidence_focus": "decision",
-      "rationale": null
+      "rationale": "Speaker A says 'We are thinking of separating essential changes from optional suggestions next time'. The speakers do not consider removing most comments, giving feedback less often or asking students to mark their own work."
     },
     "LSN-C1-05": {
       "module": "LSN",
@@ -1321,7 +1321,7 @@
       "answer_text": "Different sites have different staffing conditions",
       "option_count": 4,
       "evidence_focus": "context qualification",
-      "rationale": null
+      "rationale": "Speaker B says 'the smaller sites do not have the same staffing', so different sites have different staffing conditions. The pilot 'worked well', leadership wants to expand it, and the core steps are not called unclear."
     },
     "LSN-C1-06": {
       "module": "LSN",
@@ -1331,7 +1331,7 @@
       "answer_text": "Shared core steps with local flexibility",
       "option_count": 4,
       "evidence_focus": "synthesis",
-      "rationale": null
+      "rationale": "Speaker C suggests 'keep the core steps and let each site decide how to organise them', and Speaker A calls this 'the safest way to scale it'. So they favour shared core steps with local flexibility, not one fixed process, staying with the pilot or letting sites change the core steps."
     },
     "LSN-C2-01": {
       "module": "LSN",
@@ -1341,7 +1341,7 @@
       "answer_text": "The forecast may change behaviour and prevent the predicted outcome",
       "option_count": 4,
       "evidence_focus": "nuanced inference",
-      "rationale": null
+      "rationale": "The speaker says a congestion warning 'may cause commuters to change their plans, preventing the congestion that was predicted', so a useful forecast can look wrong. The speaker does not say forecasts rest on out-of-date evidence, that commuters ignore warnings or that speed matters more than accuracy."
     },
     "LSN-C2-02": {
       "module": "LSN",
@@ -1351,7 +1351,7 @@
       "answer_text": "Forecasts can influence the systems they describe",
       "option_count": 4,
       "evidence_focus": "main argument",
-      "rationale": null
+      "rationale": "The speaker concludes that evaluation must ask 'how publishing it altered the system being forecast', so forecasts can influence the systems they describe. The speaker does not argue against publishing, limit the effect to economic forecasts or say the most precise forecast is best."
     },
     "LSN-C2-03": {
       "module": "LSN",
@@ -1361,7 +1361,7 @@
       "answer_text": "Selecting the right distinctions for the audience",
       "option_count": 4,
       "evidence_focus": "conceptual inference",
-      "rationale": null
+      "rationale": "Speaker B says 'simplifying the vocabulary does not solve the deeper problem if the expert has not decided what the audience actually needs to understand', and talks of choosing 'the wrong distinctions'. Technical vocabulary is the surface problem, and speed and examples are not mentioned."
     },
     "LSN-C2-04": {
       "module": "LSN",
@@ -1371,7 +1371,7 @@
       "answer_text": "Reformulates Speaker B's point",
       "option_count": 4,
       "evidence_focus": "interaction/discourse",
-      "rationale": null
+      "rationale": "Speaker A says 'So the issue is selection as much as wording', which restates Speaker B's point in different words. Speaker A does not reject it, change the subject or ask for a definition."
     },
     "LSN-C2-05": {
       "module": "LSN",
@@ -1381,7 +1381,7 @@
       "answer_text": "That only one historical period can count as authentic",
       "option_count": 4,
       "evidence_focus": "pragmatic assumption",
-      "rationale": null
+      "rationale": "Speaker C says 'we should stop asking which period is the authentic one', which challenges the assumption that only one historical period can count as authentic. The speakers agree that the hall has changed and that transparency and the visitor experience matter."
     },
     "LSN-C2-06": {
       "module": "LSN",
@@ -1391,7 +1391,7 @@
       "answer_text": "Accepts the idea but notes a trade-off",
       "option_count": 4,
       "evidence_focus": "stance/interaction",
-      "rationale": null
+      "rationale": "Speaker A answers 'That would make the decision more transparent, though less simple', so A accepts the idea but notes a trade-off. A does not reject it, change the topic or say that visitors prefer simple facts."
     }
   }
 }

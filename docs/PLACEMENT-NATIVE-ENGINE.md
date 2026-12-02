@@ -1,5 +1,7 @@
 # Placement Test - Native Engine (merged 2026-10-20; closure specification applied 2026-10-20)
 
+> **Superseded in part (owner brief 2 Dec 2026, `PLACEMENT-FOLLOW-UP-2026-12-02.md`):** no placement response waits for a person any more. Wherever this file mentions a review queue, `pending_review`, `unusable_queued_for_review`, a human score or a staff rescore that resolves queue entries, read it as retired: every valid response is assessed automatically, a provider problem is held and retried, the candidate's own free "Retry assessment" restarts an exhausted one, and a response that cannot be assessed gets the honest "could not be assessed" outcome. The admin page is now "Placement responses" (read a saved response, "Re-run assessment").
+
 The free **General English Placement Test** (GEPA) no longer runs as a separate private service.
 The engine was ported into the OET API on 2026-10-20 (owner directive: "we are merging GEPA in this
 OET Web App project"). This is the reference for the native engine, the closure brief of 19 Oct 2026

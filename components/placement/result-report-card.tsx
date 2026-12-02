@@ -1,9 +1,17 @@
 'use client';
 
-import { CheckCircle2, Clock3, Info } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, Clock3, Download, Info, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isNativeDownloadPlatform, saveBlobNative } from '@/lib/mobile/file-download';
 import {
+  PLACEMENT_ASSESSING_NOTE,
+  PLACEMENT_NOT_ASSESSABLE_NOTE,
+  PLACEMENT_TECHNICAL_NOTE,
+  fetchPlacementResultPdf,
   isPlacementReportProcessing,
+  placementReportNeedsRetry,
+  retryPlacementAssessment,
   type PlacementDiagnosticArea,
   type PlacementResultReport,
   type PlacementSkillResult,
@@ -16,7 +24,7 @@ import { PRIMARY_SKILLS, SKILL_LABELS, bandText, confidenceLabel, headlineText }
  * Indicative CEFR placement estimate, shared by the journey (foundation and
  * final profile) and the standalone results page. The primary profile is the
  * four skills only; Grammar and Vocabulary are a separate diagnostic, never a
- * fifth skill and never averaged in. Unmeasured, still-assessing and under-review
+ * fifth skill and never averaged in. Unmeasured, still-assessing and could-not-be-assessed
  * skills are stated honestly rather than shown as a level. Reports stored before
  * the Final Closure release lack the sub-skill, strength, priority, action-plan
  * and goal sections: those simply do not render.
@@ -44,7 +52,9 @@ export function ResultReportCard({
   const skills = PRIMARY_SKILLS.map((key) => (report.skills ?? []).find((skill) => skill.skill === key)).filter(
     (skill): skill is PlacementSkillResult => Boolean(skill),
   );
-  const processing = isPlacementReportProcessing(report);
+  // A technical outcome arrives as a skill still "processing", but it will not fill itself in: the candidate retries it.
+  const needsRetry = placementReportNeedsRetry(report);
+  const processing = isPlacementReportProcessing(report) && !needsRetry;
   const isPartial = skills.length < PRIMARY_SKILLS.length || skills.some((skill) => skill.status !== 'measured');
   // The overall profile needs a measured level in all four skills (specification A-03). The server applies the same
   // rule when it builds the headline; this only guards an older or partly stored report.
@@ -52,29 +62,29 @@ export function ResultReportCard({
     skills.length === PRIMARY_SKILLS.length && skills.every((skill) => skill.status === 'measured' && Boolean(skill.band));
   const reasons = report.confidenceReasons ?? report.confidence_reasons ?? [];
   const retestAdvice = report.retestAdvice ?? report.retest_advice;
-  // A productive skill queued for a person has no verified trait profile yet. Its preliminary indicators
-  // (and the advice drawn from them) are withheld until the review is done - an unverified trait is never
-  // presented as a result (owner directive 2026-10-24). The skill tile still says it is queued.
-  const underReview = skills.filter(isUnderReview);
-  const underReviewKeys = new Set(underReview.map((skill) => skill.skill));
-  const underReviewLabels = underReview.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill);
-  const verifiedSubskills = (report.subskills ?? []).filter((group) => !underReviewKeys.has(group.skill));
-  const strengths = (report.strengths ?? []).filter((line) => !mentionsUnderReview(line, underReviewLabels));
-  const priorities = (report.priorities ?? []).filter((line) => !mentionsUnderReview(line, underReviewLabels));
-  // Skills that are genuinely missing evidence, as opposed to waiting on a person.
+  // A productive skill that is still being assessed, or ended in a technical problem the candidate can retry, has no
+  // verified trait profile yet. Its preliminary indicators (and the advice drawn from them) are withheld until it has
+  // an assessed result - an unverified trait is never presented as a result. The skill tile says what is happening.
+  const waiting = skills.filter(isWaiting);
+  const waitingKeys = new Set(waiting.map((skill) => skill.skill));
+  const waitingLabels = waiting.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill);
+  const verifiedSubskills = (report.subskills ?? []).filter((group) => !waitingKeys.has(group.skill));
+  const strengths = (report.strengths ?? []).filter((line) => !mentionsWaiting(line, waitingLabels));
+  const priorities = (report.priorities ?? []).filter((line) => !mentionsWaiting(line, waitingLabels));
+  // Skills that are genuinely missing evidence, as opposed to still being assessed.
   const missingSkills = skills.filter(
-    (skill) => skill.status !== 'measured' && skill.status !== 'processing' && !isUnderReview(skill),
+    (skill) => skill.status !== 'measured' && skill.status !== 'processing' && !isWaiting(skill),
   );
   const actionPlan = (report.actionPlan ?? [])
     .filter((step) => {
-      if (underReview.length === 0) return true;
-      // "Complete the missing evidence" asks for a retake; it must not be shown while the only gap is a
-      // review that will fill itself in.
+      if (waiting.length === 0) return true;
+      // "Complete the missing evidence" asks for a retake; it must not be shown while the only gap is an
+      // assessment that will fill itself in.
       return step.title.trim().toLowerCase() !== 'complete the missing evidence' || missingSkills.length > 0;
     })
     .map((step) => {
-      if (underReview.length === 0 || step.title.trim().toLowerCase() !== 'complete the missing evidence') return step;
-      // The stored detail lists every non-measured skill, including one now queued for review.
+      if (waiting.length === 0 || step.title.trim().toLowerCase() !== 'complete the missing evidence') return step;
+      // The stored detail lists every non-measured skill, including one still being assessed.
       return {
         ...step,
         detail: `Retake the parts that show no level yet (${missingSkills
@@ -82,13 +92,14 @@ export function ResultReportCard({
           .join(', ')}) so your profile covers all four skills.`,
       };
     });
-  const rawProfileType = report.profileType ?? report.profile_type;
-  // A "full" report whose skill is still queued for a person is not full yet:
-  // the badge above already says "Partial profile", so a "Full diagnostic profile"
-  // line would contradict it. The foundation label stays because it explains the gap.
-  const profileLabel =
-    rawProfileType === 'full' && isPartial ? null : profileTypeLabel(rawProfileType);
+  const profileType = report.profileType ?? report.profile_type;
+  const sessionId = report.sessionId ?? report.session_id;
+  // The downloadable report exists for a finished attempt (a complete test or a stand-alone skill), never for progress so far.
+  const canDownload = !embedded && !processing && !needsRetry && Boolean(sessionId) && (profileType === 'full' || profileType === 'skill');
   const evidence = skillEvidence(verifiedSubskills);
+  // The expander exists only when it has something to open (older stored reports carry no sub-skills or diagnostics).
+  const hasDetail =
+    verifiedSubskills.some((group) => (group.items ?? []).length > 0) || waitingLabels.length > 0 || hasDiagnostics(report);
   const level = headingLevel ?? (embedded ? 3 : 2);
   const HeadingTag = `h${level}` as const;
   const SubHeading = `h${level + 1}` as SubHeadingTag;
@@ -105,7 +116,11 @@ export function ResultReportCard({
           <span className="rounded-full border border-border bg-background-light px-2.5 py-0.5 text-xs font-semibold text-navy">
             Confidence: {confidenceLabel(report.confidence)}
           </span>
-          {processing ? (
+          {needsRetry ? (
+            <span className="rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-navy">
+              Needs a retry
+            </span>
+          ) : processing ? (
             <span className="rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-navy">
               Being assessed
             </span>
@@ -115,17 +130,17 @@ export function ResultReportCard({
             </span>
           ) : null}
         </div>
-        {profileLabel ? (
-          <p className="text-xs text-muted">
-            Profile type: <span className="font-semibold text-navy">{profileLabel}</span>
-          </p>
-        ) : null}
         <p className="text-xs text-muted">
-          This is a diagnostic estimate to guide your study. It is not an official OET result or a CEFR-certified score.
+          This is an estimated English diagnostic to guide your study. It is not an official OET score or a CEFR certificate.
         </p>
       </header>
 
-      {processing ? (
+      {needsRetry ? (
+        <div role="status" className="space-y-2 rounded-xl border border-border bg-background-light px-4 py-3 text-sm text-navy">
+          <p>A technical problem on our side stopped part of your assessment. Your answers are saved: you do not need to take the test again.</p>
+          {sessionId ? <RetryAssessmentButton sessionId={sessionId} /> : null}
+        </div>
+      ) : processing ? (
         <p role="status" className="rounded-xl border border-border bg-background-light px-4 py-3 text-sm text-navy">
           Being assessed - your result appears in a moment. This page updates by itself.
         </p>
@@ -136,12 +151,6 @@ export function ResultReportCard({
           <SkillTile key={skill.skill} skill={skill} evidence={evidence[skill.skill]} headingTag={SubHeading} />
         ))}
       </section>
-
-      <SkillDetails
-        groups={verifiedSubskills}
-        hiddenLabels={underReviewLabels}
-        headingTag={SubHeading}
-      />
 
       {strengths.length > 0 || priorities.length > 0 ? (
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -206,8 +215,6 @@ export function ResultReportCard({
 
       <GoalGuidance report={report} headingTag={SubHeading} />
 
-      <Diagnostics report={report} headingTag={SubHeading} />
-
       {reasons.length > 0 ? (
         <section className="space-y-1">
           <SubHeading className="text-sm font-semibold text-navy">About this estimate</SubHeading>
@@ -220,6 +227,16 @@ export function ResultReportCard({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {hasDetail ? (
+        <details className="group rounded-xl border border-border bg-background-light p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-navy">Show the detailed breakdown</summary>
+          <div className="mt-3 space-y-5">
+            <SkillDetails groups={verifiedSubskills} hiddenLabels={waitingLabels} headingTag={SubHeading} />
+            <Diagnostics report={report} headingTag={SubHeading} />
+          </div>
+        </details>
       ) : null}
 
       {retestAdvice || report.readiness ? (
@@ -235,6 +252,8 @@ export function ResultReportCard({
         </section>
       ) : null}
 
+      {canDownload ? <PdfDownloadButton sessionId={sessionId} /> : null}
+
       {primaryLabel && onPrimary ? (
         <Button type="button" onClick={onPrimary} className="w-full sm:w-auto">
           {primaryLabel}
@@ -247,21 +266,79 @@ export function ResultReportCard({
   return <div className="mx-auto max-w-3xl rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">{body}</div>;
 }
 
-/** A plain label for the report's profile type, shown as the "Profile type" line.
- *  Null for a type this screen does not know (the line is then left out). */
-export function profileTypeLabel(profileType: string | null | undefined): string | null {
-  switch (profileType) {
-    case 'foundation_receptive':
-      return 'Foundation profile (Language Systems, Reading and Listening - Speaking and Writing not yet measured)';
-    case 'full':
-      return 'Full diagnostic profile';
-    case 'skill':
-      return 'Skill result (a skill that was not part of this attempt is shown as not assessed, and there is no overall level)';
-    case 'partial':
-      return 'Progress so far (not a final result, and no overall level)';
-    default:
-      return null;
-  }
+/** The candidate's own "Retry assessment" (free; the saved responses are reused), then a reload so the result is read afresh. */
+function RetryAssessmentButton({ sessionId }: { sessionId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const retry = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await retryPlacementAssessment(sessionId);
+      window.location.reload();
+    } catch {
+      setError('We could not restart the assessment just now. Please try again in a moment.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <Button type="button" onClick={() => void retry()} disabled={busy} className="w-full sm:w-auto">
+        <RotateCcw className="me-2 h-4 w-4" aria-hidden /> {busy ? 'Restarting…' : 'Retry assessment'}
+      </Button>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Downloads the candidate's Placement Test report (PDF), the same data as this screen. */
+function PdfDownloadButton({ sessionId }: { sessionId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const download = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await fetchPlacementResultPdf(sessionId);
+      // The phone apps cannot save a blob: link; they write the file and hand it to the share sheet.
+      if (isNativeDownloadPlatform()) {
+        await saveBlobNative(blob, 'placement-test-report.pdf');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'placement-test-report.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setError('We could not prepare your report just now. Please try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <Button type="button" variant="outline" onClick={() => void download()} disabled={busy} className="w-full sm:w-auto">
+        <Download className="me-2 h-4 w-4" aria-hidden /> {busy ? 'Preparing your report…' : 'Download your report (PDF)'}
+      </Button>
+      {error ? (
+        <p role="alert" className="text-xs text-danger-strong">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** How much a skill's sub-skill indicators rest on, for the tile's evidence line. */
@@ -294,13 +371,14 @@ function evidenceLine(
   skill: PlacementSkillResult,
   evidence: SkillEvidence | undefined,
   assessing: boolean,
-  underReview: boolean,
+  waiting: boolean,
 ): string {
   const amount = evidence
     ? `${evidence.count} ${evidence.basis === 'tasks' ? 'task' : 'item'}${evidence.count === 1 ? '' : 's'}`
     : null;
   if (assessing) return 'Evidence: being assessed';
-  if (underReview) return 'Evidence: queued for human review';
+  if (waiting) return 'Evidence: not assessed yet';
+  if (isNotAssessable(skill)) return 'Evidence: no usable response to assess';
   if (skill.status === 'measured') return amount ? `Evidence: measured, based on ${amount}` : 'Evidence: measured';
   if (skill.status === 'not_measured') return 'Evidence: not measured yet';
   // No level exists here, so the count is what was answered, never "the basis" of a result.
@@ -327,23 +405,24 @@ function Headline({
   );
 }
 
-/** The exact note the engine leads a non-measured Speaking/Writing skill with
- *  while its submission is queued for a person. Matched exactly — any other
- *  insufficient-evidence note (even one that mentions "review") is a real
- *  evidence gap and is shown as-is. */
-export const QUEUED_FOR_REVIEW_NOTE = 'Queued for human review - not yet scored.';
-
-/** Writing/Speaking queued for human review — a wait, not a gap. */
-function isUnderReview(skill: PlacementSkillResult): boolean {
+function hasNote(skill: PlacementSkillResult, note: string): boolean {
   return (
-    (skill.skill === 'SPK' || skill.skill === 'WRT') &&
-    skill.status !== 'measured' &&
-    (skill.notes ?? []).includes(QUEUED_FOR_REVIEW_NOTE)
+    (skill.skill === 'SPK' || skill.skill === 'WRT') && skill.status !== 'measured' && (skill.notes ?? []).includes(note)
   );
 }
 
-/** True when a strength/priority line was drawn from a skill still queued for review. */
-function mentionsUnderReview(line: string, labels: string[]): boolean {
+/** Writing/Speaking still being assessed, or ended in a technical problem the candidate can retry: a wait, not a gap. */
+function isWaiting(skill: PlacementSkillResult): boolean {
+  return hasNote(skill, PLACEMENT_ASSESSING_NOTE) || hasNote(skill, PLACEMENT_TECHNICAL_NOTE);
+}
+
+/** A response that was blank, silent or unreadable: an honest "could not be assessed", never a level. */
+function isNotAssessable(skill: PlacementSkillResult): boolean {
+  return hasNote(skill, PLACEMENT_NOT_ASSESSABLE_NOTE);
+}
+
+/** True when a strength/priority line was drawn from a skill that is still being assessed. */
+function mentionsWaiting(line: string, labels: string[]): boolean {
   const text = line.trim().toLowerCase();
   return labels.some((label) => text.startsWith(`${label.toLowerCase()}:`));
 }
@@ -381,20 +460,26 @@ function SkillTile({
   const canDo = (skill.canDo ?? skill.can_do ?? []).slice(0, 3);
   const growth = (skill.growthAreas ?? skill.growth_areas ?? []).slice(0, 3);
   const level = bandText(skill.band, skill.range);
-  const assessing = skill.status === 'processing';
-  const underReview = !assessing && isUnderReview(skill);
+  // A technical outcome arrives as status "processing" too, but it is a retry, not an assessment under way.
+  const assessing = skill.status === 'processing' && !hasNote(skill, PLACEMENT_TECHNICAL_NOTE);
+  const waiting = !assessing && isWaiting(skill);
 
   let state: { tone: string; text: string; detail?: string };
   if (skill.status === 'measured' && level) {
     state = { tone: 'text-primary', text: level };
   } else if (assessing) {
     state = { tone: 'text-navy', text: 'Being assessed', detail: 'Being assessed - your result appears in a moment.' };
-  } else if (underReview) {
+  } else if (waiting) {
+    const technical = hasNote(skill, PLACEMENT_TECHNICAL_NOTE);
     state = {
       tone: 'text-navy',
-      text: 'Queued for human review',
-      detail: 'This response is queued for human review and is not yet scored. It is added to your profile when that is done.',
+      text: technical ? 'Needs a retry' : 'Being assessed',
+      detail: technical
+        ? PLACEMENT_TECHNICAL_NOTE
+        : 'Being assessed - your result appears in a moment. It is added to your profile as soon as it is ready.',
     };
+  } else if (isNotAssessable(skill)) {
+    state = { tone: 'text-muted', text: 'Could not be assessed', detail: PLACEMENT_NOT_ASSESSABLE_NOTE };
   } else if (skill.status === 'not_measured') {
     state = { tone: 'text-muted', text: 'Not taken yet', detail: 'Complete this part to add it to your profile.' };
   } else {
@@ -412,7 +497,7 @@ function SkillTile({
         <Heading className="text-sm font-semibold text-navy">{label}</Heading>
         {skill.status === 'measured' ? (
           <CheckCircle2 className="h-4 w-4 shrink-0 text-success-strong" aria-hidden />
-        ) : assessing || underReview ? (
+        ) : assessing || waiting ? (
           <Clock3 className="h-4 w-4 shrink-0 text-warning-strong" aria-hidden />
         ) : (
           <Info className="h-4 w-4 shrink-0 text-muted" aria-hidden />
@@ -420,7 +505,7 @@ function SkillTile({
       </div>
       <p className={`text-lg font-semibold ${state.tone}`}>{state.text}</p>
       {state.detail ? <p className="text-xs text-muted">{state.detail}</p> : null}
-      <p className="text-xs text-muted">{evidenceLine(skill, evidence, assessing, underReview)}</p>
+      <p className="text-xs text-muted">{evidenceLine(skill, evidence, assessing, waiting)}</p>
       {skill.status === 'measured' && canDo.length > 0 ? (
         <div>
           <p className="text-xs font-semibold text-navy">You can</p>
@@ -493,7 +578,7 @@ function SkillDetails({
   headingTag: Heading,
 }: {
   groups: PlacementSubskillGroup[];
-  /** Skills whose indicators are withheld while they wait for a person. */
+  /** Skills whose indicators are withheld until they have an assessed result. */
   hiddenLabels: string[];
   headingTag: SubHeadingTag;
 }) {
@@ -510,8 +595,8 @@ function SkillDetails({
       </p>
       {hiddenLabels.length > 0 ? (
         <p className="text-xs text-muted">
-          {hiddenLabels.join(' and ')} indicators appear once the human review is complete. They are not shown while the
-          response is queued, because they are not verified yet.
+          {hiddenLabels.join(' and ')} indicators appear as soon as the assessment of that part is complete. They are not
+          shown before then, because they are not verified yet.
         </p>
       ) : null}
       {ordered.length > 0 ? (
@@ -589,13 +674,24 @@ function DiagnosticArea({ label, area }: { label: string; area: PlacementDiagnos
   );
 }
 
+/** True when the report carries a Grammar & Vocabulary diagnostic to show. */
+function hasDiagnostics(report: PlacementResultReport): boolean {
+  const breakdown = report.diagnostics?.language_systems ?? null;
+  const constructs = report.diagnostics?.languageSystems;
+  return (
+    Boolean(breakdown?.grammar?.total || breakdown?.vocabulary?.total) ||
+    (constructs?.constructsStrong ?? []).length > 0 ||
+    (constructs?.constructsWeak ?? []).length > 0
+  );
+}
+
 function Diagnostics({ report, headingTag: Heading }: { report: PlacementResultReport; headingTag: SubHeadingTag }) {
   const breakdown = report.diagnostics?.language_systems ?? null;
   const constructs = report.diagnostics?.languageSystems;
   const strong = constructs?.constructsStrong ?? [];
   const weak = constructs?.constructsWeak ?? [];
   const hasBreakdown = Boolean(breakdown?.grammar?.total || breakdown?.vocabulary?.total);
-  if (!hasBreakdown && strong.length === 0 && weak.length === 0) return null;
+  if (!hasDiagnostics(report)) return null;
 
   return (
     <section className="space-y-2">

@@ -34,7 +34,7 @@ import {
  * is built on the server from stored sessions, the AI usage log and in-process
  * counters and calls no AI provider. The one action is the explicit rating check (an
  * admin click that runs a real rating through OpenCode). It loads on its own, so a failure
- * here never blanks the review queue or the item bank below it.
+ * here never blanks the item bank below it.
  */
 
 type Tone = 'default' | 'good' | 'warn' | 'bad';
@@ -122,8 +122,6 @@ const MODEL_LABEL: Record<string, string> = {
   'glm-5.3-flash': 'GLM-5.3 Flash',
   'mimo-v2.6-flash': 'MiMo V2.6 Flash',
   'mimo-v2.5': 'MiMo V2.5',
-  pending_review: 'Queued for review',
-  human: 'Human reviewer',
 };
 
 /** The model id the AI usage log stores, shown as the name an operator knows. */
@@ -259,7 +257,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.speakingRaterConfigured === null ? 'default' : truth.speakingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.speakingRaterConfigured === false ? 'OpenCode is not ready for Speaking. Responses wait and are retried every 15 minutes.' : undefined}
+              hint={truth.speakingRaterConfigured === false ? 'OpenCode is not ready for Speaking. Responses wait and are retried automatically.' : undefined}
             />
             <Stat
               label="Writing rater"
@@ -271,7 +269,7 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
                     : 'Not configured'
               }
               tone={truth.writingRaterConfigured === null ? 'default' : truth.writingRaterConfigured ? 'good' : 'warn'}
-              hint={truth.writingRaterConfigured === false ? 'OpenCode is not ready for Writing. Responses wait and are retried every 15 minutes.' : undefined}
+              hint={truth.writingRaterConfigured === false ? 'OpenCode is not ready for Writing. Responses wait and are retried automatically.' : undefined}
             />
           </dl>
           <p className="text-xs text-muted">
@@ -284,7 +282,23 @@ function TruthGroup({ truth }: { truth: PlacementOpsTruth | null }) {
   );
 }
 
-function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | null }) {
+/** Opens the saved response of one attempt in the viewer below (the full session id is admin-only). */
+function OpenResponseButton({ sessionId, onOpen }: { sessionId: string; onOpen?: (sessionId: string) => void }) {
+  if (!onOpen || !sessionId) return null;
+  return (
+    <button type="button" onClick={() => onOpen(sessionId)} className="mt-1 block text-xs font-medium text-primary underline">
+      Open response
+    </button>
+  );
+}
+
+function ProcessingGroup({
+  processing,
+  onOpenSession,
+}: {
+  processing: PlacementOpsProcessing | null;
+  onOpenSession?: (sessionId: string) => void;
+}) {
   const [retrying, setRetrying] = useState<string | null>(null);
   const [retryNotice, setRetryNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -318,43 +332,29 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
           <Stat label="95th percentile" value={formatDuration(processing.p95Seconds)} hint="Last 30 days" />
           <Stat label="Assessed tasks" value={formatInt(processing.assessedTasks30d)} hint="Last 30 days" />
           <Stat
-            label="Review backlog"
-            value={
-              processing.openReviewSessions === null && processing.openReviewEntries === null
-                ? NO_VALUE
-                : `${formatInt(processing.openReviewSessions)} sessions · ${formatInt(processing.openReviewEntries)} entries`
-            }
-          />
-          <Stat
-            label="Timed out to review"
-            value={formatInt(processing.timedOutToReview30d)}
-            tone={processing.timedOutToReview30d !== null && processing.timedOutToReview30d > 0 ? 'warn' : 'default'}
-            hint="Last 30 days"
-          />
-          <Stat
             label="Waiting for automatic retry"
             value={formatInt(processing.waitingForRetry)}
             tone={processing.waitingForRetry !== null && processing.waitingForRetry > 0 ? 'warn' : 'default'}
             hint={
               processing.waitingForRetry && processing.nextRetryAt
-                ? `Retried every 15 minutes until done. Next: ${formatTime(processing.nextRetryAt)}`
-                : 'A temporary provider error holds a response and retries it every 15 minutes until it is rated'
+                ? `Retried automatically until done. Next: ${formatTime(processing.nextRetryAt)}`
+                : 'A temporary provider error holds a response and retries it automatically until it is rated'
             }
           />
           <Stat
-            label="Sent to a person"
+            label="Could not be assessed"
             value={
-              processing.humanReviewRate30dPercent === null
+              processing.notAssessedRate30dPercent === null
                 ? NO_VALUE
-                : `${formatPercent(processing.humanReviewRate30dPercent)} (${formatInt(processing.humanReviewTasks30d)} of ${formatInt(processing.ratedTasks30d)})`
+                : `${formatPercent(processing.notAssessedRate30dPercent)} (${formatInt(processing.notAssessedTasks30d)} of ${formatInt(processing.ratedTasks30d)})`
             }
-            hint="Human-review rate of rated responses, last 30 days"
+            hint="Blank, silent or unreadable responses (an honest outcome, never a score), last 30 days"
           />
           <Stat
             label="Retries ran out"
             value={formatInt(processing.retriesExhausted30d)}
             tone={processing.retriesExhausted30d !== null && processing.retriesExhausted30d > 0 ? 'bad' : 'default'}
-            hint="No longer used: retries now continue until the response is rated"
+            hint="Saved and waiting for the candidate's own Retry assessment (free)"
           />
         </dl>
       )}
@@ -363,7 +363,7 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
       ) : null}
       {processing && processing.retryTasks.length > 0 ? (
         <div className="space-y-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Automatic retry log (every 15 minutes until rated)</h4>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">Automatic retry log</h4>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-sm">
               <caption className="sr-only">Tasks in the automatic rating retry loop</caption>
@@ -383,9 +383,10 @@ function ProcessingGroup({ processing }: { processing: PlacementOpsProcessing | 
                   <tr key={`${task.sessionRef}-${task.taskRef}`} className="border-b border-border align-top last:border-0">
                     <td className="py-1.5 pr-3 text-muted">
                       <span className="font-mono text-xs">{task.sessionRef}</span> · {task.module} · {task.taskRef}
+                      <OpenResponseButton sessionId={task.sessionId} onOpen={onOpenSession} />
                     </td>
                     <td className="px-2 py-1.5 font-medium text-navy">
-                      {task.status === 'waiting' ? 'Waiting for retry' : task.status === 'rated' ? 'Rated after retries' : task.status === 'sent_to_person' ? 'Sent to a person' : 'Pending'}
+                      {task.status === 'waiting' ? 'Waiting for retry' : task.status === 'rated' ? 'Rated after retries' : task.status === 'not_assessed' ? 'Could not be assessed' : task.status === 'exhausted' ? 'Waiting for candidate retry' : 'Pending'}
                     </td>
                     <td className="px-2 py-1.5 text-muted">{formatInt(task.failedAttempts)}</td>
                     <td className="px-2 py-1.5 text-muted">{task.firstFailedAt ? formatTime(task.firstFailedAt) : NO_VALUE}</td>
@@ -528,7 +529,13 @@ function TrafficGroup({ traffic }: { traffic: PlacementOpsTraffic | null }) {
   );
 }
 
-function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) {
+function TrackingGroup({
+  tracking,
+  onOpenSession,
+}: {
+  tracking: PlacementOpsTracking | null;
+  onOpenSession?: (sessionId: string) => void;
+}) {
   return (
     <Group title="AI request tracking">
       {!tracking ? (
@@ -618,6 +625,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                         <td className="py-1.5 pr-3 text-muted">
                           <span className="font-mono text-xs">{trace.sessionRef}</span> · {trace.module} · {trace.taskRef}
                           <span className="block text-xs">Started {formatTime(trace.startedAt)}</span>
+                          <OpenResponseButton sessionId={trace.sessionId} onOpen={onOpenSession} />
                           {trace.calls.length > 0 ? (
                             <details className="mt-1 text-xs">
                               <summary className="cursor-pointer text-navy">Every call ({trace.calls.length})</summary>
@@ -636,7 +644,7 @@ function TrackingGroup({ tracking }: { tracking: PlacementOpsTracking | null }) 
                           )}
                         </td>
                         <td className="px-2 py-1.5 font-medium text-navy">
-                          {trace.outcome === 'rated' ? 'Rated' : trace.outcome === 'sent_to_person' ? 'Sent to a person' : trace.outcome === 'waiting' ? 'Waiting for retry' : 'Pending'}
+                          {trace.outcome === 'rated' ? 'Rated' : trace.outcome === 'not_assessed' ? 'Could not be assessed' : trace.outcome === 'waiting' ? 'Waiting for retry' : trace.outcome === 'exhausted' ? 'Waiting for candidate retry' : 'Pending'}
                         </td>
                         <td className="px-2 py-1.5 text-muted">{modelLabel(trace.listenerModel)}</td>
                         <td className="px-2 py-1.5 text-muted">{modelLabel(trace.ratedBy)}</td>
@@ -1174,7 +1182,14 @@ function CostReportGroup({ report }: { report: PlacementOpsCostReport | null }) 
   );
 }
 
-export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }) {
+export function PlacementOpsCard({
+  reloadSignal = 0,
+  onOpenSession,
+}: {
+  reloadSignal?: number;
+  /** Opens a saved response in the viewer on the same page. */
+  onOpenSession?: (sessionId: string) => void;
+}) {
   const [snapshot, setSnapshot] = useState<PlacementOpsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1234,8 +1249,8 @@ export function PlacementOpsCard({ reloadSignal = 0 }: { reloadSignal?: number }
           <>
             <AlertsGroup alerts={snapshot.alerts} />
             <TruthGroup truth={snapshot.truth} />
-            <ProcessingGroup processing={snapshot.processing} />
-            <TrackingGroup tracking={snapshot.tracking} />
+            <ProcessingGroup processing={snapshot.processing} onOpenSession={onOpenSession} />
+            <TrackingGroup tracking={snapshot.tracking} onOpenSession={onOpenSession} />
             <RatingCheckGroup />
             <TrafficGroup traffic={snapshot.traffic} />
             <CostGroup cost={snapshot.cost} />

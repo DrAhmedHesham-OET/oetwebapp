@@ -833,7 +833,7 @@ function SpeakingTask({
     }
   };
 
-  // The recording is gone from the server: the candidate carries on and a person checks this response.
+  // The recording is gone from the server: the candidate carries on and this response shows as not assessed.
   const continueWithoutRecording = async () => {
     if (skipping) return;
     setSkipping(true);
@@ -945,7 +945,7 @@ function SpeakingTask({
 
   // Both recordings are used and none is on the server to submit.
   const stuckWithoutRecording = phase === 'ready' && atLimit && savedPath === null;
-  // This device refused the take more than once and nothing is saved: a person can check this response instead.
+  // This device refused the take more than once and nothing is saved: the candidate can carry on without this response.
   const repeatedRefusals = phase === 'ready' && !atLimit && savedPath === null && localRejects >= 2;
   const takeInProgress =
     phase === 'ready' ||
@@ -1048,8 +1048,8 @@ function SpeakingTask({
           <div role="alert" className="space-y-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-navy">
             <p>
               {stuckWithoutRecording
-                ? 'Both recordings for this response were used, but the saved recording could not be found. This is not your fault. You can carry on with the test: this response will be checked by a person instead.'
-                : 'We could not get a usable recording for this response after several tries. This is not your fault. You can try once more, or carry on with the test: this response will then be checked by a person instead.'}
+                ? 'Both recordings for this response were used, but the saved recording could not be found. This is not your fault. You can carry on with the test: this part will show as not assessed, and you can take the Speaking test again at any time.'
+                : 'We could not get a usable recording for this response after several tries. This is not your fault. You can try once more, or carry on with the test: this part will then show as not assessed, and you can take the Speaking test again at any time.'}
             </p>
             <button type="button" onClick={() => void continueWithoutRecording()} disabled={skipping} className={PRIMARY_BUTTON}>
               {skipping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}

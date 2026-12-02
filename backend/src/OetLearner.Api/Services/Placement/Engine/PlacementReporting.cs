@@ -920,11 +920,11 @@ public static class PlacementReportEnricher
         try
         {
             subskills = BuildSubskills(session, findItem);
-            // A productive skill whose response is queued for a person has no verified trait profile yet:
-            // its preliminary indicators never become strengths, priorities or action-plan evidence.
+            // A productive skill with no committed result (still being assessed, a technical outcome, or a response that could
+            // not be assessed) has no verified trait profile: its preliminary indicators never become strengths,
+            // priorities or action-plan evidence.
             var queuedForReview = report.Skills
-                .Where(s => s.Status != "measured"
-                    && s.Notes.Contains(PlacementLimits.QueuedForReviewNote, StringComparer.Ordinal))
+                .Where(s => s.Status != "measured" && s.Notes.Any(PlacementLimits.IsNoResultNote))
                 .Select(s => s.Skill)
                 .ToHashSet(StringComparer.Ordinal);
             if (queuedForReview.Count > 0)
@@ -1027,9 +1027,12 @@ public static class PlacementReportEnricher
                 });
             }
 
-            // Only genuinely missing evidence asks for a retake; a skill queued for a person fills itself in.
+            // Only genuinely missing evidence asks for a retake (a skill that could not be assessed included); a skill still
+            // being assessed, or waiting for the candidate's retry, fills itself in.
             var missing = report.Skills
-                .Where(s => (s.Status is "insufficient_evidence" or "not_measured") && !queuedForReview.Contains(s.Skill))
+                .Where(s => (s.Status is "insufficient_evidence" or "not_measured")
+                    && !s.Notes.Contains(PlacementLimits.AssessingNote)
+                    && !s.Notes.Contains(PlacementLimits.TechnicalNote))
                 .ToList();
             if (missing.Count > 0)
             {

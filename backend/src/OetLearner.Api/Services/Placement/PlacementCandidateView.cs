@@ -4,12 +4,12 @@ using OetLearner.Api.Services.Placement.Engine;
 namespace OetLearner.Api.Services.Placement;
 
 /// <summary>
-/// The candidate-visible projection of a placement report. A Speaking or Writing response that is queued for a
-/// human reviewer has a rating the engine could not use: its trait indicators are preliminary, not results.
-/// The owner directive of 2026-10-24 is that no unverified trait is presented as a result, so the read paths a
-/// candidate (or their app) uses drop those indicators together with the strengths, priorities and retake step
-/// they fed, while the skill itself keeps saying "queued for human review". The stored report is untouched:
-/// staff still see every rating and every indicator in the review console.
+/// The candidate-visible projection of a placement report. A Speaking or Writing skill that has no committed result
+/// (still being assessed, a technical outcome, or a response that could not be assessed) has no usable rating: its trait
+/// indicators are preliminary, not results. The owner directive of 2026-10-24 is that no unverified trait is presented
+/// as a result, so the read paths a candidate (or their app) uses drop those indicators together with the strengths,
+/// priorities and retake step they fed, while the skill itself keeps its own honest note. The stored report is
+/// untouched: staff still see every rating and every indicator in the response viewer.
 /// </summary>
 public static class PlacementCandidateView
 {
@@ -39,8 +39,9 @@ public static class PlacementCandidateView
     private static string? Str(JsonObject? element, string name) =>
         element?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    /// <summary>The queued productive skills of a report, by skill code.</summary>
-    internal static HashSet<string> QueuedReviewSkills(JsonObject root)
+    /// <summary>The productive skills of a report that carry no result, by skill code: still being assessed, a technical
+    /// outcome, or a response that could not be assessed.</summary>
+    internal static HashSet<string> UnassessedSkills(JsonObject root)
     {
         var queued = new HashSet<string>(StringComparer.Ordinal);
         if (root["skills"] is not JsonArray skills)
@@ -58,7 +59,7 @@ public static class PlacementCandidateView
             {
                 if (note is JsonValue value
                     && value.TryGetValue<string>(out var text)
-                    && string.Equals(text, PlacementLimits.QueuedForReviewNote, StringComparison.Ordinal))
+                    && PlacementLimits.IsNoResultNote(text))
                 {
                     queued.Add(key);
                     break;
@@ -68,15 +69,35 @@ public static class PlacementCandidateView
         return queued;
     }
 
+    /// <summary>A report stored before the review step was retired may carry its "queued for human review" note. It is shown as an
+    /// honest "could not be assessed" instead: nobody is reviewing it.</summary>
+    private static void RewriteLegacyNotes(JsonObject root)
+    {
+        if (root["skills"] is not JsonArray skills) return;
+        foreach (var entry in skills)
+        {
+            if (entry is not JsonObject skill || skill["notes"] is not JsonArray notes) continue;
+            for (var i = 0; i < notes.Count; i++)
+            {
+                if (notes[i] is JsonValue value && value.TryGetValue<string>(out var text)
+                    && string.Equals(text, PlacementLimits.LegacyQueuedNote, StringComparison.Ordinal))
+                {
+                    notes[i] = PlacementLimits.NotAssessableNote;
+                }
+            }
+        }
+    }
+
     private static void Sanitise(JsonObject root)
     {
-        var queued = QueuedReviewSkills(root);
+        RewriteLegacyNotes(root);
+        var queued = UnassessedSkills(root);
         if (queued.Count == 0)
         {
             return;
         }
 
-        // Skill details: no indicator for a skill whose rating is queued for a person.
+        // Skill details: no indicator for a skill that has no committed result.
         if (root["subskills"] is JsonArray subskills)
         {
             for (var i = subskills.Count - 1; i >= 0; i--)
@@ -112,8 +133,8 @@ public static class PlacementCandidateView
         }
     }
 
-    /// <summary>"Complete the missing evidence" must not ask for a retake of a response that is waiting on a
-    /// person. When something else is genuinely missing the step stays, naming only those skills.</summary>
+    /// <summary>"Complete the missing evidence" must not ask for a retake of a response that is still being assessed. When
+    /// something else is genuinely missing the step stays, naming only those skills.</summary>
     private static void SanitiseMissingEvidenceStep(JsonObject root, HashSet<string> queued)
     {
         if (root["actionPlan"] is not JsonArray plan || root["skills"] is not JsonArray skills) return;

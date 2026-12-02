@@ -36,15 +36,15 @@ function skillChipText(key: string, skill: PlacementHistorySkill | undefined): s
   const level = skillLevel(skill);
   if (level) return `${label} ${level}`;
   if (skill?.status === 'processing') return `${label}: being assessed`;
-  // Same wording as the result page: queued for a person is a wait, never "not measured".
-  if (skill?.reviewQueued) return `${label}: queued for human review`;
+  // Same wording as the result page: a response that could not be assessed says so, it is never "not measured".
+  if (skill?.notAssessed) return `${label}: could not be assessed`;
   return `${label}: Not measured`;
 }
 
-/** Skills in this attempt whose response is queued for a person, in display order. */
-function skillsAwaitingReview(row: PlacementHistoryItem): PlacementHistorySkill[] {
+/** Skills in this attempt that have no assessed result, in display order. */
+function skillsWithoutResult(row: PlacementHistoryItem): PlacementHistorySkill[] {
   return PRIMARY_SKILLS.map((key) => row.skills.find((skill) => skill.skill === key)).filter(
-    (skill): skill is PlacementHistorySkill => Boolean(skill?.reviewQueued),
+    (skill): skill is PlacementHistorySkill => Boolean(skill?.notAssessed),
   );
 }
 
@@ -82,29 +82,19 @@ function describeHeadlineChange(value: string | null): string | null {
 
 function statusLine(row: PlacementHistoryItem): string {
   if (row.processing) return 'Responses are still being assessed';
-  const awaiting = skillsAwaitingReview(row);
-  if (awaiting.length > 0) {
-    const names = awaiting.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill).join(' and ');
-    return `${names} ${awaiting.length === 1 ? 'is' : 'are'} queued for human review`;
+  const missing = skillsWithoutResult(row);
+  if (missing.length > 0) {
+    const names = missing.map((skill) => SKILL_LABELS[skill.skill] ?? skill.skill).join(' and ');
+    return `${names} could not be assessed`;
   }
   return row.status === 'completed' ? 'All four skills measured' : 'Partial profile';
-}
-
-function methodVersion(row: PlacementHistoryItem): string {
-  // The attempt's real method version. Older servers did not send it; those keep
-  // the wording/ruleset pair they did send rather than showing "not recorded".
-  if (row.methodVersion && row.methodVersion !== 'unknown') return row.methodVersion;
-  const parts = [row.wordingVersion, row.rulesetVersion].filter(
-    (part, index, all): part is string => Boolean(part) && part !== 'unknown' && all.indexOf(part) === index,
-  );
-  return parts.length > 0 ? parts.join(' · ') : 'not recorded';
 }
 
 function HistoryRow({ row }: { row: PlacementHistoryItem }) {
   const { timeZone } = useLearnerTimeZone();
   const headline = headlineText(row.headlineKind, row.headlineBand, row.headlineRange);
   const change = row.changeSincePrevious;
-  const awaiting = skillsAwaitingReview(row);
+  const missing = skillsWithoutResult(row);
   // Up/down is shown only when the server says the two attempts can be compared.
   // A server that predates the flag sends nothing, which keeps today's behaviour.
   const notComparable = change !== null && change.comparable === false;
@@ -121,12 +111,11 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
           <p className="text-sm font-semibold text-navy">Attempt of {formatDate(row.createdAt, timeZone)}</p>
           <p className="text-xs text-muted">
             {statusLine(row)}
-            {' · '}Method version {methodVersion(row)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {row.processing ? <Badge variant="warning">Being assessed</Badge> : null}
-          {!row.processing && awaiting.length > 0 ? <Badge variant="warning">Awaiting human review</Badge> : null}
+          {!row.processing && missing.length > 0 ? <Badge variant="warning">Part not assessed</Badge> : null}
           {row.confidence ? <Badge variant="muted">Confidence: {confidenceLabel(row.confidence)}</Badge> : null}
           {row.targetGoal ? <Badge variant="outline">Goal: {row.targetGoal}</Badge> : null}
         </div>
@@ -186,8 +175,8 @@ function HistoryRow({ row }: { row: PlacementHistoryItem }) {
 /**
  * Past placement attempts for the signed-in learner. Rows are the OET-owned
  * `PlacementResults` history — they survive engine-side retention and link
- * to the standalone result view. Each attempt shows its method version, the
- * four skill levels, and how it changed since the attempt before it.
+ * to the standalone result view. Each attempt shows the four skill levels and
+ * how it changed since the attempt before it (the internal method version is kept for audit, never shown).
  */
 export default function PlacementHistoryPage() {
   const [rows, setRows] = useState<PlacementHistoryItem[] | null>(null);

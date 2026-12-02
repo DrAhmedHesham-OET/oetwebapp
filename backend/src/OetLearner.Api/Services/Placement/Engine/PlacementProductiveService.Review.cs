@@ -2,9 +2,10 @@ using System.Globalization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// Staff review console, rescore, human score, retention and the bank inventory
-// (port of the review handlers of api.rs, rescore_session / human_score_session /
-// run_retention_sweep of services.rs and inventory_json). The endpoint layer has
+// Staff response viewer, automatic rescore, retention and the bank inventory
+// (port of the review handlers of api.rs, rescore_session /
+// run_retention_sweep of services.rs and inventory_json). Since 2 Dec 2026 nothing here
+// marks a candidate: the human-score and review-queue steps are retired. The endpoint layer has
 // already authorised the caller as staff; nothing here checks a role.
 //
 // JSON note: every object returned from this file uses snake_case member names and
@@ -35,21 +36,12 @@ public sealed partial class PlacementProductiveService
     private static readonly string[] ReadingSubskillKeys = { "detail", "gist", "inference", "cohesion", "synthesis", "stance" };
     private static readonly string[] ListeningSubskillKeys = { "detail", "gist", "inference", "attitude", "discourse", "synthesis" };
 
-    /// <summary>A session still waiting on a person is kept this many days beyond the retention
-    /// period, then removed anyway: a review queue never extends retention without bound.</summary>
-    private const int ReviewGraceDays = 30;
-
-    // ── Review queue and console ─────────────────────────────────────────────
-
-    public async Task<IReadOnlyList<PlacementReviewFlag>> GetReviewQueueAsync(CancellationToken ct)
-    {
-        return await _store.ListReviewFlagsAsync(ct);
-    }
+    // ── Response viewer ──────────────────────────────────────────────────────
 
     /// <summary>One rating per task the session has rated (Speaking, then Writing),
     /// in the order each task was first rated: the task's newest live rating, else
-    /// its newest. A rescore or human score supersedes the older rating but the task
-    /// keeps its place, so the console's task picker does not reshuffle.</summary>
+    /// its newest. A rescore supersedes the older rating but the task
+    /// keeps its place, so the viewer's task picker does not reshuffle.</summary>
     private static List<PlacementProductiveRating> ReviewTaskRatings(PlacementSessionState session)
     {
         var all = new List<PlacementProductiveRating>();
@@ -91,28 +83,13 @@ public sealed partial class PlacementProductiveService
         return result;
     }
 
-    /// <summary>Where a task stands for the console's task picker: pending_review
-    /// (queued, no automated score), unusable (the usability gate refused the
-    /// capture), human_scored, else rated.</summary>
-    private static string ReviewTaskStatus(PlacementProductiveRating rating)
-    {
-        if (rating.Rater == "pending_review")
-        {
-            return "pending_review";
-        }
-        if (rating.Rater == "human")
-        {
-            return "human_scored";
-        }
-        if (!rating.Usable)
-        {
-            return "unusable";
-        }
-        return "rated";
-    }
+    /// <summary>Where a task stands for the viewer's task picker: "not_assessed" (an honest outcome for a blank, silent or
+    /// unreadable response) or "rated".</summary>
+    private static string ReviewTaskStatus(PlacementProductiveRating rating) =>
+        rating.Usable ? "rated" : "not_assessed";
 
-    /// <summary>The rating a reviewer opens: the named task's, or - with no task
-    /// named - the first task that needs a human, else the first task.</summary>
+    /// <summary>The rating the viewer opens: the named task's, or - with no task named - the first task that could not be
+    /// assessed, else the first task.</summary>
     private static PlacementProductiveRating? ReviewRating(PlacementSessionState session, string? taskId)
     {
         var tasks = ReviewTaskRatings(session);
@@ -121,8 +98,8 @@ public sealed partial class PlacementProductiveService
             return tasks.FirstOrDefault(r => string.Equals(r.TaskId, taskId, StringComparison.Ordinal));
         }
 
-        var needsHuman = tasks.FirstOrDefault(r => ReviewTaskStatus(r) is "pending_review" or "unusable");
-        return needsHuman ?? tasks.FirstOrDefault();
+        var notAssessed = tasks.FirstOrDefault(r => ReviewTaskStatus(r) == "not_assessed");
+        return notAssessed ?? tasks.FirstOrDefault();
     }
 
     private static string ReviewTaskType(PlacementSeedBank bank, PlacementProductiveRating rating)
@@ -219,13 +196,13 @@ public sealed partial class PlacementProductiveService
             ai_rationale = rating.Rationale,
             flags = session.Flags,
             enemy_conflicts = enemyConflicts,
-            // The exact trait keys of this task's module: the only valid keys of a human score.
+            // The exact trait keys of this task's module.
             traits = PlacementTraits.ForModule(rating.Module),
             // Recording attempts the candidate made for this task (Speaking only).
             attempts_used = attemptsUsed,
             attempt_count = attemptCount,
             max_attempts = PlacementLimits.SpeakingMaxAttempts,
-            // Every rated task of the session, for the console's task picker.
+            // Every rated task of the session, for the viewer's task picker.
             tasks,
         };
     }
@@ -331,8 +308,7 @@ public sealed partial class PlacementProductiveService
     /// <summary>Re-rate a submitted task from its stored recording or text through
     /// the rating service: the live rating is superseded (and kept), the new rating
     /// becomes live and the full result is recomputed. A rescore that cannot produce
-    /// a usable rating keeps the existing one, and a human score is never replaced
-    /// by an automated rating.</summary>
+    /// a usable rating keeps the existing one.</summary>
     public async Task<object> RescoreAsync(
         string sessionId,
         string? taskId,
@@ -340,7 +316,7 @@ public sealed partial class PlacementProductiveService
         PlacementActor? actor,
         CancellationToken ct)
     {
-        var rescoreReason = string.IsNullOrWhiteSpace(reason) ? "Reviewer requested rescore" : reason.Trim();
+        var rescoreReason = string.IsNullOrWhiteSpace(reason) ? "Staff requested a rescore" : reason.Trim();
 
         var loaded = await LoadAsync(sessionId, ct);
         var session = loaded.Session;
@@ -352,11 +328,6 @@ public sealed partial class PlacementProductiveService
 
         var state = StateFor(session, module);
         var live = FindLiveRating(session, target);
-        if (live != null && live.Rater == "human")
-        {
-            throw PlacementEngineException.Invalid(
-                "This task already has a human score. Record a new human score instead of rescoring it.");
-        }
         if (live == null && !state.SubmittedTasks.Contains(target))
         {
             throw PlacementEngineException.NotFound("No rating found for task to rescore");
@@ -408,11 +379,6 @@ public sealed partial class PlacementProductiveService
                     {
                         continue;
                     }
-                    if (existing.Rater == "human")
-                    {
-                        throw PlacementEngineException.Conflict(
-                            "A human score was recorded while the rescore was running; the rescore was discarded.");
-                    }
                     existing.SupersededBy = newRating.RatingId;
                 }
                 current.Ratings.Add(newRating.Clone());
@@ -421,10 +387,6 @@ public sealed partial class PlacementProductiveService
             },
             ct);
 
-        // The task was just re-rated by a person's action: its old queue entries are done; the new
-        // rating queues again only if it needs a person itself.
-        await ResolveQueueQuietlyAsync(sessionId, target, ct);
-        await PushRatingFlagAsync(sessionId, target, module, newRating, ct);
         await ComputeFullResultAsync(sessionId, ct, refresh: true);
 
         return new
@@ -438,165 +400,19 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    // ── Human score ──────────────────────────────────────────────────────────
-
-    /// <summary>A human score is valid for a module only when each score set carries
-    /// exactly the module's rubric traits with whole-number scores 0..5. The evidence
-    /// rules read the traits by name, so a stray or missing key would be counted as 0
-    /// or ignored; the message lists the valid traits.</summary>
-    private static void CheckHumanScores(string module, Dictionary<string, int> atLower, Dictionary<string, int> atUpper)
-    {
-        var traits = PlacementTraits.ForModule(module);
-        CheckScoreSet("at_lower", atLower, traits);
-        CheckScoreSet("at_upper", atUpper, traits);
-    }
-
-    private static void CheckScoreSet(string label, Dictionary<string, int>? scores, string[] traits)
-    {
-        if (scores == null || scores.Count != traits.Length || !traits.All(t => scores.ContainsKey(t)))
-        {
-            var traitList = string.Join(", ", traits);
-            throw PlacementEngineException.Invalid(label + " must score exactly these traits: " + traitList);
-        }
-        foreach (var pair in scores)
-        {
-            if (pair.Value < 0 || pair.Value > PlacementTraits.ScoreMax)
-            {
-                throw PlacementEngineException.Invalid(
-                    label + "." + pair.Key + " is " + pair.Value.ToString(CultureInfo.InvariantCulture)
-                    + ": every trait score must be a whole number from 0 to "
-                    + PlacementTraits.ScoreMax.ToString(CultureInfo.InvariantCulture));
-            }
-        }
-    }
-
-    /// <summary>Drop a task's review-queue entries once a person has dealt with it. A queue problem is
-    /// logged and never undoes the score that was just recorded.</summary>
-    private async Task ResolveQueueQuietlyAsync(string sessionId, string taskId, CancellationToken ct)
-    {
-        try
-        {
-            await _store.ResolveReviewFlagsAsync(sessionId, taskId, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Could not resolve the review queue for session {SessionId} task {TaskId}", sessionId, taskId);
-        }
-    }
-
-    /// <summary>Record a human score for one task: a new "human" rating that
-    /// supersedes the task's live rating (the original stays). The task must have a
-    /// live rating (NotFound otherwise); bad scores or an empty rationale are Invalid.</summary>
-    public async Task<object> HumanScoreAsync(
-        string sessionId,
-        string taskId,
-        Dictionary<string, int> atLower,
-        Dictionary<string, int> atUpper,
-        string rationale,
-        PlacementActor? actor,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(rationale))
-        {
-            throw PlacementEngineException.Invalid("A rationale is required for a human score.");
-        }
-
-        var loaded = await LoadAsync(sessionId, ct);
-        var liveRating = FindLiveRating(loaded.Session, taskId)
-            ?? throw PlacementEngineException.NotFound("No rating found for task " + taskId);
-
-        var module = liveRating.Module;
-        var route = liveRating.Route;
-        var transcript = liveRating.Transcript;
-        CheckHumanScores(module, atLower, atUpper);
-
-        var humanRatingId = "rat_human_" + Guid.NewGuid().ToString("N").Substring(0, 10);
-        var scoredAt = Now();
-
-        await MutateIfAsync(
-            sessionId,
-            s =>
-            {
-                var current = StateFor(s, module);
-                var superseded = false;
-                foreach (var existing in current.Ratings)
-                {
-                    if (existing.SupersededBy == null && string.Equals(existing.TaskId, taskId, StringComparison.Ordinal))
-                    {
-                        existing.SupersededBy = humanRatingId;
-                        superseded = true;
-                    }
-                }
-                if (!superseded)
-                {
-                    throw PlacementEngineException.NotFound("No rating found for task " + taskId);
-                }
-
-                current.Ratings.Add(new PlacementProductiveRating
-                {
-                    RatingId = humanRatingId,
-                    SessionId = sessionId,
-                    TaskId = taskId,
-                    Module = module,
-                    Route = route,
-                    Rater = "human",
-                    Model = null,
-                    PromptVersion = "human_review@v1.0",
-                    RubricVersion = PlacementMethod.Version,
-                    BenchmarkSet = "pilot-v2",
-                    Usable = true,
-                    UnusableReason = null,
-                    AtLower = new Dictionary<string, int>(atLower),
-                    AtUpper = new Dictionary<string, int>(atUpper),
-                    // Kept from the rating it replaces, so the console still shows what was said.
-                    Transcript = transcript,
-                    Rationale = rationale,
-                    Flags = new List<string>(),
-                    CreatedAt = scoredAt,
-                    SupersededBy = null,
-                    RegenerationReason = "Human expert review adjustment",
-                    HumanReviewStatus = "reviewed",
-                    ReviewerId = actor?.Id,
-                    ReviewerName = actor?.Name,
-                });
-                s.StateVersion += 1;
-                return true;
-            },
-            ct);
-
-        await ResolveQueueQuietlyAsync(sessionId, taskId, ct);
-        await ComputeFullResultAsync(sessionId, ct, refresh: true);
-
-        return new
-        {
-            status = "human_scored",
-            rating_id = humanRatingId,
-            rater = "human",
-            session_id = sessionId,
-            task_id = taskId,
-        };
-    }
-
     // ── Retention ────────────────────────────────────────────────────────────
 
-    /// <summary>The per-session retention decision: older than the configured retention period. A session
-    /// whose responses are still waiting on a person (an OPEN review-queue entry) is kept for up to
-    /// <see cref="ReviewGraceDays"/> more days, then removed like any other - the behavioural flags a
-    /// session carries (technical media, rapid answers ...) no longer exempt it from retention for ever.
-    /// An unparseable timestamp never prunes.</summary>
-    internal static bool RetentionShouldPrune(string createdAt, bool hasOpenReview, int retentionDays, DateTimeOffset now)
+    /// <summary>The per-session retention decision: older than the configured retention period. The behavioural flags a
+    /// session carries (technical media, rapid answers ...) never exempt it from retention. An unparseable timestamp never
+    /// prunes.</summary>
+    internal static bool RetentionShouldPrune(string createdAt, int retentionDays, DateTimeOffset now)
     {
         if (!DateTimeOffset.TryParse(createdAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created))
         {
             return false;
         }
 
-        var ageDays = (int)(now - created).TotalDays;
-        if (ageDays <= retentionDays)
-        {
-            return false;
-        }
-        return !(hasOpenReview && ageDays <= retentionDays + ReviewGraceDays);
+        return (int)(now - created).TotalDays > retentionDays;
     }
 
     private static void CollectRecordingFiles(PlacementSessionState session, List<string> files)
@@ -633,17 +449,10 @@ public sealed partial class PlacementProductiveService
         var pruned = 0;
         var recordingsCleared = 0;
 
-        // Sessions with an open review-queue entry (a response still waiting on a person).
-        var openReview = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var flag in await _store.ListReviewFlagsAsync(ct))
-        {
-            openReview.Add(flag.SessionId);
-        }
-
         foreach (var listed in sessions)
         {
             ct.ThrowIfCancellationRequested();
-            if (!RetentionShouldPrune(listed.CreatedAt, openReview.Contains(listed.SessionId), retentionDays, now))
+            if (!RetentionShouldPrune(listed.CreatedAt, retentionDays, now))
             {
                 continue;
             }
@@ -663,7 +472,7 @@ public sealed partial class PlacementProductiveService
                             files.Clear();
                             cleared = false;
                             if (s.ResultReport == null
-                                || !RetentionShouldPrune(s.CreatedAt, openReview.Contains(sessionId), retentionDays, now))
+                                || !RetentionShouldPrune(s.CreatedAt, retentionDays, now))
                             {
                                 return false;
                             }
@@ -694,7 +503,7 @@ public sealed partial class PlacementProductiveService
                 var fresh = await _store.GetAsync(sessionId, ct);
                 if (fresh == null
                     || fresh.Session.ResultReport != null
-                    || !RetentionShouldPrune(fresh.Session.CreatedAt, openReview.Contains(sessionId), retentionDays, now))
+                    || !RetentionShouldPrune(fresh.Session.CreatedAt, retentionDays, now))
                 {
                     continue;
                 }
@@ -702,8 +511,7 @@ public sealed partial class PlacementProductiveService
                 if (await _store.DeleteAsync(sessionId, ct))
                 {
                     pruned++;
-                    // The session's review-queue entries go with it, so the queue never keeps a
-                    // reference (and its rationale text) to a removed attempt.
+                    // Any flag the retired review step left on it goes with it.
                     await _store.DeleteReviewFlagsForSessionAsync(sessionId, ct);
                     foreach (var file in files)
                     {
