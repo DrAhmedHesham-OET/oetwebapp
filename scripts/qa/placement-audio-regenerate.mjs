@@ -18,7 +18,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
 const BASE = '/v1/admin/placement';
 const ACCENT = 'British';
-const LABEL = 'Regeneration 3 Dec 2026';
+const LABEL = 'Regeneration 3 Dec 2026 v2';
+// The first run of the day ended its clips with no silence (an 'ends abruptly' warning on most of them): superseded by v2.
+const SUPERSEDED_LABELS = ['Regeneration 3 Dec 2026'];
 const phase = (process.env.PHASE || 'inventory').trim();
 const limit = Number.parseInt(process.env.LIMIT || '0', 10) || 0;
 const kindFilter = (process.env.KIND || '').trim();
@@ -95,6 +97,17 @@ async function generate() {
   const audio = await listAudio();
   if (!audio.configured) throw new Error('ElevenLabs is not configured on the platform');
   const { assets } = summarise(audio);
+  // A pending clip of a superseded run is rejected (never approved, never served) so one set waits for the listener.
+  let retired = 0;
+  for (const a of assets) {
+    for (const v of a.variants ?? []) {
+      if (SUPERSEDED_LABELS.includes(v.label) && v.status === 'pending') {
+        await patiently(() => admin.post(`${BASE}/audio/variants/${encodeURIComponent(v.variant_id)}/state`, { status: 'rejected', listened: false }));
+        retired += 1;
+      }
+    }
+  }
+  if (retired > 0) console.log(`rejected ${retired} pending clip(s) of the superseded run`);
   const { sets, note } = await pickVoices();
   console.log(`voice sets: ${sets.length} (${note})`);
   let todo = assets.filter((a) => !hasBritish(a)).sort((x, y) => String(x.asset_id).localeCompare(String(y.asset_id)));
@@ -168,8 +181,8 @@ async function evidence() {
   console.log(`item inventory: ${JSON.stringify(inventoryJson).slice(0, 700)}`);
   const ops = await patiently(() => admin.get(`${BASE}/ops`));
   console.log(`ops keys: ${Object.keys(ops ?? {}).join(', ')}`);
-  for (const key of ['cost', 'costs', 'cost_report', 'assessment', 'processing', 'tracking', 'alerts']) {
-    if (ops?.[key] !== undefined) console.log(`ops.${key}: ${JSON.stringify(ops[key]).slice(0, 1200)}`);
+  for (const key of ['truth', 'processing', 'traffic', 'cost', 'tracking', 'alerts', 'costReport']) {
+    if (ops?.[key] !== undefined) console.log(`ops.${key}: ${JSON.stringify(ops[key]).slice(0, 7000)}`);
   }
   const manifest = await patiently(() => admin.get(`${BASE}/audio/manifest?verify=true`));
   const { rows, units, ...rest } = manifest ?? {};
