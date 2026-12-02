@@ -193,7 +193,8 @@ public static class AiccSpChecks
             if (uncovered.Count == 0) continue;
             timingIssues++;
             issues.Add(Issue(AiccSeverities.Low, "other", path, AiccSpText.Clip(text, 160),
-                $"Needs clinical confirmation: the timing \"{string.Join("\", \"", uncovered)}\" is not in the scenario's clinical review notes. A clinical reviewer must confirm or correct it, or list it in clinicalReviewNotes."));
+                "Needs clinical confirmation: the timing '" + string.Join("', '", uncovered)
+                + "' is not in the scenario's clinical review notes. A clinical reviewer must confirm or correct it, or list it in clinicalReviewNotes."));
         }
 
         return issues;
