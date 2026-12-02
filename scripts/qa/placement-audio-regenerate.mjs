@@ -9,6 +9,7 @@
 //   PHASE=generate   -> one new pending British clip for every recording that has none yet (resumable; LIMIT/KIND narrow it).
 //   PHASE=report     -> read-only: every recording's newest pending clip with its automatic quality warnings (CSV artifact).
 //   PHASE=evidence   -> read-only: engine self-check, inventory, operations report, audio manifest (no provider call).
+//   PHASE=compare    -> the weak/mid/strong ordering measurements on synthetic samples (tiny paid calls, existing subscription).
 //   PHASE=rating     -> three tiny paid checks of the rating chain on the existing OpenCode subscription (models, writing, speaking).
 // Prints ids, counts and codes only; never a script, a key or a name. Manual dispatch only; never on a schedule or in CI.
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -201,6 +202,20 @@ async function rating() {
   }
 }
 
-const phases = { inventory, generate, report, evidence, rating };
+// Owner order 2026-10-23 measurements, repeated on demand: weak < mid < strong ordering and repeat spread of the rating chain
+// on synthetic samples (the closest thing to a scoring check that needs no real candidate). Tiny paid calls, existing subscription.
+async function compare() {
+  for (const stage of ['compare-writing', 'compare-speaking', 'compare-listening']) {
+    try {
+      const result = await patiently(() => admin.post(`${BASE}/rating/live-check?stage=${stage}`, {}));
+      console.log(`live-check ${stage}: ${JSON.stringify(result).slice(0, 2500)}`);
+    } catch (error) {
+      console.log(`live-check ${stage}: FAILED ${error.message}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+const phases = { inventory, generate, report, evidence, rating, compare };
 if (!phases[phase]) throw new Error(`unknown phase ${phase}`);
 await phases[phase]();

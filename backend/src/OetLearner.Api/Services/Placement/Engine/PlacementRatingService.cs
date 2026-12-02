@@ -167,6 +167,13 @@ public sealed class PlacementRatingService(
     /// <summary>The model's own usable:false reasons that are accepted as an honest outcome (nothing was said or written,
     /// or it was not English or not readable). Any other reason is the model second-guessing a real response, so it is
     /// repeated instead of dropping the candidate's work.</summary>
+    /// <summary>The model's own reason for an "unusable" verdict, reduced to short plain words for the admin retry log.</summary>
+    private static string SafeReason(string? reason)
+    {
+        var cleaned = new string((reason ?? string.Empty).Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '_' or '-').Take(60).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? "no reason given" : cleaned.Trim();
+    }
+
     private static bool IsEvidenceVerdict(string? reason)
     {
         var text = (reason ?? string.Empty).ToLowerInvariant();
@@ -2300,7 +2307,9 @@ public sealed class PlacementRatingService(
             logger.LogWarning(
                 "Placement {Module} rating for task {TaskId} was refused as unusable ({Reason}) although a response exists; repeating it.",
                 module, taskId, output.UnusableReason);
-            return HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
+            var refused = HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
+            refused.FailureDetail = "The model called the response unusable (" + SafeReason(output.UnusableReason) + ") although it holds a response.";
+            return refused;
         }
 
         var flags = new List<string>();
@@ -2314,7 +2323,9 @@ public sealed class PlacementRatingService(
                 // A trait the band rules read is missing: topping it up with an invented number would fabricate
                 // evidence, so the rating is repeated automatically.
                 logger.LogWarning("Placement {Module} rating for task {TaskId} left out a core trait; repeating it.", module, taskId);
-                return HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
+                var incomplete = HeldForRetry(sessionId, taskId, module, route, promptVersion, "rating_incomplete", RatingIncompleteRationale, configuredModel);
+                incomplete.FailureDetail = "The model's rating left out a core trait.";
+                return incomplete;
             }
         }
         if (audioMetricsPartial)

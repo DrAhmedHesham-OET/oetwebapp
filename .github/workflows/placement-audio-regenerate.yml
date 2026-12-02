@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'inventory = read-only counts and the British voices | generate = PAID ElevenLabs run (resumable) | report = read-only list of the new clips and their warnings | evidence = read-only self-check, inventory, ops report, audio manifest | rating = three tiny paid rating-chain checks on the existing OpenCode subscription'
+        description: 'inventory = read-only counts and the British voices | generate = PAID ElevenLabs run (resumable) | report = read-only list of the new clips and their warnings | evidence = read-only self-check, inventory, ops report, audio manifest | rating = three tiny paid rating-chain checks on the existing OpenCode subscription | compare = weak/mid/strong ordering measurements on synthetic samples (tiny paid calls)'
         required: true
         type: choice
         options:
@@ -20,6 +20,7 @@ on:
           - report
           - evidence
           - rating
+          - compare
         default: inventory
       confirm_paid:
         description: 'generate only: type yes to confirm the paid ElevenLabs run'
