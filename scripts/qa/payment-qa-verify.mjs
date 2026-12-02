@@ -43,7 +43,7 @@ async function main() {
   const other = candidates.find((p) => p.code !== usedPlan.plan.code);
   if (other) {
     const o = await learner('POST', '/v1/billing/quote', { productType: 'plan_purchase', quantity: 1, priceId: other.code });
-    console.log(`control: a different package gets its own order: ${o.ok && o.json?.quoteId && o.json.quoteId !== first}`);
+    console.log(`control: a different package gets its own order: ${Boolean(o.ok && o.json?.quoteId && o.json.quoteId !== first)} (HTTP ${o.status}, code ${o.json?.code ?? 'none'}, same id as the first: ${o.json?.quoteId === first})`);
   }
 }
 
