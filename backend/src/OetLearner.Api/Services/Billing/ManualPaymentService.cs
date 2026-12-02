@@ -492,9 +492,13 @@ public sealed class ManualPaymentService : IManualPaymentService
                 await transaction.CommitAsync(ct);
             }
 
-            await DispatchSafeAsync("manual_payment_received", row, reason: null, ct);
             await NotifyAdminsSafeAsync(row, summary, methodLabel, receivingAccount, ct);
-            await NotifyAdsSetupPendingSafeAsync(row, ct);
+            // The ads email already carries the items, amount, pending status and the registration link, so it replaces the
+            // generic "received" email for a setup-pending customer (two same-second emails was the 2 Dec 2026 finding).
+            if (!await NotifyAdsSetupPendingSafeAsync(row, ct))
+            {
+                await DispatchSafeAsync("manual_payment_received", row, reason: null, ct);
+            }
             return row;
         }
         finally
@@ -1499,9 +1503,10 @@ public sealed class ManualPaymentService : IManualPaymentService
 
     /// <summary>
     /// Ads funnel (1 Dec 2026): a receipt from an ads-checkout account whose registration is not finished also gets the
-    /// "receipt received, pending verification" email with the secure link to finish registration (once per order).
+    /// "receipt received, pending verification" email with the secure link to finish registration (once per order). True when
+    /// that email was handed to the dispatcher (the caller then skips the generic email); false = send the usual email.
     /// </summary>
-    private async Task NotifyAdsSetupPendingSafeAsync(ManualPaymentRequest row, CancellationToken ct)
+    private async Task<bool> NotifyAdsSetupPendingSafeAsync(ManualPaymentRequest row, CancellationToken ct)
     {
         try
         {
@@ -1509,18 +1514,20 @@ public sealed class ManualPaymentService : IManualPaymentService
                 || _services?.GetService<OetLearner.Api.Services.AdsFunnel.IAdsFunnelNotifier>() is not { } adsNotifier
                 || !await _db.LearnerRegistrationProfiles.AsNoTracking().AnyAsync(p => p.LearnerUserId == row.UserId && p.AccountSetupPending, ct))
             {
-                return;
+                return false;
             }
 
             var quote = await _db.BillingQuotes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == row.QuoteId && q.UserId == row.UserId, ct);
-            if (quote is not null)
-            {
-                await adsNotifier.SendAsync(OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptReceivedSetup, quote, ct);
-            }
+            if (quote is null) return false;
+
+            // One per receipt (a replacement receipt after a rejection must still be acknowledged); EventId is varchar(64).
+            await adsNotifier.SendAsync(OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptReceivedSetup, quote, ct, null, $"received-{row.Id}");
+            return true;
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Ads funnel receipt email failed for request {RequestId}.", row.Id);
+            return false;
         }
     }
 

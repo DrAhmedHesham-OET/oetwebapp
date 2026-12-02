@@ -197,10 +197,14 @@ public sealed class AdsCheckoutService(
             }
         }
 
+        // A password-less (setup-pending) account has nothing but the mailbox guarding it, so the code just confirmed is also
+        // its device approval; an account with a password still goes through the normal device check (and sign-in).
+        var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
+            .AnyAsync(p => p.ApplicationUserAccountId == account.Id && p.AccountSetupPending, ct);
         AuthSessionResponse session;
         try
         {
-            session = await auth.CompleteDirectSignInAsync(account.Id, markEmailVerified: true, ct);
+            session = await auth.CompleteDirectSignInAsync(account.Id, markEmailVerified: true, ct, mailboxProven: setupPending);
         }
         catch (Exception ex) when (ex is DeviceVerificationRequiredException or DeviceChangeCooldownException or MfaChallengeRequiredException or ApiException)
         {
@@ -210,8 +214,6 @@ public sealed class AdsCheckoutService(
         }
 
         var learnerId = session.CurrentUser.UserId;
-        var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
-            .AnyAsync(p => p.ApplicationUserAccountId == account.Id && p.AccountSetupPending, ct);
         if (setupPending)
         {
             session = session with { CurrentUser = session.CurrentUser with { AccountSetupPending = true } };
@@ -264,7 +266,8 @@ public sealed class AdsCheckoutService(
 
         try
         {
-            var session = await auth.CompleteDirectSignInAsync(account.Id, markEmailVerified: false, ct);
+            // The signed link was emailed to the mailbox and the account is still setup-pending: same mailbox proof as the code.
+            var session = await auth.CompleteDirectSignInAsync(account.Id, markEmailVerified: false, ct, mailboxProven: true);
             session = session with { CurrentUser = session.CurrentUser with { AccountSetupPending = true } };
             return new { status = "signed_in", session };
         }

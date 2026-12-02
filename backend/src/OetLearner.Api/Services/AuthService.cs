@@ -461,7 +461,8 @@ public sealed partial class AuthService(
     public async Task<AuthSessionResponse> CompleteDirectSignInAsync(
         string accountId,
         bool markEmailVerified,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool mailboxProven = false)
     {
         var account = await db.ApplicationUserAccounts
             .SingleOrDefaultAsync(x => x.Id == accountId, cancellationToken)
@@ -480,7 +481,7 @@ public sealed partial class AuthService(
         account.UpdatedAt = now;
 
         var subject = await ResolveSubjectAsync(account, cancellationToken, authenticatedLearner);
-        var session = await CreateSessionCoreAsync(account, subject, cancellationToken, knownProfileEmail: authenticatedLearner?.Email);
+        var session = await CreateSessionCoreAsync(account, subject, cancellationToken, knownProfileEmail: authenticatedLearner?.Email, mailboxProven: mailboxProven);
         await db.SaveChangesAsync(cancellationToken);
         return session;
     }

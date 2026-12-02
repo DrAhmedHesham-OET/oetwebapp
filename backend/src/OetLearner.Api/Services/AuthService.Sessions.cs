@@ -493,8 +493,12 @@ public sealed partial class AuthService
         Guid? familyId = null,
         bool riskStepUpSatisfied = false,
         string? deviceIdOverride = null,
-        string? knownProfileEmail = null)
+        string? knownProfileEmail = null,
+        bool mailboxProven = false)
     {
+        // The caller has just proven control of the mailbox (ads checkout code or its signed email link) for a password-less
+        // account: that is the same proof the device / risk email code gives, so it satisfies both for this sign-in.
+        riskStepUpSatisfied |= mailboxProven;
         var sessionId = Guid.NewGuid();
         // Fresh sign-in (familyId is null on entry) starts its own family;
         // rotation (RefreshAsync) passes the presented token's FamilyId so
@@ -699,6 +703,11 @@ public sealed partial class AuthService
                             resolution.ChangeMaxPerWindow ?? 3,
                             resolution.ActiveDeviceCount,
                             resolution.MaxDevices);
+                    case DeviceResolution.OtpRequired when mailboxProven:
+                        // Free slot only: a full device list (ReplacementRequired) and the cooldown still need the normal sign-in.
+                        await trustedDeviceService.TrustDeviceAsync(
+                            account.Id, deviceId!, deviceInfo, platform, "mailbox_verified", cancellationToken);
+                        break;
                     case DeviceResolution.OtpRequired:
                         throw new DeviceVerificationRequiredException(
                             account.Email,
