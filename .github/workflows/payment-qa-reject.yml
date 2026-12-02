@@ -1,0 +1,48 @@
+name: payment-qa-reject
+
+# Owner-ordered one-off (production payment QA note, 2 Dec 2026: "REJECT it. DO NOT APPROVE it, as no actual payment was
+# made"). Lists the manual receipts waiting for verification and rejects only the QA/test ones named in `reject_ids`, through
+# the audited admin API with the stored admin login. It never approves anything. Manual dispatch only; never on a schedule,
+# a push or a pull request. The log carries ids, statuses, methods and amounts only (no names, no e-mails).
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'list = print the waiting receipts, writes nothing; reject = reject the QA receipts named below'
+        required: true
+        type: choice
+        options:
+          - list
+          - reject
+        default: list
+      reject_ids:
+        description: 'Comma-separated receipt ids to reject (reject phase only; refused unless a QA/test account)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  receipts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Waiting receipts (${{ github.event.inputs.phase }})
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_REJECT_IDS: ${{ github.event.inputs.reject_ids }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/payment-qa-reject.mjs
