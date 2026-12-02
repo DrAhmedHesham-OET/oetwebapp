@@ -128,7 +128,7 @@ public static class AiccSpChecks
 
     /// <summary>One clinical review issue as a printed line: its severity, the quoted wording and what to do.</summary>
     public static string ReviewLine(AiccValidationIssue issue)
-        => $"{issue.Severity}: {(issue.Quote.Length > 0 ? "\"" + issue.Quote + "\" " : "")}{issue.Explanation}";
+        => issue.Severity + ": " + (issue.Quote.Length > 0 ? "'" + issue.Quote + "' " : string.Empty) + issue.Explanation;
 
     private static IEnumerable<string> TimingKeys(string text)
     {
