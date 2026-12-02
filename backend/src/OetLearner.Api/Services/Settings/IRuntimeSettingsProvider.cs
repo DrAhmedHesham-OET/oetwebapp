@@ -773,7 +773,7 @@ public sealed record MessagingSettings(
 /// <summary>
 /// FX / currency provider settings (DB-over-env merged). <see cref="ApiKey"/>
 /// is the only secret (decrypted by the provider). When the API key/URL are
-/// absent, <c>FxRateService</c> uses offline seed rates.
+/// absent there are NO exchange rates (the offline seed table was retired 2 Dec 2026), so no converted payment amount is shown.
 /// </summary>
 public sealed record FxSettings(
     string BaseCurrency,

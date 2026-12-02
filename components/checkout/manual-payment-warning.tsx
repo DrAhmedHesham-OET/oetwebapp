@@ -63,9 +63,12 @@ export function quoteIdFromHref(href: string | null | undefined): string | null 
 
 type Payable = NonNullable<ManualPaymentInitiateDto['payable']>;
 
+/** What the server said about the amount: an exact figure, "no live rate yet" (do not pay yet), or nothing to show. */
+export type PayableState = Payable | { unavailable: true } | null;
+
 // One initiate per (quote, method) per page load: the server is idempotent too, this only avoids repeat calls when the
 // learner flips between method tabs.
-const initiateCache = new Map<string, Promise<Payable | null>>();
+const initiateCache = new Map<string, Promise<PayableState>>();
 const orderTotalCache = new Map<string, Promise<{ amount: number; currency: string } | null>>();
 
 /**
@@ -73,8 +76,8 @@ const orderTotalCache = new Map<string, Promise<{ amount: number; currency: stri
  * order, e-mails the payment instructions with a resume link). Debounced; a failure is silent apart from a console warning.
  * Returns the exact payable amount ONLY when the server returned one - nothing is ever converted on the client.
  */
-export function useManualPaymentInitiate(quoteId: string | null | undefined, method: string | null | undefined): Payable | null {
-  const [payable, setPayable] = useState<Payable | null>(null);
+export function useManualPaymentInitiate(quoteId: string | null | undefined, method: string | null | undefined): PayableState {
+  const [payable, setPayable] = useState<PayableState>(null);
 
   useEffect(() => {
     setPayable(null);
@@ -85,7 +88,7 @@ export function useManualPaymentInitiate(quoteId: string | null | undefined, met
       let pending = initiateCache.get(key);
       if (!pending) {
         pending = initiateManualPayment(quoteId, method)
-          .then((result) => result?.payable ?? null)
+          .then((result): PayableState => result?.payable ?? (result?.payableUnavailable ? { unavailable: true } : null))
           .catch((err: unknown) => {
             initiateCache.delete(key);
             console.warn('Manual payment initiate failed', err);
@@ -148,12 +151,24 @@ export function ManualPaymentPayableLine({
   orderTotal,
   className,
 }: {
-  payable: Payable | null;
+  payable: PayableState;
   methodLabel: string;
   orderTotal?: { amount: number; currency: string } | null;
   className?: string;
 }) {
   if (!payable) return null;
+  if ('unavailable' in payable) {
+    // No live exchange rate: never let the customer pay a guessed amount.
+    return (
+      <p
+        role="alert"
+        className={cn('rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-left text-sm leading-6 text-navy', className)}
+      >
+        <strong className="font-extrabold">Please do not pay yet.</strong> We cannot confirm the exact amount for {methodLabel} right now.
+        Reload this page in a few minutes to see it. If you have already paid, upload your receipt as normal.
+      </p>
+    );
+  }
   const equals = orderTotal && orderTotal.currency.toUpperCase() !== payable.currency.toUpperCase()
     ? ` This equals ${formatMoney(orderTotal.amount, { currency: orderTotal.currency, locale: 'en-GB' })} at today's rate.`
     : '';

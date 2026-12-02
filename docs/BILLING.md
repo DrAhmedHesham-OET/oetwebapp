@@ -496,3 +496,23 @@ Owner spec v1.2 pricing addendum (`docs/ADS-FUNNEL-2026-12-01.md` section 2). Mi
   every `tutor-book` subscription as owed until an admin marks it delivered. `BundledTutorBook` stays false (the in-app reader
   stays closed). No paid Recalls bundle is offered with it.
 - **Mocks**: no catalogue change (1/3/5 mock packages stay as they are until launch).
+
+## 16. Live exchange rates (owner directive 2 Dec 2026)
+
+One `FxRateService` feeds the main web app (the EGP amount of InstaPay, Vodafone Cash and Egyptian bank transfers; gateway
+conversions of a non-native currency) and the ads funnel (display prices and order conversion). **Live rates only:** the old
+offline reference table (GBP 0.79 / EGP 47.85 per USD, "seed", which gave 1 GBP = 60.5696 EGP in production) is retired.
+
+- **Provider:** Open Exchange Rates, App ID saved in Admin > Settings > FX / Currency (sent in the `Authorization: Token` header, never in a URL).
+  Production had no key until 2 Dec 2026: every stored row (82,944) was `Source = seed` and is now ignored on read.
+- **No key, a failing provider or rates older than `billing.fx_rate_max_age_hours` (default 6) = NO rate.** The EGP line on checkout
+  and the payment page then says "Please do not pay yet" (`payableUnavailable`), the payment-instructions e-mail is held until a figure
+  exists, the ads page asks the visitor to try again and ads quotes refuse (`prices_unavailable`). Nothing falls back to an old figure.
+- **Refresh:** every `billing.fx_refresh_hours` (default 1), a failed fetch is retried after 10 minutes, and a request that finds no fresh
+  rate triggers one refresh (at most one provider call per minute per process). Rates carry the provider's own timestamp.
+- **One figure per order:** the EGP amount of a manual method is locked on the checkout quote (`SnapshotJson.egpPayable`) the first time
+  it is worked out, so the checkout page, the payment instructions, the e-mail and the receipt claim all state the same amount however
+  often rates refresh. Ads orders are converted once at quote time (`adsBase`) and are unaffected.
+- **Main web app unchanged:** GBP stays the price currency everywhere; EGP appears only as the exact amount to transfer for the
+  inside-Egypt manual methods. No other country gets a local currency or local method outside the ads page.
+- **Check it:** Admin > Settings > FX / Currency > Test makes one live call and reports the current GBP to EGP rate and its age.

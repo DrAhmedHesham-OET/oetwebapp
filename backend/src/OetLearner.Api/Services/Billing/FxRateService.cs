@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,9 +10,10 @@ using OetLearner.Api.Services.TunableConfig;
 namespace OetLearner.Api.Services.Billing;
 
 /// <summary>
-/// FX rate provider. Resolves the most-recent stored rate, refreshing
-/// from the configured upstream (default: openexchangerates.org-compatible
-/// JSON endpoint) on demand.
+/// FX rate provider. Resolves the most-recent LIVE stored rate and refreshes from the configured upstream
+/// (openexchangerates.org-compatible JSON endpoint) when none is fresh enough.
+/// Owner directive 2 Dec 2026: a made-up offline table (the old May 2026 "seed") is never used for a payment or a price.
+/// With no key, a failing provider or only old rates there is NO rate: callers show "unavailable" instead of a wrong amount.
 /// </summary>
 public interface IFxRateService
 {
@@ -24,6 +24,14 @@ public interface IFxRateService
 
 public sealed class FxRateService : IFxRateService
 {
+    /// <summary>Source of every rate this service writes. Rows with the retired offline source are ignored on read.</summary>
+    public const string LiveSource = "open_exchange_rates";
+    private const string RetiredSeedSource = "seed";
+
+    // One provider call at a time per process; an on-demand refresh does not repeat within a minute (protects the provider quota).
+    private static readonly SemaphoreSlim RefreshGate = new(1, 1);
+    private static DateTimeOffset _lastAttemptUtc = DateTimeOffset.MinValue;
+
     private readonly LearnerDbContext _db;
     private readonly HttpClient _http;
     private readonly IOptions<FxOptions> _options;
@@ -48,54 +56,48 @@ public sealed class FxRateService : IFxRateService
         var to = toCurrency.ToUpperInvariant();
         if (from == to) return 1m;
 
-        var row = await DirectRateAsync(from, to, ct);
-        if (row is not null && (DateTimeOffset.UtcNow - row.Value.EffectiveFrom).TotalHours <= Tunables.BillingFxRateMaxAgeHours.Value)
+        if (await FreshRateAsync(from, to, ct) is { } rate)
         {
-            return row.Value.Rate;
+            return rate;
         }
 
-        // Refresh only stores base<->currency pairs, so a cross pair (e.g. AUD->GBP with
-        // a USD base) never has a direct row. Derive it before falling back to a refresh,
-        // or every cross conversion would re-insert the whole rate table.
-        if (row is null && await CrossRateAsync(from, to, ct) is { } cross)
+        // Nothing fresh and live → refresh once and re-read. A rate older than billing.fx_rate_max_age_hours is never returned.
+        try { await RefreshWhenDueAsync(ct); } catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "FX refresh failed"); }
+        return await FreshRateAsync(from, to, ct)
+            ?? throw new InvalidOperationException($"No live FX rate available for {from}->{to}.");
+    }
+
+    /// <summary>Direct row, else from->pivot * pivot->to through the FX base; both legs live and no older than the freshness limit.</summary>
+    private async Task<decimal?> FreshRateAsync(string from, string to, CancellationToken ct)
+    {
+        var cutoff = DateTimeOffset.UtcNow.AddHours(-Tunables.BillingFxRateMaxAgeHours.Value);
+        if (await DirectRateAsync(from, to, cutoff, ct) is { } direct)
         {
-            return cross;
+            return direct;
         }
 
-        // Stale or missing → refresh and re-read.
-        try { await RefreshRatesAsync(ct); } catch (Exception ex) { _logger.LogWarning(ex, "FX refresh failed"); }
-        return (await DirectRateAsync(from, to, ct))?.Rate
-            ?? await CrossRateAsync(from, to, ct)
-            ?? throw new InvalidOperationException($"No FX rate available for {from}->{to}.");
-    }
-
-    private async Task<(decimal Rate, DateTimeOffset EffectiveFrom)?> DirectRateAsync(string from, string to, CancellationToken ct)
-    {
-        var row = await _db.ExchangeRates
-            .Where(r => r.FromCurrency == from && r.ToCurrency == to)
-            .OrderByDescending(r => r.EffectiveFrom)
-            .Select(r => new { r.Rate, r.EffectiveFrom })
-            .FirstOrDefaultAsync(ct);
-        return row is null ? null : (row.Rate, row.EffectiveFrom);
-    }
-
-    /// <summary>from->pivot * pivot->to, through whichever pivot (the FX base) `from` converts to.</summary>
-    private async Task<decimal?> CrossRateAsync(string from, string to, CancellationToken ct)
-    {
+        // Refresh only stores base<->currency pairs, so a cross pair (e.g. GBP->EGP with a USD base) never has a direct row.
         var pivots = await _db.ExchangeRates
-            .Where(r => r.FromCurrency == from)
+            .Where(r => r.FromCurrency == from && r.Source != RetiredSeedSource && r.EffectiveFrom >= cutoff)
             .Select(r => r.ToCurrency)
             .Distinct()
             .ToListAsync(ct);
         foreach (var pivot in pivots)
         {
-            if (await DirectRateAsync(from, pivot, ct) is { } first && await DirectRateAsync(pivot, to, ct) is { } second)
+            if (await DirectRateAsync(from, pivot, cutoff, ct) is { } first && await DirectRateAsync(pivot, to, cutoff, ct) is { } second)
             {
-                return decimal.Round(first.Rate * second.Rate, 6);
+                return decimal.Round(first * second, 8);
             }
         }
         return null;
     }
+
+    private Task<decimal?> DirectRateAsync(string from, string to, DateTimeOffset cutoff, CancellationToken ct)
+        => _db.ExchangeRates
+            .Where(r => r.FromCurrency == from && r.ToCurrency == to && r.Source != RetiredSeedSource && r.EffectiveFrom >= cutoff)
+            .OrderByDescending(r => r.EffectiveFrom)
+            .Select(r => (decimal?)r.Rate)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<decimal> ConvertAsync(decimal amount, string fromCurrency, string toCurrency, CancellationToken ct)
     {
@@ -105,43 +107,72 @@ public sealed class FxRateService : IFxRateService
 
     public async Task<int> RefreshRatesAsync(CancellationToken ct)
     {
-        // Wave 4: FX base currency / API key / base URL are DB-overridable.
-        var fx = (await _runtimeSettings.GetAsync(ct)).Fx;
-        var opts = new FxOptions
-        {
-            BaseCurrency = string.IsNullOrWhiteSpace(fx.BaseCurrency) ? _options.Value.BaseCurrency : fx.BaseCurrency,
-            ApiKey = fx.ApiKey,
-            ApiBaseUrl = fx.ApiBaseUrl,
-            DynamicPricingEnabled = fx.DynamicPricingEnabled,
-        };
-        var baseCurrency = opts.BaseCurrency.ToUpperInvariant();
-        var now = DateTimeOffset.UtcNow;
-        Dictionary<string, decimal> latest;
+        await RefreshGate.WaitAsync(ct);
+        try { return await FetchAndStoreAsync(ct); }
+        finally { RefreshGate.Release(); }
+    }
 
-        if (!string.IsNullOrWhiteSpace(opts.ApiKey) && !string.IsNullOrWhiteSpace(opts.ApiBaseUrl))
+    private async Task RefreshWhenDueAsync(CancellationToken ct)
+    {
+        await RefreshGate.WaitAsync(ct);
+        try
         {
-            try
-            {
-                var url = $"{opts.ApiBaseUrl.TrimEnd('/')}/latest.json?app_id={opts.ApiKey}&base={baseCurrency}";
-                using var resp = await _http.GetAsync(url, ct);
-                resp.EnsureSuccessStatusCode();
-                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-                var rates = doc.RootElement.GetProperty("rates");
-                var supported = SupportedCurrencies;
-                latest = rates.EnumerateObject()
-                    .Where(p => supported.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
-                    .ToDictionary(p => p.Name, p => p.Value.GetDecimal());
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "FX provider call failed — falling back to static seed.");
-                latest = SeedFallback(baseCurrency);
-            }
+            if (DateTimeOffset.UtcNow - _lastAttemptUtc < TimeSpan.FromSeconds(60)) return;
+            await FetchAndStoreAsync(ct);
         }
-        else
+        finally { RefreshGate.Release(); }
+    }
+
+    private async Task<int> FetchAndStoreAsync(CancellationToken ct)
+    {
+        _lastAttemptUtc = DateTimeOffset.UtcNow;
+
+        // FX base currency / API key / base URL are DB-overridable (Admin > Settings > FX / Currency).
+        var fx = (await _runtimeSettings.GetAsync(ct)).Fx;
+        var baseCurrency = (string.IsNullOrWhiteSpace(fx.BaseCurrency) ? _options.Value.BaseCurrency : fx.BaseCurrency).ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(fx.ApiKey) || string.IsNullOrWhiteSpace(fx.ApiBaseUrl))
         {
-            latest = SeedFallback(baseCurrency);
+            _logger.LogWarning("No FX provider key is configured, so exchange rates cannot be refreshed and converted payment amounts are unavailable. Set the Open Exchange Rates App ID in Admin > Settings > FX / Currency.");
+            return 0;
+        }
+
+        // The key travels in the Authorization header, never in the URL (HTTP client logs print URLs).
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{fx.ApiBaseUrl.TrimEnd('/')}/latest.json?base={baseCurrency}");
+        request.Headers.TryAddWithoutValidation("Authorization", $"Token {fx.ApiKey}");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using var resp = await _http.SendAsync(request, timeout.Token);
+        resp.EnsureSuccessStatusCode();
+        await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
+        var root = doc.RootElement;
+
+        if (root.TryGetProperty("base", out var providerBase) && !string.Equals(providerBase.GetString(), baseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"FX provider answered base {providerBase.GetString()} instead of {baseCurrency}.");
+        }
+
+        // The rates' own timestamp is their age (a cached answer must not look fresh).
+        var now = DateTimeOffset.UtcNow;
+        var stampedAt = root.TryGetProperty("timestamp", out var stamp) && stamp.TryGetInt64(out var unix)
+            ? DateTimeOffset.FromUnixTimeSeconds(unix)
+            : now;
+        if (stampedAt > now) stampedAt = now;
+
+        var supported = SupportedCurrencies;
+        var latest = root.GetProperty("rates").EnumerateObject()
+            .Where(p => supported.Contains(p.Name, StringComparer.OrdinalIgnoreCase)
+                        && p.Value.ValueKind == JsonValueKind.Number
+                        && p.Value.GetDecimal() > 0m)
+            .ToDictionary(p => p.Name.ToUpperInvariant(), p => p.Value.GetDecimal());
+        if (latest.Count == 0)
+        {
+            throw new InvalidOperationException("FX provider returned no usable rates.");
+        }
+
+        if (await _db.ExchangeRates.AnyAsync(r => r.FromCurrency == baseCurrency && r.Source == LiveSource && r.EffectiveFrom >= stampedAt, ct))
+        {
+            return 0; // the provider has not published newer rates than the ones already stored
         }
 
         int inserted = 0;
@@ -154,72 +185,28 @@ public sealed class FxRateService : IFxRateService
                 FromCurrency = baseCurrency,
                 ToCurrency = currency,
                 Rate = rate,
-                EffectiveFrom = now,
-                Source = string.IsNullOrEmpty(opts.ApiKey) ? "seed" : "open_exchange_rates",
+                EffectiveFrom = stampedAt,
+                Source = LiveSource,
                 CreatedAt = now,
             });
-
-            // Insert inverse for convenience.
-            if (rate != 0m)
+            _db.ExchangeRates.Add(new ExchangeRate
             {
-                _db.ExchangeRates.Add(new ExchangeRate
-                {
-                    Id = Guid.NewGuid().ToString("N"),
-                    FromCurrency = currency,
-                    ToCurrency = baseCurrency,
-                    Rate = decimal.Round(1m / rate, 6),
-                    EffectiveFrom = now,
-                    Source = string.IsNullOrEmpty(opts.ApiKey) ? "seed" : "open_exchange_rates",
-                    CreatedAt = now,
-                });
-            }
+                Id = Guid.NewGuid().ToString("N"),
+                FromCurrency = currency,
+                ToCurrency = baseCurrency,
+                Rate = decimal.Round(1m / rate, 8),
+                EffectiveFrom = stampedAt,
+                Source = LiveSource,
+                CreatedAt = now,
+            });
             inserted += 2;
         }
         await _db.SaveChangesAsync(ct);
         return inserted;
     }
-
-    /// <summary>
-    /// Offline fallback rates (May 2026 reference, USD base). Used when no
-    /// upstream FX provider is configured so the system stays functional in dev.
-    /// </summary>
-    private static Dictionary<string, decimal> SeedFallback(string baseCurrency)
-    {
-        var usdBase = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["USD"] = 1m,
-            ["GBP"] = 0.79m,
-            ["EUR"] = 0.92m,
-            ["AED"] = 3.67m,
-            ["SAR"] = 3.75m,
-            ["OMR"] = 0.385m,
-            ["QAR"] = 3.64m,
-            ["KWD"] = 0.307m,
-            ["BHD"] = 0.376m,
-            ["EGP"] = 47.85m,
-            ["PKR"] = 280m,
-            ["AUD"] = 1.51m,
-            ["INR"] = 83.5m,
-            ["CAD"] = 1.36m,
-            ["JPY"] = 156m,
-            ["CHF"] = 0.91m,
-            ["SGD"] = 1.34m,
-        };
-
-        if (baseCurrency == "USD") return usdBase;
-
-        if (!usdBase.TryGetValue(baseCurrency, out var basePerUsd) || basePerUsd == 0m)
-        {
-            return usdBase; // best effort
-        }
-
-        return usdBase.ToDictionary(
-            kvp => kvp.Key,
-            kvp => decimal.Round(kvp.Value / basePerUsd, 6));
-    }
 }
 
-/// <summary>Background worker — refreshes FX rates daily.</summary>
+/// <summary>Background worker — refreshes FX rates (admin tunable billing.fx_refresh_hours, default hourly).</summary>
 public sealed class FxRateRefreshWorker : BackgroundService
 {
     private readonly IServiceProvider _services;
@@ -237,6 +224,7 @@ public sealed class FxRateRefreshWorker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var wait = TimeSpan.FromHours(Tunables.BillingFxRefreshHours.Value);
             try
             {
                 using var scope = _services.CreateScope();
@@ -247,9 +235,11 @@ public sealed class FxRateRefreshWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "FxRateRefreshWorker iteration failed.");
+                // A failed fetch is retried in 10 minutes, not after a full interval (rates must stay fresh for payments).
+                if (wait > TimeSpan.FromMinutes(10)) wait = TimeSpan.FromMinutes(10);
             }
 
-            try { await Task.Delay(TimeSpan.FromHours(Tunables.BillingFxRefreshHours.Value), stoppingToken); } catch { }
+            try { await Task.Delay(wait, stoppingToken); } catch { }
         }
     }
 }

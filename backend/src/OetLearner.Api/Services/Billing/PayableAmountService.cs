@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Services.TunableConfig;
@@ -37,8 +39,10 @@ public interface IPayableAmountService
     /// Null when the method is paid in the order currency (international methods, unknown methods, an EGP order).
     /// For an ACTIVE or inactive configured method in the inside-Egypt category: the EGP amount, rounded up to the step.
     /// Throws <see cref="FxUnavailableException"/> when no EGP rate is available.
+    /// With a <paramref name="quoteId"/> the amount is LOCKED on that order the first time it is worked out, so the checkout page,
+    /// the payment instructions, the e-mail and the receipt claim all state the same figure however often rates refresh (owner, 2 Dec 2026).
     /// </summary>
-    Task<PayableAmount?> ForManualMethodAsync(decimal amount, string currency, string methodKey, CancellationToken ct);
+    Task<PayableAmount?> ForManualMethodAsync(decimal amount, string currency, string methodKey, CancellationToken ct, string? quoteId = null);
 
     /// <summary>
     /// Same currency: returns the amount unchanged with <c>Converted = false</c>. Otherwise the converted amount rounded up
@@ -55,7 +59,10 @@ public sealed class PayableAmountService(LearnerDbContext db, IFxRateService fx)
 
     public const string EgyptCurrency = "EGP";
 
-    public async Task<PayableAmount?> ForManualMethodAsync(decimal amount, string currency, string methodKey, CancellationToken ct)
+    private const string LockKey = "egpPayable";
+    private const int SnapshotMaxLength = 16384; // BillingQuote.SnapshotJson column size
+
+    public async Task<PayableAmount?> ForManualMethodAsync(decimal amount, string currency, string methodKey, CancellationToken ct, string? quoteId = null)
     {
         var key = (methodKey ?? string.Empty).Trim();
         var from = (currency ?? string.Empty).Trim().ToUpperInvariant();
@@ -73,8 +80,64 @@ public sealed class PayableAmountService(LearnerDbContext db, IFxRateService fx)
             return null;
         }
 
+        var order = (quoteId ?? string.Empty).Trim();
+        if (order.Length > 0 && ParseLock(await ReadSnapshotAsync(order, ct), amount, from) is { } locked)
+        {
+            return locked;
+        }
+
         var converted = await ConvertForDisplayAsync(amount, from, EgyptCurrency, ct);
-        return new PayableAmount(converted.Amount, converted.Currency, converted.FxRate);
+        var payable = new PayableAmount(converted.Amount, converted.Currency, converted.FxRate);
+        return order.Length == 0 ? payable : await LockAsync(order, amount, from, payable, ct);
+    }
+
+    private Task<string?> ReadSnapshotAsync(string quoteId, CancellationToken ct)
+        => db.BillingQuotes.AsNoTracking().Where(q => q.Id == quoteId).Select(q => q.SnapshotJson).FirstOrDefaultAsync(ct);
+
+    /// <summary>The amount already worked out for this order, only while it still belongs to the same order total.</summary>
+    private static PayableAmount? ParseLock(string? snapshot, decimal amount, string from)
+    {
+        if (string.IsNullOrWhiteSpace(snapshot)) return null;
+        try
+        {
+            if (JsonNode.Parse(snapshot) is JsonObject root && root[LockKey] is JsonObject saved
+                && (string?)saved["baseCurrency"] == from && (decimal?)saved["baseAmount"] == amount
+                && (string?)saved["currency"] == EgyptCurrency
+                && (decimal?)saved["amount"] is { } payAmount && (decimal?)saved["fxRate"] is { } rate)
+            {
+                return new PayableAmount(payAmount, EgyptCurrency, rate);
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            // An unreadable lock is simply not a lock.
+        }
+        return null;
+    }
+
+    /// <summary>Stores the amount on the order. If another request locked it first, that figure wins so every caller agrees.</summary>
+    private async Task<PayableAmount> LockAsync(string quoteId, decimal amount, string from, PayableAmount payable, CancellationToken ct)
+    {
+        var snapshot = await ReadSnapshotAsync(quoteId, ct);
+        if (snapshot is null) return payable; // no such order: nothing to lock against
+
+        var root = JsonNode.Parse(string.IsNullOrWhiteSpace(snapshot) ? "{}" : snapshot) as JsonObject ?? new JsonObject();
+        root[LockKey] = new JsonObject
+        {
+            ["baseCurrency"] = from,
+            ["baseAmount"] = amount,
+            ["amount"] = payable.Amount,
+            ["currency"] = payable.Currency,
+            ["fxRate"] = payable.FxRate,
+            ["lockedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+        };
+        var updated = root.ToJsonString();
+        if (updated.Length > SnapshotMaxLength) return payable;
+
+        var rows = await db.BillingQuotes
+            .Where(q => q.Id == quoteId && q.SnapshotJson == snapshot)
+            .ExecuteUpdateAsync(s => s.SetProperty(q => q.SnapshotJson, updated), ct);
+        return rows == 1 ? payable : ParseLock(await ReadSnapshotAsync(quoteId, ct), amount, from) ?? payable;
     }
 
     public async Task<DisplayPrice> ConvertForDisplayAsync(decimal amount, string fromCurrency, string toCurrency, CancellationToken ct)

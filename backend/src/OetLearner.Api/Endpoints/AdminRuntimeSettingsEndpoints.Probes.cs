@@ -121,11 +121,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                         : Ok(sectionId, $"Messaging configured: Twilio SMS {(settings.Messaging.IsTwilioConfigured ? "ready" : "off")}, WhatsApp {(settings.Messaging.IsWhatsAppConfigured ? "ready" : "off")}. No message was sent.", testedAt),
             "support" => TestSupport(settings.Support, sectionId, testedAt),
             "firebaseotp" => TestFirebaseOtp(settings.FirebaseOtp, sectionId, testedAt),
-            "fx" => string.IsNullOrWhiteSpace(settings.Fx.ApiKey) || string.IsNullOrWhiteSpace(settings.Fx.ApiBaseUrl)
-                ? Ok(sectionId, $"No FX provider configured — offline seed rates are used (base {settings.Fx.BaseCurrency}). Dynamic pricing {(settings.Fx.DynamicPricingEnabled ? "on" : "off")}.", testedAt)
-                : Uri.TryCreate(settings.Fx.ApiBaseUrl, UriKind.Absolute, out _)
-                    ? Ok(sectionId, $"FX provider key + base URL configured (base {settings.Fx.BaseCurrency}). No live rate fetch was performed.", testedAt)
-                    : Failed(sectionId, "FX provider base URL must be a valid absolute URL.", testedAt),
+            "fx" => await TestFxAsync(settings.Fx, httpClientFactory, sectionId, testedAt, ct),
             "billingcore" => Ok(sectionId, $"Billing core: default {settings.Billing.DefaultCurrency}/{settings.Billing.DefaultRegion}, wallet {settings.Billing.WalletCurrency} ({settings.Billing.WalletTopUpTiers.Count} tiers); webhook max-age {settings.Billing.WebhookMaxAgeSeconds}s, max {settings.Billing.WebhookMaxAttempts} attempts; PayPal {(settings.Billing.PayPalUseSandbox ? "sandbox" : "production")}.", testedAt),
             "storage" => settings.Storage.Provider.Equals("s3", StringComparison.OrdinalIgnoreCase)
                 ? (settings.Storage.IsConfigured
@@ -441,6 +437,56 @@ public static partial class AdminRuntimeSettingsEndpoints
     }
 
     private static string EnsureSlash(string url) => url.EndsWith('/') ? url : url + "/";
+
+    /// <summary>
+    /// Live exchange-rate check (admin click only): one read-only call to the saved provider with the saved App ID, reporting the
+    /// current GBP to EGP rate it returns and how old the rates are. Writes nothing. No key means no converted amount anywhere
+    /// (the old offline table is retired), so a missing key is reported as a failure.
+    /// </summary>
+    private static async Task<RuntimeSettingsIntegrationTestResponse> TestFxAsync(
+        FxSettings s, IHttpClientFactory httpClientFactory, string sectionId, DateTimeOffset testedAt, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(s.ApiKey) || string.IsNullOrWhiteSpace(s.ApiBaseUrl))
+            return Failed(sectionId, "No exchange-rate App ID is saved. Without it no converted amount can be shown (EGP for InstaPay, Vodafone Cash and Egyptian bank transfers, and the ads page prices). Paste the Open Exchange Rates App ID and save.", testedAt);
+        var unsafeReason = AiProviderConnectionTester.GetUnsafeBaseUrlReason(s.ApiBaseUrl);
+        if (unsafeReason is not null) return Failed(sectionId, unsafeReason, testedAt);
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+            var client = httpClientFactory.CreateClient("RuntimeSettingsTest");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{s.ApiBaseUrl.TrimEnd('/')}/latest.json?base={Uri.EscapeDataString(s.BaseCurrency)}&symbols=GBP,EGP");
+            req.Headers.TryAddWithoutValidation("Authorization", $"Token {s.ApiKey}");
+            using var resp = await client.SendAsync(req, timeoutCts.Token);
+            if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                return Failed(sectionId, $"The provider rejected the App ID (HTTP {(int)resp.StatusCode}). Check the key; a free Open Exchange Rates plan only serves base USD.", testedAt);
+            if (!resp.IsSuccessStatusCode)
+                return Failed(sectionId, $"The provider returned HTTP {(int)resp.StatusCode}.", testedAt);
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(timeoutCts.Token);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeoutCts.Token);
+            var root = doc.RootElement;
+            var rates = root.TryGetProperty("rates", out var r) ? r : default;
+            decimal Rate(string code) =>
+                string.Equals(code, s.BaseCurrency, StringComparison.OrdinalIgnoreCase) ? 1m
+                : rates.ValueKind == JsonValueKind.Object && rates.TryGetProperty(code, out var v) && v.TryGetDecimal(out var d) && d > 0m ? d : 0m;
+            var gbp = Rate("GBP");
+            var egp = Rate("EGP");
+            if (gbp <= 0m || egp <= 0m)
+                return Failed(sectionId, "The provider answered but returned no GBP or EGP rate.", testedAt);
+
+            var age = root.TryGetProperty("timestamp", out var ts) && ts.TryGetInt64(out var unix)
+                ? $"published {Math.Max(0, (testedAt - DateTimeOffset.FromUnixTimeSeconds(unix)).TotalMinutes):0} minutes ago"
+                : "publication time not reported";
+            return Ok(sectionId, $"Live rates received (base {s.BaseCurrency}, {age}): 1 GBP = {egp / gbp:0.####} EGP. Nothing was stored; rates are fetched automatically on the schedule set in Admin > Settings > All backend tunables > FX rate refresh interval.", testedAt);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
+        {
+            var msg = AiProviderConnectionTester.RedactSecrets(ex.Message, s.ApiKey) ?? "Provider unreachable.";
+            return Failed(sectionId, msg.Length > 200 ? msg[..200] : msg, testedAt);
+        }
+    }
 
     private static async Task<RuntimeSettingsIntegrationTestResponse> TestUploadScannerAsync(
         UploadScannerSettings settings,

@@ -171,8 +171,8 @@ public static partial class Tunables
 
     public static readonly Tunable<int> BillingFxRefreshHours = Int(
         "billing.fx_refresh_hours", AreaBilling, "FX rate refresh interval",
-        "How often exchange rates are refreshed.",
-        24, 1, 168, "hours");
+        "How often live exchange rates are fetched from the provider (Admin > Settings > FX / Currency). Hourly matches the provider's own update rate; a failed fetch is retried after 10 minutes.",
+        1, 1, 168, "hours");
 
     public static readonly Tunable<int> BillingMetricsRollupHours = Int(
         "billing.metrics_rollup_hours", AreaBilling, "Billing metrics rollup interval",
@@ -203,8 +203,8 @@ public static partial class Tunables
     // ── BL-07 Billing leftovers ─────────────────────────────────────────────────
     public static readonly Tunable<int> BillingFxRateMaxAgeHours = Int(
         "billing.fx_rate_max_age_hours", AreaBilling, "FX rate freshness",
-        "A stored exchange rate older than this is refreshed before it is used.",
-        24, 1, 720, "hours");
+        "A stored exchange rate older than this is never used for a price or a payment amount: it is refreshed first, and when that fails no converted amount is shown (the checkout says so instead of using an old rate).",
+        6, 1, 720, "hours");
 
     public static readonly Tunable<int> BillingAbandonedCartAgeHours = Int(
         "billing.abandoned_cart_age_hours", AreaBilling, "Abandoned cart age",

@@ -86,6 +86,8 @@ export interface ManualPaymentInitiateDto {
   /** The exact amount the chosen method takes when it is not the order currency; null = pay the order total as shown. */
   payable: { amount: number; currency: string; fxRate: number } | null;
   resumeEmailSent: boolean;
+  /** True when the method is paid in another currency but no live exchange rate exists yet: no exact amount can be shown. */
+  payableUnavailable?: boolean;
 }
 
 /** Records that the customer is looking at a manual method for this order (idempotent per order + method on the server). */

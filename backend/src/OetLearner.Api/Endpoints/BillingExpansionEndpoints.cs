@@ -228,7 +228,7 @@ public static class BillingExpansionEndpoints
             // Optional (ads funnel spec 1 Dec 2026): the amount this method is paid in when it is not the order currency.
             try
             {
-                var payable = await payableAmounts.ForManualMethodAsync(order.TotalAmount, order.Currency, method.Trim(), ct);
+                var payable = await payableAmounts.ForManualMethodAsync(order.TotalAmount, order.Currency, method.Trim(), ct, quoteId.Trim());
                 if (payable is not null)
                 {
                     dto = dto with { Payable = new ManualPaymentPayableDto(payable.Amount, payable.Currency, payable.FxRate) };

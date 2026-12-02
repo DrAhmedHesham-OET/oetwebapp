@@ -88,13 +88,16 @@ public static class AdminPaymentAlertEndpoints
         }
 
         PayableAmount? payable = null;
+        var payableUnavailable = false;
         try
         {
-            payable = await payableAmounts.ForManualMethodAsync(quote.TotalAmount, quote.Currency, method.Key, ct);
+            payable = await payableAmounts.ForManualMethodAsync(quote.TotalAmount, quote.Currency, method.Key, ct, quote.Id);
         }
         catch (FxUnavailableException ex)
         {
             log.LogWarning(ex, "No exchange rate for the payable amount of order {QuoteId} ({Method}).", quote.Id, method.Key);
+            // No live rate: the page says so (it must not let the customer pay a wrong amount) and no e-mail goes out without the figure.
+            payableUnavailable = true;
         }
 
         var order = ManualPaymentOrder.FromQuote(quote);
@@ -124,7 +127,7 @@ public static class AdminPaymentAlertEndpoints
         }
 
         var emailSent = await InitiatedEmailSentAsync(db, userId, quote.Id, ct);
-        if (!emailSent && !await db.BillingNotificationDispatchLogs.AnyAsync(
+        if (!emailSent && !payableUnavailable && !await db.BillingNotificationDispatchLogs.AnyAsync(
                 l => l.UserId == userId && l.EventCode == InitiatedTemplateCode && l.EventId == quote.Id, ct))
         {
             var verified = await db.AccountsForUser(userId)
@@ -153,7 +156,8 @@ public static class AdminPaymentAlertEndpoints
             order.OrderId,
             method.Key,
             payable is null ? null : new ManualPaymentPayableDto(payable.Amount, payable.Currency, payable.FxRate),
-            emailSent));
+            emailSent,
+            payableUnavailable));
     }
 
     private static Task<bool> InitiatedEmailSentAsync(LearnerDbContext db, string userId, string quoteId, CancellationToken ct)
@@ -369,7 +373,8 @@ public sealed record ManualPaymentInitiateRequest(string? QuoteId, string? Metho
 
 /// <summary><c>payable</c> is null when the method is paid in the order currency. <c>resumeEmailSent</c> is true once the
 /// order's payment-instructions e-mail has been sent (now or on an earlier call).</summary>
-public sealed record ManualPaymentInitiateResponse(string OrderId, string Method, ManualPaymentPayableDto? Payable, bool ResumeEmailSent);
+// PayableUnavailable: the method is paid in another currency but no live exchange rate exists, so no exact amount can be stated yet.
+public sealed record ManualPaymentInitiateResponse(string OrderId, string Method, ManualPaymentPayableDto? Payable, bool ResumeEmailSent, bool PayableUnavailable = false);
 
 public sealed record AdminPaymentAlertDto(
     string Id,

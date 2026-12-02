@@ -326,7 +326,7 @@ public sealed class ManualPaymentService : IManualPaymentService
         {
             try
             {
-                payable = await payableAmounts.ForManualMethodAsync(amount, currency, canonicalMethod, ct);
+                payable = await payableAmounts.ForManualMethodAsync(amount, currency, canonicalMethod, ct, quoteId);
             }
             catch (FxUnavailableException ex)
             {

@@ -419,7 +419,7 @@ export const MESSAGING_FIELDS: FieldDef<MessagingSettings>[] = [
 
 export const FX_FIELDS: FieldDef<FxSettings>[] = [
   { key: 'baseCurrency', label: 'Base Currency', type: 'text', hint: 'ISO 4217 code. Default USD.' },
-  { key: 'apiKey', label: 'FX Provider API Key', secret: true, hint: 'openexchangerates.org app_id or compatible. Empty uses offline seed rates.' },
+  { key: 'apiKey', label: 'FX Provider API Key', secret: true, hint: 'The openexchangerates.org App ID. Required: with no key there are no exchange rates, so no converted amount (EGP transfers, ads prices) can be shown. Use Test to see the live GBP to EGP rate.' },
   { key: 'apiBaseUrl', label: 'FX Provider Base URL', type: 'url', hint: 'e.g. https://openexchangerates.org/api. Ignored without a key.' },
   { key: 'dynamicPricingEnabled', label: 'Enable Dynamic Pricing', type: 'checkbox', hint: 'Checkout amounts convert to the buyer’s display currency.' },
 ];
