@@ -42,6 +42,16 @@ async function main() {
   for (const r of rows) {
     console.log(`${r.id} | ${r.status} | ${r.method} | ${r.amountAmount} ${r.currency} | proof=${r.hasProof} | qaAccount=${isQa(r)} | submitted ${r.submittedAt}`);
   }
+  if (phase === 'list') {
+    // Read-only: the last 3 days across every status, so a receipt in an unexpected status is visible. No names, no e-mails.
+    const all = await patiently(() => admin.get(`${BASE}/?page=1&pageSize=200`));
+    const since = Date.now() - 3 * 86_400_000;
+    const recent = (all.items ?? []).filter((r) => Date.parse(r.submittedAt) >= since);
+    console.log(`rows in the last 3 days (all statuses): ${recent.length} of ${all.total}`);
+    for (const r of recent) {
+      console.log(`${r.id} | ${r.status} | ${r.method} | ${r.amountAmount} ${r.currency} | proof=${r.hasProof} | qaAccount=${isQa(r)} | submitted ${r.submittedAt}`);
+    }
+  }
   if (phase !== 'reject') return;
 
   const ids = (process.env.QA_REJECT_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
