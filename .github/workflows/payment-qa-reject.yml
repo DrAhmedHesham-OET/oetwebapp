@@ -9,11 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'list = print the waiting receipts, writes nothing; reject = reject the QA receipts named below'
+        description: 'list = print the waiting receipts, writes nothing; verify = live read-mostly check of the 2 Dec payment fixes with the stored test accounts; reject = reject the QA receipts named below'
         required: true
         type: choice
         options:
           - list
+          - verify
           - reject
         default: list
       reject_ids:
@@ -40,9 +41,19 @@ jobs:
           node-version: 26
 
       - name: Waiting receipts (${{ github.event.inputs.phase }})
+        if: ${{ github.event.inputs.phase != 'verify' }}
         env:
           QA_PHASE: ${{ github.event.inputs.phase }}
           QA_REJECT_IDS: ${{ github.event.inputs.reject_ids }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/payment-qa-reject.mjs
+
+      - name: Live check of the payment fixes
+        if: ${{ github.event.inputs.phase == 'verify' }}
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
+          OET_CI_LEARNER_PASSWORD: ${{ secrets.OET_CI_LEARNER_PASSWORD }}
+        run: node scripts/qa/payment-qa-verify.mjs
