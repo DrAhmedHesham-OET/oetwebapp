@@ -1,0 +1,75 @@
+name: placement-audio-regenerate
+
+# Owner-ordered (3 Dec 2026, Free Placement Test follow-up brief A01, "use the ElevenLabs api already working in the system"):
+# drives the placement Audio studio on production with the stored admin login. Every clip is made by the platform's own
+# ElevenLabs integration (the key stays in the encrypted store); this job never sees it. It NEVER approves a clip: approval
+# needs a person who listened to the whole clip (owner directive 2026-10-24), so new clips stay pending and the shipped
+# recording keeps serving. Manual dispatch only; never on a schedule, a push or a pull request. The log carries ids,
+# counts and codes only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'inventory = read-only counts and the British voices | generate = PAID ElevenLabs run (resumable) | report = read-only list of the new clips and their warnings | evidence = read-only self-check, inventory, ops report, audio manifest | rating = three tiny paid rating-chain checks on the existing OpenCode subscription'
+        required: true
+        type: choice
+        options:
+          - inventory
+          - generate
+          - report
+          - evidence
+          - rating
+        default: inventory
+      confirm_paid:
+        description: 'generate only: type yes to confirm the paid ElevenLabs run'
+        required: false
+        default: ''
+      voice_ids:
+        description: 'generate only: optional comma-separated ElevenLabs voice ids (speaker A, speaker B); blank = the first British female and male voices on the account'
+        required: false
+        default: ''
+      limit:
+        description: 'generate only: stop after this many recordings (0 = all)'
+        required: false
+        default: '0'
+      kind:
+        description: 'generate only: listening or speaking_prompt (blank = both)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Placement audio (${{ github.event.inputs.phase }})
+        env:
+          PHASE: ${{ github.event.inputs.phase }}
+          CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
+          VOICE_IDS: ${{ github.event.inputs.voice_ids }}
+          LIMIT: ${{ github.event.inputs.limit }}
+          KIND: ${{ github.event.inputs.kind }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/placement-audio-regenerate.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.event.inputs.phase == 'report' }}
+        with:
+          name: placement-audio-regeneration
+          path: out/placement-audio-regeneration.csv
+          if-no-files-found: ignore
