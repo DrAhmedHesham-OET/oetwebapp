@@ -126,7 +126,9 @@ async function generate() {
 
 function csvCell(value) {
   const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const quote = String.fromCharCode(34);
+  const needsQuotes = text.includes(quote) || text.includes(',') || text.includes('\n');
+  return needsQuotes ? quote + text.replaceAll(quote, quote + quote) + quote : text;
 }
 
 async function report() {
