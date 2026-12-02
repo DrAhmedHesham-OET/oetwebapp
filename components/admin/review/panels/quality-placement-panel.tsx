@@ -428,7 +428,7 @@ export default function AdminPlacementReviewPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-muted">
-            Every response is assessed automatically and there is no review queue. Use "Open response" in the Operations
+            Every response is assessed automatically and there is no review queue. Use &quot;Open response&quot; in the Operations
             report above, or paste a full session id, to read the saved response and, if needed, re-run its automated assessment.
           </p>
           <form
