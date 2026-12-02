@@ -48,6 +48,11 @@ const PUBLISHABLE = new Set(['owner_signed', 'independently_reviewed', ...(STALE
 const noteFor = (letter, note) => (letter.row.state === 'stale' ? note + STALE_NOTE : note);
 // QA_ONLY=code,code,... limits the run to those task codes or scenario ids (owner "Yes, fix the 16", 2 Dec 2026).
 const ONLY = new Set(String(process.env.QA_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+// QA_EXTRA_EDITS = base64(JSON { "<code or scenario id>": [["exact phrase", "replacement"], ...] }), a temporary secret: wording
+// the owner chose in chat for a letter whose name change alone leaves the body below 180 words (WR-0131, 2 Dec 2026). Each
+// phrase must occur exactly once in the renamed body, or the letter is skipped (extra_edit_not_found).
+const EXTRA = new Map(Object.entries(process.env.QA_EXTRA_EDITS?.trim()
+  ? JSON.parse(Buffer.from(process.env.QA_EXTRA_EDITS.trim(), 'base64').toString('utf8')) : {}));
 
 const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -213,7 +218,7 @@ function dosesInBody(body) {
 }
 
 /** The candidate texts in the order they are tried: both changes, the name only, the dose only. */
-function candidatesFor(text, originalFindings) {
+function candidatesFor(text, originalFindings, extra = []) {
   const parts = letterParts(text);
   if (!parts) return { error: 'letter_structure_unknown', list: [] };
   const rebuild = (body) => [parts.head, body, parts.tail].join('\n');
@@ -229,12 +234,20 @@ function candidatesFor(text, originalFindings) {
       else Object.assign(name, { body: renamed.text, count: renamed.count });
     }
   }
+  for (const [from, to] of name.body === null ? [] : extra) {
+    if (name.body.split(from).length !== 2) {
+      Object.assign(name, { body: null, reason: 'extra_edit_not_found' });
+      break;
+    }
+    name.body = name.body.replace(from, () => to);
+  }
   const doses = dosesInBody(parts.body);
   const list = [];
   if (name.body !== null) {
     const both = dosesInBody(name.body);
-    if (both.count) list.push({ kind: 'both', text: rebuild(both.text), names: name.count, doses: both.count });
-    list.push({ kind: 'name', text: rebuild(name.body), names: name.count, doses: 0 });
+    const added = extra.length;
+    if (both.count) list.push({ kind: 'both', text: rebuild(both.text), names: name.count, doses: both.count, added });
+    list.push({ kind: 'name', text: rebuild(name.body), names: name.count, doses: 0, added });
   }
   if (doses.count) list.push({ kind: 'dose', text: rebuild(doses.text), names: 0, doses: doses.count });
   return { list, nameReason: name.reason };
@@ -323,6 +336,7 @@ function fixSummaryFor(row, candidate) {
   const parts = [];
   if (candidate.names) parts.push('WA-12 (owner rule W-08): the patient\'s full name after the Re: line replaced by the approved name form in ' + candidate.names + ' place(s)');
   if (candidate.doses) parts.push('WA-09 (owner rule W-05): ' + candidate.doses + ' dose number word(s) written as digits');
+  if (candidate.added) parts.push(candidate.added + ' wording change(s) the owner chose in chat so the body stays within 180-200 words');
   const added = '2 Dec 2026, owner approved in chat: ' + parts.join('; ');
   return row.fixSummary ? row.fixSummary + ' | ' + added : added;
 }
@@ -397,7 +411,8 @@ async function prepare(letter, carry) {
     : null;
   record.restorable = Boolean(letter.restorePlan);
 
-  const { list, nameReason, error } = candidatesFor(text, original?.deterministicFindings ?? []);
+  const extra = EXTRA.get(row.code) ?? EXTRA.get(row.scenarioId) ?? [];
+  const { list, nameReason, error } = candidatesFor(text, original?.deterministicFindings ?? [], extra);
   if (error) return setOutcome(letter, 'skipped', error);
   if (nameReason) record.nameReason = nameReason;
   if (!list.length) return nameReason ? setOutcome(letter, 'skipped', nameReason) : setOutcome(letter, 'unchanged');
@@ -415,7 +430,7 @@ async function prepare(letter, carry) {
         reviewerB: REVIEWER_B,
         note: noteFor(letter, SIGNOFF_NOTE),
       };
-      Object.assign(record, { kind: candidate.kind, names: candidate.names, doses: candidate.doses, candidateSha: letter.newSha });
+      Object.assign(record, { kind: candidate.kind, names: candidate.names, doses: candidate.doses, added: candidate.added, candidateSha: letter.newSha });
       if (tried.length) record.tried = tried;
       return null;
     }

@@ -55,6 +55,7 @@ jobs:
           QA_INCLUDE_STALE: ${{ github.event.inputs.include_stale }}
           QA_ONLY: ${{ github.event.inputs.only }}
           QA_SIGNOFF_CARRY: ${{ secrets.QA_SIGNOFF_CARRY }}
+          QA_EXTRA_EDITS: ${{ secrets.QA_EXTRA_EDITS }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/model-answer-wa12-repair.mjs
