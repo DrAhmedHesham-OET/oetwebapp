@@ -823,6 +823,8 @@ export async function main(argv) {
     let watchStatus = runWatcher(pushed.sha, { workflow: flags.workflow, pushStartedAt: pushed.pushStartedAt, pushBaseSha: pushed.pushBaseSha });
     await waitForLock(paths);
     if (watchStatus === 0) {
+      // Production is live and proven here; evidence and the private flip follow. Report the release from this line.
+      console.log(`SHIP_LIVE ${pushed.sha} - production serves this SHA; recording evidence and closing the window next.`);
       const recorded = recordEvidence(pushed.sha);
       if (!recorded) {
         console.error('ship: ax:record failed; this release is not complete.');

@@ -318,12 +318,16 @@ jobs:
       - uses: docker/setup-buildx-action@v3
         with:
           cleanup: ${{ runner.environment != 'github-hosted' }}
+      # The cache is saved once per UTC day, not on every run: exporting and uploading the Next cache cost about 3 minutes of every
+      # web build (owner request 4 Dec 2026, shorter deploys). Later runs that day restore it, and an exact hit skips the export.
+      - id: cache-day
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: mount-cache
         if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
           path: .build-cache
-          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ github.sha }}
+          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ steps.cache-day.outputs.day }}
           restore-keys: |
             web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
       - uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810
