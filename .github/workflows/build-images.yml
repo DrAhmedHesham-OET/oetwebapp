@@ -127,12 +127,6 @@ concurrency:
   group: build-${{ github.sha }}
   cancel-in-progress: false
 
-env:
-  WEB_IMAGE: ghcr.io/${{ github.repository }}-web:${{ github.sha }}
-  API_IMAGE: ghcr.io/${{ github.repository }}-api:${{ github.sha }}
-  DB_BACKUP_IMAGE: ghcr.io/${{ github.repository }}-db-backup:${{ github.sha }}
-  AGENT_GATEWAY_IMAGE: ghcr.io/${{ github.repository }}-agent-gateway:${{ github.sha }}
-
 jobs:
   # One cheap classification job replaces the duplicate git-diff detection
   # that used to live inside writing-regression-gate, so per-job gating
@@ -150,6 +144,8 @@ jobs:
       baseline: ${{ steps.detect.outputs.baseline }}
       reuse_matrix: ${{ steps.detect.outputs.reuse_matrix }}
       reuse_count: ${{ steps.detect.outputs.reuse_count }}
+      # ghcr.io/<owner>/<repo> in lowercase: registries refuse capitals and the owner name has them.
+      image_repo: ${{ steps.detect.outputs.image_repo }}
     steps:
       - uses: actions/checkout@v4
       - id: detect
@@ -249,7 +245,7 @@ jobs:
         env:
           SOURCE: ${{ matrix.source }}
           EXPECTED_DIGEST: ${{ matrix.digest }}
-          DESTINATION: ghcr.io/${{ github.repository }}-${{ matrix.image }}:${{ github.sha }}
+          DESTINATION: ${{ needs.changes.outputs.image_repo }}-${{ matrix.image }}:${{ github.sha }}
         run: |
           set -euo pipefail
           docker buildx imagetools create --prefer-index=false --tag "$DESTINATION" "$SOURCE"
@@ -359,7 +355,7 @@ jobs:
           target: runner
           push: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
           provenance: false
-          tags: ghcr.io/${{ github.repository }}-web:${{ github.sha }}
+          tags: ${{ needs.changes.outputs.image_repo }}-web:${{ github.sha }}
           build-args: |
             GITHUB_SHA=${{ github.sha }}
             NEXT_PUBLIC_API_BASE_URL=https://api.oetwithdrhesham.co.uk
@@ -480,7 +476,7 @@ jobs:
           file: ./backend/Dockerfile.runtime
           push: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
           provenance: false
-          tags: ghcr.io/${{ github.repository }}-api:${{ github.sha }}
+          tags: ${{ needs.changes.outputs.image_repo }}-api:${{ github.sha }}
           cache-from: ${{ !inputs.benchmark && 'type=gha,scope=api' || '' }}
           cache-to: ${{ github.event_name != 'pull_request' && !inputs.benchmark && 'type=gha,mode=max,scope=api' || '' }}
 
@@ -508,7 +504,7 @@ jobs:
           file: ./scripts/backup/Dockerfile
           push: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
           provenance: false
-          tags: ghcr.io/${{ github.repository }}-db-backup:${{ github.sha }}
+          tags: ${{ needs.changes.outputs.image_repo }}-db-backup:${{ github.sha }}
           cache-from: ${{ !inputs.benchmark && 'type=gha,scope=db-backup' || '' }}
           cache-to: ${{ github.event_name != 'pull_request' && !inputs.benchmark && 'type=gha,mode=max,scope=db-backup' || '' }}
 
@@ -536,7 +532,7 @@ jobs:
           file: ./agent-gateway/Dockerfile
           push: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
           provenance: false
-          tags: ghcr.io/${{ github.repository }}-agent-gateway:${{ github.sha }}
+          tags: ${{ needs.changes.outputs.image_repo }}-agent-gateway:${{ github.sha }}
           cache-from: ${{ !inputs.benchmark && 'type=gha,scope=agent-gateway' || '' }}
           cache-to: ${{ github.event_name != 'pull_request' && !inputs.benchmark && 'type=gha,mode=max,scope=agent-gateway' || '' }}
 

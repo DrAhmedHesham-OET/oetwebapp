@@ -12,6 +12,11 @@ const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const CHECKSUM = /^[a-f0-9]{64}$/;
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+// The repository was transferred from jerryboganda/oetwebapp to DrAhmedHesham-OET/oetwebapp on 3 Dec 2026. Manifests written
+// before the move name the old owner: they stay valid deploy history (rollback, migration checks) but never a reuse baseline.
+const LEGACY_REPOS = new Set(['jerryboganda/oetwebapp']);
+// Registry names must be lowercase; GITHUB_REPOSITORY keeps the owner's capitals.
+export const imageRepo = (repo) => `ghcr.io/${repo.toLowerCase()}`;
 
 /**
  * Which images an edit can change (owner directive 2026-10-06: SMART and FAIL-PROOF deploys: a frontend-only change
@@ -134,13 +139,13 @@ export function buildInputParityFailures({ files, readFile }) {
 }
 
 export function validateManifest(value, repo, expectedSha) {
-  if (!value || value.schema !== 1 || value.repo !== repo || !SHA.test(value.sha)
+  if (!value || value.schema !== 1 || (value.repo !== repo && !LEGACY_REPOS.has(value.repo)) || !SHA.test(value.sha)
       || (expectedSha && value.sha !== expectedSha) || !Number.isSafeInteger(value.buildRunId) || value.buildRunId <= 0) {
     throw new Error('Invalid release manifest identity.');
   }
   for (const name of COMPONENTS) {
     const image = value.components?.[name];
-    if (!image || image.image !== `ghcr.io/${repo}-${name}:${value.sha}` || !DIGEST.test(image.digest)
+    if (!image || image.image !== `${imageRepo(value.repo)}-${name}:${value.sha}` || !DIGEST.test(image.digest)
         || !SHA.test(image.sourceSha) || !Number.isSafeInteger(image.sourceRunId) || image.sourceRunId <= 0) {
       throw new Error(`Invalid release component provenance: ${name}`);
     }
@@ -257,7 +262,7 @@ function baseline(repo, sha) {
     if (String(run.databaseId) === process.env.GITHUB_RUN_ID || !ancestor(repo, run.headSha, sha)) continue;
     checkBase ||= run.headSha;
     const manifest = downloadManifest(repo, run.databaseId, 'release-manifest');
-    if (!manifest) continue;
+    if (!manifest || manifest.repo !== repo) continue;
     validateManifest(manifest, repo, run.headSha);
     if (manifest.buildRunId !== run.databaseId) throw new Error('Baseline build-run identity mismatch.');
     return { manifest, checkBase: manifest.sha };
@@ -288,13 +293,13 @@ function detect(repo, sha) {
   if (process.env.FORCE_WRITING === 'true') flags.writing = true;
   if (!previous || process.env.REBUILD_ALL === 'true') COMPONENTS.forEach((name) => { flags[name] = true; });
   const include = COMPONENTS.filter((name) => !flags[name]).map((name) => ({
-    image: name, source: `ghcr.io/${repo}-${name}@${previous.components[name].digest}`,
+    image: name, source: `${imageRepo(repo)}-${name}@${previous.components[name].digest}`,
     digest: previous.components[name].digest,
   }));
   output({
     web: flags.web, api: flags.api, backup: flags['db-backup'], gateway: flags['agent-gateway'],
     writing: flags.writing, baseline: JSON.stringify(previous), reuse_matrix: JSON.stringify({ include }),
-    reuse_count: include.length,
+    reuse_count: include.length, image_repo: imageRepo(repo),
   });
   console.log(`RELEASE_INPUTS baseline=${previous?.sha ?? 'none'} ${JSON.stringify(flags)}`);
 }
@@ -309,7 +314,7 @@ function createManifest(repo, sha) {
     const changed = process.env[`${envName}_CHANGED`] === 'true';
     const source = changed ? null : previous?.components[name];
     const digest = changed ? process.env[`${envName}_DIGEST`] : source?.digest;
-    const image = `ghcr.io/${repo}-${name}:${sha}`;
+    const image = `${imageRepo(repo)}-${name}:${sha}`;
     if (!DIGEST.test(digest) || imageDigest(image) !== digest) throw new Error(`Release image digest mismatch: ${name}`);
     components[name] = { image, digest, sourceSha: changed ? sha : source.sourceSha,
       sourceRunId: changed ? buildRunId : source.sourceRunId };
@@ -369,7 +374,7 @@ function resolveRelease(repo, sha) {
   if (!release && !manual) throw new Error('Required exact-SHA release manifest is missing.');
   const newer = manual ? null : superseding(repo, sha, runId);
   const components = release?.components ?? Object.fromEntries(COMPONENTS.map((name) => {
-    const image = `ghcr.io/${repo}-${name}:${sha}`;
+    const image = `${imageRepo(repo)}-${name}:${sha}`;
     return [name, { image, digest: imageDigest(image), sourceSha: sha, sourceRunId: runId }];
   }));
   if (release) {
@@ -379,14 +384,14 @@ function resolveRelease(repo, sha) {
   }
   if (release) saveManifest(release);
   const apiChanged = !manual && apiNeedsMigrations(release, deployed);
+  // Pin each image by digest in the namespace it was built in (a pre-transfer release lives under the old owner).
+  const pinned = (name) => `${components[name].image.slice(0, components[name].image.lastIndexOf(':'))}@${components[name].digest}`;
   output({
     sha, build_run_id: runId || '', deployable: !newer, api_changed: apiChanged,
     api_source_sha: release?.migrations.sha ?? '', api_source_run: release?.migrations.runId ?? '',
     sql_checksum: release?.migrations.checksum ?? '',
-    web_image: `ghcr.io/${repo}-web@${components.web.digest}`,
-    api_image: `ghcr.io/${repo}-api@${components.api.digest}`,
-    backup_image: `ghcr.io/${repo}-db-backup@${components['db-backup'].digest}`,
-    gateway_image: `ghcr.io/${repo}-agent-gateway@${components['agent-gateway'].digest}`,
+    web_image: pinned('web'), api_image: pinned('api'),
+    backup_image: pinned('db-backup'), gateway_image: pinned('agent-gateway'),
     legacy: !release,
   });
   console.log(newer ? `RELEASE_SUPERSEDED_BY ${newer.headSha} run=${newer.databaseId}` : `RELEASE_RESOLVED ${sha} api_changed=${apiChanged}`);

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Removes ghcr.io/jerryboganda/oetwebapp-* image tags that no container
+# Removes ghcr.io/<owner>/oetwebapp-* image tags (owner drahmedhesham-oet since the
+# 3 Dec 2026 repository transfer, jerryboganda before it) that no container
 # (running or stopped) references once they are older than the retention
 # window. Caps unbounded disk growth from per-SHA production deploys while
 # keeping a rollback window of recent SHAs.
@@ -30,9 +31,9 @@ while read -r tag image_id; do
     fi
   fi
 done < <(docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
-  | grep '^ghcr\.io/jerryboganda/oetwebapp-' \
-  | grep -v '^ghcr\.io/jerryboganda/oetwebapp-agent-console' \
-  | grep -v '^ghcr\.io/jerryboganda/oetwebapp-fleet-' \
+  | grep -E '^ghcr\.io/(jerryboganda|drahmedhesham-oet)/oetwebapp-' \
+  | grep -vE '^ghcr\.io/[^/]+/oetwebapp-agent-console' \
+  | grep -vE '^ghcr\.io/[^/]+/oetwebapp-fleet-' \
   | grep -v ':latest ' || true)
 
 echo "[prune-stale-images] removed $removed stale oetwebapp tag(s) older than ${RETENTION_HOURS}h"

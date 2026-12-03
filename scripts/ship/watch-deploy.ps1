@@ -8,7 +8,7 @@
 #   pnpm run ship -- --sha <fullsha>
 [CmdletBinding()]
 param(
-    [string]$Repo = 'jerryboganda/oetwebapp',
+    [string]$Repo = 'DrAhmedHesham-OET/oetwebapp',
     [string]$Sha = '',
     [string]$PushStartedAt = '',
     [string]$PushBaseSha = '',
@@ -318,7 +318,7 @@ for kind in web api; do
   image="$(sed -n "s/^$(printf '%s' "$kind" | tr 'a-z' 'A-Z')_IMAGE=//p" .deploy/live-release.env)"
   actual="$(docker inspect -f '{{.Image}}' "$container")"
   expected="$(docker image inspect -f '{{.Id}}' "$image")"
-  alias="$(docker image inspect -f '{{.Id}}' "ghcr.io/jerryboganda/oetwebapp-$kind:$sha")"
+  alias="$(docker image inspect -f '{{.Id}}' "${image%@*}:$sha")"
   test "$actual" = "$expected"
   test "$actual" = "$alias"
   docker exec "oet-$kind" nginx -T 2>/dev/null | grep -F "$kind-$slot"
