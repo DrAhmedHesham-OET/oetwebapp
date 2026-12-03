@@ -7,14 +7,18 @@ import { apiClient, fetchAuthorizedBlob, isApiError } from '@/lib/api';
 
 const base = '/v1/admin/ai-command-centre';
 
-/** Runs a paid start. When the server answers 409 `aicc_confirm_spend` ("This will cost about $X. Continue?") it asks the person and, on yes, sends the
- * same request again with the confirmation. Resolves with null when the person says no. Every other error is thrown as it is. */
+/** Runs a paid start. When the server answers 409 `aicc_confirm_spend` ("This will cost about $X. Continue?") it asks the person in an in-page dialog
+ * (never the browser's own confirm box, which some browsers dismiss on their own) and, on yes, sends the same request again with the confirmation.
+ * Resolves with null when the person says no. Every other error is thrown as it is. */
 export async function withSpendConfirmation<T>(run: (confirmSpend: boolean) => Promise<T>): Promise<T | null> {
   try {
     return await run(false);
   } catch (e) {
     if (!isApiError(e) || e.code !== 'aicc_confirm_spend') throw e;
-    if (typeof window === 'undefined' || !window.confirm(e.message)) return null;
+    if (typeof window === 'undefined') return null;
+    const { askToSpend } = await import('@/components/domain/admin/ai-command-centre/spend-confirm-dialog');
+    const estimate = e.fieldErrors.find((f) => f.field === 'estimateUsd')?.message ?? null;
+    if (!(await askToSpend(e.message, estimate))) return null;
     return run(true);
   }
 }

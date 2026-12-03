@@ -133,7 +133,7 @@ export function DetectionSuggestion({ detection, loading, error, letterType, pro
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-admin-fg-muted">No profession could be suggested from the text. Choose one, or leave Auto-detect.</p>
+        <p className="text-xs text-admin-fg-muted">No profession could be suggested from the text. Choose one: an assessment on Auto-detect is refused until the text names the writer&apos;s profession (for example under the signature).</p>
       )}
       {prof.value && prof.reasons.length > 0 ? (
         <details className="text-xs">

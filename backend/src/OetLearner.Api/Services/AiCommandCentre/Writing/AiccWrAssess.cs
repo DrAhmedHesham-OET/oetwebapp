@@ -241,10 +241,14 @@ public sealed class AiccWrAssessService(
             throw ApiException.Validation("writing_assess_task_required",
                 "Enter the writing task the candidate was given. A full assessment needs it. To assess the letter on its own, leave the case notes empty.");
 
-        // Auto means "work it out from the text". The choice is stored with the test, and the detection shows why.
-        var professionName = AiccWrAssess.IsAuto(professionInput)
-            ? detection.Profession.Value ?? Tunables.AiccWrProfessions.Value.FirstOrDefault() ?? "Medicine"
-            : Clean(professionInput, 64);
+        // Auto means "work it out from the text". The choice is stored with the test, and the detection shows why. When nothing in the text names the
+        // writer's profession the test is refused, not run on the first profession of the list: the profession picks the rulebook and the criteria
+        // (production QA, 3 Dec 2026: a Physiotherapy letter was silently assessed as Medicine).
+        if (AiccWrAssess.IsAuto(professionInput) && detection.Profession.Value is null)
+            throw ApiException.Validation("writing_assess_profession_unclear",
+                "The profession could not be worked out from the text (" + string.Join(" ", detection.Profession.Reasons)
+                + ") Choose the profession, so the right rulebook and criteria are used. Nothing was started and nothing was charged.");
+        var professionName = AiccWrAssess.IsAuto(professionInput) ? detection.Profession.Value! : Clean(professionInput, 64);
         var profession = AiccWrContentReader.CanonicalProfession(professionName)
                          ?? throw ApiException.Validation("writing_assess_profession_invalid", $"'{professionName}' is not a profession the platform rulebooks know.");
         string letterType;

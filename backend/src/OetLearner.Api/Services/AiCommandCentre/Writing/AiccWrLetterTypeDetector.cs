@@ -72,7 +72,9 @@ public static class AiccWrLetterTypeDetector
     [
         P("Nursing", @"\b(?:registered nurse|staff nurse|community nurse|district nurse|ward nurse|practice nurse|nurse practitioner|nurses?|nursing|ward sister|health visitor)\b", 3, "nursing wording"),
         P("Pharmacy", @"\b(?:pharmacists?|pharmacy|dispens(?:e|ed|ing)|community pharmacy|medicines? review|medication review)\b", 3, "pharmacy wording"),
-        P("Physiotherapy", @"\b(?:physiotherapists?|physio|physiotherapy|range of movement|rehabilitation exercises?|mobilis\w+)\b", 3, "physiotherapy wording"),
+        P("Physiotherapy", @"\b(?:physio\w*|range of (?:movement|motion)|ROM|rehabilitation exercises?|mobili[sz]\w+|joint integrity|McMurray\w*|Lachman\w*|straight leg raise|hydrotherapy|manual therapy|proprioception|strengthening exercises?|(?:home )?exercise programme)\b", 3, "physiotherapy wording"),
+        // Examination words a physiotherapist uses most, but a doctor may use too: a weak signal on its own.
+        P("Physiotherapy", @"\b(?:flexion|extension|hamstrings?|quadriceps|gait|weight[- ]bearing|limp(?:ing)?)\b", 1.5, "musculoskeletal examination wording"),
         P("Dentistry", @"\b(?:dentists?|dental|teeth|tooth|endodont\w*|periodont\w*|orthodont\w*|extraction|root canal)\b", 3, "dental wording"),
         P("Dietetics", @"\b(?:dietitians?|dieticians?|dietetic\w*|dietary (?:plan|advice|intake))\b", 3, "dietetic wording"),
         P("OccupationalTherapy", @"\boccupational therap\w+\b", 3, "occupational therapy wording"),
@@ -83,6 +85,71 @@ public static class AiccWrLetterTypeDetector
         P("Veterinary", @"\b(?:veterinar\w+|vet|livestock|canine|feline)\b", 3, "veterinary wording"),
         P("Medicine", @"\b(?:doctors?|physicians?|general practitioner|GP|consultant|registrar|junior doctor|house officer|resident|diagnos\w+|prescrib\w+)\b", 1.5, "medical wording"),
     ];
+
+    // The WRITER's role, read where the writer names it: the sign-off under "Yours sincerely" and the task's "You are a ...". It outweighs every other
+    // signal, because the reader is usually a doctor whatever the writer's profession (a physiotherapist refers to a GP). A handwritten sign-off is
+    // often cut short ("physioth"), so the patterns accept a word start. A specific profession outranks a bare "Dr" in the same place.
+    private const double RoleMultiplier = 2.5;
+
+    private static readonly ProfessionSignal[] RoleSignals =
+    [
+        P("Nursing", @"\b(?:nurs\w*|RN|midwi\w*|ward sister|health visitor)\b", 3, "the writer's role"),
+        P("Pharmacy", @"\bpharmac\w*", 3, "the writer's role"),
+        P("Physiotherapy", @"\bphysio\w*", 3, "the writer's role"),
+        P("Dentistry", @"\b(?:dentist\w*|dental surgeon|dental officer)\b", 3, "the writer's role"),
+        P("Dietetics", @"\bdiet[ie]t\w*", 3, "the writer's role"),
+        P("OccupationalTherapy", @"\b(?:occupational therap\w*|OT)\b", 3, "the writer's role"),
+        P("Optometry", @"\boptom\w*", 3, "the writer's role"),
+        P("Podiatry", @"\b(?:podiat\w*|chiropod\w*)", 3, "the writer's role"),
+        P("Radiography", @"\bradiograph\w*", 3, "the writer's role"),
+        P("SpeechPathology", @"\bspeech (?:patholog\w*|therap\w*|and language)", 3, "the writer's role"),
+        P("Veterinary", @"\b(?:vet|veterinar\w*)\b", 3, "the writer's role"),
+        P("Medicine", @"\b(?:Dr|doctor|GP|general practitioner|registrar|consultant|physician|resident|house officer|medical officer|surgeon|intern)\b", 2.5, "the writer's role"),
+    ];
+
+    private static readonly Regex DearLine = new(@"^\s*dear\b", Opts | RegexOptions.Multiline, Timeout);
+    private static readonly Regex ClosingLine = new(@"^\s*(?:yours\b|(?:with )?(?:kind|best|warm|warmest) regards\b|regards\b|sincerely\b)", Opts | RegexOptions.Multiline, Timeout);
+    private static readonly Regex YouAre = new(@"\byou are (?:a|an|the)\b[^.,;\n]{0,60}", Opts, Timeout);
+
+    /// <summary>The letter without its recipient block (the reader's name and title say who READS it, not who wrote it), and its sign-off (from the
+    /// closing line to the end; the last two lines when there is no closing line).</summary>
+    public static (string Body, string SignOff) SplitLetter(string? letter)
+    {
+        var text = (letter ?? string.Empty).Replace("\r\n", "\n");
+        if (text.Trim().Length == 0) return (string.Empty, string.Empty);
+        try
+        {
+            var dear = DearLine.Match(text);
+            if (dear.Success) text = text[dear.Index..];
+            var closings = ClosingLine.Matches(text);
+            if (closings.Count > 0)
+            {
+                var last = closings[^1];
+                return (text[..last.Index], text[last.Index..]);
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return (text, string.Empty);
+        }
+
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tail = lines.Length <= 2 ? lines : lines[^2..];
+        return (text, string.Join('\n', tail));
+    }
+
+    private static string WriterRoleInTask(string? task)
+    {
+        if (string.IsNullOrWhiteSpace(task)) return string.Empty;
+        try
+        {
+            return string.Join('\n', YouAre.Matches(task).Select(m => m.Value));
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return string.Empty;
+        }
+    }
 
     /// <summary>Confidence from the winning score and its margin over the runner-up: a lone strong signal reads medium, two agreeing signals read high.</summary>
     private static double ConfidenceOf(double top, double second) => top <= 0 ? 0 : Math.Min(0.97, top / (top + second + 1.5));
@@ -188,21 +255,31 @@ public static class AiccWrLetterTypeDetector
 
         var hasTask = !string.IsNullOrWhiteSpace(task);
         var hasNotes = !string.IsNullOrWhiteSpace(caseNotes);
-        return new AiccWrDetection(guess, DetectProfession(sources, allowedProfessions), hasTask, hasNotes, hasNotes ? ModeFull : ModeLetterOnly);
+        // The profession: the writer's own role first, then wording. The letter's recipient block is left out (it names the reader).
+        var (body, signOff) = SplitLetter(letter);
+        var professionSources = new (string Name, string Text, double Mult, ProfessionSignal[] Signals)[]
+        {
+            ("the task (\"you are ...\")", WriterRoleInTask(task), RoleMultiplier, RoleSignals),
+            ("the letter's sign-off", signOff, RoleMultiplier, RoleSignals),
+            ("the task", task ?? string.Empty, 1.0, ProfessionSignals),
+            ("the letter", body, 0.7, ProfessionSignals),
+            ("the case notes", caseNotes ?? string.Empty, 0.35, ProfessionSignals),
+        };
+        return new AiccWrDetection(guess, DetectProfession(professionSources, allowedProfessions), hasTask, hasNotes, hasNotes ? ModeFull : ModeLetterOnly);
     }
 
     private static string Cap(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 
     public static string LabelOf(string code) => Types.FirstOrDefault(t => string.Equals(t.Code, code, StringComparison.OrdinalIgnoreCase)).Label ?? code;
 
-    private static AiccWrProfessionGuess DetectProfession((string Name, string Text, double Mult)[] sources, IReadOnlyList<string> allowed)
+    private static AiccWrProfessionGuess DetectProfession((string Name, string Text, double Mult, ProfessionSignal[] Signals)[] sources, IReadOnlyList<string> allowed)
     {
         var scores = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, text, mult) in sources)
+        foreach (var (name, text, mult, signals) in sources)
         {
             if (text.Length == 0) continue;
-            foreach (var signal in ProfessionSignals)
+            foreach (var signal in signals)
             {
                 var hit = FirstMatch(signal.Pattern, text);
                 if (hit is null) continue;
