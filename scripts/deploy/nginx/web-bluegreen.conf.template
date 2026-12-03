@@ -91,6 +91,15 @@ server {
         proxy_set_header X-Forwarded-Proto $public_forwarded_proto;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
+        # Next.js answers with ~3.9 KB of headers (the CSP) PLUS the full query string
+        # echoed in x-middleware-rewrite. nginx's default 4k proxy_buffer_size turned any
+        # request with a query over ~195 chars into a 502 ("upstream sent too big header"),
+        # which is exactly what a real Meta ad click is (fbclid ~150-170 chars + utm_*), so
+        # go.oetwithdrhesham.co.uk 502'd inside Facebook/Messenger/Instagram browsers
+        # (3 Dec 2026). 16k leaves room for ~12 KB of query; the outer NPM host has the same.
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_busy_buffers_size 32k;
         # 300s was tighter than the outer NPM host's own timeout (raised to
         # 1800s alongside this): a long, tool-heavy AI Assistant turn against
         # a large codebase can legitimately run well past 5 minutes, and this
