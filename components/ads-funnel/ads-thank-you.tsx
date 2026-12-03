@@ -117,7 +117,7 @@ export function AdsThankYou() {
       </header>
       <main className="mx-auto w-full max-w-xl flex-1 px-4 py-10 sm:px-6">
         <div className="rounded-surface border border-border bg-surface p-6 text-center shadow-sm sm:p-8">
-          <StateBody phase={phase} />
+          <StateBody phase={phase} registrationDone={setupPendingState === false} />
 
           {phase === 'failed' ? (
             <div className="mt-6 flex flex-col gap-3">
@@ -165,7 +165,7 @@ export function AdsThankYou() {
   );
 }
 
-function StateBody({ phase }: { phase: Phase }) {
+function StateBody({ phase, registrationDone }: { phase: Phase; registrationDone: boolean }) {
   if (phase === 'checking') {
     return (
       <div role="status" aria-live="polite">
@@ -194,7 +194,7 @@ function StateBody({ phase }: { phase: Phase }) {
         <p className="mt-1 text-sm font-semibold text-warning-strong">Pending verification by our team.</p>
         <p className="mt-1 text-sm text-muted">
           You do not need to send us anything or upload your receipt again. Your access starts as soon as we verify the transfer
-          {setupPendingState === false ? '.' : ' and your registration is complete. You can complete your registration now.'}
+          {registrationDone ? '.' : ' and your registration is complete. You can complete your registration now.'}
         </p>
       </div>
     );
