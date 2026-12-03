@@ -91,3 +91,12 @@ export function classifyCheckoutRestriction(code: string | null | undefined): Ch
 export function isCouponErrorCode(code: string | null | undefined): boolean {
   return typeof code === 'string' && code.startsWith('coupon_');
 }
+
+/** The one sentence a customer sees when a code they typed cannot be used (owner, 2 Dec 2026): no code name, date or campaign. */
+export const INVALID_COUPON_MESSAGE = 'Invalid or expired coupon code.';
+
+/** A code that does not exist or cannot start a redemption now (ended, not yet started, paused, archived or used up). */
+export function isInvalidOrExpiredCouponCode(code: string | null | undefined): boolean {
+  return code === 'coupon_not_found' || code === 'coupon_expired' || code === 'coupon_inactive'
+    || code === 'coupon_paused' || code === 'coupon_not_started' || code === 'coupon_exhausted';
+}

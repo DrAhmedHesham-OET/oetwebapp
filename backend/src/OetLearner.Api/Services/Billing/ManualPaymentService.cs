@@ -312,18 +312,6 @@ public sealed class ManualPaymentService : IManualPaymentService
         var whatsApp = Truncate((request.CandidateWhatsApp ?? string.Empty).Trim(), 64);
         var paymentCategory = NormalizePaymentCategory(method?.Category ?? request.PaymentCategory);
 
-        // Ads orders are paid in their own currency only (owner, 2 Dec 2026): Egypt's local methods take EGP orders, the UK
-        // transfer takes GBP orders; anything else would show and charge a second currency.
-        if (quote is not null && quote.Source == "ads_page")
-        {
-            if (!OetLearner.Api.Services.AdsFunnel.AdsCurrency.ManualMethodTakes(method?.Category, quote.Currency))
-            {
-                throw new ManualPaymentException(
-                    "manual_payment_currency_mismatch",
-                    $"This payment method is not available for an order in {quote.Currency}. Please choose another payment method.");
-            }
-        }
-
         // What this method is paid in (for example EGP for InstaPay on a GBP order), computed on the server from the method,
         // never taken from the page (ads funnel spec 1 Dec 2026). A missing rate leaves it blank; it never blocks the claim.
         PayableAmount? payable = null;
@@ -1536,7 +1524,7 @@ public sealed class ManualPaymentService : IManualPaymentService
             if (quote is null) return false;
 
             // One per receipt (a replacement receipt after a rejection must still be acknowledged); EventId is varchar(64).
-            await adsNotifier.SendAsync(OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptReceivedSetup, quote, ct, null, $"received-{row.Id}");
+            await adsNotifier.SendAsync(OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptReceivedSetup, quote, ct, await TransferTotalExtraAsync(row, ct), $"received-{row.Id}");
             return true;
         }
         catch (Exception ex)
@@ -1544,6 +1532,22 @@ public sealed class ManualPaymentService : IManualPaymentService
             _logger?.LogWarning(ex, "Ads funnel receipt email failed for request {RequestId}.", row.Id);
             return false;
         }
+    }
+
+    /// <summary>
+    /// The e-mail "total" text for a receipt whose method is paid in another currency than the order: the order total plus the locked
+    /// amount actually transferred, so the ads e-mails state the same figure as the checkout page (owner, 2 Dec 2026). Null when the
+    /// method is paid in the order currency.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>?> TransferTotalExtraAsync(ManualPaymentRequest row, CancellationToken ct)
+    {
+        if (row.PayableAmount is not { } transfer || string.IsNullOrWhiteSpace(row.PayableCurrency)) return null;
+        var order = await LoadOrderAsync(row, ct);
+        if (string.Equals(row.PayableCurrency, order.Currency, StringComparison.OrdinalIgnoreCase)) return null;
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["total"] = $"{ManualPaymentOrder.Money(order.TotalAmount, order.Currency)} (amount transferred: {ManualPaymentOrder.Money(transfer, row.PayableCurrency!)})",
+        };
     }
 
     /// <summary>
@@ -1571,6 +1575,10 @@ public sealed class ManualPaymentService : IManualPaymentService
                 ["reason"] = string.IsNullOrWhiteSpace(reason) ? "The receipt could not be verified." : reason.Trim(),
                 ["uploadUrl"] = await resumeLinks.BuildLinkAsync(row.UserId, path, ct),
             };
+            if (await TransferTotalExtraAsync(row, ct) is { } transferTotal)
+            {
+                foreach (var (key, value) in transferTotal) extra[key] = value;
+            }
             await adsNotifier.SendAsync(
                 OetLearner.Api.Services.AdsFunnel.AdsFunnelEmails.ReceiptRejectedSetup, quote, ct, extra, $"rejected-{row.Id}"); // EventId column is varchar(64): quote id + request id would not fit.
             return true;

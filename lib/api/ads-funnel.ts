@@ -275,9 +275,12 @@ export interface AdsPayableOptions {
   currency: string;
   total: number;
   display: AdsMoney | null;
-  /** chargesAsIs: the server's own rule for "takes the order currency itself" (null on an older server). */
-  gateways: { gateway: string; payable: AdsMoney | null; chargesAsIs: boolean | null }[];
-  manualMethods: { method: string; payable: AdsMoney | null }[];
+  /**
+   * payable: what the route asks the customer to pay when it is not the order currency (null = the order currency itself), LOCKED on the
+   * order. rateUnavailable: the route needs a conversion and no live rate exists right now, so no amount may be shown or charged.
+   */
+  gateways: { gateway: string; payable: AdsMoney | null; chargesAsIs: boolean | null; rateUnavailable: boolean }[];
+  manualMethods: { method: string; payable: AdsMoney | null; rateUnavailable: boolean }[];
 }
 
 function money(raw: unknown): AdsMoney | null {
@@ -296,9 +299,9 @@ export async function fetchQuotePayableOptions(quoteId: string): Promise<AdsPaya
     display: money(raw.display),
     gateways: arr(raw.gateways)
       .map((g) => obj(g))
-      .map((g) => ({ gateway: str(g.gateway), payable: money(g.payable), chargesAsIs: typeof g.chargesAsIs === 'boolean' ? g.chargesAsIs : null }))
+      .map((g) => ({ gateway: str(g.gateway), payable: money(g.payable), chargesAsIs: typeof g.chargesAsIs === 'boolean' ? g.chargesAsIs : null, rateUnavailable: g.rateUnavailable === true }))
       .filter((g) => g.gateway),
-    manualMethods: arr(raw.manualMethods).map((m) => obj(m)).map((m) => ({ method: str(m.method), payable: money(m.payable) })).filter((m) => m.method),
+    manualMethods: arr(raw.manualMethods).map((m) => obj(m)).map((m) => ({ method: str(m.method), payable: money(m.payable), rateUnavailable: m.rateUnavailable === true })).filter((m) => m.method),
   };
 }
 

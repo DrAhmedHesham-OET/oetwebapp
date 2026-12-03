@@ -167,7 +167,11 @@ public static class EmailCampaignEndpoints
         }
     }
 
-    /// <summary>The coupon of the campaign this browser last clicked, for checkout to offer. The checkout still prices it server-side.</summary>
+    /// <summary>
+    /// The coupon of the campaign this browser last clicked, for checkout to offer. The checkout still prices it server-side.
+    /// Only a code that can start a new redemption RIGHT NOW is returned: an ended, scheduled, paused, archived or used-up code gets no
+    /// content, so an old campaign code is never offered, named or shown again (owner, 2 Dec 2026, final payment fixes).
+    /// </summary>
     private static async Task<IResult> CampaignCoupon(HttpContext http, LearnerDbContext db, EmailCampaignService service, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
@@ -175,8 +179,12 @@ public static class EmailCampaignEndpoints
         if (string.IsNullOrWhiteSpace(token)) return Results.NoContent();
         var content = await ResolveContentAsync(token, db, service, ct);
         if (content?.CouponId is not { Length: > 0 } couponId) return Results.NoContent();
-        var code = await db.BillingCoupons.AsNoTracking().Where(coupon => coupon.Id == couponId).Select(coupon => coupon.Code).FirstOrDefaultAsync(ct);
-        return code is null ? Results.NoContent() : Results.Ok(new { code, campaignName = content.CampaignName });
+        var coupon = await db.BillingCoupons.AsNoTracking().FirstOrDefaultAsync(item => item.Id == couponId, ct);
+        if (coupon is null || OetLearner.Api.Services.Billing.CouponRules.CheckWindow(OetLearner.Api.Services.Billing.CouponTerms.From(coupon), DateTimeOffset.UtcNow) is not null)
+        {
+            return Results.NoContent();
+        }
+        return Results.Ok(new { code = coupon.Code, campaignName = content.CampaignName });
     }
 
     // ── Public: unsubscribe ──────────────────────────────────────────────────

@@ -227,29 +227,41 @@ public partial class LearnerService
             }
         }
 
+        // Every gateway and every active manual method is offered on every order (owner, 2 Dec 2026, final payment fixes). A route that
+        // is paid in another currency carries its exact amount, LOCKED on the order (ads orders), so this page, the instructions, the
+        // receipt and the e-mails state one figure. rateUnavailable = the route needs a conversion and no live rate exists right now.
+        var isAds = quote.Source == "ads_page";
+        var payableService = serviceProvider?.GetService<IPayableAmountService>();
+
         var gateways = new List<object>();
         foreach (var name in gatewayNames)
         {
             object? payableView = null;
-            if (fx is not null)
+            var rateUnavailable = false;
+            try
             {
-                try
+                if (isAds && payableService is not null)
                 {
-                    if (await GatewayPayable.ComputeAsync(fx, name, quote.TotalAmount, quote.Currency, easyKashToEgp, ct) is { } charge)
+                    if (await payableService.ForGatewayAsync(quote.TotalAmount, quote.Currency, name, ct, quote.Id) is { } locked)
                     {
-                        payableView = new { amount = charge.Amount, currency = charge.Currency, fxRate = charge.FxRate };
+                        payableView = new { amount = locked.Amount, currency = locked.Currency, fxRate = locked.FxRate };
                     }
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+                else if (fx is not null
+                    && await GatewayPayable.ComputeAsync(fx, name, quote.TotalAmount, quote.Currency, easyKashToEgp, ct) is { } charge)
                 {
-                    logger?.LogWarning(ex, "Payable amount for gateway {Gateway} could not be computed for order {QuoteId}.", name, quote.Id);
+                    payableView = new { amount = charge.Amount, currency = charge.Currency, fxRate = charge.FxRate };
                 }
             }
-            gateways.Add(new { gateway = name, payable = payableView, chargesAsIs = GatewayPayable.ChargesAsIs(name, quote.Currency) });
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+            {
+                rateUnavailable = true;
+                logger?.LogWarning(ex, "Payable amount for gateway {Gateway} could not be computed for order {QuoteId}.", name, quote.Id);
+            }
+            gateways.Add(new { gateway = name, payable = payableView, chargesAsIs = GatewayPayable.ChargesAsIs(name, quote.Currency), rateUnavailable });
         }
 
         var manualMethods = new List<object>();
-        var payableService = serviceProvider?.GetService<IPayableAmountService>();
         var methods = await db.PaymentMethodConfigs.AsNoTracking()
             .Where(m => m.IsActive)
             .OrderBy(m => m.DisplayOrder)
@@ -258,21 +270,23 @@ public partial class LearnerService
         foreach (var key in methods)
         {
             object? payableView = null;
+            var rateUnavailable = false;
             if (payableService is not null)
             {
                 try
                 {
-                    if (await payableService.ForManualMethodAsync(quote.TotalAmount, quote.Currency, key, ct) is { } payable)
+                    if (await payableService.ForManualMethodAsync(quote.TotalAmount, quote.Currency, key, ct, quote.Id) is { } payable)
                     {
                         payableView = new { amount = payable.Amount, currency = payable.Currency, fxRate = payable.FxRate };
                     }
                 }
                 catch (FxUnavailableException ex)
                 {
+                    rateUnavailable = true;
                     logger?.LogWarning(ex, "Payable amount for manual method {Method} could not be computed for order {QuoteId}.", key, quote.Id);
                 }
             }
-            manualMethods.Add(new { method = key, payable = payableView });
+            manualMethods.Add(new { method = key, payable = payableView, rateUnavailable });
         }
 
         return new

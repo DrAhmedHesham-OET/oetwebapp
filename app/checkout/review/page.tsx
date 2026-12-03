@@ -20,6 +20,8 @@ import {
   classifyCheckoutRestriction,
   defaultRouteForRegion,
   isCouponErrorCode,
+  isInvalidOrExpiredCouponCode,
+  INVALID_COUPON_MESSAGE,
   methodsForRoute,
   reconcileSelectedGateway,
   routeSubtitle,
@@ -46,7 +48,7 @@ import type { BillingProductType, BillingQuote } from '@/lib/billing-types';
 import type { BillingBeneficiary } from '@/lib/api/billing-core';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { trackAdsEvent, trackCheckoutStart, trackViewItemOnce } from '@/lib/marketing/tags';
-import { AdsCheckoutNotice } from '@/components/ads-funnel/ads-checkout-notice';
+import { AdsCheckoutNotice, AdsGatewayPayableLine, gatewayPayableOf, useAdsPayableOptions } from '@/components/ads-funnel/ads-checkout-notice';
 import { adsBackHref, markAdsQuote, readAdsContext } from '@/lib/ads-funnel/state';
 import { buildPaymentReturnHref, saveCheckoutReturnRef } from '@/lib/billing/checkout-return-ref';
 import { formatMoney } from '@/lib/money';
@@ -94,6 +96,20 @@ function asPlanBlock(err: unknown): PlanBlock | null {
 function quoteFailureMessage(err: unknown): string {
   if (err instanceof ApiError) return err.userMessage || err.message;
   return err instanceof Error && err.message ? err.message : 'We could not prepare this order.';
+}
+
+/** What the customer sees for a refused code they typed: "Invalid or expired coupon code." for any code that is not usable now. */
+function couponFailureMessage(err: unknown): string {
+  return err instanceof ApiError && isInvalidOrExpiredCouponCode(err.code) ? INVALID_COUPON_MESSAGE : quoteFailureMessage(err);
+}
+
+/** Removes a code that came in the link, so a reload or a shared URL can never offer an old code again. */
+function clearCouponFromUrl() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('couponCode')) return;
+  url.searchParams.delete('couponCode');
+  window.history.replaceState(window.history.state, '', url.toString());
 }
 
 export default function CheckoutReviewPage() {
@@ -156,8 +172,9 @@ function CheckoutReviewContent() {
   // A failed coupon belongs next to the coupon field: it must never discard the order that was already prepared.
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
-  // A code that was in the link or on the last quote but could not be applied when the order was (re)priced.
-  const [droppedCoupon, setDroppedCoupon] = useState<{ code: string; message: string } | null>(null);
+  // True once the customer themselves typed a code and it applied. Every other code (the link, a campaign e-mail, an earlier visit)
+  // is automatic: when it has ended it is dropped without a word and the current price is shown (owner, 2 Dec 2026).
+  const manualCouponRef = useRef(false);
   const [planBlock, setPlanBlock] = useState<PlanBlock | null>(null);
   const [quoteSecondsLeft, setQuoteSecondsLeft] = useState<number | null>(null);
   const [quoteRefreshed, setQuoteRefreshed] = useState(false);
@@ -196,30 +213,15 @@ function CheckoutReviewContent() {
   const [payRoute, setPayRoute] = useState<PayRoute>('global');
   const regionTouchedRef = useRef(false);
 
-  // Ads orders (owner, 2 Dec 2026): ONE currency end to end. The order is priced in the visitor's currency, so only the
-  // categories and gateways that charge that currency as-is are offered: Egypt's local methods for EGP orders, the UK
-  // transfer for GBP orders, and the online gateways the server reports as charging the order currency itself.
-  // undefined = still loading, null = the lookup failed (then every gateway shows; the server refuses a converting one).
-  const [adsAsIsGateways, setAdsAsIsGateways] = useState<string[] | null | undefined>(undefined);
-  const adsRoutes = useMemo<PayRoute[] | undefined>(() => {
-    if (!isAdsFunnel || !quote) return undefined;
-    const currency = quote.currency.toUpperCase();
-    return ['global', ...(currency === 'EGP' ? (['egypt'] as const) : []), ...(currency === 'GBP' ? (['uk'] as const) : [])];
-  }, [isAdsFunnel, quote]);
-  const visibleMethodsByRegion = useMemo<Record<PayRegion, PaymentMethodOption[]>>(() => {
-    if (!adsRoutes) return methodsByRegion;
-    const takesOrderCurrency = (method: PaymentMethodOption) =>
-      adsAsIsGateways === null ? true : Boolean(adsAsIsGateways?.includes(method.name));
-    return {
-      global: methodsByRegion.global.filter(takesOrderCurrency),
-      egypt: adsRoutes.includes('egypt') ? methodsByRegion.egypt.filter(takesOrderCurrency) : [],
-    };
-  }, [adsAsIsGateways, adsRoutes, methodsByRegion]);
+  // Ads orders: every category and every gateway is offered, exactly like the regular checkout (owner, 2 Dec 2026, final payment
+  // fixes). A route paid in another currency shows its own exact amount, locked on the order (server `/payable-options`).
+  const adsPayable = useAdsPayableOptions(isAdsFunnel && quote ? quote.quoteId : null, quote?.totalAmount);
+  const gatewayRateMissing = (name: string) => isAdsFunnel && gatewayPayableOf(adsPayable, name)?.rateUnavailable === true;
 
   // The gateways of the category the learner is on (empty for the UK transfer, which has none).
   const methods = useMemo<PaymentMethodOption[]>(
-    () => methodsForRoute(payRoute, visibleMethodsByRegion),
-    [visibleMethodsByRegion, payRoute],
+    () => methodsForRoute(payRoute, methodsByRegion),
+    [methodsByRegion, payRoute],
   );
   const quoteKeyRef = useRef<string | null>(null);
   const campaignCouponTriedRef = useRef(false);
@@ -232,10 +234,7 @@ function CheckoutReviewContent() {
   const selectedMode: PaymentMethodMode =
     selectedMethod?.mode ?? (selectedGateway === 'paypal' ? 'embedded' : selectedGateway === 'whop' ? 'embedded' : selectedGateway === 'fawaterak' ? 'iframe' : 'redirect');
   const activeGatewayRegion = CHECKOUT_ROUTES.find((route) => route.id === payRoute)?.gatewayRegion ?? null;
-  // An ads order waits for the server's list of same-currency gateways before saying none are available.
-  const activeMethodsState = activeGatewayRegion
-    ? adsRoutes && adsAsIsGateways === undefined ? 'loading' : methodsState[activeGatewayRegion]
-    : 'ready';
+  const activeMethodsState = activeGatewayRegion ? methodsState[activeGatewayRegion] : 'ready';
   const usesOnSiteCheckout = selectedGateway === 'whop' || selectedGateway === 'fawaterak' || selectedMode === 'iframe';
 
   const nextHref = useMemo(() => {
@@ -320,19 +319,24 @@ function CheckoutReviewContent() {
       let result: BillingQuote;
       try {
         result = await request(couponOverride);
+        if (mode === 'coupon') manualCouponRef.current = Boolean(result.couponCode);
       } catch (err) {
         const couponFailed = err instanceof ApiError && isCouponErrorCode(err.code) && couponOverride.trim().length > 0;
         if (!couponFailed) throw err;
-        const reason = quoteFailureMessage(err);
-        setCouponError(reason);
-        if (mode === 'coupon') return false;
-        // A coupon from the link or a refresh no longer applies: the order itself is still good, so price it without, and
-        // SAY SO. The buyer must never find the full price on screen without being told why the code was dropped.
-        setDroppedCoupon({ code: couponOverride.trim(), message: reason });
+        if (mode === 'coupon') {
+          setCouponError(couponFailureMessage(err));
+          return false;
+        }
+        // A code from the link, a campaign e-mail or an earlier visit no longer applies: it is dropped SILENTLY (no warning box, no
+        // old code name or end date) and the order is priced at the current valid price. Only a code the customer typed says so,
+        // inline, as "Invalid or expired coupon code." (owner, 2 Dec 2026, final payment fixes).
+        const typedByCustomer = manualCouponRef.current;
+        manualCouponRef.current = false;
         setCouponCode('');
+        clearCouponFromUrl();
+        if (typedByCustomer) setCouponError(couponFailureMessage(err));
         result = await request('');
       }
-      if (result.couponCode) setDroppedCoupon(null);
       if (adsQuoteContext) markAdsQuote(result.quoteId);
       setQuote(result);
       trackViewItemOnce(result.planCode ?? result.quoteId, result);
@@ -454,14 +458,12 @@ function CheckoutReviewContent() {
     };
   }, [isAdsFunnel]);
 
-  // Ads orders start on the order currency's own route (Pay inside Egypt for EGP) and never stay on a hidden one.
+  // An EGP ads order starts on Pay inside Egypt, any other on Pay globally. Every route stays available.
+  const adsOrderCurrency = isAdsFunnel && quote ? quote.currency.toUpperCase() : null;
   useEffect(() => {
-    if (!adsRoutes) return;
-    setPayRoute((current) => {
-      if (!regionTouchedRef.current) return adsRoutes.includes('egypt') ? 'egypt' : 'global';
-      return adsRoutes.includes(current) ? current : 'global';
-    });
-  }, [adsRoutes]);
+    if (!adsOrderCurrency || regionTouchedRef.current) return;
+    setPayRoute(adsOrderCurrency === 'EGP' ? 'egypt' : 'global');
+  }, [adsOrderCurrency]);
 
   // Quotes are valid for a limited window. Surface the remaining time and
   // refresh automatically at expiry so the learner never hits the backend's
@@ -729,7 +731,6 @@ function CheckoutReviewContent() {
               currency={quote.currency}
               total={quote.totalAmount}
               selectedGateway={selectedGateway}
-              onChargeableGateways={setAdsAsIsGateways}
             />
           ) : null}
 
@@ -765,11 +766,10 @@ function CheckoutReviewContent() {
                 egyptHref={egyptHref}
                 manualPaymentHref={quote ? manualPaymentHref : undefined}
                 disabled={!quote}
-                egyptHasGateways={visibleMethodsByRegion.egypt.length > 0}
-                routes={adsRoutes}
+                egyptHasGateways={methodsByRegion.egypt.length > 0}
                 subtitles={{
-                  global: routeSubtitle(visibleMethodsByRegion.global.map((method) => methodBrand(method).title), null, CHECKOUT_ROUTES[0]!.fallbackSubtitle),
-                  egypt: routeSubtitle(visibleMethodsByRegion.egypt.map((method) => methodBrand(method).title), 'InstaPay · Vodafone Cash · bank', CHECKOUT_ROUTES[1]!.fallbackSubtitle),
+                  global: routeSubtitle(methodsByRegion.global.map((method) => methodBrand(method).title), null, CHECKOUT_ROUTES[0]!.fallbackSubtitle),
+                  egypt: routeSubtitle(methodsByRegion.egypt.map((method) => methodBrand(method).title), 'InstaPay · Vodafone Cash · bank', CHECKOUT_ROUTES[1]!.fallbackSubtitle),
                 }}
               >
                 {!quote ? null : (
@@ -782,12 +782,15 @@ function CheckoutReviewContent() {
                             const brand = methodBrand(method);
                             const active = selectedGateway === method.name;
                             const selectable = methods.length > 1;
+                            // Ads orders: a route that needs a conversion with no live rate yet stays visible but disabled, never hidden.
+                            const rateMissing = gatewayRateMissing(method.name);
                             return (
                               <label
                                 key={method.name}
                                 className={cn(
                                   'flex items-center gap-3 rounded-xl border-2 px-3.5 py-3 transition',
-                                  selectable ? 'cursor-pointer' : 'cursor-default',
+                                  selectable && !rateMissing ? 'cursor-pointer' : 'cursor-default',
+                                  rateMissing && 'opacity-60',
                                   active ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40',
                                 )}
                               >
@@ -797,6 +800,7 @@ function CheckoutReviewContent() {
                                     name="paymentMethod"
                                     value={method.name}
                                     checked={active}
+                                    disabled={rateMissing}
                                     onChange={() => {
                                       setSelectedGateway(method.name);
                                       setEmbedUrl(null);
@@ -818,7 +822,9 @@ function CheckoutReviewContent() {
                                       </span>
                                     ) : null}
                                   </span>
-                                  <span className="block text-xs text-muted">{brand.subtitle}</span>
+                                  <span className="block text-xs text-muted">
+                                    {rateMissing ? 'Exact amount unavailable right now' : brand.subtitle}
+                                  </span>
                                 </span>
                                 {selectable ? (
                                   <span
@@ -835,6 +841,17 @@ function CheckoutReviewContent() {
                           })}
                         </div>
                       </fieldset>
+                    ) : null}
+
+                    {isAdsFunnel && selectedGateway && selectedGateway !== 'paypal' ? (
+                      <AdsGatewayPayableLine
+                        className="mt-3"
+                        state={adsPayable}
+                        gateway={selectedGateway}
+                        methodLabel={selectedMethod ? methodBrand(selectedMethod).title : selectedGateway}
+                        orderTotal={quote.totalAmount}
+                        orderCurrency={quote.currency}
+                      />
                     ) : null}
 
                     {selectedGateway === 'paypal' && selectedMode === 'embedded' && !paypalUnavailable ? (
@@ -928,7 +945,7 @@ function CheckoutReviewContent() {
                       )
                     ) : (
                       <>
-                        <Button className="mt-4" fullWidth loading={busy} disabled={!quote} onClick={startCheckout}>
+                        <Button className="mt-4" fullWidth loading={busy} disabled={!quote || gatewayRateMissing(selectedGateway)} onClick={startCheckout}>
                           <CreditCard className="h-4 w-4" /> Continue to secure payment
                         </Button>
                         <p className="mt-3 text-xs leading-5 text-muted">
@@ -1045,13 +1062,6 @@ function CheckoutReviewContent() {
               </div>
               {couponError ? (
                 <p role="alert" className="mt-2 text-xs text-danger-strong">{couponError}</p>
-              ) : null}
-              {droppedCoupon && !quote?.couponCode ? (
-                <div className="mt-3">
-                  <InlineAlert variant="warning">
-                    Your code {droppedCoupon.code} was not applied: {droppedCoupon.message} The price shown is without the discount.
-                  </InlineAlert>
-                </div>
               ) : null}
             </div>
           </div>

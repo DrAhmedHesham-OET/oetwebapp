@@ -472,10 +472,21 @@ public partial class LearnerService
             return;
         }
 
+        // A gateway that converted the order (an ads order paid through Whop in GBP, owner 2 Dec 2026) reports what it really charged:
+        // the amount and currency LOCKED on the transaction at checkout, never a client value.
+        var expectedAmount = quote.TotalAmount;
+        var expectedCurrency = quote.Currency;
+        if (transaction.PayableAmount is { } chargedAmount && !string.IsNullOrWhiteSpace(transaction.PayableCurrency)
+            && !string.Equals(transaction.PayableCurrency, quote.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            expectedAmount = chargedAmount;
+            expectedCurrency = transaction.PayableCurrency!;
+        }
+
         var mismatch = FindWebhookProviderOrderMismatch(
             webhookEvent.PayloadJson,
-            quote.TotalAmount,
-            quote.Currency,
+            expectedAmount,
+            expectedCurrency,
             webhookEvent.EventType);
         if (mismatch is not null)
         {

@@ -34,14 +34,21 @@ public static class AdminPaymentAlertKinds
     public const string ChannelNone = "none";
 }
 
-/// <summary>One composed alert: the e-mail subject + HTML and the six-line WhatsApp text (one template value per line).</summary>
+/// <summary>
+/// One composed alert: the e-mail subject + HTML and the six-line WhatsApp text (one template value per line). The last four values
+/// feed the in-app Admin Panel notification of the same event (order, customer, amount line and a plain-text summary).
+/// </summary>
 public sealed record AdminPaymentAlertContent(
     string Subject,
     string Html,
     string WhatsAppText,
     string? QuoteId,
     string? ManualPaymentRequestId,
-    Guid? PaymentTransactionId);
+    Guid? PaymentTransactionId,
+    string? OrderId = null,
+    string? CustomerName = null,
+    string? AmountLine = null,
+    string? PlainText = null);
 
 /// <summary>
 /// Builds admin payment alerts from database facts only (spec page 3): order id, customer name + email, profession and exam
@@ -198,7 +205,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
             null,
             null,
             "Test method",
-            "ads_page",
+            "Ads Landing Page",
             "test",
             "Test - no action needed",
             null,
@@ -269,15 +276,19 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         html.Append("<p style=\"margin:0;color:#666;font-size:12px\">Sign in as an admin to view the receipt. Receipt files are never attached to alerts.</p>");
         html.Append("</div>");
 
+        // WhatsApp carries no e-mail address, no receipt and no private data (owner, 2 Dec 2026): the customer's name, the package, the
+        // amount, the method, the order and the source, plus the sign-in-protected admin link. The six template values keep their order.
         var whatsApp = string.Join("\n",
             Line("Order", f.OrderId),
-            Line("Customer", $"{f.CustomerName} ({f.CustomerEmail})"),
+            Line("Customer", f.CustomerName),
             Line("Products", string.Join("; ", f.Products)),
             Line("Amount", amountLine),
             Line("Method", f.Method),
-            Line("Status", statusLine + " - " + f.AdminLink));
+            Line("Status", $"{statusLine} | Source: {f.Source ?? SourceLabel(null)} | Open in Admin: {f.AdminLink}"));
 
-        return new AdminPaymentAlertContent(subject, html.ToString(), whatsApp, f.QuoteId, f.ManualPaymentRequestId, f.PaymentTransactionId);
+        var plain = string.Join("\n", rows.Where(r => r.Label is not ("Email" or "Time (UTC)" or "Time (Europe/London)")).Select(r => $"{r.Label}: {r.Value}"));
+        return new AdminPaymentAlertContent(subject, html.ToString(), whatsApp, f.QuoteId, f.ManualPaymentRequestId, f.PaymentTransactionId,
+            f.OrderId, f.CustomerName, amountLine, plain);
     }
 
     /// <summary>One WhatsApp template value: no line breaks, tabs or long space runs (Meta refuses them), at most 900 characters.</summary>
@@ -355,7 +366,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
     internal static (string? Source, string? Campaign) Attribution(BillingQuote? quote)
     {
         if (quote is null) return (null, null);
-        var source = string.IsNullOrWhiteSpace(quote.Source) ? null : quote.Source;
+        var source = SourceLabel(quote.Source);
         string? utmSource = null;
         string? campaign = null;
         if (!string.IsNullOrWhiteSpace(quote.AttributionJson))
@@ -377,6 +388,16 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         }
         return (source, campaign);
     }
+
+    /// <summary>Where an order came from, in words an admin recognises ("Ads Landing Page"); an order with no stored source is a Web App order.</summary>
+    internal static string SourceLabel(string? source) => (source ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "ads_page" => "Ads Landing Page",
+        "website" => "Website",
+        "app" => "Mobile or desktop app",
+        "" => "Web App",
+        var other => other,
+    };
 
     private static string? Find(JsonElement element, string normalizedName, int depth = 0)
     {

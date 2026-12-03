@@ -21,6 +21,7 @@ public sealed class AdminPaymentAlertService(
     IEmailSender email,
     IRuntimeSettingsProvider runtimeSettings,
     IHttpClientFactory httpClients,
+    NotificationService notifications,
     ILogger<AdminPaymentAlertService> log)
 {
     public const string WhatsAppHttpClientName = "admin-payment-alerts-whatsapp";
@@ -155,7 +156,11 @@ public sealed class AdminPaymentAlertService(
             try
             {
                 var content = await evt.Compose();
-                if (await EnqueueAsync(evt.EventKey, evt.Kind, content, "system", now, ct) > 0) queued++;
+                if (await EnqueueAsync(evt.EventKey, evt.Kind, content, "system", now, ct) > 0)
+                {
+                    queued++;
+                    if (evt.Kind == AdminPaymentAlertKinds.PaymentConfirmed) await NotifyAdminsInAppAsync(content, ct);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -164,6 +169,38 @@ public sealed class AdminPaymentAlertService(
             }
         }
         return queued;
+    }
+
+    /// <summary>
+    /// The Admin Panel notification of a verified online payment (owner, 2 Dec 2026: every verified online payment reaches the Admin
+    /// Panel, the support inbox and the admin WhatsApp). It is raised once, when the alert rows of the event are first written, so a
+    /// webhook retry or a re-scan never repeats it, and a failure here never stops the e-mail or WhatsApp alert. The notification
+    /// service also dedupes on the payment id.
+    /// </summary>
+    private async Task NotifyAdminsInAppAsync(AdminPaymentAlertContent content, CancellationToken ct)
+    {
+        if (content.PaymentTransactionId is not { } transactionId) return;
+        try
+        {
+            await notifications.CreateForAdminsAsync(
+                NotificationEventKey.AdminOnlinePaymentVerified,
+                "payment_transaction",
+                transactionId.ToString("N"),
+                transactionId.ToString("N"),
+                new Dictionary<string, object?>
+                {
+                    ["learnerName"] = content.CustomerName,
+                    ["total"] = content.AmountLine,
+                    ["orderId"] = content.OrderId,
+                    ["message"] = content.PlainText,
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "The Admin Panel notification for payment {TransactionId} could not be created.", transactionId);
+            db.ChangeTracker.Clear();
+        }
     }
 
     /// <summary>

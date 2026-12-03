@@ -50,7 +50,7 @@ public static partial class Tunables
 
     public static readonly Tunable<string> PaymentAlertsWhatsAppTemplate = Text(
         "payalerts.whatsapp_template", AreaPaymentAlerts, "WhatsApp template name",
-        "The approved WhatsApp message template used for admin payment alerts. Its body takes six values in order: order id, customer name, product(s), amount and currency, payment method, status. Blank (default) = WhatsApp alerts are skipped.",
+        "The approved WhatsApp message template used for admin payment alerts. Its body takes six values in order: order id, customer name (never an e-mail address), product(s), amount and currency, payment method, status (the status value also carries the order source, for example Ads Landing Page, and the sign-in-protected Open in Admin link). Suggested body: New payment alert - {{6}} / Customer: {{2}} / Package: {{3}} / Amount: {{4}} / Method: {{5}} / Order: {{1}}. Blank (default) = WhatsApp alerts are skipped.",
         "");
 
     public static readonly Tunable<string> PaymentAlertsWhatsAppLanguage = Text(

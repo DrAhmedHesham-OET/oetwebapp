@@ -47,8 +47,9 @@ spec leaves room, and where each piece lives.
   once at quote time (`LearnerService.ConvertAdsQuoteAsync`: each line with the card's rate and round-up, totals are their sums,
   the catalogue amounts and rate kept in the snapshot `adsBase`). Only currencies a live gateway charges as-is are offered
   (`AdsCurrency.ChargeableAsIsAsync`; Fawaterak USD/GBP/EUR/EGP/AED/SAR, Whop USD/GBP/EUR; 3-decimal currencies never), so
-  KWD/QAR/OMR/BHD visitors see USD today. The ads checkout shows only same-currency routes and gateways, and the server
-  refuses any other. No rate at all answers `prices_unavailable` instead of GBP prices.
+  KWD/QAR/OMR/BHD visitors see USD today. No rate at all answers `prices_unavailable` instead of GBP prices.
+  **Payment routes are NOT filtered by currency (owner, 2 Dec 2026, final payment fixes, section 8).** The catalogue currency
+  above is display only: the ads checkout offers every category and method, each paid route shows its own exact, locked amount.
 
 ## 1. P0 - manual payment abandonment and instant notifications (ships first, every channel)
 
@@ -219,3 +220,13 @@ Card copy (features, Best For, badges) comes from the shared catalogue presentat
     `config = { sections: [{ id, visible, comingSoon, subTabs: [{ id, visible }] }],
                 lists: [{ sectionId, subTabId, professionId, format: "computer"|"paper"|"all", items: [{ code, kind, label, visible }] }],
                 mocksEnabled: false }`.
+
+## 8. Final payment fixes (owner brief 2 Dec 2026)
+
+Record, acceptance table and owner-only steps: `docs/ADS-FINAL-PAYMENT-FIXES-2026-12-02.md`. In short: the ads checkout has the same
+three categories and every enabled method as the regular checkout (no currency route filter anywhere); each route paid in another
+currency shows a fresh, rounded-up amount locked per order and currency (EGP for Egyptian methods, GBP for UK transfers, the
+gateway's charge currency for Whop); an expired automatic coupon is dropped silently; the thank-you page offers Complete my
+registration / Continue to my account; every verified online payment now also raises an in-app Admin Panel notification
+(`AdminOnlinePaymentVerified`) next to the support@ e-mail and the admin WhatsApp message (name only, source, secure link); the four
+trust metrics count up once when they scroll into view.

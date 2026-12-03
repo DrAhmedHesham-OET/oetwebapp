@@ -444,12 +444,18 @@ see, their order and the MAIN gateway. No deploy is needed; a save is live for t
 
 ## 13. Checkout payment categories and offline payment of packages (owner directive 2026-10-25)
 
-> **Ads orders exception (owner, 2 Dec 2026).** An order started on the ads page (`BillingQuote.Source = ads_page`) is
-> priced, shown and paid in ONE currency: the visitor's own when a live gateway or active manual method charges it as-is,
-> else USD (never GBP outside the UK). Its checkout shows only the categories and gateways that take that currency as-is
-> (EGP orders: Pay inside Egypt; GBP orders: UK bank transfer; Pay globally keeps only same-currency gateways), and the
-> server refuses any other (`gateway_currency_unsupported`, `manual_payment_currency_mismatch`). Every other order keeps
-> all three categories. Detail: `docs/ADS-FUNNEL-2026-12-01.md`.
+> **Ads checkout parity (owner, 2 Dec 2026, "Final payment fixes"; supersedes the same day's one-currency exception).** The ads
+> checkout (`BillingQuote.Source = ads_page`) offers the SAME three categories and every enabled method as the regular
+> checkout: Pay globally (Fawaterak, Whop), Pay inside Egypt (InstaPay, Vodafone Cash, Egyptian bank) and UK bank transfer
+> (HSBC, Lloyds, Barclays), plus any other enabled method. There is no currency-based route filter in the page or in the
+> server (`gateway_currency_unsupported` and `manual_payment_currency_mismatch` are retired). Only the CATALOGUE display stays
+> country based (the visitor's currency, USD fallback). A route paid in another currency shows its own exact payable amount
+> before payment, from a fresh live rate: EGP for Egyptian methods, GBP for UK transfers, and the gateway's own charge currency
+> for a converting gateway (Whop: GBP). The amount is rounded up to the step (`payalerts.fx_rounding_steps`) and LOCKED per
+> order and currency in the quote snapshot (`egpPayable`, `gbpPayable`, `usdPayable`; `PayableAmountService`), so checkout,
+> instructions, receipt and e-mails state one figure; the gateway is charged that locked figure. With no live rate the route is
+> disabled with a clear note and the server refuses (`payable_unavailable`): never a stale or guessed amount. The regular Web App
+> and the apps are unchanged. Detail: `docs/ADS-FUNNEL-2026-12-01.md` section 8.
 
 Incident record: `docs/CHECKOUT-PAYMENT-ROUTES-INCIDENT-2026-10-25.md`.
 

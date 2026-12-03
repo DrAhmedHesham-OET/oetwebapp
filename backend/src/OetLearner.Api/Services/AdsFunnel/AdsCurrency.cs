@@ -8,6 +8,7 @@ namespace OetLearner.Api.Services.AdsFunnel;
 
 /// <summary>
 /// Which countries the ads page shows in their own currency (docs/ADS-FUNNEL-2026-12-01.md section 0, "Currency on the ads page").
+/// This only chooses the CATALOGUE currency a visitor sees; it never limits which payment routes are offered (owner, 2 Dec 2026).
 /// Both lists are admin tunables; a currency the FX table does not keep is dropped, so it can never fail at conversion time.
 /// </summary>
 public static class AdsCurrency
@@ -43,8 +44,9 @@ public static class AdsCurrency
     public static string CountryName(string code) => CountryNames.TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
 
     /// <summary>
-    /// The currencies a live online gateway charges AS-IS (owner, 2 Dec 2026: an ads order is shown, priced and paid in ONE
-    /// currency, and a currency nobody can charge falls back to USD, never GBP). USD is always kept so the fallback exists.
+    /// The currencies the ads page may SHOW prices in: those a live online gateway or a local manual method takes as-is. A currency
+    /// nobody takes falls back to USD, never GBP. USD is always kept so the fallback exists. This is display only: every payment route
+    /// is offered on every ads order, and a route that needs another currency shows its own exact, locked amount (owner, 2 Dec 2026, final fixes).
     /// </summary>
     public static async Task<IReadOnlySet<string>> ChargeableAsIsAsync(IPaymentGatewayCatalog? catalog, LearnerDbContext db, CancellationToken ct)
     {
@@ -70,7 +72,7 @@ public static class AdsCurrency
         return chargeable;
     }
 
-    /// <summary>Ads orders: Egypt's local methods take EGP orders, every other manual method (the UK transfer) GBP orders.</summary>
+    /// <summary>Catalogue currency only: Egypt's local methods take EGP orders, every other manual method (the UK transfer) GBP orders.</summary>
     public static bool ManualMethodTakes(string? category, string? orderCurrency)
     {
         var local = string.Equals(category, PayableAmountService.InsideEgyptCategory, StringComparison.OrdinalIgnoreCase)
@@ -148,6 +150,21 @@ public static class GatewayPayable
             PaymentGatewayNames.Paymob => code == "EGP",
             // Stripe, PayPal, PayTabs, Checkout.com (all off today): only the currencies every one of them is known to take.
             _ => code is "USD" or "GBP" or "EUR",
+        };
+    }
+
+    /// <summary>
+    /// The currency a gateway converts an order to when it cannot take the order currency itself (Fawaterak: USD; Whop: GBP), or null
+    /// when it charges the order currency as-is. Same rule as the gateways' <c>ResolveChargeCurrencyAsync</c>.
+    /// </summary>
+    public static string? ConversionTarget(string? gateway, string? orderCurrency)
+    {
+        var from = (string.IsNullOrWhiteSpace(orderCurrency) ? Usd : orderCurrency).Trim().ToUpperInvariant();
+        return (gateway ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            PaymentGatewayNames.Fawaterak when !FawaterakCurrencies.Contains(from) => "USD",
+            PaymentGatewayNames.Whop when !WhopCurrencies.Contains(from) => "GBP",
+            _ => null,
         };
     }
 

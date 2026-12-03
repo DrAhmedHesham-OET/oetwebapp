@@ -187,7 +187,12 @@ public enum NotificationEventKey
 
     // Manual-payment proof submitted (owner brief 13 Nov 2026, PAY-02/PAY-03): admins are alerted with every purchased item and the total so the
     // funds can be verified before any access is activated. Appended last so no stored value shifts.
-    AdminManualPaymentProofSubmitted
+    AdminManualPaymentProofSubmitted,
+
+    // A payment confirmed by an online gateway (owner brief 2 Dec 2026, "Mandatory admin notifications"): every verified online payment
+    // shows in the Admin Panel with the order, customer, package, amount, method, source and its confirmed status, next to the
+    // support-inbox e-mail and the admin WhatsApp message. Appended last so no stored value shifts.
+    AdminOnlinePaymentVerified
 }
 
 public enum NotificationChannel

@@ -100,6 +100,7 @@ export function AdsThankYou() {
 
   const setupPendingState = useAccountSetupPending(isAuthenticated, user);
   const setupPending = setupPendingState !== false;
+  const registeredCustomer = isAuthenticated && setupPendingState === false;
 
   useEffect(() => {
     if (phase === 'confirmed' && quoteId && isAuthenticated && !setupPending) {
@@ -130,16 +131,24 @@ export function AdsThankYou() {
                 <Button asChild fullWidth>
                   <Link href="/sign-in?next=%2Fcomplete-registration">Sign in to continue</Link>
                 </Button>
-              ) : (
+              ) : registeredCustomer ? (
+                // An existing registered customer has nothing to set up: straight to the account (owner, 2 Dec 2026).
                 <Button asChild fullWidth>
-                  <Link href="/complete-registration">Complete my registration</Link>
+                  <Link href="/dashboard">Continue to my account</Link>
                 </Button>
+              ) : (
+                <>
+                  <Button asChild fullWidth>
+                    <Link href="/complete-registration">Complete my registration</Link>
+                  </Button>
+                  <Link href="/dashboard" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                    Already registered? Continue to my account.
+                  </Link>
+                </>
               )}
-              <Link href="/dashboard" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
-                Already registered? Continue to my account.
-              </Link>
               <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
-                <ShieldCheck className="h-3.5 w-3.5 text-success-strong" aria-hidden="true" /> Secure setup link also sent by email.
+                <ShieldCheck className="h-3.5 w-3.5 text-success-strong" aria-hidden="true" />{' '}
+                {registeredCustomer ? 'Your order details have also been sent by email.' : 'A secure registration link has also been sent by email.'}
               </p>
             </div>
           )}
@@ -147,8 +156,8 @@ export function AdsThankYou() {
 
         <div className="mt-6 rounded-card border border-border bg-surface p-5 text-center">
           <p className="text-sm font-semibold text-navy">Questions about your order?</p>
-          <p className="mt-1 text-xs text-muted">Message us on WhatsApp and we will help you straight away.</p>
-          <ContactSupportWhatsAppButton className="mt-3" label="Contact support on WhatsApp" help={quoteId ? { orderId: quoteId } : undefined} />
+          <p className="mt-1 text-xs text-muted">This is optional. Message us on WhatsApp and we will help you straight away.</p>
+          <ContactSupportWhatsAppButton className="mt-3" label="Contact us on WhatsApp" help={quoteId ? { orderId: quoteId } : undefined} />
         </div>
       </main>
       <AdsFooter />
@@ -182,7 +191,11 @@ function StateBody({ phase }: { phase: Phase }) {
         <Clock className="mx-auto h-12 w-12 text-warning-strong" aria-hidden="true" />
         <h1 className="mt-4 text-2xl font-bold">Thank you!</h1>
         <p className="mt-2 text-base font-semibold">Your payment receipt has been received.</p>
-        <p className="mt-1 text-sm text-muted">Our team will verify your transfer. You can complete your account now.</p>
+        <p className="mt-1 text-sm font-semibold text-warning-strong">Pending verification by our team.</p>
+        <p className="mt-1 text-sm text-muted">
+          You do not need to send us anything or upload your receipt again. Your access starts as soon as we verify the transfer
+          {setupPendingState === false ? '.' : ' and your registration is complete. You can complete your registration now.'}
+        </p>
       </div>
     );
   }

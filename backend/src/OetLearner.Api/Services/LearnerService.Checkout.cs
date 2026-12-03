@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
@@ -797,12 +798,24 @@ public partial class LearnerService
         var purchaseTarget = quoteResponse.Items.FirstOrDefault()?.Code ?? quoteEntity.PlanCode ?? request.PriceId;
         await EnsureCheckoutGatewayAsync(gatewayLabel, cancellationToken);
 
-        // Ads orders are charged in the currency they were shown in, by a gateway that takes it as-is (owner, 2 Dec 2026).
-        if (quoteEntity.Source == "ads_page" && !OetLearner.Api.Services.AdsFunnel.GatewayPayable.ChargesAsIs(gatewayLabel, quoteEntity.Currency))
+        // Every online gateway is open on every ads order (owner, 2 Dec 2026, final payment fixes). A gateway that cannot take the order
+        // currency charges the amount LOCKED on the order at a fresh live rate (the same figure the page showed before payment); with no
+        // live rate it refuses instead of charging a guessed amount.
+        PayableAmount? lockedGatewayPayable = null;
+        if (quoteEntity.Source == "ads_page" && serviceProvider?.GetService<IPayableAmountService>() is { } payableAmounts)
         {
-            throw ApiException.Validation(
-                "gateway_currency_unsupported",
-                $"This payment method cannot take payments in {quoteEntity.Currency}. Please choose another payment method.");
+            try
+            {
+                lockedGatewayPayable = await payableAmounts.ForGatewayAsync(quoteEntity.TotalAmount, quoteEntity.Currency, gatewayLabel, cancellationToken, quoteEntity.Id);
+            }
+            catch (FxUnavailableException ex)
+            {
+                logger?.LogWarning(ex, "No live exchange rate to charge order {QuoteId} through {Gateway}.", quoteEntity.Id, gatewayLabel);
+                throw ApiException.ServiceUnavailable(
+                    "payable_unavailable",
+                    "We cannot confirm the exact amount for this payment method right now. Please choose another payment method or try again in a moment.",
+                    retryable: true);
+            }
         }
 
         if (quoteEntity.Status == BillingQuoteStatus.Applied && !string.IsNullOrWhiteSpace(quoteEntity.CheckoutSessionId))
@@ -842,8 +855,8 @@ public partial class LearnerService
             checkoutIntent = await paymentGateways.GetGateway(gatewayLabel).CreatePaymentIntentAsync(
             new CreatePaymentIntentRequest(
                 UserId: userId,
-                Amount: quoteEntity.TotalAmount,
-                Currency: quoteEntity.Currency,
+                Amount: lockedGatewayPayable?.Amount ?? quoteEntity.TotalAmount,
+                Currency: lockedGatewayPayable?.Currency ?? quoteEntity.Currency,
                 ProductType: normalizedProductType,
                 ProductId: quoteEntity.Id,
                 Description: quoteResponse.Summary,
@@ -965,7 +978,17 @@ public partial class LearnerService
             purchaseTarget,
             checkoutUrl);
         // Ads funnel (1 Dec 2026): what this gateway really charges when it converts the order currency (best effort, display only).
-        await StampGatewayPayableAsync(paymentTransaction, gatewayLabel, cancellationToken);
+        if (lockedGatewayPayable is not null)
+        {
+            // An ads order charged in another currency: store the locked figure the page showed and the gateway was given.
+            paymentTransaction.PayableAmount = lockedGatewayPayable.Amount;
+            paymentTransaction.PayableCurrency = lockedGatewayPayable.Currency;
+            paymentTransaction.FxRate = lockedGatewayPayable.FxRate;
+        }
+        else
+        {
+            await StampGatewayPayableAsync(paymentTransaction, gatewayLabel, cancellationToken);
+        }
 
         var reservedRedemptions = await db.BillingCouponRedemptions
             .Where(redemption => redemption.QuoteId == quoteEntity.Id && redemption.Status == BillingRedemptionStatus.Reserved)
