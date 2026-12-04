@@ -593,8 +593,7 @@ public sealed class AssistantComparisonRunner(
 
         // The three routes under evaluation (owner directive, Sami candidate retest).
         Add(ZaiProviderDefaults.DefaultModel, "GLM-5.3-Flash (Z.AI)", true);
-        Add("chatgpt_web|GPT-6", "OpenAI / ChatGPT GPT-6 (UBAG)", true);
-        Add("gemini_web|3.8 Flash High", "Gemini 3.8 Flash High (UBAG)", true);
+        Add(UbagProviderRouteDefaults.DefaultModel, "ChatGPT 6.2 Sol · Extra High (UBAG)", true);
 
         foreach (var model in AssistantModelCatalog.ZaiModels) Add(model, model, false);
         foreach (var model in AssistantModelCatalog.UbagModels) Add(model, model, false);

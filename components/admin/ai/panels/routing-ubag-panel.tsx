@@ -89,16 +89,10 @@ const TAB_GROUPS: Record<string, string[]> = {
   media: ['media'],
 };
 
-// Chat models verified through OET's production credential. Discovery may
-// narrow this list, but cannot reintroduce settings, mocks or retired providers.
-const UBAG_MODEL_FALLBACK = [
-  'chatgpt_web|GPT-6',
-  'deepseek_web',
-  'gemini_web|3.8 Flash High',
-];
+const CHATGPT = 'chatgpt_web|GPT-6.2';
+const UBAG_MODEL_FALLBACK = [CHATGPT];
 const modelLabel = assistantModelLabel;
-const CHATGPT = 'chatgpt_web|GPT-6';
-const DEEPSEEK = 'deepseek_web';
+const NON_CHATGPT_FEATURES = new Set(['embeddings.generate', 'writing.exemplar.embed.v1']);
 
 const GROUPS: BoardGroup[] = [
   {
@@ -111,8 +105,8 @@ const GROUPS: BoardGroup[] = [
       { code: 'admin.content_generation', label: 'Content generation', model: CHATGPT },
       { code: 'admin.grammar_draft', label: 'Grammar lesson drafting', model: CHATGPT },
       { code: 'admin.pronunciation_draft', label: 'Pronunciation drill drafting', model: CHATGPT },
-      { code: 'admin.conversation_draft', label: 'Conversation scenario drafting', model: DEEPSEEK },
-      { code: 'admin.vocabulary_draft', label: 'Vocabulary term drafting', model: DEEPSEEK },
+      { code: 'admin.conversation_draft', label: 'Conversation scenario drafting', model: CHATGPT },
+      { code: 'admin.vocabulary_draft', label: 'Vocabulary term drafting', model: CHATGPT },
       { code: 'admin.listening_draft', label: 'Listening structure drafting', model: CHATGPT },
       { code: 'admin.reading_draft', label: 'Reading extraction drafting', model: CHATGPT },
       { code: 'admin.writing_draft', label: 'Writing material drafting', model: CHATGPT },
@@ -127,13 +121,13 @@ const GROUPS: BoardGroup[] = [
     title: 'B · Learner',
     blurb: 'Advisory, non-scoring features. Expect 10–60s latency before enabling each one.',
     risk: 'standard',
-    defaultModel: DEEPSEEK,
+    defaultModel: CHATGPT,
     features: [
-      { code: 'vocabulary.gloss', label: 'Word gloss (ideal canary)', model: DEEPSEEK },
-      { code: 'summarise.passage', label: 'Study-notes summarisation', model: DEEPSEEK },
+      { code: 'vocabulary.gloss', label: 'Word gloss (ideal canary)', model: CHATGPT },
+      { code: 'summarise.passage', label: 'Study-notes summarisation', model: CHATGPT },
       { code: 'reading.explanation.v1', label: 'Reading explanations', model: CHATGPT },
       { code: 'reading.passage_qna.v1', label: 'Passage Q&A', model: CHATGPT },
-      { code: 'reading.vocabulary.card', label: 'Reading vocabulary cards', model: DEEPSEEK },
+      { code: 'reading.vocabulary.card', label: 'Reading vocabulary cards', model: CHATGPT },
       { code: 'listening.explanation.v1', label: 'Listening explanations', model: CHATGPT },
       { code: 'pronunciation.tip', label: 'Pronunciation tips', model: CHATGPT },
       { code: 'pronunciation.feedback', label: 'Pronunciation coaching', model: CHATGPT },
@@ -146,8 +140,8 @@ const GROUPS: BoardGroup[] = [
       { code: 'writing.paraphrase.v1', label: 'Paraphrase drills', model: CHATGPT },
       { code: 'writing.ask.v1', label: 'Writing Q&A', model: CHATGPT },
       { code: 'writing.canon.detect.v1', label: 'Canon detection', model: CHATGPT },
-      { code: 'recalls.mistake_explain', label: 'Recall mistake explanations', model: DEEPSEEK },
-      { code: 'recalls.revision_plan', label: 'Recall revision plans', model: DEEPSEEK },
+      { code: 'recalls.mistake_explain', label: 'Recall mistake explanations', model: CHATGPT },
+      { code: 'recalls.revision_plan', label: 'Recall revision plans', model: CHATGPT },
       { code: 'mock.remediation_draft', label: 'Mock remediation intro', model: CHATGPT, note: 'Non-scoring enrichment text only.' },
       { code: 'tutor.recommendation.v1', label: 'Tutor recommendations', model: CHATGPT },
       { code: 'class.assistant.qna.v1', label: 'Class assistant Q&A', model: CHATGPT },
@@ -159,11 +153,11 @@ const GROUPS: BoardGroup[] = [
     title: 'C · Conversation',
     blurb: 'Every reply waits on a 10–60s browser job. Enable only with UX acceptance.',
     risk: 'latency',
-    defaultModel: DEEPSEEK,
+    defaultModel: CHATGPT,
     features: [
-      { code: 'conversation.opening', label: 'AI partner opening', model: DEEPSEEK },
-      { code: 'conversation.reply', label: 'AI partner mid-session replies', model: DEEPSEEK },
-      { code: 'speaking.patient.turn.v1', label: 'Speaking patient turns', model: DEEPSEEK },
+      { code: 'conversation.opening', label: 'AI partner opening', model: CHATGPT },
+      { code: 'conversation.reply', label: 'AI partner mid-session replies', model: CHATGPT },
+      { code: 'speaking.patient.turn.v1', label: 'Speaking patient turns', model: CHATGPT },
       { code: 'ai_assistant.admin', label: 'AI assistant (admin)', model: CHATGPT },
       { code: 'ai_assistant.expert', label: 'AI assistant (expert)', model: CHATGPT },
       { code: 'ai_assistant.learner', label: 'AI assistant (learner)', model: CHATGPT },
@@ -190,7 +184,7 @@ const GROUPS: BoardGroup[] = [
   {
     id: 'media',
     title: 'E · Media',
-    blurb: 'Audio, OCR, embeddings and strict-JSON rows served through the UBAG facade. 10–60s per call; embeddings are deterministic hash vectors, not semantic.',
+    blurb: 'Audio, OCR and strict-JSON requests served through the UBAG facade.',
     risk: 'latency',
     defaultModel: CHATGPT,
     features: [
@@ -202,12 +196,10 @@ const GROUPS: BoardGroup[] = [
       { code: 'listening.parta.extract', label: 'Part A manifest structuring', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
       { code: 'listening.parta.score', label: 'Part A per-gap marking', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
       { code: 'listening.partbc.extract', label: 'Part B/C key structuring', model: CHATGPT, note: 'Facade JSON + forced-tool emulation.' },
-      { code: 'stt.speaking.transcribe', label: 'Speaking transcription', model: 'whisper-1', note: 'Facade audio/transcriptions; provider listens.' },
-      { code: 'stt.pronunciation.transcribe', label: 'Pronunciation transcription', model: 'whisper-1', note: 'Facade audio/transcriptions.' },
-      { code: 'stt.conversation.transcribe', label: 'Conversation transcription', model: 'whisper-1', note: 'Facade audio/transcriptions.' },
-      { code: 'class.recording.transcribe.v1', label: 'Class recording transcription', model: 'whisper-1', note: 'Gateway route; facade transcribes the attachment.' },
-      { code: 'embeddings.generate', label: 'Embeddings', model: 'text-embedding-3-small', note: 'Facade /embeddings: deterministic hash vectors, NOT semantic.' },
-      { code: 'writing.exemplar.embed.v1', label: 'Exemplar embeddings', model: 'text-embedding-3-small', note: 'Best-effort refresh via shared embedding service.' },
+      { code: 'stt.speaking.transcribe', label: 'Speaking transcription', model: CHATGPT, note: 'Facade audio/transcriptions; provider listens.' },
+      { code: 'stt.pronunciation.transcribe', label: 'Pronunciation transcription', model: CHATGPT, note: 'Facade audio/transcriptions.' },
+      { code: 'stt.conversation.transcribe', label: 'Conversation transcription', model: CHATGPT, note: 'Facade audio/transcriptions.' },
+      { code: 'class.recording.transcribe.v1', label: 'Class recording transcription', model: CHATGPT, note: 'Gateway route; facade transcribes the attachment.' },
       { code: 'class.recording.summarize.v1', label: 'Class summary JSON', model: CHATGPT, note: 'response_format json_object; tolerant parser kept.' },
     ],
   },
@@ -317,7 +309,7 @@ export default function UbagBoardPage() {
   };
 
   const otherCodes = useMemo(
-    () => knownCodes.filter((c) => !KNOWN_GROUP_CODES.has(c)).sort(),
+    () => knownCodes.filter((c) => !KNOWN_GROUP_CODES.has(c) && !NON_CHATGPT_FEATURES.has(c)).sort(),
     [knownCodes],
   );
 
@@ -331,7 +323,6 @@ export default function UbagBoardPage() {
   );
   const facadeTestModelOptions = useMemo(
     () => allUbagModels
-      .filter((model) => model !== 'whisper-1' && model !== 'generic_form')
       .map((model) => ({ value: model, label: modelLabel(model) })),
     [allUbagModels],
   );
@@ -587,7 +578,7 @@ export default function UbagBoardPage() {
   // Runs the complete pipeline for the selected facade model: connectivity →
   // auth → model routing → a real chat completion through the UBAG gateway.
   const runModelTest = async () => {
-    const model = testModel.trim() || ubag?.defaultModel || 'mock';
+    const model = testModel.trim() || ubag?.defaultModel || CHATGPT;
     setTestingModel(true);
     setModelTestResult(null);
     try {
@@ -799,7 +790,7 @@ export default function UbagBoardPage() {
                         variant="primary"
                         size="sm"
                         disabled={testingModel || !ubagReady}
-                        title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${modelLabel(testModel || ubag?.defaultModel || 'mock')}`}
+                        title={!ubagReady ? 'Activate the UBAG provider and set its PAT first' : `Test the full pipeline for ${modelLabel(testModel || ubag?.defaultModel || CHATGPT)}`}
                         onClick={() => void runModelTest()}
                       >
                         {testingModel ? 'Testing…' : 'Test'}
@@ -952,7 +943,7 @@ export default function UbagBoardPage() {
                                 aria-pressed="false"
                                 disabled={busy === code || !ubagReady}
                                 onClick={() =>
-                                  void enableFeature({ code, label: code, model: ubag?.defaultModel ?? 'mock' })
+                                  void enableFeature({ code, label: code, model: ubag?.defaultModel ?? CHATGPT })
                                 }
                               >
                                 OFF

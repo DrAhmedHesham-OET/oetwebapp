@@ -97,6 +97,7 @@ public static class AssistantModelCatalog
         _dynamicUbagModels = (models ?? Array.Empty<string>())
             .Where(m => !string.IsNullOrWhiteSpace(m))
             .Select(m => m.Trim())
+            .Where(m => string.Equals(m, UbagProviderRouteDefaults.DefaultModel, StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
@@ -135,20 +136,22 @@ public static class AssistantModelCatalog
 
     public static IReadOnlyList<string> LearnerModels =>
         new[] { LearnerDefaultModel }
-            .Concat(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantLearnerExtraModels.Value)
+            .Concat(OetLearner.Api.Services.TunableConfig.Tunables.AiAssistantLearnerExtraModels.Value
+                .Where(m => !IsRetiredUbagModel(m)))
             .Concat(LearnerUbagSnapshot)
             .ToArray();
 
-    /// <summary>
-    /// The only non-Claude models the staff Sami selector offers (owner decision 8, 11 Oct 2026:
-    /// OpenAI, Gemini, GLM-5.3-Flash, Claude). Every other adapter stays built and reachable per
-    /// thread, it is simply not offered, so an experiment never clutters the active configuration.
-    /// </summary>
+    private static bool IsRetiredUbagModel(string model)
+    {
+        if (string.Equals(model, UbagProviderRouteDefaults.DefaultModel, StringComparison.Ordinal)) return false;
+        var target = model.Split('|', 2)[0];
+        return target is "chatgpt_web" or "gemini_web" or "deepseek_web";
+    }
+
+    /// <summary>Non-Claude models available in the staff Sami selector.</summary>
     public static readonly string[] StaffSamiNonClaudeModels =
     [
-        "chatgpt_web|GPT-6",
-        "gemini_web|3.8 Flash High",
-        "gemini_web|4 Argon Low",
+        UbagProviderRouteDefaults.DefaultModel,
         ZaiProviderDefaults.DefaultModel,
     ];
 
@@ -162,10 +165,8 @@ public static class AssistantModelCatalog
     /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
     public static string SamiModelLabel(string model)
     {
-        if (string.Equals(model, "chatgpt_web|GPT-6", StringComparison.Ordinal)) return "OpenAI (ChatGPT) — GPT-6";
-        if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
-        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini — 4 Argon (Low thinking)";
-        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini — 4 Argon (Low thinking)";
+        if (string.Equals(model, UbagProviderRouteDefaults.DefaultModel, StringComparison.Ordinal))
+            return "ChatGPT 6.2 Sol · Extra High";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
         if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
         if (IsOpenCodeGoModel(model))
