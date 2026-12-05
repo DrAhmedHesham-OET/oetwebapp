@@ -68,7 +68,9 @@ only while GitHub-hosted runners need it, never a minute by choice. (Owner Agent
 - **Several agents ship at the same time.** The ship lock covers only the short steps (rebase → push, evidence, visibility);
   others queue by themselves (`SHIP_LOCK_WAIT`), deploy watches run in parallel and the last one out flips private. A
   verified dead owner's lock is recovered automatically. Never delete a lock, kill another session's ship or remove its
-  holder. A ship takes about 25 minutes: run it in the background, never inside a timeout.
+  holder. A ship targets the 510 s (8m30s) accelerated baseline below (owner directive 2026-10-04: as fast as possible, never
+  quote it as longer, never add a step to it); it can run longer only while queued behind another agent's deploy. Run it in the
+  background, never inside a timeout.
 - **A push that starts no workflow stays private** (`SHIP_STAYS_PRIVATE`: docs, ledgers, agent instructions).
 - **Shared checkout:** commit only your own paths (`git commit -m "..." -- <paths>`; never `git add -A`, never a bare
   `git commit` that can take another agent's staged files). A commit on local `main` is ready to ship, because any
