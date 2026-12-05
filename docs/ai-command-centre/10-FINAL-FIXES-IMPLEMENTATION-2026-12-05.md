@@ -28,6 +28,7 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A. A code cha
 - The PDF prints the count with its definition ("body only: the address, date, salutation, Re: line, closing and signature are not counted").
 - Layout check: a missing recipient block, date, salutation, Re: line, closing or sign-off is now HIGH (blocks approval); a Re: line without the DOB the notes record is MEDIUM.
 - Revalidation report relabelled: "Canonical count" and "Whitespace count".
+- Fixed after the evidence run of 5 Dec 2026: the case-notes PDF printed the recipient's name and role and then the stored address that already starts with them ("Write to" block twice). An address that holds the recipient's name is now printed as the whole block.
 - Already present and kept: draft watermark "DRAFT - NOT APPROVED" on review copies, clean files only for an approved version, Case Notes / Model Answer / internal pack downloads, edit with previewed scope, revalidate.
 
 ### W-04 Profession and letter-type detection (Assess a candidate letter)
