@@ -375,9 +375,10 @@ public sealed class LiveVoiceProviderProbe(
 
     private async Task ProbeOpenAiAsync(LiveVoiceOptions configured, CancellationToken ct)
     {
-        // The Live endpoint accepts one model id. A wrong id is refused by OpenAI with a 404 that names neither
-        // the accepted id nor the fix, so the check is local and says what to set instead. The likely mistake is
-        // the ChatGPT-only product name "gpt-live-1.1", which was never published as an API model id.
+        // The Live endpoint accepts only the ids on LiveVoiceOptions.SupportedOpenAiLiveModels (gpt-live-1.1, and
+        // gpt-live-1 until OpenAI retires it on 1 Jun 2027). A wrong id is refused by OpenAI with a 404 that names
+        // neither the accepted ids nor the fix, so the check is local and says what to set instead. The catalog
+        // probe below then confirms the configured id exists for this API key.
         if (!configured.IsOpenAiModelSupported)
         {
             state.Set(LiveVoiceProviders.OpenAi, false, "model_id_unsupported");

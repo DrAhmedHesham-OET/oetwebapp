@@ -54,10 +54,14 @@ const SEPARATE_SECTIONS: Array<{
   { key: 'speaking', sectionKey: 'speaking-ai', label: 'Speaking Assessment Packages', icon: <Mic2 className="h-4 w-4" /> },
 ];
 
+// The two skill Ultimate tiers (packages 70/71) sit outside the 30-50 range; they only appear once published (Active).
+const SKILL_ULTIMATE_CODES = new Set(['pkg_writing_ultimate', 'pkg_speaking_ultimate']);
+
 // Static package: decides which rows belong on this page and in what order.
 function canonicalAiPackage(pkg: AiPackage): WebsitePackage | undefined {
   const websitePackage = resolveWebsitePackageByCode(pkg.code);
-  return websitePackage && websitePackage.packageNo >= 30 && websitePackage.packageNo <= 50
+  return websitePackage &&
+    ((websitePackage.packageNo >= 30 && websitePackage.packageNo <= 50) || SKILL_ULTIMATE_CODES.has(websitePackage.code))
     ? websitePackage
     : undefined;
 }

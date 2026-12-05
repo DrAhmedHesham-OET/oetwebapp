@@ -286,8 +286,8 @@ public partial class LearnerService
             "pkg_mock_1", "pkg_mock_3", "pkg_mock_5",
             "pkg_listening_starter", "pkg_listening_standard", "pkg_listening_pro",
             "pkg_reading_starter", "pkg_reading_standard", "pkg_reading_pro",
-            "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro",
-            "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro",
+            "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro", SkillUltimatePackages.WritingCode,
+            "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro", SkillUltimatePackages.SpeakingCode,
             // Ads funnel (1 Dec 2026): one add-on granting unlimited Listening AND Reading (one lot, one transaction).
             "pkg_lr_pro"
         ];

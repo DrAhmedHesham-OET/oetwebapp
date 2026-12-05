@@ -530,3 +530,18 @@ offline reference table (GBP 0.79 / EGP 47.85 per USD, "seed", which gave 1 GBP 
   state the transferred EGP amount beside the order total.
 - **Check it:** Admin > Settings > FX / Currency > Test makes one live call and reports the current GBP to EGP rate and its age. The
   Checkout self-check (Admin > Billing > Payments > Gateways) shows the age of the main and backup rates and fails when neither is fresh.
+
+## 17. OET Mastery GBP 100 and the skill Ultimate tiers (owner brief 5 Dec 2026)
+
+Full record, entitlement design and the publication checklist: `docs/SKILL-ULTIMATE-PACKAGES-2026-12-05.md`.
+
+- **OET Mastery** (`pkg_oet_mastery`): GBP 100 (was 75). The manifest (`oet-2026-catalog.json`) carries 100 so a reseed can never pull the admin price back.
+- **Writing Ultimate** (`pkg_writing_ultimate`, GBP 60) and **Speaking Ultimate** (`pkg_speaking_ultimate`, GBP 65), 180 days, `ai_package` groups
+  `writing` / `speaking`, package numbers 70 / 71. Created as **Draft** by migration `20270323090000_AddSkillUltimateDraftPackages` and kept out of the
+  manifest until the owner's checks pass; publish = Draft -> Active in Admin > Billing.
+- **Entitlement = the active subscription item code** (`SkillUltimatePackages`, `AiPackageCreditService.HasActiveSkillUltimateAsync`), one skill each,
+  no credit deduction for that skill, never the shared Writing/Speaking Unlimited rule (`HasActiveUnlimitedGradingAsync`, Ultimate plan or Mastery).
+  The snapshot's `writingUnlimited` / `speakingUnlimited` are separate flags. Any new "unlimited" reader must go through
+  `HasUnlimitedEntitlementForSubtestAsync` so the two tiers are honoured in one place.
+- The AI-packages endpoint allow-list (`LearnerService.GetAiPackagesAsync`), the Sami catalogue tool (`CompanionCatalogTool`) and the storefront filter
+  (`app/ai-packages/page.tsx`) list both codes; they only appear once the row is Active.

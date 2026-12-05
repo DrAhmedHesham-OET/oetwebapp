@@ -84,8 +84,8 @@ public sealed class CompanionCatalogTool(LearnerDbContext db, AddonEligibility a
         "pkg_mock_1", "pkg_mock_3", "pkg_mock_5",
         "pkg_listening_starter", "pkg_listening_standard", "pkg_listening_pro",
         "pkg_reading_starter", "pkg_reading_standard", "pkg_reading_pro",
-        "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro",
-        "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro",
+        "pkg_writing_starter", "pkg_writing_standard", "pkg_writing_pro", "pkg_writing_ultimate",
+        "pkg_speaking_starter", "pkg_speaking_standard", "pkg_speaking_pro", "pkg_speaking_ultimate",
         "pkg_lr_pro",
     ];
 

@@ -71,6 +71,9 @@ public sealed partial class AiPackageCreditService
         var now = DateTimeOffset.UtcNow;
         var ultimate = await HasActiveUltimateAsync(userId, now, ct);
         var unlimitedGrading = ultimate || await HasActiveUnlimitedGradingAsync(userId, now, ct);
+        // Writing Ultimate / Speaking Ultimate unlock ONE skill each, so they feed only their own flag and never `unlimitedGrading`.
+        var writingUnlimited = unlimitedGrading || await HasActiveSkillUltimateAsync(userId, "writing", now, ct);
+        var speakingUnlimited = unlimitedGrading || await HasActiveSkillUltimateAsync(userId, "speaking", now, ct);
         var lots = await db.AiPackageCreditLots.AsNoTracking()
             .Where(lot => lot.UserId == userId)
             .ToListAsync(ct);
@@ -92,7 +95,7 @@ public sealed partial class AiPackageCreditService
                 Math.Max(0, -row.SharedCreditsDelta) + Math.Max(0, -row.FlexibleCreditsDelta) + Math.Max(0, -row.WritingOnlyCreditsDelta) + Math.Max(0, -row.SpeakingOnlyCreditsDelta),
                 creditsRemaining))
             .ToList();
-        var buckets = BuildBucketDtos(account, grantRows, usage, unlimitedGrading, listeningUnlimited, readingUnlimited, lots, ledgerRows);
+        var buckets = BuildBucketDtos(account, grantRows, usage, writingUnlimited, speakingUnlimited, listeningUnlimited, readingUnlimited, lots, ledgerRows);
 
         return new AiPackageCreditSnapshot(
             account.UserId,
@@ -109,8 +112,8 @@ public sealed partial class AiPackageCreditService
             creditsGranted,
             creditsUsed,
             creditsRemaining,
-            unlimitedGrading,
-            unlimitedGrading,
+            writingUnlimited,
+            speakingUnlimited,
             account.SharedCredits,
             sharedGranted,
             sharedUsed,
@@ -119,8 +122,8 @@ public sealed partial class AiPackageCreditService
             readingUnlimited,
             BuildBucket(liveLots, usage.Shared, "shared", unlimitedGrading, now),
             BuildBucket(liveLots, usage.Flexible, "flexible", unlimitedGrading, now),
-            BuildBucket(liveLots, usage.Writing, "writing", unlimitedGrading, now),
-            BuildBucket(liveLots, usage.Speaking, "speaking", unlimitedGrading, now),
+            BuildBucket(liveLots, usage.Writing, "writing", writingUnlimited, now),
+            BuildBucket(liveLots, usage.Speaking, "speaking", speakingUnlimited, now),
             BuildBucket(liveLots, usage.Listening, "listening", unlimitedGrading, now, listeningUnlimited, readingUnlimited),
             BuildBucket(liveLots, usage.Reading, "reading", unlimitedGrading, now, listeningUnlimited, readingUnlimited),
             BuildBucket(liveLots, usage.Mocks, "mocks", unlimitedGrading, now),
@@ -197,7 +200,8 @@ public sealed partial class AiPackageCreditService
         AiPackageCreditAccount account,
         List<LedgerRow> grantRows,
         CreditUsage usage,
-        bool writingSpeakingUnlimited,
+        bool writingUnlimited,
+        bool speakingUnlimited,
         bool listeningUnlimited,
         bool readingUnlimited,
         IReadOnlyList<AiPackageCreditLot> lots,
@@ -353,14 +357,14 @@ public sealed partial class AiPackageCreditService
             Bucket("listening", "Listening Credits", account.ListeningTestsRemaining ?? 0, listeningUnlimited, usage.Listening, GrantsFor(row => row.ListeningTestsDelta),
                 ExpiredCredits(lot => lot.ListeningTestsRemaining ?? 0, row => row.ListeningTestsDelta)),
             Bucket("writing", "Writing Credits",
-                writingSpeakingUnlimited ? 0 : account.WritingOnlyCredits,
-                writingSpeakingUnlimited,
+                writingUnlimited ? 0 : account.WritingOnlyCredits,
+                writingUnlimited,
                 usage.Writing,
                 GrantsFor(row => row.WritingOnlyCreditsDelta),
                 ExpiredCredits(lot => lot.WritingOnlyCredits, row => row.WritingOnlyCreditsDelta)),
             Bucket("speaking", "Speaking Credits",
-                writingSpeakingUnlimited ? 0 : account.SpeakingOnlyCredits,
-                writingSpeakingUnlimited,
+                speakingUnlimited ? 0 : account.SpeakingOnlyCredits,
+                speakingUnlimited,
                 usage.Speaking,
                 GrantsFor(row => row.SpeakingOnlyCreditsDelta),
                 ExpiredCredits(lot => lot.SpeakingOnlyCredits, row => row.SpeakingOnlyCreditsDelta)),

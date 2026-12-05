@@ -826,7 +826,24 @@ public sealed partial class AiPackageCreditService
     private async Task<bool> HasUnlimitedGradingEntitlementAsync(string userId, DateTimeOffset now, CancellationToken ct)
         => await HasActiveUltimateAsync(userId, now, ct) || await HasActiveUnlimitedGradingAsync(userId, now, ct);
 
-    private async Task<bool> HasActiveUnlimitedGradingAsync(string userId, DateTimeOffset now, CancellationToken ct)
+    private Task<bool> HasActiveUnlimitedGradingAsync(string userId, DateTimeOffset now, CancellationToken ct)
+        => HasActiveItemAsync(userId, "pkg_oet_mastery", now, ct);
+
+    /// <summary>
+    /// Writing Ultimate / Speaking Ultimate: an active, unexpired purchase item of that skill's OWN package. Deliberately not part
+    /// of <see cref="HasUnlimitedGradingEntitlementAsync"/>: that rule unlocks Writing AND Speaking together, this one unlocks one.
+    /// </summary>
+    private Task<bool> HasActiveSkillUltimateAsync(string userId, string subtest, DateTimeOffset now, CancellationToken ct)
+        => SkillUltimatePackages.CodeFor(subtest) is { } code
+            ? HasActiveItemAsync(userId, code, now, ct)
+            : Task.FromResult(false);
+
+    /// <summary>Unlimited for ONE subtest: the shared rule, or that subtest's own Ultimate item. One answer for its debit and its check.</summary>
+    private async Task<bool> HasUnlimitedEntitlementForSubtestAsync(string userId, string subtest, DateTimeOffset now, CancellationToken ct)
+        => await HasUnlimitedGradingEntitlementAsync(userId, now, ct)
+            || await HasActiveSkillUltimateAsync(userId, subtest, now, ct);
+
+    private async Task<bool> HasActiveItemAsync(string userId, string itemCode, DateTimeOffset now, CancellationToken ct)
     {
         var endsAtValues = await (
             from item in db.SubscriptionItems.AsNoTracking()
@@ -838,7 +855,7 @@ public sealed partial class AiPackageCreditService
                       || subscription.Status == SubscriptionStatus.FreezeRequested)
                   && subscription.StartedAt <= now
                   && (subscription.ExpiresAt == null || subscription.ExpiresAt > now)
-                  && item.ItemCode == "pkg_oet_mastery"
+                  && item.ItemCode == itemCode
                   && item.Status == SubscriptionItemStatus.Active
                   && item.StartsAt <= now
             select item.EndsAt).ToListAsync(ct);

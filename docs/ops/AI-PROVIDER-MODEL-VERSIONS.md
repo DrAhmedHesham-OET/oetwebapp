@@ -14,23 +14,31 @@ as a new audited pipeline version. See [Recommended actions](#recommended-action
 
 | Provider | Our model | Latest published | Verdict |
 | --- | --- | --- | --- |
-| **OpenAI GPT-Live** (`LIVEVOICE__OPENAIMODEL`) | `gpt-live-1` | `gpt-live-1` — **no newer API model id exists** | **Already current. No upgrade possible.** |
+| **OpenAI GPT-Live** (`LIVEVOICE__OPENAIMODEL`) | `gpt-live-1.1` (code default since 5 Dec 2026); `gpt-live-1` stays allowed as the rollback | `gpt-live-1.1` | **Current, pending the owner's live voice test.** `gpt-live-1` is deprecated (notice 1 Dec 2026) and **shuts down 1 Jun 2027**. |
 | **Google Gemini Live** (`LIVEVOICE__GEMINIMODEL`) | `models/gemini-3.8-live` | `gemini-3.8-live` (and `gemini-3.8-live-extended-thinking`) | **Already current.** |
 
-### Why "GPT-Live 1.1" is not an upgrade for this project
+### GPT-Live 1.1 (updated 5 Dec 2026; supersedes the 20 Oct 2026 finding)
 
-OpenAI shipped **GPT-Live-1.1** and **GPT-Live-1.1 Quip** in *ChatGPT Voice* on **15 Oct 2026**. Those are **ChatGPT
-product names, not API model ids**:
+On 20 Oct 2026 `gpt-live-1.1` was only a ChatGPT Voice product name and the Live API accepted `gpt-live-1` alone, so the
+code guarded against 1.1. OpenAI has since published `gpt-live-1.1` as an API model id and deprecated `gpt-live-1`:
 
-- The OpenAI API changelog entry for 15 Oct 2026 (native Decisions integration in GPT-Live) and the one for 16 Oct 2026
-  (prompt-to-voice and nine new voices) both name the model **`gpt-live-1`**.
-- The Live API reference types the `session.model` field as the literal `Literal["gpt-live-1"]`.
-- The `gpt-live-1` model page lists `gpt-live-1` as the only snapshot, and `POST /v1/live/sessions` accepts no other id.
+- `gpt-live-1.1` is listed on OpenAI's models page at the same price as `gpt-live-1` ($0.05 per active minute, $0.02 per
+  standby minute). No request-shape change is documented for `POST /v1/live/sessions`.
+- `gpt-live-1` was deprecated on 1 Dec 2026 and **shuts down on 1 Jun 2027**.
+- A session cannot be reconnected in place: a new session (or a fork, which needs `store: true`) is required. The
+  existing failover and reconnect code already creates a new session, so this is not a change.
 
-Setting `LIVEVOICE__OPENAIMODEL=gpt-live-1.1` therefore **breaks live voice**: OpenAI refuses every session creation
-with a 404 that names neither the accepted id nor the fix. This project was already on the newest live voice model the
-API offers, so the correct answer to "upgrade the live voice model" is *there is nothing to upgrade*, plus a guard so
-the mistake is caught before it reaches a candidate.
+Rollout and rollback (nothing here needs a deploy to undo):
+
+1. Code and config now accept both ids and default to `gpt-live-1.1` (`LiveVoiceOptions.OpenAiLiveModel`, the
+   `speaking.live_openai_model` tunable default, `appsettings*.json`, `docker-compose.production.yml`). A saved
+   admin value or a `LIVEVOICE__OPENAIMODEL` value in the server `.env` still wins over these defaults, so after the
+   deploy check **Admin > Settings > "OpenAI live voice model"** and the AI Pipelines live-voice status.
+2. The owner runs the live test in [docs/speaking/live-voice.md](../speaking/live-voice.md#live-test-for-a-model-change)
+   with an approved test learner: one practice card and a two-card mock.
+3. **Rollback:** set the "OpenAI live voice model" setting back to `gpt-live-1`. It takes effect without a deploy. If a
+   session creation is refused, the circuit breaker opens and Gemini carries the run.
+4. On or before **1 Jun 2027** remove `gpt-live-1` from `LiveVoiceOptions.SupportedOpenAiLiveModels` and these docs.
 
 ### What the API actually gained in the same window (adopted)
 
@@ -41,15 +49,15 @@ the mistake is caught before it reaches a candidate.
 | **Native Decisions integration** in GPT-Live | 15 Oct 2026 | **Not used.** |
 | **Full English voice catalogue** — quartz (Aus, F), ripple (Aus, M), vesper (Brit, M), willow (Ir, F), stone (Ir, M), gleam (NA, F), meridian (NA, M), delta (Southern US, M), cinder (Southern US, M), beacon (Filipino, F), bossa/tempo (Brazilian Portuguese) | published | **Adopted**: any of them may be set in a voice cell, and the admin preview shows the documented accent. |
 
-**The guard added with this change.** A wrong model id is now refused *before* any session creation:
+**The guard.** A wrong model id is refused *before* any session creation:
 
-- `LiveVoiceOptions.SupportedOpenAiLiveModels` holds the accepted ids; `LiveVoiceOptions.OpenAiLiveModel` is the
-  pinned default (`gpt-live-1`).
+- `LiveVoiceOptions.SupportedOpenAiLiveModels` holds the accepted ids (`gpt-live-1.1`, and `gpt-live-1` as the
+  rollback); `LiveVoiceOptions.OpenAiLiveModel` is the pinned default (`gpt-live-1.1`).
 - The catalog probe (`LiveVoiceProviderProbe`) checks the id locally and marks the provider unverified with the reason
   `model_id_unsupported`, so OpenAI drops out of the candidate list and **Gemini carries the run** instead of every
   candidate hitting a broken provider.
 - The learner offer path and the admin voice preview both answer `live_voice_model_unsupported` with the text
-  *"The OpenAI Live API accepts only 'gpt-live-1' … Set LIVEVOICE__OPENAIMODEL=gpt-live-1."*
+  *"The OpenAI Live API accepts 'gpt-live-1.1' (current) and 'gpt-live-1' (rollback …) … Set … (LIVEVOICE__OPENAIMODEL) to gpt-live-1.1."*
 
 ---
 
@@ -102,7 +110,8 @@ recommended replacement:
 | **26 Feb 2027** | `/v1/audio/translations` | `v1/realtime/translations` | No |
 | **14 Jan 2027** | `gpt-4o-2024-08-06`, `gpt-4o-2024-11-20`, `gpt-4o-mini-2024-07-18`, `gpt-4.1-2025-04-14`, `gpt-4.1-mini-2025-04-14` | `gpt-6-luna` | **Yes, indirectly** — `AiFeatureRouteResolver` falls back to `gpt-4o` / `gpt-4o-mini` for non-Anthropic routes and the admin UI presets offer `gpt-4o` / `gpt-4o-mini`. The dated snapshots behind those aliases are what retire. |
 | **6 Jan 2027** | `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts-2025-03-20`, `gpt-4o-mini-tts-2025-12-15` | `gpt-realtime-2.1-mini` | Only as an admin preset (`gpt-4o-mini-tts`); the alias points at the `2025-12-15` snapshot, so it is on the same schedule. |
-| **20 Jan 2027** | `gpt-realtime`, `gpt-audio`, `gpt-4o-audio`, `gpt-4o-realtime`, `gpt-realtime-mini`, `gpt-audio-mini`, `gpt-4o-mini-realtime`, `gpt-4o-mini-audio` | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`, `gpt-audio-1.5` | No (we use `gpt-audio-1.5` and `gpt-live-1`, both current) |
+| **20 Jan 2027** | `gpt-realtime`, `gpt-audio`, `gpt-4o-audio`, `gpt-4o-realtime`, `gpt-realtime-mini`, `gpt-audio-mini`, `gpt-4o-mini-realtime`, `gpt-4o-mini-audio` | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`, `gpt-audio-1.5` | No (we use `gpt-audio-1.5` and `gpt-live-1.1`) |
+| **1 Jun 2027** | `gpt-live-1` | `gpt-live-1.1` | **Yes — kept only as the rollback; the code default is already `gpt-live-1.1`.** Remove it from the allowlist by this date. |
 | **11 Dec 2026** | `gpt-5-2025-08-07`, `gpt-5-mini-2025-08-07`, `gpt-5-nano-2025-08-07`, `gpt-5-pro-2025-10-06`, `o3-2025-04-16`, `o3-pro-2025-06-10` | `gpt-5.6-sol` / `gpt-5.6-terra` / `gpt-5.6-luna` | No |
 | **1 Apr 2027** | `gpt-5.3-codex`, `gpt-5.4-nano`, `gpt-5.1` | `gpt-6-sol`, `gpt-6-luna` | No |
 | **1 Dec 2026** | `gpt-image-1-mini`, `gpt-image-1.5`, `chatgpt-image-latest` | `gpt-image-2.5-sunburst` / `gpt-image-2.5-flare` | No image generation in this project |
@@ -124,7 +133,7 @@ The **only** OpenAI deprecation that touches a live route today is `whisper-1` (
 
 | Provider | Current model in this project | Latest available (20 Oct 2026) | Gap |
 | --- | --- | --- | --- |
-| OpenAI (live voice) | `gpt-live-1` | `gpt-live-1` | **None — current** |
+| OpenAI (live voice) | `gpt-live-1.1` (rollback `gpt-live-1`, shuts down 1 Jun 2027) | `gpt-live-1.1` | **None — current, live test pending (5 Dec 2026)** |
 | OpenAI (Realtime API) | not used | `gpt-realtime-2.1`, `gpt-realtime-2.1-mini` | n/a |
 | OpenAI (text) | `gpt-6.1-sol` | `gpt-6-astra` (flagship), `gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-{sol,terra,luna}` | **None — current** (Astra is 5x the price and not a drop-in) |
 | OpenAI (GPT-4 family) | `gpt-4o`, `gpt-4o-mini` as fallback hints and admin presets | `gpt-6-luna` | **Deprecated — 14 Jan 2027** (fallbacks and presets only, no live route) |
@@ -211,7 +220,7 @@ only through `AiPipelineStore`. None may be applied by an agent without the owne
 ### Observation (not changed): the live-voice cost estimate is stale
 
 `AiCostBreakdownService.AssumedPerMinuteUsd` estimates **$0.12/min for OpenAI** and **$0.04/min for Gemini**. OpenAI's
-published price for `gpt-live-1` is **$0.05/min** (billed per second) — the same figure
+published price for `gpt-live-1` and `gpt-live-1.1` is **$0.05/min** (billed per second) — the same figure
 [docs/speaking/live-voice.md](../speaking/live-voice.md) already states — so the admin cost breakdown over-states live
 voice cost by roughly 2.4x until an owner rate is entered. The Gemini estimate looks low against the published
 per-token Gemini Live rates in the same doc ($0.27-0.35 per five-minute role-play, about $0.06/min).

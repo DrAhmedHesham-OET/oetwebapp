@@ -25,23 +25,28 @@ public sealed class LiveVoiceOptions
     public string OpenAiModelsBaseUrl { get; set; } = "https://api.openai.com/v1/models";
 
     /// <summary>
-    /// The only GPT-Live model id the OpenAI API accepts on <c>POST /v1/live/sessions</c>, verified against the
-    /// OpenAI API reference and the API changelog on 20 Oct 2026. <c>GPT-Live-1.1</c> and <c>GPT-Live-1.1 Quip</c>
-    /// (rolled out in ChatGPT Voice on 15 Oct 2026) are ChatGPT product names, not API model ids: OpenAI's own
-    /// changelog entries for 15 and 16 Oct 2026 still name the model <c>gpt-live-1</c>, and the Live API reference
-    /// types the model as the literal <c>"gpt-live-1"</c>. So this project already runs the newest live voice
-    /// model the API offers, and there is nothing to upgrade to.
+    /// The GPT-Live model this project targets on <c>POST /v1/live/sessions</c>. OpenAI's models and deprecations
+    /// pages (checked 5 Dec 2026) list <c>gpt-live-1.1</c> as an API model id at the same price as
+    /// <c>gpt-live-1</c> ($0.05 per active minute), and retire <c>gpt-live-1</c> on 1 Jun 2027 (notice 1 Dec 2026).
+    /// An earlier version of this file said 1.1 was only a ChatGPT product name; that is no longer true.
     /// </summary>
-    public const string OpenAiLiveModel = "gpt-live-1";
+    public const string OpenAiLiveModel = "gpt-live-1.1";
+
+    /// <summary>
+    /// The previous model id, kept on the allowlist as the rollback route: switching the admin tunable back to it
+    /// needs no deploy. OpenAI shuts it down on 1 Jun 2027, so remove it from <see cref="SupportedOpenAiLiveModels"/>
+    /// and from the docs on that date.
+    /// </summary>
+    public const string OpenAiLiveModelRollback = "gpt-live-1";
 
     /// <summary>The GPT-Live model ids the Live endpoint accepts. Add one only when the API reference lists it.</summary>
-    public static readonly IReadOnlyList<string> SupportedOpenAiLiveModels = new[] { OpenAiLiveModel };
+    public static readonly IReadOnlyList<string> SupportedOpenAiLiveModels = new[] { OpenAiLiveModel, OpenAiLiveModelRollback };
 
     /// <summary>What an operator is told when the configured live model is not an API model id.</summary>
     public const string OpenAiModelSupportNote =
-        "The OpenAI Live API accepts only 'gpt-live-1'. 'GPT-Live-1.1' and 'GPT-Live-1.1 Quip' are ChatGPT product "
-        + "names and were never published as API model ids, so every session created with them is refused. "
-        + "Set LIVEVOICE__OPENAIMODEL=gpt-live-1.";
+        "The OpenAI Live API accepts 'gpt-live-1.1' (current) and 'gpt-live-1' (rollback, shut down by OpenAI on 1 Jun 2027). "
+        + "Any other id, including a ChatGPT product name, is refused, so OpenAI is not offered and the other provider carries the run. "
+        + "Set the 'OpenAI live voice model' setting (LIVEVOICE__OPENAIMODEL) to gpt-live-1.1.";
 
     public string OpenAiModel { get => Tunables.SpeakingLiveOpenAiModel.Value; set { } }
 

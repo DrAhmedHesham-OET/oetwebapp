@@ -137,7 +137,8 @@ x-learner-api-slot: &learner-api-slot
     LiveVoice__OpenAiApiKey: ${LIVEVOICE__OPENAIAPIKEY:-}
     LiveVoice__OpenAiBaseUrl: ${LIVEVOICE__OPENAIBASEURL:-https://api.openai.com/v1/live/sessions}
     LiveVoice__OpenAiModelsBaseUrl: ${LIVEVOICE__OPENAIMODELSBASEURL:-https://api.openai.com/v1/models}
-    LiveVoice__OpenAiModel: ${LIVEVOICE__OPENAIMODEL:-gpt-live-1}
+    # gpt-live-1.1 is current; gpt-live-1 is the rollback (OpenAI shuts it down 1 Jun 2027). Admin > Settings overrides this.
+    LiveVoice__OpenAiModel: ${LIVEVOICE__OPENAIMODEL:-gpt-live-1.1}
     # The patient's voice: a 2x2 table per provider (gender x age band), defaults = the code defaults. An EMPTY value here
     # would mean "the provider's own voice", so the defaults are spelled out and must match LiveVoiceOptions.
     LiveVoice__OpenAiVoiceFemaleYounger: ${LIVEVOICE__OPENAIVOICEFEMALEYOUNGER:-quartz}

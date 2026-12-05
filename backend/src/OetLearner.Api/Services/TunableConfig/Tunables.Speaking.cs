@@ -129,8 +129,8 @@ public static partial class Tunables
 
     public static readonly Tunable<string> SpeakingLiveOpenAiModel = Text(
         "speaking.live_openai_model", AreaSpeaking, "OpenAI live voice model",
-        "Model id for OpenAI live voice sessions. The Live API accepts only 'gpt-live-1' today; an unsupported id makes the provider unavailable and failover carries the run.",
-        "gpt-live-1", configKey: "LiveVoice:OpenAiModel");
+        "Model id for OpenAI live voice sessions: 'gpt-live-1.1' (current) or 'gpt-live-1' (rollback; OpenAI shuts it down on 1 Jun 2027). An unsupported id makes the provider unavailable and failover carries the run.",
+        "gpt-live-1.1", configKey: "LiveVoice:OpenAiModel");
 
     public static readonly Tunable<string> SpeakingLiveGeminiModel = Text(
         "speaking.live_gemini_model", AreaSpeaking, "Gemini live voice model",

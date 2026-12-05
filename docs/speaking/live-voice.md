@@ -59,7 +59,7 @@ unverified).
 
 | | OpenAI GPT-Live (production default) | Gemini Live |
 | --- | --- | --- |
-| Model | `gpt-live-1`, WebRTC via `POST /v1/live/sessions` | `models/gemini-3.8-live`, browser WebSocket with an ephemeral token |
+| Model | `gpt-live-1.1` (rollback `gpt-live-1`), WebRTC via `POST /v1/live/sessions` | `models/gemini-3.8-live`, browser WebSocket with an ephemeral token |
 | First choice | `LIVEVOICE__PRIMARYPROVIDER=openai` (code default, `appsettings.json`, compose): the first candidate whenever it is configured, verified and its circuit is not open; Gemini is then the failover | `LIVEVOICE__PRIMARYPROVIDER=gemini`; or, for a flagged QA learner only, `?voiceProvider=gemini` on the practice/exam page, which **pins** the run to that provider (no failover, circuit bypassed). The page value only asks: the server honours it only for an account holding an enabled `speaking_live_voice_pin:<learner user id>` feature flag ([QA provider pin](#qa-provider-pin)); for everyone else it is ignored |
 | Billing (published) | $0.05 per minute of session, billed per second | Tokens: $0.75/M text in, $3.00/M audio in, $4.50/M text out, $12.00/M audio out |
 | Measured usage | provider `session.closed` -> `usage.seconds`: 286 s per 5-minute role play, 298 s per exam card | `usageMetadata` per turn |
@@ -68,15 +68,18 @@ Cost caveat: only the seconds and token counts are measured. OpenAI $0.238 (286 
 billed seconds x $0.05/min. Gemini about $0.27-0.35 per 5 minutes assumes Google re-bills the whole audio context each turn
 (about $0.06 if it does not). None of these is an invoice figure. Claude grading cost has never been measured.
 
-### Model id: `gpt-live-1` is the newest the API offers (checked 20 Oct 2026)
+### Model id: `gpt-live-1.1` (current), `gpt-live-1` (rollback until 1 Jun 2027)
 
-OpenAI shipped **GPT-Live-1.1** and **GPT-Live-1.1 Quip** in *ChatGPT Voice* on 15 Oct 2026. Those are ChatGPT product
-names: they were **not** published as API model ids. The OpenAI API changelog entries for 15 and 16 Oct 2026 both name the
-model `gpt-live-1`, the Live API reference types the model as the literal `"gpt-live-1"`, and the model page lists
-`gpt-live-1` as the only snapshot. `POST /v1/live/sessions` therefore accepts nothing else, and this project was already on
-the newest live voice model the API offers.
+Updated 5 Dec 2026. On 20 Oct 2026 `gpt-live-1.1` existed only as a ChatGPT Voice product name and the Live API accepted
+`gpt-live-1` alone. OpenAI has since published `gpt-live-1.1` as an API model id (same price: $0.05 per active minute, $0.02
+per standby minute; no request-shape change documented) and deprecated `gpt-live-1` (notice 1 Dec 2026, **shutdown 1 Jun
+2027**). The code now accepts both ids (`LiveVoiceOptions.SupportedOpenAiLiveModels`) and defaults to `gpt-live-1.1`.
+`gpt-live-1` is kept only so the model can be rolled back from Admin without a deploy.
 
-The API did gain real GPT-Live capabilities in the same window, and the project now carries the catalogue they came with:
+**Status: the code and config are in place; the live voice test below has not been run.** Until the owner records its result
+here, treat 1.1 as unverified in production.
+
+The API also gained real GPT-Live capabilities on 15-16 Oct 2026, and the project carries the catalogue they came with:
 
 - **Prompt-to-voice** (16 Oct 2026, GA for all API customers): a custom voice can be created from a text description
   (`POST /v1/audio/voices`) and used in a GPT-Live session as `audio.output.voice.id`. Not wired in: it needs an owner
@@ -88,10 +91,34 @@ The API did gain real GPT-Live capabilities in the same window, and the project 
   M) and beacon (Filipino, F); any of them may be set in a voice cell, and the admin preview shows the documented accent.
 - **Native Decisions integration** (15 Oct 2026): GPT-Live can call Decisions directly through native delegation. Not used.
 
-The model id is now **guarded in code**: a wrong id (the likely mistake is the ChatGPT-only `gpt-live-1.1`) is refused
-before any session creation with `live_voice_model_unsupported`, the catalog probe marks the provider unverified with the
-reason `model_id_unsupported` so OpenAI drops out of the candidate list and Gemini carries the run, and the admin screen
-names the supported id instead of showing an opaque provider refusal.
+The model id is **guarded in code**: an id outside the allowlist (for example a ChatGPT product name) is refused before any
+session creation with `live_voice_model_unsupported`, the catalog probe marks the provider unverified with the reason
+`model_id_unsupported` so OpenAI drops out of the candidate list and Gemini carries the run, and the admin screen names the
+supported ids instead of showing an opaque provider refusal.
+
+#### Live test for a model change
+
+Run this with an approved test learner (never a paying learner) after every deploy that changes the model, and record the
+date, the model and the result under this heading. The model comes from the first of: the saved Admin value (Admin > Settings
+> "OpenAI live voice model"), `LIVEVOICE__OPENAIMODEL` in `/opt/oetwebapp/.env.production`, then the code default. Read it back
+from Admin before testing; agents do not edit `.env*`.
+
+1. **Model.** Admin > AI Pipelines > live voice status shows OpenAI verified (not `model_id_unsupported`). Start one practice
+   card and confirm the provider session reports `gpt-live-1.1` (the connection audit row / `session.created`).
+2. **Two-way audio.** The patient answers in speech, can be interrupted, and keeps the same voice for the whole card.
+3. **Reconnect and fallback.** Drop the network for a few seconds mid-card: the card restores on a new provider session.
+   With the OpenAI circuit forced open (or a deliberately unsupported model id in a non-production check) the run starts on
+   Gemini instead of failing.
+4. **Transcript and grading.** The full transcript is saved (both sides, in order) and the card is graded once.
+5. **Credits.** One card deducts exactly one credit; a reconnect, a reload or a failover never deducts a second one.
+6. **Two-card mock.** Run a two-card mock end to end: both cards complete, one set of results, two credits (or the mock's
+   own price), no duplicates.
+7. **Usage.** Compare the billed seconds the app recorded (`session.closed` -> `usage.seconds`) with the OpenAI usage
+   dashboard for the same window; 5 minutes of role-play should show about 286-298 s billed at $0.05 per minute.
+8. **Rollback rehearsal.** Set "OpenAI live voice model" back to `gpt-live-1`, start a card, confirm it connects, then set it
+   to `gpt-live-1.1` again.
+
+Test result: _not yet run (5 Dec 2026)_.
 
 Switch the default: set `LIVEVOICE__PRIMARYPROVIDER` (`openai` | `gemini`; a blank or unknown value orders OpenAI first)
 in the VPS env and recreate the API slot. Keys: `LIVEVOICE__OPENAI*`, `LIVEVOICE__GEMINI*`. Values are never logged. Every

@@ -476,7 +476,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             // only via WritingEntitlementService.AuthorizeStartAsync — never
             // directly — precisely so it stays in lockstep with the reservation
             // service and the dashboard's free-tier fallback.
-            if (await HasUnlimitedGradingEntitlementAsync(userId, now, ct))
+            if (await HasUnlimitedEntitlementForSubtestAsync(userId, normalized, now, ct))
             {
                 return new(true, null, null, referenceId, BalanceSource: "unlimited");
             }
@@ -565,7 +565,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
         // Same reorder as DeductGradingCreditAsync above — keep the two in
         // lockstep so a check-only call and the debit it precedes never
         // disagree.
-        if (await HasUnlimitedGradingEntitlementAsync(userId, now, ct))
+        if (await HasUnlimitedEntitlementForSubtestAsync(userId, normalized, now, ct))
         {
             return new(true, null, null, null, BalanceSource: "unlimited");
         }
