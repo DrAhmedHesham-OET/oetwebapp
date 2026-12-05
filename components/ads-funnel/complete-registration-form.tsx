@@ -20,6 +20,7 @@ import { resetAccountSetupPendingCache } from '@/lib/ads-funnel/use-account-setu
 import { isApiError } from '@/lib/api/client';
 import { looksLikeInternationalNumber, suggestPhoneCountry } from '@/lib/auth/phone-country';
 import { OET_PROFESSIONS } from '@/lib/auth/oet-professions';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 import { COUNTRY_OPTIONS } from '@/lib/countries';
 import { useSignupCatalog } from '@/lib/hooks/use-signup-catalog';
@@ -136,8 +137,10 @@ export function CompleteRegistrationForm() {
         setFirstName(state.firstName);
         setLastName(state.lastName);
         // Only one of the twelve OET professions is prefilled; "Modified Allied Health" from the ads page must pick its own.
-        setProfessionId(isOetProfession(state.professionId) ? state.professionId! : '');
-        setExamFormat(state.examFormat ?? '');
+        const prefilledProfession = isOetProfession(state.professionId) ? state.professionId! : '';
+        setProfessionId(prefilledProfession);
+        // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): a prefilled Paper choice for any other profession is Computer-Based.
+        setExamFormat(state.examFormat === 'paper' && !isPaperEligibleProfession(prefilledProfession) ? 'computer' : state.examFormat ?? '');
         setStage(state.pending ? 'form' : 'not_pending');
       })
       .catch((loadError) => {
@@ -157,7 +160,15 @@ export function CompleteRegistrationForm() {
 
   const needsPassword = setup ? !setup.hasPassword : true;
   const professionOptions: { id: string; label: string }[] = [...OET_PROFESSIONS];
+  // Paper-Based is listed for Medicine and Nursing only; for every other profession (and until a profession is chosen) it is not shown at all.
+  const formatChoices = isPaperEligibleProfession(professionId) ? FORMAT_CHOICES : FORMAT_CHOICES.filter((choice) => choice.value !== 'paper');
   const askSpecificProfession = Boolean(setup?.professionId && !isOetProfession(setup.professionId));
+
+  // Switching to a profession that is not offered Paper-Based clears a Paper choice and selects Computer-Based.
+  const chooseProfession = (id: string) => {
+    setProfessionId(id);
+    if (examFormat === 'paper' && !isPaperEligibleProfession(id)) setExamFormat('computer');
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -189,7 +200,7 @@ export function CompleteRegistrationForm() {
         password: needsPassword ? password : null,
         examBookingStatus: booking,
         examDate: booking === 'booked' ? examDate : null,
-        examFormat: examFormat || null,
+        examFormat: (examFormat === 'paper' && !isPaperEligibleProfession(professionId) ? 'computer' : examFormat) || null,
         professionId,
         agreeToTerms,
         agreeToPrivacy,
@@ -281,7 +292,7 @@ export function CompleteRegistrationForm() {
 
         <div className={styles.field}>
           <label htmlFor="professionId">Profession *</label>
-          <select id="professionId" className={styles.select} required value={professionId} onChange={(event) => setProfessionId(event.target.value)}>
+          <select id="professionId" className={styles.select} required value={professionId} onChange={(event) => chooseProfession(event.target.value)}>
             <option value="">Select your profession</option>
             {professionOptions.map((profession) => (
               <option key={profession.id} value={profession.id}>{profession.label}</option>
@@ -346,7 +357,7 @@ export function CompleteRegistrationForm() {
 
         <fieldset className={styles.field}>
           <legend>Exam Format</legend>
-          {FORMAT_CHOICES.map((choice) => (
+          {formatChoices.map((choice) => (
             <label key={choice.value} className={styles.checkbox} htmlFor={`format-${choice.value}`}>
               <input id={`format-${choice.value}`} type="radio" name="examFormat" value={choice.value} checked={examFormat === choice.value} onChange={() => setExamFormat(choice.value)} />
               <span>{choice.label}</span>

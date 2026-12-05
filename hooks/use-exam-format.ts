@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/auth-context';
 import { updateUserProfile } from '@/lib/api';
-import { examFormatFromGoalMode, type ExamFormat } from '@/lib/billing/exam-format';
+import { examFormatFromGoalMode, isPaperEligibleProfession, type ExamFormat } from '@/lib/billing/exam-format';
 import { queryKeys, useUserProfileQuery } from '@/lib/query/hooks';
 
 /**
@@ -24,6 +24,14 @@ export const EXAM_MODE_OPTIONS: ReadonlyArray<{ value: ExamMode; label: string; 
   { value: 'home', label: 'OET@Home', description: 'You will sit the OET on your own computer, at home.' },
   { value: 'unsure', label: 'Not sure yet', description: 'You can choose later. Computer-based practice stays available.' },
 ];
+
+/**
+ * The modes a profession is offered. Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): for every other profession it is
+ * removed from the list, never shown disabled. The backend refuses a new Paper choice for them as well.
+ */
+export function examModeOptionsFor(professionId: string | null | undefined): ReadonlyArray<{ value: ExamMode; label: string; description: string }> {
+  return isPaperEligibleProfession(professionId) ? EXAM_MODE_OPTIONS : EXAM_MODE_OPTIONS.filter((option) => option.value !== 'paper');
+}
 
 export type ExamFormatSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -59,6 +67,10 @@ export interface UseExamFormat {
   isLearner: boolean;
   /** True once the saved value is known. */
   ready: boolean;
+  /** True when the candidate's profession may choose Paper-Based (Medicine and Nursing only). Everyone else is Computer-Based only. */
+  paperEligible: boolean;
+  /** The modes this candidate is offered: Paper-Based is listed only when `paperEligible`. */
+  modeOptions: ReadonlyArray<{ value: ExamMode; label: string; description: string }>;
   /** The saved mode, null when never chosen. */
   mode: ExamMode | null;
   /** What the mode means for entitlements: `home` is computer-based. Null when unset or not sure. */
@@ -79,6 +91,9 @@ export function useExamFormat(): UseExamFormat {
   const isLearner = isAuthenticated && user?.role === 'learner' && Boolean(userId);
   const profileQuery = useUserProfileQuery(userId, { enabled: isLearner });
   const mode = isLearner ? normalizeExamMode(profileQuery.data?.targetExamMode) : null;
+  const professionId = user?.activeProfessionId?.trim() || profileQuery.data?.profession?.trim() || '';
+  const paperEligible = isPaperEligibleProfession(professionId);
+  const modeOptions = useMemo(() => examModeOptionsFor(professionId), [professionId]);
 
   const [saveState, setSaveState] = useState<ExamFormatSaveState>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +104,12 @@ export function useExamFormat(): UseExamFormat {
       if (next === mode) {
         setSaveState('saved');
         return true;
+      }
+      // Paper-Based is not offered to this profession: never sent (the server refuses it too).
+      if (next === 'paper' && !paperEligible) {
+        setError('Paper-Based is only available for Medicine and Nursing. Your exam format is Computer-Based.');
+        setSaveState('error');
+        return false;
       }
       setSaveState('saving');
       setError(null);
@@ -102,7 +123,7 @@ export function useExamFormat(): UseExamFormat {
         return false;
       }
     },
-    [isLearner, mode, queryClient, userId],
+    [isLearner, mode, paperEligible, queryClient, userId],
   );
 
   const setFormat = useCallback(
@@ -120,6 +141,8 @@ export function useExamFormat(): UseExamFormat {
   return {
     isLearner,
     ready: !isLearner || profileQuery.isSuccess,
+    paperEligible,
+    modeOptions,
     mode,
     format: examFormatFromGoalMode(mode),
     saveState,

@@ -51,10 +51,12 @@ public sealed class CandidateProfileService(LearnerDbContext db, LearnerService 
             ?? throw ApiException.NotFound("registration_profile_missing", "This account has no registration details.");
         var (status, examDate, examFormat) = NormalizeBooking(request.ExamBookingStatus, request.ExamDate, request.ExamFormat);
 
-        await SaveGoalAsync(userId, professionId, examDate, examFormat, ct);
-
+        // The registered profession is set BEFORE the goal is saved so the goals path judges the exam format (Paper-Based is
+        // Medicine and Nursing only) against the profession the candidate is choosing now, not the one they had before.
         var user = await db.Users.FirstAsync(u => u.Id == userId, ct);
         user.ActiveProfessionId = professionId;
+
+        await SaveGoalAsync(userId, professionId, examDate, examFormat, ct);
 
         var now = clock.GetUtcNow();
         profile.ProfessionId = professionId;

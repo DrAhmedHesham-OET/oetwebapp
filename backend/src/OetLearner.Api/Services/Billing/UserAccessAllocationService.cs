@@ -265,6 +265,22 @@ public sealed class UserAccessAllocationService(
             return await GetAccessAsync(userId, ct);
         }
 
+        // Product rule 5 Dec 2026: a NEW package for a profession other than Medicine or Nursing is Computer-Based only. The grant
+        // defaults to Computer-Based (the admin is not asked to choose) and an explicit Paper-Based choice is refused. Re-granting a
+        // package the learner already holds (the branch above) is an adjustment of an existing subscription and is left as it was.
+        if (!OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaperEligible(learner.ActiveProfessionId))
+        {
+            if (computerBasedOverride == false)
+            {
+                throw ApiException.Validation(
+                    "paper_not_available_for_profession",
+                    "Paper-Based is only available for Medicine and Nursing. Grant this package as Computer-Based.",
+                    [new ApiFieldError("examMode", "paper_not_available_for_profession", "Choose Computer-Based.")]);
+            }
+
+            computerBasedOverride = true;
+        }
+
         if (computerBasedOverride is null && PlanNeedsExamMode(plan) && !await HasSavedExamModeAsync(userId, ct))
         {
             throw ApiException.Validation(

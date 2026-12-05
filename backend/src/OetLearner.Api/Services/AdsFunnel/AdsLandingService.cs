@@ -32,7 +32,6 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
     public const int MaxItemsPerList = 6;
     public static readonly string[] Labels = ["recommended", "ultimate", "best_value", "recall_based", "bundle"];
     private static readonly string[] CurrencyModes = ["local", "usd"];
-    private static readonly string[] Formats = ["computer", "paper"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly (string Id, string Label)[] Professions =
@@ -175,7 +174,9 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
                     .Select(pair => new { code = pair.Key, name = AdsCurrency.CountryName(pair.Key), currency = pair.Value })
                     .ToList(),
             },
-            professions = Professions.Select(p => new { id = p.Id, label = p.Label }).ToList(),
+            // Each profession carries the formats it is offered (the shared allowlist: Medicine and Nursing both, every other profession
+            // Computer-based only), so the page never has to guess and a profession added later is Computer-based until it is allowlisted.
+            professions = Professions.Select(p => new { id = p.Id, label = p.Label, formats = ExamFormatPolicy.FormatsFor(p.Id) }).ToList(),
             formats = new[] { new { id = "computer", label = "Computer-based" }, new { id = "paper", label = "Paper-based" } },
             sections = body?.Sections ?? [],
             lists = body?.Lists ?? [],
@@ -230,7 +231,9 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             {
                 foreach (var (professionId, _) in Professions)
                 {
-                    foreach (var format in Formats)
+                    // Product rule 5 Dec 2026: only Medicine and Nursing are offered Paper-Based. No Paper list is built for any other
+                    // profession, so the landing payload carries no Paper course, package, price or purchase option for it.
+                    foreach (var format in ExamFormatPolicy.FormatsFor(professionId))
                     {
                         var source = PickList(config.Lists, section.Id, tabId, professionId, format);
                         var items = new List<object>();
@@ -428,6 +431,10 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             }
             if (!professionIds.Contains(list.ProfessionId ?? string.Empty)) throw Invalid($"List {where}: unknown profession.");
             if (list.Format is not ("computer" or "paper" or "all")) throw Invalid($"List {where}: format must be computer, paper or all.");
+            if (list.Format == "paper" && list.ProfessionId != "all" && !ExamFormatPolicy.IsPaperEligible(list.ProfessionId))
+            {
+                throw Invalid($"List {where}: Paper-based is only available for Medicine and Nursing.");
+            }
             var items = list.Items ?? [];
             if (items.Count(i => i.Visible) > MaxItemsPerList) throw Invalid($"List {where}: at most {MaxItemsPerList} visible products.");
             foreach (var item in items)

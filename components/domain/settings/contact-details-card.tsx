@@ -6,7 +6,9 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/form-controls';
+import { useAuth } from '@/contexts/auth-context';
 import { apiRequest } from '@/lib/api/client';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { readErrorMessage } from '@/lib/read-error-message';
 
 interface ContactDetails {
@@ -34,6 +36,15 @@ const FORMAT_OPTIONS = [
 /** Where a candidate corrects their mobile and exam booking, and turns each kind of marketing message on or off, at any time. */
 export function ContactDetailsCard() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): for any other profession it is not listed, never shown disabled.
+  // A Paper value saved earlier is shown as "not chosen" and is only ever sent again when the candidate picks a format themselves.
+  const paperOffered = isPaperEligibleProfession(user?.activeProfessionId);
+  const formatOptions = paperOffered ? FORMAT_OPTIONS : FORMAT_OPTIONS.filter((option) => option.value !== 'paper');
+  const formField = (raw: string | null | undefined) => {
+    const value = raw === 'unsure' ? '' : raw ?? '';
+    return value === 'paper' && !paperOffered ? '' : value;
+  };
   const query = useQuery({
     queryKey: ['me', 'contact-details'],
     queryFn: () => apiRequest<ContactDetails>('/v1/me/contact-details'),
@@ -53,17 +64,18 @@ export function ContactDetailsCard() {
     setMobile(current.mobileNumber ?? '');
     setBooking(current.examBookingStatus ?? '');
     setExamDate(current.examDate ?? '');
-    setExamFormat(current.examFormat === 'unsure' ? '' : current.examFormat ?? '');
+    setExamFormat(formField(current.examFormat));
     setMarketingEmail(current.marketingEmailOptIn);
     setMarketingWhatsApp(current.marketingWhatsAppOptIn);
-  }, [query.data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- formField only depends on paperOffered
+  }, [query.data, paperOffered]);
 
   // Only a field the candidate changed is sent, so a past exam date or an old-format number cannot block saving something else.
   const data = query.data;
   const mobileChanged = mobile.trim() !== (data?.mobileNumber ?? '').trim();
   const bookingChanged = booking !== (data?.examBookingStatus ?? '')
     || examDate !== (data?.examDate ?? '')
-    || examFormat !== (data?.examFormat === 'unsure' ? '' : data?.examFormat ?? '');
+    || examFormat !== formField(data?.examFormat);
 
   const save = useMutation({
     mutationFn: () =>
@@ -121,7 +133,7 @@ export function ContactDetailsCard() {
           <Select
             label="Exam Format"
             placeholder="Choose a format"
-            options={FORMAT_OPTIONS}
+            options={formatOptions}
             value={examFormat}
             onChange={(event) => setExamFormat(event.target.value)}
           />

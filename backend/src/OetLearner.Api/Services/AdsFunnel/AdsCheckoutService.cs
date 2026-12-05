@@ -383,10 +383,18 @@ public sealed class AdsCheckoutService(
         }
 
         var format = (context.ExamFormat ?? string.Empty).Trim().ToLowerInvariant();
+        var professionId = Clip(context.ProfessionId, 32)?.ToLowerInvariant();
+        // Product rule 5 Dec 2026: Paper-Based is Medicine and Nursing only. A Paper choice for any other profession (a stale offer,
+        // an old link, a hand-edited request) is stored as Computer-Based, which is what that profession is offered.
+        if (format == ExamFormatPaper && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaperEligible(professionId))
+        {
+            format = ExamFormatComputer;
+        }
+
         var kind = (context.ProductKind ?? string.Empty).Trim().ToLowerInvariant();
         var country = (context.Country ?? string.Empty).Trim().ToUpperInvariant();
         var stored = new StoredContext(
-            Clip(context.ProfessionId, 32)?.ToLowerInvariant(),
+            professionId,
             format is ExamFormatComputer or ExamFormatPaper ? format : null,
             Clip(context.ProductCode, 64),
             kind is "plan" or "addon" ? kind : null,

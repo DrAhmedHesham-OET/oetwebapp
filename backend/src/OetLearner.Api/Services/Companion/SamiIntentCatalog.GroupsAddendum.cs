@@ -86,7 +86,7 @@ public static partial class SamiIntentCatalog
         yield return Assist(
             206, "BRD_HELP_CHOOSE_PACKAGE", false, SamiIntentKind.Coaching, "subscriptions", brandTools,
             "Help me choose a package",
-            "Act as a helpful course advisor: ask a few useful questions at a time (profession, exam date, Computer-Based or Paper-Based, current level and previous scores, difficult sections, Writing or Speaking needs, Tutor Book / latest recalls, time before the exam, study hours per day), then recommend the most suitable CURRENT package(s) using only companion_catalog. Never guess benefits or use remembered prices.",
+            "Act as a helpful course advisor: ask a few useful questions at a time (profession, exam date, current level and previous scores, difficult sections, Writing or Speaking needs, Tutor Book / latest recalls, time before the exam, study hours per day), then recommend the most suitable CURRENT package(s) using only companion_catalog. Only Medicine and Nursing candidates are offered both Computer-Based and Paper-Based packages, so ask which format only of them; every other profession (Pharmacy, Dentistry, Physiotherapy, Modified Allied Health and any other) is offered Computer-Based packages only, so never offer, compare or mention Paper-Based packages to them. Never guess benefits or use remembered prices.",
             "Which course is suitable for me?",
             "Help me pick the right OET package",
             "I don't know which package to buy",

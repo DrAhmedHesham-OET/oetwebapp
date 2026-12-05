@@ -26,6 +26,7 @@ import {
   type AdsProductKind,
 } from '@/lib/api/ads-funnel';
 import { fetchAdminCatalogPresentation } from '@/lib/api/catalog';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 
 const MAX_VISIBLE = 6;
 
@@ -152,8 +153,12 @@ export default function AdsLandingAdminPage() {
   const activeSection = sections.find((section) => section.id === sectionId) ?? sections[0] ?? null;
   const subTabs = activeSection?.subTabs ?? [];
   const activeSubTab = subTabs.length > 0 ? (subTabs.find((tab) => tab.id === subTabId)?.id ?? subTabs[0]!.id) : null;
+  // Paper-Based lists exist for Medicine and Nursing only (product rule 5 Dec 2026; the server refuses to save one for another profession).
+  const paperListAllowed = profession === 'all' || isPaperEligibleProfession(profession);
+  const formatOptions = paperListAllowed ? FORMAT_OPTIONS : FORMAT_OPTIONS.filter((option) => option.value !== 'paper');
+  const activeFormat = paperListAllowed || format !== 'paper' ? format : 'computer';
   const listIndex = config && activeSection
-    ? config.lists.findIndex((list) => sameList(list, activeSection.id, activeSubTab, profession, format))
+    ? config.lists.findIndex((list) => sameList(list, activeSection.id, activeSubTab, profession, activeFormat))
     : -1;
   const list = listIndex >= 0 && config ? config.lists[listIndex]! : null;
   const visibleCount = list?.items.filter((item) => item.visible).length ?? 0;
@@ -179,9 +184,9 @@ export default function AdsLandingAdminPage() {
   const updateList = (mutate: (items: AdsAdminListItem[]) => AdsAdminListItem[]) => {
     if (!activeSection) return;
     updateConfig((draft) => {
-      let target = draft.lists.find((entry) => sameList(entry, activeSection.id, activeSubTab, profession, format));
+      let target = draft.lists.find((entry) => sameList(entry, activeSection.id, activeSubTab, profession, activeFormat));
       if (!target) {
-        target = { sectionId: activeSection.id, subTabId: activeSubTab, professionId: profession, format: format as AdsAdminList['format'], items: [] };
+        target = { sectionId: activeSection.id, subTabId: activeSubTab, professionId: profession, format: activeFormat as AdsAdminList['format'], items: [] };
         draft.lists.push(target);
       }
       target.items = mutate(target.items);
@@ -338,10 +343,14 @@ export default function AdsLandingAdminPage() {
               <NativeSelect
                 label="Profession"
                 value={profession}
-                onChange={(event) => setProfession(event.target.value)}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setProfession(id);
+                  if (id !== 'all' && !isPaperEligibleProfession(id) && format === 'paper') setFormat('computer');
+                }}
                 options={professionIds.map((id) => ({ value: id, label: labelFor(id) }))}
               />
-              <NativeSelect label="Exam" value={format} onChange={(event) => setFormat(event.target.value)} options={FORMAT_OPTIONS} />
+              <NativeSelect label="Exam" value={activeFormat} onChange={(event) => setFormat(event.target.value)} options={formatOptions} />
               <NativeSelect
                 label="Section"
                 value={activeSection?.id ?? ''}

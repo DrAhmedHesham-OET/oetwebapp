@@ -9,6 +9,7 @@ import { CheckCircle2, Crown, Gift, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cardClassName } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { formatPrice } from '@/lib/catalog-presentation';
 import type { WebsitePackage } from '@/lib/catalog-website-packages';
 import { AccessText } from './access-text';
@@ -134,9 +135,10 @@ export function UltimateDetails({
         <section>
           <h4 className="font-bold text-navy">Unlimited practice on the website</h4>
           <p>
-            Writing assessments and live virtual patient Speaking assessments on the website, plus Listening and Reading
-            practice for Computer-Based candidates (Paper-Based candidates get the paper-oriented Listening and Reading
-            resources). No credits are deducted.
+            {/* Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): another profession's card never mentions it. */}
+            {!profession || isPaperEligibleProfession(profession)
+              ? 'Writing assessments and live virtual patient Speaking assessments on the website, plus Listening and Reading practice for Computer-Based candidates (Paper-Based candidates get the paper-oriented Listening and Reading resources). No credits are deducted.'
+              : 'Writing assessments and live virtual patient Speaking assessments on the website, plus Listening and Reading practice. No credits are deducted.'}
           </p>
         </section>
         <section>

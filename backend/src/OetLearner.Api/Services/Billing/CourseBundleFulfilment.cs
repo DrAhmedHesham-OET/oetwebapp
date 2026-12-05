@@ -117,7 +117,7 @@ internal static class CourseBundleFulfilment
         if (credits is not null && !UltimateCoursePolicy.IsUltimatePlanCode(counts.Code))
         {
             // An admin grant states the exam mode explicitly; every other path reads the learner's saved goal.
-            var computerBased = computerBasedOverride ?? await IsComputerBasedAsync(db, subscription.UserId, ct);
+            var computerBased = computerBasedOverride ?? await IsComputerBasedAsync(db, subscription.UserId, adminGrant, ct);
             // The same key the orphan sweep, refund and park paths derive from the subscription (PlanId, as stored).
             var source = adminGrant
                 ? AiPackageCreditSources.AdminPackage(subscription.Id, subscription.PlanId)
@@ -146,8 +146,27 @@ internal static class CourseBundleFulfilment
     }
 
     /// <summary>Computer-Based at grant time: only an EXPLICIT computer / home mode grants the website Listening/Reading exams now; Paper, unsure and a missing mode withhold them until the learner saves a computer mode (never a silent default to Computer-Based, Final Master brief 30 Oct 2026).</summary>
-    private static async Task<bool> IsComputerBasedAsync(LearnerDbContext db, string userId, CancellationToken ct)
+    /// <remarks>
+    /// Product rule 5 Dec 2026 (<see cref="ExamFormatPolicy"/>): a NEW purchase by a profession other than Medicine or Nursing is always
+    /// Computer-Based, whatever the stored goal says (a stale Paper selection, "not sure" or nothing), so its website Listening and Reading
+    /// exams are granted. This reads and writes nothing else: the stored goal and every earlier subscription, lot and entitlement stay
+    /// exactly as they were (no migration), and the later top-up (<c>EnsureBundleListeningReadingAsync</c>) still follows the stored goal only.
+    /// An admin grant is not a candidate purchase and keeps its own rule (an explicit mode, else the stored goal).
+    /// </remarks>
+    private static async Task<bool> IsComputerBasedAsync(LearnerDbContext db, string userId, bool adminGrant, CancellationToken ct)
     {
+        if (!adminGrant)
+        {
+            var professionId = await db.Users.AsNoTracking()
+                .Where(user => user.Id == userId)
+                .Select(user => user.ActiveProfessionId)
+                .FirstOrDefaultAsync(ct);
+            if (!ExamFormatPolicy.IsPaperEligible(professionId))
+            {
+                return true;
+            }
+        }
+
         var mode = await db.Goals.AsNoTracking()
             .Where(goal => goal.UserId == userId)
             .Select(goal => goal.TargetExamMode)

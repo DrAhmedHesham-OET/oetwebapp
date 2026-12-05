@@ -260,6 +260,7 @@ export function CourseBundlesSection({
     data?.formats.find((format) => format.id === selection.format)?.label ??
     (selection.format === 'paper' ? 'Paper-Based' : 'Computer-Based');
   const showSkeleton = loading || !selection.ready;
+  const paperOffered = selection.formats.includes('paper');
 
   return (
     <section
@@ -271,7 +272,11 @@ export function CourseBundlesSection({
       <LearnerSurfaceSectionHeader
         eyebrow="Choose your course"
         title="Full Courses and Crash Courses"
-        description="Pick your profession and your exam format. The price is the same for Paper-Based and Computer-Based exams."
+        description={
+          paperOffered
+            ? 'Pick your profession and your exam format. The price is the same for Paper-Based and Computer-Based exams.'
+            : 'Pick your profession. These courses are Computer-Based.'
+        }
       />
 
       <Card id="bundle-format-card" padding="md" className="scroll-mt-24">
@@ -282,18 +287,22 @@ export function CourseBundlesSection({
             professions={data?.professions}
             ownCategory={selection.ownCategory}
           />
-          <ExamFormatSelector
-            value={selection.format}
-            onChange={selection.changeFormat}
-            formats={data?.formats}
-            saveState={selection.formatSaveState}
-            signedIn={selection.signedIn}
-            unchosen={!selection.formatKnown}
-          />
+          {/* The format selector is removed when Computer-Based is the only format the profession is offered (Paper-Based is Medicine
+              and Nursing only): never a lone chip, never Paper-Based shown disabled. Held back until the learner's profession is known. */}
+          {selection.ready && paperOffered ? (
+            <ExamFormatSelector
+              value={selection.format}
+              onChange={selection.changeFormat}
+              formats={data?.formats}
+              saveState={selection.formatSaveState}
+              signedIn={selection.signedIn}
+              unchosen={!selection.formatKnown}
+            />
+          ) : null}
         </div>
       </Card>
 
-      {formatPrompt && !selection.formatKnown ? (
+      {formatPrompt && paperOffered && !selection.formatKnown ? (
         <InlineAlert variant="warning">
           Choose Computer-Based or Paper-Based above before adding a course, so your Listening and Reading exams are set up correctly.
         </InlineAlert>

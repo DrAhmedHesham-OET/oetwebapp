@@ -293,7 +293,7 @@ export function QuickGrantModal({
                 learnerProfessionId={learnerProfessionId}
                 onChange={clearPlanChoice}
               />
-              {needsExamMode ? <AdminExamModeSelect value={examMode} onChange={setExamMode} /> : null}
+              {needsExamMode ? <AdminExamModeSelect value={examMode} onChange={setExamMode} learnerProfessionId={learnerProfessionId} /> : null}
               {professionMismatch ? (
                 <InlineAlert variant="warning" title="Profession mismatch">
                   <p>

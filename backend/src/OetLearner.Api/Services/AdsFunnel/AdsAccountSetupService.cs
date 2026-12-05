@@ -79,14 +79,25 @@ public sealed class AdsAccountSetupService(
         var heldOrders = await db.BillingQuotes.AsNoTracking()
             .CountAsync(q => q.UserId == userId && q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed, ct);
 
+        var professionId = profile?.ProfessionId ?? user.ActiveProfessionId ?? chosenProfession;
+        var examFormat = goalMode ?? chosenFormat;
+        // Product rule 5 Dec 2026: a registration still in setup never pre-selects Paper-Based for a profession that is not offered it
+        // (an older saved ads choice). Display only: nothing stored is rewritten, and a completed account is reported as it is.
+        if (pending
+            && OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(examFormat)
+            && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaperEligible(professionId))
+        {
+            examFormat = OetLearner.Api.Services.Entitlements.ExamFormatPolicy.Computer;
+        }
+
         return new
         {
             pending,
             firstName = profile?.FirstName,
             lastName = profile?.LastName,
             email = user.Email,
-            professionId = profile?.ProfessionId ?? user.ActiveProfessionId ?? chosenProfession,
-            examFormat = goalMode ?? chosenFormat,
+            professionId,
+            examFormat,
             // A setup-pending account was created without a password anyone knows.
             hasPassword = !pending,
             heldOrders,
@@ -136,6 +147,12 @@ public sealed class AdsAccountSetupService(
         {
             throw ApiException.Validation("exam_format_invalid", "Choose your exam format.",
                 [new ApiFieldError("examFormat", "invalid", "Choose your exam format.")]);
+        }
+        // Product rule 5 Dec 2026: refused up front (before anything is saved) so a refused request leaves the registration as it was.
+        if (OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(examFormat)
+            && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaperEligible(request.ProfessionId))
+        {
+            throw OetLearner.Api.Services.Entitlements.ExamFormatPolicy.PaperNotAvailable();
         }
 
         // Profession, exam booking (date and format when booked) and WelcomeCompletedAt: the Welcome's own save path.

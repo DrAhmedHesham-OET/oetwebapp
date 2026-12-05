@@ -218,14 +218,20 @@ export function AllowanceSummary({ entitlement, credits, examMode }: AllowanceSu
         ) : format ? (
           <p>
             Exam format: <span className="font-semibold text-navy">{examFormatLabel(format)}</span>
-            {' · '}
-            <button
-              type="button"
-              onClick={() => setPendingFormat(paper ? 'computer' : 'paper')}
-              className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              Switch to {examFormatLabel(paper ? 'computer' : 'paper')}
-            </button>
+            {/* Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): a Computer-Based candidate of any other profession has no
+                alternative to switch to, so no switch is offered. A stored Paper choice keeps its way back to Computer-Based. */}
+            {paper || examFormat.paperEligible ? (
+              <>
+                {' · '}
+                <button
+                  type="button"
+                  onClick={() => setPendingFormat(paper ? 'computer' : 'paper')}
+                  className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  Switch to {examFormatLabel(paper ? 'computer' : 'paper')}
+                </button>
+              </>
+            ) : null}
             {examFormat.saveState === 'saved' ? <span role="status" className="ms-2 font-semibold text-success-strong">Saved</span> : null}
           </p>
         ) : (
@@ -238,14 +244,18 @@ export function AllowanceSummary({ entitlement, credits, examMode }: AllowanceSu
             >
               Computer-Based
             </button>
-            {' or '}
-            <button
-              type="button"
-              onClick={() => { void examFormat.setFormat('paper'); }}
-              className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              Paper-Based
-            </button>
+            {examFormat.paperEligible ? (
+              <>
+                {' or '}
+                <button
+                  type="button"
+                  onClick={() => { void examFormat.setFormat('paper'); }}
+                  className="min-h-11 font-semibold text-primary hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  Paper-Based
+                </button>
+              </>
+            ) : null}
             {examFormat.saveState === 'error' ? <span role="status" className="ms-2 font-semibold text-danger-strong">{examFormat.error}</span> : null}
           </p>
         )}

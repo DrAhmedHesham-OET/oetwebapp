@@ -12,6 +12,12 @@
  * kept in localStorage; with neither it is Computer-Based. A signed-in learner who changes it saves it to their goals
  * (`targetExamMode`) so entitlements follow, and a stored visitor choice is also applied to an unset/unsure goal at
  * purchase time (`applyFormatAtPurchase`).
+ *
+ * Paper-Based is Medicine and Nursing only (change request 5 Dec 2026, `isPaperEligibleProfession`). For every other profession the
+ * format is Computer-Based, automatically: the selector is removed (`formats` has one entry), a Paper value from the saved goal, the
+ * visitor's stored choice or a `?format=paper` link is ignored for the cards, switching TO such a profession clears a Paper selection,
+ * and nothing is written to the learner's goal at purchase (the server grants a new purchase as Computer-Based). A saved Paper goal of
+ * an existing subscriber is never rewritten here: this hook only changes what is OFFERED for a new purchase.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/contexts/auth-context';
@@ -20,7 +26,7 @@ import {
   resolveCourseCategory,
   type CourseCategoryId,
 } from '@/lib/billing/course-category';
-import { examFormatFromGoalMode } from '@/lib/billing/exam-format';
+import { examFormatFromGoalMode, isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { useQueryClient, useUserProfileQuery } from '@/lib/query/hooks';
 import type { BundleExamFormat } from '@/lib/types/catalog-bundles';
 
@@ -96,8 +102,11 @@ export interface BundleSelection {
   /** The signed-in learner's own course category, or null for a visitor / a learner without a profession. */
   ownCategory: CourseCategoryId | null;
   profession: CourseCategoryId;
+  /** Selects a profession. Switching to one that is not offered Paper-Based clears any Paper selection. */
   setProfession: (profession: CourseCategoryId) => void;
   format: BundleExamFormat;
+  /** The formats the selected profession is offered: both for Medicine and Nursing, Computer-Based only for every other profession. */
+  formats: readonly BundleExamFormat[];
   /**
    * True once the exam format is actually known: chosen on this page, saved on the learner's goal, or remembered from an earlier
    * visit. The cards still preview Computer-Based before that, but a course is not added until it is (Final Master brief, 30 Oct
@@ -133,10 +142,14 @@ export function useBundleSelection(): BundleSelection {
     [isLearner, ownProfessionId],
   );
   const profession = professionChoice ?? ownCategory ?? 'medicine';
+  const paperOffered = isPaperEligibleProfession(profession);
+  const formats = useMemo<readonly BundleExamFormat[]>(() => (paperOffered ? ['computer', 'paper'] : ['computer']), [paperOffered]);
 
   const goalFormat = isLearner ? formatFromGoalMode(profile?.targetExamMode) : null;
-  const format = formatChoice ?? goalFormat ?? storedFormat ?? 'computer';
-  const formatKnown = formatChoice !== null || goalFormat !== null || storedFormat !== null;
+  // A profession that is not offered Paper-Based is Computer-Based whatever else says Paper (saved goal, stored choice, link, a stale
+  // selection), and that is already a known format, so a course can be added without asking.
+  const format: BundleExamFormat = paperOffered ? (formatChoice ?? goalFormat ?? storedFormat ?? 'computer') : 'computer';
+  const formatKnown = !paperOffered || formatChoice !== null || goalFormat !== null || storedFormat !== null;
 
   const saveFormatToGoals = useCallback(
     async (next: BundleExamFormat) => {
@@ -156,8 +169,20 @@ export function useBundleSelection(): BundleSelection {
     [queryClient, userId],
   );
 
+  const selectProfession = useCallback((next: CourseCategoryId) => {
+    setProfessionChoice(next);
+    if (!isPaperEligibleProfession(next)) {
+      // Switching to a profession that is not offered Paper-Based clears the Paper selection for this new purchase (a visitor's
+      // remembered choice included). Only this page's choice is cleared: the saved goal of an existing subscriber is left as it is.
+      setFormatChoice((current) => (current === 'paper' ? null : current));
+      if (readStoredExamFormat() === 'paper') writeStoredExamFormat('computer');
+    }
+  }, []);
+
   const changeFormat = useCallback(
     (next: BundleExamFormat) => {
+      // Paper-Based is not offered to this profession (a stale control or an old call): ignored.
+      if (next === 'paper' && !paperOffered) return;
       setFormatChoice(next);
       writeStoredExamFormat(next);
       // A learner on `home` already stands for Computer-Based; do not overwrite that goal with `computer`.
@@ -167,16 +192,19 @@ export function useBundleSelection(): BundleSelection {
         setFormatSaveState('idle');
       }
     },
-    [goalFormat, isLearner, profile, saveFormatToGoals],
+    [goalFormat, isLearner, paperOffered, profile, saveFormatToGoals],
   );
 
   const applyFormatAtPurchase = useCallback(() => {
     if (!isLearner || !profile) return;
+    // Not offered Paper-Based: Computer-Based is automatic, the goal is not written (no change to a saved Paper goal, no top-up), and the
+    // server grants the new purchase as Computer-Based for this profession.
+    if (!paperOffered) return;
     // The format the cards showed is the one the purchase must be granted under: a choice made on this page (selector or
     // website link) always wins; an earlier visitor choice only fills a goal that was never set. Never the silent default.
     const chosen = formatChoice ?? (goalFormat === null ? storedFormat : null);
     if (chosen && chosen !== goalFormat) void saveFormatToGoals(chosen);
-  }, [formatChoice, goalFormat, isLearner, profile, saveFormatToGoals, storedFormat]);
+  }, [formatChoice, goalFormat, isLearner, paperOffered, profile, saveFormatToGoals, storedFormat]);
 
   // Website links carry the visitor's selection: /subscriptions?profession=nursing&format=paper (the deep link also
   // arrives through the sign-in/register `next`). Read once after mount so server and client markup match.
@@ -188,11 +216,20 @@ export function useBundleSelection(): BundleSelection {
       // Sync-to-URL on mount only; there is no earlier moment the browser location is readable.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setProfessionChoice(requestedProfession as CourseCategoryId);
+      // Landing on a profession that is not offered Paper-Based also clears a Paper choice remembered from an earlier visit.
+      if (!isPaperEligibleProfession(requestedProfession) && readStoredExamFormat() === 'paper') writeStoredExamFormat('computer');
     }
     if (isExamFormat(requestedFormat)) {
+      // A link such as ?profession=pharmacy&format=paper (an old website link, a bookmark) lands on Computer-Based: Paper-Based is
+      // honoured only for a profession that is offered it. With no profession in the link the derived `format` above decides.
+      const linkedProfessionOffersPaper =
+        requestedProfession && LINKABLE_PROFESSIONS.includes(requestedProfession)
+          ? isPaperEligibleProfession(requestedProfession)
+          : true;
+      const linkedFormat: BundleExamFormat = requestedFormat === 'paper' && !linkedProfessionOffersPaper ? 'computer' : requestedFormat;
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFormatChoice(requestedFormat);
-      writeStoredExamFormat(requestedFormat);
+      setFormatChoice(linkedFormat);
+      writeStoredExamFormat(linkedFormat);
     }
   }, []);
 
@@ -201,8 +238,9 @@ export function useBundleSelection(): BundleSelection {
     signedIn: isAuthenticated,
     ownCategory,
     profession,
-    setProfession: setProfessionChoice,
+    setProfession: selectProfession,
     format,
+    formats,
     formatKnown,
     changeFormat,
     formatSaveState,

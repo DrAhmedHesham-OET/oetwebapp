@@ -10,6 +10,7 @@ import { apiRequest } from '@/lib/api/client';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 import { OET_PROFESSIONS } from '@/lib/auth/oet-professions';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { readErrorMessage } from '@/lib/read-error-message';
 
 const BOOKING_CHOICES = [
@@ -36,6 +37,15 @@ function WelcomeForm() {
   const [examFormat, setExamFormat] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): for any other profession it is not listed, never shown disabled.
+  const formatChoices = isPaperEligibleProfession(professionId)
+    ? FORMAT_CHOICES
+    : FORMAT_CHOICES.filter((choice) => choice.value !== 'paper');
+  const chooseProfession = (id: string) => {
+    setProfessionId(id);
+    // Switching to a profession that is not offered Paper-Based clears a Paper choice made for the previous one.
+    if (!isPaperEligibleProfession(id)) setExamFormat((current) => (current === 'paper' ? '' : current));
+  };
 
   useEffect(() => {
     if (!loading && !isAuthenticated) router.replace(AUTH_ROUTES.signIn);
@@ -100,7 +110,7 @@ function WelcomeForm() {
             className={styles.select}
             required
             value={professionId}
-            onChange={(event) => setProfessionId(event.target.value)}
+            onChange={(event) => chooseProfession(event.target.value)}
           >
             <option value="">Select your profession</option>
             {OET_PROFESSIONS.map((profession) => (
@@ -144,7 +154,7 @@ function WelcomeForm() {
             </div>
             <fieldset className={styles.field}>
               <legend>Exam Format</legend>
-              {FORMAT_CHOICES.map((choice) => (
+              {formatChoices.map((choice) => (
                 <label key={choice.value} className={styles.checkbox} htmlFor={`format-${choice.value}`}>
                   <input
                     id={`format-${choice.value}`}

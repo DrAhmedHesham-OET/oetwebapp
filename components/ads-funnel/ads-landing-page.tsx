@@ -8,7 +8,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { isApiError } from '@/lib/api/client';
-import { fetchAdsLanding, type AdsAttribution, type AdsLanding, type AdsList, type AdsSection } from '@/lib/api/ads-funnel';
+import { fetchAdsLanding, type AdsAttribution, type AdsExamFormat, type AdsLanding, type AdsList, type AdsSection } from '@/lib/api/ads-funnel';
 import { fetchPublicCatalog } from '@/lib/api/catalog';
 import { fetchCatalogBundles, findCatalogBundle } from '@/lib/api/catalog-bundles';
 import { buildAdsCard, formatAdsPrice, type AdsCard } from '@/lib/ads-funnel/cards';
@@ -171,8 +171,14 @@ export function AdsLandingPage() {
   }, []);
 
   const visibleSections = useMemo(() => (landing?.sections ?? []).filter((section) => section.visible), [landing]);
-  const professionValid = Boolean(selection.profession && landing?.professions.some((p) => p.id === selection.profession));
-  const formatValid = Boolean(selection.format && landing?.formats.some((f) => f.id === selection.format));
+  const activeProfession = landing?.professions.find((p) => p.id === selection.profession) ?? null;
+  const professionValid = activeProfession !== null;
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026). For any other profession the format step is not shown, Computer-Based
+  // is the format, and a Paper-Based link, a stale selection or a cached reply is coerced to it here, before a card or a checkout is built.
+  const paperOffered = Boolean(activeProfession?.formats.includes('paper'));
+  const format: string | null = activeProfession && !paperOffered ? 'computer' : selection.format;
+  const formatOptions = (landing?.formats ?? []).filter((option) => !activeProfession || activeProfession.formats.includes(option.id as AdsExamFormat));
+  const formatValid = Boolean(format && formatOptions.some((option) => option.id === format));
   const activeSection = visibleSections.find((section) => section.id === selection.category) ?? visibleSections[0] ?? null;
   const visibleSubTabs = activeSection?.subTabs ?? [];
   const activeSub = visibleSubTabs.find((tab) => tab.id === selection.sub)?.id ?? visibleSubTabs[0]?.id ?? null;
@@ -180,19 +186,19 @@ export function AdsLandingPage() {
 
   const cards = useMemo<AdsCard[]>(() => {
     if (!landing || !activeSection || !professionValid || !formatValid || mocksSoon) return [];
-    const list = findList(landing.lists, activeSection, activeSub, selection.profession!, selection.format!);
+    const list = findList(landing.lists, activeSection, activeSub, selection.profession!, format!);
     if (!list) return [];
     const result: AdsCard[] = [];
     for (const item of list.items) {
       const product = landing.products[item.code];
       if (!product) continue;
-      if (product.formats.length > 0 && !product.formats.includes(selection.format!)) continue;
+      if (product.formats.length > 0 && !product.formats.includes(format!)) continue;
       if (product.professions.length > 0 && !product.professions.includes('all') && !product.professions.includes(selection.profession!)) continue;
-      result.push(buildAdsCard(item, product, presentation, findCatalogBundle(bundles, product.code), selection.format));
+      result.push(buildAdsCard(item, product, presentation, findCatalogBundle(bundles, product.code), format));
       if (result.length >= MAX_CARDS) break;
     }
     return result;
-  }, [activeSection, activeSub, bundles, formatValid, landing, mocksSoon, presentation, professionValid, selection.format, selection.profession]);
+  }, [activeSection, activeSub, bundles, format, formatValid, landing, mocksSoon, presentation, professionValid, selection.profession]);
 
   useEffect(() => {
     const category = activeSection ? `${activeSection.id}${activeSub ? `/${activeSub}` : ''}` : null;
@@ -222,11 +228,11 @@ export function AdsLandingPage() {
   const startCheckout = (card: AdsCard) => {
     const category = activeSection ? `${activeSection.id}${activeSub ? `/${activeSub}` : ''}` : null;
     trackAdsEvent('select_item', { itemId: card.code, itemCategory: category, value: card.product.displayPrice, currency: card.product.displayCurrency });
-    update({ product: card.code });
+    update({ product: card.code, format });
     setCheckout({
       card,
       professionId: selection.profession,
-      examFormat: selection.format,
+      examFormat: format,
       country: landing?.currency.country ?? null,
       displayCurrency: landing?.currency.code ?? null,
       attribution,
@@ -234,7 +240,7 @@ export function AdsLandingPage() {
   };
 
   const saveForCheckout = (chosen: AdsCheckoutSelection) => {
-    const query = selectionQuery({ ...selection, product: chosen.card.code });
+    const query = selectionQuery({ ...selection, format: chosen.examFormat, product: chosen.card.code });
     saveAdsContext({
       attribution: chosen.attribution,
       professionId: chosen.professionId,
@@ -257,6 +263,10 @@ export function AdsLandingPage() {
   }, [landing]);
   const showSticky = !heroVisible && !packagesVisible && !checkout;
   const localCurrencies = [...new Set((currency?.supportedCountries ?? []).map((country) => country.currency).filter((code) => code !== 'USD'))].join(', ');
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): a profession that is not offered it is never told about it here.
+  const formatFaq: readonly [string, string] = professionValid && !paperOffered
+    ? ['Which exam format are the packages for?', 'The courses and packages for your profession are Computer-Based, and every package shown matches it.']
+    : ['Computer-based or paper-based?', 'Medicine and Nursing candidates choose the format they are sitting, and we only show packages and practice that match it. Every other profession studies Computer-Based.'];
   const faq = [
     [
       'Which package is right for me?',
@@ -272,7 +282,7 @@ export function AdsLandingPage() {
         localCurrencies ? ` We show local prices in ${localCurrencies} for those countries, and US dollars everywhere else.` : ''
       }`,
     ],
-    ['Computer-based or paper-based?', 'Choose the format you are sitting. We only show packages and practice that match it.'],
+    formatFaq,
     ['How long can I use it?', 'Most packages give 6 months of access. The Ultimate course gives a full year, and TutorBook updates stay with you even after access ends.'],
     ['Do I need an account first?', 'No. Enter your name and email, confirm a 6-digit code, pay, then finish your account. It takes a few minutes.'],
   ] as const;
@@ -335,7 +345,7 @@ export function AdsLandingPage() {
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
           <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Find your OET package</p>
           <h2 id="ads-find-package" className="mt-3 font-display text-[1.9rem] font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-[2.6rem]">
-            Three quick choices. Only packages that fit you.
+            {professionValid && !paperOffered ? 'Two quick choices. Only packages that fit you.' : 'Three quick choices. Only packages that fit you.'}
           </h2>
 
           {currency ? (
@@ -398,25 +408,32 @@ export function AdsLandingPage() {
                   options={landing.professions}
                   value={professionValid ? selection.profession : null}
                   onChange={(id) => {
-                    update({ profession: id, product: null });
+                    const next = landing.professions.find((p) => p.id === id);
+                    // Switching to a profession that is not offered Paper-Based clears a Paper choice and selects Computer-Based, so the
+                    // Computer catalogue shows at once; switching from one to Medicine or Nursing asks for the format again.
+                    const nextFormat = next && !next.formats.includes('paper') ? 'computer' : activeProfession && !paperOffered ? null : selection.format;
+                    update({ profession: id, format: nextFormat, product: null });
                     trackAdsEvent('profession_selected', { itemCategory: id });
                   }}
                 />
               </Step>
 
-              <Step number={2} title="Exam format">
-                <ChoiceGroup
-                  name="format"
-                  options={landing.formats}
-                  value={formatValid ? selection.format : null}
-                  onChange={(id) => {
-                    update({ format: id, product: null });
-                    trackAdsEvent('exam_format_selected', { itemCategory: id });
-                  }}
-                />
-              </Step>
+              {/* The format step exists only where there is a real choice (Medicine and Nursing): never a lone chip, never Paper-Based disabled. */}
+              {professionValid && paperOffered ? (
+                <Step number={2} title="Exam format">
+                  <ChoiceGroup
+                    name="format"
+                    options={formatOptions}
+                    value={formatValid ? format : null}
+                    onChange={(id) => {
+                      update({ format: id, product: null });
+                      trackAdsEvent('exam_format_selected', { itemCategory: id });
+                    }}
+                  />
+                </Step>
+              ) : null}
 
-              <Step number={3} title="What would you like to study?">
+              <Step number={professionValid && paperOffered ? 3 : 2} title="What would you like to study?">
                 <div role="tablist" aria-label="Categories" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {visibleSections.map((section) => {
                     const soon = section.id === 'mocks' && (section.comingSoon || !landing.mocks.enabled);
@@ -475,18 +492,20 @@ export function AdsLandingPage() {
                 </div>
               ) : !professionValid || !formatValid ? (
                 <p className="rounded-card border border-dashed border-border bg-surface p-5 text-sm text-muted">
-                  Choose your profession and exam format to see the packages that fit you.
+                  {professionValid ? 'Choose your exam format to see the packages that fit you.' : 'Choose your profession to see the packages that fit you.'}
                 </p>
               ) : cards.length === 0 ? (
                 <p className="rounded-card border border-dashed border-border bg-surface p-5 text-sm text-muted">
-                  There is no package in this category for your profession and exam format. Please choose another category.
+                  {paperOffered
+                    ? 'There is no package in this category for your profession and exam format. Please choose another category.'
+                    : 'There is no package in this category for your profession. Please choose another category.'}
                 </p>
               ) : (
                 <div className="space-y-5">
                   {compareCards.length === 2 ? (
                     <AdsCompare
                       cards={[compareCards[0]!, compareCards[1]!]}
-                      format={selection.format}
+                      format={format}
                       onClear={() => setCompare([])}
                       onSelect={startCheckout}
                     />

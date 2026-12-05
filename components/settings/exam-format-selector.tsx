@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { SaveStatus } from '@/components/settings/save-status';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EXAM_MODE_OPTIONS, useExamFormat } from '@/hooks/use-exam-format';
+import { useExamFormat } from '@/hooks/use-exam-format';
 import { cn } from '@/lib/utils';
 
 /**
@@ -13,9 +13,12 @@ import { cn } from '@/lib/utils';
  * the home allowance panel, the catalogue and the /goals form (hooks/use-exam-format), and saves the moment a choice is made.
  */
 export function ExamFormatSelector() {
-  const { isLearner, ready, mode, setMode, saveState, error, isSaving } = useExamFormat();
+  const { isLearner, ready, mode, setMode, saveState, error, isSaving, paperEligible, modeOptions } = useExamFormat();
 
   if (!isLearner) return null;
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): for every other profession it is not listed at all, never shown
+  // disabled. A stored Paper value from before is shown as a note, never rewritten here.
+  const storedPaperOnly = !paperEligible && mode === 'paper';
 
   return (
     <Card id="exam-format" className="scroll-mt-24 space-y-4">
@@ -24,19 +27,28 @@ export function ExamFormatSelector() {
           <Laptop className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-navy">Computer / Paper selection</h3>
+          <h3 className="text-base font-semibold text-navy">{paperEligible ? 'Computer / Paper selection' : 'Exam format'}</h3>
           <p className="mt-0.5 text-sm text-muted">
-            Tell us how you will sit the OET. Paper-Based hides the website Listening and Reading exams; nothing is removed, and you can switch back at any time.
+            {paperEligible
+              ? 'Tell us how you will sit the OET. Paper-Based hides the website Listening and Reading exams; nothing is removed, and you can switch back at any time.'
+              : 'Tell us how you will sit the OET. Your courses and packages are Computer-Based.'}
           </p>
         </div>
       </div>
+
+      {storedPaperOnly ? (
+        <p className="rounded-xl bg-background-light px-3 py-2.5 text-sm text-muted">
+          Your account is currently set to Paper-Based from an earlier choice. Nothing has changed on your account.
+          Choose an option below to change it.
+        </p>
+      ) : null}
 
       {!ready ? (
         <Skeleton className="h-28 rounded-xl" />
       ) : (
         <fieldset disabled={isSaving} className="space-y-2">
           <legend className="sr-only">Exam format</legend>
-          {EXAM_MODE_OPTIONS.map((option) => {
+          {modeOptions.map((option) => {
             const selected = mode === option.value;
             const inputId = `exam-format-${option.value}`;
             return (

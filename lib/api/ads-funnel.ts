@@ -5,6 +5,7 @@
  * Every call goes through the shared API client (same proxy, headers, retries and ApiError shape).
  */
 import { apiRequest } from './client';
+import { isPaperEligibleProfession } from '../billing/exam-format';
 import type { AuthSession } from '../types/auth';
 
 // ── Landing (7.1) ─────────────────────────────────────────────────────────
@@ -37,6 +38,15 @@ export interface AdsCurrencyInfo {
 export interface AdsOption {
   id: string;
   label: string;
+}
+
+/**
+ * A profession on the ads page with the exam formats it is offered. Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026), so
+ * every other profession carries `["computer"]` and the page shows no format choice for it. The server sends this list; the client
+ * never trusts a `paper` the allowlist does not grant (an older API build, a cached reply).
+ */
+export interface AdsProfession extends AdsOption {
+  formats: AdsExamFormat[];
 }
 
 export interface AdsSection {
@@ -76,7 +86,7 @@ export interface AdsProduct {
 
 export interface AdsLanding {
   currency: AdsCurrencyInfo;
-  professions: AdsOption[];
+  professions: AdsProfession[];
   formats: AdsOption[];
   sections: AdsSection[];
   lists: AdsList[];
@@ -106,6 +116,16 @@ function normalizeOption(raw: unknown): AdsOption | null {
   const o = obj(raw);
   const id = str(o.id);
   return id ? { id, label: str(o.label, id) } : null;
+}
+
+/** The formats a profession is offered: the server's list narrowed by the shared allowlist; Computer-Based is always there. */
+function normalizeProfession(raw: unknown): AdsProfession | null {
+  const option = normalizeOption(raw);
+  if (!option) return null;
+  const sent = arr<string>(obj(raw).formats).filter((x) => x === 'computer' || x === 'paper');
+  const formats: AdsExamFormat[] = ['computer'];
+  if (isPaperEligibleProfession(option.id) && (sent.length === 0 || sent.includes('paper'))) formats.push('paper');
+  return { ...option, formats };
 }
 
 function normalizeLabel(value: unknown): AdsCardLabel | null {
@@ -147,7 +167,7 @@ export function normalizeAdsLanding(raw: unknown): AdsLanding {
         .filter((c) => typeof c.code === 'string' && c.code)
         .map((c) => ({ code: str(c.code), name: str(c.name, str(c.code)), currency: str(c.currency) })),
     },
-    professions: arr(root.professions).map(normalizeOption).filter((o): o is AdsOption => o !== null),
+    professions: arr(root.professions).map(normalizeProfession).filter((o): o is AdsProfession => o !== null),
     formats: arr(root.formats).map(normalizeOption).filter((o): o is AdsOption => o !== null),
     sections: arr(root.sections).map((s) => {
       const o = obj(s);
@@ -171,7 +191,9 @@ export function normalizeAdsLanding(raw: unknown): AdsLanding {
           return { code: str(it.code), kind: (it.kind === 'addon' ? 'addon' : 'plan') as AdsProductKind, label: normalizeLabel(it.label) };
         }).filter((i) => i.code),
       };
-    }),
+    })
+      // A Paper-Based list for a profession that is not offered it is never used (an older or cached reply could still carry one).
+      .filter((list) => list.format !== 'paper' || isPaperEligibleProfession(list.professionId)),
     products,
     mocks: {
       enabled: mocks.enabled === true,
@@ -429,7 +451,9 @@ function normalizeAdminConfig(raw: unknown): AdsAdminConfig {
           visible: i.visible !== false,
         })).filter((i) => i.code),
       };
-    }),
+    })
+      // A stored Paper-Based list for a profession that is not offered it is left out, so it cannot block the next save (the server refuses it).
+      .filter((list) => list.format !== 'paper' || list.professionId === 'all' || isPaperEligibleProfession(list.professionId)),
     mocksEnabled: o.mocksEnabled === true,
   };
 }

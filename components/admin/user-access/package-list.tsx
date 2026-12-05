@@ -332,6 +332,7 @@ export function PackageList({
           <AdminExamModeSelect
             id="add-package-exam-mode"
             value={examMode}
+            learnerProfessionId={learnerProfessionId}
             onChange={(mode) => {
               setExamMode(mode);
               syncDraft(planCode, startsAt, expiryOverride, makePrimary, overrideProfession, mode);

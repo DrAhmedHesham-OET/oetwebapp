@@ -427,7 +427,7 @@ public partial class LearnerService
 
     public async Task<object> PatchGoalsAsync(string userId, PatchGoalsRequest request, CancellationToken cancellationToken)
     {
-        await EnsureLearnerProfileAsync(userId, cancellationToken);
+        var learnerUser = await EnsureLearnerProfileAsync(userId, cancellationToken);
         await EnsureUserAsync(userId, cancellationToken);
         // Goals, exam date and exam format are settings, not paid content: a subscription freeze pauses paid access only, so they
         // stay editable while frozen (owner handover 2 Nov 2026, section 02). No EnsureLearnerMutationAllowedAsync here.
@@ -452,6 +452,27 @@ public partial class LearnerService
         if (request.PreviousAttempts.HasValue && request.PreviousAttempts.Value < 0)
             throw ApiException.Validation("invalid_previous_attempts", "Previous attempts cannot be negative.", [new ApiFieldError("previousAttempts", "out_of_range", "Must be 0 or greater.")]);
 
+        // Validated BEFORE anything is applied, so a refused request leaves the tracked goal untouched.
+        var newExamMode = request.TargetExamMode is null ? null : NormalizeExamMode(request.TargetExamMode);
+        // Product rule 5 Dec 2026: only Medicine and Nursing may CHOOSE Paper-Based. This is the one choke point every entry point
+        // (Settings, Welcome, contact details, the ads funnel, the catalogue purchase, a direct API call) writes through, so a
+        // direct link, a stale offer or an old client cannot slip a new Paper choice past the screens. An UNCHANGED stored Paper
+        // value is never rejected or rewritten (a legacy subscriber saving other goals keeps their format: no migration).
+        // The account's registered profession is the one checkout and fulfilment use, so it must be eligible too; the goal's own
+        // profession is only a fallback for an account that has none.
+        if (request.TargetExamMode is not null
+            && OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(newExamMode)
+            && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(goal.TargetExamMode))
+        {
+            var paperProfessionSignals = string.IsNullOrWhiteSpace(request.ProfessionId) && string.IsNullOrWhiteSpace(learnerUser.ActiveProfessionId)
+                ? new string?[] { goal.ProfessionId }
+                : new string?[] { request.ProfessionId, learnerUser.ActiveProfessionId };
+            if (OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsNewPaperBlocked(newExamMode, paperProfessionSignals))
+            {
+                throw OetLearner.Api.Services.Entitlements.ExamFormatPolicy.PaperNotAvailable();
+            }
+        }
+
         var planInputsBefore = StudyPlanInputs(goal);
         goal.ExamFamilyCode = examFamilyCode;
         if (!string.IsNullOrWhiteSpace(request.ProfessionId)) goal.ProfessionId = request.ProfessionId;
@@ -471,7 +492,7 @@ public partial class LearnerService
         if (request.TargetCountry is not null) goal.TargetCountry = TargetCountryOptions.Canonicalize(request.TargetCountry);
         if (request.TargetOrganization is not null) goal.TargetOrganization = request.TargetOrganization;
         if (request.DraftState is not null) goal.DraftStateJson = JsonSupport.Serialize(request.DraftState);
-        if (request.TargetExamMode is not null) goal.TargetExamMode = NormalizeExamMode(request.TargetExamMode);
+        if (request.TargetExamMode is not null) goal.TargetExamMode = newExamMode;
         if (request.ConfidenceLevel is not null) goal.ConfidenceLevel = NormalizeConfidence(request.ConfidenceLevel);
 
         goal.UpdatedAt = DateTimeOffset.UtcNow;

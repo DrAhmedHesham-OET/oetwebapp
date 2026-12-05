@@ -86,6 +86,12 @@ export interface CatalogBundleAddOn {
 export interface CatalogBundleProfession {
   id: CourseCategoryId;
   label: string;
+  /**
+   * The exam formats this profession is offered (product rule 5 Dec 2026): `["computer","paper"]` for Medicine and Nursing,
+   * `["computer"]` for every other profession. Absent from an older API build, where the web app derives the same table
+   * from `isPaperEligibleProfession`.
+   */
+  formats?: BundleExamFormat[];
 }
 
 export interface CatalogBundleFormat {

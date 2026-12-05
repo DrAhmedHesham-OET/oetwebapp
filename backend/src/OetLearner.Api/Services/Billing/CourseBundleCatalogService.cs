@@ -24,7 +24,7 @@ public sealed record CatalogBundleResponse(
 /// <summary>Pay-the-difference move from a Classic course to its upgrade (Classic to Full OET Course, Classic Nursing to Nursing Premium); <c>Difference</c> is the live price gap.</summary>
 public sealed record CatalogClassicUpgrade(string FromCode, string ToCode, string ToName, decimal Difference);
 
-public sealed record CatalogBundleProfession(string Id, string Label);
+public sealed record CatalogBundleProfession(string Id, string Label, IReadOnlyList<string> Formats);
 
 public sealed record CatalogBundleFormat(string Id, string Label);
 
@@ -166,7 +166,7 @@ public static class CourseBundleCatalogService
         "/ai-packages?tab=separate&skill=speaking");
 
     private static readonly IReadOnlyList<CatalogBundleProfession> Professions =
-        ProfessionTable.Select(p => new CatalogBundleProfession(p.Id, p.Label)).ToList();
+        ProfessionTable.Select(p => new CatalogBundleProfession(p.Id, p.Label, ExamFormatPolicy.FormatsFor(p.Id))).ToList();
 
     private static readonly IReadOnlyList<CatalogBundleFormat> Formats =
     [
@@ -340,6 +340,10 @@ public static class CourseBundleCatalogService
     private static List<CatalogBundleItem> BuildIncluded(BundleDef def, BillingPlan plan, bool tutorBookPermanent)
     {
         var unlimited = UltimateCoursePolicy.IsUltimatePlanCode(plan.Code);
+        // Product rule 5 Dec 2026: only Medicine and Nursing are offered Paper-Based (the Crash family, profession "all", serves both and the
+        // reader's own profession decides). A card built for any other profession carries no Paper-only line and offers Computer-Based only.
+        var paperOffered = def.Profession == "all" || ExamFormatPolicy.IsPaperEligible(def.Profession);
+        var cardFormats = paperOffered ? Both : ComputerOnly;
         var items = new List<CatalogBundleItem>
         {
             new CatalogBundleItem(
@@ -347,21 +351,21 @@ public static class CourseBundleCatalogService
                 def.Family == "crash" ? "Full recorded Crash Course + materials" : "Full recorded course, videos & study materials",
                 null,
                 null,
-                Both),
+                cardFormats),
         };
 
         // Human service (personally assessed by Dr Ahmed Hesham, an expert tutor) is labelled apart from the website
         // assessments, and a website assessment is never presented as human-marked (v4 brief, 29 Oct 2026).
-        AddCount(items, "personal_letters", "Personal Writing Letters", "Personally assessed by Dr Ahmed Hesham", plan.BundledWritingAssessments, false, Both);
-        AddCount(items, "private_session", "Private Speaking Session with an Expert Tutor", null, plan.BundledSpeakingSessions, false, Both);
-        AddCount(items, "website_writing", "Website Writing Assessments", null, plan.WebsiteWritingAssessments, unlimited, Both);
-        AddCount(items, "website_speaking", "Website Speaking Cards", "Live Virtual Patient Speaking Practice", plan.WebsiteSpeakingCards, unlimited, Both);
+        AddCount(items, "personal_letters", "Personal Writing Letters", "Personally assessed by Dr Ahmed Hesham", plan.BundledWritingAssessments, false, cardFormats);
+        AddCount(items, "private_session", "Private Speaking Session with an Expert Tutor", null, plan.BundledSpeakingSessions, false, cardFormats);
+        AddCount(items, "website_writing", "Website Writing Assessments", null, plan.WebsiteWritingAssessments, unlimited, cardFormats);
+        AddCount(items, "website_speaking", "Website Speaking Cards", "Live Virtual Patient Speaking Practice", plan.WebsiteSpeakingCards, unlimited, cardFormats);
         AddCount(items, "website_listening", "Website Listening Exams", "Computer-Based", plan.WebsiteListeningExams, unlimited, ComputerOnly);
         AddCount(items, "website_reading", "Website Reading Exams", "Computer-Based", plan.WebsiteReadingExams, unlimited, ComputerOnly);
 
         // The two Paper-Based lines ride with website Writing: a Paper candidate has no website Listening or Reading
         // exams, so these replace them (the card never shows a negative "No online Listening or Reading" line).
-        if (unlimited || plan.WebsiteWritingAssessments > 0)
+        if (paperOffered && (unlimited || plan.WebsiteWritingAssessments > 0))
         {
             items.Add(new CatalogBundleItem(
                 "paper_resources",
@@ -386,17 +390,17 @@ public static class CourseBundleCatalogService
                     ? "10 full recall-based exams, model answers, scripts & rationales, permanent updates"
                     : "10 full recall-based exams, model answers, scripts & rationales",
                 null,
-                Both));
+                cardFormats));
         }
 
         if (plan.BundledBasicEnglish || unlimited)
         {
-            items.Add(new CatalogBundleItem("basic_english", "Basic English Course (gift)", null, null, Both));
+            items.Add(new CatalogBundleItem("basic_english", "Basic English Course (gift)", null, null, cardFormats));
         }
 
         if (unlimited || CompanionPackagePolicy.IsEligible(plan.ProductCategory, plan.Code))
         {
-            items.Add(new CatalogBundleItem("sami", "SAMI 24/7", null, null, Both));
+            items.Add(new CatalogBundleItem("sami", "SAMI 24/7", null, null, cardFormats));
         }
 
         return items;

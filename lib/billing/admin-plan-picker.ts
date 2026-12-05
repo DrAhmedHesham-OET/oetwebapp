@@ -14,6 +14,7 @@ import {
   COURSE_CATEGORY_IDS,
   type CourseCategoryId,
 } from '@/lib/billing/course-category';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 
 export interface PlanPickerOption {
   value: string;
@@ -214,3 +215,19 @@ export const ADMIN_EXAM_MODE_OPTIONS: { value: AdminExamMode; label: string }[] 
   { value: 'computer', label: 'Computer-Based (website Listening and Reading exams included)' },
   { value: 'paper', label: 'Paper-Based (website Writing and Speaking only)' },
 ];
+
+/**
+ * True when a new grant for this learner may be Paper-Based: Medicine and Nursing only (product rule 5 Dec 2026; the server refuses a
+ * new Paper grant for anyone else). `undefined` = the caller does not know the profession, so both modes are listed and the server
+ * decides. A known but blank profession is not eligible, exactly like the server. Existing Paper subscriptions are never touched.
+ */
+export function adminPaperGrantAllowed(learnerProfessionId: string | null | undefined): boolean {
+  return learnerProfessionId === undefined || isPaperEligibleProfession(learnerProfessionId);
+}
+
+/** The exam modes an admin may pick for a NEW grant to this learner: Paper-Based is dropped for a Computer-Based-only profession. */
+export function adminExamModeOptionsFor(learnerProfessionId: string | null | undefined): { value: AdminExamMode; label: string }[] {
+  return adminPaperGrantAllowed(learnerProfessionId)
+    ? ADMIN_EXAM_MODE_OPTIONS
+    : ADMIN_EXAM_MODE_OPTIONS.filter((option) => option.value !== 'paper');
+}

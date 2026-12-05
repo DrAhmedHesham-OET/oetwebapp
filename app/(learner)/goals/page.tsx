@@ -16,6 +16,7 @@ import { fetchExamFamilies, fetchUserProfile, updateUserProfile } from '@/lib/ap
 import { TARGET_COUNTRY_OPTIONS, isTargetCountry } from '@/lib/auth/target-countries';
 import { resetExamDateGateCache } from '@/hooks/use-exam-date-gate';
 import { invalidateExamModeDependants } from '@/hooks/use-exam-format';
+import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 import { getQueryClient } from '@/components/providers/query-provider';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { useEffect, useMemo, useState } from 'react';
@@ -182,6 +183,7 @@ export default function GoalSetupPage() {
     control,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<GoalFormData>({
     // Zod v4 + @hookform/resolvers still ships a loose resolver signature that
@@ -264,6 +266,21 @@ export default function GoalSetupPage() {
     () => SCORE_RANGES[selectedExamFamily] ?? SCORE_RANGES.oet,
     [selectedExamFamily],
   );
+
+  // Paper-Based is Medicine and Nursing only (product rule 5 Dec 2026): for any other profession it is not listed, never shown disabled.
+  // A Paper value already saved is not sent again (an empty mode leaves the saved goal as it is), so nothing existing is rewritten.
+  const selectedProfession = watch('profession');
+  const selectedExamMode = watch('examMode');
+  const paperOffered = isPaperEligibleProfession(selectedProfession);
+  const examModeOptions = useMemo(
+    () => (paperOffered ? EXAM_MODE_OPTIONS : EXAM_MODE_OPTIONS.filter((option) => option.value !== 'paper')),
+    [paperOffered],
+  );
+  useEffect(() => {
+    if (selectedProfession && !paperOffered && selectedExamMode === 'paper') {
+      setValue('examMode', '');
+    }
+  }, [paperOffered, selectedExamMode, selectedProfession, setValue]);
 
   const onSubmit = async (data: GoalFormData) => {
     setSaving(true);
@@ -409,12 +426,12 @@ export default function GoalSetupPage() {
           <Card className="space-y-4">
             <LearnerSurfaceSectionHeader
               title="Exam mode & confidence"
-              description="OET runs on paper, on computer, or remotely (OET@Home). Sharing your target mode and confidence helps us tailor strict-mock guidance and pacing."
+              description={`${paperOffered ? 'OET runs on paper, on computer, or remotely (OET@Home).' : 'OET runs on computer, or remotely (OET@Home).'} Sharing your target mode and confidence helps us tailor strict-mock guidance and pacing.`}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
                 label="Target test mode"
-                options={EXAM_MODE_OPTIONS}
+                options={examModeOptions}
                 placeholder="Select a mode..."
                 {...register('examMode')}
                 error={errors.examMode?.message}

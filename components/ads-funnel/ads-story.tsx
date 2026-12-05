@@ -64,7 +64,7 @@ export function AdsWhy() {
 
 export function AdsHowItWorks({ paymentNote }: { paymentNote: string }) {
   const steps = [
-    { title: 'Choose your package', body: 'Pick your profession and exam format. Only the packages that fit you are shown.' },
+    { title: 'Choose your package', body: 'Pick your profession and, where it applies, your exam format. Only the packages that fit you are shown.' },
     { title: 'Confirm your email', body: 'Enter your name and email. We send a 6-digit code; no password is needed to pay.' },
     { title: 'Pay and start', body: paymentNote },
   ];
