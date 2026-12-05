@@ -42,6 +42,7 @@ internal static class FreePracticeSelfCheck
 
         public FreePracticePolicy Current { get; private set; }
         public TimeZoneInfo? Zone;
+        public bool Paid;
         public FreePracticeWindowState? Window;
         public readonly List<(string Skill, int Units, DateTimeOffset At)> Ledger = [];
 
@@ -58,7 +59,7 @@ internal static class FreePracticeSelfCheck
 
         public FreePracticeRules.ConsumeResult Take(DateTimeOffset at, string skill, string mode = "")
         {
-            var result = FreePracticeRules.Consume(Window, WindowPolicy, Current, at, skill, mode, Zone);
+            var result = FreePracticeRules.Consume(Window, WindowPolicy, Current, at, skill, mode, Zone, Paid);
             if (result.Kind == FreePracticeConsumeKind.Granted)
             {
                 Window = result.State;
@@ -626,6 +627,73 @@ internal static class FreePracticeSelfCheck
             Add("X01", "A blocked learner is not covered by the campaign (no free practice, paid access untouched); lifting the block covers them again at once",
                 before && !blocked && lifted,
                 "Covered -> blocked -> covered again. The block is checked on every start, so it applies at once to new usage; past ledger rows, windows and enrolments are never edited. Sign-in and paid access are not part of the campaign and are never touched.");
+        }
+
+        {
+            // Paid training (owner requirement of 5 Dec 2026): the acceptance test, run through the real rule.
+            var free = new Sim();
+            var freeGets = Enumerable.Range(0, 6).Count(i => free.Ok(Utc(15, 9, i), L));
+
+            // An active Ultimate course from the start: no credits, no window opened, no return time promised.
+            var ultimate = new Sim { Paid = true };
+            var refused = ultimate.Take(Utc(15, 9, 0), L);
+            var untouched = refused.Kind == FreePracticeConsumeKind.NotCovered && refused.ReturnAt is null
+                && ultimate.Window is null && ultimate.Ledger.Count == 0;
+
+            // Buys during a free window: keeps what is left of it, gets no new window after it.
+            var mid = new Sim();
+            mid.Ok(Utc(15, 9, 0), L);
+            mid.Paid = true;
+            var kept = Enumerable.Range(0, 5).Count(i => mid.Ok(Utc(15, 9, 10 + i), L));
+            var usedUp = mid.Take(Utc(15, 9, 30), L);
+            var afterWindow = mid.Take(Utc(16, 10, 0), L);
+            var noNewWindow = mid.Window is { Used: 6 } closed && closed.StartedAt == Utc(15, 9, 0)
+                && usedUp.Kind == FreePracticeConsumeKind.NotCovered && usedUp.ReturnAt is null
+                && afterWindow.Kind == FreePracticeConsumeKind.NotCovered;
+
+            // The package expires: eligible again from the next window.
+            mid.Paid = false;
+            var back = mid.Take(Utc(16, 11, 0), L);
+            var reopened = back.Kind == FreePracticeConsumeKind.Granted && mid.Window is { Used: 1 } fresh && fresh.StartedAt == Utc(16, 11, 0);
+
+            // One unit left and a two-unit Letter: not covered (no "more than is left" message for a paid learner), the one-unit activity still is.
+            var oneLeft = new Sim();
+            foreach (var spent in Enumerable.Range(0, 5)) oneLeft.Ok(Utc(15, 9, spent), L);
+            oneLeft.Paid = true;
+            var letter = oneLeft.Take(Utc(15, 9, 5), W);
+            var listening = oneLeft.Take(Utc(15, 9, 6), L);
+
+            Add("T01", "Paid training: an active Ultimate course gets no free credits; no paid enrolment still does; buying mid-window keeps the credits already granted but opens no new window; when the package expires free practice returns from the next window",
+                freeGets == 6 && untouched && kept == 5 && noNewWindow && reopened
+                && letter.Kind == FreePracticeConsumeKind.NotCovered && listening.Kind == FreePracticeConsumeKind.Granted,
+                $"no enrolment {freeGets}/6 granted; Ultimate {refused.Kind}, no window opened; bought mid-window kept {kept}/5 then {usedUp.Kind}, next window {afterWindow.Kind}; after expiry {back.Kind} on a fresh window: {reopened}; one unit left: Letter {letter.Kind}, Listening {listening.Kind}. Paid access is outside this rule and is never read or changed.");
+        }
+
+        {
+            // Which packages count: the owner's list (Full, Ultimate, Crash, Mastery, Exam Prep, Quick Check, any other paid training) and what does not.
+            (string Category, string Code)[] counted =
+            [
+                ("full_course", "ultimate-medicine"), ("full_course", "full-practice-nursing"), ("full_course", "full-tutorbook-pharmacy"),
+                ("full_course", "full-condensed-medicine"), ("full_course_bundle", "full-nursing-premium"), ("crash_course", "crash-essential"),
+                ("crash_course", "crash-complete"), ("crash_course_bundle", "crash-5letters"), ("writing_crash", "writing-crash"),
+                ("writing_crash_bundle", "writing-crash-10"), ("speaking_crash", "speaking-crash"), ("combo_double", "double-special"),
+                ("combo_mega", "mega-special"), ("foundation", "basic-english"), ("", "ultimate-allied-health"),
+            ];
+            (string Category, string Code, bool External)[] notCounted =
+            [
+                ("book", "tutor-book", false), ("recall_package", "listening-recalls", false), ("speaking_session", "speaking-1session", false),
+                ("full_course", "full-handed-over", true), ("", Subscription.StandaloneAddonPlanId, false),
+            ];
+            string[] addOnsCounted = ["pkg_quick_check", "pkg_exam_prep_pro", "pkg_oet_mastery"];
+            string[] addOnsNot = ["pkg_writing_pro", "pkg_speaking_starter", "pkg_mock_3", "pkg_lr_pro", "addon-5-letters", "tutor-book-addon", "addon-extend-90"];
+
+            var plansOk = counted.All(p => FreePracticePaidTraining.Classify(p.Category, p.Code, false).Counts)
+                && notCounted.All(p => !FreePracticePaidTraining.Classify(p.Category, p.Code, p.External).Counts);
+            var addOnsOk = addOnsCounted.All(c => FreePracticePaidTraining.ClassifyAddOn(c, "ai_package").Counts)
+                && addOnsNot.All(c => !FreePracticePaidTraining.ClassifyAddOn(c, "ai_package").Counts);
+            Add("T02", "Paid training: Full, Ultimate, Classic, Crash (incl. Writing and Speaking crash), combos, Basic English, Quick Check, Exam Prep Pro and OET Mastery count; a book, recalls, a single session, practice-credit packs, mocks and top-ups do not",
+                plansOk && addOnsOk,
+                $"{counted.Length} course packages count, {notCounted.Length} do not; {addOnsCounted.Length} add-on packages count, {addOnsNot.Length} sampled ones do not. The full list, with every package of the store, is in Admin > Marketing > Free practice > Paid training.");
         }
 
         return rows;

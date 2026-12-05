@@ -95,6 +95,9 @@ public interface IFreePracticeService
     /// <summary>Lifts a block: the learner can use the campaign again at once. Idempotent.</summary>
     Task<FreePracticeCampaignDetail> RemoveExclusionAsync(string campaignId, string userId, FreePracticeActor actor, CancellationToken ct);
     Task<FreePracticeAccountAudit> GetAccountAuditAsync(string userIdOrEmail, CancellationToken ct);
+
+    /// <summary>Which packages count as paid training, and which learners the rule keeps out of the campaign right now with the reason (read-only).</summary>
+    Task<FreePracticePaidTrainingReport> GetPaidTrainingAsync(string? search, int skip, int take, CancellationToken ct);
     Task<FreePracticeLedgerReport> GetLedgerReportAsync(string campaignId, CancellationToken ct);
     Task<string> ExportCsvAsync(string campaignId, CancellationToken ct);
 
@@ -294,12 +297,14 @@ public sealed partial class FreePracticeService(
                 var policies = await LoadPoliciesAsync(db, campaignId, ct);
                 var cohort = FreePracticeRules.CohortOf(active.Wave.ActivatedAt, account.CreatedAt);
                 var zoneId = ZoneIdOf(account);
-                var result = FreePracticeRules.Consume(
-                    window is null ? null : ToState(window), WindowPolicyFor(window, policies),
-                    CurrentPolicy(active.Campaign, policies, cohort), clock.GetUtcNow(), skill, mode, FreePracticeZones.Find(zoneId));
+                var result = await ConsumeUnlessPaidTrainingAsync(
+                    db, userId, window is null ? null : ToState(window), WindowPolicyFor(window, policies),
+                    CurrentPolicy(active.Campaign, policies, cohort), clock.GetUtcNow(), skill, mode, FreePracticeZones.Find(zoneId), ct);
                 var label = result.Policy?.Label;
                 availability = result.Kind switch
                 {
+                    // Paid training with no window still open: the account is an ordinary one, nothing is free and nothing is promised.
+                    FreePracticeConsumeKind.NotCovered => FreePracticeAvailability.None,
                     FreePracticeConsumeKind.Granted => new FreePracticeAvailability(true, true, null),
                     FreePracticeConsumeKind.Exhausted => new FreePracticeAvailability(true, false, result.ReturnAt, Period: label, TimeZoneId: zoneId),
                     FreePracticeConsumeKind.Insufficient => new FreePracticeAvailability(true, false, result.ReturnAt, Partial: true, Period: label, TimeZoneId: zoneId),
@@ -441,11 +446,14 @@ public sealed partial class FreePracticeService(
         var cohort = FreePracticeRules.CohortOf(wave.ActivatedAt, account.CreatedAt);
         var zoneId = ZoneIdOf(account);
 
-        var result = FreePracticeRules.Consume(
-            window is null ? null : ToState(window), WindowPolicyFor(window, policies),
-            CurrentPolicy(active.Campaign, policies, cohort), now, skill, mode, FreePracticeZones.Find(zoneId));
+        var result = await ConsumeUnlessPaidTrainingAsync(
+            db, userId, window is null ? null : ToState(window), WindowPolicyFor(window, policies),
+            CurrentPolicy(active.Campaign, policies, cohort), now, skill, mode, FreePracticeZones.Find(zoneId), ct);
         switch (result.Kind)
         {
+            case FreePracticeConsumeKind.NotCovered:
+                // Paid training and no window still open (5 Dec 2026): no new window, nothing spent, the start continues on the account's own paid access.
+                return FreePracticeGrant.NotEligible;
             case FreePracticeConsumeKind.Exhausted:
                 ForgetUser(userId);
                 return new FreePracticeGrant(false, true, result.ReturnAt, Period: result.Policy?.Label, TimeZoneId: zoneId);

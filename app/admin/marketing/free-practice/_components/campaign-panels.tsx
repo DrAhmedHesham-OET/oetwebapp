@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Ban, Search, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Ban, GraduationCap, Search, ShieldCheck } from 'lucide-react';
 
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
@@ -12,6 +12,7 @@ import {
   addFreePracticeExclusion,
   fetchFreePracticeAccountAudit,
   fetchFreePracticeLedger,
+  fetchFreePracticePaidTraining,
   runFreePracticeSelfCheck,
   type FreePracticeAccountAudit,
   type FreePracticeAuditEntry,
@@ -22,6 +23,8 @@ import {
   type FreePracticeExclusion,
   type FreePracticeLedgerReport,
   type FreePracticeOverview,
+  type FreePracticePaidPackage,
+  type FreePracticePaidTrainingReport,
   type FreePracticePolicyView,
   type FreePracticeSelfCheckReport,
   type FreePracticeWave,
@@ -316,6 +319,180 @@ export function ExclusionsPanel({
           </table>
         </div>
       )}
+    </Section>
+  );
+}
+
+// ── Paid training (learners who already hold a paid package are not covered) ──
+
+const PAID_PAGE = 25;
+
+function PackageRows({ packages }: { packages: FreePracticePaidPackage[] }) {
+  return (
+    <div className="mt-2 overflow-x-auto">
+      <table className="w-full min-w-[720px] text-left text-sm">
+        <thead>
+          <tr className="border-b border-admin-border text-xs uppercase tracking-wide text-admin-fg-muted">
+            <th className={TH}>Package</th>
+            <th className={TH}>Type</th>
+            <th className={TH}>Holding one now</th>
+            <th className="py-2 font-medium">Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {packages.map((p) => (
+            <tr key={`${p.kind}:${p.code}`} className="border-b border-admin-border/60 align-top">
+              <td className="py-2 pe-3">
+                <span className="block font-medium text-admin-fg-default">{p.name}</span>
+                <span className="block break-all text-xs text-admin-fg-muted">
+                  {p.code}
+                  {p.visible ? '' : ` · ${p.status.toLowerCase()}`}
+                </span>
+              </td>
+              <td className="py-2 pe-3 text-xs">
+                {p.kind === 'course' ? 'Course' : 'Add-on'}
+                {p.category ? <span className="block text-admin-fg-muted">{p.category}</span> : null}
+              </td>
+              <td className="py-2 pe-3 tabular-nums">{p.activeHolders ?? '-'}</td>
+              <td className="py-2 text-xs text-admin-fg-muted">
+                {p.why}
+                {p.confirmWithOwner ? <Badge variant="warning" className="ms-2">Confirm</Badge> : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function PaidTrainingPanel() {
+  const [report, setReport] = useState<FreePracticePaidTrainingReport | null>(null);
+  const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [skip, setSkip] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (term: string, offset: number) => {
+    setLoading(true);
+    setError(null);
+    try {
+      setReport(await fetchFreePracticePaidTraining(term, offset, PAID_PAGE));
+    } catch (err) {
+      console.error(err);
+      setError(errorMessage(err, 'The paid-training list could not be loaded.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(appliedSearch, skip);
+  }, [load, appliedSearch, skip]);
+
+  const counted = report?.packages.filter((p) => p.counts) ?? [];
+  const notCounted = report?.packages.filter((p) => !p.counts) ?? [];
+  const toConfirm = report?.packages.filter((p) => p.confirmWithOwner).length ?? 0;
+  const total = report?.totalLearners ?? 0;
+  const from = total === 0 ? 0 : skip + 1;
+  const to = Math.min(skip + PAID_PAGE, total);
+
+  return (
+    <Section
+      id="free-practice-paid-training"
+      title="Paid training"
+      hint={report?.rule ?? 'A learner who already holds a paid package is not covered by free practice.'}
+      actions={<GraduationCap className="h-5 w-5 text-admin-fg-muted" aria-hidden="true" />}
+    >
+      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+      {report ? (
+        <div className="space-y-5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <KpiTile label="Learners kept out by paid training" value={String(report.totalLearners)} />
+            <KpiTile label="Packages that count" value={String(counted.length)} />
+            <KpiTile label="Packages to confirm with the owner" value={String(toConfirm)} />
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-admin-fg-default">Who is kept out, and why</h3>
+            <form
+              className="mt-2 flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSkip(0);
+                setAppliedSearch(search.trim());
+              }}
+            >
+              <Input label="Search by email or account id" value={search} onChange={(event) => setSearch(event.target.value)} wrapperClassName="max-w-md" />
+              <Button type="submit" variant="outline" startIcon={<Search className="h-4 w-4" aria-hidden="true" />} loading={loading}>
+                Search
+              </Button>
+            </form>
+            {report.learners.length === 0 ? (
+              <p className="mt-3 text-sm text-admin-fg-muted">
+                {appliedSearch ? 'No excluded learner matches that search.' : 'No learner currently holds a paid package.'}
+              </p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-admin-border text-xs uppercase tracking-wide text-admin-fg-muted">
+                      <th className={TH}>Learner</th>
+                      <th className={TH}>Why</th>
+                      <th className="py-2 font-medium">Free practice returns</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.learners.map((row) => (
+                      <tr key={row.userId} className="border-b border-admin-border/60 align-top">
+                        <td className="py-2 pe-3">
+                          <span className="block break-all font-medium text-admin-fg-default">{row.email ?? row.userId}</span>
+                          {row.email ? <span className="block break-all text-xs text-admin-fg-muted">{row.userId}</span> : null}
+                        </td>
+                        <td className="py-2 pe-3 text-xs">
+                          {row.reasons.map((reason) => (
+                            <span key={reason} className="block">
+                              {reason}
+                            </span>
+                          ))}
+                        </td>
+                        <td className="py-2 text-xs">
+                          {row.eligibleFrom ? `from the next window after ${formatBoth(row.eligibleFrom)}` : 'no end date yet'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="mt-2 flex items-center justify-between text-xs text-admin-fg-muted">
+                  <span>
+                    {from}-{to} of {total}
+                  </span>
+                  <span className="space-x-3">
+                    <button type="button" className="text-admin-primary underline disabled:opacity-40" disabled={skip === 0 || loading} onClick={() => setSkip(Math.max(0, skip - PAID_PAGE))}>
+                      Previous
+                    </button>
+                    <button type="button" className="text-admin-primary underline disabled:opacity-40" disabled={to >= total || loading} onClick={() => setSkip(skip + PAID_PAGE)}>
+                      Next
+                    </button>
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-admin-fg-default">Packages that count as paid training ({counted.length})</h3>
+            <PackageRows packages={counted} />
+          </div>
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold text-admin-fg-default">Packages that do not count ({notCounted.length})</summary>
+            <PackageRows packages={notCounted} />
+          </details>
+        </div>
+      ) : loading ? (
+        <p className="text-sm text-admin-fg-muted">Loading...</p>
+      ) : null}
     </Section>
   );
 }
@@ -619,6 +796,11 @@ export function AccountAuditPanel() {
             {audit.email ?? audit.userId} · registered {formatBoth(audit.createdAt)}
             {audit.isLearner ? '' : ' · not a learner account (never eligible)'}
           </p>
+          {audit.paidTraining.length > 0 ? (
+            <p className="text-sm text-admin-fg-default">
+              Paid training: {audit.paidTraining.join('; ')}. Not covered by free practice unless a window opened earlier is still running; paid access is never affected.
+            </p>
+          ) : null}
           {audit.campaigns.length === 0 ? <p className="text-sm text-admin-fg-muted">This account has no free practice record.</p> : null}
           {audit.campaigns.map((c) => (
             <div key={c.campaignId} className="rounded-admin-lg border border-admin-border p-3 text-sm">
@@ -630,6 +812,7 @@ export function AccountAuditPanel() {
                   {c.windowPeriod ? ` · ${periodLabel(c.windowPeriod)} window` : ''}
                 </span>
                 {c.excluded ? <Badge variant="danger" className="ms-2">Blocked from free practice</Badge> : null}
+                {c.paidTrainingExcluded ? <Badge variant="warning" className="ms-2">Holds paid training: not covered</Badge> : null}
               </p>
               {c.windowStartedAt ? (
                 <p className="mt-1 text-xs text-admin-fg-muted">

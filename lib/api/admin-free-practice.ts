@@ -258,6 +258,8 @@ export interface FreePracticeAuditCampaign {
   enrolled: boolean;
   /** The account is on this campaign's blocked list: no free practice, paid access untouched. */
   excluded: boolean;
+  /** The account holds paid training and has no window still open: not covered, paid access untouched. */
+  paidTrainingExcluded: boolean;
   /** NEW or EXISTING for a learner this campaign covers. */
   cohort: string | null;
   windowPeriod: FreePracticePeriod | null;
@@ -276,7 +278,44 @@ export interface FreePracticeAccountAudit {
   email: string | null;
   createdAt: string;
   isLearner: boolean;
+  /** Why the account counts as holding paid training, e.g. "active Ultimate OET Course - Medicine (until 12 Mar 2027)". Empty when it holds none. */
+  paidTraining: string[];
   campaigns: FreePracticeAuditCampaign[];
+}
+
+/** One package of the store and whether holding it counts as paid training (a learner who holds one is not covered by the campaign). */
+export interface FreePracticePaidPackage {
+  code: string;
+  name: string;
+  kind: 'course' | 'addon';
+  category: string;
+  counts: boolean;
+  why: string;
+  /** A judgement call the owner asked to have confirmed against the store. */
+  confirmWithOwner: boolean;
+  visible: boolean;
+  status: string;
+  /** Learners holding a live one right now; null for a package that does not count. */
+  activeHolders: number | null;
+}
+
+/** A learner the paid-training rule keeps out of the campaign now. */
+export interface FreePracticePaidLearner {
+  userId: string;
+  email: string | null;
+  reasons: string[];
+  /** When free practice returns for them (the end of the last package they hold); null while a package has no end date. */
+  eligibleFrom: string | null;
+}
+
+export interface FreePracticePaidTrainingReport {
+  packages: FreePracticePaidPackage[];
+  learners: FreePracticePaidLearner[];
+  totalLearners: number;
+  skip: number;
+  take: number;
+  rule: string;
+  serverNowUtc: string;
 }
 
 export interface FreePracticeLedgerReport {
@@ -286,7 +325,7 @@ export interface FreePracticeLedgerReport {
   mismatches: Array<{ windowId: string; policyVersion: number; windowUnits: number; ledgerUnits: number }>;
 }
 
-/** One check of the self-check: W01-W12 and AUD-01..08 are the 11 Nov brief's own gates, P / C / X are the 5 Dec 2026 rows, a `D` id audits the live tables. */
+/** One check of the self-check: W01-W12 and AUD-01..08 are the 11 Nov brief's own gates, P / C / X / T are the 5 Dec 2026 rows, a `D` id audits the live tables. */
 export interface FreePracticeCheckRow {
   id: string;
   scenario: string;
@@ -417,6 +456,12 @@ export const exportFreePracticeCsv = (id: string) =>
 
 export const fetchFreePracticeAccountAudit = (query: string) =>
   apiRequest<FreePracticeAccountAudit>(`${BASE}/accounts?query=${encodeURIComponent(query)}`);
+
+/** Read-only: which packages count as paid training, and which learners the rule keeps out of the campaign now, with the reason. */
+export const fetchFreePracticePaidTraining = (search: string, skip: number, take: number) =>
+  apiRequest<FreePracticePaidTrainingReport>(
+    `${BASE}/paid-training?search=${encodeURIComponent(search)}&skip=${skip}&take=${take}`,
+  );
 
 /** Admin click only: runs the briefs' examples through the real rules and audits the live tables. Writes nothing. */
 export const runFreePracticeSelfCheck = () =>

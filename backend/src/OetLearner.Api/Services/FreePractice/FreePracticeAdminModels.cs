@@ -189,6 +189,7 @@ public sealed record FreePracticeAuditCampaign(
     bool Eligible,
     bool Enrolled,
     bool Excluded,
+    bool PaidTrainingExcluded,
     string? Cohort,
     string? WindowPeriod,
     int? WindowUsedUnits,
@@ -205,7 +206,38 @@ public sealed record FreePracticeAccountAudit(
     string? Email,
     DateTimeOffset CreatedAt,
     bool IsLearner,
+    IReadOnlyList<string> PaidTraining,
     IReadOnlyList<FreePracticeAuditCampaign> Campaigns);
+
+// ── Paid training (owner requirement of 5 Dec 2026) ──
+
+/// <param name="Kind">course (a subscription package) or addon (an add-on package).</param>
+/// <param name="Counts">Holding a live one keeps the learner out of the campaign.</param>
+/// <param name="ConfirmWithOwner">A judgement call the owner asked to have confirmed against the store.</param>
+/// <param name="ActiveHolders">Learners holding a live one right now; null for a package that does not count.</param>
+public sealed record FreePracticePaidPackageView(
+    string Code,
+    string Name,
+    string Kind,
+    string Category,
+    bool Counts,
+    string Why,
+    bool ConfirmWithOwner,
+    bool Visible,
+    string Status,
+    int? ActiveHolders);
+
+/// <summary>A learner the paid-training rule keeps out of the campaign now, and why. <paramref name="EligibleFrom"/> is null while a package has no end date.</summary>
+public sealed record FreePracticePaidLearnerView(string UserId, string? Email, IReadOnlyList<string> Reasons, DateTimeOffset? EligibleFrom);
+
+public sealed record FreePracticePaidTrainingReport(
+    IReadOnlyList<FreePracticePaidPackageView> Packages,
+    IReadOnlyList<FreePracticePaidLearnerView> Learners,
+    int TotalLearners,
+    int Skip,
+    int Take,
+    string Rule,
+    DateTimeOffset ServerNowUtc);
 
 public sealed record FreePracticeLedgerRow(string Skill, int PolicyVersion, int Attempts, int Units);
 

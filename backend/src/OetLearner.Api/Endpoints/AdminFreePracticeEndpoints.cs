@@ -52,6 +52,11 @@ public static class AdminFreePracticeEndpoints
             => Results.Ok(await service.GetAccountAuditAsync(query, ct)))
             .WithAdminRead("AdminBillingRead");
 
+        // Read-only (5 Dec 2026): which packages count as paid training, and which learners the rule keeps out of the campaign now, with the reason.
+        group.MapGet("/paid-training", async (string? search, int? skip, int? take, IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.GetPaidTrainingAsync(search, skip ?? 0, take ?? 50, ct)))
+            .WithAdminRead("AdminBillingRead");
+
         // On-demand proof (admin click only, never CI or a schedule): the briefs' examples through the real rules, plus read-only
         // audits of the live tables. Writes nothing.
         group.MapPost("/self-check", async (IFreePracticeService service, CancellationToken ct)

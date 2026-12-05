@@ -140,6 +140,12 @@ internal enum FreePracticeConsumeKind
 
     /// <summary>The activity costs more than a whole window holds, so the campaign can never fund it (a paid route applies).</summary>
     Unfundable,
+
+    /// <summary>
+    /// The account already holds paid training and has no window still open (owner brief, 5 Dec 2026): the campaign does not cover it. Nothing
+    /// is spent, no window opens and no return time is promised, so the account is an ordinary one and its own paid access applies.
+    /// </summary>
+    NotCovered,
 }
 
 /// <summary>
@@ -234,7 +240,26 @@ internal static class FreePracticeRules
     /// </summary>
     internal static ConsumeResult Consume(
         FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, FreePracticePolicy current,
-        DateTimeOffset now, string skill, string mode, TimeZoneInfo? zone = null)
+        DateTimeOffset now, string skill, string mode, TimeZoneInfo? zone = null, bool paidTraining = false)
+    {
+        var plain = ConsumeCore(window, windowPolicy, current, now, skill, mode, zone);
+        if (!paidTraining) return plain;
+
+        // Paid training (5 Dec 2026): the learner keeps the units a window already open still holds and never gets a new window. A used-up or
+        // too-small window and a window that has ended all answer "not covered", so no "available again at ..." is ever promised to them.
+        return plain.Kind == FreePracticeConsumeKind.Granted && WindowIsOpen(window, windowPolicy, now, zone)
+            ? plain
+            : new ConsumeResult(FreePracticeConsumeKind.NotCovered, window, null, 0, 0, plain.Policy);
+    }
+
+    /// <summary>True while the stored window is still running at <paramref name="now"/>: it has not ended and any cooldown has not passed.</summary>
+    internal static bool WindowIsOpen(
+        FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, DateTimeOffset now, TimeZoneInfo? zone = null)
+        => window is not null && windowPolicy is not null && !Evaluate(window, windowPolicy, windowPolicy, now, zone).Reset;
+
+    private static ConsumeResult ConsumeCore(
+        FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, FreePracticePolicy current,
+        DateTimeOffset now, string skill, string mode, TimeZoneInfo? zone)
     {
         var view = Evaluate(window, windowPolicy, current, now, zone);
         var cost = view.Policy.Cost(skill, mode);

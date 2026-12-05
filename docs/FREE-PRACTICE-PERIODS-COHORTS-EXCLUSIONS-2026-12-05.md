@@ -65,6 +65,43 @@ return time is exactly what it was.
   11:00 (UTC+02:00)." A learner with no stored time zone reads UTC and sees "(UTC)". The error also carries `period` and `timeZone` fields.
   The web card shows the date and time in the device's zone from the server's exact timestamps and counts down from the server's remaining time.
 
+### R5 - Paid-training exclusion (second brief, 5 Dec 2026: "exclude learners with paid training")
+
+The campaign is for learners who have not bought training yet. A learner who already holds paid training on the website is not covered.
+
+- **What "paid training" means.** A live paid enrolment record, the same records the website already trusts for access: a live course
+  package (`Subscription`: Active, Freeze requested or Frozen, not past its end date, started) and a live add-on package
+  (`SubscriptionItem`: Quick Check `pkg_quick_check`, Exam Prep Pro `pkg_exam_prep_pro`, OET Mastery `pkg_oet_mastery`, inside its own
+  dates and under a live parent). Counted by plan category and code, never by display name (`FreePracticePaidTraining.Classify` /
+  `ClassifyAddOn`, one place).
+  - **Counts:** Full course family (Full, Ultimate, Classic, Nursing and the TutorBook bundles), Crash course (with or without
+    assessments or TutorBook), Writing Crash, Speaking Crash, Double and Mega combos, Quick Check, Exam Prep Pro, OET Mastery, and
+    Basic English (a paid recorded course; flagged "Confirm").
+  - **Does not count:** a free **Trial**, a package still waiting for manual hand-over or handed over outside the website
+    (`ManualDeliveryPolicy.IsExternalOnly`), the hidden `standalone-addon` container (its add-ons are judged on their own), and, flagged
+    "Confirm": TutorBook on its own (a book), Listening recalls, single private Speaking sessions, the skill packs and other `ai_package`
+    add-ons (Starter / Standard / Pro skill packs, Listening and Reading Pro, Full Mocks) and assessment or extension top-ups.
+  - **Any other paid package counts by default** (an unknown category), flagged "Confirm", so a new product never slips through. An
+    admin-allocated package counts the same as a purchased one.
+- **What the learner gets.** Nothing is spent, no new window opens and no "available again" time is promised: the account is an ordinary
+  one and its own paid access applies exactly as before. A paid learner is treated like a blocked one for the sample gates
+  (`FreePracticeCoverage`), so no free sample is withheld on their behalf either.
+- **Buys during a free window.** They keep the credits the open window still holds and keep spending them (this is the only case where the
+  rule does not look at the enrolment records). When that window ends no new one opens. Past ledger rows, windows and attempts are never
+  edited (`FreePracticeConsumeKind.NotCovered`, `FreePracticeRules.Consume(..., paidTraining: true)`).
+- **Eligible again by itself.** The lookup is live on every check, so an expired, cancelled, refunded or lapsed package stops counting at
+  once and the learner opens a new window on their next free-practice start. Nothing is migrated, backfilled or scheduled.
+- **Never affects paid access.** The rule only reads the enrolment records. It writes nothing to them and never limits anything the learner
+  has paid for; only the free campaign stands down.
+- **Admin view:** campaign page > **Paid training**. Top: every plan and add-on with "Counts / Does not count", the reason, a "Confirm"
+  badge where the call is a judgement and how many learners hold it now. Below: the learners the rule keeps out right now, searchable by
+  email or account id, each with the reason ("active Ultimate OET Course - Medicine (until 12 Mar 2027)", "frozen ...") and the date they
+  become eligible again. The per-account support audit shows a "Paid training" badge and line, the CSV export adds `paid_training_accounts`.
+  Route: `GET /v1/admin/free-practice/paid-training` (`AdminBillingRead`, read-only).
+- Self-check (admin click only): **T01** (active Ultimate gets no credits; no paid enrolment still does; buying mid-window keeps the credits
+  already granted and opens no new window; after expiry the learner opens a window again; paid access untouched) and **T02** (the
+  classification above, run on the real rule), plus live audit **D12** (every live course package resolves to a plan the rule can judge).
+
 ## Data and code map
 
 - Migration `20270322090000_FreePracticeCohortsPeriodsExclusions` (hand-authored, with the model snapshot): `Period` (default `hours`),
@@ -73,6 +110,9 @@ return time is exactly what it was.
   `FreePracticeZones`. Gatekeeper: `FreePracticeService` (+ `.Campaigns`, `.Reports`, `.Exclusions`). Coverage: `FreePracticeCoverage`.
 - New admin routes under `/v1/admin/free-practice`: `POST /campaigns/{id}/policy/remove`, `POST /campaigns/{id}/exclusions`,
   `DELETE /campaigns/{id}/exclusions/{userId}`; policy preview/save take `period` and `cohort`.
+- Paid training (R5, no migration): `FreePracticePaidTraining` (classification and the read of the enrolment records),
+  `FreePracticeService.PaidTraining` (the gate wrapper, `HasOpenWindowAsync`, the admin report), `FreePracticeRules.Consume(..., paidTraining)`
+  and `WindowIsOpen`, `FreePracticeCoverage.CoversAsync`.
 - Self-check (admin click only): new rows P01-P04 (week and month windows, local time, period wording), C01-C02 (two cohorts at once),
   X01 (block lifted and applied), and live audits D09-D11 (stranded cohort policies, valid cohort and period, orphan blocks).
 
@@ -81,6 +121,11 @@ return time is exactly what it was.
 - Aggregate admin reports (open windows, earliest/latest return, diagnostics) count a day, week or month on a UTC calendar; the learner's
   own clock decides their real return time.
 - Not built on purpose: pre-blocking an email that has no account, bulk import of blocked emails, exclusions that span every campaign.
+- Paid-training limits: the classification lives in code (`FreePracticePaidTraining`), not in an admin-editable list, so a change to what
+  counts is a small code change; the admin view shows exactly what the code does. The campaign activation preview and the "enrolled"
+  count are unchanged and still include learners who hold paid training (they are simply never given credits). A Trial never counts.
+  Products flagged "Confirm" (Basic English counts; TutorBook, Listening recalls, private Speaking sessions, skill packs, Listening and
+  Reading Pro, Full Mocks do not) are judgement calls for the owner to confirm against the store.
 - The host needs time zone data (`tzdata`) to know a learner's zone; without it a learner's zone falls back to UTC and the self-check rows P03
   and P04 say so.
 - Not compiled or run here (owner QA). Manual UAT: create a week and a month policy, a New and an Existing policy, block and unblock a test

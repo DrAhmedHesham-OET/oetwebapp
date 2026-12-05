@@ -32,6 +32,7 @@ import {
   DiagnosticsPanel,
   ExclusionsPanel,
   LedgerPanel,
+  PaidTrainingPanel,
   PolicyPanel,
   SelfCheckPanel,
   WavesPanel,
@@ -409,6 +410,7 @@ export default function AdminFreePracticeCampaignPage() {
             onChanged={(next, message) => void applied(next, message)}
             onRemove={(row) => setConfirm({ kind: 'unblock', userId: row.userId, label: row.email ?? row.userId })}
           />
+          <PaidTrainingPanel />
           <DiagnosticsPanel diag={detail.diagnostics} />
           <CommercialPanel commercial={detail.commercial} />
           <LedgerPanel campaignId={campaign.id} />

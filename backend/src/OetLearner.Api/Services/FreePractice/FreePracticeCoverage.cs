@@ -10,7 +10,8 @@ namespace OetLearner.Api.Services.FreePractice;
 /// Sample, free-sample paper or free-tier window beside the campaign. Every free practice item is an ordinary practice item that spends
 /// its normal weighted units from the one campaign pool and then falls through to the paid path or the limit state.
 ///
-/// Only an ACTIVE campaign covers an account, and never an account an administrator has blocked from it. A paused, scheduled, draft or ended
+/// Only an ACTIVE campaign covers an account, never an account an administrator has blocked from it, and never one that holds paid training
+/// (unless a window it opened earlier is still running). A paused, scheduled, draft or ended
 /// campaign grants nothing, so the account is simply an ordinary one and the product's own rules (including a Free Mock Sample) apply again. The check is read-only and never opens or
 /// closes a campaign; the gatekeeper does that lazily on its own reads.
 /// </summary>
@@ -70,13 +71,20 @@ internal static class FreePracticeCoverage
 
             var account = await db.Users.AsNoTracking()
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.Role, u.CreatedAt })
+                .Select(u => new { u.Role, u.CreatedAt, u.Timezone })
                 .FirstOrDefaultAsync(ct);
 
             var excluded = await db.FreePracticeExclusions.AsNoTracking()
                 .AnyAsync(e => e.CampaignId == campaign.Id && e.UserId == userId, ct);
 
-            return Decide(campaign, wave.AudienceMode, wave.ActivatedAt, account?.Role, account?.CreatedAt, DateTimeOffset.UtcNow, excluded);
+            var now = DateTimeOffset.UtcNow;
+            var covered = Decide(campaign, wave.AudienceMode, wave.ActivatedAt, account?.Role, account?.CreatedAt, now, excluded);
+
+            // Paid training (5 Dec 2026): such a learner is covered only while a window of this campaign is still open (they keep what it holds
+            // and no new window follows); otherwise they are an ordinary account and the product's own rules apply.
+            return covered && await FreePracticePaidTraining.HasAsync(db, userId, now, ct)
+                ? await FreePracticeService.HasOpenWindowAsync(db, campaign.Id, userId, account?.Timezone, now, ct)
+                : covered;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

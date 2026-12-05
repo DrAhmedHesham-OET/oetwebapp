@@ -284,6 +284,9 @@ public sealed partial class FreePracticeService
         var now = clock.GetUtcNow();
         var campaigns = await db.FreePracticeCampaigns.AsNoTracking().OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
         var result = new List<FreePracticeAuditCampaign>();
+        var paid = isLearner
+            ? await FreePracticePaidTraining.LoadAsync(db, now, [user.Id], ct)
+            : Array.Empty<FreePracticePaidTraining.Holding>();
 
         foreach (var campaign in campaigns)
         {
@@ -295,7 +298,7 @@ public sealed partial class FreePracticeService
                     .FirstOrDefaultAsync(ct)
                 : await db.FreePracticeActivationWaves.AsNoTracking().FirstOrDefaultAsync(w => w.Id == campaign.CurrentActivationId, ct);
             var excluded = isLearner && await IsExcludedAsync(db, campaign.Id, user.Id, ct);
-            var eligible = isLearner && wave is not null && InAudience(wave, user.CreatedAt) && !excluded;
+            var coverable = isLearner && wave is not null && InAudience(wave, user.CreatedAt) && !excluded;
             var cohort = isLearner && wave is not null ? FreePracticeRules.CohortOf(wave.ActivatedAt, user.CreatedAt) : null;
             var enrolled = await db.FreePracticeEnrolments.AsNoTracking().AnyAsync(e => e.CampaignId == campaign.Id && e.UserId == user.Id, ct);
             var window = await db.FreePracticeWindows.AsNoTracking()
@@ -309,7 +312,12 @@ public sealed partial class FreePracticeService
                     u.CreatedAt, u.Skill, u.Mode, u.FundingSource, u.Units, u.Outcome, u.OutcomeReason, u.PolicyVersion, u.AttemptKey))
                 .ToList();
 
-            if (!eligible && !enrolled && !excluded && window is null && ledger.Count == 0) continue;
+            if (!coverable && !enrolled && !excluded && window is null && ledger.Count == 0) continue;
+
+            // Paid training (5 Dec 2026): not covered unless a window opened earlier is still running.
+            var paidStandsDown = coverable && paid.Count > 0
+                && !(window is not null && FreePracticeRules.WindowIsOpen(ToState(window), WindowPolicyFor(window, policies), now, zone));
+            var eligible = coverable && !paidStandsDown;
 
             int? used = null, allowance = null, remaining = null, version = null;
             string? windowPeriod = null;
@@ -330,11 +338,11 @@ public sealed partial class FreePracticeService
             }
 
             result.Add(new FreePracticeAuditCampaign(
-                campaign.Id, campaign.Name, EffectiveState(campaign), eligible, enrolled, excluded, cohort, windowPeriod,
+                campaign.Id, campaign.Name, EffectiveState(campaign), eligible, enrolled, excluded, paidStandsDown, cohort, windowPeriod,
                 used, allowance, remaining, version, started, cooldown, next, ledger));
         }
 
-        return new FreePracticeAccountAudit(user.Id, user.Email, user.CreatedAt, isLearner, result);
+        return new FreePracticeAccountAudit(user.Id, user.Email, user.CreatedAt, isLearner, paid.Select(h => h.Reason).ToList(), result);
     }
 
     // ── Ledger reconciliation ────────────────────────────────────────────────────
@@ -400,6 +408,7 @@ public sealed partial class FreePracticeService
         var d = detail.Diagnostics;
         var m = detail.Commercial;
         var inv = CultureInfo.InvariantCulture;
+        var paidTraining = await GetPaidTrainingAsync(null, 0, 1, ct);
 
         var sb = new StringBuilder();
         sb.AppendLine("section,metric,value");
@@ -415,6 +424,7 @@ public sealed partial class FreePracticeService
         Row("campaign", "window_hours", c.WindowHours);
         Row("campaign", "cohort_policies", c.CohortPolicies);
         Row("campaign", "blocked_accounts", detail.Exclusions.Count);
+        Row("campaign", "paid_training_accounts", paidTraining.TotalLearners);
         Row("campaign", "policy_version", c.CurrentPolicyVersion);
         Row("campaign", "enrolled_accounts", c.Enrolled);
         Row("usage", "unique_users", d.UniqueUsers);
@@ -552,6 +562,13 @@ public sealed partial class FreePracticeService
         var blocks = await db.FreePracticeExclusions.AsNoTracking().CountAsync(ct);
         rows.Add(new FreePracticeCheckRow("D11", "Live: every blocked account points at a recorded campaign and an existing account",
             orphanBlocks == 0, $"{blocks} block(s) on record, {orphanBlocks} pointing at something that no longer exists."));
+
+        // D12 - the paid-training rule can read every live course package (a subscription whose plan is gone would grant no access and could not be judged).
+        var paidScan = await FreePracticePaidTraining.ScanAsync(db, now, null, ct);
+        var paidLearners = paidScan.Holdings.Select(h => h.UserId).Distinct(StringComparer.Ordinal).Count();
+        rows.Add(new FreePracticeCheckRow("D12", "Live: every live course package resolves to a plan the paid-training rule can judge",
+            paidScan.UnresolvedPlans == 0,
+            $"{paidLearners} account(s) hold a live paid package ({paidScan.Holdings.Count(h => h.Kind == FreePracticePaidTraining.KindCourse)} course, {paidScan.Holdings.Count(h => h.Kind == FreePracticePaidTraining.KindAddOn)} add-on) and are not covered; {paidScan.UnresolvedPlans} live subscription(s) point at a plan that no longer exists."));
 
         var passed = rows.Count(r => r.Passed);
         return new FreePracticeSelfCheckReport(now, passed, rows.Count - passed, rows);
