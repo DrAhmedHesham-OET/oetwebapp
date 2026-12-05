@@ -72,6 +72,10 @@ public static class AiccSelfCheck
         check("Final fixes W-02", "The finding quotes the configured reference, not an invented one",
             message.Contains("Reference to confirm: REFERENCE-TEXT", StringComparison.Ordinal) && message.Contains("cannot be approved", StringComparison.Ordinal),
             "the reference is the admin's text; approval is held until a person records the decision");
+        var realMessage = real.Count == 1 ? Writing.AiccWrClinicalTimeline.Message(real[0], 1, "REFERENCE-TEXT") : "";
+        check("Final fixes W-02", "The finding quotes the case-note words, not the configured term",
+            realMessage.Contains("\"O/E: superficial ulcer over R 1st metatarsal head", StringComparison.Ordinal) && !realMessage.Contains("ulcer+", StringComparison.Ordinal),
+            realMessage.Length > 0 ? realMessage[..Math.Min(150, realMessage.Length)] : "no finding");
 
         // W-08: one canonical counter (the publish gate's) on the screen, the PDF and the gate.
         const string values = "Her temperature was 37.8 °C and her glucose was 5.5 mg/dL.";

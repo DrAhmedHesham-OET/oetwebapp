@@ -5,7 +5,7 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
 /// <summary>One urgent problem the case notes record that the letter refers on too late. <see cref="FramedAsLapse"/> = the notes or the task already
 /// present the delay as a lapse (the letter can then still be correct, but a clinician must confirm it).</summary>
-public sealed record AiccWrUrgentDelay(int Line, string Term, DateOnly ProblemDate, DateOnly LetterDate, int WorkingDays, bool FramedAsLapse);
+public sealed record AiccWrUrgentDelay(int Line, string Term, DateOnly ProblemDate, DateOnly LetterDate, int WorkingDays, bool FramedAsLapse, string Text = "");
 
 /// <summary>W-02 (owner brief 5 Dec 2026, the Pellow regression): an urgent problem recorded in the notes (for example an active diabetic foot ulcer on
 /// 26 Feb) and a referral letter dated much later (12 Mar, 14 days) make the case clinically unsafe unless the timeline, urgency or service is corrected
@@ -74,7 +74,7 @@ public static class AiccWrClinicalTimeline
             if (days <= maxWorkingDays) continue;
             reported.Add(term);
             reportedDates.Add(problemDate);
-            found.Add(new AiccWrUrgentDelay(note.N, term, problemDate, letterDate, days, framed));
+            found.Add(new AiccWrUrgentDelay(note.N, term, problemDate, letterDate, days, framed, note.Text.Trim()));
         }
 
         return found;
@@ -147,7 +147,9 @@ public static class AiccWrClinicalTimeline
     {
         var problem = d.ProblemDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
         var letter = d.LetterDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
-        var head = $"Clinical safety: case-note line {d.Line} records '{d.Term}' on {problem}, but the letter is dated {letter}, {d.WorkingDays} working days later "
+        // Quote the line's own words, not the configured term ("ulcer+metatarsal" is a search rule, not what the notes say).
+        var said = string.IsNullOrWhiteSpace(d.Text) ? $"'{d.Term}'" : $"\"{(d.Text.Length <= 110 ? d.Text : d.Text[..110].TrimEnd() + "...")}\"";
+        var head = $"Clinical safety: case-note line {d.Line} records {said} on {problem}, but the letter is dated {letter}, {d.WorkingDays} working days later "
                    + $"(the setting allows {maxWorkingDays}).";
         var refText = string.IsNullOrWhiteSpace(reference) ? string.Empty : " Reference to confirm: " + reference.Trim();
         return d.FramedAsLapse

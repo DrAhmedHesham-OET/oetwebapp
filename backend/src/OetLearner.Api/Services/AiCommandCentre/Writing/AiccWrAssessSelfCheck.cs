@@ -52,6 +52,17 @@ public static class AiccWrAssessSelfCheck
         check(Detection, "An unsigned letter is not read as Medicine from its last sentence", plain.Profession.Value == "Physiotherapy",
             "Expected Physiotherapy from the body wording (range of movement, flexion), not Medicine from \"please contact the GP.\". Got " + Said(plain.Profession) + ".");
 
+        // DET-17 of the 5 Dec 2026 evidence run: an unsigned dietetics letter without a task was read as Medicine (low).
+        const string diet =
+            "Dear Dr Reed,\nRe: Mrs Ann Lowe\nI reviewed Mrs Lowe's food diary today. Her carbohydrate intake is spread unevenly through the day, and we agreed a meal "
+            + "plan with three regular meals.\nHer BMI is 31.\nIf you have any questions, please contact the GP.";
+        var dietPlain = AiccWrLetterTypeDetector.Detect(null, null, diet, AllProfessions);
+        check(Detection, "An unsigned dietetics letter is Dietetics, not Medicine", dietPlain.Profession.Value == "Dietetics",
+            "Expected Dietetics from \"food diary\", \"carbohydrate intake\" and \"meal plan\". Got " + Said(dietPlain.Profession) + ".");
+        var gpDiet = AiccWrLetterTypeDetector.Detect(null, null, diet.Replace("If you have any questions, please contact the GP.", "Yours sincerely,\nDr J Moss, GP"), AllProfessions);
+        check(Detection, "A doctor's signed letter about a meal plan stays Medicine", gpDiet.Profession.Value == "Medicine",
+            "The writer's own sign-off outweighs dietetic wording in the body. Got " + Said(gpDiet.Profession) + ".");
+
         const string khan =
             "Dear Dr Reed,\nRe: Mrs Ann Lowe\nI reviewed Mrs Lowe's medicines today and found two products that both contain paracetamol. I have advised her to stop "
             + "one of them.\nPlease review her pain relief at her next appointment.\nYours sincerely,\nDr A Khan, Pharmacist";

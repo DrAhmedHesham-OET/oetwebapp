@@ -80,6 +80,9 @@ public static class AiccWrLetterTypeDetector
         P("Physiotherapy", @"\b(?:flexion|extension|hamstrings?|quadriceps|gait|weight[- ]bearing|limp(?:ing)?)\b", 1.5, "musculoskeletal examination wording"),
         P("Dentistry", @"\b(?:dentists?|dental|teeth|tooth|endodont\w*|periodont\w*|orthodont\w*|extraction|root canal)\b", 3, "dental wording"),
         P("Dietetics", @"\b(?:dietitians?|dieticians?|dietetic\w*|dietary (?:plan|advice|intake))\b", 3, "dietetic wording"),
+        // What a dietitian's letter is about, for an unsigned letter without a task (DET-17, 5 Dec 2026: "food diary" and "meal plan" were read as
+        // Medicine). Weaker than a title: a doctor may write about a meal plan too, and the writer's own sign-off or task outweighs it.
+        P("Dietetics", @"\b(?:food diar(?:y|ies)|meal plans?|(?:carbohydrate|energy|calorie|protein) intake|supplement drinks?|oral nutritional supplements?|nutritional (?:assessment|status|support))\b", 2, "dietetic content wording"),
         P("OccupationalTherapy", @"\boccupational therap\w+\b", 3, "occupational therapy wording"),
         P("Optometry", @"\b(?:optometrists?|visual acuity|refraction|eye test|intraocular pressure)\b", 3, "optometry wording"),
         P("Podiatry", @"\b(?:podiatrists?|podiatry|chiropod\w*|foot ulcer|nail surgery)\b", 3, "podiatry wording"),
