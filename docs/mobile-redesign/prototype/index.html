@@ -1,0 +1,1234 @@
+<title>OET App Redesign Prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
+<style>
+/* Layout: prototype toolbar on top; the app sits in a phone frame (or full width for desktop) with notes beside it. App tokens follow DESIGN.md. */
+:root {
+  --canvas: #f7f5ef; --surface: #fffefb; --surface-2: #f3f0fa; --ink: #0f172a; --muted: #526072; --line: #e2e0ea;
+  --violet: #7c3aed; --violet-deep: #6d28d9; --lavender: #ede9fe; --on-violet: #ffffff;
+  --green: #10b981; --green-soft: #dcf5ec; --amber: #d97706; --amber-soft: #fdf0dc; --red: #ef4444; --blue: #2563eb; --blue-soft: #e3ecfd;
+  --bloom-a: rgb(124 58 237 / .16); --bloom-b: rgb(16 185 129 / .10); --bloom-c: rgb(37 99 235 / .10);
+  --shadow: 0 1px 2px rgb(15 23 42 / .05), 0 8px 24px -12px rgb(15 23 42 / .12);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / .06), 0 18px 36px -16px rgb(76 29 149 / .28);
+  --stage: #ebe8e1; --frame: #11111a;
+  --font-ui: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-brand: "Fraunces", Georgia, "Times New Roman", serif;
+  --spring: cubic-bezier(.22, 1, .36, 1);
+  --bounce: cubic-bezier(.34, 1.56, .64, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --canvas: #07111d; --surface: #0f172a; --surface-2: #162036; --ink: #e5eef9; --muted: #9aa8bc; --line: #1f2b40;
+  --violet: #a78bfa; --violet-deep: #8b5cf6; --lavender: #241b46; --on-violet: #12091f;
+  --green: #34d399; --green-soft: #0f2e25; --amber: #fbbf24; --amber-soft: #33270f; --red: #f87171; --blue: #60a5fa; --blue-soft: #14233d;
+  --bloom-a: rgb(167 139 250 / .14); --bloom-b: rgb(52 211 153 / .07); --bloom-c: rgb(96 165 250 / .08);
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px -12px rgb(0 0 0 / .6);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / .4), 0 18px 36px -16px rgb(124 58 237 / .45);
+  --stage: #05080f; --frame: #000000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --canvas: #07111d; --surface: #0f172a; --surface-2: #162036; --ink: #e5eef9; --muted: #9aa8bc; --line: #1f2b40;
+  --violet: #a78bfa; --violet-deep: #8b5cf6; --lavender: #241b46; --on-violet: #12091f;
+  --green: #34d399; --green-soft: #0f2e25; --amber: #fbbf24; --amber-soft: #33270f; --red: #f87171; --blue: #60a5fa; --blue-soft: #14233d;
+  --bloom-a: rgb(167 139 250 / .14); --bloom-b: rgb(52 211 153 / .07); --bloom-c: rgb(96 165 250 / .08);
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px -12px rgb(0 0 0 / .6);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / .4), 0 18px 36px -16px rgb(124 58 237 / .45);
+  --stage: #05080f; --frame: #000000; color-scheme: dark }
+
+* { box-sizing: border-box; }
+/* native-app feel: scrolling stays, scrollbars never show */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+button, a, [role="button"], [role="tab"], [role="switch"], label { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+input, textarea, select { min-width: 0; }
+html, body { height: 100%; }
+body { background: var(--stage); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; -webkit-tap-highlight-color: transparent; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ---------- prototype chrome ---------- */
+.proto { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.bar { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.bar .tag { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--violet); white-space: nowrap; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; padding-block: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 700; white-space: nowrap; min-height: 34px; }
+.chip[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: var(--on-violet); }
+.bar .sw { display: flex; gap: 6px; flex: none; }
+.stagearea { min-height: 0; display: flex; justify-content: center; align-items: center; gap: 28px; padding: 20px 16px; }
+.device { position: relative; width: 390px; height: min(844px, 100%); border-radius: 44px; background: var(--frame); padding: 10px; box-shadow: 0 40px 80px -30px rgb(15 23 42 / .5); flex: none; }
+.device .screenwrap { width: 100%; height: 100%; border-radius: 34px; overflow: hidden; position: relative; }
+.proto.desktop .device { width: min(1280px, 100%); height: 100%; border-radius: 18px; padding: 0; background: none; box-shadow: var(--shadow); }
+.proto.desktop .device .screenwrap { border-radius: 18px; border: 1px solid var(--line); }
+.proto.desktop .notes { display: none; }
+.notes { width: 300px; align-self: center; display: grid; gap: 10px; max-height: 100%; overflow-y: auto; }
+.notes h2 { margin: 0; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--violet); }
+.notes h3 { margin: 0; font-size: 20px; text-wrap: balance; }
+.notes ul { margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 6px; font-size: 14px; }
+.notes .fix { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 760px) {
+  .stagearea { padding: 0; }
+  .device { width: 100%; height: 100%; border-radius: 0; padding: 0; box-shadow: none; }
+  .device .screenwrap { border-radius: 0; }
+  .notes, #frameToggle { display: none; }
+}
+@media (max-width: 1080px) { .notes { display: none; } }
+
+/* ---------- app shell ---------- */
+.app { container: app / inline-size; height: 100%; background: var(--canvas); position: relative; isolation: isolate; }
+.app::before { content: ""; position: absolute; inset: -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(40% 30% at 15% 10%, var(--bloom-a), transparent 70%), radial-gradient(35% 30% at 90% 25%, var(--bloom-c), transparent 70%), radial-gradient(40% 35% at 60% 95%, var(--bloom-b), transparent 70%);
+  animation: drift 18s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate3d(3%, -2%, 0) scale(1.05); } }
+.shell { height: 100%; display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; position: relative; }
+.sidebar { display: none; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px 10px; position: relative; z-index: 3; background: color-mix(in srgb, var(--canvas) 78%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid transparent; transition: border-color .2s; }
+.topbar.scrolled { border-bottom-color: var(--line); }
+.brand { display: flex; align-items: baseline; gap: 6px; font-family: var(--font-brand); font-weight: 700; font-size: 22px; color: var(--violet); letter-spacing: -.01em; }
+.brand small { font-family: var(--font-ui); font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.topbar .title { font-weight: 800; font-size: 17px; display: none; }
+.topbar .sp { flex: 1; }
+.iconbtn { width: 40px; height: 40px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; position: relative; transition: transform .18s var(--spring), background .2s; }
+.iconbtn:active { transform: scale(.92); }
+.dot { position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--surface); }
+.avatar { width: 40px; height: 40px; border-radius: 14px; background: linear-gradient(135deg, var(--violet), var(--blue)); color: #fff; font-weight: 800; font-size: 14px; display: grid; place-items: center; border: 0; }
+.viewport { overflow-y: auto; overscroll-behavior: contain; position: relative; view-transition-name: screen; scroll-behavior: smooth; }
+.screen > .pad { padding: 4px 16px calc(110px + env(safe-area-inset-bottom, 0px)); }
+
+/* tab bar */
+.tabbar { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px; border-radius: 26px; background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border: 1px solid var(--line); box-shadow: var(--shadow-lift); }
+.tab { border: 0; background: none; display: grid; justify-items: center; gap: 2px; padding: 7px 0 6px; border-radius: 20px; font-size: 11.5px; font-weight: 700; color: var(--muted); position: relative; min-height: 52px; transition: color .2s; }
+.tab svg { transition: transform .35s var(--bounce); }
+.tab[aria-current="page"] { color: var(--violet); }
+.tab[aria-current="page"] svg { transform: translateY(-1px) scale(1.12); }
+.tab:active svg { transform: scale(.85); }
+.tabpill { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 5); border-radius: 20px; background: var(--lavender); z-index: -1; transition: transform .45s var(--spring); }
+.fab { position: absolute; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 4; width: 52px; height: 52px; border-radius: 18px; border: 0; background: var(--violet); color: var(--on-violet); display: grid; place-items: center; box-shadow: var(--shadow-lift); transition: transform .3s var(--bounce), opacity .2s; }
+.fab:active { transform: scale(.9); }
+.shell.sheet-open .fab, .shell.focus .fab, .shell.bare .fab { transform: scale(.4); opacity: 0; pointer-events: none; }
+.shell.focus .tabbar, .shell.bare .tabbar, .shell.focus .topbar, .shell.bare .topbar { display: none; }
+.shell.focus .screen > .pad, .shell.bare .screen > .pad { padding-bottom: 32px; }
+
+@container app (min-width: 900px) {
+  .shell { grid-template-columns: 252px 1fr; grid-template-rows: auto 1fr; }
+  .sidebar { display: flex; flex-direction: column; gap: 4px; grid-row: 1 / 3; padding: 18px 14px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent); }
+  .sidebar .brand { padding: 4px 10px 16px; }
+  .side-link { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 0; background: none; font-weight: 700; color: var(--muted); text-align: left; position: relative; transition: background .2s, color .2s; }
+  .side-link:hover { background: var(--surface-2); color: var(--ink); }
+  .side-link[aria-current="page"] { background: var(--lavender); color: var(--violet); }
+  .side-sep { height: 1px; background: var(--line); margin: 10px 8px; }
+  .topbar .brand { display: none; }
+  .topbar .title { display: block; }
+  .topbar { padding: 16px 28px 12px; }
+  .tabbar, .fab { display: none; }
+  .screen > .pad { padding: 8px 28px 40px; max-width: 1180px; margin-inline: auto; }
+  .shell.focus, .shell.bare { grid-template-columns: 1fr; }
+  .shell.focus .sidebar, .shell.bare .sidebar { display: none; }
+}
+
+/* ---------- screens and motion ---------- */
+.screen { display: none; }
+.screen.active { display: block; }
+.rise { animation: rise .55s var(--spring) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.press { transition: transform .22s var(--spring), box-shadow .25s, border-color .25s; }
+.press:active { transform: scale(.975); }
+@media (hover: hover) { .press:hover { box-shadow: var(--shadow-lift); border-color: color-mix(in srgb, var(--violet) 30%, var(--line)); transform: translateY(-1px); } }
+::view-transition-old(screen), ::view-transition-new(screen) { animation-duration: .42s; animation-timing-function: var(--spring); }
+html[data-dir="fwd"]::view-transition-old(screen) { animation-name: outLeft; }
+html[data-dir="fwd"]::view-transition-new(screen) { animation-name: inRight; }
+html[data-dir="back"]::view-transition-old(screen) { animation-name: outRight; }
+html[data-dir="back"]::view-transition-new(screen) { animation-name: inLeft; }
+@keyframes outLeft { to { opacity: 0; transform: translateX(-12%); } }
+@keyframes inRight { from { opacity: 0; transform: translateX(16%); } }
+@keyframes outRight { to { opacity: 0; transform: translateX(12%); } }
+@keyframes inLeft { from { opacity: 0; transform: translateX(-16%); } }
+
+/* shared bits */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); }
+.eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--violet); }
+.h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 0; text-wrap: balance; line-height: 1.15; }
+.h2 { font-size: 18px; font-weight: 800; margin: 0; letter-spacing: -.01em; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stack { display: grid; gap: 14px; }
+.section { display: grid; gap: 12px; margin-top: 22px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.link { border: 0; background: none; color: var(--violet); font-weight: 800; font-size: 13.5px; padding: 6px 0; }
+.btn { border: 0; border-radius: 16px; min-height: 48px; padding: 0 18px; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform .2s var(--spring), background .2s, box-shadow .2s; }
+.btn:active { transform: scale(.96); }
+.btn.primary { background: var(--violet); color: var(--on-violet); box-shadow: 0 10px 22px -12px var(--violet); }
+.btn.ghost { background: var(--surface-2); color: var(--ink); }
+.btn.block { width: 100%; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 99px; background: var(--lavender); color: var(--violet); white-space: nowrap; }
+.pill.green { background: var(--green-soft); color: var(--green); }
+.pill.amber { background: var(--amber-soft); color: var(--amber); }
+.pill.blue { background: var(--blue-soft); color: var(--blue); }
+.tile { width: 44px; height: 44px; border-radius: 15px; display: grid; place-items: center; background: var(--lavender); color: var(--violet); flex: none; }
+.tile.green { background: var(--green-soft); color: var(--green); } .tile.blue { background: var(--blue-soft); color: var(--blue); } .tile.amber { background: var(--amber-soft); color: var(--amber); }
+.bar-track { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--violet), var(--blue)); width: 0; transition: width 1.1s var(--spring); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 16px; padding: 4px; position: relative; isolation: isolate; }
+.seg button { border: 0; background: none; padding: 9px 6px; border-radius: 12px; font-weight: 800; font-size: 13.5px; color: var(--muted); transition: color .2s; min-height: 40px; }
+.seg button[aria-selected="true"] { color: var(--ink); }
+.seg .knob { position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); z-index: -1; transition: transform .45s var(--spring), width .45s var(--spring); }
+.toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -140%); z-index: 20; background: var(--ink); color: var(--canvas); padding: 10px 16px; border-radius: 14px; font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center; transition: transform .45s var(--spring); max-width: calc(100% - 32px); white-space: normal; text-align: center; }
+.toast.show { transform: translate(-50%, 0); }
+
+/* skeleton */
+.skel .sk { position: relative; overflow: hidden; color: transparent !important; background: var(--surface-2) !important; border-color: transparent !important; box-shadow: none !important; }
+.skel .sk * { visibility: hidden; }
+.skel .sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--surface) 70%, transparent) 50%, transparent 80%); animation: shimmer 1.1s linear infinite; transform: translateX(-100%); }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+/* pull to refresh */
+.ptr { position: absolute; left: 50%; top: 6px; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--violet); opacity: 0; transform: translateY(-50px); z-index: 2; pointer-events: none; }
+.ptr.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- home ---------- */
+.hello { display: grid; gap: 4px; margin: 6px 0 16px; }
+.hero { padding: 18px; display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; overflow: hidden; position: relative; }
+.ring { width: 96px; height: 96px; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 9; }
+.ring .trk { stroke: var(--surface-2); }
+.ring .val { stroke: url(#gradV); stroke-linecap: round; transition: stroke-dashoffset 1.4s var(--spring); }
+.ring .lbl { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ring .lbl b { font-size: 24px; font-weight: 800; line-height: 1; }
+.ring .lbl span { font-size: 11px; color: var(--muted); font-weight: 700; }
+.hero .facts { display: grid; gap: 8px; }
+.streak { display: inline-flex; align-items: center; gap: 6px; color: var(--amber); font-weight: 800; }
+.streak svg { animation: flicker 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes flicker { 50% { transform: scale(1.12) rotate(-4deg); } }
+.continue { padding: 16px; display: grid; gap: 12px; text-align: left; width: 100%; border: 1px solid var(--line); }
+.continue .meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.tasks { display: grid; gap: 8px; }
+.task { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); text-align: left; width: 100%; min-height: 60px; }
+.check { width: 28px; height: 28px; border-radius: 10px; border: 2px solid var(--line); display: grid; place-items: center; flex: none; transition: background .25s, border-color .25s, transform .4s var(--bounce); color: transparent; }
+.check svg { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .35s .1s ease; }
+.task.done .check { background: var(--green); border-color: var(--green); color: #fff; transform: scale(1.08); }
+.task.done .check svg { stroke-dashoffset: 0; }
+.task.done .tt { text-decoration: line-through; color: var(--muted); }
+.task .tt { font-weight: 700; transition: color .3s; }
+.skills { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.skill { padding: 14px; display: grid; gap: 8px; text-align: left; border: 1px solid var(--line); }
+.skill b { font-size: 22px; font-weight: 800; }
+.spark { width: 100%; height: 30px; }
+.spark path { fill: none; stroke: var(--violet); stroke-width: 2; stroke-dasharray: 200; stroke-dashoffset: 200; animation: draw 1.4s .3s var(--spring) forwards; }
+.spark .area { fill: color-mix(in srgb, var(--violet) 14%, transparent); stroke: none; animation: none; opacity: 0; transition: opacity .8s .6s; }
+.screen.active .spark .area { opacity: 1; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.credits { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.credits::-webkit-scrollbar { display: none; }
+.credit { flex: none; padding: 10px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); display: grid; gap: 2px; min-width: 132px; }
+.credit b { font-size: 15px; }
+.home-grid { display: grid; gap: 14px; }
+@container app (min-width: 900px) {
+  .home-grid { grid-template-columns: 1.6fr 1fr; align-items: start; }
+  .skills { grid-template-columns: repeat(4, 1fr); }
+  .hello .h1 { font-size: 32px; }
+}
+
+/* ---------- practice ---------- */
+.search { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; min-height: 48px; }
+.search input { border: 0; background: none; font: inherit; color: var(--ink); flex: 1; min-width: 0; outline: none; }
+.feature { padding: 18px; display: grid; gap: 12px; background: linear-gradient(135deg, var(--violet), color-mix(in srgb, var(--violet) 55%, var(--blue))); color: #fff; border: 0; text-align: left; width: 100%; position: relative; overflow: hidden; }
+.feature .muted { color: rgb(255 255 255 / .82); }
+.feature::after { content: ""; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%; background: rgb(255 255 255 / .12); }
+.feature .btn { background: #fff; color: #4c1d95; justify-self: start; }
+.parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.part { padding: 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); text-align: left; display: grid; gap: 2px; }
+.part b { font-size: 16px; }
+.paper { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); width: 100%; text-align: left; }
+.paper .grow { flex: 1; min-width: 0; }
+.paper .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-chip { font-size: 12px; font-weight: 800; color: var(--muted); }
+@container app (min-width: 900px) { .paperlist { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .parts { max-width: 560px; } }
+.paperlist { display: grid; gap: 8px; }
+
+/* ---------- exam player ---------- */
+.examhead { position: sticky; top: 0; z-index: 3; display: grid; gap: 10px; padding: 12px 16px; background: color-mix(in srgb, var(--canvas) 84%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.timer { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; padding: 6px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.timer.low { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, var(--line)); animation: beat 1s ease-in-out infinite; }
+@keyframes beat { 50% { transform: scale(1.05); } }
+.qdots { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.qdots::-webkit-scrollbar { display: none; }
+.qdot { flex: none; width: 34px; height: 34px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 800; color: var(--muted); transition: background .25s, color .25s, transform .3s var(--bounce); position: relative; }
+.qdot.answered { background: var(--lavender); color: var(--violet); border-color: transparent; }
+.qdot.current { background: var(--violet); color: var(--on-violet); transform: scale(1.08); }
+.qdot.flagged::after { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--canvas); }
+.exam-body { padding: 14px 16px 120px; display: grid; gap: 14px; }
+.passage { padding: 16px; line-height: 1.7; font-size: 15.5px; }
+.passage h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.passage p { margin: 0 0 10px; }
+.passage mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: inherit; border-radius: 4px; padding: 0 2px; }
+.qcard { padding: 16px; display: grid; gap: 12px; }
+.opt { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; border-radius: 18px; border: 1.5px solid var(--line); background: var(--surface); width: 100%; transition: border-color .2s, background .2s, transform .25s var(--spring); }
+.opt .key { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; background: var(--surface-2); flex: none; transition: background .25s, color .25s, transform .4s var(--bounce); }
+.opt.sel { border-color: var(--violet); background: color-mix(in srgb, var(--lavender) 60%, var(--surface)); }
+.opt.sel .key { background: var(--violet); color: var(--on-violet); transform: rotate(-8deg) scale(1.08); }
+.opt:active { transform: scale(.98); }
+.examfoot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+.examfoot .btn { flex: 1; }
+.slide-l { animation: slideL .38s var(--spring); } .slide-r { animation: slideR .38s var(--spring); }
+@keyframes slideL { from { opacity: 0; transform: translateX(26px); } }
+@keyframes slideR { from { opacity: 0; transform: translateX(-26px); } }
+.pane-text, .pane-q { display: grid; gap: 14px; }
+.player-split[data-view="q"] .pane-text { display: none; }
+.player-split[data-view="text"] .pane-q { display: none; }
+@container app (min-width: 900px) {
+  .player-split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  .player-split .pane-text, .player-split .pane-q { display: grid !important; }
+  .player-split .pane-text { position: sticky; top: 140px; max-height: calc(100vh - 220px); overflow: auto; }
+  .exam-body { max-width: 1180px; margin: 0 auto; width: 100%; }
+  .examhead .seg { display: none; }
+}
+
+/* ---------- writing ---------- */
+.notes-doc { padding: 16px; display: grid; gap: 10px; font-size: 15px; }
+.notes-doc h4 { margin: 6px 0 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--violet); }
+.notes-doc li { padding: 6px 8px; border-radius: 10px; cursor: pointer; transition: background .2s; list-style: none; margin-left: -8px; }
+.notes-doc li.hl { background: color-mix(in srgb, var(--amber) 26%, transparent); }
+.notes-doc ul { margin: 0; padding: 0; display: grid; gap: 2px; }
+.letter { padding: 4px; display: grid; }
+.letter textarea { border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.7; padding: 14px; min-height: 52vh; resize: vertical; outline: none; }
+.wc { display: inline-flex; gap: 6px; align-items: baseline; font-weight: 800; }
+.wc .goal { color: var(--muted); font-weight: 700; font-size: 12px; }
+.saved { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: var(--green); transition: opacity .3s; }
+.wbar { height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.wbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .4s var(--spring), background .3s; }
+
+/* ---------- results ---------- */
+.res-hero { padding: 22px 18px; display: grid; justify-items: center; gap: 10px; text-align: center; position: relative; overflow: hidden; }
+.bigring { width: 210px; height: 210px; position: relative; }
+.bigring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.bigring circle { fill: none; stroke-width: 14; }
+.bigring .trk { stroke: var(--surface-2); }
+.bigring .val { stroke: url(#gradV); stroke-linecap: round; transition: stroke-dashoffset 1.8s var(--spring); }
+.bigring .passmark { stroke: var(--ink); stroke-width: 3; }
+.bigring .lbl { position: absolute; inset: 0; display: grid; place-content: center; }
+.bigring .lbl b { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+.bigring .lbl span { color: var(--muted); font-weight: 700; font-size: 13px; }
+.grade { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; font-size: 30px; font-weight: 800; background: var(--green); color: #fff; transform: scale(0) rotate(-30deg); }
+.grade.pop { animation: pop .7s var(--bounce) forwards; }
+@keyframes pop { to { transform: scale(1) rotate(0); } }
+.breakdown { padding: 16px; display: grid; gap: 14px; }
+.brow { display: grid; gap: 6px; }
+.brow .row { justify-content: space-between; }
+.note { font-size: 12.5px; color: var(--muted); text-align: center; }
+
+/* ---------- sign in ---------- */
+.auth { min-height: 100%; display: grid; place-items: center; padding: 28px 16px; }
+.auth .card { width: 100%; max-width: 420px; padding: 22px; display: grid; gap: 16px; }
+.auth .brand { justify-content: center; font-size: 30px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 13px; font-weight: 800; }
+.input { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--surface); padding: 0 14px; min-height: 50px; transition: border-color .2s, box-shadow .2s; }
+.input:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px color-mix(in srgb, var(--violet) 18%, transparent); }
+.input input { border: 0; background: none; font: inherit; color: var(--ink); flex: 1; min-width: 0; outline: none; font-size: 16px; }
+.input button { border: 0; background: none; color: var(--muted); display: grid; place-items: center; width: 34px; height: 34px; }
+.authbody { display: grid; gap: 14px; transition: height .45s var(--spring); overflow: hidden; }
+.btn .spinner { width: 18px; height: 18px; border: 2.5px solid rgb(255 255 255 / .4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+.success { width: 22px; height: 22px; }
+
+/* ---------- more sheet ---------- */
+.scrim { position: absolute; inset: 0; z-index: 8; background: rgb(7 11 22 / .45); opacity: 0; pointer-events: none; transition: opacity .3s; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--surface); border-radius: 30px 30px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateY(105%); transition: transform .5s var(--spring); box-shadow: 0 -20px 40px -20px rgb(15 23 42 / .35); max-height: 86%; overflow: auto; touch-action: none; }
+.sheet:not(.open) { visibility: hidden; transition: transform .5s var(--spring), visibility 0s linear .5s; }
+.sheet.open { transform: translateY(0); visibility: visible; }
+.sheet.dragging { transition: none; }
+.grab { width: 44px; height: 5px; border-radius: 99px; background: var(--line); margin: 6px auto 14px; }
+.moregrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.moreitem { display: grid; justify-items: center; gap: 8px; padding: 14px 6px; border-radius: 20px; border: 1px solid var(--line); background: var(--canvas); font-size: 12.5px; font-weight: 800; text-align: center; }
+.sheet.open .moreitem { animation: rise .5s var(--spring) both; animation-delay: calc(var(--i) * 35ms + 80ms); }
+.signout { margin-top: 14px; color: var(--red); }
+@container app (min-width: 900px) { .sheet { left: auto; right: 24px; bottom: 24px; width: 420px; border-radius: 28px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+</style>
+
+<div class="proto" id="proto">
+  <header class="bar">
+    <span class="tag">Prototype</span>
+    <nav class="chips" aria-label="Jump to screen" id="jump">
+      <button class="chip" type="button" data-go="auth-a">Sign in</button>
+      <button class="chip" type="button" data-go="home">Home</button>
+      <button class="chip" type="button" data-go="practice">Practice</button>
+      <button class="chip" type="button" data-go="reading">Reading exam</button>
+      <button class="chip" type="button" data-go="writing">Writing exam</button>
+      <button class="chip" type="button" data-go="results">Results</button>
+      <button class="chip" type="button" data-more="1">More sheet</button>
+    </nav>
+    <div class="sw">
+      <button class="chip" type="button" id="frameToggle">Desktop view</button>
+      <button class="chip" type="button" id="themeToggle" aria-label="Switch theme">Theme: System</button>
+    </div>
+  </header>
+
+  <div class="stagearea">
+    <div class="device" id="device">
+      <div class="screenwrap">
+        <div class="app" id="app">
+          <svg id="sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
+            <defs><linearGradient id="gradV" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+            <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+            <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+            <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+            <symbol id="i-trend" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+            <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+            <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+            <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+            <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+            <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+            <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+            <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+            <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+            <symbol id="i-head" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+            <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+            <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+            <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+            <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+            <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+            <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+            <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></symbol>
+            <symbol id="i-video" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+            <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/></symbol>
+            <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+            <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+            <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+            <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+            <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+            <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+            <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+            <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+            <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></symbol>
+          </svg>
+
+          <div class="shell" id="shell">
+            <aside class="sidebar" aria-label="Main navigation">
+              <div class="brand">OET <small>with Dr Ahmed Hesham</small></div>
+              <button class="side-link" type="button" data-nav="home"><svg class="i"><use href="#i-home"/></svg>Home</button>
+              <button class="side-link" type="button" data-nav="practice"><svg class="i"><use href="#i-layers"/></svg>Practice</button>
+              <button class="side-link" type="button" data-nav="mocks"><svg class="i"><use href="#i-clip"/></svg>Mocks</button>
+              <button class="side-link" type="button" data-nav="progress"><svg class="i"><use href="#i-trend"/></svg>Progress</button>
+              <div class="side-sep"></div>
+              <button class="side-link" type="button" data-toast="Recalls"><svg class="i"><use href="#i-rotate"/></svg>Recalls</button>
+              <button class="side-link" type="button" data-toast="Videos"><svg class="i"><use href="#i-video"/></svg>Videos</button>
+              <button class="side-link" type="button" data-toast="Course materials"><svg class="i"><use href="#i-folder"/></svg>Materials</button>
+              <button class="side-link" type="button" data-more="1"><svg class="i"><use href="#i-grid"/></svg>More</button>
+            </aside>
+
+            <header class="topbar" id="topbar">
+              <div class="brand">OET <small>with Dr Ahmed Hesham</small></div>
+              <div class="title" id="pageTitle">Home</div>
+              <div class="sp"></div>
+              <button class="iconbtn" type="button" id="bellBtn" aria-label="Notifications, 2 new"><svg class="i"><use href="#i-bell"/></svg><span class="dot"></span></button>
+              <button class="avatar" type="button" aria-label="Account" data-more="1">AK</button>
+            </header>
+
+            <main class="viewport" id="viewport">
+              <div class="ptr" id="ptr" aria-hidden="true"><svg class="i"><use href="#i-rotate"/></svg></div>
+
+              <!-- SIGN IN -->
+              <section class="screen" data-screen="signin" data-title="Sign in" data-mode="bare">
+                <div class="auth">
+                  <form class="card rise" id="authForm" novalidate>
+                    <div class="brand">OET <small>with Dr Ahmed Hesham</small></div>
+                    <div class="seg" role="tablist" id="authSeg">
+                      <span class="knob"></span>
+                      <button type="button" role="tab" aria-selected="true" data-auth="login">Log in</button>
+                      <button type="button" role="tab" aria-selected="false" data-auth="signup">Create account</button>
+                    </div>
+                    <div class="authbody" id="authBody">
+                      <div class="field" data-only="signup" hidden><label for="f-name">Full name</label><div class="input"><input id="f-name" autocomplete="name" placeholder="e.g. Amira Khan"></div></div>
+                      <div class="field"><label for="f-email">Email</label><div class="input"><input id="f-email" type="email" autocomplete="email" placeholder="you@example.com"></div></div>
+                      <div class="field"><label for="f-pass">Password</label><div class="input"><input id="f-pass" type="password" autocomplete="current-password" placeholder="At least 8 characters"><button type="button" id="peek" aria-label="Show password"><svg class="i"><use href="#i-eye"/></svg></button></div></div>
+                      <div class="row" data-only="login" style="justify-content:space-between"><span class="muted" style="font-size:13px">Example form: nothing is sent.</span><button class="link" type="button">Forgot password?</button></div>
+                    </div>
+                    <button class="btn primary block" type="submit" id="authBtn"><span id="authLabel">Log in</span></button>
+                  </form>
+                </div>
+              </section>
+
+              <!-- HOME -->
+              <section class="screen" data-screen="home" data-title="Home" data-tab="home">
+                <div class="pad" id="homePad">
+                  <div class="hello rise" style="--i:0">
+                    <span class="muted" style="font-weight:700">Good evening, Amira</span>
+                    <h1 class="h1">81 days to exam day. You're on track.</h1>
+                  </div>
+                  <div class="home-grid">
+                    <div class="stack">
+                      <div class="slot" data-slot="home-top"></div>
+                      <div class="card hero rise sk" style="--i:1">
+                        <div class="ring" data-ring="62"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="42"/><circle class="val" cx="50" cy="50" r="42"/></svg><div class="lbl"><b class="tnum" data-count="62">0</b><span>% ready</span></div></div>
+                        <div class="facts">
+                          <span class="eyebrow">Readiness</span>
+                          <b style="font-size:17px">Target: Grade B in all four</b>
+                          <div class="row" style="gap:10px; flex-wrap:wrap"><span class="streak"><svg class="i"><use href="#i-flame"/></svg><span class="tnum" data-count="12">0</span>-day streak</span><span class="pill green">+4% this week</span></div>
+                        </div>
+                      </div>
+
+                      <button class="card continue press rise sk" type="button" style="--i:2; view-transition-name: hero-reading" data-go="reading">
+                        <div class="row" style="justify-content:space-between"><span class="eyebrow">Continue</span><span class="pill blue"><svg class="i" style="width:14px;height:14px"><use href="#i-clock"/></svg>18 min left</span></div>
+                        <div class="row"><span class="tile blue"><svg class="i"><use href="#i-book"/></svg></span><div><b style="font-size:16px">Nova Practice 07: Angina</b><div class="muted" style="font-size:13px">Reading · Part B · question 3 of 6</div></div></div>
+                        <div class="bar-track"><div class="bar-fill" data-w="38"></div></div>
+                      </button>
+
+                      <div class="section rise" style="--i:3">
+                        <div class="section-head"><h2 class="h2">Today's plan</h2><span class="muted tnum" style="font-weight:800" id="taskCount">1 of 3 done</span></div>
+                        <div class="tasks" id="tasks">
+                          <button class="task done press sk" type="button"><span class="check"><svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg></span><span class="tt">Listening Part A warm-up</span><span class="pill" style="margin-left:auto">10 min</span></button>
+                          <button class="task press sk" type="button"><span class="check"><svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg></span><span class="tt">Finish Reading Part B</span><span class="pill" style="margin-left:auto">18 min</span></button>
+                          <button class="task press sk" type="button"><span class="check"><svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg></span><span class="tt">Review 20 recall words</span><span class="pill" style="margin-left:auto">8 min</span></button>
+                        </div>
+                      </div>
+
+                      <div class="section rise" style="--i:4">
+                        <div class="section-head"><h2 class="h2">Your four sub-tests</h2><button class="link" type="button" data-nav="progress">Progress</button></div>
+                        <div class="skills">
+                          <button class="card skill press sk" type="button" data-go="practice" data-skill="listening"><span class="row" style="gap:8px"><svg class="i" style="color:var(--violet)"><use href="#i-head"/></svg><span class="muted" style="font-weight:800;font-size:13px">Listening</span></span><b class="tnum" data-count="340">0</b><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" d="M0 24 L20 20 L40 22 L60 14 L80 12 L100 8 L100 30 L0 30Z"/><path d="M0 24 L20 20 L40 22 L60 14 L80 12 L100 8"/></svg></button>
+                          <button class="card skill press sk" type="button" data-go="practice" data-skill="reading"><span class="row" style="gap:8px"><svg class="i" style="color:var(--violet)"><use href="#i-book"/></svg><span class="muted" style="font-weight:800;font-size:13px">Reading</span></span><b class="tnum" data-count="310">0</b><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" d="M0 22 L20 24 L40 18 L60 19 L80 15 L100 13 L100 30 L0 30Z"/><path d="M0 22 L20 24 L40 18 L60 19 L80 15 L100 13"/></svg></button>
+                          <button class="card skill press sk" type="button" data-go="practice" data-skill="writing"><span class="row" style="gap:8px"><svg class="i" style="color:var(--violet)"><use href="#i-pen"/></svg><span class="muted" style="font-weight:800;font-size:13px">Writing</span></span><b class="tnum" data-count="330">0</b><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" d="M0 26 L20 22 L40 20 L60 21 L80 14 L100 11 L100 30 L0 30Z"/><path d="M0 26 L20 22 L40 20 L60 21 L80 14 L100 11"/></svg></button>
+                          <button class="card skill press sk" type="button" data-go="practice" data-skill="speaking"><span class="row" style="gap:8px"><svg class="i" style="color:var(--violet)"><use href="#i-mic"/></svg><span class="muted" style="font-weight:800;font-size:13px">Speaking</span></span><b class="tnum" data-count="370">0</b><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" d="M0 20 L20 18 L40 14 L60 12 L80 9 L100 6 L100 30 L0 30Z"/><path d="M0 20 L20 18 L40 14 L60 12 L80 9 L100 6"/></svg></button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="stack side">
+                      <div class="section rise" style="--i:5; margin-top:0">
+                        <div class="section-head"><h2 class="h2">Your allowances</h2></div>
+                        <div class="credits">
+                          <div class="credit sk"><span class="muted" style="font-size:12px;font-weight:800">Writing</span><b>Unlimited</b></div>
+                          <div class="credit sk"><span class="muted" style="font-size:12px;font-weight:800">Speaking</span><b>Unlimited</b></div>
+                          <div class="credit sk"><span class="muted" style="font-size:12px;font-weight:800">Reading</span><b class="tnum">3 credits</b></div>
+                          <div class="credit sk"><span class="muted" style="font-size:12px;font-weight:800">Course access</span><b>124 days</b></div>
+                        </div>
+                      </div>
+                      <button class="card press rise sk" type="button" style="--i:6; padding:16px; text-align:left; border:1px solid var(--line); display:grid; gap:10px" data-go="results">
+                        <div class="row"><span class="tile green"><svg class="i"><use href="#i-trophy"/></svg></span><div><b>New result: Reading mock</b><div class="muted" style="font-size:13px">360 / 500 · Grade B</div></div><svg class="i" style="margin-left:auto;color:var(--muted)"><use href="#i-right"/></svg></div>
+                      </button>
+                      <div class="slot" data-slot="home-side"></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- PRACTICE -->
+              <section class="screen" data-screen="practice" data-title="Practice" data-tab="practice">
+                <div class="pad">
+                  <div class="hello rise" style="--i:0"><span class="eyebrow">Practice</span><h1 class="h1">Pick a sub-test and go.</h1></div>
+                  <div class="seg rise" role="tablist" id="skillSeg" style="--i:1">
+                    <span class="knob"></span>
+                    <button type="button" role="tab" aria-selected="false" data-skill="listening">Listening</button>
+                    <button type="button" role="tab" aria-selected="true" data-skill="reading">Reading</button>
+                    <button type="button" role="tab" aria-selected="false" data-skill="writing">Writing</button>
+                    <button type="button" role="tab" aria-selected="false" data-skill="speaking">Speaking</button>
+                  </div>
+                  <div id="skillPanel" class="section" style="margin-top:16px"></div>
+                </div>
+              </section>
+
+              <!-- MOCKS / PROGRESS (light placeholders) -->
+              <section class="screen" data-screen="mocks" data-title="Mocks" data-tab="mocks">
+                <div class="pad"><div class="hello rise"><span class="eyebrow">Mocks</span><h1 class="h1">Full exams under real timing.</h1></div>
+                  <div class="stack">
+                    <button class="card feature press rise" style="--i:1" type="button" data-go="reading"><span class="eyebrow" style="color:#fff">Recommended</span><b style="font-size:20px">Full OET mock: all four sub-tests</b><span class="muted">3 h 10 min · results with sub-test breakdown</span><span class="btn">Start mock</span></button>
+                    <button class="paper press rise" style="--i:2" type="button" data-go="results"><span class="tile green"><svg class="i"><use href="#i-trophy"/></svg></span><span class="grow"><b>Reading mock · 4 Oct</b><span class="muted" style="font-size:13px">360 / 500 · Grade B</span></span><svg class="i" style="color:var(--muted)"><use href="#i-right"/></svg></button>
+                  </div>
+                </div>
+              </section>
+              <section class="screen" data-screen="progress" data-title="Progress" data-tab="progress">
+                <div class="pad" data-slot="progress"><div class="hello rise"><span class="eyebrow">Progress</span><h1 class="h1">Up 30 points in Reading since September.</h1></div>
+                  <div class="card breakdown rise" style="--i:1">
+                    <div class="brow"><div class="row"><b>Listening</b><span class="tnum muted">340 / 500</span></div><div class="bar-track"><div class="bar-fill" data-w="68"></div></div></div>
+                    <div class="brow"><div class="row"><b>Reading</b><span class="tnum muted">310 / 500</span></div><div class="bar-track"><div class="bar-fill" data-w="62"></div></div></div>
+                    <div class="brow"><div class="row"><b>Writing</b><span class="tnum muted">330 / 500</span></div><div class="bar-track"><div class="bar-fill" data-w="66"></div></div></div>
+                    <div class="brow"><div class="row"><b>Speaking</b><span class="tnum muted">370 / 500</span></div><div class="bar-track"><div class="bar-fill" data-w="74"></div></div></div>
+                    <p class="note" style="margin:0">Grade B starts at 350 in every sub-test. Example figures.</p>
+                  </div>
+                </div>
+              </section>
+
+              <!-- READING EXAM -->
+              <section class="screen" data-screen="reading" data-title="Reading exam" data-mode="focus">
+                <div class="examhead">
+                  <div class="row" style="justify-content:space-between">
+                    <button class="iconbtn" type="button" aria-label="Leave exam" data-back="home"><svg class="i"><use href="#i-left"/></svg></button>
+                    <div style="text-align:center; view-transition-name: hero-reading"><b style="font-size:14px">Nova 07: Angina</b><div class="muted" style="font-size:12px;font-weight:700">Reading · Part B</div></div>
+                    <span class="timer tnum" id="rTimer"><svg class="i" style="width:16px;height:16px"><use href="#i-clock"/></svg><span>18:00</span></span>
+                  </div>
+                  <div class="qdots" id="qdots" aria-label="Questions"></div>
+                  <div class="seg" role="tablist" id="viewSeg"><span class="knob"></span><button type="button" role="tab" aria-selected="false" data-view="text">Text</button><button type="button" role="tab" aria-selected="true" data-view="q">Question</button></div>
+                </div>
+                <div class="exam-body">
+                  <div class="player-split" id="split" data-view="q">
+                    <div class="pane-text"><article class="card passage" id="passage"></article></div>
+                    <div class="pane-q"><div class="card qcard" id="qcard"></div></div>
+                  </div>
+                </div>
+                <div class="examfoot">
+                  <button class="btn ghost" type="button" id="flagBtn"><svg class="i"><use href="#i-flag"/></svg>Flag</button>
+                  <button class="btn primary" type="button" id="nextBtn">Next<svg class="i"><use href="#i-right"/></svg></button>
+                </div>
+              </section>
+
+              <!-- WRITING EXAM -->
+              <section class="screen" data-screen="writing" data-title="Writing exam" data-mode="focus">
+                <div class="examhead">
+                  <div class="row" style="justify-content:space-between">
+                    <button class="iconbtn" type="button" aria-label="Leave exam" data-back="practice"><svg class="i"><use href="#i-left"/></svg></button>
+                    <div style="text-align:center"><b style="font-size:14px">Referral: Mr D. Okafor</b><div class="row" style="justify-content:center;gap:8px"><span class="wc tnum"><span id="wc">0</span><span class="goal">/ 180–200 words</span></span><span class="saved" id="saved"><svg class="i" style="width:14px;height:14px"><use href="#i-check"/></svg>Saved</span></div></div>
+                    <span class="timer tnum" id="wTimer"><svg class="i" style="width:16px;height:16px"><use href="#i-clock"/></svg><span>38:20</span></span>
+                  </div>
+                  <div class="wbar"><i id="wbar"></i></div>
+                  <div class="seg" role="tablist" id="wSeg"><span class="knob"></span><button type="button" role="tab" aria-selected="false" data-view="text">Case notes</button><button type="button" role="tab" aria-selected="true" data-view="q">Your letter</button></div>
+                </div>
+                <div class="exam-body">
+                  <div class="player-split" id="wsplit" data-view="q">
+                    <div class="pane-text">
+                      <div class="card notes-doc">
+                        <span class="muted" style="font-size:13px">Tap a line to highlight it. Example case notes.</span>
+                        <h4>Patient</h4><ul><li>Mr Daniel Okafor, 58, retired bus driver</li><li>Lives with wife; independent with daily activities</li></ul>
+                        <h4>Background</h4><ul><li>Type 2 diabetes for 12 years, on metformin</li><li>Hypertension, on amlodipine 5 mg</li><li>Ex-smoker, stopped 2019</li></ul>
+                        <h4>Today</h4><ul><li>3 weeks of chest tightness on exertion, eases with rest</li><li>No pain at rest; no breathlessness lying flat</li><li>BP 152/94, HR 84 regular, BMI 31</li><li>ECG: minor ST depression in V4–V6</li></ul>
+                        <h4>Plan</h4><ul><li>Refer to cardiology for stress testing</li><li>Start aspirin 75 mg daily</li><li>GTN spray for symptoms; review in 2 weeks</li></ul>
+                      </div>
+                    </div>
+                    <div class="pane-q"><div class="card letter"><textarea id="letter" aria-label="Your letter" spellcheck="true">Dear Dr Patel,
+
+Re: Mr Daniel Okafor, aged 58
+
+Thank you for seeing Mr Okafor, who presents with a three-week history of exertional chest tightness that settles with rest. I would be grateful for your assessment and stress testing.</textarea></div></div>
+                  </div>
+                </div>
+                <div class="examfoot">
+                  <button class="btn ghost" type="button" data-toast="Draft saved to this device and your account">Save draft</button>
+                  <button class="btn primary" type="button" data-go="results">Submit letter</button>
+                </div>
+              </section>
+
+              <!-- RESULTS -->
+              <section class="screen" data-screen="results" data-title="Result" data-tab="mocks">
+                <div class="pad">
+                  <div class="card res-hero rise">
+                    <span class="eyebrow" id="resEyebrow">Reading mock · Nova 07</span>
+                    <div class="bigring" id="bigring"><svg viewBox="0 0 220 220"><circle class="trk" cx="110" cy="110" r="94"/><circle class="val" cx="110" cy="110" r="94"/><line class="passmark" id="passmark" x1="110" y1="8" x2="110" y2="26"/></svg><div class="lbl"><b class="tnum" id="score">0</b><span>out of 500</span></div></div>
+                    <div class="grade" id="grade">B</div>
+                    <b style="font-size:20px" id="resHead">Grade B: you passed Reading.</b>
+                    <span class="muted" id="resDetail">31 of 42 correct. The dark mark on the ring is the 350 pass line.</span>
+                  </div>
+                  <div class="slot" data-slot="results-after-hero"></div>
+                  <div class="card breakdown rise" style="--i:1; margin-top:14px">
+                    <h2 class="h2">By part</h2>
+                    <div class="stack" id="resParts" style="gap:14px">
+                    <div class="brow"><div class="row"><b>Part A</b><span class="tnum muted">15 / 20</span></div><div class="bar-track"><div class="bar-fill" data-w="75"></div></div></div>
+                    <div class="brow"><div class="row"><b>Part B</b><span class="tnum muted">5 / 6</span></div><div class="bar-track"><div class="bar-fill" data-w="83"></div></div></div>
+                    <div class="brow"><div class="row"><b>Part C</b><span class="tnum muted">11 / 16</span></div><div class="bar-track"><div class="bar-fill" data-w="69"></div></div></div>
+                    </div>
+                  </div>
+                  <div class="row rise" style="--i:2; margin-top:14px">
+                    <button class="btn ghost" style="flex:1" type="button" data-go="reading">Review answers</button>
+                    <button class="btn primary" style="flex:1" type="button" data-go="home">Back to Home</button>
+                  </div>
+                  <p class="note rise" style="--i:3">Practice result, not an official OET score. Example figures.</p>
+                </div>
+              </section>
+            </main>
+
+            <nav class="tabbar" aria-label="Tabs" id="tabbar">
+              <span class="tabpill" id="tabpill"></span>
+              <button class="tab" type="button" data-nav="home"><svg class="i"><use href="#i-home"/></svg>Home</button>
+              <button class="tab" type="button" data-nav="practice"><svg class="i"><use href="#i-layers"/></svg>Practice</button>
+              <button class="tab" type="button" data-nav="mocks"><svg class="i"><use href="#i-clip"/></svg>Mocks</button>
+              <button class="tab" type="button" data-nav="progress"><svg class="i"><use href="#i-trend"/></svg>Progress</button>
+              <button class="tab" type="button" data-more="1"><svg class="i"><use href="#i-grid"/></svg>More</button>
+            </nav>
+            <button class="fab" type="button" aria-label="Ask the AI companion" data-toast="AI companion opens here, above the tab bar"><svg class="i"><use href="#i-chat"/></svg></button>
+
+            <div class="scrim" id="scrim"></div>
+            <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="More">
+              <div class="grab"></div>
+              <div class="row" style="justify-content:space-between; margin-bottom:12px"><h2 class="h2">More</h2><button class="iconbtn" type="button" aria-label="Close" id="sheetClose"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="moregrid">
+                <button class="moreitem press" type="button" style="--i:0" data-toast="Recalls"><span class="tile"><svg class="i"><use href="#i-rotate"/></svg></span>Recalls</button>
+                <button class="moreitem press" type="button" style="--i:1" data-toast="Videos"><span class="tile blue"><svg class="i"><use href="#i-video"/></svg></span>Videos</button>
+                <button class="moreitem press" type="button" style="--i:2" data-toast="Materials"><span class="tile amber"><svg class="i"><use href="#i-folder"/></svg></span>Materials</button>
+                <button class="moreitem press" type="button" style="--i:3" data-toast="Grammar"><span class="tile green"><svg class="i"><use href="#i-pen"/></svg></span>Grammar</button>
+                <button class="moreitem press" type="button" style="--i:4" data-toast="Live classes"><span class="tile"><svg class="i"><use href="#i-users"/></svg></span>Live classes</button>
+                <button class="moreitem press" type="button" style="--i:5" data-toast="AI companion"><span class="tile blue"><svg class="i"><use href="#i-spark"/></svg></span>AI companion</button>
+                <button class="moreitem press" type="button" style="--i:6" data-toast="Billing"><span class="tile amber"><svg class="i"><use href="#i-card"/></svg></span>Billing</button>
+                <button class="moreitem press" type="button" style="--i:7" data-go="settings"><span class="tile green"><svg class="i"><use href="#i-gear"/></svg></span>Settings</button>
+                <button class="moreitem press" type="button" style="--i:8" data-toast="Help and support"><span class="tile"><svg class="i"><use href="#i-help"/></svg></span>Help</button>
+              </div>
+              <button class="btn ghost block signout" type="button" id="signOut"><svg class="i"><use href="#i-out"/></svg>Sign out</button>
+            </div>
+            <div class="scrim" id="scrim2" style="z-index:10"></div>
+            <div class="sheet" id="actionSheet" role="dialog" aria-modal="true" aria-label="Quick actions" style="z-index:11">
+              <div class="grab"></div>
+              <div class="row" style="justify-content:space-between; margin-bottom:10px"><h2 class="h2" id="actionTitle">Quick actions</h2><button class="iconbtn" type="button" aria-label="Close" id="actionClose"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="stack" id="actionList" style="gap:8px"></div>
+            </div>
+            <div class="toast" id="toast" role="status"><svg class="i" style="width:16px;height:16px"><use href="#i-check"/></svg><span id="toastText"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes" aria-label="What changed on this screen">
+      <h2>What changes</h2>
+      <h3 id="noteTitle"></h3>
+      <ul id="noteList"></ul>
+      <p class="fix" id="noteFix"></p>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  const osReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let reduce = osReduce;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const shell = $("#shell"), viewport = $("#viewport"), proto = $("#proto");
+  const ORDER = ["signin", "home", "practice", "mocks", "progress", "reading", "writing", "results"];
+  const ENTER_HOOKS = {};
+  let current = null, toastTimer = 0;
+
+  const NOTES = {
+    signin: ["Sign in", ["Log in and Create account switch in place with a sliding pill; no page reload, no clipped card.", "Fields only show errors after you press the button.", "Password peek, loading spinner, then a check mark before Home slides in."], "Fixes: keyboard-unreachable Sign Up tab, early \"required\" errors, duplicate links."],
+    home: ["Home", ["Readiness ring and streak count up as the screen opens.", "Continue card flies into the exam header (shared transition).", "Tick off today's tasks: check animation plus a small confetti burst.", "Pull down at the top to refresh: spinner, shimmer skeleton, content re-enters.", "Allowances read Unlimited / 3 credits, never raw numbers."], "Fixes: \"1999998\" and \"one_time\", stale \"This week\" tasks, 6,000px page, blank gap."],
+    practice: ["Practice hub", ["One tab for all four sub-tests with a sliding switcher.", "Full exam first, then Parts A/B/C, then papers with your last score.", "Search sits at the top; filters move into a sheet."], "Fixes: hub intro cards and \"Switch practice focus\" pushing content below the fold."],
+    mocks: ["Mocks", ["Recommended mock as a single strong card.", "Past results one tap away."], "Fixes: long intro before any action."],
+    progress: ["Progress", ["Plain-language headline, bars that fill on entry, pass line explained."], "Fixes: endless \"Loading…\" and empty trend cards."],
+    reading: ["Reading exam", ["Sticky header: timer, question dots, flag markers; timer pulses amber under 5 minutes.", "Phones switch Text / Question with a segmented control; desktop shows both side by side.", "Answers snap in with a spring; Next slides to the next question.", "No tab bar, chat button or menu during the exam."], "Fixes: 3,800px start screen, hidden Start button, chat button over content."],
+    writing: ["Writing exam", ["Timer, word count and Saved status never scroll away.", "Case notes as readable text you can highlight, not a clipped PDF.", "Word-count bar turns green inside 180–200 words."], "Fixes: timer scrolling away, clipped case notes, letter box 1,300px down, scroll trap."],
+    results: ["Result", ["Score counts up while the ring fills; the 350 pass line is marked.", "Grade badge pops, confetti on a pass (skipped when reduce motion is on).", "Part bars fill in sequence; clear next steps."], "Fixes: static results page, breadcrumb wrapping, text under the chat button."]
+  };
+
+  const SKILLS = {
+    listening: { icon: "#i-head", full: "Full Listening exam", meta: "42 questions · about 40 min", parts: [["Part A", "24 items"], ["Part B", "6 items"], ["Part C", "12 items"]],
+      papers: [["Nova Practice 05", "Last score 300"], ["Nova Practice 06", "Not started"], ["Atlas Series 12", "Last score 340"], ["Atlas Series 13", "Not started"]] },
+    reading: { icon: "#i-book", full: "Full Reading exam", meta: "42 questions · 60 min", parts: [["Part A", "20 items · 15 min"], ["Part B", "6 items"], ["Part C", "16 items"]],
+      papers: [["Nova Practice 07: Angina", "In progress · 3 of 6"], ["Nova Practice 08: Sepsis", "Not started"], ["Atlas Series 21: Asthma", "Last score 330"], ["Atlas Series 22: Falls", "Not started"]] },
+    writing: { icon: "#i-pen", full: "Timed letter", meta: "5 min reading + 40 min writing", parts: [["Referral", "Most common"], ["Discharge", "Hospital"], ["Transfer", "Care homes"]],
+      papers: [["Referral: Mr D. Okafor", "Draft · 52 words"], ["Discharge: Mrs L. Chen", "Grade B · 4 Oct"], ["Referral: Ms R. Patel", "Not started"], ["Transfer: Mr J. Evans", "Not started"]] },
+    speaking: { icon: "#i-mic", full: "Two-card role-play", meta: "2 × 5 min with AI patient", parts: [["Card A", "Doctor–patient"], ["Card B", "Doctor–carer"], ["Drills", "Phrasing"]],
+      papers: [["Asthma review", "Last score 370"], ["Post-op discharge", "Not started"], ["Diabetes education", "Last score 350"], ["Breaking news", "Not started"]] }
+  };
+
+  const QUESTIONS = [
+    { title: "Hand hygiene audit", text: ["All clinical staff must complete a hand hygiene audit each quarter. Audits are carried out by ward link nurses using the five-moments tool.", "Where compliance falls below 90%, the ward manager <mark>must submit an action plan within 14 days</mark> and repeat the audit the following month."],
+      q: "What must happen if a ward scores below 90%?", opts: ["Staff repeat their training immediately", "The ward manager sends an action plan within two weeks", "Link nurses audit every week until compliance improves"] },
+    { title: "Storing insulin", text: ["Unopened insulin pens are stored in the medication fridge at 2–8 °C. Once in use, a pen may be kept at room temperature for up to 28 days.", "Label each in-use pen with the date it was opened and discard it after 28 days, even if insulin remains."],
+      q: "The guidance tells staff to", opts: ["keep in-use pens in the fridge", "write the opening date on in-use pens", "use a pen until it is empty"] },
+    { title: "Falls risk on admission", text: ["Complete the falls risk assessment within six hours of admission for every patient aged 65 or over.", "Patients scoring high risk are given a low bed, non-slip socks and hourly checks overnight. Family members are invited to raise concerns at any time."],
+      q: "Hourly overnight checks are for patients who", opts: ["are aged 65 or over", "have been in hospital more than six hours", "are assessed as high falls risk"] },
+    { title: "Blood culture sampling", text: ["Take blood cultures before the first dose of antibiotics wherever possible, but never delay antibiotics in suspected sepsis to obtain them.", "Use a new venepuncture site, not an existing cannula."],
+      q: "In suspected sepsis, staff should", opts: ["always take cultures before antibiotics", "give antibiotics without waiting for cultures", "take cultures from the existing cannula"] },
+    { title: "Pressure area care", text: ["Reposition bed-bound patients at least every two hours and record skin checks on the SSKIN chart.", "Report any new category 2 pressure injury as an incident on the same shift."],
+      q: "A new category 2 pressure injury must be", opts: ["reported as an incident during that shift", "reviewed by tissue viability within 48 hours", "photographed before the next reposition"] },
+    { title: "Visiting during outbreaks", text: ["During a norovirus outbreak, visiting is limited to one named visitor per patient.", "Visitors must wash hands with soap and water, as alcohol gel is not effective against norovirus."],
+      q: "Why are visitors asked to use soap and water?", opts: ["Gel is not available on the ward", "Gel does not kill norovirus", "Soap and water is quicker"] }
+  ];
+  const answers = Array(QUESTIONS.length).fill(null); answers[0] = 1; answers[1] = 1;
+  const flags = new Set(); let qi = 2;
+
+  /* ---------- helpers ---------- */
+  function toast(text) {
+    $("#toastText").textContent = text;
+    const t = $("#toast"); t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  function burst(el, opts) {
+    if (reduce || typeof confetti !== "function") return;
+    const r = el.getBoundingClientRect();
+    confetti(Object.assign({ particleCount: 40, spread: 60, startVelocity: 28, scalar: .8, ticks: 120,
+      origin: { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight },
+      colors: ["#7c3aed", "#2563eb", "#10b981", "#f59e0b"], disableForReducedMotion: true }, opts || {}));
+  }
+  function countUp(el, to, ms) {
+    if (reduce) { el.textContent = to; return; }
+    const start = performance.now();
+    (function step(now) {
+      const p = Math.min(1, (now - start) / ms); const e = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(to * e);
+      if (p < 1) requestAnimationFrame(step);
+    })(start);
+  }
+  function setRing(svgCircle, pct, r) {
+    const c = 2 * Math.PI * r; svgCircle.style.strokeDasharray = c; svgCircle.style.strokeDashoffset = c;
+    requestAnimationFrame(() => requestAnimationFrame(() => { svgCircle.style.strokeDashoffset = c * (1 - pct / 100); }));
+  }
+  function moveKnob(seg) {
+    const sel = $('[aria-selected="true"]', seg), knob = $(".knob", seg);
+    if (!sel || !knob) return;
+    knob.style.width = sel.offsetWidth + "px";
+    knob.style.transform = "translateX(" + (sel.offsetLeft - 4) + "px)";
+  }
+
+  /* ---------- screen enter effects ---------- */
+  function enter(name) {
+    const scr = $('.screen[data-screen="' + name + '"]');
+    if (name === "results") renderResultText();
+    $$("[data-count]", scr).forEach((el) => countUp(el, +el.dataset.count, 1200));
+    $$(".ring", scr).forEach((r) => setRing($(".val", r), +r.dataset.ring, 42));
+    $$(".bar-fill", scr).forEach((b, i) => { b.style.transition = "none"; b.style.width = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = ""; b.style.transitionDelay = (i * 120 + 200) + "ms"; b.style.width = b.dataset.w + "%"; })); });
+    $$(".seg", scr).forEach(moveKnob);
+    if (name === "practice") renderSkill();
+    if (name === "reading") renderQ(0);
+    if (name === "writing") updateWords();
+    if (name === "results") revealResult();
+    (ENTER_HOOKS[name] || []).forEach((fn) => { try { fn(scr); } catch (err) { console.error("[OET] enter hook for " + name + " failed", err); } });
+  }
+
+  /* ---------- navigation ---------- */
+  function go(name, opts) {
+    opts = opts || {};
+    closeSheet(); closeActions(); cancelLongPress();
+    if (name === current) return;
+    if (!$('.screen[data-screen="' + name + '"]')) { toast("Not in this prototype yet"); return; }
+    const dir = ORDER.indexOf(name) >= ORDER.indexOf(current) ? "fwd" : "back";
+    const apply = () => {
+      $$(".screen").forEach((s) => s.classList.toggle("active", s.dataset.screen === name));
+      const scr = $('.screen[data-screen="' + name + '"]');
+      shell.classList.toggle("focus", scr.dataset.mode === "focus");
+      shell.classList.toggle("bare", scr.dataset.mode === "bare");
+      $("#pageTitle").textContent = scr.dataset.title || "";
+      const tab = scr.dataset.tab;
+      $$("[data-nav]").forEach((b) => { if (b.dataset.nav === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+      const idx = ["home", "practice", "mocks", "progress"].indexOf(tab);
+      $("#tabpill").style.opacity = idx < 0 ? "0" : "1";
+      if (idx >= 0) $("#tabpill").style.transform = "translateX(" + (idx * 100) + "%)";
+      $$("#jump [data-go]").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.go === name)));
+      const from = current;
+      viewport.scrollTop = 0; current = name; closeSheet(); closeActions();
+      renderNotes(name);
+      enter(name);
+      document.dispatchEvent(new CustomEvent("oet:screen", { detail: { from, to: name } }));
+    };
+    document.documentElement.dataset.dir = dir;
+    if (!reduce && document.startViewTransition && !opts.instant) document.startViewTransition(apply);
+    else apply();
+  }
+
+  function renderNotes(name) {
+    const n = NOTES[name]; if (!n) return;
+    $("#noteTitle").textContent = n[0];
+    const ul = $("#noteList"); ul.replaceChildren(...n[1].map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+    $("#noteFix").textContent = n[2];
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-go],[data-nav],[data-back],[data-more],[data-toast]");
+    if (!t) return;
+    if (t.dataset.skill && t.closest(".skills")) skill = t.dataset.skill;
+    if (t.dataset.more) { cue("tap"); openSheet(); return; }
+    if (t.dataset.go) { go(t.dataset.go); return; }
+    if (t.dataset.nav) { cue("tap"); go(t.dataset.nav); return; }
+    if (t.dataset.back) { go(t.dataset.back); return; }
+    if (t.dataset.toast) toast(t.dataset.toast);
+  });
+
+  /* ---------- top bar edge on scroll ---------- */
+  viewport.addEventListener("scroll", () => $("#topbar").classList.toggle("scrolled", viewport.scrollTop > 4), { passive: true });
+
+  /* ---------- tasks ---------- */
+  $$("#tasks .task").forEach((task) => task.addEventListener("click", () => {
+    task.classList.toggle("done");
+    const done = $$("#tasks .task.done").length;
+    $("#taskCount").textContent = done + " of 3 done";
+    if (task.classList.contains("done")) { cue("success"); burst($(".check", task), { particleCount: 26, spread: 50 }); if (done === 3) setTimeout(() => { toast("Today's plan complete. Streak saved!"); burst($("#taskCount"), { particleCount: 90, spread: 90 }); }, 300); }
+  }));
+
+  /* ---------- pull to refresh (home) ---------- */
+  (function () {
+    const ptr = $("#ptr"); let y0 = null, dy = 0, busy = false, swallow = false;
+    const startAt = (y) => { if (current !== "home" || busy || viewport.scrollTop > 0) return; y0 = y; dy = 0; };
+    const moveTo = (y, e) => {
+      if (y0 == null) return;
+      if (e.target && e.target.closest && e.target.closest("[data-swipe]")) { y0 = null; $("#homePad").style.transform = ""; ptr.style.opacity = 0; return; }
+      dy = y - y0;
+      if (dy <= 6) { if (dy < 0) { y0 = null; } return; }
+      if (e.cancelable) e.preventDefault();
+      const d = Math.min(90, dy * .5);
+      $("#homePad").style.transform = "translateY(" + d + "px)"; $("#homePad").style.transition = "none";
+      ptr.style.opacity = Math.min(1, d / 50); ptr.style.transform = "translateY(" + (d - 44) + "px) rotate(" + d * 4 + "deg)";
+    };
+    viewport.addEventListener("touchstart", (e) => startAt(e.touches[0].clientY), { passive: true });
+    viewport.addEventListener("touchmove", (e) => moveTo(e.touches[0].clientY, e), { passive: false });
+    viewport.addEventListener("mousedown", (e) => { if (e.button === 0) startAt(e.clientY); });
+    addEventListener("mousemove", (e) => moveTo(e.clientY, e));
+    // a pull that started on a card must not also tap that card
+    viewport.addEventListener("click", (e) => { if (swallow && e.isTrusted) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    const end = () => {
+      if (y0 == null) return; y0 = null; if (dy > 6) { swallow = true; setTimeout(() => { swallow = false; }, 400); }
+      const pad = $("#homePad"); pad.style.transition = "transform .45s var(--spring)";
+      if (dy * .5 > 60) {
+        busy = true; pad.style.transform = "translateY(54px)"; ptr.classList.add("spin"); ptr.style.transform = "translateY(6px)";
+        setTimeout(() => {
+          pad.style.transform = ""; ptr.classList.remove("spin"); ptr.style.opacity = 0; ptr.style.transform = "translateY(-50px)";
+          pad.classList.add("skel");
+          setTimeout(() => { pad.classList.remove("skel"); const s = $('.screen[data-screen="home"]'); s.classList.remove("active"); void s.offsetWidth; s.classList.add("active"); enter("home"); busy = false; toast("Up to date"); }, 900);
+        }, 800);
+      } else { pad.style.transform = ""; ptr.style.opacity = 0; ptr.style.transform = "translateY(-50px)"; }
+    };
+    viewport.addEventListener("touchend", end); viewport.addEventListener("touchcancel", end); addEventListener("mouseup", end);
+  })();
+
+  /* ---------- practice ---------- */
+  let skill = "reading";
+  function renderSkill() {
+    const s = SKILLS[skill];
+    $$("#skillSeg [data-skill]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.skill === skill)));
+    moveKnob($("#skillSeg"));
+    const panel = $("#skillPanel");
+    panel.innerHTML = "";
+    const tpl = document.createElement("div"); tpl.className = "stack";
+    tpl.innerHTML =
+      '<div class="search rise" style="--i:0"><svg class="i muted"><use href="#i-search"/></svg><input placeholder="Search ' + skill + ' papers" aria-label="Search papers"><button class="iconbtn" type="button" aria-label="Filters" data-toast="Filters open in a bottom sheet" style="width:36px;height:36px;border:0"><svg class="i"><use href="#i-sliders"/></svg></button></div>' +
+      '<button class="card feature press rise" type="button" style="--i:1" data-go="' + (skill === "writing" ? "writing" : "reading") + '"><span class="eyebrow" style="color:#fff">Exam conditions</span><b style="font-size:20px"></b><span class="muted"></span><span class="btn">Start</span></button>' +
+      '<div class="parts rise" style="--i:2"></div><div class="section-head rise" style="--i:3; margin-top:6px"><h2 class="h2">Papers</h2><span class="muted" style="font-size:13px;font-weight:700">Sorted by recent</span></div><div class="paperlist"></div>';
+    $("b", tpl.querySelector(".feature")).textContent = s.full;
+    $(".muted", tpl.querySelector(".feature")).textContent = s.meta;
+    const parts = $(".parts", tpl);
+    s.parts.forEach(([a, b]) => { const p = document.createElement("button"); p.type = "button"; p.className = "part press"; p.dataset.go = skill === "writing" ? "writing" : "reading"; p.innerHTML = "<b></b><span class='muted' style='font-size:12.5px'></span>"; p.firstChild.textContent = a; p.lastChild.textContent = b; parts.append(p); });
+    const list = $(".paperlist", tpl);
+    s.papers.forEach(([a, b], i) => {
+      const p = document.createElement("button"); p.type = "button"; p.className = "paper press rise"; p.style.setProperty("--i", 4 + i); p.dataset.go = skill === "writing" ? "writing" : "reading";
+      p.innerHTML = '<span class="tile"><svg class="i"><use href="' + s.icon + '"/></svg></span><span class="grow"><b></b><span class="score-chip"></span></span><svg class="i" style="color:var(--muted)"><use href="#i-right"/></svg>';
+      $("b", p).textContent = a; $(".score-chip", p).textContent = b; list.append(p);
+    });
+    panel.append(tpl);
+  }
+  $("#skillSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-skill]"); if (!b || b.dataset.skill === skill) return; skill = b.dataset.skill; renderSkill(); });
+
+  /* ---------- reading player ---------- */
+  function renderDots() {
+    const box = $("#qdots"); box.replaceChildren();
+    QUESTIONS.forEach((_, i) => {
+      const d = document.createElement("button"); d.type = "button"; d.className = "qdot tnum"; d.textContent = i + 1;
+      d.setAttribute("aria-label", "Question " + (i + 1));
+      if (answers[i] != null) d.classList.add("answered"); if (i === qi) d.classList.add("current"); if (flags.has(i)) d.classList.add("flagged");
+      d.addEventListener("click", () => { const dir = i > qi ? 1 : -1; qi = i; renderQ(dir); });
+      box.append(d);
+    });
+  }
+  function renderQ(dir) {
+    const q = QUESTIONS[qi];
+    const pas = $("#passage"); pas.innerHTML = "<h4></h4>" + q.text.map((t) => "<p>" + t + "</p>").join(""); $("h4", pas).textContent = "Text " + (qi + 1) + " · " + q.title;
+    const card = $("#qcard"); card.innerHTML = '<span class="eyebrow"></span><b style="font-size:17px"></b><div class="stack" style="gap:10px"></div>';
+    $(".eyebrow", card).textContent = "Question " + (qi + 1) + " of " + QUESTIONS.length; $("b", card).textContent = q.q;
+    const st = $(".stack", card);
+    q.opts.forEach((o, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "opt" + (answers[qi] === i ? " sel" : "");
+      b.innerHTML = '<span class="key"></span><span></span>'; b.firstChild.textContent = "ABC"[i]; b.lastChild.textContent = o;
+      b.addEventListener("click", () => { cue("select"); answers[qi] = i; $$(".opt", card).forEach((x) => x.classList.toggle("sel", x === b)); renderDots(); });
+      st.append(b);
+    });
+    if (dir) { card.classList.remove("slide-l", "slide-r"); void card.offsetWidth; card.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
+    $("#nextBtn").lastChild.previousSibling.textContent = qi === QUESTIONS.length - 1 ? "Finish" : "Next";
+    $("#flagBtn").classList.toggle("primary", flags.has(qi)); $("#flagBtn").classList.toggle("ghost", !flags.has(qi));
+    renderDots();
+    const cur = $(".qdot.current"); cur && cur.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }
+  $("#nextBtn").addEventListener("click", () => { if (qi < QUESTIONS.length - 1) { qi++; renderQ(1); } else go("results"); });
+  $("#flagBtn").addEventListener("click", () => { flags.has(qi) ? flags.delete(qi) : flags.add(qi); renderQ(0); toast(flags.has(qi) ? "Flagged for review" : "Flag removed"); });
+  function bindView(segId, splitId) {
+    $(segId).addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (!b) return; $$("[data-view]", $(segId)).forEach((x) => x.setAttribute("aria-selected", String(x === b))); moveKnob($(segId)); $(splitId).dataset.view = b.dataset.view; });
+  }
+  bindView("#viewSeg", "#split"); bindView("#wSeg", "#wsplit");
+
+  /* ---------- timers ---------- */
+  function timer(id, secs, lowAt) {
+    const el = $(id), span = $("span", el);
+    setInterval(() => {
+      if (current !== (id === "#rTimer" ? "reading" : "writing")) return;
+      secs = Math.max(0, secs - 1);
+      span.textContent = String(Math.floor(secs / 60)).padStart(2, "0") + ":" + String(secs % 60).padStart(2, "0");
+      el.classList.toggle("low", secs <= lowAt);
+    }, 1000);
+  }
+  timer("#rTimer", 5 * 60 + 12, 300); timer("#wTimer", 38 * 60 + 20, 300);
+
+  /* ---------- writing ---------- */
+  let saveT = 0;
+  function updateWords() {
+    const n = ($("#letter").value.trim().match(/\S+/g) || []).length;
+    $("#wc").textContent = n;
+    const pct = Math.min(100, n / 200 * 100); const bar = $("#wbar");
+    bar.style.width = pct + "%"; bar.style.background = n >= 180 && n <= 200 ? "var(--green)" : n > 200 ? "var(--amber)" : "var(--violet)";
+  }
+  $("#letter").addEventListener("input", () => { updateWords(); const s = $("#saved"); s.style.opacity = .35; s.lastChild.textContent = "Saving…"; clearTimeout(saveT); saveT = setTimeout(() => { s.style.opacity = 1; s.lastChild.textContent = "Saved"; }, 700); });
+  $$(".notes-doc li").forEach((li) => li.addEventListener("click", () => li.classList.toggle("hl")));
+
+  /* ---------- results ---------- */
+  const RESULT_DEFAULT = { label: "Reading mock · Nova 07", subtest: "Reading", score: 360, detail: "31 of 42 correct.", parts: [["Part A", "15 / 20", 75], ["Part B", "5 / 6", 83], ["Part C", "11 / 16", 69]] };
+  let resultCfg = RESULT_DEFAULT;
+  // prototype-only grade bands; the real app must use lib/scoring.ts
+  function gradeFor(s) { return s >= 450 ? "A" : s >= 350 ? "B" : s >= 300 ? "C+" : s >= 200 ? "C" : s >= 100 ? "D" : "E"; }
+  function showResult(cfg) { resultCfg = Object.assign({}, RESULT_DEFAULT, cfg || {}); if (current === "results") current = null; go("results"); }
+  function renderResultText() {
+    const r = resultCfg, g = gradeFor(r.score);
+    $("#resEyebrow").textContent = r.label;
+    $("#resHead").textContent = r.score >= 350 ? "Grade " + g + ": you passed " + r.subtest + "." : "Grade " + g + ": " + (350 - r.score) + " points to Grade B in " + r.subtest + ".";
+    $("#resDetail").textContent = r.detail + " The dark mark on the ring is the 350 pass line.";
+    $("#grade").textContent = g; $("#grade").style.background = r.score >= 350 ? "var(--green)" : "var(--amber)";
+    $("#resParts").replaceChildren(...r.parts.map(([name, val, w]) => {
+      const row = document.createElement("div"); row.className = "brow";
+      row.innerHTML = '<div class="row"><b></b><span class="tnum muted"></span></div><div class="bar-track"><div class="bar-fill"></div></div>';
+      $("b", row).textContent = name; $(".muted", row).textContent = val; $(".bar-fill", row).dataset.w = w; return row;
+    }));
+  }
+  function revealResult() {
+    const score = resultCfg.score;
+    const val = $("#bigring .val"), r = 94, c = 2 * Math.PI * r;
+    val.style.transition = "none"; val.style.strokeDasharray = c; val.style.strokeDashoffset = c;
+    const g = $("#grade"); g.classList.remove("pop");
+    const a = (350 / 500) * 2 * Math.PI; // pass line position on the ring
+    const pm = $("#passmark"); const x1 = 110 + 84 * Math.cos(a), y1 = 110 + 84 * Math.sin(a), x2 = 110 + 104 * Math.cos(a), y2 = 110 + 104 * Math.sin(a);
+    pm.setAttribute("x1", x1); pm.setAttribute("y1", y1); pm.setAttribute("x2", x2); pm.setAttribute("y2", y2);
+    requestAnimationFrame(() => requestAnimationFrame(() => { val.style.transition = ""; val.style.strokeDashoffset = c * (1 - score / 500); }));
+    countUp($("#score"), score, reduce ? 0 : 1700);
+    setTimeout(() => { g.classList.add("pop"); cue(score >= 350 ? "chime" : "tap"); if (score >= 350) burst(g, { particleCount: 140, spread: 100, startVelocity: 38, scalar: 1 }); }, reduce ? 0 : 1500);
+  }
+
+  /* ---------- sign in ---------- */
+  let authMode = "login";
+  $("#authSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-auth]"); if (!b || b.dataset.auth === authMode) return;
+    const body = $("#authBody"), h0 = body.offsetHeight; authMode = b.dataset.auth;
+    $$("[data-auth]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); moveKnob($("#authSeg"));
+    $$("[data-only]", body).forEach((el) => { el.hidden = el.dataset.only !== authMode; if (!el.hidden && !reduce) el.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.22,1,.36,1)" }); });
+    $("#authLabel").textContent = authMode === "login" ? "Log in" : "Create account";
+    const h1 = body.offsetHeight; if (!reduce) body.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 420, easing: "cubic-bezier(.22,1,.36,1)" });
+  });
+  $("#peek").addEventListener("click", () => { const p = $("#f-pass"); p.type = p.type === "password" ? "text" : "password"; $("#peek").setAttribute("aria-label", p.type === "password" ? "Show password" : "Hide password"); });
+  $("#authForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const btn = $("#authBtn"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+    setTimeout(() => { btn.innerHTML = '<svg class="i success"><use href="#i-check"/></svg>'; }, 900);
+    setTimeout(() => { btn.disabled = false; btn.innerHTML = '<span id="authLabel">' + (authMode === "login" ? "Log in" : "Create account") + "</span>"; go("home"); }, 1400);
+  });
+
+  /* ---------- more sheet ---------- */
+  const sheet = $("#sheet"), scrim = $("#scrim");
+  let sheetReturn = null;
+  function openSheet() { cancelLongPress(); sheetReturn = document.activeElement; sheet.classList.add("open"); scrim.classList.add("open"); shell.classList.add("sheet-open"); setTimeout(() => $("#sheetClose").focus(), 300); }
+  function closeSheet() {
+    const was = sheet.classList.contains("open");
+    sheet.classList.remove("open"); scrim.classList.remove("open"); if (!$("#actionSheet").classList.contains("open")) shell.classList.remove("sheet-open"); sheet.style.transform = "";
+    if (was && sheetReturn && sheetReturn.isConnected && sheetReturn.offsetParent) sheetReturn.focus({ preventScroll: true }); sheetReturn = null;
+  }
+  scrim.addEventListener("click", closeSheet); $("#sheetClose").addEventListener("click", closeSheet);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  $("#signOut").addEventListener("click", () => { closeSheet(); go($('.screen[data-screen="auth-a"]') ? "auth-a" : "signin"); });
+  (function drag() {
+    let y0 = null, dy = 0, t0 = 0;
+    sheet.addEventListener("pointerdown", (e) => { if (e.target.closest("button") && !e.target.closest(".grab")) return; y0 = e.clientY; t0 = performance.now(); dy = 0; sheet.classList.add("dragging"); sheet.setPointerCapture(e.pointerId); });
+    sheet.addEventListener("pointermove", (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = "translateY(" + dy + "px)"; scrim.style.opacity = String(Math.max(0, 1 - dy / 400)); });
+    const end = () => { if (y0 == null) return; const v = dy / Math.max(1, performance.now() - t0); y0 = null; sheet.classList.remove("dragging"); scrim.style.opacity = ""; if (dy > 120 || v > .6) closeSheet(); else sheet.style.transform = ""; };
+    sheet.addEventListener("pointerup", end); sheet.addEventListener("pointercancel", end);
+  })();
+
+  /* ---------- prototype controls ---------- */
+  const themes = ["system", "light", "dark"]; let ti = 0;
+  try { ti = Math.max(0, themes.indexOf(localStorage.getItem("oet-proto-theme") || "system")); } catch (e) {}
+  function applyTheme() { const t = themes[ti]; if (t === "system") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); $("#themeToggle").textContent = "Theme: " + t[0].toUpperCase() + t.slice(1); }
+  $("#themeToggle").addEventListener("click", () => { ti = (ti + 1) % themes.length; try { localStorage.setItem("oet-proto-theme", themes[ti]); } catch (e) {} applyTheme(); });
+  applyTheme();
+  $("#frameToggle").addEventListener("click", () => { const d = proto.classList.toggle("desktop"); $("#frameToggle").textContent = d ? "Phone view" : "Desktop view"; setTimeout(() => $$(".screen.active .seg").forEach(moveKnob), 50); });
+  addEventListener("resize", () => $$(".screen.active .seg").forEach(moveKnob));
+
+  /* ---------- quick-action sheet (long-press menus) ---------- */
+  const aSheet = $("#actionSheet"), scrim2 = $("#scrim2");
+  let actionReturn = null;
+  function closeActions() {
+    const was = aSheet.classList.contains("open");
+    aSheet.classList.remove("open"); scrim2.classList.remove("open"); if (!sheet.classList.contains("open")) shell.classList.remove("sheet-open");
+    if (was && actionReturn && actionReturn.isConnected && actionReturn.offsetParent) actionReturn.focus({ preventScroll: true }); actionReturn = null;
+  }
+  function actionSheet(opts) {
+    cancelLongPress(); if (!aSheet.classList.contains("open")) actionReturn = document.activeElement;
+    $("#actionTitle").textContent = (opts && opts.title) || "Quick actions";
+    const list = $("#actionList"); list.replaceChildren();
+    ((opts && opts.actions) || []).forEach((a, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "paper press";
+      b.style.animation = reduce ? "none" : "rise .45s var(--spring) both"; b.style.animationDelay = (i * 40 + 60) + "ms";
+      b.innerHTML = '<span class="tile ' + (a.tone || "") + '">' + icon(a.icon || "right") + '</span><span class="grow"><b></b></span>';
+      $("b", b).textContent = a.label; if (a.danger) b.style.color = "var(--red)";
+      b.addEventListener("click", () => { closeActions(); cue("tap"); try { a.run && a.run(); } catch (err) { console.error("[OET] action failed", err); } });
+      list.append(b);
+    });
+    aSheet.classList.add("open"); scrim2.classList.add("open"); shell.classList.add("sheet-open");
+    setTimeout(() => $("#actionClose").focus(), 300);
+  }
+  scrim2.addEventListener("click", closeActions); $("#actionClose").addEventListener("click", closeActions);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeActions(); });
+
+  /* ---------- settings, sound and haptic cues ---------- */
+  function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch (e) { return {}; } }
+  const settings = Object.assign({ sound: false, haptics: true, reduceMotion: false }, readJSON("oet-proto-settings"));
+  const settingsListeners = [];
+  function saveSettings(patch) {
+    Object.assign(settings, patch || {});
+    try { localStorage.setItem("oet-proto-settings", JSON.stringify(settings)); } catch (e) {}
+    setReduceMotion(settings.reduceMotion);
+    settingsListeners.forEach((fn) => { try { fn(settings); } catch (e) { console.error(e); } });
+  }
+  function setReduceMotion(on) { reduce = osReduce || !!on; document.documentElement.classList.toggle("reduce-motion", reduce); }
+  setReduceMotion(settings.reduceMotion);
+  let actx = null;
+  const TONES = { tap: [[660, .04]], select: [[740, .05]], swipe: [[520, .05], [640, .05]], success: [[660, .08], [880, .14]], error: [[300, .14]], chime: [[880, .1], [1320, .28]], levelup: [[523, .09], [659, .09], [784, .09], [1047, .24]] };
+  const VIBES = { tap: 8, select: 10, swipe: 12, success: [12, 40, 18], error: [30, 40, 30], chime: 20, levelup: [15, 30, 15, 30, 40] };
+  function cue(type) {
+    if (settings.haptics && navigator.vibrate) { try { navigator.vibrate(VIBES[type] || 8); } catch (e) {} }
+    if (!settings.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      let t = actx.currentTime;
+      (TONES[type] || TONES.tap).forEach(([f, d]) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + .02); t += d * .85;
+      });
+    } catch (e) {}
+  }
+
+  /* ---------- gestures: swipe and long-press ---------- */
+  function swipeable(el, o) {
+    o = Object.assign({ threshold: 72, max: 160 }, o || {});
+    let x0 = 0, y0 = 0, dx = 0, mode = null, id = null, swallow = false;
+    el.style.touchAction = "pan-y";
+    const down = (e) => { if (e.button > 0) return; x0 = e.clientX; y0 = e.clientY; dx = 0; mode = "pending"; id = e.pointerId; };
+    const move = (e) => {
+      if (mode == null || e.pointerId !== id) return;
+      const ddx = e.clientX - x0, ddy = e.clientY - y0;
+      if (mode === "pending") {
+        if (Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(ddy) * 1.3) { mode = "x"; try { el.setPointerCapture(id); } catch (err) {} el.style.transition = "none"; }
+        else if (Math.abs(ddy) > 10) { mode = null; return; } else return;
+      }
+      dx = ddx; const sign = dx < 0 ? -1 : 1; const mag = Math.min(o.max, Math.abs(dx)); const eased = mag < o.threshold ? mag : o.threshold + (mag - o.threshold) * .35;
+      el.style.transform = "translateX(" + sign * eased + "px)";
+      el.dataset.swipe = Math.abs(dx) > o.threshold ? (dx < 0 ? "left" : "right") : (dx < 0 ? "left-hint" : "right-hint");
+      if (o.onMove) o.onMove(dx);
+    };
+    const up = () => {
+      if (mode !== "x") { mode = null; return; }
+      mode = null; swallow = Math.abs(dx) > 10; setTimeout(() => { swallow = false; }, 350);
+      el.style.transition = "transform .4s var(--spring)"; el.style.transform = ""; delete el.dataset.swipe;
+      if (dx <= -o.threshold && o.onLeft) { cue("swipe"); o.onLeft(el); }
+      else if (dx >= o.threshold && o.onRight) { cue("swipe"); o.onRight(el); }
+      if (o.onEnd) o.onEnd(dx);
+    };
+    const click = (e) => { if (swallow && e.isTrusted) { swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } };
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("click", click, true);
+    return () => { el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("click", click, true); };
+  }
+  const longPressHandlers = [];
+  let lpTimer = 0;
+  function cancelLongPress() { clearTimeout(lpTimer); lpTimer = 0; }
+  (function longPress() {
+    let x0 = 0, y0 = 0, swallowNext = false, firedAt = 0;
+    document.addEventListener("pointerdown", (e) => {
+      swallowNext = false;
+      if (e.button > 0) return;
+      const hit = longPressHandlers.find(([sel]) => e.target.closest(sel)); if (!hit) return;
+      const el = e.target.closest(hit[0]); x0 = e.clientX; y0 = e.clientY; el.style.webkitTouchCallout = "none";
+      cancelLongPress();
+      lpTimer = setTimeout(() => {
+        lpTimer = 0;
+        if (el.closest("[data-swipe]")) return;
+        swallowNext = true; firedAt = performance.now(); cue("select");
+        if (el.animate && !reduce) el.animate([{ transform: "scale(.96)" }, { transform: "scale(1.02)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.34,1.56,.64,1)" });
+        hit[1](el, e);
+      }, 480);
+    });
+    document.addEventListener("pointermove", (e) => { if (lpTimer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancelLongPress(); });
+    ["pointerup", "pointercancel", "scroll"].forEach((t) => document.addEventListener(t, cancelLongPress, true));
+    // only the click that ends the long press is swallowed; the next real tap goes through
+    document.addEventListener("click", (e) => { if (swallowNext && e.isTrusted) { swallowNext = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener("contextmenu", (e) => {
+      const hit = longPressHandlers.find(([sel]) => e.target.closest(sel)); if (!hit) return;
+      e.preventDefault();
+      if (performance.now() - firedAt < 900) return; // Android fires contextmenu after our own long-press timer
+      cue("select"); hit[1](e.target.closest(hit[0]), e);
+    });
+  })();
+  function onLongPress(selector, handler) { longPressHandlers.push([selector, handler]); }
+
+  /* ---------- extension API for prototype modules (mod/*.js) ---------- */
+  function icon(name, px) { return '<svg class="i" aria-hidden="true"' + (px ? ' style="width:' + px + 'px;height:' + px + 'px"' : "") + '><use href="#i-' + name + '"/></svg>'; }
+  function registerIcon(name, inner) {
+    if (document.getElementById("i-" + name)) return;
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "symbol"); s.id = "i-" + name; s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = inner; $("#sprite").append(s);
+  }
+  function css(text) { const st = document.createElement("style"); st.textContent = text; document.head.append(st); return st; }
+  function slot(name) { return $('[data-slot="' + name + '"]'); }
+  function onEnter(name, fn) { (ENTER_HOOKS[name] = ENTER_HOOKS[name] || []).push(fn); }
+  function addJumpChip(label, target) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = label;
+    if (typeof target === "string") b.dataset.go = target; else b.addEventListener("click", target);
+    $("#jump").append(b); return b;
+  }
+  function addMoreItem(o) {
+    const grid = $(".moregrid"), b = document.createElement("button"); b.type = "button"; b.className = "moreitem press"; b.style.setProperty("--i", grid.children.length);
+    b.innerHTML = '<span class="tile ' + (o.tone || "") + '">' + icon(o.icon || "grid") + "</span><span></span>"; b.lastChild.textContent = o.label;
+    if (o.go) b.dataset.go = o.go; else if (o.onClick) b.addEventListener("click", () => { closeSheet(); o.onClick(); });
+    grid.append(b); return b;
+  }
+  function addNote(name, bullet) { if (NOTES[name]) NOTES[name][1].push(bullet); if (current === name) renderNotes(name); }
+  function registerScreen(cfg) {
+    let sec = $('.screen[data-screen="' + cfg.name + '"]');
+    if (!sec) { sec = document.createElement("section"); sec.className = "screen"; sec.dataset.screen = cfg.name; viewport.append(sec); }
+    if (!ORDER.includes(cfg.name)) ORDER.push(cfg.name);
+    if (cfg.title) sec.dataset.title = cfg.title;
+    if (cfg.tab) sec.dataset.tab = cfg.tab;
+    if (cfg.mode) sec.dataset.mode = cfg.mode;
+    if (cfg.html != null) sec.innerHTML = cfg.html;
+    if (cfg.enter) onEnter(cfg.name, cfg.enter);
+    if (cfg.notes) NOTES[cfg.name] = cfg.notes;
+    if (cfg.chip) addJumpChip(cfg.chip, cfg.name);
+    return sec;
+  }
+  function setTheme(t) { ti = Math.max(0, themes.indexOf(t)); try { localStorage.setItem("oet-proto-theme", themes[ti]); } catch (e) {} applyTheme(); }
+  $("#bellBtn").addEventListener("click", () => { cue("tap"); if (window.OET.openNotifications) window.OET.openNotifications(); else toast("2 new: your Writing feedback is ready"); });
+
+  window.OET = {
+    $, $$, toast, burst, countUp, setRing, moveKnob, go, showResult, icon, registerIcon, css, slot, onEnter, addJumpChip, addMoreItem, addNote, registerScreen,
+    openSheet, closeSheet, actionSheet, closeActions, cue, swipeable, onLongPress, settings, saveSettings, setTheme,
+    onSettings: (fn) => settingsListeners.push(fn),
+    isReduced: () => reduce,
+    current: () => current,
+    shell, viewport,
+    reading: { next: () => $("#nextBtn").click(), prev: () => { if (qi > 0) { qi--; renderQ(-1); } }, index: () => qi, count: QUESTIONS.length },
+    openNotifications: null
+  };
+
+  /* ---------- start (after mod/*.js, which are deferred, have registered) ---------- */
+  function start() {
+    const s = (location.hash || "").slice(1);
+    go($('.screen[data-screen="' + s + '"]') ? s : "home", { instant: true });
+    $$("#authSeg").forEach(moveKnob);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => $$(".screen.active .seg").forEach(moveKnob));
+    document.dispatchEvent(new CustomEvent("oet:ready"));
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
+<script src="mod/charts.js" defer></script>
+<script src="mod/illustrations.js" defer></script>
+<script src="mod/depth.js" defer></script>
+<script src="mod/gestures.js" defer></script>
+<script src="mod/motivation.js" defer></script>
+<script src="mod/listening.js" defer></script>
+<script src="mod/speaking.js" defer></script>
+<script src="mod/notifications-settings.js" defer></script>
+<script src="mod/tour.js" defer></script>
+<script src="mod/auth-a.js" defer></script>
