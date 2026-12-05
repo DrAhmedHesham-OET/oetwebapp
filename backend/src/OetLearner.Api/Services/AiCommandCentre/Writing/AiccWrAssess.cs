@@ -95,7 +95,7 @@ public interface IAiccWrAssessService
 /// </summary>
 public sealed class AiccWrAssessService(
     LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IWritingAssessmentPreflightService preflight, IAiccWrLetterOnlyAssessor letterOnly,
-    IAiccSpendGuard guard, IAiccModelCaller caller, ILogger<AiccWrAssessService> logger) : IAiccWrAssessService
+    IAiccSpendGuard guard, IAiccModelCaller caller, IAiccLedgerService ledger, ILogger<AiccWrAssessService> logger) : IAiccWrAssessService
 {
     public const string ModeFull = AiccWrLetterTypeDetector.ModeFull;
     public const string ModeLetterOnly = AiccWrLetterTypeDetector.ModeLetterOnly;
@@ -304,6 +304,9 @@ public sealed class AiccWrAssessService(
             // A full assessment is a paid grade: it passes the same spend guard as the letter-only path (the model-review switch, the Writing paid-calls
             // switch and the dollar limits), with its estimate, before a job exists.
             await guard.EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, estimate.Usd, ct);
+            // The live grading order may be served by the paid API, a Claude Max or Codex subscription account or Gemini, so the platform cannot verify what
+            // pays (owner brief 5 Dec 2026, A-01): it pauses here, before a job exists, until the owner lists it in aicc.billing.authorised_providers.
+            await ledger.EnsureFundedAsync(FullProviderLabel, ct);
         }
         else
         {

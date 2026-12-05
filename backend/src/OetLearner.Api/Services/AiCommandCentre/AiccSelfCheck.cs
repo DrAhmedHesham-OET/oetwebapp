@@ -90,6 +90,11 @@ public static class AiccSelfCheck
             && AiccLedgerService.CredentialOf("anthropic " + AiccLedgerService.FingerprintUnavailable, AiccLedgerService.FundingUnverified) == "no_key_found"
             && AiccLedgerService.CredentialOf("anthropic 1a2b", AiccLedgerService.FundingApiCredit) == "platform_api_key",
             "subscription_account / no_key_found / platform_api_key");
+        var order = Writing.AiccWrAssessService.FullProviderLabel;
+        check("Final fixes A-01", "A full assessment on the live grading order pauses until the owner authorises it",
+            AiccLedgerService.FundingRefusal(order, AiccLedgerService.FundingUnverified, true, none) is not null
+            && AiccLedgerService.FundingRefusal(order, AiccLedgerService.FundingUnverified, true, [order]) is null,
+            order + ": paused when not on the authorised list, allowed once listed");
 
         // A-01: no silent paid fallback. A route with a fallback provider tries only its first provider unless the admin allows fallback.
         var route = new Speaking.AiccSpModelRoute("anthropic", "model-a", null, new Speaking.AiccSpModelRoute("openai", "model-b", null, null));
