@@ -15,7 +15,7 @@ const FLAG_TONE: Record<string, 'success' | 'warning' | 'danger' | 'muted'> = { 
 const PAGE = 50;
 
 /** The read-only revalidation report of the existing approved Model Answers (owner decision, 13 Nov 2026): each is re-counted by the platform word-count
- *  convention shared with candidate grading (letter body only, whitespace tokens) and flagged outside 180 to 200 words. It reads the existing tables
+ *  counter of the Model Answer publish gate (letter body only; W-08, 5 Dec 2026) and flagged outside 180 to 200 words. It reads the existing tables
  *  and writes nothing: no stored count, flag, status or sign-off changes, and no answer is invalidated. It runs only when you press the button. */
 export default function WritingRevalidationPanel({ readiness }: Props) {
   const [scope, setScope] = useState<'approved' | 'all'>('approved');
@@ -97,8 +97,8 @@ export default function WritingRevalidationPanel({ readiness }: Props) {
                     <th className={thClass}>Profession / type</th>
                     <th className={thClass}>Status</th>
                     <th className={thClass}>Stored</th>
-                    <th className={thClass}>Convention</th>
-                    <th className={thClass}>Earlier counter</th>
+                    <th className={thClass}>Canonical count</th>
+                    <th className={thClass}>Whitespace count</th>
                     <th className={thClass}>Result</th>
                   </tr>
                 </thead>

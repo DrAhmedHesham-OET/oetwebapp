@@ -110,6 +110,12 @@ public static partial class Tunables
         "The most times one cost benchmark may run each item for each profile. Repeats measure consistency: whether the same input on the same profile gives the same result. Default 3, from 1 to 5.",
         3, 1, 5, "repeats");
 
+    // A-02 (owner brief 5 Dec 2026): a new paid benchmark needs an approved budget, so one benchmark has its own dollar cap.
+    public static readonly Tunable<double> AiccBenchMaxTotalUsd = Decimal(
+        "aicc.bench.max_total_usd", AreaAiccPlayground, "Cost benchmark: approved budget per benchmark (US dollars)",
+        "The most one cost benchmark may spend. A benchmark whose estimate is above it is refused before it starts, and a running one stops cleanly before the run that would pass it (the runs before it are kept). Set it to the budget the owner approved. Default 5, from 0.01 to 500.",
+        5, 0.01, 500, "USD");
+
     public static readonly Tunable<int> AiccBenchPollSeconds = Int(
         "aicc.bench.poll_seconds", AreaAiccPlayground, "Cost benchmark: how often the worker looks for a queued benchmark",
         "Seconds between two looks of the ai-worker for a queued cost benchmark. Default 15, from 5 to 300.",

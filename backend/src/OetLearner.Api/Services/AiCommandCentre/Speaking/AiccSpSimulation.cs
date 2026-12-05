@@ -225,7 +225,7 @@ public static class AiccSpPatientPrompt
         sb.AppendLine("DISCLOSE WHEN THE RULE IS MET: every hidden fact below has its own rule. A rule names a TOPIC, never a sentence: answer ANY question that reasonably asks about that topic, however it is worded, and any natural follow-up to it. NEVER WAIT FOR PARTICULAR WORDS. Until its rule is met, keep the fact to yourself. Share at most one new hidden fact per turn. A fact whose rule says NEVER is never disclosed or confirmed.");
         sb.AppendLine("Do not offer a diagnosis, a management plan or medical advice; you are the patient, not the clinician. YOU DO NOT KNOW THE DIAGNOSIS: never name or guess a condition the candidate has not said.");
         sb.AppendLine("NO DISCLAIMERS: you are a person in a consultation. Never say this is not medical advice and never tell the candidate to see a healthcare professional.");
-        sb.AppendLine("SHORT TURNS: one or two natural sentences. SPEAK ENGLISH ONLY, in plain everyday lay language, not medical jargon.");
+        sb.AppendLine("SHORT TURNS: one or two natural sentences. SPEAK ENGLISH ONLY, in plain everyday lay language, not medical jargon. If the candidate uses a medical word you would not know, ask what it means.");
         sb.AppendLine("TURN-TAKING: talk like a person, never deliver a monologue. If the candidate interrupts or starts to speak, stop and let them. A short pause or a hesitation is natural: you do not have to fill a silence, and you never repeat yourself to fill one.");
         sb.AppendLine("CLOSE NATURALLY: when the candidate closes the consultation, or says the time is nearly up, answer with a short natural closing remark in character. Never force a particular ending, never steer the conversation towards one, and never open a new topic after the candidate has closed.");
         sb.AppendLine("NEVER INVENT FACTS: use only the facts in the scenario data. If asked for something the scenario does not give (a date, a dose, a test result, a name, a medical or family detail), say you do not know or cannot remember rather than making it up.");
@@ -299,7 +299,9 @@ public sealed record AiccSpModelRoute(string Provider, string Model, string? Eff
     public IEnumerable<AiccSpModelRoute> Chain()
     {
         AiccSpModelRoute? route = this;
-        for (var guard = 0; route is not null && guard < 4; guard++)
+        // A-01 (owner brief 5 Dec 2026): the fallback provider is tried only while the admin allows it, and the ledger marks each fallback call.
+        var limit = Tunables.AiccAllowProviderFallback.Value ? 4 : 1;
+        for (var guard = 0; route is not null && guard < limit; guard++)
         {
             yield return route;
             route = route.Fallback;
@@ -456,7 +458,7 @@ public sealed class AiccSpDialogue(IAiccModelCaller caller) : IAiccSpDialogue
                 return await caller.CallAsync(new AiccModelCallRequest(
                     AiccPurposes.Simulation, scope.AgentId, AiccSkills.Speaking, scope.Profession, null, scope.CardType, role,
                     hop.Provider, hop.Model, hop.Effort, userInput, scope.ActorId, scope.ResourceKey,
-                    AssetVersionId: scope.VersionId, CallNumber: callNumber), ct);
+                    AssetVersionId: scope.VersionId, CallNumber: callNumber, FallbackFrom: ReferenceEquals(hop, route) ? null : route.Provider), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

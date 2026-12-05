@@ -391,7 +391,8 @@ public sealed class AiccSpScenarioStepHandler(
                 return await caller.CallAsync(new AiccModelCallRequest(
                     AiccPurposes.Generation, context.Bundle.AgentId, AiccSkills.Speaking, input.Profession, null, input.CardType.Length > 0 ? input.CardType : "other",
                     "sp_scenario", hop.Provider, hop.Model, hop.Effort, prompt, context.Job.CreatedBy, context.Step.Id,
-                    JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: callNumber, UserCachePrefixChars: stableChars), ct);
+                    JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: callNumber, UserCachePrefixChars: stableChars,
+                    FallbackFrom: ReferenceEquals(hop, route) ? null : route.Provider), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -458,7 +459,7 @@ public sealed class AiccSpVariantStepHandler(
                     AiccPurposes.Generation, context.Bundle.AgentId, AiccSkills.Speaking, AiccSpDocs.ProfessionOf(source.Asset, source.Scenario), null,
                     source.Scenario.CardType, "sp_variant", hop.Provider, hop.Model, hop.Effort, prompt, context.Job.CreatedBy,
                     context.Step.Id, JobId: context.Job.Id, StepId: context.Step.Id, CallNumber: Math.Max(1, context.Step.AttemptCount),
-                    UserCachePrefixChars: stableChars), ct);
+                    UserCachePrefixChars: stableChars, FallbackFrom: ReferenceEquals(hop, route) ? null : route.Provider), ct);
                 break;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

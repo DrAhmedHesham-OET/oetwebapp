@@ -12,7 +12,7 @@ import type {
   WrLetterOnlyResult,
 } from '@/lib/api/aicc-writing';
 import { Notice, tableClass, tdClass, thClass } from './shared';
-import { percent } from './writing-assess-detect';
+import { percent, sourceText } from './writing-assess-detect';
 
 const SEVERITY_TONE = (s: string) => (['critical', 'major', 'high'].includes(s) ? 'danger' : ['moderate', 'medium'].includes(s) ? 'warning' : 'muted') as 'danger' | 'warning' | 'muted';
 
@@ -45,6 +45,61 @@ const POINT_GROUPS: Array<{ title: string; lead: string | null; empty: string | 
     has: (c) => c === 'verify_transcription',
   },
 ];
+
+// The same words as the PDF and Word reports (AiccWrAssessReport.FactStatusLabel).
+const FACT_STATUS_LABEL: Record<string, string> = {
+  included_accurately: 'Included accurately',
+  included_altered: 'Included, but altered',
+  partially_included: 'Partly included',
+  missing: 'Missing',
+  not_required: 'Not required',
+  irrelevant: 'Included, but not relevant',
+  invented: 'Not in the case notes',
+};
+const FACT_NEEDS_ATTENTION = new Set(['missing', 'included_altered', 'partially_included', 'invented']);
+
+function factStatusLabel(status: string): string {
+  return FACT_STATUS_LABEL[status] ?? (status ? status.replace(/_/g, ' ') : 'Not recorded');
+}
+
+// The owner's final-audit house rules every Writing grading prompt must carry (AiccWrOwnerRules on the server).
+const OWNER_RULES = ['WA-05', 'WA-06', 'WA-07', 'WA-08', 'WA-09', 'WA-10', 'WA-11', 'WA-12', 'WA-13'];
+
+function ownerRulesLine(ruleIds: string[]): string {
+  const have = new Set(ruleIds.map((r) => r.trim().toUpperCase()));
+  const missing = OWNER_RULES.filter((r) => !have.has(r));
+  return missing.length === 0 ? 'yes' : `missing ${missing.join(', ')}`;
+}
+
+/** The rule ids the run's prompt carried, and whether WA-05 to WA-13 were among them. A test stored before the ids were recorded shows nothing. */
+function RuleIds({ ruleIds, summary }: { ruleIds: string[] | null | undefined; summary: string }) {
+  if (!ruleIds) return null;
+  return (
+    <>
+      <details>
+        <summary className="cursor-pointer">{summary}</summary>
+        <p className="mt-1 break-words font-mono">{ruleIds.join(', ') || 'none'}</p>
+      </details>
+      <p>WA-05 to WA-13 present: {ownerRulesLine(ruleIds)}</p>
+    </>
+  );
+}
+
+/** The profession and letter type the test ran on when they were detected, and whether the free text check or a model check found them. */
+function DetectedLine({ view }: { view: WrAssessView }) {
+  const d = view.detection;
+  if (!d) return null;
+  return (
+    <>
+      <p>
+        Detected profession: {d.profession.value ?? 'none'}, {d.profession.level} confidence ({percent(d.profession.confidence)}), {sourceText(d.profession.source)}
+      </p>
+      <p>
+        Detected letter type: {d.letterType.label}, {d.letterType.level} confidence ({percent(d.letterType.confidence)}), {sourceText(d.letterType.source)}
+      </p>
+    </>
+  );
+}
 
 const READER_LABEL: Record<string, string> = {
   vision: 'the handwriting reader',
@@ -250,7 +305,7 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
       text: f.message,
       ruleId: f.ruleId ?? f.ruleSource ?? null,
       classification: classificationOf(f.classification),
-      note: f.note ?? null,
+      note: [f.note, f.sourceReference ? `Case-note line: ${f.sourceReference}.` : null].filter(Boolean).join(' ') || null,
     }));
   return (
     <>
@@ -309,10 +364,13 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
         <ul className="space-y-1">
           {r.facts.map((f, i) => (
             <li key={`${f.sourceReference}-${i}`}>
-              <Badge variant={f.candidateStatus === 'missing' ? 'warning' : 'muted'} size="sm">
-                {f.candidateStatus}
+              <Badge variant={FACT_NEEDS_ATTENTION.has(f.candidateStatus) ? 'warning' : 'muted'} size="sm">
+                {factStatusLabel(f.candidateStatus)}
               </Badge>{' '}
               {f.factText} <span className="text-admin-fg-muted">({f.sourceReference})</span>
+              {f.explanation && (f.candidateStatus === 'included_altered' || f.candidateStatus === 'partially_included') ? (
+                <span className="block text-xs text-admin-fg-muted">{f.explanation}</span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -338,6 +396,8 @@ function FullResult({ r, view }: { r: WrAssessResult; view: WrAssessView }) {
         </p>
         {r.versions.houseStyleVersion ? <p>House style and valid-wording rules: {r.versions.houseStyleVersion}</p> : null}
         {r.versions.ruleProvenanceVersion ? <p>Rule provenance register: {r.versions.ruleProvenanceVersion}</p> : null}
+        <RuleIds ruleIds={r.versions.ruleIds} summary={`${r.versions.ruleIds?.length ?? 0} rule ids in the grading prompt`} />
+        <DetectedLine view={view} />
         {r.notes.map((n, i) => (
           <p key={`${n}-${i}`}>{n}</p>
         ))}
@@ -475,12 +535,11 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
         {lo.promptVersion ? <p>Letter-only instructions: {lo.promptVersion}</p> : null}
         {lo.houseStyleVersion ? <p>House style and valid-wording rules: {lo.houseStyleVersion}</p> : null}
         {lo.rulebookVersion ? <p>Rulebook version: {lo.rulebookVersion}</p> : null}
-        {lo.ruleIds ? (
-          <details>
-            <summary className="cursor-pointer">{lo.ruleIds.length} rules applied (the profession&apos;s rules for this letter type plus the rules for every letter type)</summary>
-            <p className="mt-1 break-words font-mono">{lo.ruleIds.join(', ') || 'none'}</p>
-          </details>
-        ) : null}
+        <RuleIds
+          ruleIds={lo.ruleIds}
+          summary={`${lo.ruleIds?.length ?? 0} rules applied (the profession's rules for this letter type plus the rules for every letter type)`}
+        />
+        <DetectedLine view={view} />
         {lo.notes.map((n, i) => (
           <p key={`${n}-${i}`}>{n}</p>
         ))}

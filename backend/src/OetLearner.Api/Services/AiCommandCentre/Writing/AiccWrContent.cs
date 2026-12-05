@@ -12,6 +12,10 @@ public static class AiccWrConstants
     public const string JobKindFull = "writing_task";
     public const string JobKindModelAnswerOnly = "writing_model_answer";
 
+    /// <summary>Case notes, task and recipient only (owner brief 5 Dec 2026, W-01): no model-answer call. The model answer can be added later from the saved
+    /// case with <see cref="JobKindModelAnswerOnly"/>, which never regenerates the notes.</summary>
+    public const string JobKindCaseNotesOnly = "writing_case_notes";
+
     public const string StepSkeleton = "wr.skeleton";
     public const string StepCaseNotes = "wr.case_notes";
     public const string StepModelAnswer = "wr.model_answer";
@@ -20,6 +24,23 @@ public static class AiccWrConstants
 
     public static readonly string[] FullSteps = [StepSkeleton, StepCaseNotes, StepModelAnswer, StepRelevance, StepValidate];
     public static readonly string[] ModelAnswerOnlySteps = [StepModelAnswer, StepRelevance, StepValidate];
+    public static readonly string[] CaseNotesOnlySteps = [StepSkeleton, StepCaseNotes, StepRelevance, StepValidate];
+
+    /// <summary>The job kind a request's mode names; anything unknown is the full job (case notes and model answer), as before.</summary>
+    public static string JobKindOf(string? mode) => mode switch
+    {
+        JobKindModelAnswerOnly => JobKindModelAnswerOnly,
+        JobKindCaseNotesOnly => JobKindCaseNotesOnly,
+        _ => JobKindFull,
+    };
+
+    /// <summary>The steps a job of this kind runs. Case Notes Only never reaches the paid model-answer step.</summary>
+    public static string[] StepsOf(string kind) => kind switch
+    {
+        JobKindModelAnswerOnly => ModelAnswerOnlySteps,
+        JobKindCaseNotesOnly => CaseNotesOnlySteps,
+        _ => FullSteps,
+    };
 
     /// <summary>Document kinds this module keeps. <c>example_correction</c> and <c>correction_patch</c> reuse the shared kinds.</summary>
     public const string DocRelevanceReport = "relevance_report";

@@ -27,7 +27,9 @@ public sealed record AiccWrOption(string Code, string Label);
 
 public sealed record AiccWrEstimate(
     int Count, decimal PerItemUsd, string Basis, int SampleSize, decimal TotalUsd, decimal ItemCapUsd, decimal DailyCapUsd, decimal SpentTodayUsd,
-    bool WouldExceedDailyCap, int MinModelCallsPerItem, int MaxModelCallsPerItem, IReadOnlyList<string> Warnings);
+    bool WouldExceedDailyCap, int MinModelCallsPerItem, int MaxModelCallsPerItem, IReadOnlyList<string> Warnings,
+    // What Auto would choose for this request (W-01: the suggestions are shown, and can be changed, before any paid call).
+    AiccWrResolvedRequest? Resolved = null);
 
 public sealed record AiccWrReadiness(
     bool CanGenerate, IReadOnlyList<string> Blockers, bool GenerationEnabled, bool ReviewEnabled, bool WritingPaidCallsAllowed,
@@ -61,8 +63,14 @@ public sealed class AiccWrGenerationService(
     IAiccSpendGuard spend,
     IEnumerable<IAiccDocumentImporter> importers) : IAiccWrGenerationService
 {
-    /// <summary>A full generation job makes at least three model calls (skeleton, case notes, model answer): fewer means it stopped early and is not a fair sample.</summary>
-    private const int FullJobMinCalls = 3;
+    /// <summary>The model calls a job of this kind makes before the optional blind-relevance check: a full job three (skeleton, case notes, model answer),
+    /// Case Notes Only two, a model answer for a saved case one. A job with fewer stopped early and is not a fair sample for the estimate.</summary>
+    private static int CallsOf(string kind) => kind switch
+    {
+        AiccWrConstants.JobKindModelAnswerOnly => 1,
+        AiccWrConstants.JobKindCaseNotesOnly => 2,
+        _ => 3,
+    };
 
     private static readonly Regex SafeKey = new(@"^[A-Za-z0-9_\-]{1,48}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
@@ -132,7 +140,7 @@ public sealed class AiccWrGenerationService(
         if (r.Count < 1 || r.Count > max)
             throw ApiException.Validation("aicc_batch_size_invalid", $"Ask for 1 to {max} items at a time (the limit is a setting on the Tunables page).");
 
-        var mode = string.Equals(r.Mode, AiccWrConstants.JobKindModelAnswerOnly, StringComparison.Ordinal) ? AiccWrConstants.JobKindModelAnswerOnly : AiccWrConstants.JobKindFull;
+        var mode = AiccWrConstants.JobKindOf(r.Mode);
         if (mode == AiccWrConstants.JobKindModelAnswerOnly)
         {
             if (string.IsNullOrWhiteSpace(r.SourceVersionId))
@@ -166,12 +174,16 @@ public sealed class AiccWrGenerationService(
         if (professionAuto)
         {
             var guess = detection.Profession.Value;
-            var pick = guess ?? allowedProfessions.FirstOrDefault() ?? "Medicine";
+            // W-04 (owner brief 5 Dec 2026): never a silent default. With no signal and more than one profession on the list, the person is asked.
+            var pick = guess ?? (allowedProfessions.Count == 1 ? allowedProfessions[0] : null)
+                       ?? throw ApiException.Validation("aicc_profession_unclear",
+                           "Your idea does not say which profession writes the letter. Name the writer (for example 'a physiotherapist referring ...') or choose the profession: "
+                           + string.Join(", ", allowedProfessions) + ".");
             canonical = CanonicalProfession(pick)
                         ?? throw ApiException.Validation("aicc_profession_invalid", $"Choose one of: {string.Join(", ", allowedProfessions)}.");
             reasons.Add(guess is not null
-                ? $"Profession chosen automatically: {canonical} ({detection.Profession.Level} confidence). " + string.Join(' ', detection.Profession.Reasons)
-                : $"No profession was named in your idea, so {canonical} (the first on the list) was used.");
+                ? $"Profession suggested from your idea: {canonical} ({detection.Profession.Level} confidence). " + string.Join(' ', detection.Profession.Reasons)
+                : $"{canonical} is the only profession on the list.");
         }
         else
         {
@@ -206,29 +218,33 @@ public sealed class AiccWrGenerationService(
     public async Task<AiccWrEstimate> EstimateAsync(AiccWrGenerateRequest request, CancellationToken ct)
     {
         var resolved = await ResolveAsync(request, ct);
-        return await EstimateForAsync(resolved.Count, resolved.Mode, request.ItemSpendCapUsd, ct);
+        return (await EstimateForAsync(resolved.Count, resolved.Mode, request.ItemSpendCapUsd, ct)) with { Resolved = resolved.Info };
     }
 
     private async Task<AiccWrEstimate> EstimateForAsync(int count, string mode, decimal? itemCap, CancellationToken ct)
     {
         var since = DateTimeOffset.UtcNow.AddDays(-Tunables.AiccWrEstimateHistoryDays.Value);
-        var rows = await db.AiccLedgerEntries.AsNoTracking()
-            .Where(l => l.AgentId == AiccAgentTypes.WritingGenerator && l.JobId != null && l.CreatedAt >= since)
-            .Select(l => new { l.JobId, l.EstimatedCostUsd, l.ActualChargeUsd })
+        // Only jobs of the same kind are averaged (W-01): a Case Notes Only job makes no model-answer call, so a full job's cost would overstate it.
+        var rows = await (from l in db.AiccLedgerEntries.AsNoTracking()
+                          join j in db.AiccJobs.AsNoTracking() on l.JobId equals j.Id
+                          where l.AgentId == AiccAgentTypes.WritingGenerator && l.CreatedAt >= since && j.Kind == mode
+                          select new { l.JobId, l.EstimatedCostUsd, l.ActualChargeUsd })
             .Take(20_000).ToListAsync(ct);
-        // A job counts toward the average only when it made at least three calls, so a job that stopped at its first step does not drag it down.
-        var perJob = rows.GroupBy(r => r.JobId!).Where(g => g.Count() >= FullJobMinCalls).Select(g => g.Sum(x => x.ActualChargeUsd ?? x.EstimatedCostUsd)).ToList();
+        var relevanceCall = Tunables.AiccWrBlindRelevanceEnabled.Value ? 1 : 0;
+        var minCalls = CallsOf(mode) + relevanceCall;
+        // A job counts toward the average only when it made its calls, so a job that stopped at its first step does not drag it down.
+        var perJob = rows.GroupBy(r => r.JobId!).Where(g => g.Count() >= CallsOf(mode)).Select(g => g.Sum(x => x.ActualChargeUsd ?? x.EstimatedCostUsd)).ToList();
         var measured = perJob.Count >= Tunables.AiccWrEstimateMinSample.Value;
         var perItem = measured ? perJob.Average() : (decimal)Tunables.AiccWrEstimatedCostPerItemUsd.Value;
-        if (mode == AiccWrConstants.JobKindModelAnswerOnly && !measured) perItem /= 2;
+        // The setting is the cost of a full item; with no measured history a shorter job is estimated in proportion to its calls.
+        if (!measured && mode != AiccWrConstants.JobKindFull)
+            perItem = perItem * minCalls / (CallsOf(AiccWrConstants.JobKindFull) + relevanceCall);
 
         var cap = itemCap ?? (decimal)Tunables.AiccWrItemSpendCapUsd.Value;
         var dailyCap = (decimal)Tunables.AiccDailySpendCapUsd.Value;
         var spent = await spend.SpentTodayAsync(ct);
         var total = perItem * count;
         var repairs = Tunables.AiccWrMaxRepairCalls.Value;
-        var minCalls = mode == AiccWrConstants.JobKindModelAnswerOnly ? 1 : 3;
-        if (Tunables.AiccWrBlindRelevanceEnabled.Value) minCalls++;
         var warnings = new List<string>();
         if (!measured) warnings.Add("There is not enough recorded Writing generation history yet, so the estimate is the default in the settings, not a measured average.");
         if (cap > 0 && perItem > cap) warnings.Add($"The estimate per item ({perItem:0.####} USD) is above the item spend cap ({cap:0.####} USD): items will probably stop as blocked.");
@@ -290,7 +306,7 @@ public sealed class AiccWrGenerationService(
                 "generating " + resolved.Count + " Writing item(s), about $" + AiccSpend.Usd(estimate.PerItemUsd) + " each");
         }
 
-        var steps = resolved.Mode == AiccWrConstants.JobKindModelAnswerOnly ? AiccWrConstants.ModelAnswerOnlySteps : AiccWrConstants.FullSteps;
+        var steps = AiccWrConstants.StepsOf(resolved.Mode);
         var results = new List<AiccJobDetail>();
         for (var index = 1; index <= resolved.Count; index++)
         {
@@ -314,6 +330,6 @@ public sealed class AiccWrGenerationService(
                 new { resolved.Mode, resolved.Profession, resolved.LetterType, resolved.Count, estimate.PerItemUsd, estimate.TotalUsd, estimate.ItemCapUsd, jobIds = results.Select(j => j.Job.Id).ToArray() }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        return (new AiccWrGenerateResult(batchKey, estimate, results), resolved);
+        return (new AiccWrGenerateResult(batchKey, estimate with { Resolved = resolved.Info }, results), resolved);
     }
 }

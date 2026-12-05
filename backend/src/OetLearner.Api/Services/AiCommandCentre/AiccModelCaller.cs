@@ -191,7 +191,9 @@ public sealed record AiccModelCallRequest(
     string Purpose, string AgentId, string Skill, string? Profession, string? LetterType, string? CardType, string Role,
     string Provider, string Model, string? Effort, string UserInput, string ActorId, string ResourceKey,
     string? JobId = null, string? StepId = null, string? AssetVersionId = null, int CallNumber = 1,
-    int? UserCachePrefixChars = null, string? Operation = null);
+    int? UserCachePrefixChars = null, string? Operation = null,
+    // A-01: the provider whose call failed before this one, when this call is a fallback hop (null = the first choice). Recorded in the ledger.
+    string? FallbackFrom = null);
 
 public sealed record AiccModelCallResult(string Completion, string Provider, string Model, string LedgerEntryId, decimal CostUsd, int LatencyMs, string? UsageRecordId);
 
@@ -219,6 +221,8 @@ public sealed class AiccModelCaller(
         if (!allowed.Contains(r.Provider.ToLowerInvariant()))
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{r.Provider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
         await guard.EnsureCanSpendAsync(r.Skill, r.Purpose, ct);
+        // A-01 (owner brief 5 Dec 2026): a provider whose funding is not verified API credit is paused here unless the owner authorised it, never silently paid.
+        await ledger.EnsureFundedAsync(r.Provider, ct);
 
         var (kind, profession) = AiccGrounding.For(r.Skill, r.Profession);
         var task = r.Purpose == AiccPurposes.Review ? AiTaskMode.ReviewContent : AiTaskMode.GenerateAssetContent;
@@ -291,7 +295,7 @@ public sealed class AiccModelCaller(
             if (batch is not null && !result.Batched)
                 batchNote = "Asked to run as a batch, but the gateway sent it normally (only a single, tool-free call on the platform key of the anthropic API row is batched).";
             var entry = await ledger.RecordAsync(NewEntry(r, r.Purpose, operation, provider, model, result.Usage, result.EstimatedCostUsd, result.LatencyMs, "ok", null,
-                result.UsageRecordId, started, result.RetryCount, null, request.Model, result.Batched, result.StopReason, batchNote), ct);
+                result.UsageRecordId, started, result.RetryCount, null, request.Model, result.Batched, result.StopReason, batchNote, request.Provider), ct);
             return new AiccModelCallResult(result.Completion, provider, model, entry.Id, result.EstimatedCostUsd, result.LatencyMs, result.UsageRecordId);
         }
         catch (Exception ex) when (ex is not ApiException)
@@ -302,7 +306,7 @@ public sealed class AiccModelCaller(
             var reason = batch is null ? AiccLedgerDetail.SafeFailureReason(ex, timedOut) : BatchFailureReason(ex, batch, timedOut);
             var code = batch is { Stopped: true } ? "batch_cancelled" : timedOut ? "timeout" : ex.GetType().Name;
             await ledger.RecordAsync(NewEntry(r, r.Purpose, operation, r.Provider, r.Model, null, 0, latency, "error", code, null,
-                started, 0, reason, request.Model, batch is not null, null, batchNote), CancellationToken.None);
+                started, 0, reason, request.Model, batch is not null, null, batchNote, request.Provider), CancellationToken.None);
             throw;
         }
     }
@@ -360,10 +364,15 @@ public sealed class AiccModelCaller(
     internal static AiccLedgerEntry NewEntry(
         AiccModelCallRequest r, string kind, string operation, string provider, string model, AiUsage? usage, decimal cost, int latencyMs,
         string status, string? errorCode, string? usageRecordId, DateTimeOffset started, int retries, string? failureReason,
-        string? requestedModel = null, bool batch = false, string? stopReason = null, string? batchNote = null)
+        string? requestedModel = null, bool batch = false, string? stopReason = null, string? batchNote = null, string? requestedProvider = null)
     {
         var finished = DateTimeOffset.UtcNow;
         var asked = requestedModel ?? r.Model;
+        var askedProvider = r.FallbackFrom ?? requestedProvider ?? r.Provider;
+        var gatewaySwitched = !string.Equals(provider, r.Provider, StringComparison.OrdinalIgnoreCase);
+        var fallbackReason = r.FallbackFrom is not null
+            ? "The call to '" + r.FallbackFrom + "' failed, so the bundle's fallback provider was used (aicc.routing.allow_provider_fallback is on)."
+            : gatewaySwitched ? "The gateway reported another provider than the one asked for." : null;
         return new AiccLedgerEntry
         {
             Id = Guid.NewGuid().ToString("N"), JobId = r.JobId, StepId = r.StepId, AgentId = r.AgentId, AssetVersionId = r.AssetVersionId,
@@ -374,10 +383,12 @@ public sealed class AiccModelCaller(
             DetailJson = new AiccLedgerDetail(
                 Operation: operation, Role: r.Role, CacheWriteTokens: usage?.CacheWriteTokens ?? 0, StartedAt: started, FinishedAt: finished,
                 Outcome: status, FailureReason: failureReason,
-                FallbackServed: !string.Equals(provider, r.Provider, StringComparison.OrdinalIgnoreCase),
+                FallbackServed: gatewaySwitched || r.FallbackFrom is not null,
                 RequestedModel: string.Equals(model, asked, StringComparison.OrdinalIgnoreCase) ? null : asked,
                 CorrelationId: AiccRoutingOverride.Current?.CorrelationId ?? r.ResourceKey,
-                Batch: batch, StopReason: stopReason is null ? null : FitColumn(stopReason, 40), BatchNote: batchNote).ToJson(),
+                Batch: batch, StopReason: stopReason is null ? null : FitColumn(stopReason, 40), BatchNote: batchNote,
+                RequestedProvider: string.Equals(provider, askedProvider, StringComparison.OrdinalIgnoreCase) ? null : askedProvider,
+                FallbackReason: fallbackReason).ToJson(),
         };
     }
 }

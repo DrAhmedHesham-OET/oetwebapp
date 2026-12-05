@@ -10,6 +10,7 @@ public sealed record AiccWrJobInput(
     string? Complexity, string? Difficulty, string? Purpose, string? Topic, int Index, int Count, string? SourceVersionId, string? AssetId, string? Brief = null)
 {
     public bool ModelAnswerOnly => Mode == AiccWrConstants.JobKindModelAnswerOnly;
+    public bool CaseNotesOnly => Mode == AiccWrConstants.JobKindCaseNotesOnly;
 }
 
 /// <summary>An approved before/after example shown to the generator as style guidance. Its id is recorded on the asset. Never a rule.</summary>

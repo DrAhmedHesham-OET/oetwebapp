@@ -321,7 +321,7 @@ public static class AiccSpPlatformMapper
 
 /// <summary>The printable form of a scenario for the export layer. Block kinds: heading, paragraph, list and keyvalue (Text is the label and the single
 /// Items entry is the value). <see cref="Map"/> is the combined document (three headed sections: the candidate card, the role-player card with setting,
-/// role, background and prompts only, and the confidential internal persona); bulk export and the Tutor Book use it. <see cref="MapPart"/> gives one of
+/// role, background and prompts only, and the confidential internal persona); bulk export uses it, the Tutor Book uses <see cref="MapCards"/> (the two cards only). <see cref="MapPart"/> gives one of
 /// the three as its own document, which the Library export saves as three separate files. The exam-style PDFs of <c>AiccOetPdf</c> are separate again.</summary>
 public sealed class AiccSpPrintMapper : IAiccPrintMapper
 {
@@ -338,6 +338,12 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
 
     /// <summary>One part only (<see cref="Parts"/>), for the separate Library export files. The combined <see cref="Map"/> is unchanged.</summary>
     public static AiccPrintDocument MapPart(AiccAsset asset, AiccAssetVersion version, string part) => Build(asset, version, part);
+
+    /// <summary>What a Tutor Book prints of a scenario (owner brief 5 Dec 2026, S-01): the candidate card and the role-player card only, never the
+    /// confidential persona, hidden facts or clinical review notes.</summary>
+    public static AiccPrintDocument MapCards(AiccAsset asset, AiccAssetVersion version) => Build(asset, version, TutorBookPart);
+
+    private const string TutorBookPart = "cards";
 
     private static AiccPrintDocument Build(AiccAsset asset, AiccAssetVersion version, string? part)
     {
@@ -407,6 +413,7 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
             "candidate" => (candidate, "Candidate card"),
             "roleplayer" => (roleplayer, "Role-player card"),
             "persona" => (blocks, "Internal persona (confidential)"),
+            TutorBookPart => (candidate.Concat(roleplayer).ToList(), "Role-play cards"),
             _ => throw ApiException.Validation("aicc_export_part_invalid", "The part must be candidate, roleplayer or persona."),
         };
         if (one is { } chosen)

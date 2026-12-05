@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
-import { aiccWritingApi, type WrDetection } from '@/lib/api/aicc-writing';
+import { aiccWritingApi, type WrDetection, type WrDetectionSource } from '@/lib/api/aicc-writing';
 import { errorText } from './shared';
 
 const DEBOUNCE_MS = 800;
@@ -63,6 +63,11 @@ function alternativeScore(score: number): string {
   return score <= 1 ? percent(score) : String(Math.round(score));
 }
 
+/** How a guess was found: the free text check, or a model check that confirmed it when the text check was unsure. */
+export function sourceText(source: WrDetectionSource | undefined): string {
+  return source === 'model' ? 'confirmed by a model check' : 'found by the text check';
+}
+
 export function ConfidenceBadge({ level, confidence }: { level: Level; confidence: number }) {
   return (
     <Badge variant={LEVEL_VARIANT[level]} size="sm">
@@ -99,6 +104,7 @@ export function DetectionSuggestion({ detection, loading, error, letterType, pro
           Suggested letter type: <strong>{type.label}</strong>
         </span>
         <ConfidenceBadge level={type.level} confidence={type.confidence} />
+        <span className="text-xs text-admin-fg-muted">({sourceText(type.source)})</span>
         <Button size="sm" variant="outline" disabled={letterType === type.code} onClick={() => onUseLetterType(type.code)}>
           Use this suggestion
         </Button>
@@ -128,13 +134,17 @@ export function DetectionSuggestion({ detection, loading, error, letterType, pro
             Suggested profession: <strong>{prof.value}</strong>
           </span>
           <ConfidenceBadge level={prof.level} confidence={prof.confidence} />
+          <span className="text-xs text-admin-fg-muted">({sourceText(prof.source)})</span>
           <Button size="sm" variant="outline" disabled={profession === prof.value} onClick={() => onUseProfession(prof.value as string)}>
             Use this suggestion
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-admin-fg-muted">No profession could be suggested from the text. Choose one: an assessment on Auto-detect is refused until the text names the writer&apos;s profession (for example under the signature).</p>
+        <p className="text-xs text-admin-fg-muted">No profession could be suggested from the text. Choose one, or leave Auto-detect: the platform then asks a model to read the letter first (a small paid check you confirm) and refuses the assessment if the profession is still unclear.</p>
       )}
+      {prof.value && (prof.level === 'low' || prof.level === 'none') ? (
+        <p className="text-xs text-admin-fg-muted">The text check is unsure. On Auto-detect the platform asks a model to confirm the profession before assessing (a small paid check you confirm), or you can choose the profession yourself.</p>
+      ) : null}
       {prof.value && prof.reasons.length > 0 ? (
         <details className="text-xs">
           <summary className="cursor-pointer text-admin-fg-muted">Why this profession</summary>

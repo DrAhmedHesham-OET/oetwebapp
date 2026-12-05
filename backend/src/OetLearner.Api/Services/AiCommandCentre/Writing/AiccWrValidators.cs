@@ -162,6 +162,27 @@ public static class AiccWrAnalyser
                 $"Fewer than {minEssential} case-note lines are essential, so the notes may not carry enough clinical information for a complete model answer."));
 
         CheckCoverage(c, issues);
+        CheckUrgentReferral(c, issues);
+    }
+
+    /// <summary>W-02 (owner brief 5 Dec 2026, Pellow regression): an urgent problem the notes record, referred on far later than the setting allows. Always
+    /// high, so approval is blocked until it is fixed or a Super Admin dismisses it with a written reason (the clinician's decision and the reference),
+    /// which is kept as the finding's adjudication. When the notes already frame the delay as a lapse, the message says so.</summary>
+    private static void CheckUrgentReferral(AiccWrContent c, List<AiccValidationIssue> issues)
+    {
+        var letterDate = c.ModelAnswer?.Date;
+        if (string.IsNullOrWhiteSpace(letterDate)) letterDate = c.Task.TodayDate;
+        if (string.IsNullOrWhiteSpace(letterDate)) letterDate = c.Skeleton?.LetterDate;
+        var maxDays = Tunables.AiccWrUrgentReferralMaxWorkingDays.Value;
+        var taskText = string.Join(' ', new[] { c.Task.Instruction, c.Task.Purpose, c.Task.ExpectedAction }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        foreach (var delay in AiccWrClinicalTimeline.Find(c.Notes, letterDate, taskText, Tunables.AiccWrUrgentProblemTerms.Value, maxDays))
+        {
+            var index = c.Notes.ToList().FindIndex(n => n.N == delay.Line);
+            var note = index >= 0 ? c.Notes[index].Text : string.Empty;
+            issues.Add(Issue(AiccSeverities.High, "clinical_safety",
+                index >= 0 ? $"caseNotes[{index}].text" : "caseNotes", Clip(note, 160), AiccWrConstants.ClassIntegrity,
+                AiccWrClinicalTimeline.Message(delay, maxDays, Tunables.AiccWrUrgentReferralReference.Value)));
+        }
     }
 
     /// <summary>WRITE-CN-05: what the fact skeleton records must be in the notes the candidate sees.</summary>
@@ -509,15 +530,26 @@ public static class AiccWrAnalyser
 
     private static void CheckLayout(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
     {
+        // W-03 (owner brief 5 Dec 2026): the Model Answer PDF prints exactly these parts, so a missing one is a missing part of the exported letter (the
+        // pasted Pellow answer had no address and no date). Each blocks approval until it is added.
         if (letter.RecipientBlock.Count == 0)
-            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.recipientBlock", "", AiccWrConstants.ClassOfficial,
-                "The letter has no recipient block (each address component on its own line)."));
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.recipientBlock", "", AiccWrConstants.ClassOfficial,
+                "The letter has no recipient block (name, role and each address component on its own line), so the exported model answer would have no address."));
+        if (string.IsNullOrWhiteSpace(letter.Date))
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.date", "", AiccWrConstants.ClassOfficial,
+                "The letter has no date, so the exported model answer would have none. Add the task's date."));
         if (string.IsNullOrWhiteSpace(letter.Salutation))
-            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.salutation", "", AiccWrConstants.ClassOfficial, "The letter has no salutation."));
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.salutation", "", AiccWrConstants.ClassOfficial, "The letter has no salutation."));
         if (string.IsNullOrWhiteSpace(letter.ReLine))
-            issues.Add(Issue(AiccSeverities.Low, "rule_violation", "modelAnswer.reLine", "", AiccWrConstants.ClassOfficial, "The letter has no Re: line."));
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.reLine", "", AiccWrConstants.ClassOfficial, "The letter has no Re: line (patient name and date of birth)."));
+        else if (!string.IsNullOrWhiteSpace(c.Skeleton?.Patient.DateOfBirth) && AiccWrQuantities.Dates(letter.ReLine).Count == 0)
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.reLine", letter.ReLine, AiccWrConstants.ClassOfficial,
+                "The notes record a date of birth, but the Re: line shows none (the date of birth takes priority over age)."));
         if (string.IsNullOrWhiteSpace(letter.Closing))
-            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", "modelAnswer.closing", "", AiccWrConstants.ClassOfficial, "The letter has no closing (Yours sincerely or Yours faithfully)."));
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.closing", "", AiccWrConstants.ClassOfficial, "The letter has no closing (Yours sincerely or Yours faithfully)."));
+        if (string.IsNullOrWhiteSpace(letter.SignOff))
+            issues.Add(Issue(AiccSeverities.High, "rule_violation", "modelAnswer.signOff", "", AiccWrConstants.ClassOfficial,
+                "The letter has no sign-off (the writer's name and designation under the closing)."));
 
         if (!string.IsNullOrWhiteSpace(letter.Salutation) && !string.IsNullOrWhiteSpace(letter.Closing))
         {

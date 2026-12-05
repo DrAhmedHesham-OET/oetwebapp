@@ -207,6 +207,9 @@ public sealed partial class WritingSubmissionEvaluationPipeline
         var facts = report.Facts
             .Select(f => new WritingLetterAssessmentFact(f.Classification, f.FactText, f.SourceReference, f.CandidateStatus, f.CandidateExcerpt, f.Explanation))
             .ToList();
+        // Admin path only (owner brief 5 Dec 2026, W-06): a line the letter includes but a correction changes, or only partly includes, is labelled so; the
+        // grade, the scores and the findings' text are unchanged. Candidate grading never calls this.
+        var (reconciledFacts, reconciledFindings) = WritingFactMapService.Reconcile(facts, letter, findings);
 
         // A "DOB:" line under the Re: line belongs to the reference block, so it is not counted as body text.
         var body = CountWords(WritingLetterBody.Extract(letter));
@@ -225,7 +228,8 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             await ResolveCanonVersionAsync(ct),
             "Same grader, rulebook, rule engine, secondary reviewer and report builder as candidate Writing grading.",
             HouseStyleVersion: OetLearner.Api.Services.Rulebook.WritingRev8HouseStyle.Version,
-            RuleProvenanceVersion: OetLearner.Api.Services.Rulebook.WritingRuleProvenance.Version);
+            RuleProvenanceVersion: OetLearner.Api.Services.Rulebook.WritingRuleProvenance.Version,
+            RuleIds: metadata.AppliedRuleIds.ToList());
 
         var notes2 = new List<string>
         {
@@ -245,7 +249,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline
         return new WritingLetterAssessmentResult(
             now, preflight.Profession, preflight.LetterType, criteria,
             grade.RawTotal, AssessCriteria.Sum(c => c.Max), scaled, grade.BandLabel, scaled >= OetScoring.ScaledPassGradeB,
-            reviewStatus, reviewNote, findings, facts,
+            reviewStatus, reviewNote, reconciledFindings, reconciledFacts,
             JsonStrings(report.TopPrioritiesJson), JsonStrings(report.StrengthsJson),
             words, versions, notes2,
             Primary: primary, ActualCostUsd: actualCost, UsageRowsCounted: usageRows, Transcribed: request.Transcribed);

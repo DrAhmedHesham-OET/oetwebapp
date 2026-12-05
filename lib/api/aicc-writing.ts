@@ -80,7 +80,8 @@ export interface WrGenerateRequest {
   count: number;
   batchKey?: string;
   itemSpendCapUsd?: number;
-  mode?: 'writing_task' | 'writing_model_answer';
+  /** writing_case_notes = case notes, task and recipient only (no model-answer call); writing_task = case notes + model answer; writing_model_answer = a model answer for a saved case. */
+  mode?: 'writing_case_notes' | 'writing_task' | 'writing_model_answer';
   sourceVersionId?: string;
   /** Run the jobs through the provider's batch service (about half price, results within the batch window). Honoured only while batching is on. */
   batch?: boolean;
@@ -99,6 +100,8 @@ export interface WrEstimate {
   minModelCallsPerItem: number;
   maxModelCallsPerItem: number;
   warnings: string[];
+  /** What Auto would choose for this request (profession and letter type), shown before any paid call. Absent from older servers. */
+  resolved?: WrResolvedRequest | null;
 }
 
 export interface WrGenerateResult {
@@ -358,13 +361,19 @@ export interface WrLetterTypeGuess {
   level: WrConfidenceLevel;
   reasons: string[];
   alternatives: Array<{ code: string; label: string; score: number }>;
+  /** rules = the free text check; model = a model check confirmed it. Absent on older tests (rules). */
+  source?: WrDetectionSource;
 }
+
+export type WrDetectionSource = 'rules' | 'model';
 
 export interface WrProfessionGuess {
   value: string | null;
   confidence: number;
   level: WrConfidenceLevel | 'none';
   reasons: string[];
+  /** rules = the free text check; model = a model check confirmed it. Absent on older tests (rules). */
+  source?: WrDetectionSource;
 }
 
 /** What the platform infers from the task, the case notes and the letter. Always editable: it is a suggestion, never a decision. */
@@ -421,6 +430,10 @@ export interface WrReadPage {
   /** The first reader kept nothing and a second reader can be tried (one more paid read, only on a click). */
   fallbackAvailable: boolean;
   fallbackEstimateUsd: number;
+  /** Free page checks of a handwritten page ("possible skipped lines", "possible truncated line"), or null. */
+  completeness?: string[] | null;
+  /** The page number printed on the booklet page, when the reader saw one. */
+  printedPage?: number | null;
 }
 
 /** One uploaded file, read. A photo is one page; a PDF is one entry per page. Case-note files also come back split into task and note lines. */
@@ -525,6 +538,8 @@ export interface WrAssessEstimates {
   confirmAboveUsd: number;
   /** Letters under this many words are refused: nothing is assessed or charged. */
   minWords: number;
+  /** The professions the page offers (Tunables: Professions a letter may be assessed for). Absent on an older server. */
+  professions?: string[] | null;
 }
 
 /** One platform Writing task offered by "Use a platform task". No task text, case notes or Model Answer is returned. */
@@ -581,6 +596,8 @@ export interface WrAssessFinding {
   /** The rulebook row the finding rests on (for example OWN-W-021, WA-06), or "criterion:<name>". */
   ruleId?: string | null;
   note?: string | null;
+  /** The case-note line this finding changes (for example case-note-line:3), when the coverage check linked it. */
+  sourceReference?: string | null;
 }
 
 export interface WrAssessFact {
@@ -622,6 +639,8 @@ export interface WrAssessResult {
     method: string;
     houseStyleVersion?: string | null;
     ruleProvenanceVersion?: string | null;
+    /** The rulebook rule ids the grading prompt carried. Absent on tests stored before 5 Dec 2026. */
+    ruleIds?: string[] | null;
   };
   notes: string[];
   /** The primary grade and its findings before the secondary reviewer. Absent on older tests. */

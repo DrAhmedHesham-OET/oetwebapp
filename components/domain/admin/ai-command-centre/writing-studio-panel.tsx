@@ -113,6 +113,7 @@ export default function WritingStudioPanel() {
             onClearAnswerFor={() => setAnswerFor(null)}
             onOpenVersion={openVersion}
             onRefused={() => setChecklistKey((k) => k + 1)}
+            onImport={() => go('import')}
           />
         </div>
       ) : null}

@@ -156,4 +156,21 @@ public static partial class Tunables
         "aicc.routing.allow_reviewers", AreaAiCommandCentre, "Reviewers may use the light model",
         "Off (the shipped default) = independent reviewer roles always use the model their bundle names, never the light model. On = a review call whose operation is listed may use it too.",
         false);
+
+    // ── Funding and fallback (owner brief 5 Dec 2026, A-01) ───────────────
+
+    public static readonly Tunable<bool> AiccRequireVerifiedFunding = Bool(
+        "aicc.billing.require_verified_funding", AreaAiCommandCentre, "Pause paid calls whose funding is not verified",
+        "On (the shipped default) = before every paid Command Centre call the platform reads what funds the provider (the API credit grants recorded for it). A call runs by itself only on a provider with a recorded API credit grant that has credit left. On a provider with no grant on record (unverified), a spent or expired grant (paid API usage) or a subscription account, the call is refused before anything is sent, unless the provider is on the authorised list below. Off = calls run whatever the funding reading, as before; the ledger still records the funding of each call.",
+        true);
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccFundingAuthorisedProviders = Csv(
+        "aicc.billing.authorised_providers", AreaAiCommandCentre, "Providers authorised without verified API credit",
+        "Provider codes (comma separated) the owner authorises to run Command Centre calls when their funding is NOT verified as API credit: paid API usage, no credit grant on record, or a subscription account. Add a subscription account only where its vendor permits this use. Empty (the shipped default) = none: such calls pause until a credit grant is recorded or the provider is added here.",
+        "");
+
+    public static readonly Tunable<bool> AiccAllowProviderFallback = Bool(
+        "aicc.routing.allow_provider_fallback", AreaAiCommandCentre, "Let a failed call move to its fallback provider",
+        "Off (the shipped default) = a Speaking, simulation or Foundations call that fails on its first provider stops there with the error; the fallback provider named in the bundle is not tried. On = the fallback is tried, and the ledger marks the call as served by a fallback, with the provider that failed and why. Reviewer fallbacks keep their own approval setting (Ask before a reviewer's fallback model is used).",
+        false);
 }

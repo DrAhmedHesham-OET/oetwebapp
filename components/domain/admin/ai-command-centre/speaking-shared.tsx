@@ -236,9 +236,10 @@ export function JudgedList({ judged }: { judged: SpJudged[] }) {
 export function LiveTestPending() {
   return (
     <p className="rounded-admin-lg border border-admin-border bg-admin-bg-surface px-3 py-2 text-xs text-admin-fg-muted">
-      Two tests exist. The <strong>text test</strong> below checks the hidden-fact rules turn by turn and is the publish gate. The <strong>real-audio test</strong> (under it) is a
-      spoken conversation with the patient on the live voice provider, in the voice the live runtime would pick for this card. It does not use the live runtime, a candidate record,
-      a credit or an assessment, and it gives no speaking score: you listen, tick what you heard and record the verdict.
+      Two tests exist and, by default, publishing needs a pass of both for this exact version (setting: Require a passing real-audio test before a card is published). The{' '}
+      <strong>text test</strong> below checks the hidden-fact rules turn by turn. The <strong>real-audio test</strong> (under it) is a spoken conversation with the patient on the
+      live voice provider, in the voice the live runtime would pick for this card; once the platform card has been prepared from this version it uses the learner runtime&apos;s own
+      patient instructions. It does not use a candidate record, a credit or an assessment, and it gives no speaking score: you listen, tick what you heard and record the verdict.
     </p>
   );
 }

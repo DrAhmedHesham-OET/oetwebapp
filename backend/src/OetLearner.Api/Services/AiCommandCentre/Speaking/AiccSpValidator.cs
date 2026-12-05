@@ -106,9 +106,10 @@ public static class AiccSpChecks
         return issues;
     }
 
-    // ── Clinical review checks (owner brief 1 Dec 2026, Speaking Factory) ─────
-    // Deterministic and advisory: a medium or low issue never blocks a version. They are also printed in the persona PDF's clinical review section.
-    // They deliberately use ordinary categories (never clinical_error), so a reviewer can resolve them with a note.
+    // ── Clinical review checks (owner brief 1 Dec 2026, Speaking Factory; safety topics and doses owner brief 5 Dec 2026, S-02) ─────
+    // Deterministic. The specialist-task and timing checks are advisory (medium or low). An uncovered clinical-safety topic or stated dose/result is HIGH
+    // and blocks the platform card until a clinical reviewer lists it in clinicalReviewNotes (the recorded review). They are also printed in the persona
+    // PDF's clinical review section. They deliberately use ordinary categories (never clinical_error).
 
     private const string TimingCount = @"(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a few|a couple of|several)";
 
@@ -125,6 +126,24 @@ public static class AiccSpChecks
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private const int MaxTimingIssues = 20;
+
+    // A dose or a result the author states (10 units, 5 mg, 250 mcg, 4.2 mmol/L, 8%, 30 ml). The platform never checks the value itself: a clinical reviewer does.
+    private static readonly Regex DoseOrResult = new(
+        @"\b\d+(?:\.\d+)?\s?(?:mg|mcg|units?|mmol/?l|ml|%)(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private const int MaxSafetyIssues = 20;
+
+    private static IEnumerable<string> DoseSpans(string text)
+    {
+        try
+        {
+            return DoseOrResult.Matches(text).Select(m => m.Value).ToList();
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return [];
+        }
+    }
 
     /// <summary>One clinical review issue as a printed line: its severity, the quoted wording and what to do.</summary>
     public static string ReviewLine(AiccValidationIssue issue)
@@ -149,7 +168,9 @@ public static class AiccSpChecks
     /// <summary>(a) A candidate-card task that asks for specialist knowledge (diagnose, interpret results, name a specialist diagnosis; tunable
     /// <c>aicc.speaking.specialist_task_terms</c>) is a medium issue. (b) A clinical timing statement in the cards or the persona (next week, in N days,
     /// every N hours, after N doses, INR or blood-test timing) that the scenario's clinicalReviewNotes do not mention is a low "needs clinical
-    /// confirmation" issue. Word matching only: it can miss a phrasing and can flag a harmless one.</summary>
+    /// confirmation" issue. (c) A clinical-safety topic (tunable <c>aicc.speaking.safety_topics</c>: insulin, hypoglycaemia, driving ...) or a stated dose or
+    /// result (10 units, 5 mg, 4.2 mmol/L, 8%) that the clinicalReviewNotes do not mention is a HIGH "needs clinical reviewer confirmation" issue, one per
+    /// topic or value. Word matching only: it can miss a phrasing and can flag a harmless one.</summary>
     public static IReadOnlyList<AiccValidationIssue> ClinicalReview(AiccSpScenario s)
     {
         var issues = new List<AiccValidationIssue>();
@@ -195,6 +216,26 @@ public static class AiccSpChecks
             issues.Add(Issue(AiccSeverities.Low, "other", path, AiccSpText.Clip(text, 160),
                 "Needs clinical confirmation: the timing '" + string.Join("', '", uncovered)
                 + "' is not in the scenario's clinical review notes. A clinical reviewer must confirm or correct it, or list it in clinicalReviewNotes."));
+        }
+
+        // (c) One HIGH issue per uncovered safety topic or stated value (the first line that has it), so a scenario about insulin is not one issue per line.
+        var topics = Tunables.AiccSpSafetyTopics.Value;
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (path, text) in lines)
+        {
+            if (reported.Count >= MaxSafetyIssues) break;
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            var norm = AiccSpText.Normalize(text);
+            var hits = topics.Where(t => AiccSpText.ContainsPhrase(norm, t)).Select(t => (Label: "safety topic", Value: t))
+                .Concat(DoseSpans(text).Select(d => (Label: "dose or result", Value: d)));
+            foreach (var (label, value) in hits)
+            {
+                var key = AiccSpText.Normalize(value);
+                if (key.Length == 0 || notes.Any(note => AiccSpText.ContainsPhrase(note, key)) || !reported.Add(key)) continue;
+                issues.Add(Issue(AiccSeverities.High, "other", path, AiccSpText.Clip(text, 160),
+                    "Needs clinical reviewer confirmation: " + label + " '" + value + "' / \"" + AiccSpText.Clip(text, 100) + "\". It is not in the scenario's clinical review notes. "
+                    + "A clinical reviewer must confirm or correct it and list it in clinicalReviewNotes in a new version: until then the platform card cannot be prepared. The platform supplies no guideline content for it."));
+            }
         }
 
         return issues;
@@ -531,6 +572,72 @@ public static class AiccSpChecks
         if (p.Name.Length == 0) issues.Add(Issue(AiccSeverities.Low, "other", "persona.name", "", "The persona has no name. The live runtime will give the patient a plain stable name."));
         if (p.Age.Length == 0 && s.CandidatePatientAge.Length == 0)
             issues.Add(Issue(AiccSeverities.Low, "other", "persona.age", "", "No patient age is given, so the live runtime treats the patient as the younger voice."));
+
+        // Owner brief 5 Dec 2026 (S-01): the candidate card, the role-player card and the persona are printed from this one record, so a persona that IS
+        // the patient must have the candidate card's patient name and age (the patientName / patientAge fields, or what the free-text patient line states).
+        if (p.PatientOrRelative is not ("" or "patient")) return;
+        var cardName = s.CandidatePatientName;
+        if (!NamesDiffer(p.Name, cardName) && NameWords(p.Name).Count >= 2)
+        {
+            var titled = First(TitledName, s.CandidatePatient, "name");
+            if (NamesDiffer(p.Name, titled)) cardName = titled;
+        }
+
+        if (NamesDiffer(p.Name, cardName))
+            issues.Add(Issue(AiccSeverities.High, "inconsistency", "persona.name", p.Name,
+                $"The persona's name '{p.Name}' differs from the candidate card's patient ('{cardName}'). The candidate card, the role-player card and the persona must describe the same person: correct one of them."));
+
+        var cardAge = s.CandidatePatientAge;
+        if (!AgesDiffer(p.Age, cardAge)) cardAge = First(StatedAge, s.CandidatePatient, "age");
+        if (AgesDiffer(p.Age, cardAge))
+            issues.Add(Issue(AiccSeverities.High, "inconsistency", "persona.age", p.Age,
+                $"The persona's age '{p.Age}' differs from the candidate card's patient age ('{cardAge}'). The candidate card, the role-player card and the persona must describe the same person: correct one of them."));
+    }
+
+    // "Mrs Margaret Hill" gives Margaret; "a 67-year-old", "67 years old" and "aged 67" give 67. Only these shapes, so "diabetes for 10 years" is never an age.
+    private static readonly Regex TitledName = new(@"\b(?:Mr|Mrs|Ms|Miss|Mx)\.?\s+(?<name>[A-Z][A-Za-z'-]+)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex StatedAge = new(
+        @"\b(?<age>\d{1,3})\s?-?\s?years?\s?-?\s?old\b|\baged?\s+(?<age>\d{1,3})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex Digits = new(@"\d+", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly HashSet<string> Titles = new(StringComparer.Ordinal) { "mr", "mrs", "ms", "miss", "mx", "dr" };
+
+    /// <summary>The named group of the first match (the whole match for an empty group name), or empty.</summary>
+    private static string First(Regex regex, string text, string group)
+    {
+        try
+        {
+            var m = regex.Match(text);
+            return !m.Success ? "" : group.Length == 0 ? m.Value : m.Groups[group].Value;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return "";
+        }
+    }
+
+    private static List<string> NameWords(string name)
+        => AiccSpText.Normalize(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => !Titles.Contains(w)).ToList();
+
+    /// <summary>True when two names cannot be the same person: with first and last names on both, either differs; otherwise the one-word name is not a
+    /// word of the other ("Mrs Hill" and "Margaret Hill" agree). Empty on either side never differs.</summary>
+    private static bool NamesDiffer(string a, string b)
+    {
+        var x = NameWords(a);
+        var y = NameWords(b);
+        if (x.Count == 0 || y.Count == 0) return false;
+        if (x.Count >= 2 && y.Count >= 2) return x[0] != y[0] || x[^1] != y[^1];
+        return x.Count == 1 ? !y.Contains(x[0]) : !x.Contains(y[0]);
+    }
+
+    /// <summary>True when both texts state a number and the first numbers differ ("54" and "54 years" agree).</summary>
+    private static bool AgesDiffer(string a, string b)
+    {
+        var x = First(Digits, a, "").TrimStart('0');
+        var y = First(Digits, b, "").TrimStart('0');
+        return x.Length > 0 && y.Length > 0 && x != y;
     }
 
     private static void PlatformFit(AiccSpScenario s, List<AiccValidationIssue> issues)

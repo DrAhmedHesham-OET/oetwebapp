@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Speaking;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Library;
@@ -154,7 +155,10 @@ public sealed class AiccLibTutorBookService(
             {
                 try
                 {
-                    print = AiccLibPrintBuilder.Map(mappers, asset, version);
+                    // A Speaking scenario goes in as its two hand-out cards only: never the confidential persona or the clinical review notes (S-01).
+                    print = asset.Skill == AiccSkills.Speaking && asset.AssetType == AiccSp.AssetType
+                        ? AiccSpPrintMapper.MapCards(asset, version)
+                        : AiccLibPrintBuilder.Map(mappers, asset, version);
                 }
                 catch (ApiException ex)
                 {

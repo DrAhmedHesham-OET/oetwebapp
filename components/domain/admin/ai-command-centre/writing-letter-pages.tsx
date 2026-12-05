@@ -1,13 +1,13 @@
 'use client';
 
 import { Camera, ChevronLeft, ChevronRight, Eye, FileText, ImageOff, RotateCcw, RotateCw, Trash2, Upload } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import type { WrReadPage } from '@/lib/api/aicc-writing';
 import { Notice, fieldClass, usd } from './shared';
-import { acceptAttribute, cardText, type LetterCard, type LetterCardsApi, type ReadSummary } from './writing-letter-cards';
+import { acceptAttribute, cardText, completenessNotes, type LetterCard, type LetterCardsApi, type ReadSummary } from './writing-letter-cards';
 import { Field } from './writing-ui';
 
 /** ids = only these pages (an empty list reads nothing and only rebuilds the text). secondReader = send them to the second reader (one more paid read each). */
@@ -143,6 +143,8 @@ interface PageCardProps {
   dragging: boolean;
   state: LetterCardsApi;
   readEstimateUsd: number | null;
+  /** Reasons to look at this page's photo again (possible skipped or truncated lines, a page that stops mid-sentence, the page order). */
+  checks: string[];
   onPreview: (id: string) => void;
   onType: (id: string) => void;
   onProblems: (problems: string[]) => void;
@@ -153,7 +155,7 @@ interface PageCardProps {
   onDragEnd: () => void;
 }
 
-function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd, onPreview, onType, onProblems, onRetry, onSecondReader, onDragStart, onDrop, onDragEnd }: PageCardProps) {
+function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd, checks, onPreview, onType, onProblems, onRetry, onSecondReader, onDragStart, onDrop, onDragEnd }: PageCardProps) {
   const number = index + 1;
   const estimate = paidRead(card) ? readEstimateUsd : null;
   const marks = uncertainCount(card);
@@ -219,6 +221,13 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
           {card.quality === 'retake' ? <Badge variant="danger" size="sm">Consider retaking</Badge> : null}
         </div>
         {card.qualityMessage && card.quality !== 'ok' ? <p className="text-admin-fg-muted">{card.qualityMessage}</p> : null}
+        {checks.length > 0 ? (
+          <ul className="list-disc space-y-0.5 pl-4 text-amber-700 dark:text-amber-300" aria-label={`Page ${number}: possible missing text`}>
+            {checks.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        ) : null}
         {card.status === 'failed' ? (
           <div className="space-y-1">
             <p className="text-red-700 dark:text-red-300">{card.error ?? NO_TEXT} This page is not in the text.</p>
@@ -298,6 +307,7 @@ export default function LetterPages({ heading, hint, uploadLabel, readLabel, sta
   const paidPending = cards.filter((c) => c.status !== 'read' && paidRead(c)).length;
   const previewIndex = cards.findIndex((c) => c.id === previewId);
   const preview = previewIndex >= 0 ? cards[previewIndex] : null;
+  const checks = useMemo(() => completenessNotes(cards), [cards]);
 
   async function pick(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
@@ -360,6 +370,7 @@ export default function LetterPages({ heading, hint, uploadLabel, readLabel, sta
                 dragging={dragId === card.id}
                 state={state}
                 readEstimateUsd={readEstimateUsd}
+                checks={checks[card.id] ?? []}
                 onPreview={setPreviewId}
                 onType={openType}
                 onProblems={onProblems}

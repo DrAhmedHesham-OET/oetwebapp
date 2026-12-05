@@ -56,6 +56,9 @@ function cardRolePlaySeconds(session: SpeakingSessionDetail): number | null {
   return typeof seconds === 'number' && seconds > 0 ? seconds : null;
 }
 
+/** The timer turns to its warning style with one minute of the role-play left (owner brief 5 Dec 2026). */
+const TIME_WARNING_SECONDS = 60;
+
 function formatMmSs(secondsLeft: number): string {
   const safe = Math.max(0, secondsLeft);
   const m = Math.floor(safe / 60);
@@ -237,7 +240,7 @@ export default function SpeakingSessionRecordingPage() {
     const timer = window.setTimeout(() => {
       const next = Math.max(0, secondsLeft - 1);
       setSecondsLeft(next);
-      if (next <= 30 && !trackedTimeWarningRef.current) {
+      if (next <= TIME_WARNING_SECONDS && !trackedTimeWarningRef.current) {
         trackedTimeWarningRef.current = true;
         trackSpeaking('roleplay_time_nearly_up', { sessionId: session.sessionId, secondsLeft: next });
       }
@@ -290,7 +293,7 @@ export default function SpeakingSessionRecordingPage() {
     );
   }
 
-  const isWarning = speakingStarted && secondsLeft !== null && secondsLeft > 0 && secondsLeft <= 30;
+  const isWarning = speakingStarted && secondsLeft !== null && secondsLeft > 0 && secondsLeft <= TIME_WARNING_SECONDS;
   const retryUpload = endError === RECORDING_UPLOAD_FAILED;
 
   return (

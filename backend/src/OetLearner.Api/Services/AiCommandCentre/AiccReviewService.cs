@@ -992,6 +992,8 @@ public sealed class AiccReviewService(
             AiccPurposes.Review, AiccRoutingOverride.ProviderOr(cfg.Provider), AiccRoutingOverride.ModelOr(cfg.Model), "review");
         if (!AllowedProviders().Contains(routedProvider.ToLowerInvariant()))
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{routedProvider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
+        // A-01 (owner brief 5 Dec 2026): every reviewer call, fallback hops included, needs verified API-credit funding or the owner's authorisation.
+        await ledger.EnsureFundedAsync(routedProvider, ct);
         cfg = cfg with { Provider = routedProvider, Model = routedModel };
 
         // Anthropic Message Batches (owner audit round 2): a review started with "Run as batch" sends each anthropic-row call as a one-request batch. The key names

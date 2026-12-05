@@ -8,6 +8,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre;
 
@@ -29,7 +30,10 @@ public sealed record AiccLedgerDetail(
     string? Outcome = null, string? FailureReason = null, bool FallbackServed = false, string? RequestedModel = null, string? CorrelationId = null,
     // Sent as an Anthropic Message Batch (about half price, answered within 24 h); the provider's stop reason (end_turn, max_tokens, ...); and why a call asked to run
     // as a batch ran normally instead (for example another provider than the anthropic API row).
-    bool Batch = false, string? StopReason = null, string? BatchNote = null)
+    bool Batch = false, string? StopReason = null, string? BatchNote = null,
+    // A-01 (owner brief 5 Dec 2026): the provider the caller asked for when another one served the call, the kind of credential that was used (platform_api_key,
+    // subscription_account or no_key_found; never the key) and why a fallback served it.
+    string? RequestedProvider = null, string? Credential = null, string? FallbackReason = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
@@ -64,7 +68,8 @@ public sealed record AiccLedgerCall(
     string? AgentId, string? AssetId, string? AssetVersionId, string Kind, string Operation, string? ReviewerRole, string Provider, string? Model, string? RequestedModel,
     string? ReasoningEffort, long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens, long OcrPages, double AudioSeconds, int Retries, int LatencyMs,
     decimal EstimatedCostUsd, decimal? ActualChargeUsd, string BillingAccount, string Funding, string Outcome, string? ErrorCode, string? FailureReason, bool FallbackServed,
-    string? CorrelationId, string? UsageRecordId, string? ActorId, bool Batch = false, string? StopReason = null, string? BatchNote = null);
+    string? CorrelationId, string? UsageRecordId, string? ActorId, bool Batch = false, string? StopReason = null, string? BatchNote = null,
+    string? RequestedProvider = null, string? Credential = null, string? FallbackReason = null);
 
 public sealed record AiccLedgerCallPage(DateTimeOffset From, DateTimeOffset To, int Total, int Skip, int Take, IReadOnlyList<AiccLedgerCall> Items);
 
@@ -87,6 +92,10 @@ public interface IAiccLedgerService
     /// <summary>The label of the account a provider row bills: the row code plus the first 12 hex characters of the SHA-256 of its key (never the key), and the
     /// platform's best reading of what funds it (api_credit, cash, subscription or unverified).</summary>
     Task<(string Label, string Funding)> BillingAccountAsync(string providerCode, CancellationToken ct);
+
+    /// <summary>A-01 (owner brief 5 Dec 2026): refuses, before anything is sent, a paid call on a provider whose funding is not verified API credit (no grant on
+    /// record, a spent or expired grant, or a subscription account) unless the owner authorised that provider. Does nothing while the switch is off.</summary>
+    Task EnsureFundedAsync(string providerCode, CancellationToken ct);
 }
 
 public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry registry) : IAiccLedgerService
@@ -142,9 +151,40 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
             FinishedAt = detail.FinishedAt ?? entry.CreatedAt,
             BillingAccount = account.Label,
             Funding = account.Funding,
+            Credential = CredentialOf(account.Label, account.Funding),
             Outcome = detail.Outcome ?? entry.Status,
             CorrelationId = detail.CorrelationId ?? entry.JobId ?? entry.ReviewRunId ?? entry.Id,
         }).ToJson();
+    }
+
+    /// <summary>The kind of credential a call used, from the account label (never the key itself).</summary>
+    public static string CredentialOf(string label, string funding)
+        => funding == FundingSubscription ? "subscription_account"
+            : label.EndsWith(FingerprintUnavailable, StringComparison.Ordinal) ? "no_key_found"
+            : "platform_api_key";
+
+    /// <summary>The refusal text of <see cref="EnsureFundedAsync"/>, or null when the call may run. Pure, so the self-check can run it.</summary>
+    public static string? FundingRefusal(string providerCode, string funding, bool required, IReadOnlyList<string> authorised)
+    {
+        if (!required || funding == FundingApiCredit) return null;
+        var code = (providerCode ?? "").Trim();
+        if (authorised.Any(a => string.Equals(a.Trim(), code, StringComparison.OrdinalIgnoreCase))) return null;
+        var why = funding switch
+        {
+            FundingCash => "its recorded API credit is spent or expired, so the call would be paid API usage",
+            FundingSubscription => "it is a subscription account, which is used only where the owner has confirmed the vendor permits it",
+            _ => "no API credit grant is recorded for it, so the platform cannot tell what would pay for the call",
+        };
+        return "Paused before anything was sent: the provider '" + code + "' is not verified as funded by API credit (" + why + "). Record its API credit grant, "
+               + "or add it to 'Providers authorised without verified API credit' (aicc.billing.authorised_providers) on the Tunables page if you accept this funding. Nothing was charged.";
+    }
+
+    public async Task EnsureFundedAsync(string providerCode, CancellationToken ct)
+    {
+        if (!Tunables.AiccRequireVerifiedFunding.Value) return;
+        var (_, funding) = await BillingAccountAsync(providerCode, ct);
+        if (FundingRefusal(providerCode, funding, true, Tunables.AiccFundingAuthorisedProviders.Value) is { } refusal)
+            throw ApiException.Conflict("aicc_funding_unverified", refusal);
     }
 
     public async Task<(string Label, string Funding)> BillingAccountAsync(string providerCode, CancellationToken ct)
@@ -331,7 +371,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
                 l.ReasoningEffort, ocr ? 0 : l.InputUnits, l.OutputUnits, l.CachedUnits, d.CacheWriteTokens, ocr ? Math.Max(d.OcrPages, l.InputUnits) : d.OcrPages,
                 l.AudioSeconds, l.Retries, l.LatencyMs, l.EstimatedCostUsd, l.ActualChargeUsd,
                 d.BillingAccount ?? l.Provider + " / (not recorded)", d.Funding ?? "(not recorded)", d.Outcome ?? l.Status, l.ErrorCode, d.FailureReason, d.FallbackServed,
-                d.CorrelationId, l.UsageRecordId, l.ActorId, d.Batch, d.StopReason, d.BatchNote);
+                d.CorrelationId, l.UsageRecordId, l.ActorId, d.Batch, d.StopReason, d.BatchNote, d.RequestedProvider, d.Credential, d.FallbackReason);
         }).ToList();
     }
 
@@ -341,6 +381,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         "kind", "operation", "reviewer_role", "provider", "model", "requested_model", "reasoning_effort", "input_tokens", "output_tokens", "cache_read_tokens",
         "cache_write_tokens", "ocr_pages", "audio_seconds", "retries", "latency_ms", "estimated_cost_usd", "actual_charge_usd", "billing_account", "funding_source",
         "outcome", "error_code", "failure_reason", "fallback_served", "correlation_id", "usage_record_id", "actor_id", "batch", "stop_reason", "batch_note",
+        "requested_provider", "credential_type", "fallback_reason",
     ];
 
     private static string CsvLine(AiccLedgerCall c)
@@ -354,7 +395,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
             c.OcrPages.ToString(inv), c.AudioSeconds.ToString("0.###", inv), c.Retries.ToString(inv), c.LatencyMs.ToString(inv), c.EstimatedCostUsd.ToString("0.######", inv),
             c.ActualChargeUsd is null ? "" : c.ActualChargeUsd.Value.ToString("0.######", inv), Cell(c.BillingAccount), Cell(c.Funding), Cell(c.Outcome), Cell(c.ErrorCode),
             Cell(c.FailureReason), c.FallbackServed ? "yes" : "no", Cell(c.CorrelationId), Cell(c.UsageRecordId), Cell(c.ActorId),
-            c.Batch ? "yes" : "no", Cell(c.StopReason), Cell(c.BatchNote));
+            c.Batch ? "yes" : "no", Cell(c.StopReason), Cell(c.BatchNote), Cell(c.RequestedProvider), Cell(c.Credential), Cell(c.FallbackReason));
     }
 
     /// <summary>One CSV text cell. A value that a spreadsheet would read as a formula (it starts with = + - @, a tab or a carriage return) gets a leading single quote,

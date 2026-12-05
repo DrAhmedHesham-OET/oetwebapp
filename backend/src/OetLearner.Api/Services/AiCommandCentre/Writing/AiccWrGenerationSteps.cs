@@ -281,7 +281,7 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
 
 // ── wr.relevance: the blind reviewer (F02, WRITE-CN-04) ────────────────────────────────────────────
 
-public sealed class AiccWrRelevanceStep(AiccWrStepSupport support) : AiccWrStepHandlerBase
+public sealed class AiccWrRelevanceStep(AiccWrStepSupport support, LearnerDbContext db) : AiccWrStepHandlerBase
 {
     public override string StepName => AiccWrConstants.StepRelevance;
 
@@ -298,6 +298,20 @@ public sealed class AiccWrRelevanceStep(AiccWrStepSupport support) : AiccWrStepH
 
         if (!Tunables.AiccWrBlindRelevanceEnabled.Value)
             return Done(state, AiccWrRelevance.Skipped("The blind relevance check is switched off in the Writing Factory settings."));
+
+        // W-01 (owner brief 5 Dec 2026): a model answer for a saved case keeps the case's own completed blind-relevance report instead of paying
+        // for the same check on the same notes again. Imported notes that were never checked still get the check.
+        if (input.ModelAnswerOnly && !string.IsNullOrWhiteSpace(input.SourceVersionId))
+        {
+            var saved = await db.AiccDocuments.AsNoTracking()
+                .Where(d => d.Kind == AiccWrConstants.DocRelevanceReport && d.RefId == input.SourceVersionId && d.Status == AiccWrRelevance.StatusCompleted)
+                .OrderByDescending(d => d.CreatedAt).Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(saved))
+            {
+                state.Set("relevance", saved);
+                return new AiccStepResult(true, state.Output());
+            }
+        }
         // Section headings are layout, not patient facts: the reviewer is never asked to label one.
         var facts = content.Notes.Where(n => !n.IsHeading).ToList();
         if (facts.Count == 0)

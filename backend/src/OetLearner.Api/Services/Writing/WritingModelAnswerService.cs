@@ -239,7 +239,11 @@ public static class WritingModelAnswerWordCounter
     private static readonly Regex ClosingLine = new(@"^\s*Yours\s+(sincerely|faithfully)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     public static int CountBodyWords(string? letterText)
-        => WordPattern.Matches(ExtractBody(letterText)).Count;
+        => CountWords(ExtractBody(letterText));
+
+    /// <summary>The gate's word rule on any text (no body extraction).</summary>
+    public static int CountWords(string? text)
+        => string.IsNullOrWhiteSpace(text) ? 0 : WordPattern.Matches(text).Count;
 
     /// <summary>
     /// The letter BODY: everything between the Re:/Dear line and the

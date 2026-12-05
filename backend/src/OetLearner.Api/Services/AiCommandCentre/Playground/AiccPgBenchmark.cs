@@ -53,6 +53,15 @@ public static class AiccPgBench
     /// <summary>The Speaking Factory's scenario job kind (private in <c>AiccSpScenarioService</c>; the same string).</summary>
     public const string SpeakingScenarioKind = "speaking.scenario";
 
+    /// <summary>A-02: the refusal text when <paramref name="usd"/> is above the approved budget per benchmark (Tunables), else null.</summary>
+    public static string? OverApprovedCap(decimal usd)
+    {
+        var cap = (decimal)Tunables.AiccBenchMaxTotalUsd.Value;
+        return usd <= cap ? null
+            : "This benchmark would cost about $" + AiccSpend.Usd(usd) + ", above the approved budget of $" + AiccSpend.Usd(cap)
+              + " per benchmark (Tunables: Cost benchmark: approved budget per benchmark). Use fewer items or repeats, or raise the budget once the owner approves it.";
+    }
+
     /// <summary>Written into every ledger row of one run, so its calls can be read back. Item and repeat are 1-based. At most 53 characters.</summary>
     public static string CorrelationId(string benchmarkId, string profile, int item, int repeat)
         => "bench:" + benchmarkId + ":" + profile + ":" + item.ToString(CultureInfo.InvariantCulture) + ":" + repeat.ToString(CultureInfo.InvariantCulture);
@@ -191,9 +200,10 @@ public sealed class AiccPgBenchmarkService(
     {
         var plan = await PlanAsync(request, ct);
         var block = await guard.BudgetBlockAsync(plan.TotalUsd, ct);
+        var capMessage = AiccPgBench.OverApprovedCap(plan.TotalUsd);
         return new AiccPgBenchEstimate(
             plan.Operation.Code, plan.ItemIds.Count, plan.Repeats, plan.Profiles.Count, plan.Runs, plan.PerRunUsd, plan.TotalUsd, plan.Basis,
-            block is null ? null : block.Message + " The benchmark stops cleanly at the limit; the runs before it are kept.", plan.Notes);
+            capMessage ?? (block is null ? null : block.Message + " The benchmark stops cleanly at the limit; the runs before it are kept."), plan.Notes);
     }
 
     public async Task<AiccPgBenchRow> StartAsync(AiccPgBenchRequest request, AiccActor actor, CancellationToken ct)
@@ -202,6 +212,7 @@ public sealed class AiccPgBenchmarkService(
         var plan = await PlanAsync(request, ct);
 
         // The switches and the dollar limits are checked now for one run, so the owner hears a refusal at once; the worker checks them again before every run.
+        if (AiccPgBench.OverApprovedCap(plan.TotalUsd) is { } over) throw ApiException.Conflict("aicc_bench_over_budget", over);
         if (plan.Operation.Code == AiccPgBench.OpLetterOnly) await letterOnly.PreflightAsync(ct);
         await guard.EnsureCanSpendAsync(plan.Skill, plan.Purpose, plan.PerRunUsd, ct);
         AiccSpend.RequireConfirmation(plan.TotalUsd, request.ConfirmSpend,
@@ -601,6 +612,14 @@ public sealed class AiccPgBenchmarkWorker(IServiceScopeFactory scopes, ILogger<A
                 {
                     status = AiccPgBench.StoppedBudget;
                     error = block.Message;
+                    break;
+                }
+
+                // A-02: the benchmark's own approved budget (spent so far plus the next run's estimate).
+                if (AiccPgBench.OverApprovedCap(body.Runs.Sum(r => r.CostUsd) + body.EstimatePerRunUsd) is { } over)
+                {
+                    status = AiccPgBench.StoppedBudget;
+                    error = over;
                     break;
                 }
 

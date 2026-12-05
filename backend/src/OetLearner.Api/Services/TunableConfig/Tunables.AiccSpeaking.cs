@@ -146,6 +146,16 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
         "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require a passing real-audio test before a card is published",
-        "Off (the shipped default) = the passing text card test is the publish gate and the real-audio test is recorded as extra evidence. On = a Speaking scenario version also needs a passing real-audio test of that exact content before it can be published.",
-        false);
+        "On (the shipped default since the 5 Dec 2026 acceptance brief) = a Speaking scenario version needs a passing text card test AND a passing real-audio test of that exact content before it can be published. Off = the passing text card test is the publish gate and the real-audio test is recorded as extra evidence.",
+        true);
+
+    public static readonly Tunable<bool> AiccSpExposureCheckRequired = Bool(
+        "aicc.speaking.exposure_check_required", AreaAiccSpeaking, "Require the candidate exposure check before a card is published",
+        "On (the shipped default) = publishing a Speaking scenario runs the candidate exposure check (no hidden fact, persona or role-player field on anything a candidate receives) and refuses to publish while it does not pass. Off = publishing does not run it; the check can still be run by hand.",
+        true);
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccSpSafetyTopics = Csv(
+        "aicc.speaking.safety_topics", AreaAiccSpeaking, "Clinical-safety topics that need a clinical reviewer",
+        "Words or phrases (comma separated) that make a scenario line clinically sensitive. A card, persona or role-player line that names one, or states a dose or result (for example 10 units, 5 mg, 4.2 mmol/L, 8%), and that the scenario's clinicalReviewNotes do not mention is a HIGH finding: the platform card cannot be prepared until a clinical reviewer confirms it and lists it in the notes of a new version. Matched as whole words, ignoring case. The platform never supplies guideline content for them.",
+        "insulin,hypoglycaemia,hypoglycemia,hypo,hypos,driving,DVLA,licence,license,overdose,chest pain,suicide,suicidal,self-harm,anticoagulant,warfarin,anaphylaxis,seizure");
 }

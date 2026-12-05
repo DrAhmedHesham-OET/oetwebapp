@@ -46,7 +46,9 @@ public sealed record AiccWrReadPage(
     string Reason = AiccWrReadReasons.Ok, string ReasonText = "", int Words = 0, string? Kind = null,
     IReadOnlyList<AiccWrUncertainSpan>? Uncertain = null, string? Sha256 = null, long Bytes = 0,
     decimal EstimatedCostUsd = 0m, int ReaderCalls = 0, bool FallbackRan = false,
-    bool FallbackAvailable = false, decimal FallbackEstimateUsd = 0m);
+    bool FallbackAvailable = false, decimal FallbackEstimateUsd = 0m,
+    // Free page checks of a handwritten page (AiccWrPageCompleteness) and the page number printed on the booklet page, when the reader saw one (5 Dec 2026, W-05).
+    IReadOnlyList<string>? Completeness = null, int? PrintedPage = null);
 
 public sealed record AiccWrSplitView(string TaskText, IReadOnlyList<string> NoteLines);
 
@@ -100,7 +102,8 @@ public sealed class AiccWrLetterReader(
 
     /// <summary>What one reader made of one photo. A null read (not this record) means the reader did not answer at all.</summary>
     private sealed record PageRead(
-        string Text, string Source, string? Legibility, string Reason, string? PageKind, int Calls, List<string> Warnings, List<AiccWrImportRemoved> Removed);
+        string Text, string Source, string? Legibility, string Reason, string? PageKind, int Calls, List<string> Warnings, List<AiccWrImportRemoved> Removed,
+        IReadOnlyList<string>? Completeness = null, int? PrintedPage = null);
 
     // One file is read per request (the service is scoped), so the correlation id of that request is kept here for the ledger rows.
     private string? _draftId;
@@ -313,6 +316,8 @@ public sealed class AiccWrLetterReader(
 
         // A scanned PDF: no text layer, so it is read as an image set. That is a paid call, so it passes the same guard as a photo.
         await EnsureCanSpendAsync(ct, Math.Clamp(textPages.Count, 1, maxPages));
+        // A-01 (owner brief 5 Dec 2026): the page reader is paid only from verified API credit or with the owner's authorisation.
+        await ledger.EnsureFundedAsync("mistral-ocr", ct);
         var feature = kind == KindLetter ? AiFeatureCodes.OcrWritingHandwriting : AiFeatureCodes.OcrContentPdfFallback;
         var clock = Stopwatch.StartNew();
         OcrPagesResult read;
@@ -392,13 +397,16 @@ public sealed class AiccWrLetterReader(
         var offer = CountWords(chosen.Text) == 0 && !ranSecond && secondExists;
         return new AiccWrReadPage(1, Clip(chosen.Text), chosen.Source, chosen.Legibility, chosen.Warnings,
             Reason: chosen.Reason, Kind: chosen.PageKind, ReaderCalls: calls, EstimatedCostUsd: cost, FallbackRan: ranSecond,
-            FallbackAvailable: offer, FallbackEstimateUsd: offer ? secondEstimate : 0m);
+            FallbackAvailable: offer, FallbackEstimateUsd: offer ? secondEstimate : 0m,
+            Completeness: chosen.Completeness is { Count: > 0 } ? chosen.Completeness : null, PrintedPage: chosen.PrintedPage);
     }
 
     /// <summary>The vision read of one photo. For a handwritten letter only the handwritten lines are the text, and the printed ones are reported as removed. A page with
     /// no handwriting at all is a typed page: its lines are kept.</summary>
     private async Task<PageRead?> VisionAsync(byte[] bytes, string mime, string kind, AiccActor actor, bool secondReader, CancellationToken ct)
     {
+        // A-01: refused before anything is sent (and never swapped for the other reader) when this provider's funding is not verified.
+        await ledger.EnsureFundedAsync(vision.ProviderCode, ct);
         var clock = Stopwatch.StartNew();
         PaperSecondRead? read;
         using (var cts = TimeLimited(ct))
@@ -495,7 +503,10 @@ public sealed class AiccWrLetterReader(
         }
 
         var legibility = read.Page is null ? null : read.Page.Readable ? (read.Complete ? "good" : "fair") : "poor";
-        return new PageRead(text, "vision", legibility, reason, pageKind, Math.Max(1, read.Calls), pageWarnings, pageRemoved);
+        // Free checks of a handwritten letter page from the line positions the reader returned: a large gap or a wide line read as a word or two.
+        var completeness = kind == KindLetter && pageKind == "handwritten" ? AiccWrPageCompleteness.ForLines(lines) : null;
+        return new PageRead(text, "vision", legibility, reason, pageKind, Math.Max(1, read.Calls), pageWarnings, pageRemoved,
+            completeness, WritingPaperSourceCheck.PrintedPageIndex(read.Page?.PrintedPageNumber));
     }
 
     /// <summary>Why a page the reader answered for kept no words, from what the reader said about the page.</summary>
@@ -550,6 +561,7 @@ public sealed class AiccWrLetterReader(
 
     private async Task<PageRead?> OcrAsync(byte[] bytes, string mime, string kind, AiccActor actor, bool secondReader, CancellationToken ct)
     {
+        await ledger.EnsureFundedAsync("mistral-ocr", ct);
         var feature = kind == KindLetter ? AiFeatureCodes.OcrWritingHandwriting : AiFeatureCodes.OcrContentPdfFallback;
         var clock = Stopwatch.StartNew();
         using var cts = TimeLimited(ct);

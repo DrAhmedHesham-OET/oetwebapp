@@ -24,6 +24,8 @@ public sealed class AiccPgRatingCaller(IAiGatewayService gateway, IAiccLedgerSer
         if (!AiccPgProviders.Allowed().Contains(r.Provider.ToLowerInvariant()))
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{r.Provider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
         await guard.EnsureCanSpendAsync(r.Skill, AiccPurposes.Review, ct);
+        // A-01 (owner brief 5 Dec 2026): the same funding gate as every other Command Centre call.
+        await ledger.EnsureFundedAsync(r.Provider, ct);
 
         var (kind, profession) = AiccGrounding.For(r.Skill, r.Profession);
         var grounded = gateway.BuildGroundedPrompt(new AiGroundingContext

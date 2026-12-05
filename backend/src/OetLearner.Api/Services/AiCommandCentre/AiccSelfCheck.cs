@@ -20,6 +20,77 @@ public static class AiccSelfCheck
     private static readonly AiccActor Reviewer = new("rv", "Reviewer", AiccActor.RoleReviewer);
     private static readonly AiccActor Platform = AiccActor.System();
 
+    // ── Final fixes (owner brief 5 Dec 2026): W-01, W-02, W-08 and A-01 through their real pure functions; invented fixtures, nothing written or called ──
+    private static void FinalFixRows(Action<string, string, bool, string> check)
+    {
+        // W-02, the Pellow regression: an active diabetic foot ulcer on 26 Feb 2026 and a referral letter dated 12 Mar 2026.
+        var terms = new[] { "foot ulcer" };
+        Writing.AiccWrNote Note(int n, string text, string kind = Writing.AiccWrConstants.NoteKindFact) => new(n, text, "relevant", kind);
+        var pellow = new[]
+        {
+            Note(1, "Mr Pellow, DOB 14 Jun 1958"),
+            Note(2, "26 Feb 2026", Writing.AiccWrConstants.NoteKindHeading),
+            Note(3, "Active diabetic foot ulcer, left heel, 2 cm, sloughy base"),
+        };
+        var found = Writing.AiccWrClinicalTimeline.Find(pellow, "2026-03-12", "Write a referral letter to the podiatrist.", terms, 1);
+        check("Final fixes W-02", "Pellow: a foot ulcer on 26 Feb referred on 12 Mar is found",
+            found.Count == 1 && found[0].Line == 3 && found[0].WorkingDays == 10 && !found[0].FramedAsLapse,
+            found.Count == 1 ? $"line {found[0].Line}, {found[0].WorkingDays} working days (allowed 1), framed as lapse: {found[0].FramedAsLapse}" : $"{found.Count} findings");
+        check("Final fixes W-02", "Working days 26 Feb to 12 Mar 2026 = 10",
+            Writing.AiccWrClinicalTimeline.WorkingDaysBetween(new DateOnly(2026, 2, 26), new DateOnly(2026, 3, 12)) == 10, "weekdays after 26 Feb up to 12 Mar");
+        var framed = Writing.AiccWrClinicalTimeline.Find(pellow, "2026-03-12", "Explain that the referral was delayed.", terms, 1);
+        check("Final fixes W-02", "A delay the task frames as a lapse is still found, marked framed",
+            framed.Count == 1 && framed[0].FramedAsLapse, "still needs a clinician's decision");
+        var healed = new[] { Note(1, "26 Feb 2026", Writing.AiccWrConstants.NoteKindHeading), Note(2, "History of healed foot ulcer, right foot") };
+        check("Final fixes W-02", "A healed or historical ulcer is not an active problem",
+            Writing.AiccWrClinicalTimeline.Find(healed, "2026-03-12", null, terms, 1).Count == 0, "history of ... healed: ignored");
+        var sameDay = new[] { Note(1, "11 Mar 2026", Writing.AiccWrConstants.NoteKindHeading), Note(2, "Active diabetic foot ulcer") };
+        check("Final fixes W-02", "A referral within one working day raises nothing",
+            Writing.AiccWrClinicalTimeline.Find(sameDay, "2026-03-12", null, terms, 1).Count == 0, "11 Mar to 12 Mar = 1 working day");
+        var dobOnly = new[] { Note(1, "DOB 26 Feb 1958"), Note(2, "Active diabetic foot ulcer") };
+        check("Final fixes W-02", "A date of birth is never taken as the problem date",
+            Writing.AiccWrClinicalTimeline.Find(dobOnly, "2026-03-12", null, terms, 1).Count == 0, "no clinical date recorded: nothing reported");
+        var message = found.Count == 1 ? Writing.AiccWrClinicalTimeline.Message(found[0], 1, "REFERENCE-TEXT") : "";
+        check("Final fixes W-02", "The finding quotes the configured reference, not an invented one",
+            message.Contains("Reference to confirm: REFERENCE-TEXT", StringComparison.Ordinal) && message.Contains("cannot be approved", StringComparison.Ordinal),
+            "the reference is the admin's text; approval is held until a person records the decision");
+
+        // W-08: one canonical counter (the publish gate's) on the screen, the PDF and the gate.
+        const string values = "Her temperature was 37.8 °C and her glucose was 5.5 mg/dL.";
+        var canonical = Services.Writing.WritingModelAnswerWordCounter.CountWords(values);
+        var whitespace = Writing.AiccWrWordCount.Count(values);
+        check("Final fixes W-08", "The canonical counter counts a decimal and a unit as two words each",
+            canonical == 14 && whitespace == 11, $"canonical {canonical}, whitespace {whitespace}: the 200/201 disagreement came from this difference");
+
+        // W-01: Case Notes Only never runs the paid model-answer step.
+        var notesOnly = Writing.AiccWrConstants.StepsOf(Writing.AiccWrConstants.JobKindOf(Writing.AiccWrConstants.JobKindCaseNotesOnly));
+        var full = Writing.AiccWrConstants.StepsOf(Writing.AiccWrConstants.JobKindOf(null));
+        check("Final fixes W-01", "Case Notes Only has no model-answer step",
+            !notesOnly.Contains(Writing.AiccWrConstants.StepModelAnswer) && notesOnly.Contains(Writing.AiccWrConstants.StepCaseNotes)
+            && full.Contains(Writing.AiccWrConstants.StepModelAnswer),
+            "case notes only: " + string.Join(", ", notesOnly) + "; full: " + string.Join(", ", full));
+        check("Final fixes W-01", "An unknown mode is the full job, never a silent other kind",
+            Writing.AiccWrConstants.JobKindOf("bogus") == Writing.AiccWrConstants.JobKindFull, "bogus -> " + Writing.AiccWrConstants.JobKindFull);
+
+        // A-01: an unverified funding source is paused unless the owner authorised that provider; nothing is silently paid.
+        string[] none = [];
+        check("Final fixes A-01", "API credit runs",
+            AiccLedgerService.FundingRefusal("anthropic", AiccLedgerService.FundingApiCredit, true, none) is null, "api_credit: allowed");
+        check("Final fixes A-01", "Unverified funding is paused",
+            AiccLedgerService.FundingRefusal("anthropic", AiccLedgerService.FundingUnverified, true, none) is { } r1 && r1.Contains("Nothing was charged", StringComparison.Ordinal),
+            "unverified: paused before the call");
+        check("Final fixes A-01", "Spent credit (cash) and a subscription account are paused",
+            AiccLedgerService.FundingRefusal("anthropic", AiccLedgerService.FundingCash, true, none) is not null
+            && AiccLedgerService.FundingRefusal("writing-claude-sub", AiccLedgerService.FundingSubscription, true, none) is not null, "cash and subscription: paused");
+        check("Final fixes A-01", "A provider the owner authorised runs",
+            AiccLedgerService.FundingRefusal("Anthropic", AiccLedgerService.FundingCash, true, ["anthropic"]) is null, "authorised list matches case-insensitively");
+        check("Final fixes A-01", "The credential type is recorded for every call",
+            AiccLedgerService.CredentialOf("key", AiccLedgerService.FundingSubscription) == "subscription_account"
+            && AiccLedgerService.CredentialOf("anthropic " + AiccLedgerService.FingerprintUnavailable, AiccLedgerService.FundingUnverified) == "no_key_found"
+            && AiccLedgerService.CredentialOf("anthropic 1a2b", AiccLedgerService.FundingApiCredit) == "platform_api_key",
+            "subscription_account / no_key_found / platform_api_key");
+    }
+
     public static AiccSelfCheckReport Run()
     {
         var cases = new List<AiccSelfCheckCase>();
@@ -182,6 +253,10 @@ public static class AiccSelfCheck
         Check("Spend rules", "Only a real limit refusal stops a job for budget",
             AiccSpendGuard.IsCapRefusal("Refused by the daily spend limit: 20.00 USD is already recorded today") && !AiccSpendGuard.IsCapRefusal("The provider answered HTTP 529 (overloaded)."),
             "a provider failure keeps its own reason");
+
+        FinalFixRows(Check);
+        Speaking.AiccSpFinalFixesSelfCheck.Run(Check);
+        Writing.AiccWrAssessSelfCheck.Run(Check);
 
         var failed = cases.Count(c => !c.Ok);
         return new AiccSelfCheckReport(DateTimeOffset.UtcNow, cases.Count, cases.Count - failed, failed, cases);

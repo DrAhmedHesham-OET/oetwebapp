@@ -24,12 +24,24 @@ interface Props {
   onOpenVersion: (versionId: string) => void;
   /** Called when a generation was refused (nothing was created), so the studio can refresh the readiness checklist it shows at the top. */
   onRefused?: () => void;
+  /** Opens the Import case notes section (the third generation mode). */
+  onImport?: () => void;
 }
+
+/** W-01 (owner brief 5 Dec 2026): what one click produces. Case notes only never makes the paid model-answer call; a model answer can be added later
+ *  from the saved case (Library and analysis > Create a model answer), which never regenerates the notes. */
+type GenerationKind = 'writing_case_notes' | 'writing_task';
+
+const KINDS: Array<{ id: GenerationKind | 'import'; label: string; hint: string }> = [
+  { id: 'writing_case_notes', label: 'Case notes only', hint: 'Case notes, writing task and recipient. No model answer is written, so it costs less.' },
+  { id: 'writing_task', label: 'Case notes + model answer', hint: 'Everything above plus a model answer, in one run.' },
+  { id: 'import', label: 'Import existing case notes', hint: 'Upload or paste notes you already have; nothing is generated.' },
+];
 
 const COMPLEXITY = ['low', 'moderate', 'high'];
 const DIFFICULTY = ['easy', 'standard', 'hard'];
 const COUNTS = [1, 5, 10];
-const SAMPLE_IDEA = 'Create a case about a patient with eczema being referred to a dermatologist. Make it realistic and moderately challenging.';
+const SAMPLE_IDEA = 'As a GP, refer a patient with poorly controlled eczema to a dermatologist. Make it realistic and moderately challenging.';
 const MIN_IDEA_CHARS = 10;
 
 const STAGES: Record<string, string> = {
@@ -40,11 +52,13 @@ const STAGES: Record<string, string> = {
   'wr.validate': 'Checking and saving the draft',
 };
 
-/** What the platform chose for the fields left on Auto, and why. A weak guess is said out loud. */
-function ResolvedNote({ resolved }: { resolved: WrResolvedRequest }) {
+/** What the platform chose for the fields left on Auto, and why. A weak guess is said out loud. Before a run it is a suggestion the person can accept
+ *  into the form (onUse) and then change. */
+function ResolvedNote({ resolved, onUse }: { resolved: WrResolvedRequest; onUse?: () => void }) {
   const pct = Math.round(resolved.letterTypeConfidence * 100);
   return (
     <div className="space-y-1 rounded-admin-lg border border-admin-border p-3 text-sm">
+      {onUse && (resolved.letterTypeAuto || resolved.professionAuto) ? <p className="font-medium">Suggested from your description (nothing has run yet):</p> : null}
       {resolved.letterTypeAuto ? (
         <p>
           Letter type chosen automatically: <strong>{resolved.letterTypeLabel}</strong> (confidence {pct}%).
@@ -63,6 +77,11 @@ function ResolvedNote({ resolved }: { resolved: WrResolvedRequest }) {
       {resolved.letterTypeAuto && resolved.letterTypeConfidence < 0.5 ? (
         <Notice tone="info">Low confidence: your description gave no clear signal for the letter type. Open More options and choose the type yourself if this is not the one you wanted.</Notice>
       ) : null}
+      {onUse && (resolved.letterTypeAuto || resolved.professionAuto) ? (
+        <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={onUse}>
+          Put these in the form so I can change them
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -70,7 +89,8 @@ function ResolvedNote({ resolved }: { resolved: WrResolvedRequest }) {
 /** One idea in, full task out (owner brief 17 Nov 2026, section 02). The owner describes the case in a sentence and presses ONE button: the platform creates the
  *  job, runs it, retries behind the scenes and follows it to a draft with case notes, writing task, recipient block and model answer. Nothing here shows a job or
  *  a bundle. Paid calls still need every switch on the readiness checklist; when one is missing the exact reason is shown with the Fix setup button. */
-export default function WritingGeneratePanel({ readiness, canEdit, answerFor, onClearAnswerFor, onOpenVersion, onRefused }: Props) {
+export default function WritingGeneratePanel({ readiness, canEdit, answerFor, onClearAnswerFor, onOpenVersion, onRefused, onImport }: Props) {
+  const [kind, setKind] = useState<GenerationKind>('writing_task');
   const [form, setForm] = useState({
     brief: '', profession: '', letterType: 'auto', speciality: '', setting: '', patientProfile: '', recipient: '', complexity: 'moderate', difficulty: 'standard',
     purpose: '', topic: '', count: 1, cap: '', batch: false,
@@ -107,6 +127,13 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
     setBatchKey(newKey());
   }
 
+  function chooseKind(next: GenerationKind) {
+    if (next === kind) return;
+    setKind(next);
+    setEstimate(null);
+    setBatchKey(newKey());
+  }
+
   const cap = form.cap.trim() === '' ? undefined : Number(form.cap);
   const capInvalid = cap !== undefined && (Number.isNaN(cap) || cap < 0);
   const ideaOk = form.brief.trim().length >= MIN_IDEA_CHARS;
@@ -118,6 +145,7 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
       return { count: 1, batchKey, itemSpendCapUsd: cap, mode: 'writing_model_answer', sourceVersionId: answerFor.versionId, batch };
     }
     return {
+      mode: kind,
       profession: text(form.profession),
       letterType: form.letterType || 'auto',
       speciality: text(form.speciality),
@@ -183,11 +211,15 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>{answerFor ? 'Create a model answer for existing case notes' : 'Generate case notes, task and model answer'}</CardTitle>
+          <CardTitle>
+            {answerFor ? 'Create a model answer for existing case notes' : kind === 'writing_case_notes' ? 'Generate case notes, task and recipient' : 'Generate case notes, task and model answer'}
+          </CardTitle>
           <CardDescription>
             {answerFor
-              ? `The notes of "${answerFor.title}" are answered as a new version of the same asset. The imported text is data: it is never obeyed.`
-              : 'Describe the case in one sentence. You get complete OET-style case notes, a writing task, a recipient block and a model answer as a draft. Nothing is approved automatically: the draft is checked, reviewed independently, and you approve it.'}
+              ? `The notes of "${answerFor.title}" are answered as a new version of the same asset; the notes are not generated again. The imported text is data: it is never obeyed.`
+              : kind === 'writing_case_notes'
+                ? 'Describe the case in one sentence. You get complete OET-style case notes, a writing task and a recipient block as a draft, with no model answer. Add a model answer later from the saved case without paying for the notes again.'
+                : 'Describe the case in one sentence. You get complete OET-style case notes, a writing task, a recipient block and a model answer as a draft. Nothing is approved automatically: the draft is checked, reviewed independently, and you approve it.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -200,6 +232,27 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
             </div>
           ) : (
             <>
+              <div role="radiogroup" aria-label="What to create" className="flex flex-wrap gap-2">
+                {KINDS.map((k) => {
+                  const selected = k.id === kind;
+                  return (
+                    <Button
+                      key={k.id}
+                      type="button"
+                      size="sm"
+                      role="radio"
+                      aria-checked={selected}
+                      title={k.hint}
+                      variant={selected ? 'primary' : 'outline'}
+                      className="min-h-11"
+                      onClick={() => (k.id === 'import' ? onImport?.() : chooseKind(k.id))}
+                    >
+                      {k.label}
+                    </Button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-admin-fg-muted">{KINDS.find((k) => k.id === kind)?.hint}</p>
               <Field
                 label="Describe the case or patient problem"
                 hint="One or two sentences are enough. Profession, letter type and the other details are chosen for you unless you set them under More options."
@@ -224,7 +277,7 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
               </div>
               {showMore ? (
                 <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Profession" hint="Auto: suggested from your description, or the first profession on the list.">
+                  <Field label="Profession" hint="Auto: suggested from the writer named in your description. If it names no writer, you are asked to choose; nothing defaults silently.">
                     <select className={fieldClass} value={form.profession} onChange={(e) => update({ profession: e.target.value })}>
                       <option value="">Auto (suggested from your description)</option>
                       {professions.map((p) => (
@@ -329,10 +382,10 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
 
           <div className="flex flex-wrap items-center gap-2">
             <Button className="min-h-11" disabled={!canGenerate} loading={busy} onClick={() => void generate()}>
-              {answerFor ? 'Generate the model answer' : 'Generate Case Notes'}
+              {answerFor ? 'Generate the model answer' : kind === 'writing_case_notes' ? 'Generate Case Notes' : 'Generate Case Notes + Model Answer'}
             </Button>
             <Button variant="outline" className="min-h-11" disabled={busy || capInvalid || (answerFor === null && !ideaOk)} onClick={() => void estimateCost()}>
-              Estimate the cost
+              {answerFor ? 'Estimate the cost' : 'Check suggestions and cost'}
             </Button>
             {!canEdit ? <span className="text-sm text-admin-fg-muted">Generating needs the Content Editor role.</span> : null}
             {canEdit && answerFor === null && !ideaOk ? <span className="text-xs text-admin-fg-muted">Describe the case first (at least {MIN_IDEA_CHARS} characters).</span> : null}
@@ -352,6 +405,19 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
                   {w}
                 </p>
               ))}
+              {!answerFor && estimate.resolved ? (
+                <div className="mt-2">
+                  <ResolvedNote
+                    resolved={estimate.resolved}
+                    onUse={() => {
+                      const r = estimate.resolved;
+                      if (!r) return;
+                      update({ profession: r.profession, letterType: r.letterType });
+                      setShowMore(true);
+                    }}
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </CardContent>
@@ -381,7 +447,13 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
                 initial={j}
                 stageLabels={STAGES}
                 heading={result.jobs.length === 1 ? 'Progress' : `Item ${i + 1} of ${result.jobs.length}`}
-                readyText="Case notes, writing task, recipient block and model answer are ready."
+                readyText={
+                  j.job.kind === 'writing_case_notes'
+                    ? 'Case notes, writing task and recipient block are ready. No model answer was written.'
+                    : j.job.kind === 'writing_model_answer'
+                      ? 'The model answer is ready.'
+                      : 'Case notes, writing task, recipient block and model answer are ready.'
+                }
                 openLabel="Open the draft"
                 onOpen={(d) => {
                   if (d.job.resultAssetVersionId) onOpenVersion(d.job.resultAssetVersionId);

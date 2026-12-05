@@ -410,6 +410,74 @@ export function composeLetterText(cards: LetterCard[]): string {
   return cards.map(cardText).filter(Boolean).join('\n\n');
 }
 
+/** The letter text as the readers returned it, without any page typed here. The report compares the assessed letter with it ("OCR words N -> confirmed M"),
+ *  so a page typed in by hand shows as added words. */
+export function composeMachineText(cards: LetterCard[]): string {
+  return cards.map((c) => (c.read?.text ?? '').trim()).filter(Boolean).join('\n\n');
+}
+
+const CLOSING_LINE = /^\s*(?:yours\b|(?:with )?(?:kind|best|warm|warmest) regards\b|regards\b|sincerely\b)/im;
+
+function clipWords(text: string, fromEnd: boolean): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const part = fromEnd ? words.slice(-5) : words.slice(0, 5);
+  return `${fromEnd && words.length > 5 ? '...' : ''}${part.join(' ')}${!fromEnd && words.length > 5 ? '...' : ''}`;
+}
+
+/** Reasons to look at a letter's photos again, by card id. Free: nothing is read or sent. The reader's own page checks (a large gap between lines, a wide line
+ *  read as a word or two), and checks across pages: a page that stops mid-sentence while the next starts a new sentence, a last page with no closing line,
+ *  and pages uploaded out of their printed page order. Case-note pages get none. */
+export function completenessNotes(cards: LetterCard[]): Record<string, string[]> {
+  const notes: Record<string, string[]> = {};
+  const add = (id: string, note: string) => {
+    if (!notes[id]) notes[id] = [];
+    notes[id].push(note);
+  };
+  if (!cards.some((c) => c.read?.kind === 'letter')) return notes;
+
+  for (const card of cards) {
+    if (card.typedText !== null || card.status !== 'read' || !card.read) continue;
+    const pages = card.read.pages;
+    for (const page of pages) {
+      for (const note of page.completeness ?? []) add(card.id, pages.length > 1 ? `Page ${page.page} of this file: ${note}` : note);
+    }
+  }
+
+  const withText = cards.map((card, index) => ({ card, index, text: cardText(card) })).filter((x) => x.text.length > 0);
+  for (let i = 0; i + 1 < withText.length; i++) {
+    const here = withText[i];
+    const next = withText[i + 1];
+    const endsOpen = /[A-Za-z0-9,]$/.test(here.text);
+    const startsNew = /^[A-Z]/.test(next.text) && !/^(?:I|Mr|Mrs|Ms|Miss|Dr)\b/.test(next.text);
+    if (endsOpen && startsNew) {
+      add(
+        here.card.id,
+        `This page stops mid-sentence ("${clipWords(here.text, true)}") but page ${next.index + 1} starts a new sentence ("${clipWords(next.text, false)}"). A line may be missing: check both photos.`,
+      );
+    }
+  }
+
+  const last = withText[withText.length - 1];
+  if (last && !CLOSING_LINE.test(last.text)) {
+    add(last.card.id, 'The last page has no closing line (for example "Yours sincerely"). If the letter has one, its last lines or a page may be missing.');
+  }
+
+  // The page number printed on each booklet page, in upload order: a smaller number after a larger one means the pages are out of order.
+  let previous: number | null = null;
+  for (const card of cards) {
+    for (const page of card.read?.pages ?? []) {
+      const printed = page.printedPage ?? null;
+      if (printed === null) continue;
+      if (previous !== null && printed < previous) {
+        add(card.id, `This page is printed as page ${printed} but comes after printed page ${previous}. Check the page order (drag the cards).`);
+      }
+      previous = printed;
+    }
+  }
+
+  return notes;
+}
+
 /** The page numbers (1 = the first card) that are on screen but have no text: a failed read, a page not read yet, or one that needs reading again. */
 export function pagesWithoutText(cards: LetterCard[]): number[] {
   const pages: number[] = [];

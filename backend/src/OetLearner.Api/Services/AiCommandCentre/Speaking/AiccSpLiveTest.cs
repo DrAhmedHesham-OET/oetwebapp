@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -81,7 +82,8 @@ public interface IAiccSpLiveTestService
 }
 
 public sealed class AiccSpLiveTestService(
-    IHttpClientFactory httpFactory, IOptions<LiveVoiceOptions> options, LearnerDbContext db, IAiccSpendGuard spendGuard, IAiccTransaction tx, IAiccAuditService audit)
+    IHttpClientFactory httpFactory, IOptions<LiveVoiceOptions> options, LearnerDbContext db, IAiccSpendGuard spendGuard, IAiccTransaction tx, IAiccAuditService audit,
+    ILogger<AiccSpLiveTestService> logger)
     : IAiccSpLiveTestService
 {
     public async Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct)
@@ -105,7 +107,11 @@ public sealed class AiccSpLiveTestService(
         // The voice the live runtime itself would pick for this card, from the identity it works out from the card alone.
         var identity = AiccSpVoiceMapper.ResolveLiveIdentity(scenario);
         var voice = LiveVoicePatientIdentityResolver.VoiceFor(identity, LiveVoiceProviders.OpenAi, o);
-        var instructions = AiccSpPatientPrompt.Build(scenario).Replace("TEXT ROLE-PLAY CONTRACT.", "LIVE VOICE ROLE-PLAY CONTRACT.", StringComparison.Ordinal)
+        // Owner brief 5 Dec 2026 (S-03): once the platform card has been prepared from THIS exact content, test the learner runtime's own instructions
+        // built from that card and script; before that, the scenario composer the text test uses.
+        var instructions = await LearnerInstructionsAsync(version, ct);
+        var promptSource = instructions is null ? "scenario_composer" : "learner_runtime";
+        instructions ??= AiccSpPatientPrompt.Build(scenario).Replace("TEXT ROLE-PLAY CONTRACT.", "LIVE VOICE ROLE-PLAY CONTRACT.", StringComparison.Ordinal)
             + "\nYou are speaking aloud in a live voice conversation, not typing. Speak naturally and briefly. Wait for the candidate to speak first: do not start the conversation.";
         object session = string.IsNullOrWhiteSpace(voice)
             ? new { model = o.OpenAiModel, instructions }
@@ -147,10 +153,49 @@ public sealed class AiccSpLiveTestService(
         {
             db.AiccDocuments.Add(doc);
             await audit.AppendAsync(actor, "speaking.live_test_started", "asset_version", version.Id, null,
-                new { testId = doc.Id, version.ContentHash, scenario = scenario.Title, voice = voiceName, model = o.OpenAiModel }, null, ct);
+                new { testId = doc.Id, version.ContentHash, scenario = scenario.Title, voice = voiceName, model = o.OpenAiModel, promptSource }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
         return new AiccSpLiveTestOffer(doc.Id, voiceName, o.OpenAiModel, answerSdp, AiccSpLive.EffectiveMaxSeconds(), version.ContentHash, voiceSource);
+    }
+
+    /// <summary>The learner runtime's instructions (<see cref="LiveVoiceService.BuildInstructions"/>) for the platform card prepared from this exact
+    /// version, or null when no card has been prepared yet, it was prepared from other content, or its card or script is missing.</summary>
+    private async Task<string?> LearnerInstructionsAsync(AiccAssetVersion version, CancellationToken ct)
+    {
+        var linkDoc = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == AiccSp.DocCardLink && d.RefId == version.Id, ct);
+        if (linkDoc is null) return null;
+        var link = AiccSpLinks.Read(linkDoc);
+        if (!string.Equals(link.ContentHash, version.ContentHash, StringComparison.Ordinal)) return null;
+        var card = await db.RolePlayCards.AsNoTracking().FirstOrDefaultAsync(c => c.Id == link.CardId, ct);
+        var script = card is null ? null : await db.InterlocutorScripts.AsNoTracking().FirstOrDefaultAsync(x => x.RolePlayCardId == card.Id, ct);
+        if (card is null || script is null) return null;
+        // An authored script, exactly as the learner runtime reads it (Generated = false: no projection notice).
+        return LiveVoiceService.BuildInstructions(card, script, new LiveVoiceContentReadiness(script, false, false, "aicc_card_link", "not_applicable"));
+    }
+
+    /// <summary>Ends the provider session server-side exactly as the learner runtime does (POST {base}/{id}/hangup), so a call the browser left open stops
+    /// billing. Best effort: the outcome is logged (status only, never the key or the provider's text) and never fails the request.</summary>
+    private async Task HangUpAsync(string testId, string providerSessionId)
+    {
+        var o = options.Value;
+        if (string.IsNullOrWhiteSpace(providerSessionId) || !o.IsOpenAiConfigured) return;
+        try
+        {
+            // Not the request's token: the record is already saved, and the hang-up must still go out if the admin closes the page now.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Tunables.SpeakingLiveHangupTimeoutSeconds.Value));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{o.OpenAiBaseUrl.TrimEnd('/')}/{Uri.EscapeDataString(providerSessionId)}/hangup");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.OpenAiApiKey);
+            using var response = await httpFactory.CreateClient("LiveVoiceProvider").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            var ended = response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound;
+            logger.Log(ended ? LogLevel.Information : LogLevel.Warning,
+                "Real-audio card test hang-up returned HTTP {StatusCode} for test {TestId}.", (int)response.StatusCode, testId);
+        }
+        catch (Exception ex)
+        {
+            // Type only: never the message, which can carry the request URI.
+            logger.LogWarning("Real-audio card test hang-up failed for test {TestId}: {ErrorType}.", testId, ex.GetType().Name);
+        }
     }
 
     public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
@@ -159,7 +204,8 @@ public sealed class AiccSpLiveTestService(
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         if ((notes?.Length ?? 0) > 1000) throw ApiException.Validation("aicc_sp_notes_long", "Notes may be at most 1000 characters.");
 
-        return await tx.RunAsync(async () =>
+        var providerSessionId = string.Empty;
+        var view = await tx.RunAsync(async () =>
         {
             var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSpLive.DocKind, ct)
                       ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That live test does not exist.");
@@ -168,6 +214,7 @@ public sealed class AiccSpLiveTestService(
 
             var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options)
                        ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That live test record cannot be read.");
+            providerSessionId = body.ProviderSessionId;
             var seconds = Math.Clamp(durationSeconds, 0, AiccSpLive.EffectiveMaxSeconds() + 120);
             var blockers = new List<string>();
             var min = Tunables.AiccSpLiveTestMinSeconds.Value;
@@ -194,13 +241,16 @@ public sealed class AiccSpLiveTestService(
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);
+        await HangUpAsync(testId, providerSessionId);
+        return view;
     }
 
     public async Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
 
-        return await tx.RunAsync(async () =>
+        var providerSessionId = string.Empty;
+        var view = await tx.RunAsync(async () =>
         {
             var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Id == testId && d.Kind == AiccSpLive.DocKind, ct)
                       ?? throw ApiException.NotFound("aicc_sp_test_not_found", "That live test does not exist.");
@@ -208,9 +258,10 @@ public sealed class AiccSpLiveTestService(
             if (doc.CreatedBy != actor.Id && !actor.IsSuperAdmin)
                 throw ApiException.Forbidden("aicc_forbidden", "Only the person who started a live test, or a Super Admin, can discard it.");
 
-            // The same document, kept as evidence: it is marked abandoned (never passed or failed). The call itself is ended by the browser.
+            // The same document, kept as evidence: it is marked abandoned (never passed or failed). The browser ends the call; the server hangs up as well.
             var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options)
                        ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That live test record cannot be read.");
+            providerSessionId = body.ProviderSessionId;
             doc.BodyJson = JsonSupport.Serialize(body with { FinishedAt = DateTimeOffset.UtcNow, Passed = false });
             doc.Status = AiccSp.StatusAbandoned;
             doc.UpdatedAt = AiccHash.NowMicros();
@@ -219,6 +270,8 @@ public sealed class AiccSpLiveTestService(
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);
+        await HangUpAsync(testId, providerSessionId);
+        return view;
     }
 
     public async Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct)

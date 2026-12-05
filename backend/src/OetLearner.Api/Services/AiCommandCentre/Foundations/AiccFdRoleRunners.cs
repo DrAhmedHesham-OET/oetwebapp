@@ -17,7 +17,8 @@ namespace OetLearner.Api.Services.AiCommandCentre.Foundations;
 /// </summary>
 public abstract class AiccFdSolverRunnerBase(LearnerDbContext db, IAiccModelCaller caller, ILogger logger) : IAiccDynamicRoleRunner
 {
-    private sealed record Hop(string Provider, string Model, string? Effort);
+    // FallbackFrom = the provider of the first hop when this hop is its fallback (A-01: recorded in the ledger).
+    private sealed record Hop(string Provider, string Model, string? Effort, string? FallbackFrom = null);
 
     private sealed record Answer(string Completion, string Provider, string Model);
 
@@ -165,8 +166,9 @@ public abstract class AiccFdSolverRunnerBase(LearnerDbContext db, IAiccModelCall
                 var model = Str(node, "model");
                 var effort = Str(node, "effort");
                 if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(model)) break;
-                hops.Add(new Hop(provider.Trim(), model.Trim(), string.IsNullOrWhiteSpace(effort) ? null : effort.Trim()));
-                if (!node.TryGetProperty("fallback", out var next)) break;
+                hops.Add(new Hop(provider.Trim(), model.Trim(), string.IsNullOrWhiteSpace(effort) ? null : effort.Trim(), hops.Count == 0 ? null : hops[0].Provider));
+                // A-01 (owner brief 5 Dec 2026): the fallback hop is used only while the admin allows provider fallback.
+                if (!Tunables.AiccAllowProviderFallback.Value || !node.TryGetProperty("fallback", out var next)) break;
                 node = next;
             }
         }
@@ -195,7 +197,8 @@ public abstract class AiccFdSolverRunnerBase(LearnerDbContext db, IAiccModelCall
         {
             var result = await caller.CallAsync(new AiccModelCallRequest(
                 AiccPurposes.Review, context.AgentId, context.Asset.Skill, context.Asset.Profession, null, null, Role, hop.Provider, hop.Model, hop.Effort,
-                userInput, context.ActorId, $"{context.Run.Id}:{Role}:{part.Code}", AssetVersionId: context.Version.Id, CallNumber: callNumber), ct);
+                userInput, context.ActorId, $"{context.Run.Id}:{Role}:{part.Code}", AssetVersionId: context.Version.Id, CallNumber: callNumber,
+                FallbackFrom: hop.FallbackFrom), ct);
             snapshot.Status = "ok";
             snapshot.OutputText = result.Completion;
             snapshot.LatencyMs = result.LatencyMs;

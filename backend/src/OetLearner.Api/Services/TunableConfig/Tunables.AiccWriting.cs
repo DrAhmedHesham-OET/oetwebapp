@@ -37,7 +37,24 @@ public static partial class Tunables
     public static readonly Tunable<IReadOnlyList<string>> AiccWrProfessions = Csv(
         "aicc.wr.professions", AreaAiccWriting, "Professions the Writing Factory may generate for",
         "Profession names (comma separated) the generation form offers. Each must be one the platform rulebooks know (for example Medicine, Nursing, Pharmacy, Physiotherapy, Dentistry). Add a profession here only after its approved rulebook and templates exist.",
-        "Medicine,Nursing,Pharmacy,Physiotherapy");
+        "Medicine,Nursing,Pharmacy,Physiotherapy,Dentistry");
+
+    // ── Clinical safety (owner brief 5 Dec 2026, W-02) ────────────────────
+
+    public static readonly Tunable<IReadOnlyList<string>> AiccWrUrgentProblemTerms = Csv(
+        "aicc.wr.urgent_problem_terms", AreaAiccWriting, "Urgent problems that must be referred quickly",
+        "Words (comma separated) that name an urgent clinical problem in the case notes. When a dated case-note line records one and the letter is dated more working days later than the setting below allows, the case gets a high clinical-safety finding that blocks approval until a person records a clinician's decision and the reference. A line that says healed, previous, resolved or history of is ignored. Default: the diabetic-foot terms of the Pellow regression.",
+        "foot ulcer,foot ulceration,gangrene,critical limb ischaemia,spreading foot infection");
+
+    public static readonly Tunable<int> AiccWrUrgentReferralMaxWorkingDays = Int(
+        "aicc.wr.urgent_referral_max_working_days", AreaAiccWriting, "Working days allowed before an urgent referral",
+        "The most working days (Monday to Friday) between the case-note date of an urgent problem and the letter date before the clinical-safety finding is raised. Default 1 (one working day).",
+        1, 0, 60, "working days");
+
+    public static readonly Tunable<string> AiccWrUrgentReferralReference = Text(
+        "aicc.wr.urgent_referral_reference", AreaAiccWriting, "Reference quoted in the urgent-referral finding",
+        "The clinical reference the finding asks a clinician to confirm. It is shown as written: the platform never adds guideline details of its own. Leave empty to quote no reference.",
+        "NICE NG19 (Diabetic foot problems), recommendations 1.4.1 to 1.4.2: refer a person with an active diabetic foot problem within one working day. A clinician must confirm it applies to this case.");
 
     public static readonly Tunable<int> AiccWrMaxRepairCalls = Int(
         "aicc.wr.max_repair_calls", AreaAiccWriting, "Repair calls per generation step",

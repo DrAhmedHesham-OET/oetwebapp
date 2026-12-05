@@ -141,7 +141,9 @@ public sealed record WritingLetterAssessmentFinding(
     string Classification = WritingFindingClassifications.Error,
     // The rulebook row (for example OWN-W-021, WA-06) or "criterion:<name>" for a grader finding. Set by the Command Centre, which holds the rulebook.
     string? RuleId = null,
-    string? Note = null);
+    string? Note = null,
+    // The case-note line this finding changes, set by WritingFactMapService.Reconcile on the admin "Assess a candidate letter" path only (5 Dec 2026, W-06).
+    string? SourceReference = null);
 
 public sealed record WritingLetterAssessmentFact(
     string Classification,
@@ -170,7 +172,9 @@ public sealed record WritingLetterAssessmentVersions(
     string? CanonVersion,
     string Method,
     string? HouseStyleVersion = null,
-    string? RuleProvenanceVersion = null);
+    string? RuleProvenanceVersion = null,
+    // The rulebook rule ids the grading prompt carried (the grounded prompt's metadata), kept so the report can list them (5 Dec 2026, W-07). Absent on older runs.
+    IReadOnlyList<string>? RuleIds = null);
 
 /// <summary>The primary grade and its findings as they stood before the secondary reviewer, kept so a stored run shows what the review changed.</summary>
 public sealed record WritingLetterAssessmentPrimary(

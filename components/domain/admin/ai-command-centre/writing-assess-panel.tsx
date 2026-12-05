@@ -23,6 +23,7 @@ import AssessResults from './writing-assess-results';
 import {
   DEFAULT_FORMATS,
   composeLetterText,
+  composeMachineText,
   composeNotes,
   countWords,
   newDraftId,
@@ -60,7 +61,9 @@ function pageList(pages: number[]): string {
  *  be assessed until it is retried, typed or removed. Nothing is saved on any candidate record and no candidate credit is used. The assessment runs in the
  *  background (several minutes), so this screen checks on it every few seconds. */
 export default function WritingAssessPanel({ readiness, canEdit }: Props) {
-  const professions = readiness?.professions ?? [];
+  const [estimates, setEstimates] = useState<WrAssessEstimates | null>(null);
+  // The assess list (Tunables: Professions a letter may be assessed for) is wider than the generation list; an older server sends none.
+  const professions = estimates?.professions?.length ? estimates.professions : (readiness?.professions ?? []);
   const letterTypes = readiness?.letterTypes ?? [];
   const limits = {
     maxPages: readiness?.letterMaxPages ?? 40,
@@ -77,6 +80,8 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
   const [letterText, setLetterText] = useState('');
   /** The letter text exactly as it was read from the pages; null when the letter was typed or pasted. */
   const [ocrSnapshot, setOcrSnapshot] = useState<string | null>(null);
+  /** What the readers returned, without any page typed here: the report's "OCR words N -> confirmed M" compares the assessed letter with this. */
+  const [machineText, setMachineText] = useState<string | null>(null);
   const [sourceMeta, setSourceMeta] = useState<{ files: string[]; pages: number }>({ files: [], pages: 0 });
   const [letterReadAt, setLetterReadAt] = useState<number | null>(null);
   const [notesSnapshot, setNotesSnapshot] = useState<{ task: string; notes: string } | null>(null);
@@ -85,7 +90,6 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
   const [checked, setChecked] = useState(false);
   /** Ties this draft's page reads to its assessment in the cost ledger. */
   const [draftId, setDraftId] = useState(newDraftId);
-  const [estimates, setEstimates] = useState<WrAssessEstimates | null>(null);
   /** A platform Writing task whose stored task and case notes are used in place of pasted ones. */
   const [task, setTask] = useState<WrAssessTask | null>(null);
   const [taskQuery, setTaskQuery] = useState('');
@@ -128,6 +132,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
   useEffect(() => {
     if (letterPageCount > 0) return;
     setOcrSnapshot(null);
+    setMachineText(null);
     setSourceMeta({ files: [], pages: 0 });
     setLetterReadAt(null);
     setChecked(false);
@@ -208,6 +213,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
     const missing = pagesWithoutText(cards);
     setLetterText(text);
     setOcrSnapshot(text);
+    setMachineText(composeMachineText(cards));
     setSourceMeta({ files: summary.files, pages: summary.pages });
     setLetterReadAt(readAt);
     setChecked(false);
@@ -279,8 +285,10 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
     setBusy('start');
     setMessage(null);
     try {
-      const edited = fromPages && letterText !== ocrSnapshot;
-      const source: WrAssessSource | null = fromPages ? { files: sourceMeta.files, pages: sourceMeta.pages, ocrText: ocrSnapshot, ocrEdited: edited } : null;
+      // The OCR text is what the readers returned only: a page typed here counts as a correction, like any word changed in the box.
+      const ocrText = machineText ?? ocrSnapshot;
+      const edited = fromPages && letterText !== ocrText;
+      const source: WrAssessSource | null = fromPages ? { files: sourceMeta.files, pages: sourceMeta.pages, ocrText, ocrEdited: edited } : null;
       const row = await withSpendConfirmation((confirmSpend) =>
         aiccWritingApi.assessStart({
           profession,

@@ -8,28 +8,32 @@ namespace OetLearner.Api.Services.AiCommandCentre.Writing;
 
 public sealed record AiccWrWordCountReport(int BodyWords, int Min, int Max, bool WithinBand, int Delta, string Convention);
 
-/// <summary>The ONE word-count convention (owner decision, 13 Nov 2026): count the LETTER BODY ONLY (introduction to closure; not the date,
-/// address block, salutation, Re: line or sign-off) with the same whitespace-token rule candidate grading uses, so hyphenated words,
-/// apostrophe words, decimals, doses and units are handled exactly as a candidate's letter is counted. The token rule is the platform's own
-/// function, called here rather than copied, so the two can never drift apart.</summary>
+/// <summary>The ONE word-count convention for a Model Answer (owner brief 5 Dec 2026, W-03/W-08): the LETTER BODY ONLY (introduction to closure; not
+/// the date, address block, salutation, Re: line, closing or sign-off), counted by the Model Answer publish gate's own rule
+/// (<see cref="WritingModelAnswerWordCounter"/>), because that gate is what blocks approval. The studio, the PDF and the gate therefore show the
+/// same number. Before this, the studio counted whitespace tokens and showed 200 while the gate counted 201 for the same letter ("37.8" and
+/// "mg/dL" are two words to the gate). Candidate grading keeps its own whitespace count, which is information only and never reduces a score.</summary>
 public static class AiccWrWordCount
 {
-    public const string ConventionText = "Letter body only, whitespace tokens (the rule candidate grading uses).";
+    public const string ConventionText = "Letter body only, counted by the Model Answer publish gate's rule (a decimal such as 37.8 or a unit such as mg/dL counts as two words).";
 
-    /// <summary>Whitespace-delimited tokens of any text.</summary>
+    /// <summary>The definition printed next to the count on the Model Answer PDF.</summary>
+    public const string DefinitionText = "body only: the address, date, salutation, Re: line, closing and signature are not counted";
+
+    /// <summary>Whitespace-delimited tokens of any text (the candidate-grading rule).</summary>
     public static int Count(string? text)
         => string.IsNullOrWhiteSpace(text) ? 0 : WritingSubmissionEvaluationPipeline.CountWords(text);
 
-    /// <summary>The body words of a structured letter: the sentences, in order.</summary>
+    /// <summary>The body words of a structured letter: its sentences, in order, by the publish gate's rule.</summary>
     public static int BodyWords(AiccWrLetter? letter)
-        => letter is null ? 0 : Count(string.Join(' ', letter.Sentences.Select(s => s.Text)));
+        => letter is null ? 0 : WritingModelAnswerWordCounter.CountWords(string.Join(' ', letter.Sentences.Select(s => s.Text)));
 
     /// <summary>The body words of a full letter given as plain text (an existing approved model answer): the text between the Re:/Dear line and the sign-off.</summary>
     public static int BodyWordsOfLetterText(string? letterText)
-        => Count(WritingModelAnswerWordCounter.ExtractBody(letterText));
+        => WritingModelAnswerWordCounter.CountBodyWords(letterText);
 
-    /// <summary>What the platform's earlier model-answer counter says (regex tokens). Kept only so the revalidation report can show the difference.</summary>
-    public static int LegacyBodyWords(string? letterText) => WritingModelAnswerWordCounter.CountBodyWords(letterText);
+    /// <summary>The same body counted by whitespace tokens (the candidate-grading rule). Kept only so the revalidation report can show the difference.</summary>
+    public static int LegacyBodyWords(string? letterText) => Count(WritingModelAnswerWordCounter.ExtractBody(letterText));
 
     public static AiccWrWordCountReport Report(int words)
     {
@@ -55,8 +59,8 @@ public static class AiccWrWordCount
         if (letter is null) return (0, 0, 0);
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
-        var plain = BodyWords(letter);
-        var platform = LegacyBodyWords(AiccWrContentReader.LetterText(letter));
+        var plain = Count(string.Join(' ', letter.Sentences.Select(s => s.Text)));
+        var platform = BodyWords(letter);
         var high = Math.Max(plain, platform);
         var low = Math.Min(plain, platform);
         var outside = high > max ? high - max : low < min ? min - low : 0;

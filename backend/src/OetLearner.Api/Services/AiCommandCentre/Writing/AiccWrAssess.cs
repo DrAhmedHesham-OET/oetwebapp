@@ -52,9 +52,11 @@ public sealed record AiccWrAssessCost(
 
 public sealed record AiccWrAssessEstimate(decimal Usd, string Basis, int Samples);
 
-/// <summary>The cost an administrator is shown before each paid click of the letter test, and the rules the page needs to apply them.</summary>
+/// <summary>The cost an administrator is shown before each paid click of the letter test, and the rules the page needs to apply them. <c>Professions</c> is the
+/// list the page offers (<c>aicc.wr.assess_professions</c>).</summary>
 public sealed record AiccWrAssessEstimates(
-    AiccWrAssessEstimate ReadPage, AiccWrAssessEstimate LetterOnly, AiccWrAssessEstimate Full, bool SecondReaderAsksFirst, decimal ConfirmAboveUsd, int MinWords);
+    AiccWrAssessEstimate ReadPage, AiccWrAssessEstimate LetterOnly, AiccWrAssessEstimate Full, bool SecondReaderAsksFirst, decimal ConfirmAboveUsd, int MinWords,
+    IReadOnlyList<string>? Professions = null);
 
 /// <summary>One platform Writing task offered by the "Use a platform task" lookup. It carries no task text, no case notes and no Model Answer.</summary>
 public sealed record AiccWrAssessTask(string Id, string? Code, string Title, string Profession, string LetterType, string Status);
@@ -93,7 +95,7 @@ public interface IAiccWrAssessService
 /// </summary>
 public sealed class AiccWrAssessService(
     LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IWritingAssessmentPreflightService preflight, IAiccWrLetterOnlyAssessor letterOnly,
-    IAiccSpendGuard guard) : IAiccWrAssessService
+    IAiccSpendGuard guard, IAiccModelCaller caller, ILogger<AiccWrAssessService> logger) : IAiccWrAssessService
 {
     public const string ModeFull = AiccWrLetterTypeDetector.ModeFull;
     public const string ModeLetterOnly = AiccWrLetterTypeDetector.ModeLetterOnly;
@@ -118,7 +120,7 @@ public sealed class AiccWrAssessService(
         // Each field is clipped to the largest letter test, so a huge pasted text cannot make this free check slow.
         var max = Tunables.AiccWrAssessMaxInputChars.Value;
         string? Cut(string? value) => value is not null && value.Length > max ? value[..max] : value;
-        return AiccWrLetterTypeDetector.Detect(Cut(taskText), Cut(caseNotes), Cut(letterText), Tunables.AiccWrProfessions.Value);
+        return AiccWrLetterTypeDetector.Detect(Cut(taskText), Cut(caseNotes), Cut(letterText), Tunables.AiccWrAssessProfessions.Value);
     }
 
     public async Task<AiccWrAssessEstimates> EstimatesAsync(CancellationToken ct)
@@ -142,7 +144,8 @@ public sealed class AiccWrAssessService(
             Estimate(fullRuns, Tunables.AiccWrAssessFullEstimateUsd.Value, "full assessments"),
             Tunables.AiccWrReadFallbackRequiresConfirm.Value,
             (decimal)Tunables.AiccSpendConfirmAboveUsd.Value,
-            Tunables.AiccWrAssessMinWords.Value);
+            Tunables.AiccWrAssessMinWords.Value,
+            Tunables.AiccWrAssessProfessions.Value);
     }
 
     private static AiccWrAssessEstimate Estimate(IReadOnlyList<decimal> history, double setting, string what)
@@ -235,26 +238,50 @@ public sealed class AiccWrAssessService(
             throw ApiException.Validation("writing_assess_transcript_unconfirmed",
                 "This letter was read from a page. Check the transcript against the pages and tick \"I have checked the transcript against the pages\" before it is assessed.");
 
-        var detection = AiccWrLetterTypeDetector.Detect(task, notes, letter, Tunables.AiccWrProfessions.Value);
+        var allowedProfessions = Tunables.AiccWrAssessProfessions.Value;
+        var detection = AiccWrLetterTypeDetector.Detect(task, notes, letter, allowedProfessions);
         var mode = notes.Length == 0 ? ModeLetterOnly : ModeFull;
         if (mode == ModeFull && task.Length == 0)
             throw ApiException.Validation("writing_assess_task_required",
                 "Enter the writing task the candidate was given. A full assessment needs it. To assess the letter on its own, leave the case notes empty.");
 
-        // Auto means "work it out from the text". The choice is stored with the test, and the detection shows why. When nothing in the text names the
-        // writer's profession the test is refused, not run on the first profession of the list: the profession picks the rulebook and the criteria
-        // (production QA, 3 Dec 2026: a Physiotherapy letter was silently assessed as Medicine).
-        if (AiccWrAssess.IsAuto(professionInput) && detection.Profession.Value is null)
+        var autoProfession = AiccWrAssess.IsAuto(professionInput);
+        var autoType = AiccWrAssess.IsAuto(letterTypeInput);
+        // A value the administrator chose is checked first, so a free refusal never follows a paid model check.
+        var chosenProfession = autoProfession ? null : Clean(professionInput, 64);
+        if (chosenProfession is not null && AiccWrContentReader.CanonicalProfession(chosenProfession) is null)
+            throw ApiException.Validation("writing_assess_profession_invalid", $"'{chosenProfession}' is not a profession the platform rulebooks know.");
+        if (!autoType && !WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(letterTypeInput))
+            throw ApiException.Validation("writing_assess_letter_type_invalid", "Choose a letter type: LT-RR, LT-UR, LT-DG, LT-TR, LT-NM or LT-OT, or leave it on Auto.");
+
+        var estimates = await EstimatesAsync(ct);
+        var estimate = mode == ModeFull ? estimates.Full : estimates.LetterOnly;
+        var what = mode == ModeFull ? "a full letter assessment" : "a letter-only assessment";
+
+        // Auto means "work it out from the text". A low-confidence profession or letter type is never used as it stands (owner brief 5 Dec 2026, W-04: a
+        // placeholder LT-OT was graded as LT-OT): one model check confirms it, or the test is refused and the administrator chooses.
+        var unclearProfession = autoProfession && detection.Profession.Level is "low" or "none";
+        var unclearType = autoType && detection.LetterType.Level == "low";
+        if (unclearProfession || unclearType)
+        {
+            if (!Tunables.AiccWrDetectModelFallback.Value)
+                throw AiccWrContextCheck.Unclear(detection, unclearProfession,
+                    "The model check is switched off (Tunables: Ask a model when the profession or letter type is unclear).");
+            // The cost question comes before the paid check, so the confirmed retry is the only run that pays for it.
+            AiccSpend.RequireConfirmation(estimate.Usd, input.ConfirmSpend, what);
+            detection = await ConfirmContextAsync(detection, task, letter, unclearProfession, unclearType, allowedProfessions, actor, ct);
+        }
+
+        // When nothing in the text names the writer's profession the test is refused, not run on the first profession of the list: the profession picks the
+        // rulebook and the criteria (production QA, 3 Dec 2026: a Physiotherapy letter was silently assessed as Medicine).
+        if (autoProfession && detection.Profession.Value is null)
             throw ApiException.Validation("writing_assess_profession_unclear",
                 "The profession could not be worked out from the text (" + string.Join(" ", detection.Profession.Reasons)
                 + ") Choose the profession, so the right rulebook and criteria are used. Nothing was started and nothing was charged.");
-        var professionName = AiccWrAssess.IsAuto(professionInput) ? detection.Profession.Value! : Clean(professionInput, 64);
+        var professionName = chosenProfession ?? detection.Profession.Value!;
         var profession = AiccWrContentReader.CanonicalProfession(professionName)
                          ?? throw ApiException.Validation("writing_assess_profession_invalid", $"'{professionName}' is not a profession the platform rulebooks know.");
-        string letterType;
-        if (AiccWrAssess.IsAuto(letterTypeInput)) letterType = detection.LetterType.Code;
-        else if (WritingLetterTypeTaxonomy.IsValidCatalogueLetterType(letterTypeInput)) letterType = WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(letterTypeInput);
-        else throw ApiException.Validation("writing_assess_letter_type_invalid", "Choose a letter type: LT-RR, LT-UR, LT-DG, LT-TR, LT-NM or LT-OT, or leave it on Auto.");
+        var letterType = autoType ? detection.LetterType.Code : WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(letterTypeInput);
 
         var draftId = AiccWrLetterReader.CleanDraftId(input.DraftId);
         var clean = new AiccWrAssessInput(
@@ -264,8 +291,6 @@ public sealed class AiccWrAssessService(
             LinkedTaskId: linked?.Task.Id, LinkedTaskTitle: linked is null ? null : Clean(linked.Task.Title, 200), LinkedTaskCode: linked?.Task.Code,
             WriterRole: linked?.WriterRole);
 
-        var estimates = await EstimatesAsync(ct);
-        var estimate = mode == ModeFull ? estimates.Full : estimates.LetterOnly;
         if (mode == ModeFull)
         {
             // The same gate candidate grading applies, so an unsupported profession or an unreleased rule pack is refused now, before a job exists.
@@ -286,7 +311,7 @@ public sealed class AiccWrAssessService(
             await letterOnly.PreflightAsync(ct);
         }
 
-        AiccSpend.RequireConfirmation(estimate.Usd, input.ConfirmSpend, mode == ModeFull ? "a full letter assessment" : "a letter-only assessment");
+        AiccSpend.RequireConfirmation(estimate.Usd, input.ConfirmSpend, what);
 
         var cost = new AiccWrAssessCost(estimate.Usd, estimate.Basis, PageReadsUsd: await PageReadCostAsync(draftId, ct));
         var now = AiccHash.NowMicros();
@@ -309,6 +334,53 @@ public sealed class AiccWrAssessService(
             await db.SaveChangesAsync(ct);
         }, ct);
         return Row(doc);
+    }
+
+    /// <summary>One low-cost model check of an unclear profession or letter type (W-04), on the Writing Factory bundle's model without extended thinking, through the
+    /// Command Centre caller (spend guard, allowed providers, one ledger row). Any failure refuses the assessment with the text check's reasons: nothing defaults.</summary>
+    private async Task<AiccWrDetection> ConfirmContextAsync(
+        AiccWrDetection rules, string task, string letter, bool checkProfession, bool checkType, IReadOnlyList<string> allowed, AiccActor actor, CancellationToken ct)
+    {
+        AiccWrModelConfig cfg;
+        try
+        {
+            cfg = await letterOnly.PreflightAsync(ct);
+        }
+        catch (ApiException ex)
+        {
+            throw AiccWrContextCheck.Unclear(rules, checkProfession, "The model check could not run: " + ex.Message);
+        }
+
+        string completion;
+        try
+        {
+            var call = await caller.CallAsync(new AiccModelCallRequest(
+                AiccPurposes.Review, AiccAgentTypes.WritingGenerator, AiccSkills.Writing, null, null, null, AiccWrContextCheck.Operation,
+                cfg.Provider, cfg.Model, null, AiccWrContextCheck.Prompt(task, letter, allowed), actor.Id, "wr-detect-" + Guid.NewGuid().ToString("N"),
+                Operation: AiccWrContextCheck.Operation), ct);
+            completion = call.Completion;
+        }
+        catch (ApiException ex)
+        {
+            throw AiccWrContextCheck.Unclear(rules, checkProfession, "The model check could not run: " + ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Writing assessment: the detection model check failed.");
+            throw AiccWrContextCheck.Unclear(rules, checkProfession, "The model check could not run (the provider did not answer).");
+        }
+
+        AiccWrContextCheck.Reply? reply;
+        try
+        {
+            reply = AiccWrContextCheck.Parse(completion, allowed);
+        }
+        catch (JsonException)
+        {
+            reply = null;
+        }
+
+        return AiccWrContextCheck.Merge(rules, reply, checkProfession, checkType);
     }
 
     /// <summary>What the ledger recorded for the page reads of one assessment draft. The figure comes from the server's own rows, never from the browser.</summary>
@@ -667,6 +739,26 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
     }
 }
 
+/// <summary>The owner's final-audit house rules (WA-05 to WA-13, 1 Dec 2026) that every Writing grading prompt must carry; the report says whether the run's rules
+/// included them (owner brief 5 Dec 2026, W-07). Pure.</summary>
+public static class AiccWrOwnerRules
+{
+    public static readonly IReadOnlyList<string> Expected = ["WA-05", "WA-06", "WA-07", "WA-08", "WA-09", "WA-10", "WA-11", "WA-12", "WA-13"];
+
+    /// <summary>The expected rule ids that <paramref name="ruleIds"/> does not contain (all of them when nothing was recorded).</summary>
+    public static IReadOnlyList<string> Missing(IReadOnlyList<string>? ruleIds)
+    {
+        var have = new HashSet<string>((ruleIds ?? []).Select(r => r.Trim()), StringComparer.OrdinalIgnoreCase);
+        return Expected.Where(e => !have.Contains(e)).ToList();
+    }
+
+    public static string Line(IReadOnlyList<string>? ruleIds)
+    {
+        var missing = Missing(ruleIds);
+        return missing.Count == 0 ? "yes" : "missing " + string.Join(", ", missing);
+    }
+}
+
 /// <summary>Numbers the corrections inside the letter: each correction is marked [n] right after the words it is about, so the printed report shows the mistakes where
 /// they are and the numbered list explains each one. A correction whose position cannot be confirmed against the letter is left unmarked, never marked in the wrong place.</summary>
 internal static class AiccWrLetterMarker
@@ -779,6 +871,37 @@ internal static class AiccWrAssessReport
         return marks;
     }
 
+    private static int CountWords(string? text) => (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>The plain label of a case-note line's coverage status.</summary>
+    public static string FactStatusLabel(string? status) => status switch
+    {
+        "included_accurately" => "Included accurately",
+        WritingFactMapService.StatusIncludedAltered => "Included, but altered",
+        WritingFactMapService.StatusPartiallyIncluded => "Partly included",
+        "missing" => "Missing",
+        "not_required" => "Not required",
+        "irrelevant" => "Included, but not relevant",
+        "invented" => "Not in the case notes",
+        _ => string.IsNullOrWhiteSpace(status) ? "Not recorded" : status.Replace('_', ' '),
+    };
+
+    private static void AddRuleIds(List<AiccLibBlock> blocks, IReadOnlyList<string>? ruleIds)
+    {
+        if (ruleIds is null) return;
+        blocks.Add(Kv("Rules in the prompt", ruleIds.Count == 0 ? "none recorded" : string.Join(", ", ruleIds)));
+        blocks.Add(Kv("WA-05..WA-13 present", AiccWrOwnerRules.Line(ruleIds)));
+    }
+
+    private static void AddDetection(List<AiccLibBlock> blocks, AiccWrDetection? d)
+    {
+        if (d is null) return;
+        var inv = CultureInfo.InvariantCulture;
+        static string By(string source) => source == AiccWrContextCheck.SourceModel ? "confirmed by a model check" : "found by the text check";
+        blocks.Add(Kv("Detected profession", (d.Profession.Value ?? "none") + ", " + d.Profession.Level + " confidence (" + d.Profession.Confidence.ToString("0.##", inv) + "), " + By(d.Profession.Source)));
+        blocks.Add(Kv("Detected letter type", d.LetterType.Label + " (" + d.LetterType.Code + "), " + d.LetterType.Level + " confidence (" + d.LetterType.Confidence.ToString("0.##", inv) + "), " + By(d.LetterType.Source)));
+    }
+
     private static string WordGuide(int bodyWords, int guideMin, int guideMax)
         => bodyWords.ToString(CultureInfo.InvariantCulture) + ". The approximate guide is " + guideMin.ToString(CultureInfo.InvariantCulture) + " to "
            + guideMax.ToString(CultureInfo.InvariantCulture) + " words, for information only; length alone never changes a score.";
@@ -816,6 +939,12 @@ internal static class AiccWrAssessReport
             blocks.Add(H1("Text as read from the photos (OCR)"));
             var files = source.Files is { Count: > 0 } ? string.Join(", ", source.Files) : "the uploaded pages";
             blocks.Add(P($"Read from {files} ({source.Pages} page(s)). {(source.OcrEdited ? "The text was corrected by hand before it was assessed, so the letter above can differ from this." : "The text was assessed as read.")}"));
+            // What the reader returned beside what was assessed: a large gain means the administrator typed in lines the reader missed (W-05).
+            var ocrWords = CountWords(source.OcrText);
+            var confirmedWords = CountWords(view.Input.LetterText);
+            var delta = confirmedWords - ocrWords;
+            blocks.Add(Kv("OCR words", ocrWords.ToString(CultureInfo.InvariantCulture) + " -> confirmed " + confirmedWords.ToString(CultureInfo.InvariantCulture)
+                + " (" + (delta >= 0 ? "+" : string.Empty) + delta.ToString(CultureInfo.InvariantCulture) + ")"));
             foreach (var paragraph in source.OcrText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)) blocks.Add(P(paragraph));
         }
 
@@ -886,13 +1015,15 @@ internal static class AiccWrAssessReport
         var points = r.Findings.Where(f => !f.IsGroupedDuplicate)
             .Select(f => new Point(
                 f.Category + " (" + f.Severity + ") - " + f.Criterion.Replace('_', ' '),
-                f.Classification, f.RuleId ?? f.RuleSource, f.Quote, f.Correction, f.Message, f.Note,
+                f.Classification, f.RuleId ?? f.RuleSource, f.Quote, f.Correction, f.Message,
+                string.IsNullOrWhiteSpace(f.SourceReference) ? f.Note : ((f.Note is { Length: > 0 } ? f.Note + " " : string.Empty) + "Case-note line: " + f.SourceReference + "."),
                 AiccWrLetterMarker.ConfirmedEnd(letter, f.StartOffset, f.EndOffset, f.Quote)))
             .ToList();
         var marks = AddPoints(blocks, points);
 
         blocks.Add(H1("Case-note coverage"));
-        blocks.AddRange(r.Facts.Select(f => Li($"{f.CandidateStatus}: {f.FactText} ({f.SourceReference})")));
+        blocks.AddRange(r.Facts.Select(f => Li($"{FactStatusLabel(f.CandidateStatus)}: {f.FactText} ({f.SourceReference})"
+            + (f.CandidateStatus is WritingFactMapService.StatusIncludedAltered or WritingFactMapService.StatusPartiallyIncluded && !string.IsNullOrWhiteSpace(f.Explanation) ? " " + f.Explanation : string.Empty))));
         blocks.Add(H1("Word count (information only)"));
         blocks.Add(Kv("Total words", r.Words.TotalWords.ToString(inv)));
         blocks.Add(Kv("Body words", WordGuide(r.Words.BodyWords, r.Words.GuideMin, r.Words.GuideMax)));
@@ -907,6 +1038,8 @@ internal static class AiccWrAssessReport
         if (!string.IsNullOrWhiteSpace(r.Versions.CanonVersion)) blocks.Add(Kv("Canon version", r.Versions.CanonVersion!));
         if (!string.IsNullOrWhiteSpace(r.Versions.HouseStyleVersion)) blocks.Add(Kv("House style and valid-wording rules", r.Versions.HouseStyleVersion!));
         if (!string.IsNullOrWhiteSpace(r.Versions.RuleProvenanceVersion)) blocks.Add(Kv("Rule provenance register", r.Versions.RuleProvenanceVersion!));
+        AddRuleIds(blocks, r.Versions.RuleIds);
+        AddDetection(blocks, view.Detection);
         blocks.Add(P(r.Versions.Method));
         blocks.AddRange(r.Notes.Select(Li));
         blocks.Add(H1("Task and case notes"));
@@ -993,6 +1126,8 @@ internal static class AiccWrAssessReport
         if (!string.IsNullOrWhiteSpace(r.PromptVersion)) blocks.Add(Kv("Letter-only instructions", r.PromptVersion!));
         if (!string.IsNullOrWhiteSpace(r.HouseStyleVersion)) blocks.Add(Kv("House style and valid-wording rules", r.HouseStyleVersion!));
         if (!string.IsNullOrWhiteSpace(r.RulebookVersion)) blocks.Add(Kv("Rulebook version", r.RulebookVersion!));
+        AddRuleIds(blocks, r.RuleIds);
+        AddDetection(blocks, view.Detection);
         blocks.AddRange(r.Notes.Select(Li));
         if (!string.IsNullOrWhiteSpace(view.Input.TaskText))
         {

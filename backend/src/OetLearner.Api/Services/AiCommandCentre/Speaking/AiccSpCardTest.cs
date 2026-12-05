@@ -204,8 +204,9 @@ public sealed class AiccSpCardTestService(
     }
 }
 
-/// <summary>Refuses to publish a Speaking scenario version without a PASSING card test of that exact content hash and, when its voice preset names an
-/// ElevenLabs voice, an approved and current licence (and consent where the voice is cloned or recorded). Provider-native live voices need no licence.</summary>
+/// <summary>Refuses to publish a Speaking scenario version without a PASSING card test of that exact content hash, a passing real-audio test (while
+/// aicc.speaking.live_test_required is on), a passing candidate exposure check (while aicc.speaking.exposure_check_required is on) and, when its voice
+/// preset names an ElevenLabs voice, an approved and current licence (and consent where the voice is cloned or recorded). Provider-native live voices need no licence.</summary>
 public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
 {
     public async Task<string?> CheckAsync(AiccAsset asset, AiccAssetVersion version, CancellationToken ct)
@@ -236,7 +237,7 @@ public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
         if (!passing)
             return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again.";
 
-        // The real-audio test is extra evidence unless the owner switches the requirement on (aicc.speaking.live_test_required).
+        // The real-audio test is required while aicc.speaking.live_test_required is on (the default since 5 Dec 2026); off, it is extra evidence.
         if (Tunables.AiccSpLiveTestRequired.Value)
         {
             var live = await db.AiccDocuments.AsNoTracking()
@@ -261,6 +262,19 @@ public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
 
             if (!livePassing)
                 return "A Speaking scenario cannot be published without a passing real-audio test of this exact version (the setting 'Require a passing real-audio test' is on). Run 'Test this card live' and finish it as passed.";
+        }
+
+        // Owner brief 5 Dec 2026 (S-03): the candidate exposure check (a static check of the compiled learner-facing types and this module's own card
+        // rendering; no database, no provider) must pass before any card goes live (aicc.speaking.exposure_check_required).
+        if (Tunables.AiccSpExposureCheckRequired.Value)
+        {
+            var exposure = AiccSpExposureCheck.Run();
+            if (!exposure.AllPass)
+            {
+                var failed = exposure.Rows.Where(r => !r.Pass).Select(r => r.Surface + ": " + r.Note).Take(3);
+                return "A Speaking scenario cannot be published while the candidate exposure check does not pass (the setting 'Require the candidate exposure check' is on): "
+                       + string.Join(" | ", failed);
+            }
         }
 
         var parsed = AiccSpParser.Parse(version.ContentJson);

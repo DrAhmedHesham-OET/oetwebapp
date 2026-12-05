@@ -282,7 +282,7 @@ internal static class AiccOetPdf
             col.Spacing(10);
             var typeLabel = AiccWrPrompts.LetterTypeLabel(c.LetterType);
             if (typeLabel.Length > 0) typeLabel = char.ToUpperInvariant(typeLabel[0]) + typeLabel[1..];
-            col.Item().Text($"{typeLabel} - {bodyWords} words in the body of the letter").FontColor(Grey);
+            col.Item().Text($"{typeLabel} - {bodyWords} words in the body of the letter ({AiccWrWordCount.DefinitionText})").FontColor(Grey);
             col.Item().Border(1).BorderColor(Edge).Padding(18).Column(paper =>
             {
                 paper.Spacing(8);
@@ -610,7 +610,7 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(task.Text).LineHeight(1.35f);
                     });
             }));
-        }, candidate: true);
+        }, candidate: true, onePage: true);
 
     /// <summary>The role-player card: one page with the setting, the role, the background and the response prompts that mirror the candidate's tasks.
     /// Nothing from the internal persona is printed here (no opening cue, disclosure rules, hidden facts or "do not" list): that is the separate
@@ -634,7 +634,7 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(prompt.Text).LineHeight(1.35f);
                     });
             }));
-        });
+        }, onePage: true);
 
     /// <summary>The confidential internal persona: everything the practice patient is set up with. It is never a hand-out, so it may run past one page.</summary>
     private static void AddPersonaDocument(PageDescriptor page, AiccSpScenario s, AiccSpInterlocutorCardView card, AiccLibVersionContext ctx)
@@ -650,11 +650,15 @@ internal static class AiccOetPdf
             {
                 body.Spacing(4);
                 SpLine(body, "Plays", card.Role);
+                // Printed so the reviewer can check them against the candidate card's patient (the validator also does).
+                SpLine(body, "Name", p.Name);
+                SpLine(body, "Age", p.Age);
                 SpLine(body, "Opening cue", p.OpeningLine);
                 SpLine(body, "Affect", p.EmotionalStance);
                 SpLine(body, "Communication style", p.CommunicationStyle);
                 SpLine(body, "Health literacy", p.HealthLiteracy);
                 SpList(body, "Fears and concerns", p.Fears);
+                body.Item().PaddingTop(2).Text(card.ExamNoCoaching ? "Exam mode: no coaching and no hidden hints." : "Coaching is not forbidden on this card: fix this before release.").Italic().FontColor(Grey);
             }));
             if (card.HiddenFacts.Count > 0)
                 col.Item().Element(e => Box(e, "Clinical facts and when they are disclosed", body =>
@@ -691,17 +695,17 @@ internal static class AiccOetPdf
                 }));
             if (card.ProhibitedActions.Count > 0)
                 col.Item().Element(e => Box(e, "The patient must never", body => SpList(body, "Do not", card.ProhibitedActions)));
-            // The author's notes plus the deterministic checks (specialist-knowledge tasks, timings the notes do not mention), so the reviewer sees both.
+            // The author's notes plus the deterministic checks (specialist-knowledge tasks, timings, safety topics and doses the notes do not mention), so the
+            // reviewer sees both. Review-only: set apart from the persona above by a rule, last in the document, never teaching material.
             var checks = AiccSpChecks.ClinicalReview(s).Select(AiccSpChecks.ReviewLine).ToList();
             if (s.ClinicalReviewNotes.Count > 0 || checks.Count > 0)
-                col.Item().Element(e => Box(e, "For the clinical reviewer to confirm", body =>
+                col.Item().PaddingTop(6).BorderTop(1.5f).BorderColor(Alert).PaddingTop(8).Element(e => Box(e, "REVIEW ONLY - clinical reviewer", body =>
                 {
                     body.Spacing(4);
-                    body.Item().Text("These timing, dose or monitoring points were not taken from a source, or the checks found wording to confirm. A clinical reviewer must confirm or correct each one before approval.").Italic().FontColor(Grey);
+                    body.Item().Text("Not teaching material and never part of a card. These timing, dose or monitoring points were not taken from a source, or the checks found wording to confirm. A clinical reviewer must confirm or correct each one before approval.").Italic().FontColor(Grey);
                     SpList(body, "To confirm", s.ClinicalReviewNotes);
                     SpList(body, "Found by the checks", checks);
                 }));
-            col.Item().Text(card.ExamNoCoaching ? "Exam mode: no coaching and no hidden hints." : "Coaching is not forbidden on this card: fix this before release.").Italic().FontColor(Grey);
         });
 
     private static void SpLine(ColumnDescriptor body, string label, string? value)
@@ -740,7 +744,10 @@ internal static class AiccOetPdf
 
     /// <param name="candidate">True for a page a candidate is handed (the Writing case-notes sheet and answer sheet, the Speaking candidate card): its footer names the version only,
     /// never the content hash or an approver.</param>
-    private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content, bool candidate = false)
+    /// <param name="onePage">True for a Speaking hand-out card (candidate or role-player): it must stay ONE A4 page, so content that would overflow is
+    /// scaled down to fit instead of running onto a second page. Writing pages never set it.</param>
+    private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content,
+        bool candidate = false, bool onePage = false)
     {
         page.Size(PageSizes.A4);
         page.Margin(34);
@@ -762,7 +769,10 @@ internal static class AiccOetPdf
                 head.Item().PaddingTop(6).Background(AlertBg).Border(1).BorderColor(Alert).Padding(6)
                     .Text("DRAFT FOR REVIEW. Not approved. For checking on paper only: do not give it to a candidate or publish it.").Bold().FontColor(Alert);
         });
-        page.Content().PaddingTop(14).Column(content);
+        var body = page.Content().PaddingTop(14);
+        (onePage ? body.ScaleToFit() : body).Column(content);
+        // The three Speaking outputs of one version (candidate card, role-player card, persona) carry the same short id, so a printed set can be matched.
+        var setId = area == "Speaking" ? " Version ID " + (ctx.Version.Id.Length > 8 ? ctx.Version.Id[..8] : ctx.Version.Id) + "." : string.Empty;
         page.Footer().Column(f =>
         {
             f.Item().LineHorizontal(0.5f).LineColor(Edge);
@@ -771,7 +781,7 @@ internal static class AiccOetPdf
                 r.RelativeItem().Text(t =>
                 {
                     t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Grey));
-                    t.Span($"{Brand}. {Disclaimer} {Provenance(ctx, candidate)}");
+                    t.Span($"{Brand}. {Disclaimer} {Provenance(ctx, candidate)}{setId}");
                 });
                 r.AutoItem().Text(t =>
                 {
@@ -804,8 +814,11 @@ internal static class AiccOetPdf
         return string.Create(CultureInfo.InvariantCulture, $"Version {ctx.Version.VersionNumber} (ref {hash}).{by}");
     }
 
+    // A box that would split with less than this much room left on the page starts on the next page, so a heading never ends a page alone (S-01).
+    private const float KeepWithBody = 110;
+
     private static void Box(IContainer container, string heading, Action<ColumnDescriptor> body)
-        => container.Border(1).BorderColor(Edge).Column(col =>
+        => container.EnsureSpace(KeepWithBody).Border(1).BorderColor(Edge).Column(col =>
         {
             col.Item().Background(Lavender).PaddingVertical(5).PaddingHorizontal(10).Text(heading).Bold().FontColor(Deep);
             col.Item().Padding(10).Column(body);

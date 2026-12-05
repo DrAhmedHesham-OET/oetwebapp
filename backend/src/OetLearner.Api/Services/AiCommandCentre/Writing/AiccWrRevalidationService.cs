@@ -70,6 +70,7 @@ public sealed class AiccWrRevalidationService(LearnerDbContext db) : IAiccWrReva
             all.Count(r => r.StoredBodyWordCount is { } stored && stored != r.ConventionBodyWords), truncated, skip2, take2,
             all.Skip(skip2).Take(take2).ToList(),
             "Read-only. No answer was changed, re-validated or invalidated: stored counts, validation flags, statuses and sign-offs are exactly as they were. "
-            + "The count shown is the platform convention shared with candidate grading; the earlier counter used a different token rule, so the two can differ.");
+            + "The count shown is the canonical counter of the Model Answer publish gate (W-08, 5 Dec 2026); the whitespace count beside it splits only on spaces, "
+            + "so a value such as 37.8 or mg/dL counts once there and twice here, and the two can differ by a word or two.");
     }
 }
