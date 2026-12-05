@@ -684,14 +684,14 @@ internal static class FreePracticeSelfCheck
                 ("book", "tutor-book", false), ("recall_package", "listening-recalls", false), ("speaking_session", "speaking-1session", false),
                 ("full_course", "full-handed-over", true), ("", Subscription.StandaloneAddonPlanId, false),
             ];
-            string[] addOnsCounted = ["pkg_quick_check", "pkg_exam_prep_pro", "pkg_oet_mastery"];
+            string[] addOnsCounted = ["pkg_quick_check", "pkg_exam_prep_pro", "pkg_oet_mastery", "pkg_writing_ultimate", "pkg_speaking_ultimate"];
             string[] addOnsNot = ["pkg_writing_pro", "pkg_speaking_starter", "pkg_mock_3", "pkg_lr_pro", "addon-5-letters", "tutor-book-addon", "addon-extend-90"];
 
             var plansOk = counted.All(p => FreePracticePaidTraining.Classify(p.Category, p.Code, false).Counts)
                 && notCounted.All(p => !FreePracticePaidTraining.Classify(p.Category, p.Code, p.External).Counts);
             var addOnsOk = addOnsCounted.All(c => FreePracticePaidTraining.ClassifyAddOn(c, "ai_package").Counts)
                 && addOnsNot.All(c => !FreePracticePaidTraining.ClassifyAddOn(c, "ai_package").Counts);
-            Add("T02", "Paid training: Full, Ultimate, Classic, Crash (incl. Writing and Speaking crash), combos, Basic English, Quick Check, Exam Prep Pro and OET Mastery count; a book, recalls, a single session, practice-credit packs, mocks and top-ups do not",
+            Add("T02", "Paid training: Full, Ultimate, Classic, Crash (incl. Writing and Speaking crash), combos, Basic English, Quick Check, Exam Prep Pro, OET Mastery, Writing Ultimate and Speaking Ultimate count; a book, recalls, a single session, practice-credit packs, mocks and top-ups do not",
                 plansOk && addOnsOk,
                 $"{counted.Length} course packages count, {notCounted.Length} do not; {addOnsCounted.Length} add-on packages count, {addOnsNot.Length} sampled ones do not. The full list, with every package of the store, is in Admin > Marketing > Free practice > Paid training.");
         }

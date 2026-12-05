@@ -71,11 +71,11 @@ The campaign is for learners who have not bought training yet. A learner who alr
 
 - **What "paid training" means.** A live paid enrolment record, the same records the website already trusts for access: a live course
   package (`Subscription`: Active, Freeze requested or Frozen, not past its end date, started) and a live add-on package
-  (`SubscriptionItem`: Quick Check `pkg_quick_check`, Exam Prep Pro `pkg_exam_prep_pro`, OET Mastery `pkg_oet_mastery`, inside its own
+  (`SubscriptionItem`: Quick Check `pkg_quick_check`, Exam Prep Pro `pkg_exam_prep_pro`, OET Mastery `pkg_oet_mastery`, Writing Ultimate `pkg_writing_ultimate`, Speaking Ultimate `pkg_speaking_ultimate`, inside its own
   dates and under a live parent). Counted by plan category and code, never by display name (`FreePracticePaidTraining.Classify` /
   `ClassifyAddOn`, one place).
   - **Counts:** Full course family (Full, Ultimate, Classic, Nursing and the TutorBook bundles), Crash course (with or without
-    assessments or TutorBook), Writing Crash, Speaking Crash, Double and Mega combos, Quick Check, Exam Prep Pro, OET Mastery, and
+    assessments or TutorBook), Writing Crash, Speaking Crash, Double and Mega combos, Quick Check, Exam Prep Pro, OET Mastery, Writing Ultimate, Speaking Ultimate, and
     Basic English (a paid recorded course; flagged "Confirm").
   - **Does not count:** a free **Trial**, a package still waiting for manual hand-over or handed over outside the website
     (`ManualDeliveryPolicy.IsExternalOnly`), the hidden `standalone-addon` container (its add-ons are judged on their own), and, flagged

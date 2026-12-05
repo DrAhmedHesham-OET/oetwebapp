@@ -13,7 +13,7 @@ namespace OetLearner.Api.Services.FreePractice;
 /// limits what the learner has paid for.
 ///
 /// The records are the ones the website already trusts for access: a live <see cref="Subscription"/> (a purchased or admin-allocated course
-/// package) and a live <see cref="SubscriptionItem"/> (a purchased add-on package such as Quick Check, Exam Prep Pro or OET Mastery). A
+/// package) and a live <see cref="SubscriptionItem"/> (a purchased add-on package such as Quick Check, Exam Prep Pro, OET Mastery or Writing / Speaking Ultimate). A
 /// package that expires, is cancelled, refunded or lapses stops counting by itself, so the learner is eligible again from their next window.
 /// A trial, a package still waiting for manual hand-over and a package handed over outside the website are not enrolments and never count.
 /// </summary>
@@ -33,8 +33,8 @@ internal static class FreePracticePaidTraining
     private static readonly SubscriptionStatus[] AddOnParentStatuses =
         [SubscriptionStatus.Active, SubscriptionStatus.Trial, SubscriptionStatus.FreezeRequested, SubscriptionStatus.Frozen];
 
-    /// <summary>Add-on packages the owner named: Quick Check, Exam Prep Pro and OET Mastery. Matched by code, never by display name.</summary>
-    internal static readonly IReadOnlyList<string> CountedAddOnCodes = ["pkg_quick_check", "pkg_exam_prep_pro", "pkg_oet_mastery"];
+    /// <summary>Add-on packages the owner named: Quick Check, Exam Prep Pro, OET Mastery, Writing Ultimate and Speaking Ultimate. Matched by code, never by display name.</summary>
+    internal static readonly IReadOnlyList<string> CountedAddOnCodes = ["pkg_quick_check", "pkg_exam_prep_pro", "pkg_oet_mastery", "pkg_writing_ultimate", "pkg_speaking_ultimate"];
 
     /// <summary>One live paid package a learner holds. <see cref="EndsAt"/> is null when it has no end date (or is frozen).</summary>
     internal sealed record Holding(string UserId, string Kind, string Code, string Name, DateTimeOffset? EndsAt, bool Frozen)
@@ -92,7 +92,7 @@ internal static class FreePracticePaidTraining
     {
         if (CountedAddOnCodes.Contains(code ?? string.Empty, StringComparer.OrdinalIgnoreCase))
         {
-            return (true, "Named by the owner: Quick Check, Exam Prep Pro and OET Mastery.", false);
+            return (true, "Named by the owner: Quick Check, Exam Prep Pro, OET Mastery, Writing Ultimate and Speaking Ultimate.", false);
         }
 
         return string.Equals(addonKind, "ai_package", StringComparison.OrdinalIgnoreCase)
@@ -151,7 +151,7 @@ internal static class FreePracticePaidTraining
             }
         }
 
-        // Add-on packages (Quick Check, Exam Prep Pro, OET Mastery): a live item under a live parent, the same window the Mastery ledger rule uses.
+        // Add-on packages (Quick Check, Exam Prep Pro, OET Mastery, Writing / Speaking Ultimate): a live item under a live parent, the same window the Mastery ledger rule uses.
         var codes = CountedAddOnCodes.ToArray();
         var items = from item in db.SubscriptionItems.AsNoTracking()
                     join parent in db.Subscriptions.AsNoTracking() on item.SubscriptionId equals parent.Id
