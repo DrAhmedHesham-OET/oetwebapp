@@ -225,7 +225,7 @@ public sealed class WritingEntitlementService(
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
             if (promo.CoolingDown)
             {
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
+                throw FreePracticeLimit.Create(promo);
             }
 
             var message = entitlement.Reason switch
@@ -271,7 +271,7 @@ public sealed class WritingEntitlementService(
         {
             if (promo.CoolingDown)
             {
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
+                throw FreePracticeLimit.Create(promo);
             }
 
             return new WritingStartAuthorization(

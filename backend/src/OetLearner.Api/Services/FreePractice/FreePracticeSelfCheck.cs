@@ -41,6 +41,7 @@ internal static class FreePracticeSelfCheck
         private readonly Dictionary<int, FreePracticePolicy> policies = new() { [1] = FreePracticePolicy.Launch, [2] = Six };
 
         public FreePracticePolicy Current { get; private set; }
+        public TimeZoneInfo? Zone;
         public FreePracticeWindowState? Window;
         public readonly List<(string Skill, int Units, DateTimeOffset At)> Ledger = [];
 
@@ -57,7 +58,7 @@ internal static class FreePracticeSelfCheck
 
         public FreePracticeRules.ConsumeResult Take(DateTimeOffset at, string skill, string mode = "")
         {
-            var result = FreePracticeRules.Consume(Window, WindowPolicy, Current, at, skill, mode);
+            var result = FreePracticeRules.Consume(Window, WindowPolicy, Current, at, skill, mode, Zone);
             if (result.Kind == FreePracticeConsumeKind.Granted)
             {
                 Window = result.State;
@@ -188,7 +189,7 @@ internal static class FreePracticeSelfCheck
             var text = error.Message;
             var utcReturn = returnAt.UtcDateTime;
             var copy = text.StartsWith("Keep your momentum going. You've used today's free practice allowance. Your free practice will be available again on ", StringComparison.Ordinal)
-                && text.EndsWith($" at {utcReturn.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.", StringComparison.Ordinal)
+                && text.EndsWith($" at {utcReturn.ToString("HH:mm", CultureInfo.InvariantCulture)} (UTC).", StringComparison.Ordinal)
                 && FreePracticeLimit.Title == "Keep your momentum going"
                 && !text.Contains("Subscription required", StringComparison.OrdinalIgnoreCase);
             var shape = error.StatusCode == StatusCodes.Status402PaymentRequired
@@ -196,14 +197,18 @@ internal static class FreePracticeSelfCheck
                 && error.FieldErrors.Any(f => f.Field == "returnAt")
                 && error.FieldErrors.Any(f => f.Field == "serverNow")
                 && error.FieldErrors.Any(f => f.Field == "partial" && f.Message == "false");
-            Add("W07", "After the last unit the refusal is the dedicated 'Keep your momentum going' state with the true return date and time, never 'Subscription required' or a UTC-only banner",
+            Add("W07", "After the last unit the refusal is the dedicated 'Keep your momentum going' state with the true return date and time on the learner's own clock, never 'Subscription required'",
                 copy && shape, text);
 
-            var cases = new (int Seconds, string Expected)[] { (1, "00:00:01"), (59, "00:00:59"), (3600, "01:00:00"), (11_520, "03:12:00"), (86_400, "24:00:00") };
+            var cases = new (int Seconds, string Expected)[]
+            {
+                (1, "00:00:01"), (59, "00:00:59"), (3600, "01:00:00"), (11_520, "03:12:00"), (86_399, "23:59:59"),
+                (86_400, "1 day 00:00:00"), (90_000, "1 day 01:00:00"), (172_800, "2 days 00:00:00"), (604_799, "6 days 23:59:59"),
+            };
             var wrong = cases.Where(c => FreePracticeLimit.Countdown(TimeSpan.FromSeconds(c.Seconds)) != c.Expected).ToList();
             var rounding = FreePracticeLimit.Countdown(TimeSpan.FromMilliseconds(500)) == "00:00:01"
                 && FreePracticeLimit.Countdown(TimeSpan.FromSeconds(-5)) == "00:00:00";
-            Add("W07b", "The live countdown is HH:MM:SS, rounds up to the second and never goes negative",
+            Add("W07b", "The live countdown is HH:MM:SS under a day and 'N days HH:MM:SS' from a day up (a week reads '6 days 23:59:59', never '167:59:59'), rounds up to the second and never goes negative",
                 wrong.Count == 0 && rounding, wrong.Count == 0 ? "All countdowns match." : $"Wrong for {string.Join(", ", wrong.Select(w => w.Seconds))} seconds.");
 
             var partial = FreePracticeLimit.Create(returnAt, now, partial: true);
@@ -475,6 +480,145 @@ internal static class FreePracticeSelfCheck
                 inside
                     ? "On: while a campaign covers an account its Free Mock Samples, free-sample papers and free-tier window grant nothing beside the pool."
                     : "OFF in Admin > Settings > All backend tunables (free_practice.samples_inside_pool): covered accounts currently keep their separate free entitlements as well as the pool.");
+        }
+
+
+        // P01 / P02 / P03 / P04 / C01 / C02 / X01 - the owner's requirements of 5 Dec 2026: day / week / month windows, separate cohorts,
+        // the learner's own clock, copy that follows the window, and the per-account block. Every example is the PDF's own.
+        {
+            // A Tuesday first use: the allowance is spent across the week and returns the FOLLOWING Tuesday, not seven days after it was used up.
+            var weekly = new FreePracticePolicy(5, 6, TimeSpan.FromHours(168), 1, 1, 2, 2, 4, FreePracticePeriod.Week);
+            var sim = new Sim();
+            sim.Adopt(weekly);
+            var spread = sim.Ok(Utc(3, 9, 0), L) && sim.Ok(Utc(4, 9, 0), L) && sim.Ok(Utc(5, 9, 0), L)
+                && sim.Ok(Utc(6, 9, 0), W) && sim.Ok(Utc(7, 9, 0), L) && sim.Window is { Used: 6 };
+            var saturday = sim.Take(Utc(7, 9, 30), L);
+            var mondayNight = sim.Take(Utc(9, 23, 59), L);
+            var tuesdayEarly = sim.Take(Utc(10, 8, 59, 59), L);
+            var tuesday = sim.Take(Utc(10, 9, 0), L);
+            Add("P01", "A weekly policy lets a learner spend the allowance across the 7 days, then returns the following Tuesday (not 7 days after the last use)",
+                spread && saturday.ReturnAt == Utc(10, 9, 0) && mondayNight.Kind == FreePracticeConsumeKind.Exhausted
+                && tuesdayEarly.Kind == FreePracticeConsumeKind.Exhausted && tuesday.Kind == FreePracticeConsumeKind.Granted
+                && sim.Window is { Used: 1 } fresh && fresh.StartedAt == Utc(10, 9, 0),
+                $"first use Tue 3 Nov 09:00, six units spent by Sat 7 Nov; blocked until {saturday.ReturnAt:O}; Mon 23:59 {mondayNight.Kind}; Tue 09:00 {tuesday.Kind}.");
+        }
+
+        {
+            // A monthly policy: first use 12 Oct returns 12 Nov even when the allowance was used up earlier (20 Oct); 31 Jan clamps to the last day.
+            var monthly = new FreePracticePolicy(6, 3, TimeSpan.FromHours(720), 1, 1, 2, 2, 4, FreePracticePeriod.Month);
+            var oct12 = new DateTimeOffset(2026, 10, 12, 9, 0, 0, TimeSpan.Zero);
+            var sim = new Sim();
+            sim.Adopt(monthly);
+            var spent = sim.Ok(oct12, L) && sim.Ok(oct12.AddDays(3), L) && sim.Ok(oct12.AddDays(8), L) && sim.Window is { Used: 3 };
+            var blocked = sim.Take(oct12.AddDays(20), L);
+            var nov11 = sim.Take(new DateTimeOffset(2026, 11, 11, 23, 59, 0, TimeSpan.Zero), L);
+            var nov12 = sim.Take(new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero), L);
+            var clamp = FreePracticeRules.WindowEnd(new DateTimeOffset(2027, 1, 31, 10, 0, 0, TimeSpan.Zero), FreePracticePeriod.Month, monthly.Span, null)
+                == new DateTimeOffset(2027, 2, 28, 10, 0, 0, TimeSpan.Zero);
+            Add("P02", "A monthly policy: first use on 12 Oct can use again from 12 Nov, wherever in the month the allowance was used up",
+                spent && blocked.ReturnAt == new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero)
+                && nov11.Kind == FreePracticeConsumeKind.Exhausted && nov12.Kind == FreePracticeConsumeKind.Granted && clamp,
+                $"used up on 20 Oct, blocked until {blocked.ReturnAt:O}; 11 Nov 23:59 {nov11.Kind}; 12 Nov 09:00 {nov12.Kind}; 31 Jan clamps to 28 Feb: {clamp}.");
+        }
+
+        {
+            // The window is counted on the learner's own calendar: a London learner whose clocks go back mid-week still gets the same wall-clock
+            // time on the following Tuesday, and a Cairo learner whose first use falls just after local midnight returns on the same local date.
+            var london = FreePracticeZones.Find("Europe/London");
+            var cairo = FreePracticeZones.Find("Africa/Cairo");
+            var zonesKnown = london.Id == "Europe/London" && cairo.Id == "Africa/Cairo";
+            var londonStart = new DateTimeOffset(2026, 10, 19, 23, 30, 0, TimeSpan.Zero); // Tue 20 Oct 00:30 BST
+            var londonEnd = FreePracticeRules.WindowEnd(londonStart, FreePracticePeriod.Week, TimeSpan.FromHours(168), london);
+            var londonLocal = TimeZoneInfo.ConvertTime(londonEnd, london);
+            var cairoStart = new DateTimeOffset(2026, 10, 11, 21, 30, 0, TimeSpan.Zero); // Mon 12 Oct 00:30 Cairo
+            var cairoEnd = FreePracticeRules.WindowEnd(cairoStart, FreePracticePeriod.Month, TimeSpan.FromHours(720), cairo);
+            var cairoLocal = TimeZoneInfo.ConvertTime(cairoEnd, cairo);
+            var ok = zonesKnown
+                && londonLocal is { Year: 2026, Month: 10, Day: 27, Hour: 0, Minute: 30 }
+                && cairoLocal is { Year: 2026, Month: 11, Day: 12, Hour: 0, Minute: 30 };
+            Add("P03", "A day, week or month ends on the learner's own calendar: same local clock time one week or month later, across a clock change",
+                ok,
+                zonesKnown
+                    ? $"London Tue 20 Oct 00:30 -> {londonLocal:ddd d MMM HH:mm}; Cairo 12 Oct 00:30 -> {cairoLocal:ddd d MMM HH:mm}."
+                    : "This server has no time zone data for Europe/London or Africa/Cairo, so local times fall back to UTC: install tzdata on the host.");
+        }
+
+        {
+            var returnAt = Utc(10, 9, 0);
+            var now = Utc(3, 9, 0);
+            var cairoMsg = FreePracticeLimit.Create(returnAt, now, false, "week", "Africa/Cairo").Message;
+            var londonMsg = FreePracticeLimit.Create(new DateTimeOffset(2026, 7, 14, 10, 0, 0, TimeSpan.Zero), now, false, "week", "Europe/London").Message;
+            var londonKnown = FreePracticeZones.Find("Europe/London").Id == "Europe/London" && FreePracticeZones.Find("Africa/Cairo").Id == "Africa/Cairo";
+            var local = londonKnown
+                && cairoMsg.EndsWith("on 10 November 2026 at 11:00 (UTC+02:00).", StringComparison.Ordinal)
+                && londonMsg.EndsWith("on 14 July 2026 at 11:00 (UTC+01:00).", StringComparison.Ordinal);
+            var day = FreePracticeLimit.Create(returnAt, now, false, "day", null).Message;
+            var week = FreePracticeLimit.Create(returnAt, now, false, "week", null).Message;
+            var month = FreePracticeLimit.Create(returnAt, now, false, "month", null).Message;
+            var weekPartial = FreePracticeLimit.Create(returnAt, now, true, "week", null).Message;
+            var monthPartial = FreePracticeLimit.Create(returnAt, now, true, "month", null).Message;
+            var words = day.Contains("used today's free practice allowance", StringComparison.Ordinal)
+                && week.Contains("used this week's free practice allowance", StringComparison.Ordinal)
+                && month.Contains("used this month's free practice allowance", StringComparison.Ordinal)
+                && weekPartial.Contains("than is left for this week, but", StringComparison.Ordinal)
+                && monthPartial.Contains("than is left for this month, but", StringComparison.Ordinal)
+                && !week.Contains("today", StringComparison.Ordinal) && !month.Contains("today", StringComparison.Ordinal);
+            Add("P04", "The learner's message follows the window ('today' / 'this week' / 'this month') and states the return time on the learner's own clock, not UTC",
+                words && local,
+                londonKnown ? $"Cairo: {cairoMsg} | London: {londonMsg}" : "This server has no time zone data for Europe/London or Africa/Cairo, so the return time cannot be shown in local time: install tzdata on the host.");
+        }
+
+        {
+            // Separate cohorts: one rule puts a learner in exactly one cohort; each cohort uses its own policy at the same time, independently.
+            var forNew = new FreePracticePolicy(7, 6, TimeSpan.FromHours(168), 1, 1, 2, 2, 4, FreePracticePeriod.Week, FreePracticeCohort.New);
+            var forExisting = new FreePracticePolicy(8, 3, TimeSpan.FromHours(720), 1, 1, 2, 2, 4, FreePracticePeriod.Month, FreePracticeCohort.Existing);
+            var all = new[] { FreePracticePolicy.Launch, Six, forNew, forExisting };
+            var cohortNew = FreePracticeRules.CohortOf(activation, newAccount);
+            var cohortOld = FreePracticeRules.CohortOf(activation, oldAccount);
+            var boundary = FreePracticeRules.CohortOf(activation, activation) == FreePracticeCohort.New
+                && FreePracticeRules.CohortOf(activation, activation.AddTicks(-1)) == FreePracticeCohort.Existing;
+
+            var newSim = new Sim();
+            newSim.Adopt(FreePracticeRules.PolicyForCohort(all, cohortNew)!);
+            var existingSim = new Sim();
+            existingSim.Adopt(FreePracticeRules.PolicyForCohort(all, cohortOld)!);
+            var newGets = Enumerable.Range(0, 6).Count(i => newSim.Ok(Utc(16, 9, i), L));
+            var existingGets = Enumerable.Range(0, 3).Count(i => existingSim.Ok(Utc(16, 9, i), L));
+            var newStillOpen = newSim.Window is { Used: 6 } && !newSim.Ok(Utc(16, 10, 0), L);
+            var existingStopped = !existingSim.Ok(Utc(16, 10, 0), L) && existingSim.Window is { Used: 3 };
+            var existingNextMonth = existingSim.Take(new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero), L).Kind == FreePracticeConsumeKind.Granted;
+            var newNextWeek = newSim.Take(Utc(23, 9, 0), L).Kind == FreePracticeConsumeKind.Granted;
+            Add("C01", "Two cohort policies run at once (6 per week for new registrations, 3 per month for existing learners): each learner uses and waits on their own allowance",
+                cohortNew == FreePracticeCohort.New && cohortOld == FreePracticeCohort.Existing && boundary
+                && newGets == 6 && existingGets == 3 && newStillOpen && existingStopped && existingNextMonth && newNextWeek,
+                $"new learner {newGets}/6 then blocked, back after a week: {newNextWeek}; existing learner {existingGets}/3 then blocked, back after a month: {existingNextMonth}; created at the activation instant is New.");
+
+            var fallback = FreePracticeRules.PolicyForCohort(all, FreePracticeCohort.New)?.Version == 7
+                && FreePracticeRules.PolicyForCohort(new[] { FreePracticePolicy.Launch, Six }, FreePracticeCohort.New) is null
+                && FreePracticeRules.PolicyForCohort(new[] { forNew with { Retired = true }, Six }, FreePracticeCohort.New) is null
+                && FreePracticeRules.PolicyForCohort(new[] { forNew, forNew with { Version = 9, Allowance = 4 } }, FreePracticeCohort.New)?.Allowance == 4;
+            var reach = FreePracticeRules.CohortsOf(FreePracticeAudience.NewOnly) is [FreePracticeCohort.New]
+                && FreePracticeRules.CohortsOf(FreePracticeAudience.ExistingOnly) is [FreePracticeCohort.Existing]
+                && FreePracticeRules.CohortsOf(FreePracticeAudience.Both).Count == 2
+                && FreePracticeRules.CohortsOf(FreePracticeAudience.FirstAll).Count == 2;
+            Add("C02", "A cohort without a policy of its own (or whose policy was removed) uses the campaign default; the newest version of a cohort's policy wins; the audience limits which cohorts exist",
+                fallback && reach, "New / Existing resolve to their own newest policy, otherwise to the default; a removed policy is skipped; New-only reaches only New, Existing-only only Existing.");
+        }
+
+        {
+            // The per-account block: a blocked learner is never covered; lifting it covers them again; nothing else about the rule changes.
+            var asOf = Utc(15, 12, 0);
+            var campaign = new FreePracticeCampaign
+            {
+                Id = "fpc-selfcheck", State = FreePracticeStates.Active, Enabled = true, CurrentActivationId = "fpw-selfcheck",
+            };
+            var learner = ApplicationUserRoles.Learner;
+            var before = FreePracticeCoverage.Decide(campaign, FreePracticeAudience.Both, activation, learner, oldAccount, asOf);
+            var blocked = FreePracticeCoverage.Decide(campaign, FreePracticeAudience.Both, activation, learner, oldAccount, asOf, excluded: true);
+            var lifted = FreePracticeCoverage.Decide(campaign, FreePracticeAudience.Both, activation, learner, oldAccount, asOf, excluded: false);
+            Add("X01", "A blocked learner is not covered by the campaign (no free practice, paid access untouched); lifting the block covers them again at once",
+                before && !blocked && lifted,
+                "Covered -> blocked -> covered again. The block is checked on every start, so it applies at once to new usage; past ledger rows, windows and enrolments are never edited. Sign-in and paid access are not part of the campaign and are never touched.");
         }
 
         return rows;

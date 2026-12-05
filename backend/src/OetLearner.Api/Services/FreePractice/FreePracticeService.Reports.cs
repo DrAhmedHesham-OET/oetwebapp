@@ -40,8 +40,10 @@ public sealed partial class FreePracticeService
         var versionMap = versions.ToDictionary(v => v.VersionNumber);
         var policyViews = versions
             .Select(v => new FreePracticePolicyView(
-                v.VersionNumber, v.Allowance, v.WindowHours, ToRateCard(v), v.EffectiveFrom, v.CreatedBy, v.CreatedByName,
-                v.CreatedAt, v.Source, v.Reason, v.PreviousVersion, v.VersionNumber == campaign.CurrentPolicyVersion,
+                v.VersionNumber, v.Allowance, v.WindowHours, v.Period, v.Cohort, v.RetiredAt is not null, ToRateCard(v),
+                v.EffectiveFrom, v.CreatedBy, v.CreatedByName,
+                v.CreatedAt, v.Source, v.Reason, v.PreviousVersion,
+                SlotCurrent(campaign, versions, v.Cohort)?.VersionNumber == v.VersionNumber,
                 windows.Count(w => w.PolicyVersion == v.VersionNumber && WindowEnd(w, versionMap) > now)))
             .OrderByDescending(v => v.Version)
             .ToList();
@@ -82,14 +84,43 @@ public sealed partial class FreePracticeService
             await BuildDiagnosticsAsync(db, campaignId, windows, versionMap, enrolled, now, ct),
             await BuildCommercialAsync(db, campaign, ct),
             audit,
+            BuildCohortRule(campaign, waves),
+            await LoadExclusionsAsync(db, campaignId, ct),
             now);
+    }
+
+    /// <summary>
+    /// The one rule that puts a learner in a cohort, shown to the administrator (requirement 3 of 5 Dec 2026): the campaign's activation
+    /// timestamp splits accounts into Existing (created before it) and New (created at or after it). Before activation the cut-off is the
+    /// scheduled start when there is one, and is only fixed at the moment of activation.
+    /// </summary>
+    private static FreePracticeCohortRule BuildCohortRule(FreePracticeCampaign campaign, IReadOnlyList<FreePracticeActivationWave> waves)
+    {
+        var wave = campaign.CurrentActivationId is null
+            ? waves.OrderByDescending(w => w.SequenceNumber).FirstOrDefault()
+            : waves.FirstOrDefault(w => w.Id == campaign.CurrentActivationId);
+        var fixedAt = wave is not null;
+        DateTimeOffset? cutOff = wave?.ActivatedAt ?? campaign.ScheduledStartAt;
+
+        var rule = "Each learner belongs to exactly one cohort of this campaign, decided by when their account was created. ";
+        rule += cutOff is { } at
+            ? $"Created before {at.UtcDateTime:d MMM yyyy HH:mm} UTC ({(fixedAt ? "the moment this campaign was activated" : "the scheduled start")}): Existing learners. Created at or after it: New registrations."
+            : "Created before the moment the campaign is activated: Existing learners. Created at or after it: New registrations. The exact time is fixed when the campaign is activated.";
+        return new FreePracticeCohortRule(cutOff, fixedAt, rule, FreePracticeRules.CohortsOf(campaign.AudienceChoice));
     }
 
     private sealed record WindowRow(string Id, string UserId, int PolicyVersion, DateTimeOffset StartedAt, int Used, DateTimeOffset? CooldownUntil);
 
-    /// <summary>When a window ends: the cooldown if the allowance was used up, otherwise one window length after its first debit.</summary>
+    /// <summary>
+    /// When a window ends: the cooldown if the allowance was used up, otherwise the end of its window (one day, week or month after its first
+    /// debit, or one fixed length for the earlier rule). Totals across learners count a day, week or month on a UTC calendar; the learner's own
+    /// clock decides their real return time (see <see cref="FreePracticePolicy.EndOf"/>).
+    /// </summary>
     private static DateTimeOffset WindowEnd(WindowRow w, IReadOnlyDictionary<int, FreePracticePolicyVersion> versions)
-        => w.CooldownUntil ?? w.StartedAt.AddHours(versions.TryGetValue(w.PolicyVersion, out var v) ? v.WindowHours : 24);
+        => w.CooldownUntil
+           ?? (versions.TryGetValue(w.PolicyVersion, out var v)
+               ? FreePracticeRules.WindowEnd(w.StartedAt, v.Period, TimeSpan.FromHours(v.WindowHours), null)
+               : w.StartedAt.AddHours(24));
 
     private static async Task<FreePracticeDiagnostics> BuildDiagnosticsAsync(
         LearnerDbContext db, string campaignId, IReadOnlyList<WindowRow> windows,
@@ -244,11 +275,12 @@ public sealed partial class FreePracticeService
         var lowered = query.ToLowerInvariant();
         var user = await db.Users.AsNoTracking()
             .Where(u => u.Id == query || u.Email.ToLower() == lowered)
-            .Select(u => new { u.Id, u.Email, u.Role, u.CreatedAt })
+            .Select(u => new { u.Id, u.Email, u.Role, u.CreatedAt, u.Timezone })
             .FirstOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("free_practice_account_not_found", "No account matches that id or email address.");
 
         var isLearner = string.Equals(user.Role, ApplicationUserRoles.Learner, StringComparison.Ordinal);
+        var zone = FreePracticeZones.Find(LearnerTimeZone.Canonical(user.Timezone));
         var now = clock.GetUtcNow();
         var campaigns = await db.FreePracticeCampaigns.AsNoTracking().OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
         var result = new List<FreePracticeAuditCampaign>();
@@ -262,7 +294,9 @@ public sealed partial class FreePracticeService
                     .OrderByDescending(w => w.SequenceNumber)
                     .FirstOrDefaultAsync(ct)
                 : await db.FreePracticeActivationWaves.AsNoTracking().FirstOrDefaultAsync(w => w.Id == campaign.CurrentActivationId, ct);
-            var eligible = isLearner && wave is not null && InAudience(wave, user.CreatedAt);
+            var excluded = isLearner && await IsExcludedAsync(db, campaign.Id, user.Id, ct);
+            var eligible = isLearner && wave is not null && InAudience(wave, user.CreatedAt) && !excluded;
+            var cohort = isLearner && wave is not null ? FreePracticeRules.CohortOf(wave.ActivatedAt, user.CreatedAt) : null;
             var enrolled = await db.FreePracticeEnrolments.AsNoTracking().AnyAsync(e => e.CampaignId == campaign.Id && e.UserId == user.Id, ct);
             var window = await db.FreePracticeWindows.AsNoTracking()
                 .FirstOrDefaultAsync(w => w.CampaignId == campaign.Id && w.UserId == user.Id, ct);
@@ -275,9 +309,10 @@ public sealed partial class FreePracticeService
                     u.CreatedAt, u.Skill, u.Mode, u.FundingSource, u.Units, u.Outcome, u.OutcomeReason, u.PolicyVersion, u.AttemptKey))
                 .ToList();
 
-            if (!eligible && !enrolled && window is null && ledger.Count == 0) continue;
+            if (!eligible && !enrolled && !excluded && window is null && ledger.Count == 0) continue;
 
             int? used = null, allowance = null, remaining = null, version = null;
+            string? windowPeriod = null;
             DateTimeOffset? started = null, cooldown = null, next = null;
             if (window is not null)
             {
@@ -286,7 +321,8 @@ public sealed partial class FreePracticeService
                 used = window.UsedCount;
                 allowance = windowPolicy.Allowance;
                 version = window.PolicyVersion;
-                var end = window.WindowStartedAt + windowPolicy.Span;
+                windowPeriod = windowPolicy.Period;
+                var end = windowPolicy.EndOf(window.WindowStartedAt, zone);
                 var left = Math.Max(0, windowPolicy.Allowance - window.UsedCount);
                 remaining = window.CooldownUntil is { } c && c > now ? 0 : now >= end ? windowPolicy.Allowance : left;
                 cooldown = window.CooldownUntil is { } cu && cu > now ? cu : null;
@@ -294,8 +330,8 @@ public sealed partial class FreePracticeService
             }
 
             result.Add(new FreePracticeAuditCampaign(
-                campaign.Id, campaign.Name, EffectiveState(campaign), eligible, enrolled, used, allowance, remaining, version,
-                started, cooldown, next, ledger));
+                campaign.Id, campaign.Name, EffectiveState(campaign), eligible, enrolled, excluded, cohort, windowPeriod,
+                used, allowance, remaining, version, started, cooldown, next, ledger));
         }
 
         return new FreePracticeAccountAudit(user.Id, user.Email, user.CreatedAt, isLearner, result);
@@ -375,7 +411,10 @@ public sealed partial class FreePracticeService
         Row("campaign", "audience", c.AudienceChoice);
         Row("campaign", "activated_at_utc", c.ActivatedAt?.UtcDateTime.ToString("O", inv));
         Row("campaign", "allowance_units", c.Allowance);
+        Row("campaign", "window_period", c.Period);
         Row("campaign", "window_hours", c.WindowHours);
+        Row("campaign", "cohort_policies", c.CohortPolicies);
+        Row("campaign", "blocked_accounts", detail.Exclusions.Count);
         Row("campaign", "policy_version", c.CurrentPolicyVersion);
         Row("campaign", "enrolled_accounts", c.Enrolled);
         Row("usage", "unique_users", d.UniqueUsers);
@@ -492,6 +531,27 @@ public sealed partial class FreePracticeService
             .CountAsync(u => u.FundingSource == FreePracticeFunding.Promo && u.Outcome == FreePracticeOutcomes.Committed && u.Units < 1, ct);
         rows.Add(new FreePracticeCheckRow("D08", "Live: every committed promotional attempt records the units it was charged",
             badLedger == 0, $"{badLedger} committed attempt(s) with no units."));
+
+        // D09 - a cohort's own policy only exists for a cohort its campaign's audience reaches (otherwise it could never apply).
+        var strandedPolicies = campaigns.Sum(c => CohortPoliciesInForce(versions.Where(v => v.CampaignId == c.Id))
+            .Count(v => !FreePracticeRules.CohortsOf(c.AudienceChoice).Contains(v.Cohort)));
+        rows.Add(new FreePracticeCheckRow("D09", "Live: every cohort policy in force belongs to a cohort its campaign's audience reaches",
+            strandedPolicies == 0, $"{versions.Count(v => v.Cohort != FreePracticeCohort.Both && v.RetiredAt is null)} cohort policy version(s) in force, {strandedPolicies} stranded."));
+
+        // D10 - every policy row has a known cohort and period, and every campaign's default (the pointer) is a BOTH row.
+        var badPolicyRows = versions.Count(v => !FreePracticeCohort.IsValid(v.Cohort)
+                || (v.Period != FreePracticePeriod.Hours && !FreePracticePeriod.IsAdminChoice(v.Period)))
+            + campaigns.Count(c => versions.FirstOrDefault(v => v.CampaignId == c.Id && v.VersionNumber == c.CurrentPolicyVersion) is { } d
+                && d.Cohort != FreePracticeCohort.Both);
+        rows.Add(new FreePracticeCheckRow("D10", "Live: every policy row has a known cohort and period, and every campaign default is an all-learners row",
+            badPolicyRows == 0, $"{versions.Count} policy version(s) checked, {badPolicyRows} problem(s)."));
+
+        // D11 - every block points at a recorded campaign and an existing learner account.
+        var orphanBlocks = await db.FreePracticeExclusions.AsNoTracking()
+            .CountAsync(e => !db.FreePracticeCampaigns.Any(c => c.Id == e.CampaignId) || !db.Users.Any(u => u.Id == e.UserId), ct);
+        var blocks = await db.FreePracticeExclusions.AsNoTracking().CountAsync(ct);
+        rows.Add(new FreePracticeCheckRow("D11", "Live: every blocked account points at a recorded campaign and an existing account",
+            orphanBlocks == 0, $"{blocks} block(s) on record, {orphanBlocks} pointing at something that no longer exists."));
 
         var passed = rows.Count(r => r.Passed);
         return new FreePracticeSelfCheckReport(now, passed, rows.Count - passed, rows);

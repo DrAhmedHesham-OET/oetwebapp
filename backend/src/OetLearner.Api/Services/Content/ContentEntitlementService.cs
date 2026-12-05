@@ -290,9 +290,9 @@ public sealed class ContentEntitlementService(
             && !string.IsNullOrWhiteSpace(userId))
         {
             var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, "exam", ct);
-            if (limit.CooldownUntil is { } returnAt)
+            if (limit.CooldownUntil is not null)
             {
-                throw FreePracticeLimit.Create(returnAt, DateTimeOffset.UtcNow, limit.Partial);
+                throw FreePracticeLimit.Create(limit);
             }
         }
 

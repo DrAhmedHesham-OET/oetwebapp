@@ -8,10 +8,17 @@ public sealed record FreePracticeActor(string Id, string Name);
 /// <summary>Units each activity costs from the promotional pool. Read-only: it follows the website billing prices, there is no second price list.</summary>
 public sealed record FreePracticeRateCard(int Listening, int Reading, int Writing, int SpeakingCard, int SpeakingExam);
 
+/// <param name="Period">hours (the earlier fixed-length rule), day, week or month.</param>
+/// <param name="Cohort">BOTH (the campaign default), NEW or EXISTING: who this policy is for.</param>
+/// <param name="Retired">The cohort's own policy was removed; its learners use the default from their next window.</param>
+/// <param name="IsCurrent">The version new windows of its cohort start under.</param>
 public sealed record FreePracticePolicyView(
     int Version,
     int Allowance,
     int WindowHours,
+    string Period,
+    string Cohort,
+    bool Retired,
     FreePracticeRateCard Costs,
     DateTimeOffset EffectiveFrom,
     string CreatedBy,
@@ -39,6 +46,8 @@ public sealed record FreePracticeCampaignSummary(
     int CurrentPolicyVersion,
     int Allowance,
     int WindowHours,
+    string Period,
+    int CohortPolicies,
     string? WaveId,
     int Enrolled);
 
@@ -47,11 +56,9 @@ public sealed record FreePracticeOverview(
     string? ActiveCampaignId,
     FreePracticeRateCard RateCard,
     int DefaultAllowance,
-    int DefaultWindowHours,
+    string DefaultPeriod,
     int AllowanceMin,
     int AllowanceMax,
-    int WindowHoursMin,
-    int WindowHoursMax,
     DateTimeOffset ServerNowUtc);
 
 public sealed record FreePracticeWaveView(
@@ -106,6 +113,16 @@ public sealed record FreePracticeCommercial(
 
 public sealed record FreePracticeAuditEntry(DateTimeOffset At, string Actor, string Action, string? Details);
 
+/// <summary>The rule that puts a learner in a cohort, and which cohorts the campaign's audience reaches.</summary>
+public sealed record FreePracticeCohortRule(
+    DateTimeOffset? CutOff,
+    bool CutOffFixed,
+    string Rule,
+    IReadOnlyList<string> Cohorts);
+
+/// <summary>One blocked learner: admin-only, never shown to a candidate.</summary>
+public sealed record FreePracticeExclusionView(string UserId, string? Email, string? Note, string AddedByName, DateTimeOffset AddedAt);
+
 public sealed record FreePracticeCampaignDetail(
     FreePracticeCampaignSummary Campaign,
     IReadOnlyList<FreePracticePolicyView> Policies,
@@ -113,6 +130,8 @@ public sealed record FreePracticeCampaignDetail(
     FreePracticeDiagnostics Diagnostics,
     FreePracticeCommercial Commercial,
     IReadOnlyList<FreePracticeAuditEntry> Audit,
+    FreePracticeCohortRule Cohorts,
+    IReadOnlyList<FreePracticeExclusionView> Exclusions,
     DateTimeOffset ServerNowUtc);
 
 public sealed record FreePracticeActivationPreview(
@@ -124,6 +143,7 @@ public sealed record FreePracticeActivationPreview(
     bool NewSignupsQualify,
     int Allowance,
     int WindowHours,
+    string Period,
     FreePracticeRateCard Costs,
     DateTimeOffset ActivationTime,
     bool StartsNow,
@@ -132,11 +152,17 @@ public sealed record FreePracticeActivationPreview(
     bool CanActivate,
     IReadOnlyList<string> Notes);
 
+/// <param name="Cohort">BOTH, NEW or EXISTING: the policy being previewed.</param>
+/// <param name="HasOwnPolicy">False for a cohort that has no policy of its own yet: "current" is then the default it falls back to.</param>
 public sealed record FreePracticePolicyPreview(
+    string Cohort,
+    bool HasOwnPolicy,
     int CurrentVersion,
     int CurrentAllowance,
+    string CurrentPeriod,
     int CurrentWindowHours,
     int NewAllowance,
+    string NewPeriod,
     int NewWindowHours,
     bool Changed,
     DateTimeOffset EffectiveFrom,
@@ -162,6 +188,9 @@ public sealed record FreePracticeAuditCampaign(
     string State,
     bool Eligible,
     bool Enrolled,
+    bool Excluded,
+    string? Cohort,
+    string? WindowPeriod,
     int? WindowUsedUnits,
     int? WindowAllowance,
     int? WindowRemaining,
@@ -195,7 +224,7 @@ public sealed record FreePracticeCampaignCreate(
     string Name,
     string AudienceChoice,
     int Allowance,
-    int? WindowHours,
+    string? Period,
     DateTimeOffset? ScheduledStartAt,
     DateTimeOffset? ScheduledEndAt);
 
@@ -209,4 +238,11 @@ public sealed record FreePracticeCampaignEdit(
 
 public sealed record FreePracticeActivateRequest(bool Confirm, string ExpectedAudience, bool StartNow);
 
-public sealed record FreePracticePolicyEdit(int Allowance, int? WindowHours, string? Reason, bool Confirm);
+/// <summary>An allowance / window edit. <paramref name="Period"/> is day, week or month (null keeps the policy's own); <paramref name="Cohort"/> is BOTH (default), NEW or EXISTING.</summary>
+public sealed record FreePracticePolicyEdit(int Allowance, string? Period, string? Cohort, string? Reason, bool Confirm);
+
+/// <summary>Removes NEW's or EXISTING's own policy so that cohort uses the campaign default from its next window.</summary>
+public sealed record FreePracticePolicyRemove(string Cohort, string? Reason, bool Confirm);
+
+/// <summary>Blocks one learner from the campaign: <paramref name="Identifier"/> is their email address or account id.</summary>
+public sealed record FreePracticeExclusionAdd(string Identifier, string? Note);

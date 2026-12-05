@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils';
  * The Free Practice Campaign's one candidate-facing refusal. Every Listening, Reading, Writing and Speaking start point shows THIS
  * state, never the generic "Subscription required" panel. Owner-approved card (11 Nov 2026, "Final UI and Logic Updates"): a gold
  * "Free Practice Limit Reached" badge on a strong purple card, the title, the true return date and time in the candidate's own time
- * zone, a live HH:MM:SS countdown beneath it, a prominent packages button and a way back.
+ * zone, a live countdown beneath it (HH:MM:SS under a day, "6 days 23:59:59" from a day up, never "167:59:59"), a prominent packages
+ * button and a way back. The wording follows the allowance window the administrator chose (today, this week or this month; 5 Dec 2026).
  * It never shows a credit count, a cost, a balance, a deduction or a progress meter.
  */
 
@@ -40,6 +41,38 @@ interface FreePracticeLimitInfo {
   returnAtMs: number;
   /** Free practice is not used up, but what is left does not cover this activity. */
   partial: boolean;
+  /** The allowance window the refusal belongs to: decides "today", "this week" or "this month". */
+  period: FreePracticeLimitPeriod;
+}
+
+/** day, week or month, or "other" for an unusual fixed-length window that gets neutral wording. */
+export type FreePracticeLimitPeriod = 'day' | 'week' | 'month' | 'other';
+
+function normalisePeriod(value: string | null | undefined): FreePracticeLimitPeriod {
+  return value === 'week' || value === 'month' || value === 'other' ? value : 'day';
+}
+
+/** The window of a free-practice refusal error (its `period` field); a day when the server sent none, which is the original wording. */
+export function periodOfFreePracticeError(err: { fieldErrors?: Array<{ field?: string; message?: string }> }): FreePracticeLimitPeriod {
+  return normalisePeriod(err.fieldErrors?.find((entry) => entry.field === 'period')?.message);
+}
+
+/** The sentence the card opens with, in the window's own words. Mirrors FreePracticeLimit.Used / Left on the server. */
+export function freePracticeLead(period: FreePracticeLimitPeriod, partial: boolean): string {
+  if (partial) {
+    const left = period === 'week' ? 'this week' : period === 'month' ? 'this month' : period === 'other' ? 'now' : 'today';
+    return `This activity needs more free practice than is left for ${left}, but you can still start a shorter activity now.`;
+  }
+  switch (period) {
+    case 'week':
+      return "You've used this week's free practice allowance.";
+    case 'month':
+      return "You've used this month's free practice allowance.";
+    case 'other':
+      return "You've used your free practice allowance for now.";
+    default:
+      return "You've used today's free practice allowance.";
+  }
 }
 
 let latestFreePracticeLimit: FreePracticeLimitInfo | null = null;
@@ -53,15 +86,27 @@ export function recordFreePracticeLimit(err: { fieldErrors?: Array<{ field?: str
   const returnAtMs = Date.parse(find('returnAt') ?? '');
   const serverNowMs = Date.parse(find('serverNow') ?? '');
   latestFreePracticeLimit = Number.isFinite(returnAtMs) && Number.isFinite(serverNowMs)
-    ? { remainingMs: Math.max(0, returnAtMs - serverNowMs), receivedAt: monotonicNow(), returnAtMs, partial: find('partial') === 'true' }
+    ? {
+        remainingMs: Math.max(0, returnAtMs - serverNowMs),
+        receivedAt: monotonicNow(),
+        returnAtMs,
+        partial: find('partial') === 'true',
+        period: normalisePeriod(find('period')),
+      }
     : null;
 }
 
-/** "03:12:00": the time left as HH:MM:SS, rounded up to the second. */
+/**
+ * The time left, rounded up to the second: "03:12:00" under a day and "6 days 23:59:59" from a day up (a week's window must never
+ * read "167:59:59").
+ */
 export function formatCountdown(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
+  const days = Math.floor(seconds / 86_400);
+  const rest = seconds % 86_400;
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
+  const clock = `${pad(Math.floor(rest / 3600))}:${pad(Math.floor((rest % 3600) / 60))}:${pad(rest % 60)}`;
+  return days === 0 ? clock : `${days} ${days === 1 ? 'day' : 'days'} ${clock}`;
 }
 
 /** True for the message of a free-practice refusal. */
@@ -71,22 +116,33 @@ export function isFreePracticeLimitMessage(message: string | null | undefined): 
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
+/** The window the message words ("today", "this week", "this month"); a day when it says none, which is the original wording. */
+function periodFromMessage(message: string): FreePracticeLimitPeriod {
+  if (message.includes('this week')) return 'week';
+  if (message.includes('this month')) return 'month';
+  if (message.includes('for now')) return 'other';
+  return 'day';
+}
+
 /**
  * Fallback for a client that surfaced only the message text and dropped the error's fields: the server sentence ends with the
- * return time in UTC ("... will be available again on 15 November 2026 at 17:12 UTC."), which is read back into a real instant. The
- * countdown then runs from this device's clock, which is the best a client can do without the server's own timestamps.
+ * return time on the learner's own clock and its offset ("... will be available again on 15 November 2026 at 19:12 (UTC+02:00)."),
+ * or the earlier UTC form ("... at 17:12 UTC."), which is read back into a real instant. The countdown then runs from this device's
+ * clock, which is the best a client can do without the server's own timestamps.
  */
 function returnFromMessage(message: string): FreePracticeLimitInfo | null {
-  const match = /(?:will be available again|returns) on (\d{1,2}) ([A-Za-z]+) (\d{4}) at (\d{2}):(\d{2}) UTC/.exec(message);
+  const match = /(?:will be available again|returns) on (\d{1,2}) ([A-Za-z]+) (\d{4}) at (\d{2}):(\d{2}) (?:\(UTC(?:([+-])(\d{2}):(\d{2}))?\)|UTC)/.exec(message);
   if (!match) return null;
   const month = MONTHS.indexOf(match[2].toLowerCase());
   if (month < 0) return null;
-  const returnAtMs = Date.UTC(Number(match[3]), month, Number(match[1]), Number(match[4]), Number(match[5]));
+  const offsetMinutes = match[6] ? (match[6] === '-' ? -1 : 1) * (Number(match[7]) * 60 + Number(match[8])) : 0;
+  const returnAtMs = Date.UTC(Number(match[3]), month, Number(match[1]), Number(match[4]), Number(match[5])) - offsetMinutes * 60_000;
   return {
     remainingMs: Math.max(0, returnAtMs - Date.now()),
     receivedAt: monotonicNow(),
     returnAtMs,
     partial: message.includes('shorter activity'),
+    period: periodFromMessage(message),
   };
 }
 
@@ -94,10 +150,11 @@ interface CountdownState {
   remainingMs: number | null;
   returnAtMs: number | null;
   partial: boolean;
+  period: FreePracticeLimitPeriod;
 }
 
 function useFreePracticeCountdown(active: boolean, message: string): CountdownState {
-  const [state, setState] = useState<CountdownState>({ remainingMs: null, returnAtMs: null, partial: false });
+  const [state, setState] = useState<CountdownState>({ remainingMs: null, returnAtMs: null, partial: false, period: 'day' });
 
   useEffect(() => {
     if (!active) return;
@@ -106,7 +163,7 @@ function useFreePracticeCountdown(active: boolean, message: string): CountdownSt
     const parsed = returnFromMessage(message);
     const info = recorded && (!parsed || Math.abs(recorded.returnAtMs - parsed.returnAtMs) <= 60_000) ? recorded : (parsed ?? recorded);
     if (!info) {
-      setState({ remainingMs: null, returnAtMs: null, partial: false });
+      setState({ remainingMs: null, returnAtMs: null, partial: false, period: periodFromMessage(message) });
       return;
     }
     const tick = () =>
@@ -114,6 +171,7 @@ function useFreePracticeCountdown(active: boolean, message: string): CountdownSt
         remainingMs: Math.max(0, info.remainingMs - (monotonicNow() - info.receivedAt)),
         returnAtMs: info.returnAtMs,
         partial: info.partial,
+        period: info.period,
       });
     tick();
     const timer = window.setInterval(tick, 1000);
@@ -149,25 +207,23 @@ export function FreePracticeLimitCard({
 }) {
   const router = useRouter();
   const titleId = useId();
-  const { remainingMs, returnAtMs, partial } = useFreePracticeCountdown(true, message);
+  const { remainingMs, returnAtMs, partial, period } = useFreePracticeCountdown(true, message);
   const shown = useRef<string | null>(null);
 
   // One impression per displayed refusal (the package button's reach, measured in aggregate on the admin page).
   useEffect(() => {
     if (shown.current === message) return;
     shown.current = message;
-    analytics.track('free_practice_cta_impression', { surface, partial });
-  }, [message, surface, partial]);
+    analytics.track('free_practice_cta_impression', { surface, partial, period });
+  }, [message, surface, partial, period]);
 
   // The date and time are the candidate's own (device time zone); the countdown is the server's remaining time.
   const lead = returnAtMs !== null
-    ? (partial
-        ? 'This activity needs more free practice than is left for today, but you can still start a shorter activity now.'
-        : "You've used today's free practice allowance.")
+    ? freePracticeLead(period, partial)
     : message.slice(FREE_PRACTICE_LIMIT_TITLE.length).replace(/^\.\s*/, '');
 
   const explore = () => {
-    analytics.track('free_practice_cta_click', { surface, partial });
+    analytics.track('free_practice_cta_click', { surface, partial, period });
     void analytics.flush();
     router.push(FREE_PRACTICE_PACKAGES_HREF);
   };

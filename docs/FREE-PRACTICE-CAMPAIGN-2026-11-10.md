@@ -25,8 +25,10 @@ It sits beside the billing system, not in it. The candidate never sees a number:
   is cooling down gets the free-limit message (HTTP 402 `free_practice_limit`), everyone else the normal paywall.
 - **Compensation.** If the attempt cannot be created, the unit is given back (`ReleaseAsync`). Finished or abandoned attempts are
   never refunded.
-- **Allowance and window length** are backend tunables (`free_practice.allowance` = 8, `free_practice.window_hours` = 24; Admin >
-  Settings > All backend tunables). Fixed at 8 / 24 for the launch.
+- **Allowance and window length** are backend tunables (`free_practice.allowance` = 8; Admin > Settings > All backend tunables). Fixed at
+  8 / 24 h for the launch. Since 5 Dec 2026 the window is a day, week or month chosen per policy on the campaign page, and
+  `free_practice.window_hours` is replaced by `free_practice.window_period` (the period pre-selected for a new campaign): see
+  `FREE-PRACTICE-PERIODS-COHORTS-EXCLUSIONS-2026-12-05.md`.
 
 ## Where each skill is charged
 

@@ -234,7 +234,7 @@ public sealed class WritingPaperService(
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
             if (promo.CoolingDown)
             {
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
+                throw FreePracticeLimit.Create(promo);
             }
 
             var message = entitlement.Reason switch
@@ -607,7 +607,7 @@ public sealed class WritingPaperService(
             {
                 // Spent in another skill since this attempt started, and nothing paid to fall back on: say so now, with the
                 // pages kept, rather than failing the assessment after the upload.
-                throw FreePracticeLimit.Create(promo.CooldownUntil!.Value, DateTimeOffset.UtcNow, promo.Partial);
+                throw FreePracticeLimit.Create(promo);
             }
 
             if (!promo.Covered)

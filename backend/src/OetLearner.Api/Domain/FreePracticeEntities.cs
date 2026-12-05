@@ -33,6 +33,47 @@ public static class FreePracticeAudience
         => value is NewOnly or ExistingOnly or Both;
 }
 
+/// <summary>
+/// Values of <see cref="FreePracticePolicyVersion.Period"/> (brief of 5 Dec 2026, requirement 2): how long one allowance lasts.
+/// <see cref="Day"/>, <see cref="Week"/> and <see cref="Month"/> are rolling windows from the learner's own first use: the next window opens exactly
+/// one day, one week or one calendar month later in the learner's own time zone (a Tuesday first use returns the following Tuesday; 12 Oct returns 12 Nov).
+/// <see cref="Hours"/> is the earlier fixed-length rule (a window of <c>WindowHours</c> whose cooldown starts at the debit that used the allowance up);
+/// it is only ever read, never offered, so a window already open under it finishes exactly as it started.
+/// </summary>
+public static class FreePracticePeriod
+{
+    public const string Hours = "hours";
+    public const string Day = "day";
+    public const string Week = "week";
+    public const string Month = "month";
+
+    /// <summary>The three periods an administrator may choose.</summary>
+    public static bool IsAdminChoice(string? value) => value is Day or Week or Month;
+
+    /// <summary>The stored <c>WindowHours</c> for a period: exact for a day and a week, a nominal 30 days for a month (the real end is calendar based).</summary>
+    public static int NominalHours(string period, int fixedHours) => period switch
+    {
+        Day => 24,
+        Week => 168,
+        Month => 720,
+        _ => fixedHours,
+    };
+}
+
+/// <summary>
+/// Values of <see cref="FreePracticePolicyVersion.Cohort"/> (requirement 3). A learner belongs to exactly one cohort of a campaign by one rule:
+/// accounts created BEFORE the campaign's activation timestamp are <see cref="Existing"/>, accounts created at or after it are <see cref="New"/>.
+/// <see cref="Both"/> is the campaign's default policy, used for any cohort that has no policy of its own.
+/// </summary>
+public static class FreePracticeCohort
+{
+    public const string Both = "BOTH";
+    public const string New = "NEW";
+    public const string Existing = "EXISTING";
+
+    public static bool IsValid(string? value) => value is Both or New or Existing;
+}
+
 /// <summary>Values of <see cref="FreePracticeCampaign.State"/> (Addendum A3 of the 11 Nov 2026 brief).</summary>
 public static class FreePracticeStates
 {
@@ -140,7 +181,22 @@ public class FreePracticePolicyVersion
     /// <summary>Promotional units per window.</summary>
     public int Allowance { get; set; }
 
+    /// <summary>The window length in hours: exact for <c>hours</c>, <c>day</c> and <c>week</c>, a nominal 720 for <c>month</c> (see <see cref="FreePracticePeriod"/>).</summary>
     public int WindowHours { get; set; }
+
+    /// <summary><see cref="FreePracticePeriod"/>. Rows written before the period existed read as <c>hours</c>, so they behave exactly as they always did.</summary>
+    [MaxLength(8)]
+    public string Period { get; set; } = FreePracticePeriod.Hours;
+
+    /// <summary>
+    /// <see cref="FreePracticeCohort"/>: who this policy is for. BOTH is the campaign's default (<see cref="FreePracticeCampaign.CurrentPolicyVersion"/>);
+    /// NEW or EXISTING is that cohort's own policy, newest version wins. The learner's cohort is derived on every check, never stored.
+    /// </summary>
+    [MaxLength(8)]
+    public string Cohort { get; set; } = FreePracticeCohort.Both;
+
+    /// <summary>Set when an administrator removed this cohort's own policy: its learners fall back to the default for NEW windows (open windows finish as they began).</summary>
+    public DateTimeOffset? RetiredAt { get; set; }
 
     /// <summary>Units one Listening activity costs from the promotional pool (the same as its website credit cost).</summary>
     public int CostListening { get; set; }
@@ -223,6 +279,40 @@ public class FreePracticeEnrolment
     public string FirstWaveId { get; set; } = default!;
 
     public DateTimeOffset EnrolledAt { get; set; }
+}
+
+/// <summary>
+/// One learner an administrator has blocked from ONE campaign (brief of 5 Dec 2026, requirement 1). It stops the campaign's free allowance
+/// for that account and nothing else: the account can still sign in and use everything it has paid for, and the learner's past usage rows,
+/// window and enrolment are never touched. Removing the row restores access at once. At most one row per campaign and account.
+/// </summary>
+public class FreePracticeExclusion
+{
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string CampaignId { get; set; } = FreePracticeCampaignIds.Default;
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    /// <summary>The learner's email when the block was added, so the list still reads if the address later changes. Admin-only.</summary>
+    [MaxLength(256)]
+    public string? Email { get; set; }
+
+    /// <summary>Optional admin note (why, which ticket). Admin-only.</summary>
+    [MaxLength(400)]
+    public string? Note { get; set; }
+
+    [MaxLength(64)]
+    public string AddedBy { get; set; } = default!;
+
+    [MaxLength(128)]
+    public string AddedByName { get; set; } = default!;
+
+    public DateTimeOffset AddedAt { get; set; }
 }
 
 /// <summary>An account's allowance window. Calculated only on the server, in UTC.</summary>

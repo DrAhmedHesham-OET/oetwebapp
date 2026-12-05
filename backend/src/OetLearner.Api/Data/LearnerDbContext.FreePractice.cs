@@ -14,9 +14,14 @@ public partial class LearnerDbContext
     public DbSet<FreePracticeWindow> FreePracticeWindows => Set<FreePracticeWindow>();
     public DbSet<FreePracticeUsage> FreePracticeUsages => Set<FreePracticeUsage>();
     public DbSet<FreePracticePolicyVersion> FreePracticePolicyVersions => Set<FreePracticePolicyVersion>();
+    public DbSet<FreePracticeExclusion> FreePracticeExclusions => Set<FreePracticeExclusion>();
 
     partial void OnModelCreatingFreePractice(ModelBuilder modelBuilder)
     {
+        // 5 Dec 2026: per-account exclusion (20270322090000_FreePracticeCohortsPeriodsExclusions); one block per campaign and account.
+        modelBuilder.Entity<FreePracticeExclusion>()
+            .HasIndex(x => new { x.CampaignId, x.UserId })
+            .IsUnique();
         modelBuilder.Entity<FreePracticePolicyVersion>()
             .HasIndex(x => new { x.CampaignId, x.VersionNumber })
             .IsUnique();

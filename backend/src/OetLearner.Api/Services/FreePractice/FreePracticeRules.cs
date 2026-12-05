@@ -5,7 +5,9 @@ namespace OetLearner.Api.Services.FreePractice;
 
 /// <summary>
 /// One policy version as plain data: the allowance of a window, its length and what each activity costs from the promotional pool.
-/// Version 1 is the launch rule (8 attempts, one unit each); version 2 is the owner's 11 Nov 2026 weighted rule.
+/// Version 1 is the launch rule (8 attempts, one unit each); version 2 is the owner's 11 Nov 2026 weighted rule. From 5 Dec 2026 a
+/// policy also says how long its window is by <see cref="Period"/> (a day, a week or a calendar month from the learner's own first use)
+/// and which <see cref="Cohort"/> it is for.
 /// </summary>
 internal sealed record FreePracticePolicy(
     int Version,
@@ -15,8 +17,39 @@ internal sealed record FreePracticePolicy(
     int CostReading,
     int CostWriting,
     int CostSpeakingCard,
-    int CostSpeakingExam)
+    int CostSpeakingExam,
+    string Period = FreePracticePeriod.Hours,
+    string Cohort = FreePracticeCohort.Both,
+    bool Retired = false)
 {
+    /// <summary>
+    /// When a window that started at <paramref name="start"/> ends. A day, week or month ends exactly one calendar day, seven calendar days or
+    /// one calendar month later on the learner's own clock (<paramref name="zone"/>; UTC when none), so a Tuesday start ends the following
+    /// Tuesday and 12 Oct ends 12 Nov. The fixed-length (<c>hours</c>) rule ends one <see cref="Span"/> later.
+    /// </summary>
+    internal DateTimeOffset EndOf(DateTimeOffset start, TimeZoneInfo? zone = null)
+        => FreePracticeRules.WindowEnd(start, Period, Span, zone);
+
+    /// <summary>
+    /// When free practice returns for an account that has just used the allowance up. The fixed-length rule keeps its original cooldown (one
+    /// window after the debit that used the allowance up); a day, week or month simply runs to the end of its own window, so a learner who
+    /// spends the allowance on day 3 of a week is back on day 7, not day 10.
+    /// </summary>
+    internal DateTimeOffset ReturnAfterUse(DateTimeOffset windowStart, DateTimeOffset usedUpAt, TimeZoneInfo? zone = null)
+        => Period == FreePracticePeriod.Hours ? usedUpAt + Span : EndOf(windowStart, zone);
+
+    /// <summary>
+    /// What the learner is told the window is (the wording of "today", "this week", "this month"): day, week or month; a fixed length of
+    /// exactly 24 or 168 hours reads as a day or a week; any other length reads as <c>other</c> and gets neutral wording.
+    /// </summary>
+    internal string Label => Period switch
+    {
+        FreePracticePeriod.Day or FreePracticePeriod.Week or FreePracticePeriod.Month => Period,
+        _ when Span == TimeSpan.FromHours(24) => FreePracticePeriod.Day,
+        _ when Span == TimeSpan.FromHours(168) => FreePracticePeriod.Week,
+        _ => "other",
+    };
+
     /// <summary>The units one activity costs. A client never supplies this: the server derives it from the skill and mode it is starting.</summary>
     internal int Cost(string skill, string mode) => skill switch
     {
@@ -34,11 +67,12 @@ internal sealed record FreePracticePolicy(
 
     internal static FreePracticePolicy FromRow(FreePracticePolicyVersion row)
         => new(row.VersionNumber, row.Allowance, TimeSpan.FromHours(row.WindowHours),
-            row.CostListening, row.CostReading, row.CostWriting, row.CostSpeakingCard, row.CostSpeakingExam);
+            row.CostListening, row.CostReading, row.CostWriting, row.CostSpeakingCard, row.CostSpeakingExam,
+            row.Period, row.Cohort, row.RetiredAt is not null);
 
     /// <summary>The canonical weighted rule: Listening 1, Reading 1, Writing letter 2, Speaking card 2, a two-card exam 4.</summary>
-    internal static FreePracticePolicy Weighted(int version, int allowance, TimeSpan span)
-        => new(version, allowance, span, 1, 1, 2, 2, 4);
+    internal static FreePracticePolicy Weighted(int version, int allowance, TimeSpan span, string period = FreePracticePeriod.Hours)
+        => new(version, allowance, span, 1, 1, 2, 2, 4, period);
 
     /// <summary>The launch rule: 8 attempts, one unit per attempt whatever the skill. Windows already open at deployment finish under it.</summary>
     internal static FreePracticePolicy Launch { get; } = new(1, 8, TimeSpan.FromHours(24), 1, 1, 1, 1, 1);
@@ -59,6 +93,30 @@ internal static class FreePracticeCosts
             card,
             card * AiGradingCreditCost.SpeakingExam);
     }
+}
+
+/// <summary>A learner's own time zone for the campaign: where a day, week or month ends and what clock the return message shows.</summary>
+internal static class FreePracticeZones
+{
+    /// <summary>The server's zone for an IANA id; UTC for a missing or unknown one (a bad stored value must never fail a start).</summary>
+    internal static TimeZoneInfo Find(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return TimeZoneInfo.Utc;
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id.Trim());
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    /// <summary>"UTC", "UTC+02:00", "UTC-05:00" or "UTC+05:30" for the offset a clock time was shown in.</summary>
+    internal static string Label(TimeSpan offset)
+        => offset == TimeSpan.Zero
+            ? "UTC"
+            : $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration().ToString("hh\\:mm", System.Globalization.CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>An account's allowance window as plain data, so the rules below are pure functions the service and the self-check both run.</summary>
@@ -94,19 +152,63 @@ internal static class FreePracticeRules
     internal readonly record struct WindowView(
         bool Reset, DateTimeOffset? BlockedUntil, int Remaining, DateTimeOffset? WindowEndsAt, FreePracticePolicy Policy);
 
+    /// <param name="Policy">The policy the answer was decided under: what the learner's message words as "today", "this week" or "this month".</param>
     internal readonly record struct ConsumeResult(
-        FreePracticeConsumeKind Kind, FreePracticeWindowState? State, DateTimeOffset? ReturnAt, int Units, int Remaining);
+        FreePracticeConsumeKind Kind, FreePracticeWindowState? State, DateTimeOffset? ReturnAt, int Units, int Remaining,
+        FreePracticePolicy? Policy = null);
+
+    /// <summary>
+    /// When a window of <paramref name="period"/> that started at <paramref name="start"/> ends. Day, week and month are counted on the
+    /// learner's own calendar in <paramref name="zone"/> (UTC when none): same clock time, one day, seven days or one month later, the
+    /// month clamped to its last day (31 Jan -> 28/29 Feb). A clock time that does not exist that day (a spring-forward gap) moves one
+    /// hour on, and one that happens twice (an autumn repeat) takes the first. The fixed-length rule is <paramref name="span"/> later.
+    /// </summary>
+    internal static DateTimeOffset WindowEnd(DateTimeOffset start, string period, TimeSpan span, TimeZoneInfo? zone)
+    {
+        var (months, days) = period switch
+        {
+            FreePracticePeriod.Day => (0, 1),
+            FreePracticePeriod.Week => (0, 7),
+            FreePracticePeriod.Month => (1, 0),
+            _ => (0, 0),
+        };
+        if (months == 0 && days == 0) return start + span;
+        if (zone is null) return start.ToUniversalTime().AddMonths(months).AddDays(days);
+
+        var local = TimeZoneInfo.ConvertTime(start, zone).DateTime.AddMonths(months).AddDays(days);
+        if (zone.IsInvalidTime(local)) local = local.AddHours(1);
+        var offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
+
+    /// <summary>The cohort an account belongs to for a campaign activated at <paramref name="activatedAt"/>: before it is existing, at or after it is new.</summary>
+    internal static string CohortOf(DateTimeOffset activatedAt, DateTimeOffset accountCreatedAt)
+        => accountCreatedAt < activatedAt ? FreePracticeCohort.Existing : FreePracticeCohort.New;
+
+    /// <summary>The newest policy still in force that was written for <paramref name="cohort"/> alone, or null when that cohort has none (it then uses the campaign default).</summary>
+    internal static FreePracticePolicy? PolicyForCohort(IEnumerable<FreePracticePolicy> policies, string cohort)
+        => policies.Where(p => !p.Retired && p.Cohort == cohort).MaxBy(p => p.Version);
+
+    /// <summary>The cohorts a campaign's audience can reach: new registrations, existing learners, or both.</summary>
+    internal static IReadOnlyList<string> CohortsOf(string audienceMode) => audienceMode switch
+    {
+        FreePracticeAudience.NewOnly or FreePracticeAudience.LaterNewOnly => [FreePracticeCohort.New],
+        FreePracticeAudience.ExistingOnly => [FreePracticeCohort.Existing],
+        _ => [FreePracticeCohort.New, FreePracticeCohort.Existing],
+    };
 
     /// <summary>
     /// What the stored window means at <paramref name="now"/>. An open window keeps the policy it started under
     /// (<paramref name="windowPolicy"/>); a missing or finished one starts afresh under <paramref name="current"/>.
+    /// <paramref name="zone"/> is the learner's own time zone, which decides where a day, week or month window ends.
     /// </summary>
     internal static WindowView Evaluate(
-        FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, FreePracticePolicy current, DateTimeOffset now)
+        FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, FreePracticePolicy current, DateTimeOffset now,
+        TimeZoneInfo? zone = null)
     {
         if (window is null || windowPolicy is null) return new WindowView(true, null, current.Allowance, null, current);
 
-        var endsAt = window.StartedAt + windowPolicy.Span;
+        var endsAt = windowPolicy.EndOf(window.StartedAt, zone);
 
         // An exhausted window: the hard cooldown (from the debit that used the allowance up) wins over the normal refresh time.
         if (window.CooldownUntil is { } cooldown)
@@ -127,27 +229,28 @@ internal static class FreePracticeRules
     /// <summary>
     /// Spends the weighted cost of one activity at <paramref name="now"/>. Nothing is spent unless the whole cost fits: a Letter or
     /// Card is never split across the free pool and a paid wallet, and the last unit stays for a one-unit activity.
-    /// The unit that uses the allowance up starts the cooldown at that exact moment, one window long.
+    /// The unit that uses the allowance up starts the cooldown at that exact moment, one window long (a fixed-length window), or fixes the
+    /// return at the end of the learner's own day, week or month window.
     /// </summary>
     internal static ConsumeResult Consume(
         FreePracticeWindowState? window, FreePracticePolicy? windowPolicy, FreePracticePolicy current,
-        DateTimeOffset now, string skill, string mode)
+        DateTimeOffset now, string skill, string mode, TimeZoneInfo? zone = null)
     {
-        var view = Evaluate(window, windowPolicy, current, now);
+        var view = Evaluate(window, windowPolicy, current, now, zone);
         var cost = view.Policy.Cost(skill, mode);
 
-        if (view.BlockedUntil is { } blocked) return new ConsumeResult(FreePracticeConsumeKind.Exhausted, window, blocked, cost, 0);
-        if (cost > view.Policy.Allowance) return new ConsumeResult(FreePracticeConsumeKind.Unfundable, window, null, cost, view.Remaining);
-        if (view.Remaining < cost) return new ConsumeResult(FreePracticeConsumeKind.Insufficient, window, view.WindowEndsAt, cost, view.Remaining);
+        if (view.BlockedUntil is { } blocked) return new ConsumeResult(FreePracticeConsumeKind.Exhausted, window, blocked, cost, 0, view.Policy);
+        if (cost > view.Policy.Allowance) return new ConsumeResult(FreePracticeConsumeKind.Unfundable, window, null, cost, view.Remaining, view.Policy);
+        if (view.Remaining < cost) return new ConsumeResult(FreePracticeConsumeKind.Insufficient, window, view.WindowEndsAt, cost, view.Remaining, view.Policy);
 
         var start = window is null || view.Reset
             ? new FreePracticeWindowState(now, 0, null, null, view.Policy.Version)
             : window;
         var used = start.Used + cost;
         var next = used >= view.Policy.Allowance
-            ? start with { Used = used, ExhaustedAt = now, CooldownUntil = now + view.Policy.Span }
+            ? start with { Used = used, ExhaustedAt = now, CooldownUntil = view.Policy.ReturnAfterUse(start.StartedAt, now, zone) }
             : start with { Used = used };
-        return new ConsumeResult(FreePracticeConsumeKind.Granted, next, null, cost, view.Policy.Allowance - used);
+        return new ConsumeResult(FreePracticeConsumeKind.Granted, next, null, cost, view.Policy.Allowance - used, view.Policy);
     }
 
     /// <summary>

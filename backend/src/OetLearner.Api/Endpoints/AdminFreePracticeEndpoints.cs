@@ -16,7 +16,7 @@ public static class AdminFreePracticeEndpoints
 
     public sealed record ConfirmRequest(bool Confirm);
 
-    public sealed record PolicyPreviewRequest(int Allowance, int? WindowHours);
+    public sealed record PolicyPreviewRequest(int Allowance, string? Period, string? Cohort);
 
     public sealed record RollbackRequest(int ToVersion, string? Reason, bool Confirm);
 
@@ -94,11 +94,11 @@ public static class AdminFreePracticeEndpoints
             => Results.Ok(await service.EndAsync(campaignId, request.Confirm, http.Actor(), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // Allowance and window edits: previewed (old/new, effective time, what happens to open windows), then saved as a new immutable
-        // version. No OFF/ON is ever needed, and no open window is re-priced or revoked.
+        // Allowance and window edits (a day, a week or a month; the default policy or one cohort's own): previewed (old/new, effective time,
+        // what happens to open windows), then saved as a new immutable version. No OFF/ON is ever needed, and no open window is re-priced or revoked.
         group.MapPost("/campaigns/{campaignId}/policy/preview", async (string campaignId, PolicyPreviewRequest request,
             IFreePracticeService service, CancellationToken ct)
-            => Results.Ok(await service.PreviewPolicyAsync(campaignId, request.Allowance, request.WindowHours, ct)))
+            => Results.Ok(await service.PreviewPolicyAsync(campaignId, request.Allowance, request.Period, request.Cohort, ct)))
             .WithAdminRead("AdminBillingRead");
 
         group.MapPut("/campaigns/{campaignId}/policy", async (HttpContext http, string campaignId, FreePracticePolicyEdit request,
@@ -109,6 +109,24 @@ public static class AdminFreePracticeEndpoints
         group.MapPost("/campaigns/{campaignId}/policy/rollback", async (HttpContext http, string campaignId, RollbackRequest request,
             IFreePracticeService service, CancellationToken ct)
             => Results.Ok(await service.RollbackPolicyAsync(campaignId, request.ToVersion, request.Reason, request.Confirm, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Removes New registrations' or Existing learners' own policy: that cohort uses the campaign default from its next window.
+        group.MapPost("/campaigns/{campaignId}/policy/remove", async (HttpContext http, string campaignId, FreePracticePolicyRemove request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.RemoveCohortPolicyAsync(campaignId, request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Per-account exclusion: block one learner (by email or account id) from THIS campaign's free allowance only, and lift the block later.
+        // Applies at once to new usage; paid access, past usage and the account itself are untouched. The list is part of the campaign detail.
+        group.MapPost("/campaigns/{campaignId}/exclusions", async (HttpContext http, string campaignId, FreePracticeExclusionAdd request,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.AddExclusionAsync(campaignId, request, http.Actor(), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        group.MapDelete("/campaigns/{campaignId}/exclusions/{userId}", async (HttpContext http, string campaignId, string userId,
+            IFreePracticeService service, CancellationToken ct)
+            => Results.Ok(await service.RemoveExclusionAsync(campaignId, userId, http.Actor(), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         return app;

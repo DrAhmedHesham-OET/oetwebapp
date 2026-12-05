@@ -10,10 +10,10 @@ public static partial class Tunables
         "The number pre-filled when a NEW free practice campaign is created (6 credits: Listening 1, Reading 1, Writing letter 2, Speaking card 2). A live campaign's own allowance is edited, versioned and audited on Admin > People & Billing > More > Marketing > Free practice campaign: changing this default never changes a campaign that already exists.",
         6, 1, 50, "credits");
 
-    public static readonly Tunable<int> FreePracticeWindowHours = Int(
-        "free_practice.window_hours", AreaFreePractice, "Default free practice window length",
-        "The window length pre-filled for a NEW campaign: hours after an account's first free debit at which an unused window refreshes, and hours after the debit that used the allowance up at which an exhausted account may start free practice again. A live campaign's own window is edited on the Free practice campaign page. Always counted from the debit itself in UTC, never from midnight.",
-        24, 1, 168, "hours");
+    public static readonly Tunable<string> FreePracticeWindowPeriod = Choice(
+        "free_practice.window_period", AreaFreePractice, "Default free practice window",
+        "The window pre-filled for a NEW campaign: 'day', 'week' or 'month'. The allowance applies once per window; the window is rolling and starts at each candidate's own first free use, then reopens exactly one day, seven days or one calendar month later on the candidate's own clock (a Tuesday first use returns the following Tuesday; 12 Oct returns 12 Nov). It replaces the old 'window length in hours' default. A live campaign's own window is edited, versioned and audited on the Free practice campaign page: changing this default never changes a campaign that already exists.",
+        "day", ["day", "week", "month"]);
 
     public static readonly Tunable<bool> FreePracticeSamplesInsidePool = Bool(
         "free_practice.samples_inside_pool", AreaFreePractice, "Free Mock Samples count inside the campaign pool",

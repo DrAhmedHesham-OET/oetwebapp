@@ -1,4 +1,10 @@
-import type { FreePracticeAudienceMode, FreePracticeCampaignState } from '@/lib/api/admin-free-practice';
+import type {
+  FreePracticeAudienceMode,
+  FreePracticeCampaignState,
+  FreePracticeCohort,
+  FreePracticePeriod,
+  FreePracticePeriodChoice,
+} from '@/lib/api/admin-free-practice';
 
 // Display helpers for the Free practice campaign manager. The server stores and decides everything in UTC; the administrator sees
 // local time with its zone label (Addendum A3 of the 11 Nov 2026 brief), and UTC beside it where the exact instant matters.
@@ -70,6 +76,60 @@ export const AUDIENCE_CHOICES: Array<{ value: 'NEW_ONLY' | 'EXISTING_ONLY' | 'BO
     help: 'Every existing learner account at launch, plus every learner who registers while the campaign is active. Staff and anonymous visitors are never granted free practice.',
   },
 ];
+
+/** The window lengths an administrator may pick (5 Dec 2026 brief). The window is rolling: it starts at each learner's own first use. */
+export const PERIOD_CHOICES: Array<{ value: FreePracticePeriodChoice; label: string; help: string }> = [
+  {
+    value: 'day',
+    label: 'Per day',
+    help: "From the learner's own first use; the next window opens one day later (Tuesday 09:00 to Wednesday 09:00).",
+  },
+  {
+    value: 'week',
+    label: 'Per week',
+    help: "From the learner's own first use; the next window opens one week later (Tuesday to the following Tuesday).",
+  },
+  {
+    value: 'month',
+    label: 'Per month',
+    help: "From the learner's own first use; the next window opens one month later (12 Oct to 12 Nov; 31 Jan to the last day of February).",
+  },
+];
+
+/** "day", "week", "month", or a legacy fixed length ("36 h"): how a policy's window reads in a list or a sentence. */
+export function periodLabel(period: FreePracticePeriod | null | undefined, windowHours?: number | null): string {
+  switch (period) {
+    case 'day':
+    case 'week':
+    case 'month':
+      return period;
+    default:
+      if (windowHours === 24) return 'day';
+      if (windowHours === 168) return 'week';
+      return windowHours ? `${windowHours} h` : '-';
+  }
+}
+
+/** The period to pre-select when editing a policy: its own, or the nearest choice for a legacy fixed length. */
+export function periodChoiceOf(period: FreePracticePeriod | null | undefined, windowHours?: number | null): FreePracticePeriodChoice {
+  if (period === 'day' || period === 'week' || period === 'month') return period;
+  if (windowHours === 168) return 'week';
+  if (windowHours && windowHours >= 672) return 'month';
+  return 'day';
+}
+
+export function cohortLabel(cohort: FreePracticeCohort | string | null | undefined): string {
+  switch (cohort) {
+    case 'NEW':
+      return 'New registrations';
+    case 'EXISTING':
+      return 'Existing learners';
+    case 'BOTH':
+      return 'Everyone (campaign default)';
+    default:
+      return '-';
+  }
+}
 
 export function stateVariant(state: FreePracticeCampaignState): 'success' | 'warning' | 'info' | 'muted' | 'outline' {
   switch (state) {

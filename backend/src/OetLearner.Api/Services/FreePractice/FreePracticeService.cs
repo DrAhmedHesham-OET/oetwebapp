@@ -23,7 +23,10 @@ public static class FreePracticeSkills
 /// <param name="UnitAvailable">Eligible and the activity asked about can be started now on the free pool.</param>
 /// <param name="CooldownUntil">When free practice returns, for an eligible account that cannot start this activity now.</param>
 /// <param name="Partial">Some free practice remains but not enough for this activity: a cheaper one can still start.</param>
-public sealed record FreePracticeAvailability(bool Eligible, bool UnitAvailable, DateTimeOffset? CooldownUntil, bool Partial = false)
+/// <param name="Period">The window the refusal is about, for its wording: day, week, month or other (see <c>FreePracticePolicy.Label</c>).</param>
+/// <param name="TimeZoneId">The learner's own IANA time zone, in which the refusal states the return time.</param>
+public sealed record FreePracticeAvailability(
+    bool Eligible, bool UnitAvailable, DateTimeOffset? CooldownUntil, bool Partial = false, string? Period = null, string? TimeZoneId = null)
 {
     public static readonly FreePracticeAvailability None = new(false, false, null);
 
@@ -32,7 +35,8 @@ public sealed record FreePracticeAvailability(bool Eligible, bool UnitAvailable,
 }
 
 /// <summary>The outcome of one reservation. <see cref="Covered"/>: the attempt is paid for by the campaign (its units were just spent, or this attempt already held them).</summary>
-public sealed record FreePracticeGrant(bool Covered, bool Eligible, DateTimeOffset? CooldownUntil, bool Partial = false)
+public sealed record FreePracticeGrant(
+    bool Covered, bool Eligible, DateTimeOffset? CooldownUntil, bool Partial = false, string? Period = null, string? TimeZoneId = null)
 {
     public static readonly FreePracticeGrant NotEligible = new(false, false, null);
 
@@ -78,9 +82,18 @@ public interface IFreePracticeService
     Task<FreePracticeCampaignDetail> PauseAsync(string campaignId, bool confirm, FreePracticeActor actor, CancellationToken ct);
     Task<FreePracticeCampaignDetail> ResumeAsync(string campaignId, bool confirm, FreePracticeActor actor, CancellationToken ct);
     Task<FreePracticeCampaignDetail> EndAsync(string campaignId, bool confirm, FreePracticeActor actor, CancellationToken ct);
-    Task<FreePracticePolicyPreview> PreviewPolicyAsync(string campaignId, int allowance, int? windowHours, CancellationToken ct);
+    Task<FreePracticePolicyPreview> PreviewPolicyAsync(string campaignId, int allowance, string? period, string? cohort, CancellationToken ct);
     Task<FreePracticeCampaignDetail> UpdatePolicyAsync(string campaignId, FreePracticePolicyEdit request, FreePracticeActor actor, CancellationToken ct);
     Task<FreePracticeCampaignDetail> RollbackPolicyAsync(string campaignId, int toVersion, string? reason, bool confirm, FreePracticeActor actor, CancellationToken ct);
+
+    /// <summary>Removes a cohort's own policy: its learners use the campaign default from their next window. The default policy itself cannot be removed.</summary>
+    Task<FreePracticeCampaignDetail> RemoveCohortPolicyAsync(string campaignId, FreePracticePolicyRemove request, FreePracticeActor actor, CancellationToken ct);
+
+    /// <summary>Blocks one learner (by email or account id) from this campaign's free allowance only, or updates the note of an existing block.</summary>
+    Task<FreePracticeCampaignDetail> AddExclusionAsync(string campaignId, FreePracticeExclusionAdd request, FreePracticeActor actor, CancellationToken ct);
+
+    /// <summary>Lifts a block: the learner can use the campaign again at once. Idempotent.</summary>
+    Task<FreePracticeCampaignDetail> RemoveExclusionAsync(string campaignId, string userId, FreePracticeActor actor, CancellationToken ct);
     Task<FreePracticeAccountAudit> GetAccountAuditAsync(string userIdOrEmail, CancellationToken ct);
     Task<FreePracticeLedgerReport> GetLedgerReportAsync(string campaignId, CancellationToken ct);
     Task<string> ExportCsvAsync(string campaignId, CancellationToken ct);
@@ -100,13 +113,17 @@ public interface IFreePracticeService
 /// a two-card exam 4) from a pool of six units per window. The whole cost must fit: a Letter or Card is never funded by the last
 /// free unit plus a paid one, and the last unit stays for a one-unit activity.
 ///
-/// Window rule: the first debit opens a window; a partly used window refreshes one window length after that first debit; when the
-/// allowance is used up a cooldown starts at that last debit and ends one window length later, overriding any earlier refresh.
-/// There is no midnight reset and no top-up on login, refresh or purchase. Every window is stamped with the policy version it
-/// started under, so a later edit never re-prices or revokes a window already open.
+/// Window rule: the first debit opens a window. A policy of a day, a week or a month (brief of 5 Dec 2026) is a rolling window from that
+/// first debit: it ends exactly one day, seven days or one calendar month later on the learner's own clock, and a learner who uses the
+/// allowance up simply waits for that end. The earlier fixed-length rule (<c>hours</c>, still honoured for windows opened under it)
+/// refreshes one window length after the first debit, and when the allowance is used up a cooldown starts at that last debit and ends
+/// one window length later, overriding any earlier refresh. There is no midnight reset and no top-up on login, refresh or purchase.
+/// Every window is stamped with the policy version it started under, so a later edit never re-prices or revokes a window already open.
 ///
 /// Audience rule (derived, so an old account can never be re-granted): the campaign's audience choice and activation timestamp decide
-/// who it covers (new registrations only, existing learners only, or both).
+/// who it covers (new registrations only, existing learners only, or both). The same timestamp splits the covered accounts into two
+/// cohorts (created before it = existing, at or after = new), and each cohort may have a policy of its own; a cohort without one uses
+/// the campaign default. An account an administrator has blocked from the campaign is never covered, whatever its cohort.
 ///
 /// Every operation runs in its own scope and transaction under a per-account advisory lock, so two devices can never spend the same units twice.
 /// </summary>
@@ -120,7 +137,8 @@ public sealed partial class FreePracticeService(
     private readonly Dictionary<string, FreePracticeAvailability> memo = new(StringComparer.Ordinal);
 
     private static int DefaultAllowance => Tunables.FreePracticeAllowance.Value;
-    private static int DefaultWindowHours => Tunables.FreePracticeWindowHours.Value;
+    private static string DefaultPeriod
+        => FreePracticePeriod.IsAdminChoice(Tunables.FreePracticeWindowPeriod.Value) ? Tunables.FreePracticeWindowPeriod.Value : FreePracticePeriod.Day;
 
     // ── Rules live in FreePracticeRules (pure); these only map stored rows to and from them ──────────
 
@@ -162,11 +180,18 @@ public sealed partial class FreePracticeService(
                 .ToListAsync(ct))
             .ToDictionary(p => p.VersionNumber, FreePracticePolicy.FromRow);
 
-    /// <summary>The policy new windows start under. A campaign whose version row is somehow missing still works on the canonical weighted rule.</summary>
-    private static FreePracticePolicy CurrentPolicy(FreePracticeCampaign campaign, IReadOnlyDictionary<int, FreePracticePolicy> policies)
-        => policies.TryGetValue(campaign.CurrentPolicyVersion, out var current)
-            ? current
-            : FreePracticePolicy.Weighted(Math.Max(campaign.CurrentPolicyVersion, 2), DefaultAllowance, TimeSpan.FromHours(DefaultWindowHours));
+    /// <summary>
+    /// The policy new windows of an account of <paramref name="cohort"/> start under: that cohort's own newest policy if an administrator
+    /// wrote one, otherwise the campaign default. A campaign whose default version row is somehow missing still works on the canonical weighted rule.
+    /// </summary>
+    private static FreePracticePolicy CurrentPolicy(
+        FreePracticeCampaign campaign, IReadOnlyDictionary<int, FreePracticePolicy> policies, string cohort)
+        => FreePracticeRules.PolicyForCohort(policies.Values, cohort)
+           ?? (policies.TryGetValue(campaign.CurrentPolicyVersion, out var current)
+               ? current
+               : FreePracticePolicy.Weighted(
+                   Math.Max(campaign.CurrentPolicyVersion, 2), DefaultAllowance,
+                   TimeSpan.FromHours(FreePracticePeriod.NominalHours(DefaultPeriod, 24)), DefaultPeriod));
 
     /// <summary>The policy an open window started under; a window of an unknown version keeps the launch rule it was created under.</summary>
     private static FreePracticePolicy? WindowPolicyFor(FreePracticeWindow? window, IReadOnlyDictionary<int, FreePracticePolicy> policies)
@@ -259,20 +284,25 @@ public sealed partial class FreePracticeService(
         if (active is not null)
         {
             var account = await LoadAccountAsync(db, userId, ct);
-            if (account is not null && InAudience(active.Wave, account.CreatedAt))
+            var campaignId = active.Campaign.Id;
+
+            // A blocked account is an ordinary one for the campaign: nothing is free, and its paid access is untouched.
+            if (account is not null && InAudience(active.Wave, account.CreatedAt) && !await IsExcludedAsync(db, campaignId, userId, ct))
             {
-                var campaignId = active.Campaign.Id;
                 var window = await db.FreePracticeWindows.AsNoTracking()
                     .FirstOrDefaultAsync(w => w.CampaignId == campaignId && w.UserId == userId, ct);
                 var policies = await LoadPoliciesAsync(db, campaignId, ct);
+                var cohort = FreePracticeRules.CohortOf(active.Wave.ActivatedAt, account.CreatedAt);
+                var zoneId = ZoneIdOf(account);
                 var result = FreePracticeRules.Consume(
                     window is null ? null : ToState(window), WindowPolicyFor(window, policies),
-                    CurrentPolicy(active.Campaign, policies), clock.GetUtcNow(), skill, mode);
+                    CurrentPolicy(active.Campaign, policies, cohort), clock.GetUtcNow(), skill, mode, FreePracticeZones.Find(zoneId));
+                var label = result.Policy?.Label;
                 availability = result.Kind switch
                 {
                     FreePracticeConsumeKind.Granted => new FreePracticeAvailability(true, true, null),
-                    FreePracticeConsumeKind.Exhausted => new FreePracticeAvailability(true, false, result.ReturnAt),
-                    FreePracticeConsumeKind.Insufficient => new FreePracticeAvailability(true, false, result.ReturnAt, Partial: true),
+                    FreePracticeConsumeKind.Exhausted => new FreePracticeAvailability(true, false, result.ReturnAt, Period: label, TimeZoneId: zoneId),
+                    FreePracticeConsumeKind.Insufficient => new FreePracticeAvailability(true, false, result.ReturnAt, Partial: true, Period: label, TimeZoneId: zoneId),
                     _ => new FreePracticeAvailability(true, false, null),
                 };
             }
@@ -311,19 +341,26 @@ public sealed partial class FreePracticeService(
                 && u.Outcome == FreePracticeOutcomes.Committed, ct);
     }
 
-    private sealed record AccountView(string Role, DateTimeOffset CreatedAt);
+    private sealed record AccountView(string Role, DateTimeOffset CreatedAt, string? TimeZone);
 
-    /// <summary>The account's registration time. Only a learner account is ever eligible; staff and anonymous visitors never are.</summary>
+    /// <summary>The account's registration time and own time zone. Only a learner account is ever eligible; staff and anonymous visitors never are.</summary>
     private static async Task<AccountView?> LoadAccountAsync(LearnerDbContext db, string userId, CancellationToken ct)
     {
         var account = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new AccountView(u.Role, u.CreatedAt))
+            .Select(u => new AccountView(u.Role, u.CreatedAt, u.Timezone))
             .FirstOrDefaultAsync(ct);
         return account is not null && string.Equals(account.Role, ApplicationUserRoles.Learner, StringComparison.Ordinal)
             ? account
             : null;
     }
+
+    /// <summary>The learner's own IANA zone (the one the app shows their times in), UTC when none is stored.</summary>
+    private static string ZoneIdOf(AccountView account) => LearnerTimeZone.Canonical(account.TimeZone) ?? LearnerTimeZone.DefaultZone;
+
+    /// <summary>True when an administrator has blocked this account from the campaign (requirement 1 of 5 Dec 2026). The block changes nothing else about the account.</summary>
+    private static Task<bool> IsExcludedAsync(LearnerDbContext db, string campaignId, string userId, CancellationToken ct)
+        => db.FreePracticeExclusions.AsNoTracking().AnyAsync(e => e.CampaignId == campaignId && e.UserId == userId, ct);
 
     // ── Reservation ──────────────────────────────────────────────────────────────
 
@@ -393,23 +430,29 @@ public sealed partial class FreePracticeService(
         var account = await LoadAccountAsync(db, userId, ct);
         if (account is null || !InAudience(wave, account.CreatedAt)) return FreePracticeGrant.NotEligible;
 
+        // Blocked by an administrator: not covered for NEW usage, and the start continues on the paid path. The resume checks above run
+        // first on purpose, so an attempt the campaign already paid for is never stranded by a block added afterwards.
+        if (await IsExcludedAsync(db, campaignId, userId, ct)) return FreePracticeGrant.NotEligible;
+
         var now = clock.GetUtcNow();
         var window = await db.FreePracticeWindows
             .FirstOrDefaultAsync(w => w.CampaignId == campaignId && w.UserId == userId, ct);
         var policies = await LoadPoliciesAsync(db, campaignId, ct);
+        var cohort = FreePracticeRules.CohortOf(wave.ActivatedAt, account.CreatedAt);
+        var zoneId = ZoneIdOf(account);
 
         var result = FreePracticeRules.Consume(
             window is null ? null : ToState(window), WindowPolicyFor(window, policies),
-            CurrentPolicy(active.Campaign, policies), now, skill, mode);
+            CurrentPolicy(active.Campaign, policies, cohort), now, skill, mode, FreePracticeZones.Find(zoneId));
         switch (result.Kind)
         {
             case FreePracticeConsumeKind.Exhausted:
                 ForgetUser(userId);
-                return new FreePracticeGrant(false, true, result.ReturnAt);
+                return new FreePracticeGrant(false, true, result.ReturnAt, Period: result.Policy?.Label, TimeZoneId: zoneId);
             case FreePracticeConsumeKind.Insufficient:
                 // Nothing is spent: the last unit stays for a one-unit activity, and a Letter or Card is never split across wallets.
                 ForgetUser(userId);
-                return new FreePracticeGrant(false, true, result.ReturnAt, Partial: true);
+                return new FreePracticeGrant(false, true, result.ReturnAt, Partial: true, Period: result.Policy?.Label, TimeZoneId: zoneId);
             case FreePracticeConsumeKind.Unfundable:
                 return new FreePracticeGrant(false, true, null);
         }
@@ -647,32 +690,77 @@ public static class FreePracticeLimit
     /// <summary>The limit state's title. The web client recognises a refusal by it, so the two must stay identical.</summary>
     public const string Title = "Keep your momentum going";
 
+    /// <summary>The refusal for an availability that is cooling down: its own window wording and the learner's own time zone.</summary>
+    public static ApiException Create(FreePracticeAvailability limit)
+        => Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
+
+    /// <summary>The refusal for a reservation that was not covered: its own window wording and the learner's own time zone.</summary>
+    public static ApiException Create(FreePracticeGrant limit)
+        => Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
+
     /// <summary>
     /// <paramref name="partial"/>: free practice is not used up, but what is left does not cover this activity. It says so honestly
-    /// (a shorter activity can still start) and still gives the true return time.
+    /// (a shorter activity can still start) and still gives the true return time. <paramref name="period"/> (day, week, month or
+    /// other) decides whether the sentence says "today", "this week" or "this month"; no period reads as a day, the original wording.
+    /// The return time is stated on the learner's own clock (<paramref name="timeZoneId"/>, UTC when none) with its UTC offset,
+    /// never as a bare UTC time. The web client still rebuilds it in the device's own zone from the timestamps below.
     /// </summary>
-    public static ApiException Create(DateTimeOffset returnAt, DateTimeOffset now, bool partial = false)
+    public static ApiException Create(
+        DateTimeOffset returnAt, DateTimeOffset now, bool partial = false, string? period = null, string? timeZoneId = null)
     {
-        // The server only knows UTC; the client rebuilds the same sentence in the candidate's own time zone from the timestamps below.
-        var utc = returnAt.UtcDateTime;
-        var when = $"Your free practice will be available again on {utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)} at {utc.ToString("HH:mm", CultureInfo.InvariantCulture)} UTC.";
+        var local = TimeZoneInfo.ConvertTime(returnAt, FreePracticeZones.Find(timeZoneId));
+        var when = $"Your free practice will be available again on {local.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)} at {local.ToString("HH:mm", CultureInfo.InvariantCulture)} ({FreePracticeZones.Label(local.Offset)}).";
         var message = partial
-            ? $"{Title}. This activity needs more free practice than is left for today, but you can still start a shorter activity now. {when}"
-            : $"{Title}. You've used today's free practice allowance. {when}";
+            ? $"{Title}. This activity needs more free practice than is left for {Left(period)}, but you can still start a shorter activity now. {when}"
+            : $"{Title}. {Used(period)} {when}";
         return ApiException.PaymentRequired(
             ErrorCode,
             message,
             [
-                new ApiFieldError("returnAt", "free_practice_return_at", utc.ToString("O")),
+                new ApiFieldError("returnAt", "free_practice_return_at", returnAt.UtcDateTime.ToString("O")),
                 new ApiFieldError("serverNow", "free_practice_server_now", now.UtcDateTime.ToString("O")),
                 new ApiFieldError("partial", "free_practice_partial", partial ? "true" : "false"),
+                new ApiFieldError("period", "free_practice_period", Normalise(period)),
+                new ApiFieldError("timeZone", "free_practice_time_zone", FreePracticeZones.Find(timeZoneId).Id),
             ]);
     }
 
-    /// <summary>"HH:MM:SS" of the time left, rounded up to the second and never negative. Hours may pass 24 only for a window longer than a day.</summary>
+    private static string Normalise(string? period) => period switch
+    {
+        FreePracticePeriod.Week => FreePracticePeriod.Week,
+        FreePracticePeriod.Month => FreePracticePeriod.Month,
+        "other" => "other",
+        _ => FreePracticePeriod.Day,
+    };
+
+    /// <summary>"You've used today's free practice allowance." / "...this week's..." / "...this month's...".</summary>
+    internal static string Used(string? period) => Normalise(period) switch
+    {
+        FreePracticePeriod.Week => "You've used this week's free practice allowance.",
+        FreePracticePeriod.Month => "You've used this month's free practice allowance.",
+        "other" => "You've used your free practice allowance for now.",
+        _ => "You've used today's free practice allowance.",
+    };
+
+    /// <summary>The time the partial message says is "left": today, this week, this month, or now for an unusual fixed length.</summary>
+    internal static string Left(string? period) => Normalise(period) switch
+    {
+        FreePracticePeriod.Week => "this week",
+        FreePracticePeriod.Month => "this month",
+        "other" => "now",
+        _ => "today",
+    };
+
+    /// <summary>
+    /// The time left as "HH:MM:SS" under a day, and "N days HH:MM:SS" from a day up ("6 days 23:59:59", never "167:59:59"), rounded up to
+    /// the second and never negative.
+    /// </summary>
     internal static string Countdown(TimeSpan remaining)
     {
         var seconds = Math.Max(0, (long)Math.Ceiling(remaining.TotalSeconds));
-        return $"{seconds / 3600:00}:{seconds % 3600 / 60:00}:{seconds % 60:00}";
+        var days = seconds / 86_400;
+        var rest = seconds % 86_400;
+        var clockText = $"{rest / 3600:00}:{rest % 3600 / 60:00}:{rest % 60:00}";
+        return days == 0 ? clockText : $"{days} {(days == 1 ? "day" : "days")} {clockText}";
     }
 }

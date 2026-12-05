@@ -16,25 +16,45 @@ import {
   fetchFreePracticeCampaign,
   fetchFreePracticeOverview,
   pauseFreePracticeCampaign,
+  removeFreePracticeCohortPolicy,
+  removeFreePracticeExclusion,
   resumeFreePracticeCampaign,
   rollbackFreePracticePolicy,
   type FreePracticeCampaignDetail,
+  type FreePracticeCohort,
   type FreePracticeOverview,
 } from '@/lib/api/admin-free-practice';
-import { ActivationDialog, ConfirmDialog, CreateCampaignDialog, PolicyDialog } from './_components/campaign-dialogs';
+import { ActivationDialog, ConfirmDialog, CreateCampaignDialog, PolicyDialog, type PolicyDialogBase } from './_components/campaign-dialogs';
 import {
   AccountAuditPanel,
   AuditPanel,
   CommercialPanel,
   DiagnosticsPanel,
+  ExclusionsPanel,
   LedgerPanel,
   PolicyPanel,
   SelfCheckPanel,
   WavesPanel,
 } from './_components/campaign-panels';
-import { audienceLabel, downloadTextFile, errorMessage, formatBoth, formatUtc, stateLabel, stateVariant } from './_components/format';
+import {
+  audienceLabel,
+  cohortLabel,
+  downloadTextFile,
+  errorMessage,
+  formatBoth,
+  formatUtc,
+  periodLabel,
+  stateLabel,
+  stateVariant,
+} from './_components/format';
 
-type ConfirmKind = { kind: 'pause' } | { kind: 'resume' } | { kind: 'end' } | { kind: 'rollback'; version: number };
+type ConfirmKind =
+  | { kind: 'pause' }
+  | { kind: 'resume' }
+  | { kind: 'end' }
+  | { kind: 'rollback'; version: number }
+  | { kind: 'removeCohort'; cohort: 'NEW' | 'EXISTING' }
+  | { kind: 'unblock'; userId: string; label: string };
 
 function confirmCopy(confirm: ConfirmKind, name: string): { title: string; body: string; action: string; destructive: boolean } {
   switch (confirm.kind) {
@@ -42,7 +62,7 @@ function confirmCopy(confirm: ConfirmKind, name: string): { title: string; body:
       return {
         title: `Pause "${name}"?`,
         body:
-          'Free practice stops for new attempts straight away. Attempts already started carry on, and paid access and credits are untouched. Pause is reversible: Resume brings back exactly the same audience, the same usage and the same 24-hour windows, and mints no new credits.',
+          'Free practice stops for new attempts straight away. Attempts already started carry on, and paid access and credits are untouched. Pause is reversible: Resume brings back exactly the same audience, the same usage and the same allowance windows, and mints no new credits.',
         action: 'Pause',
         destructive: false,
       };
@@ -61,11 +81,27 @@ function confirmCopy(confirm: ConfirmKind, name: string): { title: string; body:
         action: 'End the campaign',
         destructive: true,
       };
+    case 'removeCohort':
+      return {
+        title: `Remove the separate allowance for ${cohortLabel(confirm.cohort).toLowerCase()}?`,
+        body:
+          'Those learners use the campaign default allowance from their next window. A window they already have open keeps the allowance it started under, and nothing already used is changed. The history keeps the removed version.',
+        action: 'Remove the separate allowance',
+        destructive: false,
+      };
+    case 'unblock':
+      return {
+        title: `Remove the block on ${confirm.label}?`,
+        body:
+          'This learner can use free practice from this campaign again straight away, under their own usage and window. Nothing is sent to them. The change is kept in the audit trail.',
+        action: 'Remove the block',
+        destructive: false,
+      };
     default:
       return {
         title: `Roll back to policy version ${confirm.version}?`,
         body:
-          'Saves a NEW version that copies that version\'s credits and window. It applies to new windows only: no window already open is changed. The history keeps both.',
+          'Saves a NEW version that copies that version\'s credits and window for the same cohort. It applies to new windows only: no window already open is changed. The history keeps both.',
         action: 'Roll back',
         destructive: false,
       };
@@ -87,6 +123,7 @@ export default function AdminFreePracticeCampaignPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activateOpen, setActivateOpen] = useState(false);
   const [policyOpen, setPolicyOpen] = useState(false);
+  const [policyCohort, setPolicyCohort] = useState<FreePracticeCohort>('BOTH');
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
 
   const loadOverview = useCallback(async (preferId?: string | null) => {
@@ -153,6 +190,15 @@ export default function AdminFreePracticeCampaignPage() {
         case 'resume':
           await applied(await resumeFreePracticeCampaign(id), 'The campaign is active again for the same audience.');
           break;
+        case 'removeCohort':
+          await applied(
+            await removeFreePracticeCohortPolicy(id, confirm.cohort, null),
+            `${cohortLabel(confirm.cohort)} use the campaign default from their next window.`,
+          );
+          break;
+        case 'unblock':
+          await applied(await removeFreePracticeExclusion(id, confirm.userId), 'The block is removed. The learner can use the campaign again.');
+          break;
         case 'end':
           await applied(await endFreePracticeCampaign(id), 'The campaign has ended.');
           break;
@@ -194,6 +240,18 @@ export default function AdminFreePracticeCampaignPage() {
 
   const campaign = detail?.campaign ?? null;
   const copy = confirm && campaign ? confirmCopy(confirm, campaign.name) : null;
+
+  // What the allowance dialog starts from: the cohort's own newest live policy, or (for a cohort with none yet) the default it falls back to.
+  const policyBase: PolicyDialogBase | null = detail
+    ? (() => {
+        const own = detail.policies.find((p) => p.cohort === policyCohort && p.isCurrent && !p.retired);
+        const fallback = detail.policies.find((p) => p.cohort === 'BOTH' && p.isCurrent) ?? detail.policies[0];
+        const source = own ?? fallback;
+        return source
+          ? { allowance: source.allowance, period: source.period, windowHours: source.windowHours, hasOwnPolicy: own !== undefined }
+          : null;
+      })()
+    : null;
 
   return (
     <AdminPageShell>
@@ -249,7 +307,8 @@ export default function AdminFreePracticeCampaignPage() {
                       <Badge variant={stateVariant(c.state)}>{stateLabel(c.state)}</Badge>
                     </span>
                     <span className="mt-1 block text-xs text-admin-fg-muted">
-                      {audienceLabel(c.audienceChoice)} · {c.allowance} credits / {c.windowHours} h · {c.enrolled} enrolled
+                      {audienceLabel(c.audienceChoice)} · {c.allowance} credits / {periodLabel(c.period, c.windowHours)}
+                      {c.cohortPolicies > 0 ? ` (+ ${c.cohortPolicies} cohort ${c.cohortPolicies === 1 ? 'allowance' : 'allowances'})` : ''} · {c.enrolled} enrolled
                     </span>
                     <span className="mt-0.5 block text-xs text-admin-fg-muted">
                       {c.activatedAt ? `Activated ${formatBoth(c.activatedAt)}` : c.scheduledStartAt ? `Opens ${formatBoth(c.scheduledStartAt)}` : `Created ${formatBoth(c.createdAt)}`}
@@ -337,8 +396,18 @@ export default function AdminFreePracticeCampaignPage() {
             detail={detail}
             overview={overview}
             canWrite={canWrite}
-            onEdit={() => setPolicyOpen(true)}
+            onEdit={(cohort) => {
+              setPolicyCohort(cohort);
+              setPolicyOpen(true);
+            }}
             onRollback={(version) => setConfirm({ kind: 'rollback', version })}
+            onRemoveCohort={(cohort) => setConfirm({ kind: 'removeCohort', cohort })}
+          />
+          <ExclusionsPanel
+            detail={detail}
+            canWrite={canWrite}
+            onChanged={(next, message) => void applied(next, message)}
+            onRemove={(row) => setConfirm({ kind: 'unblock', userId: row.userId, label: row.email ?? row.userId })}
           />
           <DiagnosticsPanel diag={detail.diagnostics} />
           <CommercialPanel commercial={detail.commercial} />
@@ -375,16 +444,20 @@ export default function AdminFreePracticeCampaignPage() {
               void applied(activated, activated.campaign.state === 'scheduled' ? 'The campaign is scheduled.' : 'The campaign is active.');
             }}
           />
-          <PolicyDialog
-            open={policyOpen}
-            campaign={campaign}
-            overview={overview}
-            onClose={() => setPolicyOpen(false)}
-            onSaved={(saved) => {
-              setPolicyOpen(false);
-              void applied(saved, 'Saved as a new policy version. It applies to new windows; windows already open were not changed.');
-            }}
-          />
+          {policyBase ? (
+            <PolicyDialog
+              open={policyOpen}
+              campaign={campaign}
+              overview={overview}
+              cohort={policyCohort}
+              base={policyBase}
+              onClose={() => setPolicyOpen(false)}
+              onSaved={(saved) => {
+                setPolicyOpen(false);
+                void applied(saved, 'Saved as a new policy version. It applies to new windows; windows already open were not changed.');
+              }}
+            />
+          ) : null}
         </>
       ) : null}
 

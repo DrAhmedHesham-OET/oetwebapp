@@ -1,7 +1,8 @@
 import { apiRequest } from './client';
 
 /**
- * Admin Panel > Marketing > Free practice campaign (owner briefs of 10 and 11 Nov 2026). Every route is under
+ * Admin Panel > Marketing > Free practice campaign (owner briefs of 10 and 11 Nov 2026, extended 5 Dec 2026 with day / week / month
+ * windows, separate new-and-existing cohort policies and per-account blocks). Every route is under
  * /v1/admin/free-practice. These types mirror backend/src/OetLearner.Api/Services/FreePractice/FreePracticeAdminModels.cs
  * (JSON is camelCase). The server decides everything (who is covered, the weighted cost, the timing, what an edit does to a
  * window already open); this file only carries the administrator's choices. Nothing here is ever shown to a candidate.
@@ -14,6 +15,22 @@ export type FreePracticeAudienceChoice = 'NEW_ONLY' | 'EXISTING_ONLY' | 'BOTH';
 export type FreePracticeAudienceMode = FreePracticeAudienceChoice | 'FIRST_ALL' | 'LATER_NEW_ONLY';
 
 export type FreePracticeCampaignState = 'draft' | 'scheduled' | 'active' | 'paused' | 'ended';
+
+/**
+ * How long one allowance window lasts. An administrator chooses day, week or month: the window is rolling, starts at each learner's own
+ * first use and ends one day / seven days / one calendar month later on the learner's own clock. `hours` is the earlier fixed-length
+ * rule that windows opened before 5 Dec 2026 finish under; it is never offered as a choice.
+ */
+export type FreePracticePeriod = 'hours' | 'day' | 'week' | 'month';
+
+/** The periods an administrator may pick. */
+export type FreePracticePeriodChoice = 'day' | 'week' | 'month';
+
+/**
+ * Who a policy is for: `BOTH` is the campaign default (every learner without a policy of their own), `NEW` is new registrations
+ * (created at or after the activation time) and `EXISTING` is learners registered before it. A learner is in exactly one cohort.
+ */
+export type FreePracticeCohort = 'BOTH' | 'NEW' | 'EXISTING';
 
 /** Units each activity costs from the promotional pool. Read-only: it follows the website billing prices. */
 export interface FreePracticeRateCard {
@@ -28,6 +45,10 @@ export interface FreePracticePolicyView {
   version: number;
   allowance: number;
   windowHours: number;
+  period: FreePracticePeriod;
+  cohort: FreePracticeCohort;
+  /** The cohort's own policy was removed; its learners use the campaign default from their next window. */
+  retired: boolean;
   costs: FreePracticeRateCard;
   effectiveFrom: string;
   createdBy: string;
@@ -36,6 +57,7 @@ export interface FreePracticePolicyView {
   source: string;
   reason: string | null;
   previousVersion: number | null;
+  /** The version new windows of THIS policy's cohort start under. */
   isCurrent: boolean;
   openWindows: number;
 }
@@ -56,6 +78,9 @@ export interface FreePracticeCampaignSummary {
   currentPolicyVersion: number;
   allowance: number;
   windowHours: number;
+  period: FreePracticePeriod;
+  /** How many cohort policies (new / existing) the campaign has beside its default. */
+  cohortPolicies: number;
   waveId: string | null;
   enrolled: number;
 }
@@ -65,11 +90,9 @@ export interface FreePracticeOverview {
   activeCampaignId: string | null;
   rateCard: FreePracticeRateCard;
   defaultAllowance: number;
-  defaultWindowHours: number;
+  defaultPeriod: FreePracticePeriod;
   allowanceMin: number;
   allowanceMax: number;
-  windowHoursMin: number;
-  windowHoursMax: number;
   serverNowUtc: string;
 }
 
@@ -145,6 +168,26 @@ export interface FreePracticeAuditEntry {
   details: string | null;
 }
 
+/** The rule that puts a learner in a cohort, and which cohorts the campaign's audience reaches. */
+export interface FreePracticeCohortRule {
+  /** The activation time: registered before it = existing, at or after it = new. Null until the campaign has one. */
+  cutOff: string | null;
+  /** False while the campaign is a draft or scheduled (the cut-off is its planned start); true once it has activated. */
+  cutOffFixed: boolean;
+  rule: string;
+  /** Which of `NEW` / `EXISTING` the campaign's audience reaches. */
+  cohorts: Array<'NEW' | 'EXISTING'>;
+}
+
+/** One learner blocked from the campaign. Admin only: the learner is never told. */
+export interface FreePracticeExclusion {
+  userId: string;
+  email: string | null;
+  note: string | null;
+  addedByName: string;
+  addedAt: string;
+}
+
 export interface FreePracticeCampaignDetail {
   campaign: FreePracticeCampaignSummary;
   policies: FreePracticePolicyView[];
@@ -152,6 +195,8 @@ export interface FreePracticeCampaignDetail {
   diagnostics: FreePracticeDiagnostics;
   commercial: FreePracticeCommercial;
   audit: FreePracticeAuditEntry[];
+  cohorts: FreePracticeCohortRule;
+  exclusions: FreePracticeExclusion[];
   serverNowUtc: string;
 }
 
@@ -164,6 +209,7 @@ export interface FreePracticeActivationPreview {
   newSignupsQualify: boolean;
   allowance: number;
   windowHours: number;
+  period: FreePracticePeriod;
   costs: FreePracticeRateCard;
   activationTime: string;
   startsNow: boolean;
@@ -174,10 +220,15 @@ export interface FreePracticeActivationPreview {
 }
 
 export interface FreePracticePolicyPreview {
+  cohort: FreePracticeCohort;
+  /** False for a cohort that has no policy of its own yet: "current" is then the default it falls back to. */
+  hasOwnPolicy: boolean;
   currentVersion: number;
   currentAllowance: number;
+  currentPeriod: FreePracticePeriod;
   currentWindowHours: number;
   newAllowance: number;
+  newPeriod: FreePracticePeriod;
   newWindowHours: number;
   changed: boolean;
   effectiveFrom: string;
@@ -205,6 +256,11 @@ export interface FreePracticeAuditCampaign {
   state: FreePracticeCampaignState;
   eligible: boolean;
   enrolled: boolean;
+  /** The account is on this campaign's blocked list: no free practice, paid access untouched. */
+  excluded: boolean;
+  /** NEW or EXISTING for a learner this campaign covers. */
+  cohort: string | null;
+  windowPeriod: FreePracticePeriod | null;
   windowUsedUnits: number | null;
   windowAllowance: number | null;
   windowRemaining: number | null;
@@ -230,7 +286,7 @@ export interface FreePracticeLedgerReport {
   mismatches: Array<{ windowId: string; policyVersion: number; windowUnits: number; ledgerUnits: number }>;
 }
 
-/** One check of the self-check: W01-W12 and AUD-01..08 are the 11 Nov brief's own gates, a `D` id audits the live tables. */
+/** One check of the self-check: W01-W12 and AUD-01..08 are the 11 Nov brief's own gates, P / C / X are the 5 Dec 2026 rows, a `D` id audits the live tables. */
 export interface FreePracticeCheckRow {
   id: string;
   scenario: string;
@@ -249,7 +305,7 @@ export interface FreePracticeCampaignCreate {
   name: string;
   audienceChoice: FreePracticeAudienceChoice;
   allowance: number;
-  windowHours?: number | null;
+  period: FreePracticePeriodChoice;
   scheduledStartAt?: string | null;
   scheduledEndAt?: string | null;
 }
@@ -305,16 +361,33 @@ export const resumeFreePracticeCampaign = (id: string) =>
 export const endFreePracticeCampaign = (id: string) =>
   post<FreePracticeCampaignDetail>(`${BASE}/campaigns/${encodeURIComponent(id)}/end`, { confirm: true });
 
-/** What an allowance or window edit would do, including what happens to windows already open. Nothing is written. */
-export const previewFreePracticePolicy = (id: string, allowance: number, windowHours?: number | null) =>
-  post<FreePracticePolicyPreview>(`${BASE}/campaigns/${encodeURIComponent(id)}/policy/preview`, { allowance, windowHours });
+/**
+ * What an allowance / window edit would do for one cohort (`BOTH` = the campaign default), including what happens to windows already
+ * open. Nothing is written.
+ */
+export const previewFreePracticePolicy = (
+  id: string,
+  allowance: number,
+  period: FreePracticePeriodChoice | null,
+  cohort: FreePracticeCohort,
+) => post<FreePracticePolicyPreview>(`${BASE}/campaigns/${encodeURIComponent(id)}/policy/preview`, { allowance, period, cohort });
 
-export const updateFreePracticePolicy = (id: string, allowance: number, windowHours: number | null, reason: string | null) =>
+export const updateFreePracticePolicy = (
+  id: string,
+  allowance: number,
+  period: FreePracticePeriodChoice | null,
+  cohort: FreePracticeCohort,
+  reason: string | null,
+) =>
   apiRequest<FreePracticeCampaignDetail>(
     `${BASE}/campaigns/${encodeURIComponent(id)}/policy`,
-    { method: 'PUT', body: JSON.stringify({ allowance, windowHours, reason, confirm: true }) },
+    { method: 'PUT', body: JSON.stringify({ allowance, period, cohort, reason, confirm: true }) },
     WRITE,
   );
+
+/** Removes New's or Existing's own policy: that cohort uses the campaign default from its next window. */
+export const removeFreePracticeCohortPolicy = (id: string, cohort: 'NEW' | 'EXISTING', reason: string | null) =>
+  post<FreePracticeCampaignDetail>(`${BASE}/campaigns/${encodeURIComponent(id)}/policy/remove`, { cohort, reason, confirm: true });
 
 export const rollbackFreePracticePolicy = (id: string, toVersion: number, reason: string | null) =>
   post<FreePracticeCampaignDetail>(`${BASE}/campaigns/${encodeURIComponent(id)}/policy/rollback`, {
@@ -322,6 +395,18 @@ export const rollbackFreePracticePolicy = (id: string, toVersion: number, reason
     reason,
     confirm: true,
   });
+
+/** Blocks one learner (email address or account id) from THIS campaign's free allowance. Paid access, past usage and sign-in are untouched. */
+export const addFreePracticeExclusion = (id: string, identifier: string, note: string | null) =>
+  post<FreePracticeCampaignDetail>(`${BASE}/campaigns/${encodeURIComponent(id)}/exclusions`, { identifier, note });
+
+/** Lifts a block: the learner can use the campaign again at once. */
+export const removeFreePracticeExclusion = (id: string, userId: string) =>
+  apiRequest<FreePracticeCampaignDetail>(
+    `${BASE}/campaigns/${encodeURIComponent(id)}/exclusions/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
+    WRITE,
+  );
 
 export const fetchFreePracticeLedger = (id: string) =>
   apiRequest<FreePracticeLedgerReport>(`${BASE}/campaigns/${encodeURIComponent(id)}/ledger`);

@@ -10,8 +10,8 @@ namespace OetLearner.Api.Services.FreePractice;
 /// Sample, free-sample paper or free-tier window beside the campaign. Every free practice item is an ordinary practice item that spends
 /// its normal weighted units from the one campaign pool and then falls through to the paid path or the limit state.
 ///
-/// Only an ACTIVE campaign covers an account. A paused, scheduled, draft or ended campaign grants nothing, so the account is simply
-/// an ordinary one and the product's own rules (including a Free Mock Sample) apply again. The check is read-only and never opens or
+/// Only an ACTIVE campaign covers an account, and never an account an administrator has blocked from it. A paused, scheduled, draft or ended
+/// campaign grants nothing, so the account is simply an ordinary one and the product's own rules (including a Free Mock Sample) apply again. The check is read-only and never opens or
 /// closes a campaign; the gatekeeper does that lazily on its own reads.
 /// </summary>
 internal static class FreePracticeCoverage
@@ -26,8 +26,11 @@ internal static class FreePracticeCoverage
         DateTimeOffset? activatedAt,
         string? accountRole,
         DateTimeOffset? accountCreatedAt,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool excluded = false)
     {
+        // A learner an administrator has blocked from the campaign is never covered: nothing is free for them, so the product's own rules apply.
+        if (excluded) return false;
         if (campaign is null || !FreePracticeService.IsEffectivelyActive(campaign)) return false;
         if (campaign.CurrentActivationId is null || audienceMode is null || activatedAt is null) return false;
         if (campaign.ScheduledEndAt is { } end && end <= now) return false;
@@ -70,7 +73,10 @@ internal static class FreePracticeCoverage
                 .Select(u => new { u.Role, u.CreatedAt })
                 .FirstOrDefaultAsync(ct);
 
-            return Decide(campaign, wave.AudienceMode, wave.ActivatedAt, account?.Role, account?.CreatedAt, DateTimeOffset.UtcNow);
+            var excluded = await db.FreePracticeExclusions.AsNoTracking()
+                .AnyAsync(e => e.CampaignId == campaign.Id && e.UserId == userId, ct);
+
+            return Decide(campaign, wave.AudienceMode, wave.ActivatedAt, account?.Role, account?.CreatedAt, DateTimeOffset.UtcNow, excluded);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -11,7 +11,9 @@ import {
   FREE_PRACTICE_PACKAGES_HREF,
   FreePracticeLimitCard,
   formatCountdown,
+  freePracticeLead,
   isFreePracticeLimitMessage,
+  periodOfFreePracticeError,
   recordFreePracticeLimit,
   useBackToPractice,
 } from '@/components/domain/FreePracticeLimitPanel';
@@ -63,7 +65,7 @@ export function readInsufficientCreditsMessage(
     // Always starts with the title: that is how the modal knows to show the free-limit presentation.
     return isFreePracticeLimitMessage(e.message)
       ? (e.message as string)
-      : `${FREE_PRACTICE_LIMIT_TITLE}. You've used today's free practice allowance. Your free practice will be available again soon.`;
+      : `${FREE_PRACTICE_LIMIT_TITLE}. ${freePracticeLead(periodOfFreePracticeError(e), false)} Your free practice will be available again soon.`;
   }
   return e.message ?? fallback;
 }

@@ -12,8 +12,6 @@ public sealed partial class FreePracticeService
 {
     private const int AllowanceMin = 1;
     private const int AllowanceMax = 50;
-    private const int WindowHoursMin = 1;
-    private const int WindowHoursMax = 168;
 
     private static readonly FreePracticeActor SystemActor = new("system", "Scheduler");
 
@@ -48,14 +46,73 @@ public sealed partial class FreePracticeService
         }
     }
 
-    private static void ValidateWindowHours(int hours)
+    /// <summary>The window an administrator chose (requirement 2 of 5 Dec 2026): a day, a week or a month, never a typed number of hours.</summary>
+    private static string RequirePeriod(string? period)
     {
-        if (hours < WindowHoursMin || hours > WindowHoursMax)
+        var chosen = period?.Trim().ToLowerInvariant();
+        if (!FreePracticePeriod.IsAdminChoice(chosen))
         {
-            throw Invalid("free_practice_window_invalid",
-                $"Enter a window length between {WindowHoursMin} and {WindowHoursMax} hours.", "windowHours");
+            throw Invalid("free_practice_period_invalid", "Choose how often the allowance applies: per day, per week or per month.", "period");
+        }
+        return chosen!;
+    }
+
+    /// <summary>The period of an edit: the one asked for, otherwise the policy's own (a fixed-length policy keeps its length), otherwise the default.</summary>
+    private static string PeriodForEdit(string? requested, FreePracticePolicyVersion? current)
+        => requested is not null ? RequirePeriod(requested) : current?.Period ?? DefaultPeriod;
+
+    private static string RequireCohort(string? cohort)
+    {
+        var chosen = string.IsNullOrWhiteSpace(cohort) ? FreePracticeCohort.Both : cohort.Trim().ToUpperInvariant();
+        if (!FreePracticeCohort.IsValid(chosen))
+        {
+            throw Invalid("free_practice_cohort_invalid", "Choose the default policy, New registrations or Existing learners.", "cohort");
+        }
+        return chosen;
+    }
+
+    /// <summary>A cohort policy only makes sense for a cohort the campaign's audience reaches (a New-only campaign has no existing learners).</summary>
+    private static void RequireCohortInAudience(FreePracticeCampaign campaign, string cohort)
+    {
+        if (cohort != FreePracticeCohort.Both && !FreePracticeRules.CohortsOf(campaign.AudienceChoice).Contains(cohort))
+        {
+            throw Invalid("free_practice_cohort_not_in_audience",
+                $"This campaign's audience ({campaign.AudienceChoice}) never reaches {CohortLabel(cohort).ToLowerInvariant()}, so a policy for them would never apply.", "cohort");
         }
     }
+
+    private static string CohortLabel(string cohort) => cohort switch
+    {
+        FreePracticeCohort.New => "New registrations",
+        FreePracticeCohort.Existing => "Existing learners",
+        _ => "Everyone covered (default)",
+    };
+
+    /// <summary>"day", "week", "month", or "N hours" for a fixed length that is none of those: for audit trails and admin sentences.</summary>
+    private static string DescribePeriod(string period, int hours) => period switch
+    {
+        FreePracticePeriod.Day => "day",
+        FreePracticePeriod.Week => "week",
+        FreePracticePeriod.Month => "month",
+        _ => hours == 24 ? "day" : hours == 168 ? "week" : $"{hours} hours",
+    };
+
+    /// <summary>
+    /// The version new windows of <paramref name="cohort"/> start under. The default (BOTH) is the campaign's stored pointer; a cohort's own is its
+    /// newest policy still in force, or null when it has none and so uses the default.
+    /// </summary>
+    private static FreePracticePolicyVersion? SlotCurrent(
+        FreePracticeCampaign campaign, IEnumerable<FreePracticePolicyVersion> versions, string cohort)
+        => cohort == FreePracticeCohort.Both
+            ? versions.FirstOrDefault(v => v.VersionNumber == campaign.CurrentPolicyVersion)
+            : versions.Where(v => v.Cohort == cohort && v.RetiredAt is null).MaxBy(v => v.VersionNumber);
+
+    /// <summary>The cohort policies in force, one per cohort.</summary>
+    private static IReadOnlyList<FreePracticePolicyVersion> CohortPoliciesInForce(IEnumerable<FreePracticePolicyVersion> versions)
+        => versions.Where(v => v.Cohort != FreePracticeCohort.Both && v.RetiredAt is null)
+            .GroupBy(v => v.Cohort)
+            .Select(g => g.MaxBy(v => v.VersionNumber)!)
+            .ToList();
 
     private static string Slug(string name)
     {
@@ -109,8 +166,8 @@ public sealed partial class FreePracticeService
             active?.Campaign.Id,
             ToRateCard(FreePracticeCosts.Live()),
             DefaultAllowance,
-            DefaultWindowHours,
-            AllowanceMin, AllowanceMax, WindowHoursMin, WindowHoursMax,
+            DefaultPeriod,
+            AllowanceMin, AllowanceMax,
             clock.GetUtcNow());
     }
 
@@ -121,7 +178,11 @@ public sealed partial class FreePracticeService
         return new FreePracticeCampaignSummary(
             c.Id, c.Name, EffectiveState(c), c.AudienceChoice, c.ScheduledStartAt, c.ScheduledEndAt, c.ActivatedAt, c.PausedAt,
             c.EndedAt, c.EndedBy, c.CreatedAt, c.CreatedBy, c.CurrentPolicyVersion,
-            policy?.Allowance ?? DefaultAllowance, policy?.WindowHours ?? DefaultWindowHours, c.CurrentActivationId, enrolled);
+            policy?.Allowance ?? DefaultAllowance,
+            policy?.WindowHours ?? FreePracticePeriod.NominalHours(DefaultPeriod, 24),
+            policy?.Period ?? DefaultPeriod,
+            CohortPoliciesInForce(policies.Values).Count,
+            c.CurrentActivationId, enrolled);
     }
 
     public async Task<FreePracticeCampaignDetail> GetCampaignAsync(string campaignId, CancellationToken ct)
@@ -148,8 +209,8 @@ public sealed partial class FreePracticeService
                 "Choose New registrations only, Existing learners only or Both.", "audienceChoice");
         }
         ValidateAllowance(request.Allowance);
-        var hours = request.WindowHours ?? DefaultWindowHours;
-        ValidateWindowHours(hours);
+        var period = RequirePeriod(request.Period);
+        var hours = FreePracticePeriod.NominalHours(period, 24);
 
         var now = clock.GetUtcNow();
         ValidateSchedule(Utc(request.ScheduledStartAt), Utc(request.ScheduledEndAt), now);
@@ -179,7 +240,7 @@ public sealed partial class FreePracticeService
 
         var costs = FreePracticeCosts.Live();
         db.FreePracticePolicyVersions.Add(NewPolicyRow(
-            campaign.Id, 1, request.Allowance, hours, costs, now, actor, "admin", "Created with the campaign.", null));
+            campaign.Id, 1, request.Allowance, period, hours, FreePracticeCohort.Both, costs, now, actor, "admin", "Created with the campaign.", null));
 
         AddAudit(db, actor, "FreePracticeCampaignCreated", campaign.Id, new
         {
@@ -187,6 +248,7 @@ public sealed partial class FreePracticeService
             name,
             audience = request.AudienceChoice,
             allowance = request.Allowance,
+            period,
             windowHours = hours,
             scheduledStartAt = request.ScheduledStartAt,
             scheduledEndAt = request.ScheduledEndAt,
@@ -214,7 +276,7 @@ public sealed partial class FreePracticeService
     }
 
     private static FreePracticePolicyVersion NewPolicyRow(
-        string campaignId, int version, int allowance, int hours, FreePracticeCosts.Rates costs,
+        string campaignId, int version, int allowance, string period, int hours, string cohort, FreePracticeCosts.Rates costs,
         DateTimeOffset now, FreePracticeActor actor, string source, string? reason, int? previous)
         => new()
         {
@@ -223,6 +285,8 @@ public sealed partial class FreePracticeService
             VersionNumber = version,
             Allowance = allowance,
             WindowHours = hours,
+            Period = period,
+            Cohort = cohort,
             CostListening = costs.Listening,
             CostReading = costs.Reading,
             CostWriting = costs.Writing,
@@ -283,6 +347,19 @@ public sealed partial class FreePracticeService
             {
                 throw Invalid("free_practice_audience_invalid", "Choose New registrations only, Existing learners only or Both.", "audienceChoice");
             }
+
+            // A cohort's own policy would be stranded if its cohort left the audience: remove it first.
+            var reachable = FreePracticeRules.CohortsOf(newAudience);
+            var stranded = CohortPoliciesInForce(await db.FreePracticePolicyVersions.AsNoTracking()
+                    .Where(p => p.CampaignId == campaign.Id).ToListAsync(ct))
+                .Where(p => !reachable.Contains(p.Cohort))
+                .Select(p => CohortLabel(p.Cohort))
+                .ToList();
+            if (stranded.Count > 0)
+            {
+                throw ApiException.Conflict("free_practice_audience_cohort_policy",
+                    $"Remove the policy for {string.Join(" and ", stranded)} before changing the audience: the new audience would never reach them.");
+            }
             campaign.AudienceChoice = newAudience;
         }
 
@@ -341,8 +418,8 @@ public sealed partial class FreePracticeService
 
         var campaign = await RequireCampaignAsync(db, campaignId, track: false, ct);
         var now = clock.GetUtcNow();
-        var policy = await db.FreePracticePolicyVersions.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.CampaignId == campaignId && p.VersionNumber == campaign.CurrentPolicyVersion, ct);
+        var versions = await db.FreePracticePolicyVersions.AsNoTracking().Where(p => p.CampaignId == campaignId).ToListAsync(ct);
+        var policy = versions.FirstOrDefault(p => p.VersionNumber == campaign.CurrentPolicyVersion);
 
         var activationTime = startNow ? now : campaign.ScheduledStartAt ?? now;
         var existing = await db.Users.AsNoTracking()
@@ -381,9 +458,23 @@ public sealed partial class FreePracticeService
             notes.Add($"The allowance of {policy.Allowance} is below the {policy.CostSpeakingExam} units a two-card Speaking exam needs, so the exam will always fall to the paid route.");
         }
 
+        var reachable = FreePracticeRules.CohortsOf(campaign.AudienceChoice);
+        var own = CohortPoliciesInForce(versions).Where(v => reachable.Contains(v.Cohort)).ToList();
+        if (policy is not null)
+        {
+            notes.Add($"Each learner belongs to one cohort: registered before {activationTime.UtcDateTime:d MMM yyyy HH:mm} UTC is an existing learner, at or after it is a new registration.");
+            foreach (var cohort in reachable)
+            {
+                var slot = own.FirstOrDefault(v => v.Cohort == cohort) ?? policy;
+                notes.Add($"{CohortLabel(cohort)}: {slot.Allowance} per {DescribePeriod(slot.Period, slot.WindowHours)}"
+                    + (ReferenceEquals(slot, policy) ? " (the default policy)." : "."));
+            }
+        }
+
         return new FreePracticeActivationPreview(
             campaign.Id, campaign.Name, campaign.AudienceChoice, AudienceExplanation(campaign.AudienceChoice),
-            covered, newSignups, policy?.Allowance ?? DefaultAllowance, policy?.WindowHours ?? DefaultWindowHours,
+            covered, newSignups, policy?.Allowance ?? DefaultAllowance,
+            policy?.WindowHours ?? FreePracticePeriod.NominalHours(DefaultPeriod, 24), policy?.Period ?? DefaultPeriod,
             policy is null ? ToRateCard(FreePracticeCosts.Live()) : ToRateCard(policy),
             activationTime, startNow, effect, conflict, conflict is null, notes);
     }
@@ -717,24 +808,29 @@ public sealed partial class FreePracticeService
     // ── Policy (allowance, window, prices) ───────────────────────────────────────
 
     public async Task<FreePracticePolicyPreview> PreviewPolicyAsync(
-        string campaignId, int allowance, int? windowHours, CancellationToken ct)
+        string campaignId, int allowance, string? period, string? cohort, CancellationToken ct)
     {
         ValidateAllowance(allowance);
+        var slotCohort = RequireCohort(cohort);
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
 
         var campaign = await RequireCampaignAsync(db, campaignId, track: false, ct);
+        RequireCohortInAudience(campaign, slotCohort);
         var versions = await db.FreePracticePolicyVersions.AsNoTracking().Where(p => p.CampaignId == campaignId).ToListAsync(ct);
-        var current = versions.FirstOrDefault(v => v.VersionNumber == campaign.CurrentPolicyVersion);
-        var hours = windowHours ?? current?.WindowHours ?? DefaultWindowHours;
-        ValidateWindowHours(hours);
+
+        // A cohort without a policy of its own is shown against the default it falls back to.
+        var own = SlotCurrent(campaign, versions, slotCohort);
+        var current = own ?? SlotCurrent(campaign, versions, FreePracticeCohort.Both);
+        var newPeriod = PeriodForEdit(period, current);
+        var hours = FreePracticePeriod.NominalHours(newPeriod, current?.WindowHours ?? 24);
 
         var now = clock.GetUtcNow();
         var open = await OpenWindowEndsAsync(db, campaignId, versions, now, ct);
         var live = FreePracticeCosts.Live();
-        var costsDiffer = current is not null && (current.CostListening != live.Listening || current.CostReading != live.Reading
-            || current.CostWriting != live.Writing || current.CostSpeakingCard != live.SpeakingCard || current.CostSpeakingExam != live.SpeakingExam);
-        var changed = current is null || current.Allowance != allowance || current.WindowHours != hours || costsDiffer;
+        var costsDiffer = own is not null && (own.CostListening != live.Listening || own.CostReading != live.Reading
+            || own.CostWriting != live.Writing || own.CostSpeakingCard != live.SpeakingCard || own.CostSpeakingExam != live.SpeakingExam);
+        var changed = own is null || own.Allowance != allowance || own.Period != newPeriod || own.WindowHours != hours || costsDiffer;
 
         var warnings = new List<string>();
         if (allowance < live.SpeakingExam)
@@ -750,19 +846,35 @@ public sealed partial class FreePracticeService
             warnings.Add("The website credit prices have changed since this version was saved. Saving adopts the current prices "
                 + $"(Listening {live.Listening}, Reading {live.Reading}, Writing {live.Writing}, Speaking card {live.SpeakingCard}).");
         }
-        if (current is not null && allowance > current.Allowance)
+        if (own is not null && allowance > own.Allowance)
         {
             warnings.Add("Raising the allowance gives every eligible learner more free practice from their next window: watch the AI cost on the diagnostics.");
         }
+        if (slotCohort == FreePracticeCohort.Both)
+        {
+            var reachable = FreePracticeRules.CohortsOf(campaign.AudienceChoice);
+            var withOwn = CohortPoliciesInForce(versions).Where(v => reachable.Contains(v.Cohort)).Select(v => CohortLabel(v.Cohort)).ToList();
+            if (withOwn.Count > 0)
+            {
+                warnings.Add($"{string.Join(" and ", withOwn)} {(withOwn.Count == 1 ? "has" : "have")} a policy of their own, so this default only applies to learners without one.");
+            }
+        }
+        if (newPeriod == FreePracticePeriod.Hours)
+        {
+            warnings.Add("This policy keeps the earlier fixed-length rule: the wait starts when the allowance is used up. Choose a day, week or month for a rolling window from each learner's first use.");
+        }
 
+        var who = slotCohort == FreePracticeCohort.Both ? "every learner without a policy of their own" : CohortLabel(slotCohort).ToLowerInvariant();
         var treatment = open.Count == 0
-            ? "Applies from now. No window is open, so every learner's next window starts under the new policy."
-            : $"Applies to NEW windows from now. {open.Count} window{(open.Count == 1 ? " is" : "s are")} already open and keep the policy they started under until they end"
+            ? $"Applies from now. No window is open, so the next window of {who} starts under the new policy."
+            : $"Applies to NEW windows of {who} from now. {open.Count} window{(open.Count == 1 ? " is" : "s are")} already open across the campaign and keep the policy they started under until they end"
               + $" (the last one ends {open.Max():d MMM yyyy HH:mm} UTC). Nobody is charged retroactively, locked out or given extra units.";
 
         return new FreePracticePolicyPreview(
-            campaign.CurrentPolicyVersion, current?.Allowance ?? DefaultAllowance, current?.WindowHours ?? DefaultWindowHours,
-            allowance, hours, changed, now, open.Count, open.Count == 0 ? null : open.Max(), treatment, warnings);
+            slotCohort, own is not null, current?.VersionNumber ?? campaign.CurrentPolicyVersion,
+            current?.Allowance ?? DefaultAllowance, current?.Period ?? DefaultPeriod,
+            current?.WindowHours ?? FreePracticePeriod.NominalHours(DefaultPeriod, 24),
+            allowance, newPeriod, hours, changed, now, open.Count, open.Count == 0 ? null : open.Max(), treatment, warnings);
     }
 
     public async Task<FreePracticeCampaignDetail> UpdatePolicyAsync(
@@ -773,6 +885,7 @@ public sealed partial class FreePracticeService
             throw ApiException.Validation("free_practice_confirmation_required", "Confirm the policy change before it is saved.");
         }
         ValidateAllowance(request.Allowance);
+        var slotCohort = RequireCohort(request.Cohort);
 
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
@@ -783,16 +896,18 @@ public sealed partial class FreePracticeService
         {
             throw ApiException.Conflict("free_practice_campaign_locked", "An ended campaign's policy cannot be changed.");
         }
+        RequireCohortInAudience(campaign, slotCohort);
 
         var versions = await db.FreePracticePolicyVersions.Where(p => p.CampaignId == campaignId).ToListAsync(ct);
-        var current = versions.FirstOrDefault(v => v.VersionNumber == campaign.CurrentPolicyVersion);
-        var hours = request.WindowHours ?? current?.WindowHours ?? DefaultWindowHours;
-        ValidateWindowHours(hours);
+        var own = SlotCurrent(campaign, versions, slotCohort);
+        var basis = own ?? SlotCurrent(campaign, versions, FreePracticeCohort.Both);
+        var period = PeriodForEdit(request.Period, basis);
+        var hours = FreePracticePeriod.NominalHours(period, basis?.WindowHours ?? 24);
 
         var live = FreePracticeCosts.Live();
-        var costsSame = current is not null && current.CostListening == live.Listening && current.CostReading == live.Reading
-            && current.CostWriting == live.Writing && current.CostSpeakingCard == live.SpeakingCard && current.CostSpeakingExam == live.SpeakingExam;
-        if (current is not null && current.Allowance == request.Allowance && current.WindowHours == hours && costsSame)
+        var costsSame = own is not null && own.CostListening == live.Listening && own.CostReading == live.Reading
+            && own.CostWriting == live.Writing && own.CostSpeakingCard == live.SpeakingCard && own.CostSpeakingExam == live.SpeakingExam;
+        if (own is not null && own.Allowance == request.Allowance && own.Period == period && own.WindowHours == hours && costsSame)
         {
             throw ApiException.Conflict("free_practice_policy_unchanged", "Nothing to save: the policy already has these values.");
         }
@@ -800,18 +915,19 @@ public sealed partial class FreePracticeService
         var now = clock.GetUtcNow();
         var next = (versions.Count == 0 ? 0 : versions.Max(v => v.VersionNumber)) + 1;
         db.FreePracticePolicyVersions.Add(NewPolicyRow(
-            campaignId, next, request.Allowance, hours, live, now, actor, "admin", request.Reason, current?.VersionNumber));
-        campaign.CurrentPolicyVersion = next;
+            campaignId, next, request.Allowance, period, hours, slotCohort, live, now, actor, "admin", request.Reason, own?.VersionNumber));
+        if (slotCohort == FreePracticeCohort.Both) campaign.CurrentPolicyVersion = next;
         campaign.UpdatedAt = now;
         campaign.UpdatedBy = Fit(actor.Id, 64);
 
         AddAudit(db, actor, "FreePracticePolicyChanged", campaignId, new
         {
             campaignId,
-            fromVersion = current?.VersionNumber,
+            cohort = slotCohort,
+            fromVersion = own?.VersionNumber,
             toVersion = next,
-            before = current is null ? null : new { allowance = current.Allowance, windowHours = current.WindowHours },
-            after = new { allowance = request.Allowance, windowHours = hours },
+            before = own is null ? null : new { allowance = own.Allowance, period = own.Period, windowHours = own.WindowHours },
+            after = new { allowance = request.Allowance, period, windowHours = hours },
             effectiveFrom = now,
             existingWindows = "keep the policy they started under",
             reason = request.Reason,
@@ -843,7 +959,9 @@ public sealed partial class FreePracticeService
         var versions = await db.FreePracticePolicyVersions.Where(p => p.CampaignId == campaignId).ToListAsync(ct);
         var target = versions.FirstOrDefault(v => v.VersionNumber == toVersion)
             ?? throw ApiException.NotFound("free_practice_policy_not_found", "That policy version does not exist.");
-        var current = versions.FirstOrDefault(v => v.VersionNumber == campaign.CurrentPolicyVersion);
+
+        // A rollback stays inside the target's own cohort: it restores that cohort's values, never another's.
+        var current = SlotCurrent(campaign, versions, target.Cohort);
         if (current is not null && current.VersionNumber == target.VersionNumber)
         {
             throw ApiException.Conflict("free_practice_policy_unchanged", "That version is already the current policy.");
@@ -859,6 +977,8 @@ public sealed partial class FreePracticeService
             VersionNumber = next,
             Allowance = target.Allowance,
             WindowHours = target.WindowHours,
+            Period = target.Period,
+            Cohort = target.Cohort,
             CostListening = target.CostListening,
             CostReading = target.CostReading,
             CostWriting = target.CostWriting,
@@ -872,22 +992,79 @@ public sealed partial class FreePracticeService
             Reason = string.IsNullOrWhiteSpace(reason) ? $"Rolled back to version {target.VersionNumber}." : Fit(reason.Trim(), 400),
             PreviousVersion = current?.VersionNumber,
         });
-        campaign.CurrentPolicyVersion = next;
+        if (target.Cohort == FreePracticeCohort.Both) campaign.CurrentPolicyVersion = next;
         campaign.UpdatedAt = now;
         campaign.UpdatedBy = Fit(actor.Id, 64);
 
         AddAudit(db, actor, "FreePracticePolicyRolledBack", campaignId, new
         {
             campaignId,
+            cohort = target.Cohort,
             fromVersion = current?.VersionNumber,
             copiedFromVersion = target.VersionNumber,
             toVersion = next,
             allowance = target.Allowance,
+            period = target.Period,
             windowHours = target.WindowHours,
             effectiveFrom = now,
         }, now);
 
         await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return await BuildDetailAsync(db, campaignId, ct);
+    }
+
+    public async Task<FreePracticeCampaignDetail> RemoveCohortPolicyAsync(
+        string campaignId, FreePracticePolicyRemove request, FreePracticeActor actor, CancellationToken ct)
+    {
+        if (!request.Confirm)
+        {
+            throw ApiException.Validation("free_practice_confirmation_required", "Confirm the removal before it is saved.");
+        }
+        var slotCohort = RequireCohort(request.Cohort);
+        if (slotCohort == FreePracticeCohort.Both)
+        {
+            throw Invalid("free_practice_default_policy_required",
+                "The default policy cannot be removed: every campaign needs one. Edit it instead.", "cohort");
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        await using var transaction = await BeginLockedAsync(db, "free-practice:campaign", ct);
+
+        var campaign = await RequireCampaignAsync(db, campaignId, track: true, ct);
+        if (campaign.State == FreePracticeStates.Ended)
+        {
+            throw ApiException.Conflict("free_practice_campaign_locked", "An ended campaign's policy cannot be changed.");
+        }
+
+        // Idempotent: a second click finds nothing in force and changes nothing.
+        var inForce = await db.FreePracticePolicyVersions
+            .Where(p => p.CampaignId == campaignId && p.Cohort == slotCohort && p.RetiredAt == null)
+            .ToListAsync(ct);
+        if (inForce.Count > 0)
+        {
+            var now = clock.GetUtcNow();
+            var removed = inForce.MaxBy(v => v.VersionNumber)!;
+            foreach (var row in inForce) row.RetiredAt = now;
+            campaign.UpdatedAt = now;
+            campaign.UpdatedBy = Fit(actor.Id, 64);
+
+            AddAudit(db, actor, "FreePracticeCohortPolicyRemoved", campaignId, new
+            {
+                campaignId,
+                cohort = slotCohort,
+                removedVersion = removed.VersionNumber,
+                allowance = removed.Allowance,
+                period = removed.Period,
+                effectiveFrom = now,
+                existingWindows = "keep the policy they started under",
+                reason = request.Reason,
+            }, now);
+
+            await db.SaveChangesAsync(ct);
+        }
+
         if (transaction is not null) await transaction.CommitAsync(ct);
         return await BuildDetailAsync(db, campaignId, ct);
     }
@@ -902,11 +1079,11 @@ public sealed partial class FreePracticeService
             .Select(w => new { w.PolicyVersion, w.WindowStartedAt, w.CooldownUntil })
             .ToListAsync(ct);
 
+        var byVersion = versions.ToDictionary(v => v.VersionNumber);
         var ends = new List<DateTimeOffset>();
         foreach (var w in windows)
         {
-            var hours = versions.FirstOrDefault(v => v.VersionNumber == w.PolicyVersion)?.WindowHours ?? 24;
-            var end = w.CooldownUntil ?? w.WindowStartedAt.AddHours(hours);
+            var end = WindowEnd(new WindowRow(string.Empty, string.Empty, w.PolicyVersion, w.WindowStartedAt, 0, w.CooldownUntil), byVersion);
             if (end > now) ends.Add(end);
         }
         return ends;

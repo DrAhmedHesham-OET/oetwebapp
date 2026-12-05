@@ -27,10 +27,62 @@ import {
   type FreePracticeAudienceChoice,
   type FreePracticeCampaignDetail,
   type FreePracticeCampaignSummary,
+  type FreePracticeCohort,
   type FreePracticeOverview,
+  type FreePracticePeriod,
+  type FreePracticePeriodChoice,
   type FreePracticePolicyPreview,
 } from '@/lib/api/admin-free-practice';
-import { AUDIENCE_CHOICES, audienceLabel, errorMessage, formatBoth, localInputToIso } from './format';
+import {
+  AUDIENCE_CHOICES,
+  PERIOD_CHOICES,
+  audienceLabel,
+  cohortLabel,
+  errorMessage,
+  formatBoth,
+  localInputToIso,
+  periodChoiceOf,
+  periodLabel,
+} from './format';
+
+// ── Window length (day / week / month) ────────────────────────────────────────
+
+function PeriodPicker({
+  value,
+  onChange,
+  name,
+  disabled,
+}: {
+  value: FreePracticePeriodChoice;
+  onChange: (next: FreePracticePeriodChoice) => void;
+  name: string;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="space-y-2" disabled={disabled}>
+      <legend className="text-sm font-medium text-admin-fg-strong">How often does the allowance refresh?</legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {PERIOD_CHOICES.map((choice) => (
+          <label
+            key={choice.value}
+            className={`flex cursor-pointer items-start gap-2 rounded-admin-lg border p-3 text-sm ${
+              value === choice.value ? 'border-admin-primary bg-admin-bg-subtle' : 'border-admin-border'
+            }`}
+          >
+            <input type="radio" name={name} className="mt-1" checked={value === choice.value} onChange={() => onChange(choice.value)} />
+            <span>
+              <span className="block font-medium text-admin-fg-default">{choice.label}</span>
+              <span className="block text-xs text-admin-fg-muted">{choice.help}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-admin-fg-muted">
+        Rolling, never a calendar reset: each learner&apos;s window starts at their own first use and ends on their own clock.
+      </p>
+    </fieldset>
+  );
+}
 
 // ── Generic confirmation ──────────────────────────────────────────────────────
 
@@ -94,7 +146,7 @@ export function CreateCampaignDialog({
   const [name, setName] = useState('');
   const [audience, setAudience] = useState<FreePracticeAudienceChoice>('NEW_ONLY');
   const [allowance, setAllowance] = useState(String(overview.defaultAllowance));
-  const [windowHours, setWindowHours] = useState(String(overview.defaultWindowHours));
+  const [period, setPeriod] = useState<FreePracticePeriodChoice>(periodChoiceOf(overview.defaultPeriod));
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,11 +157,11 @@ export function CreateCampaignDialog({
     setName('');
     setAudience('NEW_ONLY');
     setAllowance(String(overview.defaultAllowance));
-    setWindowHours(String(overview.defaultWindowHours));
+    setPeriod(periodChoiceOf(overview.defaultPeriod));
     setStart('');
     setEnd('');
     setError(null);
-  }, [open, overview.defaultAllowance, overview.defaultWindowHours]);
+  }, [open, overview.defaultAllowance, overview.defaultPeriod]);
 
   const submit = async () => {
     setBusy(true);
@@ -119,7 +171,7 @@ export function CreateCampaignDialog({
         name,
         audienceChoice: audience,
         allowance: Number(allowance),
-        windowHours: Number(windowHours),
+        period,
         scheduledStartAt: localInputToIso(start),
         scheduledEndAt: localInputToIso(end),
       });
@@ -171,6 +223,8 @@ export function CreateCampaignDialog({
             <p className="text-xs text-admin-fg-muted">The audience cannot change after activation.</p>
           </fieldset>
 
+          <PeriodPicker value={period} onChange={setPeriod} name="free-practice-create-period" />
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
               label="Free practice credits per window"
@@ -180,15 +234,6 @@ export function CreateCampaignDialog({
               value={allowance}
               onChange={(event) => setAllowance(event.target.value)}
               hint={`${overview.allowanceMin} to ${overview.allowanceMax}. Listening ${overview.rateCard.listening}, Reading ${overview.rateCard.reading}, Writing letter ${overview.rateCard.writing}, Speaking card ${overview.rateCard.speakingCard} (two-card exam ${overview.rateCard.speakingExam}).`}
-            />
-            <Input
-              label="Window length (hours)"
-              type="number"
-              min={overview.windowHoursMin}
-              max={overview.windowHoursMax}
-              value={windowHours}
-              onChange={(event) => setWindowHours(event.target.value)}
-              hint="Counted from a learner's first debit, never from midnight."
             />
             <Input
               label="Opens at (optional, your local time)"
@@ -336,7 +381,7 @@ export function ActivationDialog({
                 <div>
                   <dt className="text-xs text-admin-fg-muted">Free practice credits per window</dt>
                   <dd className="font-medium tabular-nums text-admin-fg-default">
-                    {preview.allowance} per {preview.windowHours} h
+                    {preview.allowance} per {periodLabel(preview.period, preview.windowHours)}
                   </dd>
                 </div>
                 <div>
@@ -374,21 +419,34 @@ export function ActivationDialog({
 
 // ── Allowance / window edit ───────────────────────────────────────────────────
 
+/** What the policy dialog starts from: the cohort's own newest policy, or (for a cohort with none yet) the default it falls back to. */
+export interface PolicyDialogBase {
+  allowance: number;
+  period: FreePracticePeriod;
+  windowHours: number;
+  /** False for a cohort that has no policy of its own: saving creates one. */
+  hasOwnPolicy: boolean;
+}
+
 export function PolicyDialog({
   open,
   campaign,
   overview,
+  cohort,
+  base,
   onClose,
   onSaved,
 }: {
   open: boolean;
   campaign: FreePracticeCampaignSummary;
   overview: FreePracticeOverview;
+  cohort: FreePracticeCohort;
+  base: PolicyDialogBase;
   onClose: () => void;
   onSaved: (detail: FreePracticeCampaignDetail) => void;
 }) {
-  const [allowance, setAllowance] = useState(String(campaign.allowance));
-  const [windowHours, setWindowHours] = useState(String(campaign.windowHours));
+  const [allowance, setAllowance] = useState(String(base.allowance));
+  const [period, setPeriod] = useState<FreePracticePeriodChoice>(periodChoiceOf(base.period, base.windowHours));
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<FreePracticePolicyPreview | null>(null);
   const [previewedFor, setPreviewedFor] = useState<string | null>(null);
@@ -398,21 +456,23 @@ export function PolicyDialog({
 
   useEffect(() => {
     if (!open) return;
-    setAllowance(String(campaign.allowance));
-    setWindowHours(String(campaign.windowHours));
+    setAllowance(String(base.allowance));
+    setPeriod(periodChoiceOf(base.period, base.windowHours));
     setReason('');
     setPreview(null);
     setPreviewedFor(null);
     setError(null);
-  }, [open, campaign.allowance, campaign.windowHours]);
+  }, [open, cohort, base.allowance, base.period, base.windowHours]);
 
-  const key = `${allowance}|${windowHours}`;
+  const key = `${cohort}|${allowance}|${period}`;
+  const nowLabel = `${base.allowance} per ${periodLabel(base.period, base.windowHours)}`;
+  const isDefault = cohort === 'BOTH';
 
   const runPreview = async () => {
     setLoading(true);
     setError(null);
     try {
-      setPreview(await previewFreePracticePolicy(campaign.id, Number(allowance), Number(windowHours)));
+      setPreview(await previewFreePracticePolicy(campaign.id, Number(allowance), period, cohort));
       setPreviewedFor(key);
     } catch (err) {
       console.error(err);
@@ -428,7 +488,7 @@ export function PolicyDialog({
     setBusy(true);
     setError(null);
     try {
-      onSaved(await updateFreePracticePolicy(campaign.id, Number(allowance), Number(windowHours), reason.trim() || null));
+      onSaved(await updateFreePracticePolicy(campaign.id, Number(allowance), period, cohort, reason.trim() || null));
     } catch (err) {
       console.error(err);
       setError(errorMessage(err, 'The policy could not be saved.'));
@@ -441,8 +501,13 @@ export function PolicyDialog({
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>Edit the allowance</DialogTitle>
+          <DialogTitle>
+            {isDefault ? 'Edit the default allowance' : `${base.hasOwnPolicy ? 'Edit' : 'Set'} the allowance for ${cohortLabel(cohort).toLowerCase()}`}
+          </DialogTitle>
           <DialogDescription>
+            {isDefault
+              ? 'The allowance every learner without a cohort policy of their own gets. '
+              : `Only ${cohortLabel(cohort).toLowerCase()} use this allowance; everyone else keeps theirs. `}
             Saved as a new, immutable policy version. It applies to NEW windows only: no window already open is re-priced or revoked, and
             the campaign is never switched off.
           </DialogDescription>
@@ -450,6 +515,14 @@ export function PolicyDialog({
 
         <div className="space-y-4">
           {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          {!isDefault && !base.hasOwnPolicy ? (
+            <InlineAlert variant="info">
+              {cohortLabel(cohort)} currently use the campaign default ({nowLabel}). Saving creates their own allowance beside it.
+            </InlineAlert>
+          ) : null}
+
+          <PeriodPicker value={period} onChange={setPeriod} name="free-practice-policy-period" />
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
               label="Free practice credits per window"
@@ -458,21 +531,12 @@ export function PolicyDialog({
               max={overview.allowanceMax}
               value={allowance}
               onChange={(event) => setAllowance(event.target.value)}
-              hint={`Now ${campaign.allowance}. Valid ${overview.allowanceMin} to ${overview.allowanceMax}.`}
+              hint={`Now ${nowLabel}. Valid ${overview.allowanceMin} to ${overview.allowanceMax}.`}
             />
-            <Input
-              label="Window length (hours)"
-              type="number"
-              min={overview.windowHoursMin}
-              max={overview.windowHoursMax}
-              value={windowHours}
-              onChange={(event) => setWindowHours(event.target.value)}
-              hint={`Now ${campaign.windowHours}. Valid ${overview.windowHoursMin} to ${overview.windowHoursMax}.`}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="free-practice-policy-reason">Reason (kept in the audit trail)</Label>
-            <Input id="free-practice-policy-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={400} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="free-practice-policy-reason">Reason (kept in the audit trail)</Label>
+              <Input id="free-practice-policy-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={400} />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -488,8 +552,9 @@ export function PolicyDialog({
           {preview ? (
             <div className="space-y-2 rounded-admin-lg border border-admin-border p-4 text-sm">
               <p className="font-medium text-admin-fg-default">
-                Version {preview.currentVersion}: {preview.currentAllowance} per {preview.currentWindowHours} h {'->'} new version:{' '}
-                {preview.newAllowance} per {preview.newWindowHours} h
+                {cohortLabel(preview.cohort)}: version {preview.currentVersion}: {preview.currentAllowance} per{' '}
+                {periodLabel(preview.currentPeriod, preview.currentWindowHours)} {'->'} new version: {preview.newAllowance} per{' '}
+                {periodLabel(preview.newPeriod, preview.newWindowHours)}
               </p>
               <p className="text-admin-fg-muted">Effective {formatBoth(preview.effectiveFrom)}.</p>
               <p className="text-admin-fg-muted">{preview.treatment}</p>
