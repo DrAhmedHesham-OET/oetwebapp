@@ -533,13 +533,20 @@ internal static class FreePracticeSelfCheck
             var cairoStart = new DateTimeOffset(2026, 10, 11, 21, 30, 0, TimeSpan.Zero); // Mon 12 Oct 00:30 Cairo
             var cairoEnd = FreePracticeRules.WindowEnd(cairoStart, FreePracticePeriod.Month, TimeSpan.FromHours(720), cairo);
             var cairoLocal = TimeZoneInfo.ConvertTime(cairoEnd, cairo);
-            var ok = zonesKnown
+            // The same rule through the gatekeeper's own path (Consume with the learner's zone): a London learner who spends a one-credit week
+            // in one go is held until the local return time, not until 168 hours later.
+            var londonSim = new Sim { Zone = london };
+            londonSim.Adopt(new FreePracticePolicy(7, 1, TimeSpan.FromHours(168), 1, 1, 2, 2, 4, FreePracticePeriod.Week));
+            var spentAtOnce = londonSim.Ok(londonStart, L);
+            var heldUntil = londonSim.Take(londonStart.AddDays(3), L);
+            var throughGate = spentAtOnce && heldUntil.Kind == FreePracticeConsumeKind.Exhausted && heldUntil.ReturnAt == londonEnd;
+            var ok = zonesKnown && throughGate
                 && londonLocal is { Year: 2026, Month: 10, Day: 27, Hour: 0, Minute: 30 }
                 && cairoLocal is { Year: 2026, Month: 11, Day: 12, Hour: 0, Minute: 30 };
             Add("P03", "A day, week or month ends on the learner's own calendar: same local clock time one week or month later, across a clock change",
                 ok,
                 zonesKnown
-                    ? $"London Tue 20 Oct 00:30 -> {londonLocal:ddd d MMM HH:mm}; Cairo 12 Oct 00:30 -> {cairoLocal:ddd d MMM HH:mm}."
+                    ? $"London Tue 20 Oct 00:30 -> {londonLocal:ddd d MMM HH:mm}; Cairo 12 Oct 00:30 -> {cairoLocal:ddd d MMM HH:mm}; held through the gatekeeper until {heldUntil.ReturnAt:O}."
                     : "This server has no time zone data for Europe/London or Africa/Cairo, so local times fall back to UTC: install tzdata on the host.");
         }
 
