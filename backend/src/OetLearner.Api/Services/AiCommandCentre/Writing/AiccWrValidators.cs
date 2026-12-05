@@ -528,7 +528,7 @@ public static class AiccWrAnalyser
             + string.Join(", ", hits.Select(i => letter.Sentences[i].Id)) + ". Fix: use title + surname (WA-12), then pronouns."));
     }
 
-    private static void CheckLayout(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
+    internal static void CheckLayout(AiccWrContent c, AiccWrLetter letter, List<AiccValidationIssue> issues)
     {
         // W-03 (owner brief 5 Dec 2026): the Model Answer PDF prints exactly these parts, so a missing one is a missing part of the exported letter (the
         // pasted Pellow answer had no address and no date). Each blocks approval until it is added.

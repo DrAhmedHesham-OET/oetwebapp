@@ -88,4 +88,4 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A. A code cha
 9. Letter assessment page reads pause on an unfunded reader provider in the same way as generation.
 
 ## Self-check rows added (Admin > AI Command Centre > Self-check)
-Groups "Final fixes W-01", "Final fixes W-02", "Final fixes W-08", "Final fixes A-01", "Speaking final fixes (5 Dec 2026)" and the Writing assessment groups (letter detection, transcript completeness, coverage reconciliation, rule ids). They run the real pure functions on invented fixtures, write nothing and call no provider.
+Groups "Final fixes W-01", "Final fixes W-02", "Final fixes W-03", "Final fixes W-08", "Final fixes A-01" (funding gate and no silent fallback), "Final fixes A-02" (approved benchmark budget), "Speaking final fixes (5 Dec 2026)" and the Writing assessment groups (letter detection, transcript completeness, coverage reconciliation, rule ids). They run the real pure functions on invented fixtures, write nothing and call no provider.

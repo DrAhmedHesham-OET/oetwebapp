@@ -1,4 +1,5 @@
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre;
 
@@ -20,7 +21,7 @@ public static class AiccSelfCheck
     private static readonly AiccActor Reviewer = new("rv", "Reviewer", AiccActor.RoleReviewer);
     private static readonly AiccActor Platform = AiccActor.System();
 
-    // ── Final fixes (owner brief 5 Dec 2026): W-01, W-02, W-08 and A-01 through their real pure functions; invented fixtures, nothing written or called ──
+    // ── Final fixes (owner brief 5 Dec 2026): W-01, W-02, W-03, W-08, A-01 and A-02 through their real pure functions; invented fixtures, nothing written or called ──
     private static void FinalFixRows(Action<string, string, bool, string> check)
     {
         // W-02, the Pellow regression: an active diabetic foot ulcer on 26 Feb 2026 and a referral letter dated 12 Mar 2026.
@@ -89,6 +90,38 @@ public static class AiccSelfCheck
             && AiccLedgerService.CredentialOf("anthropic " + AiccLedgerService.FingerprintUnavailable, AiccLedgerService.FundingUnverified) == "no_key_found"
             && AiccLedgerService.CredentialOf("anthropic 1a2b", AiccLedgerService.FundingApiCredit) == "platform_api_key",
             "subscription_account / no_key_found / platform_api_key");
+
+        // A-01: no silent paid fallback. A route with a fallback provider tries only its first provider unless the admin allows fallback.
+        var route = new Speaking.AiccSpModelRoute("anthropic", "model-a", null, new Speaking.AiccSpModelRoute("openai", "model-b", null, null));
+        var allowFallback = Tunables.AiccAllowProviderFallback.Value;
+        var tried = route.Chain().Select(h => h.Provider).ToList();
+        check("Final fixes A-01", "The fallback provider is tried only when the admin allows it",
+            allowFallback ? tried.SequenceEqual(["anthropic", "openai"]) : tried.SequenceEqual(["anthropic"]),
+            $"provider fallback setting: {(allowFallback ? "on" : "off")}; providers tried: {string.Join(" -> ", tried)}");
+
+        // A-02: a benchmark whose estimate is above the approved budget is refused before it starts.
+        var cap = (decimal)Tunables.AiccBenchMaxTotalUsd.Value;
+        check("Final fixes A-02", "A benchmark above the approved budget is refused before it starts",
+            Playground.AiccPgBench.OverApprovedCap(cap + 0.01m) is not null && Playground.AiccPgBench.OverApprovedCap(cap) is null,
+            $"approved budget {cap:0.00} USD: {cap + 0.01m:0.00} refused, {cap:0.00} allowed");
+
+        // W-03: a model answer without a date or a sign-off cannot be approved (the exported letter would lack them).
+        var task = new Writing.AiccWrTask(null, null, "12 Mar 2026", null, null);
+        var recipient = new Writing.AiccWrRecipient("Ms A Shaw", "Podiatrist", null, ["Foot Clinic", "1 High Street", "Leeds"]);
+        var content = new Writing.AiccWrContent("LT-RR", "Medicine", null, recipient, task, null, [], null, []);
+        var missing = new List<AiccValidationIssue>();
+        Writing.AiccWrAnalyser.CheckLayout(content, new Writing.AiccWrLetter(["Ms A Shaw", "Podiatrist", "Foot Clinic"], null, "Dear Ms Shaw,",
+            "Re: Mr Pellow, DOB 14/06/1958", "Yours sincerely,", null, []), missing);
+        var complete = new List<AiccValidationIssue>();
+        Writing.AiccWrAnalyser.CheckLayout(content, new Writing.AiccWrLetter(["Ms A Shaw", "Podiatrist", "Foot Clinic"], "12 March 2026", "Dear Ms Shaw,",
+            "Re: Mr Pellow, DOB 14/06/1958", "Yours sincerely,", "Dr J Smith, General Practitioner", []), complete);
+        bool HighAt(List<AiccValidationIssue> list, string anchor) => list.Any(i => i.Anchor == anchor && i.Severity == AiccSeverities.High);
+        check("Final fixes W-03", "A model answer without a date or a sign-off has high findings that block approval",
+            HighAt(missing, "modelAnswer.date") && HighAt(missing, "modelAnswer.signOff") && !HighAt(missing, "modelAnswer.recipientBlock"),
+            string.Join("; ", missing.Select(i => i.Severity + " " + i.Anchor)));
+        check("Final fixes W-03", "The same letter with its date and sign-off has no missing-part finding",
+            !HighAt(complete, "modelAnswer.date") && !HighAt(complete, "modelAnswer.signOff"),
+            complete.Count == 0 ? "no layout finding" : string.Join("; ", complete.Select(i => i.Severity + " " + i.Anchor)));
     }
 
     public static AiccSelfCheckReport Run()
