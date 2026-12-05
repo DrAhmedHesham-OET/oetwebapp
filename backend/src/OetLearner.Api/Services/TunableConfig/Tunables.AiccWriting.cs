@@ -43,8 +43,8 @@ public static partial class Tunables
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrUrgentProblemTerms = Csv(
         "aicc.wr.urgent_problem_terms", AreaAiccWriting, "Urgent problems that must be referred quickly",
-        "Words (comma separated) that name an urgent clinical problem in the case notes. When a dated case-note line records one and the letter is dated more working days later than the setting below allows, the case gets a high clinical-safety finding that blocks approval until a person records a clinician's decision and the reference. A line that says healed, previous, resolved or history of is ignored. Default: the diabetic-foot terms of the Pellow regression.",
-        "foot ulcer,foot ulceration,gangrene,critical limb ischaemia,spreading foot infection");
+        "Words (comma separated) that name an urgent clinical problem in the case notes. When a dated case-note line records one and the letter is dated more working days later than the setting below allows, the case gets a high clinical-safety finding that blocks approval until a person records a clinician's decision and the reference. A line that says healed, previous, resolved or history of is ignored. Words joined by + must all be on the same line (ulcer+metatarsal). Default: the diabetic-foot terms of the Pellow regression.",
+        "foot ulcer,foot ulceration,ulcer+foot,ulcer+toe,ulcer+heel,ulcer+metatarsal,ulcer+plantar,ulcer+sole,gangrene,critical limb ischaemia,spreading foot infection");
 
     public static readonly Tunable<int> AiccWrUrgentReferralMaxWorkingDays = Int(
         "aicc.wr.urgent_referral_max_working_days", AreaAiccWriting, "Working days allowed before an urgent referral",

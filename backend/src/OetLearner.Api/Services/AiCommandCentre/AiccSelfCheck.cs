@@ -51,6 +51,23 @@ public static class AiccSelfCheck
         var dobOnly = new[] { Note(1, "DOB 26 Feb 1958"), Note(2, "Active diabetic foot ulcer") };
         check("Final fixes W-02", "A date of birth is never taken as the problem date",
             Writing.AiccWrClinicalTimeline.Find(dobOnly, "2026-03-12", null, terms, 1).Count == 0, "no clinical date recorded: nothing reported");
+        // The stored Pellow draft's own wording (no "foot ulcer" before the 12/03 plan line) with the production term list: missed before 5 Dec 2026, 16:30 UTC.
+        var configured = Tunables.AiccWrUrgentProblemTerms.Value;
+        var stored = new[]
+        {
+            Note(32, "26/02/26", Writing.AiccWrConstants.NoteKindHeading),
+            Note(33, "Painless wound sole R foot - noticed by wife 1 wk earlier"),
+            Note(35, "O/E: superficial ulcer over R 1st metatarsal head, 1.5 cm x 1.0 cm, clean base, no surrounding erythema, no discharge"),
+            Note(49, "12/03/26", Writing.AiccWrConstants.NoteKindHeading),
+            Note(54, "Plan: refer to community diabetes team - assessment and ongoing management of foot ulcer, offloading footwear"),
+        };
+        var real = Writing.AiccWrClinicalTimeline.Find(stored, "12 March 2026", "Write a letter of referral to the consultant diabetologist.", configured, 1);
+        check("Final fixes W-02", "The stored Pellow wording (an ulcer over the first metatarsal head, 26/02/26) is found with the configured terms",
+            real.Count == 1 && real[0].Line == 35 && real[0].WorkingDays == 10,
+            real.Count == 1 ? $"line {real[0].Line} '{real[0].Term}', {real[0].WorkingDays} working days" : $"{real.Count} findings with the configured terms");
+        var mouth = new[] { Note(1, "26/02/26", Writing.AiccWrConstants.NoteKindHeading), Note(2, "Small isolated mouth ulcer, inner lip, painful when eating") };
+        check("Final fixes W-02", "An ulcer that is not on the foot raises nothing",
+            Writing.AiccWrClinicalTimeline.Find(mouth, "12 March 2026", null, configured, 1).Count == 0, "mouth ulcer: not an urgent foot problem ('isolated' does not match 'sole')");
         var message = found.Count == 1 ? Writing.AiccWrClinicalTimeline.Message(found[0], 1, "REFERENCE-TEXT") : "";
         check("Final fixes W-02", "The finding quotes the configured reference, not an invented one",
             message.Contains("Reference to confirm: REFERENCE-TEXT", StringComparison.Ordinal) && message.Contains("cannot be approved", StringComparison.Ordinal),

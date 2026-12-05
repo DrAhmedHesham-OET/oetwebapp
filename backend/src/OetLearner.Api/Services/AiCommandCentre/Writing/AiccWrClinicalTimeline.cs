@@ -48,14 +48,16 @@ public static class AiccWrClinicalTimeline
 
         DateOnly? current = null;
         var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reportedDates = new HashSet<DateOnly>();
         foreach (var note in notes)
         {
             var own = IsBirthDateLine(note.Text) ? null : FirstDate(note.Text, letterDate);
             if (own is not null) current = own;
             if (note.IsHeading || current is not { } problemDate) continue;
 
-            var term = terms.FirstOrDefault(t => t.Length > 0 && note.Text.Contains(t, StringComparison.OrdinalIgnoreCase));
-            if (term is null || reported.Contains(term)) continue;
+            var term = terms.FirstOrDefault(t => Mentions(note.Text, t));
+            // One finding per term and per dated entry: two lines of the same consultation describe one problem.
+            if (term is null || reported.Contains(term) || reportedDates.Contains(problemDate)) continue;
             bool historical;
             try
             {
@@ -71,10 +73,27 @@ public static class AiccWrClinicalTimeline
             var days = WorkingDaysBetween(problemDate, letterDate);
             if (days <= maxWorkingDays) continue;
             reported.Add(term);
+            reportedDates.Add(problemDate);
             found.Add(new AiccWrUrgentDelay(note.N, term, problemDate, letterDate, days, framed));
         }
 
         return found;
+    }
+
+    /// <summary>A term is a phrase ("foot ulcer") or words joined by '+' that must all be on the line ("ulcer+metatarsal": the real Pellow notes say
+    /// "superficial ulcer over R 1st metatarsal head", never "foot ulcer").</summary>
+    public static bool Mentions(string text, string term)
+    {
+        var parts = term.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 0 && parts.All(p => StartsWord(text, p));
+    }
+
+    // A part must start a word: "sole" is not found in "isolated", while "soles", "toes" and "metatarsals" still match.
+    private static bool StartsWord(string text, string part)
+    {
+        for (var i = text.IndexOf(part, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(part, i + 1, StringComparison.OrdinalIgnoreCase))
+            if (i == 0 || !char.IsLetter(text[i - 1])) return true;
+        return false;
     }
 
     private static bool IsBirthDateLine(string text)
