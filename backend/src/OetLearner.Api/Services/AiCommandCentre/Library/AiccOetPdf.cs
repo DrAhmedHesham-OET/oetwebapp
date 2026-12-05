@@ -238,10 +238,14 @@ internal static class AiccOetPdf
     /// <summary>The recipient as the lines of an address block: name, role, then each address line.</summary>
     private static List<string> RecipientLines(AiccWrContent c)
     {
+        var address = c.Recipient.Address.Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()).ToList();
+        var name = c.Recipient.Name?.Trim();
+        // An address that already holds the recipient's name is the whole block: adding the name and role again printed them twice (Pellow, 5 Dec 2026).
+        if (!string.IsNullOrEmpty(name) && address.Any(line => line.Equals(name, StringComparison.OrdinalIgnoreCase))) return address;
         var lines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(c.Recipient.Name)) lines.Add(c.Recipient.Name!.Trim());
+        if (!string.IsNullOrEmpty(name)) lines.Add(name);
         if (!string.IsNullOrWhiteSpace(c.Recipient.Role)) lines.Add(c.Recipient.Role!.Trim());
-        lines.AddRange(c.Recipient.Address.Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()));
+        lines.AddRange(address);
         return lines;
     }
 
