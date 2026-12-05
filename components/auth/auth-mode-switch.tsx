@@ -8,6 +8,8 @@ import styles from "./auth-screen-shell.module.scss";
 
 interface AuthModeSwitchProps {
   mode: "signIn" | "signUp";
+  /** Validated destination resolved by the page (e.g. a website ?package= deep link); falls back to the raw `next` param. */
+  nextHref?: string | null;
 }
 
 const switchItems = [
@@ -25,9 +27,9 @@ const switchItems = [
   },
 ] as const;
 
-export function AuthModeSwitch({ mode }: AuthModeSwitchProps) {
+export function AuthModeSwitch({ mode, nextHref }: AuthModeSwitchProps) {
   const searchParams = useSearchParams();
-  const nextPath = searchParams?.get("next") ?? null;
+  const nextPath = nextHref ?? searchParams?.get("next") ?? null;
 
   return (
     <div className={styles.switcher} aria-label="Authentication mode switch">

@@ -220,7 +220,7 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
           disabled JS, race on click) falls back to the browser's native
           GET submission, putting the password in the URL/history/logs. */}
       <form onSubmit={handleSubmit} method="post" className={styles.signInForm}>
-        <AuthModeSwitch mode="signIn" />
+        <AuthModeSwitch mode="signIn" nextHref={nextHref} />
 
         <SocialSignInButtons
           providers={externalAuthProviders}
