@@ -1,7 +1,9 @@
 # Exam format by profession: Paper-Based only for Medicine and Nursing (owner change request, 5 Dec 2026, revised)
 
 Source: "PRODUCT CHANGE REQUEST / FOR FAISAL", *Exam Format and Package Availability by Profession* (revised). This is the
-completion report the request asks for. Status as of **6 Dec 2026: built, NOT shipped, NOT tested here**. Read section 1 first.
+completion report the request asks for. Status: **shipped to production in commit `c405434a1` (Build images green, `Deploy production`
+green, `/api/health`, `/health/ready` and `/health/live` all 200, serving slot carries this SHA); the website commit `89ba7df` is on
+`origin/main` of the website repo but its VPS deploy is still the owner's manual step; behaviour NOT tested yet (owner QA)**. Read section 1 first.
 
 ## 0. The rule
 
@@ -30,16 +32,16 @@ A rejected Paper request returns the validation code `paper_not_available_for_pr
 | Surface | Built | Verified |
 | --- | --- | --- |
 | Website `www.oetwithdrhesham.co.uk` | Yes | **Yes, locally**: `verify.mjs` green (188 pages), `postbuild.mjs --check-root` green, 30 of 30 headless-Chrome checks, 7 screenshots. Evidence: `Website/docs/qa/2026-12-06-exam-format/`. **Not deployed.** |
-| Backend (purchase validation, catalogue, ads, goals) | Yes | **Not compiled, not run: not tested - owner QA.** |
-| Web app `app.*` | Yes | **Not compiled, not run: not tested - owner QA.** |
-| Ads Landing Page `go.*` (package selection, pricing, payment) | Yes (web app code + backend) | **Not compiled, not run: not tested - owner QA.** |
+| Backend (purchase validation, catalogue, ads, goals) | Yes | **Compiles** (`build-api` / `dotnet publish` green in Build images run 47564730903 for `c405434a1`) and deployed. Behaviour **not tested - owner QA.** |
+| Web app `app.*` | Yes | **Compiles** (typecheck + lint and `build-web` / `next build` green, same run) and deployed. Behaviour **not tested - owner QA.** |
+| Ads Landing Page `go.*` (package selection, pricing, payment) | Yes (web app code + backend) | Compiles and deployed with the two rows above. Behaviour **not tested - owner QA.** |
 | Android, iOS, Windows, macOS apps | No separate code (shells) | **Not tested - owner QA.** They load the hosted web app (Capacitor `server.url`, Tauri to `app.*`), so they follow the web app and backend. They were not opened on a device. |
 
 The request says not to mark the work complete until the Ads Landing Page and every other platform are verified. **It is not
 complete by that definition.** The Web App's own rules forbid local compute and tests (`AGENTS.md`, "NO AUTOMATED QA
-ANYWHERE"), so the only verification there is the `Build images` compile on ship and the owner's QA. Nothing in the web
-app, backend, ads page or native shells has been compiled, run or screenshotted by me. The live API contract was
-exercised only through stubs on the website.
+ANYWHERE"), so the only verification there is the `Build images` compile on ship (green) and the owner's QA. Nothing in the
+web app, backend, ads page or native shells has been run or screenshotted by me. The live API contract was exercised only
+through stubs on the website.
 
 ## 2. Backend rules (all gate NEW choices and NEW purchases only)
 
@@ -103,15 +105,15 @@ index, llms files, sitemap, lastmod.
 8. Informational website pages (computer vs paper, FAQ "choose paper-based", dentists regulator text, oet-practice
    handwriting, regulator tables) are unchanged on purpose: they describe the exam, not what is sold.
 9. The Arabic website wording was written by the agent; the owner should have it reviewed.
-10. The website is not deployed (manual VPS `git reset --hard origin/main`). The Web App needs `pnpm run ship`, which needs the
-    owner's confirmation (it flips the repo public, pushes `HEAD:main` and deploys).
+10. The Web App was shipped on the owner's go-ahead (`pnpm run ship`, `c405434a1`, live and healthy, repo back to private). The
+    website commit is pushed to `origin/main` but not deployed: that is the owner's manual VPS step (`git reset --hard origin/main`).
 11. **Deviation from the wording "reject" at ads checkout.** The request says to reject new ineligible Paper purchases through
     checkout, old offers and API requests. A package's plan code and price are the same for both formats; the format only
     decides whether the website Listening and Reading exams are granted. So at ads checkout a stale Paper choice for an
     ineligible profession is stored as Computer-Based instead of failing the payment (a hard error would strand a paying
     visitor, and nobody can end up with Paper entitlements). The goal save, ads registration request, admin grant and admin
-    ads-list save DO refuse with `paper_not_available_for_profession`. If the owner wants a hard refusal at ads checkout too,
-    it is one change in `AdsCheckoutService.cs` (the block after `var professionId`).
+    ads-list save DO refuse with `paper_not_available_for_profession`. **Owner decision: keep storing as Computer-Based.** (A hard
+    refusal would be one change in `AdsCheckoutService.cs`, the block after `var professionId`.)
 
 ## 6. Owner QA checklist (per platform; mark pass / fail with a screenshot or recording)
 
