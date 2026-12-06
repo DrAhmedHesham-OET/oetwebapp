@@ -126,6 +126,8 @@ public static class WritingModelAnswerSignOffs
     public static readonly IReadOnlySet<string> SourceEvidenceKinds = new HashSet<string>(StringComparer.Ordinal)
     {
         "pdf_text", "ocr_reading", "page_image",
+        // A task made in the AI Command Centre Writing Factory has no original page: its case notes are the source (and are re-checked at publication).
+        "factory_case_notes",
     };
 
     private static readonly IReadOnlySet<string> Decisions = new HashSet<string>(StringComparer.Ordinal)
@@ -166,7 +168,7 @@ public static class WritingModelAnswerSignOffs
         if (!Decisions.Contains(request.Decision ?? string.Empty)) refusals.Add("Unknown decision.");
         if (!Recipients.Contains(request.RecipientRelationship ?? string.Empty)) refusals.Add("Unknown recipient relationship.");
         if (!Functions.Contains(request.FunctionalType ?? string.Empty)) refusals.Add("Unknown functional type.");
-        if (!SourceEvidenceKinds.Contains(request.SourceEvidence ?? string.Empty)) refusals.Add("Say how the original page was read (pdf_text, ocr_reading or page_image).");
+        if (!SourceEvidenceKinds.Contains(request.SourceEvidence ?? string.Empty)) refusals.Add("Say how the original page was read (pdf_text, ocr_reading, page_image or factory_case_notes).");
         if (string.IsNullOrWhiteSpace(request.RecipientEvidence)) refusals.Add("Give the evidence for the recipient relationship.");
         if (string.IsNullOrWhiteSpace(request.FunctionEvidence)) refusals.Add("Give the evidence for the letter's function.");
         if (string.IsNullOrWhiteSpace(request.SourceComparison)) refusals.Add("Record the comparison of the source PDF, the task, the notes and the letter.");

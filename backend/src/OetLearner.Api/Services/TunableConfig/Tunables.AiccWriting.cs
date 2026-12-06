@@ -299,4 +299,11 @@ public static partial class Tunables
         "aicc.wr.read_fallback_requires_confirm", AreaAiccWriting, "Ask before the second reader reads a page",
         "On (the default): when the first reader returns nothing for a page, the page is reported as failed with its reason and the administrator chooses Try the second reader, which is a second paid read. Off: the second reader runs automatically, as before. Default on.",
         true);
+
+    // ── Publish an approved version as a learner Writing Task ──
+
+    public static readonly Tunable<bool> AiccWrSignOffFromFactory = Bool(
+        "aicc.wr.signoff_from_factory", AreaAiccWriting, "Record the website sign-off from the Writing Factory",
+        "On (the default): a Super Admin can record the website's editorial sign-off of a prepared task's Model Answer from the Factory version's own evidence (the human approval, a passed independent review that was not degraded, and the exact hashes), after an explicit confirmation. Off: the sign-off can only be made in the Model Answer register. It never switches off the website's own sign-off requirement.",
+        true);
 }

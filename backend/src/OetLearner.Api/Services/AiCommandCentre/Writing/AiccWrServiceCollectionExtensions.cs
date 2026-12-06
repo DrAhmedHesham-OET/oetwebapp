@@ -32,6 +32,9 @@ public static class AiccWrServiceCollectionExtensions
         // Letter upload (photos, PDF, Word, text) and the letter-only assessment. Both are admin-only, make no paid call by themselves and store nothing about a candidate.
         services.AddScoped<IAiccWrLetterReader, AiccWrLetterReader>();
         services.AddScoped<IAiccWrLetterOnlyAssessor, AiccWrLetterOnlyAssessor>();
+        // Self-service publication: an approved version becomes a learner Writing Task through the website's own approve and publish gates.
+        services.AddScoped<IAiccWrPublishService, AiccWrPublishService>();
+        services.AddScoped<IAiccPublishTarget, AiccWrTaskPublishTarget>();
         return services;
     }
 }

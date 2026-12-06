@@ -133,19 +133,44 @@ internal static class AiccOetPdf
 
     // ── Writing ─────────────────────────────────────────────────────────────
 
-    public static byte[] WritingCaseNotes(AiccWrContent c, AiccLibVersionContext ctx)
-        => Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx))).GeneratePdf();
+    public static byte[] WritingCaseNotes(AiccWrContent c, AiccLibVersionContext ctx) => FitCaseNotes(c, ctx).Bytes;
 
     public static byte[] WritingModelAnswer(AiccWrContent c, AiccLibVersionContext ctx)
         => Build(ctx, "Writing model answer", d => d.Page(page => AddModelAnswer(page, c, ctx))).GeneratePdf();
 
     public static byte[] WritingPack(AiccWrContent c, AiccLibVersionContext ctx)
-        => Build(ctx, "Writing practice pack", d =>
+    {
+        // The pack's first part is the same case-notes sheet, so it takes the size that sheet needs to stay within two pages.
+        var size = FitCaseNotes(c, ctx).Size;
+        return Build(ctx, "Writing practice pack", d =>
         {
-            d.Page(page => AddCaseNotes(page, c, ctx));
+            d.Page(page => AddCaseNotes(page, c, ctx, size));
             d.Page(page => AddAnswerSheet(page, c, ctx));
             d.Page(page => AddModelAnswer(page, c, ctx));
         }).GeneratePdf();
+    }
+
+    // The candidate's sheet must fit two readable A4 pages (QA 6 Dec 2026). It is drawn at the normal size and steps down only as far as it has to; 9 pt is the
+    // readable floor, so notes that are still too long keep their third page rather than shrink further.
+    private static readonly float[] CaseNoteSizes = [10.5f, 10f, 9.5f, 9f];
+
+    private static (float Size, byte[] Bytes) FitCaseNotes(AiccWrContent c, AiccLibVersionContext ctx)
+    {
+        var bytes = Array.Empty<byte>();
+        foreach (var size in CaseNoteSizes)
+        {
+            bytes = Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx, size))).GeneratePdf();
+            if (PageCount(bytes) <= 2) return (size, bytes);
+        }
+
+        return (CaseNoteSizes[^1], bytes);
+    }
+
+    private static int PageCount(byte[] pdf)
+    {
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        return doc.NumberOfPages;
+    }
 
     public static byte[] WritingReviewPack(AiccWrContent c, AiccLibVersionContext ctx, AiccWrVersionAnalysis analysis)
         => Build(ctx, "Writing internal review pack (confidential)", d => d.Page(page => AddReviewPack(page, c, ctx, analysis))).GeneratePdf();
@@ -153,7 +178,7 @@ internal static class AiccOetPdf
     /// <summary>The candidate's sheet, laid out like an exam paper: the profession, the two times, who the candidate is, the patient, the notes under their
     /// headings and the task. It never prints a line number, a relevance label, the model answer, a content hash or an approver's name: the candidate must
     /// choose the relevant information unaided.</summary>
-    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx)
+    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, float fontSize)
     {
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
@@ -184,23 +209,31 @@ internal static class AiccOetPdf
                     foreach (var (label, value) in patient) body.Item().Text(t => { t.Span(label + ": ").Bold(); t.Span(value); });
                 }
 
-                foreach (var note in c.Notes)
-                {
-                    // A section heading is layout: a sub-header, never a bullet.
-                    if (note.IsHeading)
+                // The notes are laid out in small groups that each stay on one page, so a heading never ends a page alone and a list is never left with a lone
+                // line at the top or bottom of a page (QA 6 Dec 2026: the last "Pharmacy record" line sat alone at the top of page 2).
+                foreach (var chunk in NoteGroups(c.Notes))
+                    body.Item().ShowEntire().Column(lines =>
                     {
-                        body.Item().PaddingTop(6).Text(note.Text).Bold().FontColor(Deep);
-                        continue;
-                    }
+                        lines.Spacing(4);
+                        foreach (var note in chunk)
+                        {
+                            // A section heading is layout: a sub-header, never a bullet.
+                            if (note.IsHeading)
+                            {
+                                lines.Item().PaddingTop(6).Text(note.Text).Bold().FontColor(Deep);
+                                continue;
+                            }
 
-                    body.Item().Row(r =>
-                    {
-                        r.ConstantItem(14).Text("•");
-                        r.RelativeItem().Text(note.Text).LineHeight(1.3f);
+                            lines.Item().Row(r =>
+                            {
+                                r.ConstantItem(14).Text("•");
+                                r.RelativeItem().Text(note.Text).LineHeight(1.3f);
+                            });
+                        }
                     });
-                }
             }));
-            col.Item().Element(e => Box(e, "Writing task", body =>
+            // The task and its instructions are one box that is never split: it moves to the next page whole (QA 6 Dec 2026).
+            col.Item().ShowEntire().Element(e => Box(e, "Writing task", body =>
             {
                 body.Spacing(6);
                 if (!string.IsNullOrWhiteSpace(c.Task.Instruction)) body.Item().Text(c.Task.Instruction!).LineHeight(1.35f);
@@ -222,7 +255,30 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(line);
                     });
             }));
-        }, candidate: true);
+        }, candidate: true, fontSize: fontSize);
+    }
+
+    /// <summary>The notes split into runs that stay on one page: a heading is kept with the first two lines under it and the last two lines of a list are kept
+    /// together, so a page never starts or ends on a heading or a lone line.</summary>
+    private static List<List<AiccWrNote>> NoteGroups(IReadOnlyList<AiccWrNote> notes)
+    {
+        var groups = new List<List<AiccWrNote>>();
+        var run = new List<AiccWrNote>();
+        for (var i = 0; i < notes.Count; i++)
+        {
+            run.Add(notes[i]);
+            // How many lines sit before and after this one inside its section (a section runs from a heading to the next heading).
+            var before = 0;
+            for (var k = i - 1; k >= 0 && !notes[k].IsHeading; k--) before++;
+            var after = 0;
+            for (var k = i + 1; k < notes.Count && !notes[k].IsHeading; k++) after++;
+            var keepWithNext = notes[i].IsHeading ? i + 1 < notes.Count : after > 0 && (before == 0 || after == 1);
+            if (keepWithNext) continue;
+            groups.Add(run);
+            run = [];
+        }
+
+        return groups;
     }
 
     private static string Minutes(int seconds) => (seconds / 60).ToString(CultureInfo.InvariantCulture) + " minutes";
@@ -747,13 +803,14 @@ internal static class AiccOetPdf
     /// never the content hash or an approver.</param>
     /// <param name="onePage">True for a Speaking hand-out card (candidate or role-player) and the Writing model answer: it must stay ONE A4 page, so content
     /// that would overflow is scaled down to fit instead of running onto a second, nearly empty page.</param>
+    /// <param name="fontSize">The body text size. Only the Writing case-notes sheet changes it, to stay within two pages.</param>
     private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content,
-        bool candidate = false, bool onePage = false)
+        bool candidate = false, bool onePage = false, float fontSize = 10.5f)
     {
         page.Size(PageSizes.A4);
         page.Margin(34);
         // Ligatures off, exactly as the other exports do, so the PDF text layer reads back cleanly.
-        page.DefaultTextStyle(t => t.FontSize(10.5f).FontFamily("Lato").FontColor(Ink).DisableFontFeature("clig").DisableFontFeature("liga"));
+        page.DefaultTextStyle(t => t.FontSize(fontSize).FontFamily("Lato").FontColor(Ink).DisableFontFeature("clig").DisableFontFeature("liga"));
         var draft = IsDraft(ctx);
         // A review copy of an unapproved draft: a diagonal mark behind the text (as the learner PDFs do) plus a red banner at the top of every page.
         if (draft)

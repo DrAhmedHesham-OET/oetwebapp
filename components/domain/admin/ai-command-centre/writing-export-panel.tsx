@@ -23,8 +23,8 @@ const FORMATS: Array<{ format: WrExportFormat; label: string; ext: string }> = [
 const APPROVED = new Set(['approved', 'staged', 'published']);
 
 /** Exports of an approved version (AT-W7, F04) and the website import data. The renderers and the fidelity check belong to the shared export layer; this
- *  panel only calls them. Publication to the live website is NOT automated: approved assets publish inside the Command Centre library, and the website
- *  JSON below feeds the website's existing admin import, where a person decides. */
+ *  panel only calls them. Publishing an approved version as a learner Writing Task is self-service in the Publish panel (writing-publish.tsx); the website
+ *  JSON below is the manual import route and stays available. */
 export default function WritingExportPanel({ analysis }: Props) {
   const approved = APPROVED.has(analysis.status);
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,8 +92,7 @@ export default function WritingExportPanel({ analysis }: Props) {
           {approved
             ? 'Every export is rendered from this exact approved version, and the fidelity check compares the visible text of each format with it.'
             : `This version's status is "${statusLabel(analysis.status)}": every format downloads as a review copy marked DRAFT - NOT APPROVED, for checking only. The fidelity check and the website data need an approved version.`}{' '}
-          Publication to the live website is not automated here: approved assets publish inside the Command Centre library, and the website JSON feeds the website&apos;s
-          existing admin import.
+          To make this version a learner Writing Task, use the Publish panel below. The website JSON here is only for the website&apos;s manual admin import.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">

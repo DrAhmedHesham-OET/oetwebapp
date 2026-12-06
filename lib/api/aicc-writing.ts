@@ -805,6 +805,80 @@ export interface WrFidelityReport {
 
 export type WrExportFormat = 'pdf' | 'docx' | 'json' | 'markdown';
 
+/** One editorial flag the website raised on the task's Model Answer: it needs a written disposition before a sign-off can be recorded. */
+export interface WrPublishFlag {
+  key: string;
+  code: string;
+  message: string;
+  quote: string | null;
+}
+
+/** The website's editorial sign-off of the prepared task's Model Answer, as the publish card needs it. */
+export interface WrSignOffView {
+  /** The website setting `writing.model_answer_signoff_required`. */
+  required: boolean;
+  /** The Command Centre setting `aicc.wr.signoff_from_factory`. */
+  fromFactoryEnabled: boolean;
+  state: string;
+  allowsPublishing: boolean;
+  readerRelationship: string;
+  readerEvidence: string;
+  suggestedRelationship: string;
+  suggestedFunction: string;
+  approver: string | null;
+  reviewer: string | null;
+  canRecord: boolean;
+  refusal: string | null;
+  flags: WrPublishFlag[];
+}
+
+export interface WrPublishTarget {
+  kind: string;
+  ref: string;
+  label: string;
+  whereUsed: string;
+}
+
+/** What publishing this version as a learner Writing Task would do, and what is still in the way. Free to read: it calls no model and changes nothing. */
+export interface WrPublishPlan {
+  versionId: string;
+  versionStatus: string;
+  /** Reasons the version cannot become a task yet (empty when it can). */
+  prepareProblems: string[];
+  scenarioId: string | null;
+  internalCode: string | null;
+  /** draft | published | archived | missing, once the task exists. */
+  taskStatus: string | null;
+  title: string;
+  profession: string;
+  letterType: string;
+  letterTypeLabel: string;
+  factoryNoteLines: number;
+  taskNoteLines: number;
+  simulationModes: string;
+  paperPractice: boolean;
+  computerPractice: boolean;
+  modelAnswerStatus: string | null;
+  modelAnswerVisible: boolean;
+  modelAnswerHold: string | null;
+  modelAnswerWords: number | null;
+  instructionCarried: boolean;
+  signOff: WrSignOffView | null;
+  publishBlockers: string[];
+  warnings: string[];
+  targets: WrPublishTarget[];
+  note: string;
+}
+
+export interface WrSignOffBody {
+  recipientRelationship: string;
+  functionalType: string;
+  /** One written sentence per editorial flag key. */
+  flagDispositions: Record<string, string>;
+  note?: string;
+  confirmed: boolean;
+}
+
 /** A paid generation or edit can take minutes and has no idempotency key of its own: never retry it, and wait long enough. */
 const LONG = { maxRetries: 0, timeoutMs: 290_000 } as const;
 
@@ -819,6 +893,13 @@ export const aiccWritingApi = {
   relevanceDecision: (versionId: string, body: { line: number; decision: 'keep_author' | 'accept_reviewer'; note?: string }) =>
     jsonPost<WrAnalysis>(`${w}/versions/${enc(versionId)}/relevance-decisions`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   websiteJson: (versionId: string) => apiClient.get<WrWebsiteExport>(`${w}/versions/${enc(versionId)}/website-json`),
+  /** The self-service publication plan of one version (the learner task made from it, what carried across, the website's gates, the sign-off). Free: reads only. */
+  publishPlan: (versionId: string) => apiClient.get<WrPublishPlan>(`${w}/versions/${enc(versionId)}/publish-plan`),
+  /** Creates the DRAFT learner task (task, instructions, structured case notes, Model Answer) through the website's own services. Super Admin; idempotent; calls no model. */
+  prepareTask: (versionId: string) => jsonPost<WrPublishPlan>(`${w}/versions/${enc(versionId)}/prepare-task`, {}, { maxRetries: 0, timeoutMs: 120_000 }),
+  /** Records the website's editorial sign-off from this version's own evidence, only with `confirmed: true`. Super Admin; audited. */
+  recordSignOff: (versionId: string, body: WrSignOffBody) =>
+    jsonPost<WrPublishPlan>(`${w}/versions/${enc(versionId)}/record-signoff`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   revalidate: (params: { scope?: string; profession?: string; flag?: string; skip?: number; take?: number } = {}) =>
     apiClient.get<WrRevalidationReport>(`${w}/revalidate-existing${q(params)}`),
 

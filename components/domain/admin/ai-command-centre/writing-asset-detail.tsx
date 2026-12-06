@@ -12,6 +12,7 @@ import TeachingPdfButtons from './teaching-pdf-buttons';
 import WritingEditPanel from './writing-edit-panel';
 import WritingExportPanel from './writing-export-panel';
 import WritingPartsEditor from './writing-parts-editor';
+import WritingPublish from './writing-publish';
 import { EvidenceChip, RelevanceChip, RuleClassBadge, SeverityBadge, WordBand, clip } from './writing-ui';
 
 interface Props {
@@ -666,6 +667,18 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
           <WritingPartsEditor key={a.versionId} analysis={a} content={content} canEdit={canEdit} onOpenVersion={onSelectVersion} onChanged={() => analysis.reload()} />
           <WritingEditPanel analysis={a} content={content} canEdit={canEdit} onOpenVersion={onSelectVersion} onChanged={() => analysis.reload()} />
           <WritingExportPanel analysis={a} isSuper={isSuper} />
+          {/* Keyed by version: the sign-off form and the confirmations start empty for the version on screen. */}
+          <WritingPublish
+            key={a.versionId}
+            assetId={a.assetId}
+            versionId={a.versionId}
+            versionStatus={a.status}
+            isSuper={isSuper}
+            onChanged={() => {
+              analysis.reload();
+              onSelectVersion(versionId);
+            }}
+          />
         </>
       ) : null}
 

@@ -52,6 +52,19 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        // ── Publication as a learner Writing Task (owner QA item 3): plan, make the draft task, record the website sign-off, then the Command Centre's own publish with target website_task ──
+        w.MapGet("/versions/{versionId}/publish-plan", async (string versionId, IAiccWrPublishService svc, CancellationToken ct)
+                => Results.Ok(await svc.PlanAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapPost("/versions/{versionId}/prepare-task", async (string versionId, HttpContext http, IAiccWrPublishService svc, CancellationToken ct)
+                => Results.Ok(await svc.PrepareTaskAsync(versionId, http.User, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        w.MapPost("/versions/{versionId}/record-signoff", async (string versionId, AiccWrSignOffBody body, HttpContext http, IAiccWrPublishService svc, CancellationToken ct)
+                => Results.Ok(await svc.RecordSignOffAsync(versionId, body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
         // Exam-style teaching PDFs: kind = case-notes | model-answer | pack | review-pack. An approved task gives the clean file; a draft is refused unless reviewCopy=true, which
         // prints a watermarked DRAFT - NOT APPROVED copy for the owner's checking (owner brief 17 Nov 2026). review-pack is the INTERNAL - CONFIDENTIAL pack of the exact
         // version (line numbers, labels, findings, relevance comparison, approvals): it is for reviewers, so it prints for any status and is watermarked while unapproved.

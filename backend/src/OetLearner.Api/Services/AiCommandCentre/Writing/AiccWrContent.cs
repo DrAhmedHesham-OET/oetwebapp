@@ -49,6 +49,11 @@ public static class AiccWrConstants
     public const string DocImportExtraction = "wr_import_extraction";
     /// <summary>The recorded human decisions on blind-relevance disagreements of one version (RefId = version id). Never part of the version content or its hash.</summary>
     public const string DocRelevanceDecisions = "wr_relevance_decisions";
+    /// <summary>The link from one approved version (RefId = version id) to the learner Writing Task made from it. Never part of the version content or its hash.</summary>
+    public const string DocTaskLink = "wr_task_link";
+
+    /// <summary>The publication target that makes the learner Writing Task live (TargetRef = the website task's scenario id).</summary>
+    public const string TargetWebsiteTask = "website_task";
 
     /// <summary>Kinds of a case-note line. A heading ("Past medical history:", a date-only encounter header) is layout, not a patient fact: it carries
     /// no relevance label and is never counted, compared or cited. A stored line without a kind is a fact, so older versions read exactly as before.</summary>
