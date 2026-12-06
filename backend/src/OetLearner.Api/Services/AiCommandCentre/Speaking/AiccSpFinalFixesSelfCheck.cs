@@ -184,6 +184,15 @@ public static class AiccSpFinalFixesSelfCheck
             var good = Count("She uses her blue reliever inhaler most days.");
             return (bad == 1 && good == 0, $"Expected 1 finding without a role and 0 with 'reliever'. Got {bad} and {good}.");
         });
+
+        // (6) The asset keeps the CamelCase code and the content may spell the same profession with spaces.
+        Row("A profession spelled with spaces matches its CamelCase asset profession; a different profession is still flagged", () =>
+        {
+            int Count(string asset, string content) => AiccSpChecks.Run(asset, QaJson(n => n["profession"] = content)).Count(i => i.Anchor == "profession" && i.Category == "inconsistency");
+            var same = Count("SpeechPathology", "Speech Pathology") + Count("OccupationalTherapy", "Occupational Therapy") + Count("OtherAlliedHealth", "Other Allied Health");
+            var other = Count("SpeechPathology", "Occupational Therapy");
+            return (same == 0 && other == 1, $"Expected no finding for the three spaced spellings and 1 for a different profession. Got {same} and {other}.");
+        });
     }
 
     private static string QaJson(Action<JsonNode> edit)

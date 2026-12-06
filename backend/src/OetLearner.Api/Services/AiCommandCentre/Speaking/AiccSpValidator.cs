@@ -476,6 +476,9 @@ public static class AiccSpChecks
         }
     }
 
+    // The asset keeps the rulebook's CamelCase code (SpeechPathology) and the content may spell it with spaces (Speech Pathology): one profession, so compare without spaces.
+    private static string Compact(string profession) => AiccSpText.Normalize(profession).Replace(" ", "", StringComparison.Ordinal);
+
     private static void RequiredFields(AiccSpScenario s, string? assetProfession, List<AiccValidationIssue> issues)
     {
         if (s.CardType.Length == 0)
@@ -502,7 +505,7 @@ public static class AiccSpChecks
             }
 
             if (!string.IsNullOrWhiteSpace(assetProfession) && s.Profession.Length > 0
-                && !string.Equals(AiccSpText.Normalize(assetProfession), AiccSpText.Normalize(s.Profession), StringComparison.Ordinal))
+                && !string.Equals(Compact(assetProfession), Compact(s.Profession), StringComparison.Ordinal))
                 issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "profession", s.Profession, "The profession in the content differs from the asset's profession."));
         }
 
