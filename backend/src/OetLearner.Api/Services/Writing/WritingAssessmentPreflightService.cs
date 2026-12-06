@@ -342,6 +342,13 @@ public sealed class WritingAssessmentPreflightService(
             caseNotesSnapshot,
             null);
 
+    /// <summary>True when a profession is released for assessment, whichever way it is spelled: a task slug (occupational-therapy), a pack token
+    /// (occupational_therapy) or the rulebooks' own code (OccupationalTherapy, which the Command Centre sends).</summary>
+    internal static bool IsSupportedProfession(string? raw) => SupportedProfessions.Contains(Normalize(raw));
+
+    // A CamelCase code is split first: "OccupationalTherapy" used to become "occupationaltherapy", so a full admin assessment of Occupational Therapy,
+    // Speech Pathology or Other Allied Health stopped at "profession_unsupported" (production QA, 6 Dec 2026).
     private static string Normalize(string? value)
-        => (value ?? string.Empty).Trim().ToLowerInvariant().Replace('-', '_').Replace(' ', '_');
+        => System.Text.RegularExpressions.Regex.Replace((value ?? string.Empty).Trim(), "(?<=[a-z0-9])(?=[A-Z])", "_")
+            .ToLowerInvariant().Replace('-', '_').Replace(' ', '_');
 }

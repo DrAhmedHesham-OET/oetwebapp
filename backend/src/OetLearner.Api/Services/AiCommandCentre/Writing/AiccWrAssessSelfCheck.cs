@@ -13,6 +13,7 @@ public static class AiccWrAssessSelfCheck
     private const string Completeness = "Transcript completeness";
     private const string Coverage = "Coverage reconciliation";
     private const string Rules = "Rule IDs";
+    private const string Gate = "Assessment gate";
 
     private static readonly string[] AllProfessions =
     [
@@ -26,6 +27,18 @@ public static class AiccWrAssessSelfCheck
         Guarded(check, Completeness, CompletenessRows);
         Guarded(check, Coverage, CoverageRows);
         Guarded(check, Rules, RuleRows);
+        Guarded(check, Gate, GateRows);
+    }
+
+    // Production QA, 6 Dec 2026: the Command Centre sends the rulebooks' CamelCase code, and the gate read "OccupationalTherapy" as no profession at all.
+    private static void GateRows(Action<string, string, bool, string> check)
+    {
+        var refused = AllProfessions.Concat(new[] { "occupational-therapy", "Occupational Therapy", "occupational_therapy", "speech_pathology", "other_allied_health" })
+            .Where(p => !WritingAssessmentPreflightService.IsSupportedProfession(p)).ToList();
+        check(Gate, "The full assessment gate accepts every profession the Command Centre offers, in every spelling",
+            refused.Count == 0, "Expected none refused. Refused: " + (refused.Count == 0 ? "none" : string.Join(", ", refused)) + ".");
+        check(Gate, "A profession no rulebook knows is still refused", !WritingAssessmentPreflightService.IsSupportedProfession("Astrology"),
+            "Expected \"Astrology\" to be refused.");
     }
 
     private static void Guarded(Action<string, string, bool, string> check, string group, Action<Action<string, string, bool, string>> rows)
