@@ -449,6 +449,13 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
 - **Standard review of v2: did NOT finish.** Two attempts ended with "Primary reviewer unavailable; fallback not approved (R2 OET
   blueprint reviewer)", so no verdict and no simulation ran. The screen offers "Run with fallback model (about 0.57 USD)"; my
   attempt to click it was blocked by the permission check, so I stopped. Nothing was approved, staged or published.
+- **Fallback review run (owner: "Approve fallback", same evening).** The fallback run finished as "Changes needed (blocked)": 0
+  critical, 2 high (one `hidden_fact_leak`, one `inconsistency` under RULE_05), 4 medium, 6 low. It was DEGRADED: only one provider
+  (anthropic) answered, so provider diversity was lost and it cannot be a PASS. A medium finding shows my repair over-corrected: the
+  interlocutor's private notes now say only "You smoke hand-rolled cigarettes", so the actor cannot answer how many or how long
+  (15 a day, 25 years sit in the hidden facts). No simulation ran. Cost shown before the run: about 0.57 USD (ledger actual not
+  read). v2 is not approved, staged or published. Next repair would put the quantities back in the private notes without the card
+  stating them as an opening line, then review again with a second provider reachable.
 - The other 16 cards are not repaired: the same method applies, but the reviewer must be reachable first.
 
 ## 9. Known limits and risks
