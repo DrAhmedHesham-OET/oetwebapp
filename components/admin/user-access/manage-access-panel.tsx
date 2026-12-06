@@ -27,6 +27,7 @@ import {
   type UserAccess,
 } from '@/lib/user-access';
 import { PackageList } from './package-list';
+import { ExamFormatCard } from './exam-format-card';
 import { AddonPicker } from './addon-picker';
 import { ModuleToggles } from './module-toggles';
 import { CandidateVideos } from './candidate-videos';
@@ -200,6 +201,14 @@ export function ManageAccessPanel({
         </div>
       ) : null}
 
+      {userId ? (
+        <ExamFormatCard
+          userId={userId}
+          refreshKey={value.subscriptions.map((sub) => sub.id).join(',')}
+          disabled={disabled}
+        />
+      ) : null}
+
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-navy">Packages</h3>
         {packageError ? (
@@ -214,6 +223,7 @@ export function ManageAccessPanel({
           subscriptions={value.subscriptions as UserAccessSubscriptionRow[]}
           onChange={(subscriptions) => onChange({ ...value, subscriptions })}
           learnerProfessionId={learnerProfessionId}
+          userId={userId}
           masterAccessExpiresAt={value.accessExpiresAt}
           onSuspend={userId ? (id) => applyPackageTransition(id, suspendUserPackage) : undefined}
           onRestore={userId ? (id) => applyPackageTransition(id, restoreUserPackage) : undefined}

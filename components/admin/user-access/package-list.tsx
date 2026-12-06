@@ -24,6 +24,8 @@ interface PackageListProps {
   /** The learner's registered profession id. `undefined` = unknown to this caller,
    *  which disables the mismatch check (a blank string is a real mismatch). */
   learnerProfessionId?: string | null;
+  /** A saved learner: the Exam Format field then also shows their current format. */
+  userId?: string;
   /** Admin-set master access expiry (global cap). When it ends access earlier
    *  than a package's own expiry, the card shows the effective cutoff. */
   masterAccessExpiresAt?: string | null;
@@ -87,6 +89,7 @@ export function PackageList({
   subscriptions,
   onChange,
   learnerProfessionId,
+  userId,
   masterAccessExpiresAt,
   onSuspend,
   onRestore,
@@ -165,7 +168,8 @@ export function PackageList({
       isPending: true,
       grantIncludedCredits: false,
       overrideProfessionMismatch: mismatch && overrideProfVal,
-      examMode: planNeedsExamMode(selPlan) && examModeVal ? examModeVal : undefined,
+      // Any plan: a chosen Exam Format is saved as the learner's format with the grant (a blank one keeps the current format).
+      examMode: examModeVal || undefined,
     };
 
     const withoutDraft = subscriptions.filter((sub) => sub.id !== idToUse);
@@ -328,11 +332,13 @@ export function PackageList({
           </InlineAlert>
         ) : null}
 
-        {needsExamMode ? (
+        {planCode ? (
           <AdminExamModeSelect
             id="add-package-exam-mode"
             value={examMode}
             learnerProfessionId={learnerProfessionId}
+            userId={userId}
+            required={needsExamMode}
             onChange={(mode) => {
               setExamMode(mode);
               syncDraft(planCode, startsAt, expiryOverride, makePrimary, overrideProfession, mode);

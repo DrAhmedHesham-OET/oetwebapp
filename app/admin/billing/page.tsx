@@ -1712,10 +1712,12 @@ function BillingPageInner() {
                   value={subscriptionActionForm.planCode}
                   onChange={(planCode) => setSubscriptionActionForm((current) => ({ ...current, planCode, examMode: '' }))}
                 />
-                {planNeedsExamMode(plans.find((plan) => (plan.code ?? plan.id) === subscriptionActionForm.planCode)) ? (
+                {subscriptionActionForm.planCode ? (
                   <AdminExamModeSelect
                     value={subscriptionActionForm.examMode}
                     onChange={(examMode) => setSubscriptionActionForm((current) => ({ ...current, examMode }))}
+                    userId={subscriptionActionForm.userId.trim() || undefined}
+                    required={planNeedsExamMode(plans.find((plan) => (plan.code ?? plan.id) === subscriptionActionForm.planCode))}
                   />
                 ) : null}
                 <Checkbox

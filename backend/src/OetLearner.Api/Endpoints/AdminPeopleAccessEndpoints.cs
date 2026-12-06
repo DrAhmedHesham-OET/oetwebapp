@@ -74,6 +74,19 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await svc.GrantPackageAsync(http.AdminId(), http.AdminName(), userId, request, ct)))
             .WithAdminWrite("AdminBillingSubscriptionWrite");
 
+        // Admin control of exam format (5 Dec 2026): the learner's profession, current format and live packages (with what a change to
+        // ?target= would do), and Change Exam Format on the existing access record. In place: no cancel, re-grant, charge or extension.
+        admin.MapGet("/users/{userId}/access/exam-format", async (string userId, string? target,
+            ExamFormatChangeService svc, CancellationToken ct)
+            => Results.Ok(await svc.GetAsync(userId, target, ct)))
+            .WithAdminRead("AdminUsersRead");
+
+        admin.MapPost("/users/{userId}/access/exam-format", async (string userId, HttpContext http,
+            AdminExamFormatChangeRequest request,
+            ExamFormatChangeService svc, CancellationToken ct)
+            => Results.Ok(await svc.ChangeAsync(http.AdminId(), http.AdminName(), userId, request, ct)))
+            .WithAdminWrite("AdminBillingSubscriptionWrite");
+
         admin.MapDelete("/users/{userId}/access/packages/{subscriptionId}", async (string userId, string subscriptionId,
             HttpContext http,
             OetLearner.Api.Services.Billing.UserAccessAllocationService svc, CancellationToken ct)

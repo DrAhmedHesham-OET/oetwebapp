@@ -177,7 +177,8 @@ export function QuickGrantModal({
           planCode,
           makePrimary: baseline.subscriptions.length === 0,
           overrideProfessionMismatch: professionMismatch && overrideProfession,
-          examMode: needsExamMode && examMode ? examMode : undefined,
+          // Any plan: the chosen Exam Format is saved as the learner's format with the grant (blank = keep the current one).
+          examMode: examMode || undefined,
         };
         const granted = await grantUserPackage(userId, packagePayload);
         // The package alone opens everything it includes: no module overrides are written.
@@ -293,7 +294,15 @@ export function QuickGrantModal({
                 learnerProfessionId={learnerProfessionId}
                 onChange={clearPlanChoice}
               />
-              {needsExamMode ? <AdminExamModeSelect value={examMode} onChange={setExamMode} learnerProfessionId={learnerProfessionId} /> : null}
+              {planCode ? (
+                <AdminExamModeSelect
+                  value={examMode}
+                  onChange={setExamMode}
+                  learnerProfessionId={learnerProfessionId}
+                  userId={userId}
+                  required={needsExamMode}
+                />
+              ) : null}
               {professionMismatch ? (
                 <InlineAlert variant="warning" title="Profession mismatch">
                   <p>

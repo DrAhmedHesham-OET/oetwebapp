@@ -18,7 +18,8 @@ public sealed class UserAccessAllocationService(
     LearnerDbContext db,
     IAddonGrantProcessor addonGrantProcessor,
     TimeProvider timeProvider,
-    IAiPackageCreditService? aiPackageCreditService = null)
+    IAiPackageCreditService? aiPackageCreditService = null,
+    ExamFormatChangeService? examFormatChange = null)
 {
     /// <summary>Statuses that actually grant access — mirrors the set
     /// <c>EffectiveEntitlementResolver.TryResolveEffectivePackage</c> resolves. Frozen is
@@ -183,6 +184,14 @@ public sealed class UserAccessAllocationService(
             computerBasedOverride = requestedMode == "computer";
         }
 
+        // Admin control of exam format (5 Dec 2026): an explicit Exam Format on a booking or grant is saved as the learner's format the
+        // moment the grant is saved, and Paper-Based is refused for a profession other than Medicine and Nursing on a re-grant too.
+        var formatChosen = computerBasedOverride;
+        if (formatChosen == false && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaperEligible(learner.ActiveProfessionId))
+        {
+            throw OetLearner.Api.Services.Entitlements.ExamFormatPolicy.PaperNotAvailable();
+        }
+
         // Idempotent: if a subscription for this plan already exists — live, or
         // Pending awaiting manual fulfilment (Pending owns its plan slot exactly like
         // an Active one; see SubscriptionStateMachine.CurrentOwnershipStatuses) —
@@ -248,6 +257,7 @@ public sealed class UserAccessAllocationService(
 
             await db.SaveChangesAsync(ct);
             await TryGrantCourseGiftCreditsAsync(userId, plan, existing, startsAt, computerBasedOverride, ct);
+            await ApplyChosenExamFormatAsync(adminId, adminName, userId, formatChosen, plan.Code, ct);
             if (aiPackageCreditService is not null)
             {
                 await aiPackageCreditService.UpdateGrantWindowAsync(
@@ -402,6 +412,7 @@ public sealed class UserAccessAllocationService(
 
         await db.SaveChangesAsync(ct);
         await TryGrantCourseGiftCreditsAsync(userId, plan, subscription, startsAt, computerBasedOverride, ct);
+        await ApplyChosenExamFormatAsync(adminId, adminName, userId, formatChosen, plan.Code, ct);
 
         await SyncAccessExpiryAsync(learner, ct);
         await AuditAsync(adminId, adminName, "Package Granted", subscription.Id,
@@ -1289,6 +1300,19 @@ public sealed class UserAccessAllocationService(
         return OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsComputerExamMode(saved)
             || OetLearner.Api.Services.Entitlements.CourseBundlePolicy.IsPaperExamMode(saved);
     }
+
+    /// <summary>Saves the Exam Format the admin explicitly picked on a booking or grant as the learner's format (audited, in place). No pick = nothing changes.</summary>
+    private Task ApplyChosenExamFormatAsync(
+        string adminId, string adminName, string userId, bool? computerBasedChosen, string planCode, CancellationToken ct)
+        => computerBasedChosen is { } computer && examFormatChange is not null
+            ? examFormatChange.ApplyForGrantAsync(
+                adminId,
+                adminName,
+                userId,
+                computer ? OetLearner.Api.Services.Entitlements.ExamFormatPolicy.Computer : OetLearner.Api.Services.Entitlements.ExamFormatPolicy.Paper,
+                planCode,
+                ct)
+            : Task.CompletedTask;
 
     private async Task TryGrantCourseGiftCreditsAsync(
         string userId,

@@ -88,7 +88,8 @@ index, llms files, sitemap, lastmod.
   a credit lot or any history row is never rewritten, extended, converted or reactivated.
 - Expired Paper access stays expired (nothing re-grants it). Existing Paper subscribers keep their access period and
   entitlements unchanged.
-- Dr Ahmed Hesham converts a candidate manually, on request, through the existing admin tools. No automatic conversion exists.
+- Nothing converts an existing candidate by itself. A candidate is moved by an admin (section 7: Change Exam Format) or, for the
+  owner's named legacy accounts, by the audited manual-dispatch conversion (section 7.5). No automatic conversion exists.
 - The native apps are shells that load the hosted web app, so they carry no catalogue or rule of their own and cannot diverge.
 - Website: static HTML plus a script that decides what a NEW visitor is shown. It touches no subscription.
 
@@ -97,10 +98,10 @@ index, llms files, sitemap, lastmod.
 1. A learner can still switch **from** Paper to Computer themselves (the rule only blocks moving to Paper). This is not a
    migration; it is the learner's own choice.
 2. An order paid as Paper **before** release but fulfilled **after** it is fulfilled Computer-Based for an ineligible profession (a NEW purchase; nothing already fulfilled is touched).
-3. Admin re-grants are not auto-coerced (an admin can still grant Paper to an eligible learner; an ineligible learner is rejected).
+3. Admin re-grants are not auto-coerced (an admin can still grant Paper to an eligible learner; an ineligible learner is rejected). Since 6 Dec 2026 the grant forms also carry an Exam Format field (section 7).
 4. The Paper Writing handwritten-upload feature is unchanged (it is an exam-mode feature of existing Paper learners).
 5. Allowance and credit-balance Listening / Reading tiles stay hidden for a learner whose stored goal is Paper (existing behaviour).
-6. The admin Billing manual-subscription form does not show the learner's profession; the server enforces the rule anyway.
+6. The admin Billing manual-subscription form now shows the learner's profession and current format once a learner ID is typed (section 7); the server enforces the rule either way.
 7. The admin candidate-database filter keeps the Paper value (history and support need it).
 8. Informational website pages (computer vs paper, FAQ "choose paper-based", dentists regulator text, oet-practice
    handwriting, regulator tables) are unchanged on purpose: they describe the exam, not what is sold.
@@ -131,3 +132,79 @@ Each row: use a **new** account, then repeat after changing profession mid-purch
 Platforms: `www.oetwithdrhesham.co.uk` (evidence already in the Website repo), `app.*`, **`go.*` (package selection, pricing,
 payment)**, Android, iOS, Windows, macOS. Sign-off is per platform; do not close the request until `go.*` and every app
 row is filled.
+
+## 7. Admin control of exam format (owner change request, 5 Dec 2026; built 6 Dec 2026)
+
+Request: "Admin control of OET exam format" (Dr Ahmed Hesham, for Faisal). The format is the learner's saved exam mode
+(`LearnerGoal.TargetExamMode`: `paper`, `computer`, or unset), separate from the exam TYPE (OET, IELTS, PTE =
+`ExamTypeCode`). Nothing in this section changes the profession rule of sections 0 to 2.
+
+### 7.1 Where an admin sets it
+
+| Where | What it does |
+| --- | --- |
+| Admin > Users > Manage access > **Exam Format** card (`exam-format-card.tsx`) | Shows the registered profession, the current format, the live packages and the last change. **Change Exam Format** shows old and new, what it does and does not touch, and needs a confirm. |
+| Package booking (Manage access > Packages), **Quick Grant**, **Add User**, and Admin > Billing manual subscription | An **Exam Format** field beside Exam Type (`AdminExamModeSelect`). It shows the profession and current format, is required when the chosen plan grants website Listening/Reading, offers Paper-Based only for Medicine and Nursing, and is applied the moment the booking or grant is saved. Left blank it keeps the current format. |
+
+### 7.2 Server (one write path)
+
+- `ExamFormatChangeService` (`Services/Billing`): `GET /v1/admin/users/{id}/access/exam-format[?target=]` (state and preview, policy
+  `AdminUsersRead`) and `POST` (change, policy `AdminBillingSubscriptionWrite`). The grant flow (`UserAccessAllocationService`) calls
+  `ApplyForGrantAsync` after the package is saved, only when an Exam Format was actually supplied.
+- Both go through `LearnerService.PatchGoalsAsync`, the existing choke point: it creates the goal row under its lock, refuses a NEW Paper
+  choice for a profession other than Medicine and Nursing (`paper_not_available_for_profession`) and tops up the website Listening and
+  Reading exams of a Computer-Based learner once (`EnsureBundleListeningReadingAsync`, idempotent).
+- Medicine and Nursing move Paper-Based <-> Computer-Based in place. Any other profession can only move to Computer-Based; Paper is never
+  re-enabled. A change to the format the learner already has is refused (`exam_format_unchanged`); a stale confirmation is refused
+  (`exam_format_changed`).
+- **Audit:** one `Exam Format Changed` event per real change (operator, time, old and new format, the packages left untouched, optional
+  reason), staged before `PatchGoalsAsync` so the goal and its audit commit in the same save.
+- **Untouched:** subscriptions, access start and end dates, status, balances, usage history and payment records. Nothing is charged,
+  extended or reactivated. The one ledger effect is the additive Listening/Reading top-up a move to Computer-Based earns; a move to
+  Paper-Based removes nothing (balances stay, the Paper-Based surfaces apply). If the top-up cannot complete, the format is still saved
+  and the result says `listeningReadingTopUpFailed`.
+
+### 7.3 Profession rule everywhere
+
+Unchanged and still an allowlist in five places (section 0). The admin screens read the learner's registered profession from the server
+and never list Paper for another profession. Old purchase links and the `go.*` ads page keep resolving to Computer-Based for an
+ineligible profession (section 5, item 11).
+
+### 7.4 Acceptance checks (owner QA, not run by an agent: "not tested - owner QA")
+
+1. Book or grant a package with Exam Format Paper-Based for a Medicine or Nursing learner, then Computer-Based: the learner's format
+   changes when the grant is saved; reload Admin and the learner view and confirm both.
+2. Change Exam Format both ways for Medicine and Nursing after activation: old and new are shown first, nothing is charged, the package
+   dates, status, balances, usage and payments are identical before and after.
+3. Try Paper-Based for Pharmacy, Physiotherapy, Radiography, Veterinary Science: the option is not offered, and a direct API call is
+   refused with `paper_not_available_for_profession`.
+4. Admin audit log: one `Exam Format Changed` row per change with operator and time.
+
+### 7.5 Owner-requested conversion of named legacy accounts (restricted appendix)
+
+The request lists nine existing paid Paper-Based accounts (six Pharmacy, one Physiotherapy, one Radiography, one Veterinary Science) to
+convert to Computer-Based in place. **The appendix contains learner emails and must not be posted in GitHub, so the list is not in this
+repository, this document or any workflow file.** Two ways to do it, the owner's choice:
+
+- **By hand (no list leaves the owner):** Manage access > Exam Format card > Change Exam Format, one account at a time, after checking
+  the registered email, profession, paid status and current format.
+- **By workflow:** `scripts/qa/exam-format-convert-legacy.mjs` is committed; its manual-dispatch workflow (`exam-format-convert-legacy`,
+  the same shape as `model-answer-repair.yml`: `workflow_dispatch` with a `phase` input, secrets `OET_ADMIN_EMAIL`,
+  `OET_ADMIN_PASSWORD` and `QA_CONVERT_ACCOUNTS`, results artifact) is **not** in the repository yet: the ship credential cannot create
+  workflow files (`workflow` scope missing) and this route puts the appendix emails into a GitHub secret, which the appendix forbids
+  unless the owner accepts it. Add the workflow only on the owner's say-so. The script reads the list from
+  `QA_CONVERT_ACCOUNTS` (base64 of a JSON array of `{ email, profession }` in appendix order), which the person
+  running it sets just before the run and deletes straight after. `preview` (default) reads and writes nothing. For every row it
+  rechecks the exact registered email (one account, a learner), the profession, a live paid package (a trial is not paid) and a
+  Paper-Based format; mismatches, expired, trial-only and already-Computer-Based accounts are skipped and reported, and no record is
+  ever created. `apply` converts through the audited endpoint with `expectedCurrentFormat: paper`, reads the account back and checks
+  the effective format, package ids and dates, and the audit entry, and compares the credit snapshot before and after (names of any
+  changed figures, never values). The log and the results artifact carry row numbers, reason codes and counts only; the exceptions
+  report to Faisal is built from the row numbers and the appendix, privately.
+
+Status at the time of writing: the script is committed, the workflow is not; **the nine accounts are not converted until the owner picks a route and runs it.**
+
+### 7.6 Not done here
+
+The website repo, the four native apps (hosted shells) and the `go.*` page were not touched in this change; section 3 still describes
+them. No automated test was written or run (owner directive 2026-10-06).
