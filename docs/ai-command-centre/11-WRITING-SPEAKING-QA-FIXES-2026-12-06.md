@@ -10,13 +10,18 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
   commit `869c3b4e0`. Its `Build images` run (47607085002, API and web) and its `Deploy production` run (47607860845) succeeded,
   and the live serving slot was verified to carry that SHA. The paid production runs of section 8 found one more defect
   (section 2.7), fixed by commit `263836b88`: `Build images` run 47613210992 and `Deploy production` run 47613560001 succeeded and
-  the serving slot (green) was verified to carry that SHA at 05:36 UTC on 6 Dec 2026. The Actions run ids are also written by
-  `pnpm run ax:record` into `VERIFICATION.md`.
+  the serving slot (green) was verified to carry that SHA at 05:36 UTC on 6 Dec 2026. The second paid window found one more
+  (section 4.5), fixed by commit `5faa03fb9` (pushed at 09:19 UTC): `Build images` run 47632519562 and `Deploy production` run
+  47633083687 succeeded and the serving slot (blue) was verified to carry that SHA. The Actions run ids are also written by
+  `pnpm run ax:record` into `VERIFICATION.md` on the workstation (that file is machine-written and is not part of this record's commit).
 - **Result of the on-demand checks on the live release, 6 Dec 2026 (admin click, writes nothing, calls no provider):**
   on `869c3b4e0` the Command Centre self-check (Review centre) showed 128 of 128 passed and the Writing validator self-check
   (Admin > Writing) 282 of 282 passed; every new row named in section 6 was in those runs. On `263836b88` the Command Centre
   self-check shows 130 of 130 passed (run at 05:48 UTC), the two new rows being the "Assessment gate" group (section 2.7). The Writing
   validator self-check was not run again: `263836b88` changes the profession gate of the assessment, not a Writing validator rule.
+  On `5faa03fb9` the Command Centre self-check shows 131 of 131 passed (run at about 09:29 UTC), the new row being row 11 of the
+  group "Speaking QA fixes (6 Dec 2026)" (section 4.5). That release changes a Speaking validator only, so the Writing validator
+  self-check was not run again for it either.
   A "self-check PASS" below means exactly that: the real rule behaves as specified on an invented fixture. It does **not** mean a
   particular QA draft, letter or PDF is clean; those stay NOT RUN until they are regenerated, re-validated or run.
 - **Paid production runs (owner: "Yes, run them", cap 10 USD), 6 Dec 2026.** 11 of the 12 professions were assessed with the real
@@ -27,7 +32,7 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
   text card test on the Dentistry card (PASS, 0.1556 USD) were made, 0.5868 USD in total (ledger estimates). The other 16 Speaking
   scenarios could not be tested or simulated because their versions are "Changes needed" or Draft (sections 7 and 8), and no
   draft was edited, copied or re-reviewed to get around that. Reading the drafts also showed one more defect, a false profession
-  finding in the Speaking validator (section 4.5), fixed in the commit that carries this record. Nothing was approved, staged or
+  finding in the Speaking validator (section 4.5), fixed in `5faa03fb9` and proven on the live release. Nothing was approved, staged or
   published.
 
 ## 1. Status at a glance
@@ -45,7 +50,7 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
 | Speaking: Pharmacy inhaler role | Validator rule 5 (section 4) | Row 10 | Implemented. Self-check PASS |
 | Speaking: Medicine, Nursing, Physiotherapy, Dietetics, Optometry, Podiatry, Speech Pathology, Veterinary, Occupational Therapy defects | Same rules and prompt rules; not separately proven per profession (section 4.2) | Regenerate or re-validate each QA draft, then read its findings | Implemented. Not separately proven per profession. The real drafts were read (section 8): none of the other 16 scenarios is in a testable state, so no per-profession card test or simulation was possible |
 | Speaking: text card test and simulation for each profession | No code change | A text card test of each card; one simulation round where a card is reviewed | Dentistry card test: PASS. The other 16 scenarios: BLOCKED (status "Changes needed" or Draft, section 8). Simulation rounds: NOT RUN for every profession (a simulation runs only inside a review, section 7) |
-| Speaking: false "profession differs" finding on Speech Pathology and Occupational Therapy drafts | Found by the paid runs: the validator compared the asset's CamelCase code with the content's spaced spelling (section 4.5) | Self-check group "Speaking QA fixes (6 Dec 2026)" row 11, then re-open the two drafts | Fixed in this release. Not yet proven live when this line was written |
+| Speaking: false "profession differs" finding on Speech Pathology and Occupational Therapy drafts | Found by the paid runs: the validator compared the asset's CamelCase code with the content's spaced spelling (section 4.5) | Self-check group "Speaking QA fixes (6 Dec 2026)" row 11, then re-open the two drafts | Fixed in `5faa03fb9`. Self-check PASS (row 11; 131 of 131 on the live release). Live proof: PASS. The two drafts were read again on the live release: Speech Pathology 0 / 1 / 1 / 2 became 0 / 1 / 0 / 2 and Occupational Therapy 0 / 0 / 3 / 2 became 0 / 0 / 2 / 2 (one Medium finding less each, no `profession` finding left); a control draft (Podiatry) did not change |
 | Writing: false "not a complete sentence" findings | Fragment detector reads finite evidence through titles, brackets, linkers (section 5) | Validator self-check, "Correct English" rows starting "QA 5 Dec" (5 rows) | Implemented. Self-check PASS |
 | Writing: Mx and title findings | `Mx` recognised wherever titles are matched (section 5) | Validator self-check, group "Mx title" (3 rows) | Implemented. Self-check PASS |
 | Writing: repeated task boilerplate | The task sheet prints each standard answer line once (section 5) | "Writing Factory QA 5 Dec" rows 1-3, then read one real case-notes PDF | Implemented. Self-check PASS. A real case-notes PDF: NOT RUN |
@@ -224,7 +229,7 @@ is no separate validator rule for them, so **they are the least proven**.
 Existing QA drafts were not rewritten, published or overwritten. A stricter validator may raise new findings when a draft is
 validated again; those are real findings to repair, and they are expected.
 
-### 4.5 Defect found while reading the drafts: a false "profession differs" finding (fixed in the commit that carries this record)
+### 4.5 Defect found while reading the drafts: a false "profession differs" finding (fixed in `5faa03fb9`)
 
 The live automatic checks of the Speech Pathology draft and of the Occupational Therapy draft each showed a Medium finding on
 `profession` (category `inconsistency`): "The profession in the content differs from the asset's profession." No other draft
@@ -238,9 +243,13 @@ showed it (section 8).
 - **Fix.** `Compact` removes the spaces from both sides before they are compared. A different profession on the asset and in the
   content is still flagged, and the check that the profession is a supported one is untouched.
 - **Proof.** Row 11 of the group "Speaking QA fixes (6 Dec 2026)": no finding for the three spaced spellings (Speech Pathology,
-  Occupational Therapy, Other Allied Health) and one finding for a different profession. Not tested - owner QA until that row is
-  run on the live release (Review centre > Run self-check). The two drafts were not edited: the finding goes away when they are
-  validated again.
+  Occupational Therapy, Other Allied Health) and one finding for a different profession. Release `5faa03fb9` (`Build images` run
+  47632519562, `Deploy production` run 47633083687) was verified live, and the Command Centre self-check (Review centre > Run
+  self-check) run on it at about 09:29 UTC showed 131 of 131 passed, the new row reading "Got 0 and 1". The two drafts were not
+  edited. Their live checks were read again on that release (Critical / High / Medium / Low): Speech Pathology went from
+  0 / 1 / 1 / 2 to 0 / 1 / 0 / 2 and Occupational Therapy from 0 / 0 / 3 / 2 to 0 / 0 / 2 / 2, so the one Medium finding each is
+  gone and no `profession` finding is left. Podiatry, read as a control, did not change (0 / 0 / 2 / 2). The High finding on the
+  Speech Pathology draft (`interlocutorCard.prompts[1].text`, a hidden-fact leak) is a real finding and remains.
 
 ## 5. Writing fixes
 
@@ -270,7 +279,7 @@ None runs in CI and none calls a provider or writes anything.
 | Where | Group | Rows |
 | --- | --- | --- |
 | Admin > AI Command Centre > Self-check | Final fixes A-01 | A full assessment runs only on the providers that pass the funding gate; a provider the owner authorised by its own code joins the route; with no provider cleared the run is paused and names the real providers; an empty grading order is paused with its own reason; the secondary review runs only when its whole order is cleared |
-| Admin > AI Command Centre > Self-check | Speaking QA fixes (6 Dec 2026) | 11 rows: one per case in sections 4.1 and 4.2, and row 11 for section 4.5 (added after `263836b88`) |
+| Admin > AI Command Centre > Self-check | Speaking QA fixes (6 Dec 2026) | 11 rows: one per case in sections 4.1 and 4.2, and row 11 for section 4.5 (added in `5faa03fb9`; the whole self-check showed 131 of 131 passed on that release) |
 | Admin > AI Command Centre > Self-check | Writing Factory QA 5 Dec | Boilerplate already in the instruction is not printed again; a task-only instruction gets every standard line once; a standard line already present is skipped; no profession is refused; unreadable input is refused; a stored profession is kept |
 | Admin > AI Command Centre > Self-check | Assessment gate (added in `263836b88`) | The gate accepts every profession the Command Centre offers in every spelling (task slug, pack token, rulebook code); an unknown profession is still refused |
 | Admin > Writing hub > Validator self-check | Correct English, rows starting "QA 5 Dec" | 5 rows (3 complete sentences, 2 fragments that must still be found) |
@@ -302,7 +311,9 @@ fixture (a synthetic patient, a letter written for the test, and case notes with
 submission, grade, credit or notification row, so no QA draft and no candidate record was touched. Model and route for every row:
 `claude-opus-5-5` on the paid Anthropic API (`anthropic`, funding `api_credit`). The secondary review was not run, with the stated
 reason in each report: the three Codex hops are subscription accounts that are not authorised (section 2.5). Release SHAs:
-`869c3b4e00e96552e693db3faf8e17f21f057805` (first release) and `263836b884c5e40f1f19edeb666a75c864d18e14` (the fix of section 2.7).
+`869c3b4e00e96552e693db3faf8e17f21f057805` (first release), `263836b884c5e40f1f19edeb666a75c864d18e14` (the fix of section 2.7) and
+`5faa03fb95168906b965accb1a45b13e999d5286` (the fix of section 4.5, released after the runs below, so no row below ran on it; its
+own proof is in section 4.5).
 
 - **Evidence link, every run:** Admin > AI Command Centre > Writing Factory > Assess a candidate letter > Recent letter tests, the row
   "QA 6 Dec 2026 full <profession>" (Open), and its `assessment_full` line in Usage ledger > Each call (its time is in the table).
@@ -369,7 +380,7 @@ Ledger reconciliation (Usage ledger, read after the runs):
 
 ### 8.1 Second paid window: the Speaking drafts and the ledger (6 Dec 2026)
 
-State of every Speaking scenario in the library, read on production at about 09:30 UTC on `263836b88` (Speaking Factory list, then
+State of every Speaking scenario in the library, read on production on `263836b88` between about 08:30 and 09:05 UTC, before `5faa03fb9` was pushed (Speaking Factory list, then
 each card's checks and findings). "Stored review" counts the open findings of the independent reviewers, Critical / High / Medium /
 Low. "Live checks" counts what the current automatic checks report when the card is opened; they are stricter than the checks that
 ran when the review was stored (section 4), so they can show findings that the stored review does not. No draft was edited, so
@@ -392,10 +403,12 @@ these are the states the QA review left, read again. Most Low findings of the li
 | Dietetics | Low appetite after pneumonia: first dietetic assessment | v1 Changes needed | 0 / 0 / 4 / 4 | 0 / 0 / 2 / 2 | none |
 | Optometry | Blurred near vision in a delivery driver | v1 Changes needed | 0 / 0 / 2 / 5 | 0 / 0 / 1 / 2 | none |
 | Podiatry | Follow-up for heel pain: footwear review and next appointment | v1 Changes needed | 0 / 0 / 4 / 6 | 0 / 0 / 2 / 2 | none |
-| Occupational Therapy | Regaining independence with morning dressing | v1 Changes needed | 0 / 0 / 4 / 5 | 0 / 0 / 3 / 2 | none (one of the Medium findings is the false profession finding of section 4.5) |
-| Speech Pathology | Frustrated wife of a man with word-finding difficulties after stroke | v1 Changes needed | 0 / 0 / 3 / 6 | 0 / 1 / 1 / 2 | `interlocutorCard.prompts[1].text` (hidden fact leak); the Medium is the false profession finding of section 4.5 |
+| Occupational Therapy | Regaining independence with morning dressing | v1 Changes needed | 0 / 0 / 4 / 5 | 0 / 0 / 3 / 2 (0 / 0 / 2 / 2 on `5faa03fb9`) | none (one of the Medium findings was the false profession finding of section 4.5) |
+| Speech Pathology | Frustrated wife of a man with word-finding difficulties after stroke | v1 Changes needed | 0 / 0 / 3 / 6 | 0 / 1 / 1 / 2 (0 / 1 / 0 / 2 on `5faa03fb9`) | `interlocutorCard.prompts[1].text` (hidden fact leak); the Medium was the false profession finding of section 4.5 |
 | Veterinary | Post-operative check for a recovering Labrador: anxious owner | v1 Changes needed | 0 / 0 / 3 / 5 | 0 / 0 / 1 / 2 | none |
 
+Only three drafts were read again after the fix of section 4.5, at about 09:29 UTC on `5faa03fb9`: Speech Pathology and Occupational
+Therapy (the figures in brackets) and Podiatry as a control, which stayed 0 / 0 / 2 / 2. Every other row is as it was read before.
 Other Allied Health has no Speaking scenario. Why nothing more could be run, state by state:
 
 - **Changes needed (13).** A card test is refused ("Only a reviewed version can be tested"). A review is refused too: "This
@@ -423,7 +436,7 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
 ## 9. Known limits and risks
 
 - **Compile.** Compiled in `Build images` run 47607085002 (first release: API and web images built) and run 47613210992
-  (`263836b88`). Nothing was compiled on the workstation.
+  (`263836b88`) and run 47632519562 (`5faa03fb9`). Nothing was compiled on the workstation.
 - **Self-check assumptions.** The "Mx title" letter rows assume the title, salutation and name rules are active for Medicine
   model answers. They passed on production (282 of 282). A PASS means the real rule on an invented fixture, not a particular
   QA draft, letter or PDF.
