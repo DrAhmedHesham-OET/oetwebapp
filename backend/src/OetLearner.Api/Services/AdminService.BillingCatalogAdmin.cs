@@ -75,6 +75,8 @@ public partial class AdminService
         AdminBillingPlanCreateRequest request, CancellationToken ct)
     {
         var validated = await ValidateBillingPlanCatalogAsync(ToBillingPlanCatalogInput(request), existingPlanId: null, BillingPlanStatus.Active, ct);
+        // A bad placement is a normal 400 before anything is created.
+        var placementEntry = ValidateCreatePlacements(validated.Code, request.Placements);
 
         var idValue = $"plan-{Guid.NewGuid():N}";
         var id = idValue[..Math.Min(64, idValue.Length)];
@@ -123,6 +125,7 @@ public partial class AdminService
         if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
 
         await EnsurePackageOverlayEntryAsync(adminId, adminName, plan, validated.Oet2026.ComparisonFeaturesJson, ct);
+        await ApplyCreatePlacementsAsync(adminId, adminName, plan.Code, placementEntry, ct);
 
         await LogAuditAsync(adminId, adminName, "Created", "BillingPlan", id, $"Created plan: {validated.Name}", ct);
         var freshFeatures = await db.ContentPackages.AsNoTracking()
@@ -401,6 +404,8 @@ public partial class AdminService
     public async Task<object> CreateBillingAddOnAsync(string adminId, string adminName, AdminBillingAddOnCreateRequest request, CancellationToken ct)
     {
         var validated = await ValidateBillingAddOnCatalogAsync(ToBillingAddOnCatalogInput(request), existingAddOnId: null, BillingAddOnStatus.Active, ct);
+        // A bad placement is a normal 400 before anything is created.
+        var placementEntry = ValidateCreatePlacements(validated.Code, request.Placements);
 
         var addOnIdValue = $"addon-{Guid.NewGuid():N}";
         var id = addOnIdValue[..Math.Min(64, addOnIdValue.Length)];
@@ -434,10 +439,18 @@ public partial class AdminService
         addOn.ActiveVersionId = version.Id;
         addOn.LatestVersionId = version.Id;
 
+        // One transaction: the add-on and its storefront placement are created together or not at all.
+        await using var tx = await BeginTransactionIfNeededAsync(ct);
+
         db.BillingAddOns.Add(addOn);
         db.BillingAddOnVersions.Add(version);
         await db.SaveChangesAsync(ct);
+        await ApplyCreatePlacementsAsync(adminId, adminName, addOn.Code, placementEntry, ct);
         await LogAuditAsync(adminId, adminName, "Created", "BillingAddOn", addOn.Id, $"Created add-on: {validated.Name}", ct);
+        await CommitIfOwnedAsync(tx, ct);
+
+        // The nested placement write does not invalidate the settings cache; do it once the whole create is committed.
+        if (placementEntry is not null) runtimeSettingsProvider?.Invalidate();
         return MapBillingAddOn(addOn);
     }
 

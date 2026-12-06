@@ -101,8 +101,8 @@ authenticated admin link. Never a receipt image, OTP or other private file. Deli
   `/` to `/go` and sends `X-Robots-Tag: noindex, nofollow` for that host. Works today at `https://app.oetwithdrhesham.co.uk/go`.
   Owner/ops: DNS record + Nginx Proxy Manager proxy host for `go.` -> `oet-web:3000` with Let's Encrypt (not in the repo).
 - Sections: hero (logo, portrait, short bio, 7+ years), why choose us, three-stage selection (profession -> exam format ->
-  Courses [Full | Crash] / Individual Skills / Assessment Packages / Mock Exams - Soon), up to six featured eligible cards per
-  active list, compare any two, footer (Facebook, Instagram, TikTok, WhatsApp icons 32-40 px; exact legal copy; Privacy,
+  Courses [Full | Crash] / Individual Skills / Assessment Packages / Mock Exams - Soon), up to seven featured eligible cards per
+  active list (six until 5 Dec 2026), compare any two, footer (Facebook, Instagram, TikTok, WhatsApp icons 32-40 px; exact legal copy; Privacy,
   Terms, Refund links; external links open in a new tab). No public navigation and no floating WhatsApp button.
 - Deep links `?profession=&format=&category=&product=` preselect but stay editable; UTMs and click ids (`fbclid`, `gclid`,
   `ttclid`, `wbraid`, `gbraid`, `msclkid`) are carried in page state, sent with the code request and stored on the order.
@@ -116,7 +116,7 @@ authenticated admin link. Never a receipt image, OTP or other private file. Deli
 ## 4. Admin - Ads Landing Page Manager (Admin > Marketing > Ads landing page)
 
 Currency display mode (Automatic local currency | USD only), section and sub-tab visibility, eligible professions / exam
-formats, featured product order (max 6 per list), labels (None / Recommended / Gold-Ultimate / Best value / Recall-based /
+formats, featured product order (max 7 per list; was 6 until 5 Dec 2026), labels (None / Recommended / Gold-Ultimate / Best value / Recall-based /
 Bundle), Mock Exams OFF / Coming soon. Stored in `AdsLandingSettings` (single row), audited, effective on the next page load.
 Payment queue: filters by source, date, status, method, product; receipt view; approve / reject with reason; audit; resend
 notifications; activation and registration status.
@@ -177,7 +177,7 @@ JSON camelCase, errors in the existing `ApiException` shape (`code`, `message`).
              { id: "mocks", label: "Mock Exams", visible: true, comingSoon: true, subTabs: [] }],
   lists: [{ sectionId: "courses", subTabId: "full"|null, professionId: "medicine", format: "computer",
             items: [{ code: "full-tutorbook-medicine", kind: "plan"|"addon",
-                      label: null|"recommended"|"ultimate"|"best_value"|"recall_based"|"bundle" }] }],   // max 6, eligible only
+                      label: null|"recommended"|"ultimate"|"best_value"|"recall_based"|"bundle" }] }],   // max 7, eligible only
   products: { "<code>": { code, kind, name, basePrice: 165, baseCurrency: "GBP", displayPrice: 209,
                           displayCurrency: "USD", accessDays: 180, professions: ["medicine"]|["all"],
                           formats: ["computer","paper"] } },
@@ -216,7 +216,7 @@ Card copy (features, Best For, badges) comes from the shared catalogue presentat
 11. `GET /v1/billing/payment-status?quoteId=` additionally returns `activationHeldForSetup: boolean` and treats a held order
     as paid (never "processing" forever).
 12. Admin: `GET /v1/admin/ads-landing/settings` -> `{ currencyMode, config, defaults, updatedAt, updatedBy }`;
-    `PUT` `{ currencyMode, config }` (validated: known codes, max 6 per list, labels from the fixed set) -> same shape.
+    `PUT` `{ currencyMode, config }` (validated: known codes, max 7 per list, labels from the fixed set) -> same shape.
     `config = { sections: [{ id, visible, comingSoon, subTabs: [{ id, visible }] }],
                 lists: [{ sectionId, subTabId, professionId, format: "computer"|"paper"|"all", items: [{ code, kind, label, visible }] }],
                 mocksEnabled: false }`.
@@ -230,3 +230,10 @@ gateway's charge currency for Whop); an expired automatic coupon is dropped sile
 registration / Continue to my account; every verified online payment now also raises an in-app Admin Panel notification
 (`AdminOnlinePaymentVerified`) next to the support@ e-mail and the admin WhatsApp message (name only, source, secure link); the four
 trust metrics count up once when they scroll into view.
+
+## 5 Dec 2026 change: Listening & Reading Pro under Individual Skills
+
+Owner brief "Listening & Reading Pro: storefront placement and admin controls": on this page `pkg_lr_pro` is listed under Individual Skills (last, after
+the six skill plans), not Assessment Packages, in every Computer-Based list (it is computer-based only, so never in a Paper-Based list). Default in
+`AdsLandingService.Defaults`; a saved config is moved by migration `20270325090000_MoveLrProToIndividualSkillsAds`. To make room the per-list cap went from
+6 to 7 (`AdsLandingService.MaxItemsPerList`, `MAX_CARDS`, the admin page's `MAX_VISIBLE`). Record: `docs/PACKAGE-PLACEMENT-LR-PRO-2026-12-05.md`.

@@ -28,7 +28,8 @@ import {
 import { fetchAdminCatalogPresentation } from '@/lib/api/catalog';
 import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
 
-const MAX_VISIBLE = 6;
+// Matches AdsLandingService.MaxItemsPerList (seven since 5 Dec 2026: Individual Skills plus the Listening & Reading Pro bundle).
+const MAX_VISIBLE = 7;
 
 const LABEL_OPTIONS: { value: '' | AdsCardLabel; label: string }[] = [
   { value: '', label: 'None' },

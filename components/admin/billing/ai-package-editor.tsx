@@ -33,6 +33,8 @@ import {
   type CatalogFeedback,
 } from './catalog-editor-shared';
 import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import type { PackagePlacement } from '@/lib/catalog-presentation';
+import { PlacementPicker } from './placement-picker';
 import { createAdminBillingAddOn, updateAdminBillingAddOn } from '@/lib/api';
 import { describeAiPackageIncludes } from '@/lib/api/admin-users';
 import { CREDITS_PER_WRITING_OR_SPEAKING_ACTIVITY } from '@/lib/format-allowance';
@@ -110,6 +112,8 @@ interface FormState {
   packageManaged: boolean;
   /** The row's stored entitlement JSON; keys the form does not model are carried through a save. */
   entitlements: Record<string, unknown>;
+  /** Create only: where the new package appears on the storefront (a live display setting; edited later in Storefront > Placement). */
+  placements: PackagePlacement[];
 }
 
 function emptyForm(): FormState {
@@ -142,6 +146,7 @@ function emptyForm(): FormState {
     features: [],
     packageManaged: false,
     entitlements: {},
+    placements: [],
   };
 }
 
@@ -184,6 +189,7 @@ function toForm(row: AdminAddOnRow): FormState {
     packageManaged: row.packageManaged === true
       || (!!row.code && resolveWebsitePackageByCode(row.code) !== undefined),
     entitlements: { ...ent },
+    placements: [],
   };
 }
 
@@ -340,7 +346,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
       if (form.id) {
         await updateAdminBillingAddOn(form.id, { code: form.code, ...payload });
       } else {
-        await createAdminBillingAddOn({ code: form.code.trim() || undefined, ...payload });
+        await createAdminBillingAddOn({ code: form.code.trim() || undefined, ...payload, placements: form.placements });
       }
       setModalOpen(false);
       setFeedback({ tone: 'success', message: `AI package ${form.id ? 'updated' : 'created'}.` });
@@ -461,6 +467,10 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
               <Select label="Status" value={form.status} onChange={(e) => setField('status', e.target.value)} options={STATUS_OPTIONS} />
               <Input label="Display order" inputMode="numeric" value={form.displayOrder} onChange={(e) => setField('displayOrder', e.target.value)} />
             </div>
+
+            {form.id ? null : (
+              <PlacementPicker value={form.placements} onChange={(next) => setField('placements', next)} disabled={saving || !canWrite} />
+            )}
           </TabPanel>
 
           <TabPanel id="aipkg-grants" activeTab={aiTab} className="space-y-4">

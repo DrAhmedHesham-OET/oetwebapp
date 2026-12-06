@@ -56,6 +56,8 @@ public static class Oet2026CatalogEndpoints
         // Section-scoped saves with a per-section revision check.
         admin.MapPut("/catalog/website-packages", AdminSaveWebsitePackages).WithAdminWrite("AdminBillingCatalogWrite");
         admin.MapPut("/catalog/storefront", AdminSaveStorefront).WithAdminWrite("AdminBillingCatalogWrite");
+        // Package placement (sections + order) is its own live setting with its own revision.
+        admin.MapPut("/catalog/placements", AdminSavePlacements).WithAdminWrite("AdminBillingCatalogWrite");
         return app;
     }
 
@@ -641,7 +643,9 @@ public static class Oet2026CatalogEndpoints
         if (root.Count == 0) return null;
 
         // Nothing keyed by code, nothing to prune: skip the two code queries.
-        if (CatalogPresentationDocument.WebsitePackagesByCode(root) is null && root[CatalogPresentationDocument.ByCodeKey] is not JsonObject)
+        if (CatalogPresentationDocument.WebsitePackagesByCode(root) is null
+            && root[CatalogPresentationDocument.ByCodeKey] is not JsonObject
+            && root[CatalogPresentationDocument.PlacementsKey] is not JsonObject)
         {
             return root;
         }
@@ -751,6 +755,18 @@ public static class Oet2026CatalogEndpoints
     {
         http.Response.Headers.CacheControl = "private, no-store";
         return TypedResults.Ok(await service.SaveStorefrontAsync(
+            CatalogAdminId(http), CatalogAdminName(http), request, ct));
+    }
+
+    /// <summary>Saves where each package appears (sections + order). Display only: no billing row, price or access grant is touched.</summary>
+    private static async Task<Ok<StorefrontSaveResult>> AdminSavePlacements(
+        SavePlacementsRequest request,
+        HttpContext http,
+        AdminService service,
+        CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        return TypedResults.Ok(await service.SavePlacementsAsync(
             CatalogAdminId(http), CatalogAdminName(http), request, ct));
     }
 

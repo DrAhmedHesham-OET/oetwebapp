@@ -19,6 +19,8 @@ import {
   type CatalogHistoryTarget,
 } from './catalog-version-history-drawer';
 import { isUltimatePackageCode, resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import type { PackagePlacement } from '@/lib/catalog-presentation';
+import { PlacementPicker } from './placement-picker';
 import {
   createAdminBillingPlan,
   deleteAdminBillingPlan,
@@ -288,6 +290,8 @@ interface FormState {
   websiteReadingExams: string;
   // Edit mode only: Name/Description are derived from the Packages tab and read-only here.
   packageManaged: boolean;
+  // Create only: where the new package appears on the storefront (a live display setting; edited later in Storefront > Placement).
+  placements: PackagePlacement[];
 }
 
 function emptyForm(): FormState {
@@ -309,6 +313,7 @@ function emptyForm(): FormState {
     isDraft: false, extensionAllowed: true, recallUpdatesEnabled: false,
     websiteWritingAssessments: '0', websiteSpeakingCards: '0',
     websiteListeningExams: '0', websiteReadingExams: '0',
+    placements: [],
   };
 }
 
@@ -367,6 +372,7 @@ function toForm(row: AdminPlanRow): FormState {
     websiteSpeakingCards: String(row.websiteSpeakingCards ?? 0),
     websiteListeningExams: String(row.websiteListeningExams ?? 0),
     websiteReadingExams: String(row.websiteReadingExams ?? 0),
+    placements: [],
   };
 }
 
@@ -694,7 +700,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
         await updateAdminBillingPlan(form.id, { code: form.code, ...payload });
         setFeedback({ tone: 'success', message: 'Plan updated.' });
       } else {
-        const created = await createAdminBillingPlan({ code: form.code.trim() || undefined, ...payload });
+        const created = await createAdminBillingPlan({ code: form.code.trim() || undefined, ...payload, placements: form.placements });
         // The server auto-creates the package record; use the code it assigned when the field was left blank.
         const createdCode = (typeof created?.code === 'string' && created.code) || form.code.trim();
         setFeedback({
@@ -903,6 +909,10 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
               <Checkbox label="Auto-renewing" checked={form.isRenewable} onChange={(e) => setField('isRenewable', e.target.checked)} />
               <Checkbox label="Invoice downloads" checked={form.invoiceDownloads} onChange={(e) => setField('invoiceDownloads', e.target.checked)} />
             </div>
+
+            {form.id ? null : (
+              <PlacementPicker value={form.placements} onChange={(next) => setField('placements', next)} disabled={saving || !canWrite} />
+            )}
           </TabPanel>
 
           <TabPanel id="plan-access" activeTab={planTab} className="space-y-5">

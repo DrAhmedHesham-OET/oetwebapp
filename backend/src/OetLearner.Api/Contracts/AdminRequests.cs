@@ -374,7 +374,9 @@ public record AdminBillingPlanCreateRequest(
     int? WebsiteWritingAssessments = null,
     int? WebsiteSpeakingCards = null,
     int? WebsiteListeningExams = null,
-    int? WebsiteReadingExams = null);
+    int? WebsiteReadingExams = null,
+    // Where the new package appears on the storefront (sections + position); null keeps its default place.
+    OetLearner.Api.Services.Billing.PackagePlacementInput?[]? Placements = null);
 
 public record AdminBillingPlanUpdateRequest(
     string Code,
@@ -449,7 +451,9 @@ public record AdminBillingAddOnCreateRequest(
     int? LettersGranted = null,
     int? SessionsGranted = null,
     string? AiPackageGroup = null,
-    string? AiFeaturesJson = null);
+    string? AiFeaturesJson = null,
+    // Where the new add-on appears on the storefront (sections + position); null keeps it off the package lists.
+    OetLearner.Api.Services.Billing.PackagePlacementInput?[]? Placements = null);
 
 public record AdminBillingAddOnUpdateRequest(
     string Code,

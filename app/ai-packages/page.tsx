@@ -26,6 +26,7 @@ import {
   resolveWebsitePackageBySlug,
   resolveWebsitePackageWithOverlay,
   resolveWebsiteSections,
+  groupPackagesBySection,
   websitePackageNumber,
   SEPARATE_AI_PACKAGES_GROUP,
   type WebsitePackage,
@@ -54,8 +55,9 @@ const SEPARATE_SECTIONS: Array<{
   { key: 'speaking', sectionKey: 'speaking-ai', label: 'Speaking Assessment Packages', icon: <Mic2 className="h-4 w-4" /> },
 ];
 
-// The two skill Ultimate tiers (packages 70/71) sit outside the 30-50 range; they only appear once published (Active).
-const SKILL_ULTIMATE_CODES = new Set(['pkg_writing_ultimate', 'pkg_speaking_ultimate']);
+// Packages outside the 30-50 range that this page also sells: the two skill Ultimate tiers (70/71) and Listening & Reading
+// Pro (69). The backend only returns them once published (Active).
+const SKILL_ULTIMATE_CODES = new Set(['pkg_writing_ultimate', 'pkg_speaking_ultimate', 'pkg_lr_pro']);
 
 // Static package: decides which rows belong on this page and in what order.
 function canonicalAiPackage(pkg: AiPackage): WebsitePackage | undefined {
@@ -72,9 +74,24 @@ function displayAiPackage(pkg: AiPackage, presentation?: CatalogPresentation | n
   return websitePackage ? resolveWebsitePackageWithOverlay(websitePackage, presentation) : undefined;
 }
 
-function canonicalAiRows(rows: AiPackage[]): AiPackage[] {
-  return rows
-    .filter((pkg) => canonicalAiPackage(pkg) != null)
+// Every row this page sells, once each, in factory order. The backend buckets (full / separate / mock) are not used for
+// placement: a package can sit in two sections, so the sections come from the live placement setting instead.
+function canonicalAiRows(packages: AiPackagesResponse): AiPackage[] {
+  const seen = new Set<string>();
+  return [
+    ...packages.full,
+    ...packages.separate.listening,
+    ...packages.separate.reading,
+    ...packages.separate.writing,
+    ...packages.separate.speaking,
+    ...packages.mock,
+  ]
+    .filter((pkg) => {
+      const code = canonicalAiPackage(pkg)?.code;
+      if (!code || seen.has(code)) return false;
+      seen.add(code);
+      return true;
+    })
     .sort(
       (left, right) =>
         (canonicalAiPackage(left)?.packageNo ?? Number.MAX_SAFE_INTEGER) -
@@ -186,30 +203,29 @@ export default function AiPackagesPage() {
     };
   }, [isAuthenticated]);
 
+  const allRows = useMemo(() => (packages ? canonicalAiRows(packages) : []), [packages]);
+
+  // Sections follow the live placement setting (Admin > Pricing > Storefront > Placement): a package can be listed in more
+  // than one section, in the admin's order. Only rows the backend returned (published, on sale) are ever listed.
   const visiblePackages = useMemo<AiPackagesResponse | null>(() => {
     if (!packages) return null;
+    const rowByCode = new Map(allRows.map((row) => [canonicalAiPackage(row)!.code, row] as const));
+    const grouped = groupPackagesBySection(allRows.map((row) => canonicalAiPackage(row)!), presentation);
+    const rowsFor = (key: WebsiteSectionKey) => (grouped.get(key) ?? []).map((pkg) => rowByCode.get(pkg.code)!);
     return {
       ...packages,
-      full: canonicalAiRows(packages.full),
+      full: rowsFor('ai'),
       separate: {
-        listening: canonicalAiRows(packages.separate.listening),
-        reading: canonicalAiRows(packages.separate.reading),
-        writing: canonicalAiRows(packages.separate.writing),
-        speaking: canonicalAiRows(packages.separate.speaking),
+        listening: rowsFor('listening'),
+        reading: rowsFor('reading'),
+        writing: rowsFor('writing-ai'),
+        speaking: rowsFor('speaking-ai'),
       },
-      mock: canonicalAiRows(packages.mock),
+      mock: rowsFor('mock'),
     };
-  }, [packages]);
+  }, [packages, allRows, presentation]);
 
-  const visibleCount = useMemo(() => {
-    if (!visiblePackages) return 0;
-    return visiblePackages.full.length
-      + visiblePackages.separate.listening.length
-      + visiblePackages.separate.reading.length
-      + visiblePackages.separate.writing.length
-      + visiblePackages.separate.speaking.length
-      + visiblePackages.mock.length;
-  }, [visiblePackages]);
+  const visibleCount = allRows.length;
 
   // A skill deep link shows only that skill's Starter / Standard / Pro and pre-selects the first (Starter).
   const preselectedCode = skill ? visiblePackages?.separate[skill][0]?.code ?? null : null;
@@ -251,36 +267,34 @@ export default function AiPackagesPage() {
 
   useEffect(() => {
     const code = searchParams?.get('package');
-    if (!code || !visiblePackages || authLoading || !isAuthenticated || submittingRef.current) return;
+    if (!code || !packages || authLoading || !isAuthenticated || submittingRef.current) return;
     if (autoAddedCodeRef.current === code) return;
-    const allPackages = [
-      ...visiblePackages.full,
-      ...visiblePackages.separate.listening,
-      ...visiblePackages.separate.reading,
-      ...visiblePackages.separate.writing,
-      ...visiblePackages.separate.speaking,
-      ...visiblePackages.mock,
-    ];
+    // Every sellable row, whichever section it is listed in: a placement change never breaks a package link.
     const requestedPackage = resolveWebsitePackageBySlug(code) ?? resolveWebsitePackageByCode(code);
-    const selected = allPackages.find(
+    const selected = allRows.find(
       (pkg) => (resolveWebsitePackageByCode(pkg.code)?.code ?? pkg.code) === (requestedPackage?.code ?? code),
     );
     if (selected) {
       autoAddedCodeRef.current = code;
       void startCheckout(selected);
     }
-  }, [authLoading, isAuthenticated, searchParams, startCheckout, visiblePackages]);
+  }, [allRows, authLoading, isAuthenticated, packages, searchParams, startCheckout]);
 
-  const renderCard = (pkg: AiPackage) => {
+  // A package listed in two sections is drawn twice (one product, one cart line): the first copy keeps `pkg-<code>`,
+  // the other gets a distinct id so ids stay unique.
+  const renderedCodes = new Set<string>();
+  const renderCard = (pkg: AiPackage, sectionKey: string) => {
     const websitePackage = displayAiPackage(pkg, presentation);
     if (!websitePackage) return null;
     const packageNo = websitePackageNumber(websitePackage);
     const preselected = pkg.code === preselectedCode;
     const highlight = packageHighlight(websitePackage);
+    const firstCopy = !renderedCodes.has(pkg.code);
+    renderedCodes.add(pkg.code);
     return (
     <article
       key={pkg.code}
-      id={`pkg-${pkg.code}`}
+      id={firstCopy ? `pkg-${pkg.code}` : `pkg-${pkg.code}--${sectionKey}`}
       className={`flex min-h-[320px] scroll-mt-24 flex-col rounded-lg border bg-surface p-5 shadow-sm ${preselected ? 'border-primary ring-2 ring-primary/40' : 'border-border'}`}
     >
       {highlight ? (
@@ -395,7 +409,7 @@ export default function AiPackagesPage() {
               {sectionDescription('ai') ? (
                 <p className="mt-6 max-w-3xl text-sm text-muted">{sectionDescription('ai')}</p>
               ) : null}
-              <div className="mt-4 grid gap-4 lg:grid-cols-3">{visiblePackages?.full.map(renderCard)}</div>
+              <div className="mt-4 grid gap-4 lg:grid-cols-3">{visiblePackages?.full.map((pkg) => renderCard(pkg, 'ai'))}</div>
             </TabPanel>
             <TabPanel id="separate" activeTab={activeTab}>
               <div className="mt-6 space-y-5 sm:space-y-8">
@@ -423,13 +437,13 @@ export default function AiPackagesPage() {
                     {sectionDescription(section.sectionKey) ? (
                       <p className="mt-1 max-w-3xl text-sm text-muted">{sectionDescription(section.sectionKey)}</p>
                     ) : null}
-                    <div className="mt-3 grid gap-4 lg:grid-cols-3">{visiblePackages?.separate[section.key].map(renderCard)}</div>
+                    <div className="mt-3 grid gap-4 lg:grid-cols-3">{visiblePackages?.separate[section.key].map((pkg) => renderCard(pkg, section.sectionKey))}</div>
                   </section>
                 ))}
               </div>
             </TabPanel>
             <TabPanel id="mock" activeTab={activeTab}>
-              <div className="mt-6 grid gap-4 lg:grid-cols-3">{visiblePackages?.mock.map(renderCard)}</div>
+              <div className="mt-6 grid gap-4 lg:grid-cols-3">{visiblePackages?.mock.map((pkg) => renderCard(pkg, 'mock'))}</div>
             </TabPanel>
           </>
         )}

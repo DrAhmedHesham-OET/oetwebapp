@@ -1553,6 +1553,7 @@ export {
   quoteAddonEligibility,
   reseedOet2026Catalog,
   runAddonEligibilitySelfCheck,
+  saveAdminPlacements,
   saveAdminStorefront,
   saveAdminWebsitePackages,
 } from './api/catalog';

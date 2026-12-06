@@ -9,6 +9,7 @@ import { Textarea } from '@/components/admin/ui/textarea';
 import { InlineAlert } from '@/components/ui/alert';
 import { TabPanel, Tabs, type Tab } from '@/components/ui/tabs';
 import { InfoTip } from '@/components/admin/ui/info-tip';
+import { PackagePlacementEditor } from '@/components/admin/billing/package-placement-editor';
 import { fetchAdminCatalogPresentation, isApiError, saveAdminStorefront } from '@/lib/api';
 import {
   DEFAULT_CATALOG_STOREFRONT,
@@ -27,6 +28,7 @@ const STORE_TABS: Tab[] = [
   { id: 'store-layout', label: 'Layout' },
   { id: 'store-labels', label: 'Labels' },
   { id: 'store-packages', label: 'Packages' },
+  { id: 'store-placement', label: 'Placement' },
 ];
 
 const selectCls = 'rounded-lg border border-admin-border bg-transparent px-3 py-2 text-sm text-admin-fg-default focus:outline-none focus:ring-2 focus:ring-[var(--admin-primary)]';
@@ -160,8 +162,13 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
     return <div className="h-64 animate-pulse rounded-2xl border border-admin-border bg-admin-bg-page" />;
   }
 
+  // Placement is saved on its own (its own revision and save bar), so the storefront save bar and its alerts stay out of that tab.
+  const onPlacement = storeTab === 'store-placement';
+
   return (
     <div className="space-y-6">
+      {onPlacement ? null : (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-admin-border bg-admin-bg-page px-4 py-3">
         <div className="flex items-center gap-1 text-sm text-admin-fg-muted" aria-live="polite">
           {dirty ? (
@@ -215,6 +222,8 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
           Saved. These package codes no longer exist, so their presentation was not stored: {droppedCodes.join(', ')}.
         </InlineAlert>
       ) : null}
+      </>
+      )}
 
       <Tabs tabs={STORE_TABS} activeTab={storeTab} onChange={setStoreTab} ariaLabel="Storefront sections" />
 
@@ -391,6 +400,10 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
             )}
           </CardContent>
         </Card>
+      </TabPanel>
+
+      <TabPanel id="store-placement" activeTab={storeTab}>
+        <PackagePlacementEditor canWrite={canWrite} />
       </TabPanel>
     </div>
   );

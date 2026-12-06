@@ -13,6 +13,7 @@ import {
 import { fetchWithTimeout } from '../network/fetch-with-timeout';
 import { ensureFreshAccessToken } from '../auth-client';
 import { describeCreditsAsActivities } from '../format-allowance';
+import type { PackagePlacement } from '../catalog-presentation';
 
 export interface AdminSponsorDto {
   id: string;
@@ -272,6 +273,8 @@ export async function createAdminBillingPlan(payload: {
   status?: string;
   includedSubtestsJson?: string;
   entitlementsJson?: string;
+  /** Where the new package appears on the storefront (a display setting; saved with the package). */
+  placements?: PackagePlacement[];
 } & AdminBillingPlanOet2026Fields) {
   return apiRequest('/v1/admin/billing/plans', {
     method: 'POST',
@@ -318,6 +321,7 @@ export async function createAdminBillingPlan(payload: {
       deliveryInstructions: payload.deliveryInstructions ?? null,
       contentOverridesJson: payload.contentOverridesJson ?? null,
       diagnosticMockEntitlement: payload.diagnosticMockEntitlement ?? null,
+      placements: payload.placements && payload.placements.length > 0 ? payload.placements : null,
     }),
   });
 }
@@ -479,6 +483,8 @@ export async function createAdminBillingAddOn(payload: {
   status?: string;
   compatiblePlanCodesJson?: string;
   grantEntitlementsJson?: string;
+  /** Where the new package appears on the storefront (a display setting; saved with the package). */
+  placements?: PackagePlacement[];
 } & AdminBillingAddOnOet2026Fields) {
   return apiRequest('/v1/admin/billing/add-ons', {
     method: 'POST',
@@ -508,6 +514,7 @@ export async function createAdminBillingAddOn(payload: {
       sessionsGranted: payload.sessionsGranted ?? null,
       aiPackageGroup: payload.aiPackageGroup ?? null,
       aiFeaturesJson: payload.aiFeaturesJson ?? null,
+      placements: payload.placements && payload.placements.length > 0 ? payload.placements : null,
     }),
   });
 }

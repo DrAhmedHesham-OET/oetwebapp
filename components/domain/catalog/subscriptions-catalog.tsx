@@ -29,7 +29,6 @@ import type { PublicCatalogResponse } from '@/lib/types/admin';
 import type { AiPackagesResponse } from '@/lib/billing-types';
 import { formatPrice, type PublicCatalogResponseWithPresentation } from '@/lib/catalog-presentation';
 import {
-  WEBSITE_SECTIONS,
   WEBSITE_PACKAGES,
   SEPARATE_AI_PACKAGES_GROUP,
   resolveWebsitePackageBySlug,
@@ -39,6 +38,7 @@ import {
   overlayForPackage,
   resolveWebsiteSections,
   buildCustomWebsitePackages,
+  groupPackagesBySection,
   type WebsitePackage,
   type WebsiteSectionKey,
 } from '@/lib/catalog-website-packages';
@@ -134,11 +134,14 @@ function SubscriptionPackageCard({
   live,
   owned,
   highlighted,
+  domId,
 }: {
   pkg: WebsitePackage;
   live: LivePrice;
   owned: boolean;
   highlighted: boolean;
+  /** `pkg-<code>` on the first copy of a package; a package placed in two sections gets a distinct id on the other. */
+  domId: string;
 }) {
   const { addToCart } = useAddToCart();
   const currency = live.currency;
@@ -165,6 +168,7 @@ function SubscriptionPackageCard({
         currency={currency}
         owned={owned}
         highlighted={highlighted}
+        domId={domId}
         onAddToCart={onAddToCart}
       />
     );
@@ -173,7 +177,7 @@ function SubscriptionPackageCard({
   const highlight = packageHighlight(pkg);
   return (
     <article
-      id={`pkg-${pkg.code}`}
+      id={domId}
       className={cn(
         cardClassName({ padding: 'none' }),
         'flex h-full scroll-mt-24 flex-col overflow-hidden transition-shadow',
@@ -340,13 +344,14 @@ export function SubscriptionsCatalog() {
   });
 
   const priceMap = useMemo(() => buildPriceMap(catalog, ai), [catalog, ai]);
-  const websitePackages = catalog?.presentation?.websitePackages;
+  const presentation = catalog?.presentation;
+  const websitePackages = presentation?.websitePackages;
   // Section headings and the quick-jump labels follow the admin's section overrides.
   const sections = useMemo(() => resolveWebsiteSections(websitePackages?.sections), [websitePackages]);
-  // Plans created in Billing > Pricing that have no static definition but whose package
-  // record was given a section in the admin editor. Their overlay is already applied.
+  // Plans and add-ons created in Billing > Pricing that have no static definition but were given a place
+  // (a section in the package editor or a saved placement). Their overlay is already applied.
   const customPackages = useMemo(
-    () => buildCustomWebsitePackages(catalog?.plans ?? [], catalog?.presentation),
+    () => buildCustomWebsitePackages(catalog?.plans ?? [], catalog?.presentation, catalog?.addOns ?? []),
     [catalog],
   );
   const ownedPlanCode = entitlement?.planCode ?? null;
@@ -354,34 +359,40 @@ export function SubscriptionsCatalog() {
     ? resolveWebsitePackageByCode(ownedPlanCode)?.code ?? ownedPlanCode
     : null;
   const packagesBySection = useMemo(() => {
-    const grouped = new Map<WebsiteSectionKey, WebsitePackage[]>();
-    for (const section of WEBSITE_SECTIONS) grouped.set(section.key, []);
     const customCodes = new Set(customPackages.map((pkg) => pkg.code));
-    // Filtering and ordering run on the static package; the overlay is applied afterwards.
+    const shown: WebsitePackage[] = [];
+    // Filtering runs on the static package; the overlay is applied afterwards.
     for (const pkg of [...WEBSITE_PACKAGES, ...customPackages]) {
       // The six new Full / Crash bundles are listed by the course section above, never twice.
       if (isFullCrashBundleCode(pkg.code)) continue;
       // Nursing is never sold Ultimate, the GBP 140 / 165 bundles or any Full Crash tier (Final Master brief, 30 Oct 2026).
       if (isPlanBlockedForCategory(pkg.code, activeProfession)) continue;
       // Every package and add-on is on sale to everyone, whatever they already hold (owner brief 13 Nov 2026, "Unrestricted cart").
+      // A placement only decides where a package is listed: a row that is not on sale (draft, hidden) has no price here, so it never shows.
       if (!priceMap.has(pkg.code)) continue;
-      // Full Recorded courses follow the page's profession selector; every other
-      // section is discipline-agnostic (all "All disciplines") and always shown.
-      if (pkg.section === 'full-recorded') {
+      shown.push(
+        customCodes.has(pkg.code)
+          ? pkg
+          : applyWebsitePackageOverlay(pkg, overlayForPackage(websitePackages?.byCode, pkg)),
+      );
+    }
+    // Placement is a live admin setting (Storefront > Placement): a package can sit in several sections, ordered within each.
+    const grouped = groupPackagesBySection(shown, presentation);
+    // Full Recorded courses follow the page's profession selector; every other
+    // section is discipline-agnostic (all "All disciplines") and always shown.
+    grouped.set(
+      'full-recorded',
+      (grouped.get('full-recorded') ?? []).filter((pkg) => {
         const prof = priceMap.get(pkg.code)?.profession;
         // Radiography, Optometry and every other allied profession resolve to Modified Allied Health.
         const matchesProfession =
           (prof ? planProfessionMatchesCategory(prof, activeProfession) : false) ||
           (LEGACY_PROFESSION_CODES[activeProfession]?.includes(pkg.code) ?? false);
-        if (prof && prof !== 'all' && !matchesProfession) continue;
-      }
-      const merged = customCodes.has(pkg.code)
-        ? pkg
-        : applyWebsitePackageOverlay(pkg, overlayForPackage(websitePackages?.byCode, pkg));
-      grouped.get(pkg.section)?.push(merged);
-    }
+        return !(prof && prof !== 'all' && !matchesProfession);
+      }),
+    );
     return grouped;
-  }, [activeProfession, customPackages, priceMap, websitePackages]);
+  }, [activeProfession, customPackages, presentation, priceMap, websitePackages]);
 
   // First visible section of the "Individual Skill Packages" group — the parent
   // group heading renders immediately before it.
@@ -422,6 +433,9 @@ export function SubscriptionsCatalog() {
     { id: 'section-tutorbook', label: sectionTitle('tutorbook') },
     { id: 'section-mock', label: sectionTitle('mock') },
   ];
+
+  // Codes already drawn in an earlier section of this render (see the card ids below).
+  const renderedCodes = new Set<string>();
 
   const handleShortcutClick = (sectionId: string) => {
     const el = document.getElementById(sectionId);
@@ -518,16 +532,22 @@ export function SubscriptionsCatalog() {
                     />
                   ) : (
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                      {packages.map((pkg, index) => (
-                        <MotionItem key={pkg.code} delayIndex={Math.min(index, 5)}>
-                          <SubscriptionPackageCard
-                            pkg={pkg}
-                            live={priceMap.get(pkg.code)!}
-                            owned={canonicalOwnedPlanCode != null && canonicalOwnedPlanCode === pkg.code}
-                            highlighted={highlightCode === pkg.code}
-                          />
-                        </MotionItem>
-                      ))}
+                      {packages.map((pkg, index) => {
+                        // One product can be listed in two sections: the first copy keeps the deep-link id.
+                        const firstCopy = !renderedCodes.has(pkg.code);
+                        renderedCodes.add(pkg.code);
+                        return (
+                          <MotionItem key={pkg.code} delayIndex={Math.min(index, 5)}>
+                            <SubscriptionPackageCard
+                              pkg={pkg}
+                              live={priceMap.get(pkg.code)!}
+                              owned={canonicalOwnedPlanCode != null && canonicalOwnedPlanCode === pkg.code}
+                              highlighted={highlightCode === pkg.code}
+                              domId={firstCopy ? `pkg-${pkg.code}` : `pkg-${pkg.code}--${section.key}`}
+                            />
+                          </MotionItem>
+                        );
+                      })}
                     </div>
                   )}
                 </MotionSection>

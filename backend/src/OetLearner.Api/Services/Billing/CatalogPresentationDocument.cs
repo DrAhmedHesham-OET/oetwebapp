@@ -11,7 +11,18 @@ namespace OetLearner.Api.Services.Billing;
 // so anything the editors do not own never reaches the stored document.
 
 /// <summary>Per-area optimistic-concurrency tokens for <c>RuntimeSettings.CatalogPresentationJson</c>.</summary>
-public sealed record CatalogPresentationRevisions(string Storefront, string WebsitePackages);
+public sealed record CatalogPresentationRevisions(string Storefront, string WebsitePackages, string Placements);
+
+/// <summary>One place a package appears on the storefront: a section key and its position inside that section (1 = first).</summary>
+public sealed record PackagePlacementInput(string? Section, int? Order);
+
+/// <summary>
+/// Package placement (Admin > Pricing > Storefront > Placement): code -> the sections it appears in, with an order in each.
+/// The map is the full desired state: a code that is absent has no saved placement and keeps its factory default.
+/// </summary>
+public sealed record SavePlacementsRequest(
+    string? ExpectedRevision,
+    Dictionary<string, PackagePlacementInput?[]?>? Placements);
 
 public sealed record WebsitePackageOverlayInput(
     string? Name,
@@ -183,8 +194,11 @@ public static class CatalogPresentationDocument
     public const string ByCodeKey = "byCode";
     public const string WebsitePackagesKey = "websitePackages";
     public const string SectionsKey = "sections";
+    public const string PlacementsKey = "placements";
 
     public const int MaxDocumentBytes = 256 * 1024;
+    private const int MaxPlacementsPerCode = 12;
+    private const int MaxPlacementOrder = 9999;
     private const int MaxStorefrontBytes = 64 * 1024;
     private const int MaxCardsBytes = 128 * 1024;
     public const int MaxOverlays = 512;
@@ -231,7 +245,7 @@ public static class CatalogPresentationDocument
     }
 
     public static CatalogPresentationRevisions Revisions(JsonObject root)
-        => new(Revision(root, StorefrontKey, ByCodeKey), Revision(root, WebsitePackagesKey));
+        => new(Revision(root, StorefrontKey, ByCodeKey), Revision(root, WebsitePackagesKey), Revision(root, PlacementsKey));
 
     /// <summary>Replaces one top-level section. An empty or null value removes the key. The value must be an un-parented node.</summary>
     public static void SetSection(JsonObject root, string key, JsonNode? value)
@@ -270,6 +284,12 @@ public static class CatalogPresentationDocument
         if (root[ByCodeKey] is JsonObject cards && PruneEntries(cards, visible, hidden) && cards.Count == 0)
         {
             root.Remove(ByCodeKey);
+        }
+
+        // A placement for a draft or hidden row would only advertise stock the caller may not see.
+        if (root[PlacementsKey] is JsonObject placements && PruneEntries(placements, visible, hidden) && placements.Count == 0)
+        {
+            root.Remove(PlacementsKey);
         }
     }
 
@@ -610,6 +630,113 @@ public static class CatalogPresentationDocument
 
     private static ApiFieldError TooLong(string field, string label, int length, int limit)
         => new(field, "too_long", $"{label} is {length} characters; the limit is {limit}.");
+
+    // ── Package placement ─────────────────────────────────────────────────
+
+    /// <summary>
+    /// Validates the placement map (code -> [{ section, order }]). A null list means "no saved placement" and is skipped;
+    /// an empty list is refused because a package that appears nowhere could not be bought. Format-valid codes with no
+    /// billing row are dropped and listed in <paramref name="droppedCodes"/>. Returns null when nothing is left to store.
+    /// </summary>
+    public static JsonObject? SanitizePlacements(
+        Dictionary<string, PackagePlacementInput?[]?>? input,
+        ISet<string> knownCodes,
+        List<ApiFieldError> errors,
+        List<string> droppedCodes)
+    {
+        if (input is null) return null;
+        if (input.Count > MaxOverlays)
+        {
+            errors.Add(new ApiFieldError(
+                PlacementsKey,
+                "too_many",
+                $"At most {MaxOverlays} package placements can be saved; {input.Count} were sent."));
+            return null;
+        }
+
+        var entries = new SortedDictionary<string, JsonArray>(StringComparer.Ordinal);
+        foreach (var pair in input)
+        {
+            var code = CatalogPackageCodes.Normalize(pair.Key);
+            if (!CatalogPackageCodes.IsValidCode(code))
+            {
+                // Same rule as the package overlay: a live code outside the format is dropped, not a 400.
+                if (knownCodes.Contains(code))
+                {
+                    AddDropped(droppedCodes, code);
+                    continue;
+                }
+
+                errors.Add(new ApiFieldError(
+                    PlacementsKey + "." + Shorten(pair.Key),
+                    "package_code_invalid",
+                    $"'{Shorten(pair.Key)}' is not a valid package code."));
+                continue;
+            }
+
+            if (pair.Value is null) continue;
+            if (!knownCodes.Contains(code))
+            {
+                AddDropped(droppedCodes, code);
+                continue;
+            }
+
+            var entry = SanitizePlacementEntry(code, pair.Value, errors);
+            if (entry is not null) entries[code] = entry;
+        }
+
+        droppedCodes.Sort(StringComparer.Ordinal);
+        if (entries.Count == 0) return null;
+
+        var result = new JsonObject();
+        foreach (var pair in entries) result[pair.Key] = pair.Value;
+        return result;
+    }
+
+    /// <summary>One package's placements: known sections only, each at most once, order 1..9999, sorted by section key.</summary>
+    public static JsonArray? SanitizePlacementEntry(string code, IReadOnlyList<PackagePlacementInput?> items, List<ApiFieldError> errors)
+    {
+        var path = PlacementsKey + "." + code;
+        if (items.Count == 0)
+        {
+            errors.Add(new ApiFieldError(path, "placement_required", $"Package {code} must appear in at least one section."));
+            return null;
+        }
+
+        if (items.Count > MaxPlacementsPerCode)
+        {
+            errors.Add(new ApiFieldError(path, "too_many", $"Package {code} is placed in {items.Count} sections; the limit is {MaxPlacementsPerCode}."));
+            return null;
+        }
+
+        var sorted = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var valid = true;
+        foreach (var item in items)
+        {
+            var section = CleanText(item?.Section, false).ToLowerInvariant();
+            if (!CatalogPackageCodes.SectionKeys.Contains(section))
+            {
+                errors.Add(new ApiFieldError(path, "invalid_section", $"Package {code} has an unknown section '{Shorten(section)}'."));
+                valid = false;
+            }
+            else if (item?.Order is not { } order || order < 1 || order > MaxPlacementOrder)
+            {
+                errors.Add(new ApiFieldError(path, "out_of_range", $"Package {code}: the position in {section} must be between 1 and {MaxPlacementOrder}."));
+                valid = false;
+            }
+            else if (!sorted.TryAdd(section, order))
+            {
+                errors.Add(new ApiFieldError(path, "duplicate_section", $"Package {code} is listed twice in {section}."));
+                valid = false;
+            }
+        }
+
+        if (!valid) return null;
+
+        var array = new JsonArray();
+        foreach (var pair in sorted) array.Add(new JsonObject { ["section"] = pair.Key, ["order"] = pair.Value });
+        return array;
+    }
 
     // ── Storefront + per-card presentation ────────────────────────────────
 

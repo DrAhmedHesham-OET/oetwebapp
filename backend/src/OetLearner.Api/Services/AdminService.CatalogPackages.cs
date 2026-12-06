@@ -1005,6 +1005,135 @@ public partial class AdminService
             droppedCodes);
     }
 
+    // ── Package placement save ────────────────────────────────────────────
+
+    /// <summary>
+    /// Saves where every package appears on the storefront (sections + order). A display setting only: it reads and
+    /// writes <c>placements</c> in the presentation document and never touches a billing row, a price, a status or an
+    /// access grant. Live as soon as it commits: the learner pages read it on their next load.
+    /// </summary>
+    public async Task<StorefrontSaveResult> SavePlacementsAsync(
+        string adminId,
+        string adminName,
+        SavePlacementsRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.ExpectedRevision)) throw ExpectedRevisionRequired();
+        var expectedRevision = request.ExpectedRevision.Trim();
+
+        var stored = CatalogPresentationDocument.Parse(await ReadStoredPresentationJsonAsync(ct));
+        if (!string.Equals(CatalogPresentationDocument.Revisions(stored).Placements, expectedRevision, StringComparison.Ordinal))
+        {
+            throw CatalogPresentationConflict();
+        }
+
+        var errors = new List<ApiFieldError>();
+        var droppedCodes = new List<string>();
+        // The map is the full desired state; a missing one would silently clear every placement.
+        if (request.Placements is null) errors.Add(new ApiFieldError(CatalogPresentationDocument.PlacementsKey, "required", "placements is required."));
+        var knownCodes = await LoadKnownPackageCodesAsync(ct);
+        var placementsNode = CatalogPresentationDocument.SanitizePlacements(request.Placements, knownCodes, errors, droppedCodes);
+        ThrowIfPresentationInvalid(errors);
+
+        var commit = await WithPresentationLockAsync<StorefrontCommit>(adminId, unit =>
+        {
+            var before = CatalogPresentationDocument.Revisions(unit.Root);
+            if (!string.Equals(before.Placements, expectedRevision, StringComparison.Ordinal))
+            {
+                throw CatalogPresentationConflict();
+            }
+
+            var beforePlacements = unit.Root[CatalogPresentationDocument.PlacementsKey] as JsonObject;
+            var beforeJson = beforePlacements is null
+                ? null
+                : new JsonObject { [CatalogPresentationDocument.PlacementsKey] = beforePlacements.DeepClone() }.ToJsonString();
+            var changedCodes = DiffCodes(beforePlacements, placementsNode);
+
+            CatalogPresentationDocument.SetSection(unit.Root, CatalogPresentationDocument.PlacementsKey, placementsNode);
+            CommitPresentationRoot(unit);
+
+            var after = CatalogPresentationDocument.Revisions(unit.Root);
+            StageAuditEvent(
+                unit,
+                adminId,
+                adminName,
+                "Updated",
+                "CatalogPresentation",
+                CatalogPresentationDocument.PlacementsKey,
+                BuildPresentationAuditDetails(
+                    CatalogPresentationDocument.PlacementsKey,
+                    before.Placements,
+                    after.Placements,
+                    changedCodes,
+                    droppedCodes,
+                    beforeJson));
+            return Task.FromResult(new StorefrontCommit(unit.Root, after));
+        }, ct);
+
+        return new StorefrontSaveResult(
+            commit.Root.Count == 0 ? null : commit.Root,
+            commit.Revisions,
+            droppedCodes);
+    }
+
+    /// <summary>
+    /// Validates the placement chosen in a create dialog before anything is written, so a bad choice is a normal
+    /// 400 and never a half-created package. Null when the request carried none (the package keeps its default place).
+    /// </summary>
+    private static JsonArray? ValidateCreatePlacements(string? code, IReadOnlyList<PackagePlacementInput?>? placements)
+    {
+        if (placements is null || placements.Count == 0) return null;
+        var errors = new List<ApiFieldError>();
+        var normalized = CatalogPackageCodes.Normalize(code);
+        var entry = CatalogPackageCodes.IsValidCode(normalized)
+            ? CatalogPresentationDocument.SanitizePlacementEntry(normalized, placements, errors)
+            : null;
+        ThrowIfPresentationInvalid(errors);
+        return entry;
+    }
+
+    /// <summary>Stores the placement a new plan or add-on was created with. Never replaces an existing entry for the code.</summary>
+    private async Task ApplyCreatePlacementsAsync(
+        string adminId,
+        string adminName,
+        string code,
+        JsonArray? entry,
+        CancellationToken ct)
+    {
+        var normalized = CatalogPackageCodes.Normalize(code);
+        if (entry is null || !CatalogPackageCodes.IsValidCode(normalized)) return;
+
+        await WithPresentationLockAsync<bool>(adminId, unit =>
+        {
+            var map = unit.Root[CatalogPresentationDocument.PlacementsKey] as JsonObject;
+            if (map is not null && map[normalized] is not null) return Task.FromResult(false);
+            if (map is not null && map.Count >= CatalogPresentationDocument.MaxOverlays) return Task.FromResult(false);
+
+            if (map is null)
+            {
+                map = new JsonObject();
+                unit.Root[CatalogPresentationDocument.PlacementsKey] = map;
+            }
+
+            map[normalized] = entry.DeepClone();
+            try
+            {
+                CommitPresentationRoot(unit);
+            }
+            catch (ApiException ex) when (ex.ErrorCode == "catalog_presentation_too_large")
+            {
+                // Nothing reached the settings row (the throw precedes the write): the package is created in its default place.
+                return Task.FromResult(false);
+            }
+
+            StageAuditEvent(
+                unit, adminId, adminName, "Created", "CatalogPresentation",
+                CatalogPresentationDocument.PlacementsKey,
+                $"Placed new package {normalized}: {entry.ToJsonString()}");
+            return Task.FromResult(true);
+        }, ct);
+    }
+
     // ── Legacy whole-document save (obsolete) ─────────────────────────────
 
     /// <summary>
@@ -1275,25 +1404,29 @@ public partial class AdminService
         string kind = "plan")
     {
         var candidates = CatalogPackageCodes.Candidates(planCode);
-        var existing = await LoadWebsitePackagesByCodeAsync(ct);
-        if (existing is null || !candidates.Any(candidate => existing[candidate] is not null)) return;
+        var stored = CatalogPresentationDocument.Parse(await ReadStoredPresentationJsonAsync(ct));
+        var existing = CatalogPresentationDocument.WebsitePackagesByCode(stored);
+        var placed = stored[CatalogPresentationDocument.PlacementsKey] as JsonObject;
+        if (!candidates.Any(candidate => existing?[candidate] is not null || placed?[candidate] is not null)) return;
 
         await WithPresentationLockAsync<bool>(adminId, unit =>
         {
             var packages = unit.Root[CatalogPresentationDocument.WebsitePackagesKey] as JsonObject;
             var byCode = packages?[CatalogPresentationDocument.ByCodeKey] as JsonObject;
-            if (packages is null || byCode is null) return Task.FromResult(false);
+            var placements = unit.Root[CatalogPresentationDocument.PlacementsKey] as JsonObject;
 
             var removed = false;
             foreach (var candidate in candidates)
             {
-                if (byCode.Remove(candidate)) removed = true;
+                if (byCode?.Remove(candidate) == true) removed = true;
+                if (placements?.Remove(candidate) == true) removed = true;
             }
 
             if (!removed) return Task.FromResult(false);
 
-            if (byCode.Count == 0) packages.Remove(CatalogPresentationDocument.ByCodeKey);
-            if (packages.Count == 0) unit.Root.Remove(CatalogPresentationDocument.WebsitePackagesKey);
+            if (byCode is not null && byCode.Count == 0) packages?.Remove(CatalogPresentationDocument.ByCodeKey);
+            if (packages is not null && packages.Count == 0) unit.Root.Remove(CatalogPresentationDocument.WebsitePackagesKey);
+            if (placements is not null && placements.Count == 0) unit.Root.Remove(CatalogPresentationDocument.PlacementsKey);
 
             CommitPresentationRoot(unit);
             StageAuditEvent(

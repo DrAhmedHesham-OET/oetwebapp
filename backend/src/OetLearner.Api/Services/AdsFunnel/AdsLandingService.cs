@@ -29,7 +29,8 @@ public sealed record AdsLandingSettingsRequest(string? CurrencyMode, AdsLandingC
 /// </summary>
 public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService payableAmounts, IMemoryCache cache, TimeProvider clock, IPaymentGatewayCatalog gatewayCatalog)
 {
-    public const int MaxItemsPerList = 6;
+    // Seven since 5 Dec 2026: Individual Skills carries six products plus the Listening & Reading Pro bundle (owner brief 5 Dec 2026).
+    public const int MaxItemsPerList = 7;
     public static readonly string[] Labels = ["recommended", "ultimate", "best_value", "recall_based", "bundle"];
     private static readonly string[] CurrencyModes = ["local", "usd"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -77,11 +78,14 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             [
                 Item("writing-crash"), Item("writing-crash-5", "recommended"), Item("speaking-crash"),
                 Item("double-special"), Item("mega-special", "best_value"), Item("tutor-book", "recall_based"),
+                // One product, one SKU: Listening & Reading Pro is an Individual Skills product (owner brief 5 Dec 2026), last in the list.
+                // Computer-based only (FormatsFor), so it shows in the Computer-based skills list of every profession and never in a Paper-based one.
+                Item("pkg_lr_pro", "bundle"),
             ]),
             new("assessments", null, "all", "all",
             [
                 Item("pkg_quick_check"), Item("pkg_exam_prep_pro"), Item("pkg_oet_mastery", "recommended"),
-                Item("pkg_writing_pro"), Item("pkg_speaking_pro"), Item("pkg_lr_pro", "bundle"),
+                Item("pkg_writing_pro"), Item("pkg_speaking_pro"),
             ]),
         };
 

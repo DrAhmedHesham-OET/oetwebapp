@@ -136,11 +136,26 @@ export interface WebsitePackagesPresentation {
   sections?: Record<string, WebsiteSectionOverlay>;
 }
 
+/**
+ * One place a package appears on the storefront: a section and its position inside it (1 = first).
+ * A package can have several, one per section. A display setting only: it never changes price, status,
+ * purchase eligibility or what a purchase grants.
+ */
+export interface PackagePlacement {
+  section: WebsiteSectionKey;
+  order: number;
+}
+
 export interface CatalogPresentation {
   storefront: Partial<CatalogStorefrontConfig>;
   byCode: Record<string, CatalogCardPresentation>;
   /** Admin overrides for the website packages shown on every learner surface. */
   websitePackages?: WebsitePackagesPresentation;
+  /**
+   * Live storefront placement (Admin > Pricing > Storefront > Placement), keyed by billing code. A code that is
+   * absent keeps its factory placement, so a package nobody has placed still appears where it always did.
+   */
+  placements?: Record<string, PackagePlacement[]>;
 }
 
 /**
@@ -152,6 +167,8 @@ export interface CatalogPresentationRevisions {
   storefront: string;
   /** Covers `websitePackages` (Subscriptions & Packages editor). */
   websitePackages: string;
+  /** Covers `placements` (Storefront > Placement). */
+  placements: string;
 }
 
 /** One dirty billing row sent with a Subscriptions & Packages save (same request, same transaction). */

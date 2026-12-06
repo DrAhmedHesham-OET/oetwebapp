@@ -32,7 +32,8 @@ import { AdsProof } from './ads-proof';
 import { AdsTrustMetrics } from './ads-trust-metrics';
 import { AdsFaq, AdsFinalCta, AdsHowItWorks, AdsTeacher, AdsWhy } from './ads-story';
 
-const MAX_CARDS = 6;
+// Matches AdsLandingService.MaxItemsPerList (seven since 5 Dec 2026: Individual Skills plus the Listening & Reading Pro bundle).
+const MAX_CARDS = 7;
 /** The ISO "unknown country" code: the server then shows US dollars. */
 const OTHER_COUNTRY = 'ZZ';
 

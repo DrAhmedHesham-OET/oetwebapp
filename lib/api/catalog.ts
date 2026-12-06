@@ -11,6 +11,7 @@ import type {
   CatalogPresentationRevisions,
   CatalogStorefrontConfig,
   PackageCommercialUpdate,
+  PackagePlacement,
   PublicCatalogResponseWithPresentation,
   WebsitePackagesPresentation,
 } from '../catalog-presentation';
@@ -80,6 +81,22 @@ export async function saveAdminStorefront(input: {
 }): Promise<SaveStorefrontResult> {
   return apiRequest(
     '/v1/admin/billing/catalog/storefront',
+    { method: 'PUT', body: JSON.stringify(input) },
+    { maxRetries: 0 },
+  );
+}
+
+/**
+ * Saves ONLY the package placement (which sections each package appears in, and its position in each). It is a
+ * live display setting: no build or deployment is needed, and no billing row, price or access grant is touched.
+ * Not retried, like the other presentation saves.
+ */
+export async function saveAdminPlacements(input: {
+  expectedRevision: string;
+  placements: Record<string, PackagePlacement[]>;
+}): Promise<SaveStorefrontResult> {
+  return apiRequest(
+    '/v1/admin/billing/catalog/placements',
     { method: 'PUT', body: JSON.stringify(input) },
     { maxRetries: 0 },
   );

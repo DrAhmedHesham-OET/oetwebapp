@@ -1106,9 +1106,10 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
                   value={effectiveSection}
                   onChange={(e) => updateOverlay(entry, { section: e.target.value as WebsiteSectionKey })}
                   hint={
-                    isWebsiteSectionKey(overlaySection)
+                    (isWebsiteSectionKey(overlaySection)
                       ? 'Learners see this plan under this heading.'
-                      : 'Not shown to learners yet. Saving any edit lists it under this section.'
+                      : 'Not shown to learners yet. Saving any edit lists it under this section.') +
+                    ' A placement saved in Pricing > Storefront > Placement overrides this.'
                   }
                 >
                   {WEBSITE_SECTIONS.map((section) => (
@@ -1121,6 +1122,7 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
                 <div>
                   <span className={fieldLabel}>Section</span>
                   <p className="text-sm text-admin-fg-default">{staticSection?.title ?? entry.base.section}</p>
+                  <p className="text-xs text-admin-fg-muted">Sections and order are set in Pricing &gt; Storefront &gt; Placement.</p>
                 </div>
               )}
             </div>

@@ -37,6 +37,8 @@ import {
   type CatalogFeedback,
 } from './catalog-editor-shared';
 import { resolveWebsitePackageByCode } from '@/lib/catalog-website-packages';
+import type { PackagePlacement } from '@/lib/catalog-presentation';
+import { PlacementPicker } from './placement-picker';
 import { createAdminBillingAddOn, updateAdminBillingAddOn } from '@/lib/api';
 
 interface AdminAddOnRow extends AdminAddOnBaseRow {
@@ -130,6 +132,8 @@ interface FormState {
   requiresEligibleParent: boolean;
   lettersGranted: string;
   sessionsGranted: string;
+  // Create only: where the new add-on appears on the storefront (a live display setting; edited later in Storefront > Placement).
+  placements: PackagePlacement[];
 }
 
 function emptyForm(): FormState {
@@ -140,7 +144,7 @@ function emptyForm(): FormState {
     status: 'active', addonKind: 'review_credits', compatiblePlanCodes: '', packageManaged: false,
     grantEntitlementsJson: '{}', quantityStep: '1',
     originalPriceGbp: '', eligibilityFlag: '', requiresEligibleParent: false,
-    lettersGranted: '0', sessionsGranted: '0',
+    lettersGranted: '0', sessionsGranted: '0', placements: [],
   };
 }
 
@@ -180,6 +184,7 @@ function toForm(row: AdminAddOnRow): FormState {
     requiresEligibleParent: row.requiresEligibleParent ?? false,
     lettersGranted: String(row.lettersGranted ?? 0),
     sessionsGranted: String(row.sessionsGranted ?? 0),
+    placements: [],
   };
 }
 
@@ -290,7 +295,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
       if (form.id) {
         await updateAdminBillingAddOn(form.id, { code: form.code, ...payload });
       } else {
-        await createAdminBillingAddOn({ code: form.code.trim() || undefined, ...payload });
+        await createAdminBillingAddOn({ code: form.code.trim() || undefined, ...payload, placements: form.placements });
       }
       setModalOpen(false);
       setFeedback({ tone: 'success', message: `Add-on ${form.id ? 'updated' : 'created'}.` });
@@ -398,6 +403,10 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
             {!form.appliesToAllPlans ? (
               <Input label="Compatible plan codes (comma-separated)" value={form.compatiblePlanCodes} onChange={(e) => setField('compatiblePlanCodes', e.target.value)} placeholder="premium-monthly, premium-yearly" />
             ) : null}
+
+            {form.id ? null : (
+              <PlacementPicker value={form.placements} onChange={(next) => setField('placements', next)} disabled={saving || !canWrite} />
+            )}
           </TabPanel>
 
           <TabPanel id="addon-grants" activeTab={addOnTab} className="space-y-5">

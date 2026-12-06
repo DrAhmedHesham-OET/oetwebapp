@@ -545,3 +545,17 @@ Full record, entitlement design and the publication checklist: `docs/SKILL-ULTIM
   `HasUnlimitedEntitlementForSubtestAsync` so the two tiers are honoured in one place.
 - The AI-packages endpoint allow-list (`LearnerService.GetAiPackagesAsync`), the Sami catalogue tool (`CompanionCatalogTool`) and the storefront filter
   (`app/ai-packages/page.tsx`) list both codes; they only appear once the row is Active.
+
+## 18. Package placement and Listening & Reading Pro (owner brief 5 Dec 2026)
+
+Full record, admin steps and owner QA checklist: `docs/PACKAGE-PLACEMENT-LR-PRO-2026-12-05.md`.
+
+- **Placement is a live storefront setting**: `CatalogPresentationJson.placements[<code>] = [{ section, order }]`, saved by `PUT /v1/admin/billing/catalog/placements`
+  (policy `AdminBillingCatalogWrite`, own revision `revisions.placements`), edited in Admin > Billing > Pricing > Storefront > **Placement** and chosen when a
+  plan, add-on or AI package is created. A saved entry replaces the factory placement; `{}` restores it. It is display only: it never reads or writes a price,
+  status, entitlement, purchase-eligibility rule or access grant, and a Draft / hidden package that is placed still does not show.
+- **`pkg_lr_pro`** (Package 69, GBP 25, six months): factory placement is last in Listening and last in Reading (not Assessment & Exam Prep). One SKU, one cart
+  line, one deep link (`?package=listening-and-reading-pro`) behind both cards.
+- **Access badge**: `AccessText` renders inside one `<span>` so the space in "6 months from purchase" survives the inline-flex chip.
+- **Ads landing page** has its own list model: the bundle is last in Individual Skills (Computer-Based lists only); the list cap is now 7; migration
+  `20270325090000_MoveLrProToIndividualSkillsAds` moves it in a saved config. The marketing website pricing page is static and is edited in the Website repo.

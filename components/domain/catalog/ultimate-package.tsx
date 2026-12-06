@@ -183,14 +183,16 @@ export interface UltimatePackageCardProps {
   currency: string;
   owned: boolean;
   highlighted: boolean;
+  /** Overrides `pkg-<code>` for a second copy of the package placed in another section (ids must stay unique). */
+  domId?: string;
   onAddToCart: () => void;
 }
 
-export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, onAddToCart }: UltimatePackageCardProps) {
+export function UltimatePackageCard({ pkg, price, currency, owned, highlighted, domId, onAddToCart }: UltimatePackageCardProps) {
   const [professionChip, ...otherChips] = pkg.metaChips;
   return (
     <article
-      id={`pkg-${pkg.code}`}
+      id={domId ?? `pkg-${pkg.code}`}
       data-package-code={pkg.code}
       className={cn(
         cardClassName({ padding: 'none' }),
