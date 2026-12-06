@@ -7,7 +7,11 @@
 
   const REMOTE = (globalThis.__OET_REMOTE__ || 'https://app.oetwithdrhesham.co.uk').replace(/\/+$/, '');
   const PROBE_URL = REMOTE + '/api/health';
-  const PROBE_TIMEOUT_MS = 8000;
+  // Generous per-attempt timeout plus retries: a cold WebView2 start, slow DNS,
+  // a proxy or HTTPS-scanning antivirus can make the first request slow, and a
+  // single 8 s attempt turned that into a false "offline" screen.
+  const PROBE_TIMEOUT_MS = 15000;
+  const RETRY_DELAYS_MS = [0, 1500, 4000];
 
   const loading = document.getElementById('loading');
   const offline = document.getElementById('offline');
@@ -18,8 +22,11 @@
   const unsupportedDetail = document.getElementById('unsupported-detail');
   const recheck = document.getElementById('recheck');
   const continueAnyway = document.getElementById('continue-anyway');
+  const openAnyway = document.getElementById('open-anyway');
+  const copyDiagnostics = document.getElementById('copy-diagnostics');
 
   let probing = false;
+  let lastDiagnostics = '';
 
   function showLoading(message) {
     if (status) status.textContent = message || 'Connecting…';
@@ -113,26 +120,61 @@
     if (retry) retry.disabled = true;
     showLoading('Connecting…');
 
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      probing = false;
-      showOffline('No network connection detected.');
-      return;
+    // navigator.onLine is only a hint (it can be false behind some VPNs and
+    // virtual adapters), so it never skips the real request.
+    const started = Date.now();
+    const failures = [];
+    for (let i = 0; i < RETRY_DELAYS_MS.length; i += 1) {
+      if (RETRY_DELAYS_MS[i]) {
+        showLoading('Still connecting… (attempt ' + (i + 1) + ' of ' + RETRY_DELAYS_MS.length + ')');
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[i]));
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+      const attemptStart = Date.now();
+      try {
+        // no-cors: a reachable server resolves (opaque response); only a real
+        // network failure rejects — exactly the reachability signal we need.
+        await fetch(PROBE_URL, { method: 'GET', cache: 'no-store', mode: 'no-cors', signal: controller.signal });
+        clearTimeout(timer);
+        showLoading('Loading OET with Dr. Hesham…');
+        window.location.replace(REMOTE);
+        return;
+      } catch (err) {
+        clearTimeout(timer);
+        const kind = err && err.name === 'AbortError' ? 'timeout' : (err && (err.name + ': ' + err.message)) || 'unknown';
+        failures.push('attempt ' + (i + 1) + ': ' + kind + ' after ' + (Date.now() - attemptStart) + ' ms');
+      }
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    probing = false;
+    lastDiagnostics = [
+      'OET with Dr. Hesham desktop startup check',
+      'time: ' + new Date().toISOString(),
+      'target: ' + PROBE_URL,
+      'platform: ' + ((globalThis.__OET_DESKTOP__ && globalThis.__OET_DESKTOP__.platform) || 'unknown')
+        + ', tauri ' + ((globalThis.__OET_DESKTOP__ && globalThis.__OET_DESKTOP__.tauri) || 'unknown'),
+      'navigator.onLine: ' + (typeof navigator !== 'undefined' ? navigator.onLine : 'n/a'),
+      'user agent: ' + (typeof navigator !== 'undefined' ? navigator.userAgent : 'n/a'),
+      'total: ' + (Date.now() - started) + ' ms',
+    ].concat(failures).join('\n');
+    const timedOut = failures.every((f) => f.indexOf('timeout') !== -1);
+    showOffline(timedOut ? 'The server took too long to respond.' : 'Could not reach the OET with Dr. Hesham servers.');
+  }
+
+  async function copyText(text) {
     try {
-      // no-cors: a reachable server resolves (opaque response); only a real
-      // network failure rejects — exactly the reachability signal we need.
-      await fetch(PROBE_URL, { method: 'GET', cache: 'no-store', mode: 'no-cors', signal: controller.signal });
-      clearTimeout(timer);
-      showLoading('Loading OET with Dr. Hesham…');
-      window.location.replace(REMOTE);
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch (err) {
-      clearTimeout(timer);
-      probing = false;
-      const message = err && err.name === 'AbortError' ? 'The server took too long to respond.' : 'Could not reach the OET with Dr. Hesham servers.';
-      showOffline(message);
+      // Fallback for WebViews without the async clipboard API.
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
     }
   }
 
@@ -146,6 +188,20 @@
   }
 
   if (retry) retry.addEventListener('click', probe);
+  // Direct-navigation fallback: the probe can fail (proxy, firewall rule on
+  // /api/health) while the app itself loads fine.
+  if (openAnyway) {
+    openAnyway.addEventListener('click', () => {
+      showLoading('Loading OET with Dr. Hesham…');
+      window.location.replace(REMOTE);
+    });
+  }
+  if (copyDiagnostics) {
+    copyDiagnostics.addEventListener('click', async () => {
+      const ok = await copyText(lastDiagnostics);
+      if (detail) detail.textContent = ok ? 'Details copied. Paste them into your message to support.' : lastDiagnostics;
+    });
+  }
   if (recheck) recheck.addEventListener('click', run);
   if (continueAnyway) {
     // Explicit override: a misdetected engine must never permanently block the

@@ -173,13 +173,45 @@
     (function () {
       'use strict';
 
-      // Native shell env (Capacitor iOS). The remote origin is configured by
-      // server.url in capacitor.config.ts; this page only runs when that URL
-      // could not be reached, so recovery means re-attempting the launch.
+      // Native shell env (Capacitor iOS + Android). The remote origin is
+      // server.url in capacitor.config.ts; this page is shown when the first
+      // main-frame load of that URL failed (network error, TLS error, or an
+      // HTTP error such as a 502/503 during a deploy). This page lives on the
+      // LOCAL origin, so window.location.reload() would only reload this page:
+      // recovery must navigate to the remote app again.
+      var APP_URL = 'https://app.oetwithdrhesham.co.uk';
+      var AUTO_RETRY_DELAYS_MS = [2000, 5000, 10000];
+      var RETRY_KEY = 'oet-error-retries';
       var bodyCopy = document.getElementById('body-copy');
       var status = document.getElementById('status');
       var retry = document.getElementById('retry');
       var openWeb = document.getElementById('open-web');
+
+      function goToApp() {
+        window.location.replace(APP_URL);
+      }
+
+      // Auto-retry a transient failure a few times. The count lives in
+      // sessionStorage on the local origin and resets after 2 minutes, so a
+      // later failure in the same session gets its own retries.
+      function readRetries() {
+        try {
+          var saved = JSON.parse(sessionStorage.getItem(RETRY_KEY) || 'null');
+          if (saved && Date.now() - saved.at < 120000) return saved.count;
+        } catch (e) { /* storage unavailable: treat as first failure */ }
+        return 0;
+      }
+
+      function writeRetries(count) {
+        try { sessionStorage.setItem(RETRY_KEY, JSON.stringify({ count: count, at: Date.now() })); } catch (e) { /* ignore */ }
+      }
+
+      var autoTimer = null;
+      var attempt = readRetries();
+      if (attempt < AUTO_RETRY_DELAYS_MS.length && navigator.onLine !== false) {
+        writeRetries(attempt + 1);
+        autoTimer = setTimeout(goToApp, AUTO_RETRY_DELAYS_MS[attempt]);
+      }
 
       function setStatus(message) {
         if (status) status.textContent = message || '';
@@ -196,25 +228,26 @@
       if (retry) {
         retry.addEventListener('click', function () {
           retry.disabled = true;
+          if (autoTimer) clearTimeout(autoTimer);
           setStatus('Retrying\u2026');
-          // Reloading re-runs the native launch path, which re-attempts the
-          // configured server.url before falling back to this page again.
-          window.location.reload();
+          // A manual tap earns a fresh set of automatic retries.
+          writeRetries(0);
+          goToApp();
         });
       }
 
       if (openWeb) {
         openWeb.addEventListener('click', function () {
           setStatus('Opening the web app\u2026');
-          // Deliberately the same origin the native shell targets. Only used as
-          // a manual escape hatch when the packaged shell cannot start.
-          window.location.href = 'https://app.oetwithdrhesham.co.uk';
+          window.location.href = APP_URL;
         });
       }
 
       window.addEventListener('online', function () {
         refreshConnectivityCopy();
-        setStatus('Connection restored \u2014 tap Try again.');
+        setStatus('Connection restored \u2014 reconnecting\u2026');
+        writeRetries(0);
+        goToApp();
       });
 
       window.addEventListener('offline', function () {
@@ -223,6 +256,7 @@
       });
 
       refreshConnectivityCopy();
+      if (autoTimer) setStatus('Retrying automatically (' + (attempt + 1) + ' of ' + AUTO_RETRY_DELAYS_MS.length + ')…');
     })();
   </script>
 </body>
