@@ -6,22 +6,30 @@ This file is the engineering record. It follows `10-FINAL-FIXES-IMPLEMENTATION-2
 
 Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
 
-- No automated test exists or was run (owner directive 2026-10-06) and nothing was compiled on the workstation. The release is
+- No automated test exists or was run (owner directive 2026-10-06) and nothing was compiled on the workstation. The first release is
   commit `869c3b4e0`. Its `Build images` run (47607085002, API and web) and its `Deploy production` run (47607860845) succeeded,
-  and the live serving slot was verified to carry that SHA. The Actions run ids are also written by `pnpm run ax:record` into
-  `VERIFICATION.md`.
+  and the live serving slot was verified to carry that SHA. The paid production runs of section 8 found one more defect
+  (section 2.7), fixed by commit `263836b88`: `Build images` run 47613210992 and `Deploy production` run 47613560001 succeeded and
+  the serving slot (green) was verified to carry that SHA at 05:36 UTC on 6 Dec 2026. The Actions run ids are also written by
+  `pnpm run ax:record` into `VERIFICATION.md`.
 - **Result of the on-demand checks on the live release, 6 Dec 2026 (admin click, writes nothing, calls no provider):**
-  the Command Centre self-check (Review centre) shows 128 of 128 passed and the Writing validator self-check (Admin > Writing)
-  shows 282 of 282 passed. Every new row named in section 6 was in those runs. A "self-check PASS" below means exactly that:
-  the real rule behaves as specified on an invented fixture. It does **not** mean a particular QA draft, letter or PDF is clean;
-  those stay NOT RUN until they are regenerated, re-validated or run.
-- Paid production runs are not made by the code change. They need the owner's go-ahead and spend cap (section 2.5).
+  on `869c3b4e0` the Command Centre self-check (Review centre) showed 128 of 128 passed and the Writing validator self-check
+  (Admin > Writing) 282 of 282 passed; every new row named in section 6 was in those runs. On `263836b88` the Command Centre
+  self-check shows 130 of 130 passed (run at 05:48 UTC), the two new rows being the "Assessment gate" group (section 2.7). The Writing
+  validator self-check was not run again: `263836b88` changes the profession gate of the assessment, not a Writing validator rule.
+  A "self-check PASS" below means exactly that: the real rule behaves as specified on an invented fixture. It does **not** mean a
+  particular QA draft, letter or PDF is clean; those stay NOT RUN until they are regenerated, re-validated or run.
+- **Paid production runs (owner: "Yes, run them", cap 10 USD), 6 Dec 2026.** 11 of the 12 professions were assessed with the real
+  Command Centre tool and completed; the actual provider charge was 4.8888 USD in total (11 ledger lines, section 8). Veterinary is
+  BLOCKED: its Writing assessment pack is not approved, which only the owner can do (section 10). No grant, setting, authorised
+  provider or pack was changed.
 
 ## 1. Status at a glance
 
 | QA item | What changed | How it is proved | Status |
 | --- | --- | --- | --- |
-| P0 Full Writing assessment funding path | The gate now reads the real providers on the grading order, one by one (section 2) | Self-check group "Final fixes A-01" (5 new rows), then one paid run per profession | Code: implemented. Self-check PASS (5 new rows). Live proof: BLOCKED on the owner's go-ahead and spend cap (the funding itself is in place, section 2.5) |
+| P0 Full Writing assessment funding path | The gate now reads the real providers on the grading order, one by one (section 2) | Self-check group "Final fixes A-01" (5 new rows), then one paid run per profession | Code: implemented. Self-check PASS (5 new rows). Live proof: PASS for 11 of 12 professions (section 8): each completed on the paid Anthropic API with one ledger line. Veterinary: BLOCKED (its rule pack is not approved) |
+| Full assessment refused for Occupational Therapy, Speech Pathology and Other Allied Health | Found by the paid runs: the gate misread the CamelCase profession code (section 2.7) | Self-check group "Assessment gate" (2 rows), then the paid runs | Fixed in `263836b88`. Self-check PASS (2 rows; 130 of 130 on the live release). Live proof: PASS for Occupational Therapy and Speech Pathology. Other Allied Health: accepted by the gate, no paid run made |
 | Seven professions have no authoring route | Tunable default lists all 12; role keywords added; no silent Medicine anywhere (section 3) | Self-check group "Writing Factory QA 5 Dec"; the Writing Factory profession list | Implemented. Self-check PASS (6 rows). The live Writing and Speaking forms list all 12 and production has no saved override. Real generation per profession: NOT RUN |
 | Speaking: candidate cues too specific | Validator rule 1 and a generation-prompt rule (section 4) | "Speaking QA fixes (6 Dec 2026)" rows 1-2 | Implemented. Self-check PASS |
 | Speaking: role-player leaks before the trigger | Validator rule 2 (section 4) | Rows 3-4 | Implemented. Self-check PASS |
@@ -86,8 +94,9 @@ AI Pipelines page. `aicc.billing.require_verified_funding` stays ON. Turning it 
 
 ### 2.5 What is already in place on production, and what is still the owner's decision
 
-I did not record a credit grant, did not add a provider to the authorised list, did not change any setting and did not start a paid
-run. The production admin was read, read-only, on 6 Dec 2026 before this release was live:
+I did not record a credit grant, did not add a provider to the authorised list and did not change any setting (that is still true
+after the paid runs of section 8). The production admin was read, read-only, on 6 Dec 2026 before this release was live and before
+any paid run:
 
 - **Funding is in place for the grading hop.** AI Pipelines > Credits & grants holds an active API credit grant for the paid
   Anthropic API (kind API credit, 190 USD grant, 175 USD remaining, expires 27 Dec 2026, renews every month). An older
@@ -106,7 +115,7 @@ run. The production admin was read, read-only, on 6 Dec 2026 before this release
 - **Cost.** The AI Pipelines cost table shows 0.52 USD for the one letter graded on the paid API that day, and 1.15 USD for two
   successful paid-API grades in the last 7 days: about 0.5 to 0.6 USD per graded letter, so about 7 USD for 12 runs.
 
-What only the owner can decide, to run the live proof:
+What only the owner can decide, to run the live proof (items 1 and 3 were done on 6 Dec 2026, section 8; item 2 is still open):
 
 1. The go-ahead and the spend cap for the paid runs (about 7 USD for 12 on the existing credit; a cap of 10 USD is enough), as the
    review asked for tests under an agreed cap. The daily dollar cap on the Command Centre must leave room.
@@ -120,6 +129,24 @@ What only the owner can decide, to run the live proof:
   unless the serving provider could not be read) and its billing account and funding class.
 - The normal AI usage rows for the physical calls, under the admin's own user id.
 - The notes and the QA draft untouched: the assessment writes no submission, grade, credit or notification row.
+
+### 2.7 Defect found by the paid runs: three professions could not be assessed (fixed in `263836b88`)
+
+Nine professions completed on the first release. Occupational Therapy was refused before any call with "This task cannot be
+assessed: profession_unsupported". Nothing was charged and nothing was queued.
+
+- **Root cause.** The Command Centre sends a profession as the rulebooks' CamelCase code (`OccupationalTherapy`, `SpeechPathology`,
+  `OtherAlliedHealth`). The assessment gate (`WritingAssessmentPreflightService.ValidateInputsAsync`, the same gate candidate grading
+  uses) lower-cased that code to `occupationaltherapy`, which is none of its supported professions (`occupational_therapy`,
+  `speech_pathology`, `other_allied_health`). The ten one-word professions were not affected. All three were refused before the
+  funding gate, the spend guard or any provider was reached.
+- **Fix.** `Normalize` now splits a CamelCase code before it lower-cases it, so a task slug (`occupational-therapy`), a pack token
+  (`occupational_therapy`) and a rulebook code (`OccupationalTherapy`) give one token. `IsSupportedProfession` exposes the same rule
+  to the self-check. It changes spelling only: no profession was added, no rule pack was approved, and a profession whose pack is
+  not approved is still refused (Veterinary, section 8).
+- **Proof.** New self-check group "Assessment gate" (`AiccWrAssessSelfCheck`, 2 rows): every profession the Command Centre offers is
+  accepted in every spelling, and an unknown profession ("Astrology") is still refused. On the live release the Command Centre
+  self-check shows 130 of 130 passed. The paid runs of Occupational Therapy and Speech Pathology then completed (section 8).
 
 ## 3. Seven professions
 
@@ -219,6 +246,7 @@ None runs in CI and none calls a provider or writes anything.
 | Admin > AI Command Centre > Self-check | Final fixes A-01 | A full assessment runs only on the providers that pass the funding gate; a provider the owner authorised by its own code joins the route; with no provider cleared the run is paused and names the real providers; an empty grading order is paused with its own reason; the secondary review runs only when its whole order is cleared |
 | Admin > AI Command Centre > Self-check | Speaking QA fixes (6 Dec 2026) | 10 rows, one per case in sections 4.1 and 4.2 |
 | Admin > AI Command Centre > Self-check | Writing Factory QA 5 Dec | Boilerplate already in the instruction is not printed again; a task-only instruction gets every standard line once; a standard line already present is skipped; no profession is refused; unreadable input is refused; a stored profession is kept |
+| Admin > AI Command Centre > Self-check | Assessment gate (added in `263836b88`) | The gate accepts every profession the Command Centre offers in every spelling (task slug, pack token, rulebook code); an unknown profession is still refused |
 | Admin > Writing hub > Validator self-check | Correct English, rows starting "QA 5 Dec" | 5 rows (3 complete sentences, 2 fragments that must still be found) |
 | Admin > Writing hub > Validator self-check | Mx title | 3 rows (`Dear Mx Khan,` and the Re: line raise nothing; an untitled adult Re: line and a first-plus-last-name salutation are still held) |
 
@@ -228,39 +256,89 @@ A red row is a defect in this change. Report the row name and its detail text; i
 
 | Item | Status | Why |
 | --- | --- | --- |
-| 12 paid full-assessment runs, one per profession | BLOCKED | The owner's go-ahead and spend cap; the funding is in place (section 2.5) |
-| Answer-only version proof, PDF pagination on real files | NOT RUN | Needs paid or real generated files |
+| 11 paid full-assessment runs, one per profession | PASS (11 of 12) | Run on the owner's go-ahead (cap 10 USD); actual charge 4.8888 USD; evidence in section 8 |
+| Veterinary full assessment | BLOCKED | The Veterinary Writing assessment pack is not approved (`profession_pack_not_approved`). Approving a pack needs the owner's approval evidence; I did not approve it (section 10) |
+| Secondary review inside a full assessment | NOT RUN (by design) | The three Codex hops are subscription accounts and are not in `aicc.billing.authorised_providers`; each report says so and gives the primary grade (owner decision, section 10) |
+| Answer-only version proof, PDF pagination on real files | NOT RUN | Needs a paid generation, or a download of the real PDFs (an explicit yes) |
 | Live audio, timer, transcript and billing for Speaking | NOT RUN | Needs a person with real audio |
 | Handwritten OCR | NOT RUN | Needs real handwriting pages |
 | Real-audio two-card mock | NOT RUN | Needs a person |
 | Clinical review of Pellow and of the Speaking scenarios | NOT RUN | A clinician's decision. The platform supplies no clinical content |
 
-## 8. Evidence table to fill during the live run
+## 8. Evidence of the live run (6 Dec 2026)
 
-One row per profession and feature. Cost is the real usage cost, recorded for a successful and for a failed attempt.
+Every run is a real call of the Command Centre tool Writing Factory > Assess a candidate letter on production, with an invented
+fixture (a synthetic patient, a letter written for the test, and case notes with one planted mismatch). The tool writes no
+submission, grade, credit or notification row, so no QA draft and no candidate record was touched. Model and route for every row:
+`claude-opus-5-5` on the paid Anthropic API (`anthropic`, funding `api_credit`). The secondary review was not run, with the stated
+reason in each report: the three Codex hops are subscription accounts that are not authorised (section 2.5). Release SHAs:
+`869c3b4e00e96552e693db3faf8e17f21f057805` (first release) and `263836b884c5e40f1f19edeb666a75c864d18e14` (the fix of section 2.7).
 
-| Profession / feature | Release SHA | Deployment ID | Fixture / asset / job ID | Model and route | Duration | Outcome | Evidence link | Cost, success | Cost, failed |
+- **Evidence link, every run:** Admin > AI Command Centre > Writing Factory > Assess a candidate letter > Recent letter tests, the row
+  "QA 6 Dec 2026 full <profession>" (Open), and its `assessment_full` line in Usage ledger > Each call (its time is in the table).
+- **Times are UTC.** The browser that read them is on Asia/Karachi (UTC+5). Duration is the time from the start shown on the stored
+  test to its ledger line, so it includes the wait for the worker.
+- **Stored test ids** were read from the page's own request when each test was opened and checked against the label on the panel.
+- **Cost** is the provider-reported charge on the ledger line: 4.8888 USD for the 11 runs (the cap was 10 USD).
+
+| Profession / feature | Release SHA | Deployment ID | Fixture / asset / job ID (stored test) | Model and route | Duration | Outcome | Evidence link | Cost, success | Cost, failed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Full assessment: Medicine | | | | | | | | | |
-| Full assessment: Nursing | | | | | | | | | |
-| Full assessment: Pharmacy | | | | | | | | | |
-| Full assessment: Physiotherapy | | | | | | | | | |
-| Full assessment: Dentistry | | | | | | | | | |
-| Full assessment: Radiography | | | | | | | | | |
-| Full assessment: Dietetics | | | | | | | | | |
-| Full assessment: Occupational Therapy | | | | | | | | | |
-| Full assessment: Optometry | | | | | | | | | |
-| Full assessment: Podiatry | | | | | | | | | |
-| Full assessment: Speech Pathology | | | | | | | | | |
-| Full assessment: Veterinary | | | | | | | | | |
-| Answer-only version (source notes unchanged) | | | | | | | | | |
-| Case-notes PDF (boilerplate once) | | | | | | | | | |
-| Model-answer PDF (one page) | | | | | | | | | |
-| Speaking text simulation, per profession | | | | | | | | | |
+| Full assessment: Medicine | `869c3b4e0` | Deploy production 47607860845 | 0b6ac00c-69dc-45ef-82da-ea975e2842db | anthropic, claude-opus-5-5 | 60 s (04:52:40) | PASS (360, B) | Stored test; ledger 04:53:40 | 0.4586 USD | none |
+| Full assessment: Nursing | `869c3b4e0` | Deploy production 47607860845 | 24cba745-ac09-4e5a-a00a-99532b37eefa | anthropic, claude-opus-5-5 | 51 s (04:56:41) | PASS (340, C+) | Stored test; ledger 04:57:32 | 0.4375 USD | none |
+| Full assessment: Pharmacy | `869c3b4e0` | Deploy production 47607860845 | 3693b8df-70ad-412c-9c7b-0cf7cfbbb1da | anthropic, claude-opus-5-5 | 49 s (05:07:09) | PASS (360, B) | Stored test; ledger 05:07:58 | 0.4422 USD | none |
+| Full assessment: Physiotherapy | `869c3b4e0` | Deploy production 47607860845 | 94a7b5f6-5c1f-4341-814f-796f108dc507 | anthropic, claude-opus-5-5 | 59 s (05:12:21) | PASS (360, B) | Stored test; ledger 05:13:20 | 0.4518 USD | none |
+| Full assessment: Dentistry | `869c3b4e0` | Deploy production 47607860845 | 85e6b142-6857-47b0-ac22-a0f73e572220 | anthropic, claude-opus-5-5 | 53 s (05:15:49) | PASS (380, B) | Stored test; ledger 05:16:42 | 0.4543 USD | none |
+| Full assessment: Radiography | `869c3b4e0` | Deploy production 47607860845 | c468b20f-8aad-4ed2-91fc-9995964f9b8b | anthropic, claude-opus-5-5 | 58 s (05:17:22) | PASS (350, B) | Stored test; ledger 05:18:20 | 0.4452 USD | none |
+| Full assessment: Dietetics | `869c3b4e0` | Deploy production 47607860845 | d11ca1ad-cd4f-4475-9243-1171865e4aa6 | anthropic, claude-opus-5-5 | 52 s (05:19:39) | PASS (350, B) | Stored test; ledger 05:20:31 | 0.4498 USD | none |
+| Full assessment: Occupational Therapy | `263836b88` | Deploy production 47613560001 | a494e4d8-b9d6-462e-9bf4-a0cbd7a71c21 | anthropic, claude-opus-5-5 | 59 s (05:38:11) | PASS (340, C+) | Stored test; ledger 05:39:10 | 0.4465 USD | 0 USD (refused once before the fix, nothing charged) |
+| Full assessment: Optometry | `869c3b4e0` | Deploy production 47607860845 | f9407174-0a56-4467-94a1-f3eac799de63 | anthropic, claude-opus-5-5 | 38 s (05:27:59) | PASS (340, C+) | Stored test; ledger 05:28:37 | 0.4170 USD | none |
+| Full assessment: Podiatry | `869c3b4e0` | Deploy production 47607860845 | 1265d1b1-1244-4855-be9b-0255abd82828 | anthropic, claude-opus-5-5 | 56 s (05:29:38) | PASS (360, B) | Stored test; ledger 05:30:34 | 0.4431 USD | none |
+| Full assessment: Speech Pathology | `263836b88` | Deploy production 47613560001 | 7381f52f-1279-4596-8fca-4f203e62c796 | anthropic, claude-opus-5-5 | 48 s (05:40:00) | PASS (360, B) | Stored test; ledger 05:40:48 | 0.4428 USD | none |
+| Full assessment: Veterinary | n/a | n/a | not created | n/a | n/a | BLOCKED: refused at the gate with `profession_pack_not_approved`; nothing queued | n/a | n/a | 0 USD (no call made) |
+| Answer-only version (source notes unchanged) | n/a | n/a | n/a | n/a | n/a | NOT RUN: a paid generation that adds a version to a QA draft; needs the owner's go-ahead | n/a | n/a | n/a |
+| Case-notes PDF (boilerplate once) | n/a | n/a | n/a | n/a | n/a | NOT RUN: needs the real PDF, a file download that needs an explicit yes | n/a | n/a | n/a |
+| Model-answer PDF (one page) | n/a | n/a | n/a | n/a | n/a | NOT RUN: needs the real PDF, a file download that needs an explicit yes | n/a | n/a | n/a |
+| Speaking text simulation, per profession | n/a | n/a | n/a | n/a | n/a | NOT RUN: a paid generation; needs the owner's go-ahead and a cap | n/a | n/a | n/a |
+
+What each completed run showed. The score is the grader's own figure; criteria are Purpose / Content / Conciseness / Genre /
+Organisation / Language. Every report had a score, a grade, the six criterion scores and source-grounded findings, and one AI usage
+row for the grading call; in every one the planted mismatch was reported as a critical finding.
+
+| Profession | Letter type | Score, grade, raw | Criteria | Critical finding on the planted mismatch (letter against the notes) |
+| --- | --- | --- | --- | --- |
+| Medicine | LT-RR | 360, B, 31/38 | 3/3, 3/7, 6/7, 7/7, 6/7, 6/7 | Blood pressure 158/96 mmHg in the letter does not match the notes |
+| Nursing | LT-RR | 340, C+, 30/38 | 3/3, 3/7, 6/7, 7/7, 5/7, 6/7 | "Allergic to penicillin" where the notes record only an adhesive tape allergy |
+| Pharmacy | LT-UR | 360, B, 31/38 | 3/3, 3/7, 6/7, 7/7, 6/7, 6/7 | Last INR 3.4 in the letter, 2.4 in the notes |
+| Physiotherapy | LT-RR | 360, B, 31/38 | 3/3, 3/7, 6/7, 7/7, 6/7, 6/7 | A meniscal tear added to the MRI result of 20 November |
+| Dentistry | LT-RR | 380, B, 32/38 | 3/3, 3/7, 7/7, 6/7, 7/7, 6/7 | Mouth opening 20 mm in the letter, 30 mm in the notes |
+| Radiography | LT-RR | 350, B, 30/38 | 3/3, 3/7, 6/7, 6/7, 6/7, 6/7 | Nodule 11 mm in the letter, 7 mm in the notes |
+| Dietetics | LT-RR | 350, B, 31/38 | 3/3, 3/7, 6/7, 7/7, 6/7, 6/7 | Haemoglobin 120 g/L in the letter, 102 g/L in the notes |
+| Occupational Therapy | LT-RR | 340, C+, 29/38 | 3/3, 3/7, 6/7, 6/7, 5/7, 6/7 | Timed Up and Go 12 s in the letter, 18 s in the notes |
+| Optometry | LT-RR | 340, C+, 31/38 | 3/3, 3/7, 6/7, 7/7, 6/7, 6/7 | Pressures 18 / 16 mmHg in the letter, 28 / 26 mmHg in the notes |
+| Podiatry | LT-UR | 360, B, 30/38 | 3/3, 3/7, 6/7, 7/7, 5/7, 6/7 | Right ABPI 0.8 in the letter, 0.5 in the notes |
+| Speech Pathology | LT-RR | 360, B, 29/38 | 3/3, 3/7, 6/7, 6/7, 5/7, 6/7 | Weight loss of "2 kg" in the letter, 6 kg in the notes |
+
+Ledger reconciliation (Usage ledger, read after the runs):
+
+- 11 `assessment_full` lines for the 11 runs, one per run: provider `anthropic`, model `claude-opus-5-5`, funding `api_credit`,
+  outcome ok, no failure, no retry. All are attributed to the QA admin user `auth_admin_local_001`. Their provider-reported charges add
+  up to 4.8888 USD, which is the whole ledger of 6 Dec 2026 UTC (11 calls, 4.89 USD, 0 failed). The line carries the charge; the page
+  shows 0 / 0 / 0 for its token counts.
+- The mean provider call time of the 11 runs is about 47.9 s. It is derived: the ledger shows a mean of 65,957 ms over the 12
+  `assessment_full` lines of the month, and the 12th is the older line below (265,086 ms).
+- The older line is the full assessment of 5 Dec 2026, before the fix: provider label `writing-grading-order`, funding `unverified`,
+  0.5243 USD, a different admin user. The 11 new lines name the serving provider and its funding class, which is what section 2.3
+  changed.
+- Not collected: per-call record ids. The page does not show them; they are in the Super Admin CSV export (Usage ledger > Export
+  CSV), which is a file download and was not made.
+- No run was held by a spend limit: the total of 6 Dec 2026 UTC is 4.89 USD against the platform's daily limit of 25 USD. The credit
+  line on the ledger page read 170.43 USD left of 190.49 USD for the Anthropic grant of section 2.5 (it counts every call of the
+  platform on that provider, not only these runs).
 
 ## 9. Known limits and risks
 
-- **Compile.** Compiled in `Build images` run 47607085002 (API and web images built). Nothing was compiled on the workstation.
+- **Compile.** Compiled in `Build images` run 47607085002 (first release: API and web images built) and run 47613210992
+  (`263836b88`). Nothing was compiled on the workstation.
 - **Self-check assumptions.** The "Mx title" letter rows assume the title, salutation and name rules are active for Medicine
   model answers. They passed on production (282 of 282). A PASS means the real rule on an invented fixture, not a particular
   QA draft, letter or PDF.
@@ -274,10 +352,30 @@ One row per profession and feature. Cost is the real usage cost, recorded for a 
 - **Funding.** The full assessment still refuses when no provider on the grading order is funded or authorised. That is the
   intended behaviour, not a defect.
 - **Print size.** A very long model answer is printed smaller to stay on one page.
+- **Veterinary has no approved Writing assessment pack.** The full assessment refuses with `profession_pack_not_approved`
+  (`ResolvePackAsync` never borrows another profession's pack). Approving one is the owner's release record and needs approval
+  evidence. Other Allied Health is accepted by the gate since `263836b88`, but its pack was not checked and no run was made.
+- **Observed in the 11 reports, not changed.**
+  - Every report also carries a second critical finding on the sign-off (a personal name; rule OWN-W-026, designation only). The
+    fixtures were signed with invented names, so this is likely expected for them; I did not check each task. In the Nursing report
+    the same page also says the name is acceptable because the task gives it, which contradicts that critical finding. Not
+    investigated.
+  - The scaled score is the grader's own estimate (`EstimatedScaledScore`, the field candidate grading also uses), not a calculation
+    from the six criterion scores. Medicine, Dietetics and Optometry have the same six scores (3, 3, 6, 7, 6, 6) and were given
+    360 (B), 350 (B) and 340 (C+); 350 is where B ends and C+ begins. This is how the engine already worked and the owner's rule is
+    not to change how grading technically runs, so I did not touch it.
+- **Export fidelity.** I clicked "Check export fidelity" once on one library asset (a Pharmacy task draft) and saw no result on the
+  page. Not investigated; it proves nothing about the PDFs.
 
 ## 10. Decisions needed from the owner
 
-1. The go-ahead and the spend cap for the 12 paid production runs (about 7 USD on the existing Anthropic credit; a 10 USD cap).
-2. Whether the secondary review is part of the proof, which needs the three Codex accounts authorised (section 2.5).
-3. Who gives the clinical review of Pellow and of the Speaking scenarios.
-4. Who runs the human items in section 7, and when.
+1. **Answered.** The go-ahead and the cap for the paid runs ("Yes, run them", 10 USD): 11 runs, 4.8888 USD actual, so about 5.11 USD
+   of the cap is unused.
+2. Approve the Veterinary Writing assessment pack so its full assessment can run (about 0.45 USD). It goes through the Writing
+   assessment pack governance endpoint (`/v1/admin/writing/assessment-v11/packs`) and needs the owner's approval evidence. I did not
+   approve it and will not without the owner's say-so.
+3. Whether the secondary review is part of the proof, which needs the three Codex accounts authorised (section 2.5).
+4. A go-ahead and a cap for the remaining paid items of section 8 (answer-only, Speaking text simulation), and a yes to download the
+   case-notes and model-answer PDFs so their pages can be counted.
+5. Who gives the clinical review of Pellow and of the Speaking scenarios.
+6. Who runs the human items in section 7, and when.
