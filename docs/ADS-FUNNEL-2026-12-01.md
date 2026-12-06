@@ -237,3 +237,12 @@ Owner brief "Listening & Reading Pro: storefront placement and admin controls": 
 the six skill plans), not Assessment Packages, in every Computer-Based list (it is computer-based only, so never in a Paper-Based list). Default in
 `AdsLandingService.Defaults`; a saved config is moved by migration `20270325090000_MoveLrProToIndividualSkillsAds`. To make room the per-list cap went from
 6 to 7 (`AdsLandingService.MaxItemsPerList`, `MAX_CARDS`, the admin page's `MAX_VISIBLE`). Record: `docs/PACKAGE-PLACEMENT-LR-PRO-2026-12-05.md`.
+
+## 6 Dec 2026 change: Writing / Speaking Ultimate and Listening & Reading Pro in Assessment Packages
+
+Owner brief "Package placement" (for Faisal, 6 Dec 2026): on this page Assessment Packages lists `pkg_writing_ultimate` and `pkg_speaking_ultimate` in the slots of Writing Pro and
+Speaking Pro (the Pro products stay active and on sale elsewhere; only their listing here is removed), and `pkg_lr_pro` (GBP 25, six months, Listening and Reading) moves from Individual Skills
+back into Assessment Packages, last, once per list, in every Computer-Based list of every profession (`FormatsFor("pkg_lr_pro")` keeps it out of Paper-Based lists). Individual Skills is back to six
+products. Default in `AdsLandingService.Defaults`; a saved config is moved by migration `20270326090000_PlaceUltimatesAndLrProInAssessmentsAds` (Pro -> Ultimate in the same slot, bundle appended to
+Computer/all-format lists with room, removed from skills lists; idempotent, no billing or access row touched). Supersedes the 5 Dec 2026 placement above for `pkg_lr_pro` only.
+Card copy for the two Ultimates is the existing catalogue copy (`lib/catalog-website-packages.ts`); no catalogue, price or entitlement changed.

@@ -78,14 +78,15 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             [
                 Item("writing-crash"), Item("writing-crash-5", "recommended"), Item("speaking-crash"),
                 Item("double-special"), Item("mega-special", "best_value"), Item("tutor-book", "recall_based"),
-                // One product, one SKU: Listening & Reading Pro is an Individual Skills product (owner brief 5 Dec 2026), last in the list.
-                // Computer-based only (FormatsFor), so it shows in the Computer-based skills list of every profession and never in a Paper-based one.
-                Item("pkg_lr_pro", "bundle"),
             ]),
             new("assessments", null, "all", "all",
             [
                 Item("pkg_quick_check"), Item("pkg_exam_prep_pro"), Item("pkg_oet_mastery", "recommended"),
-                Item("pkg_writing_pro"), Item("pkg_speaking_pro"),
+                // Writing / Speaking Ultimate replaced the Pro listings in these slots (owner brief 6 Dec 2026); the Pro products stay on sale elsewhere.
+                Item("pkg_writing_ultimate"), Item("pkg_speaking_ultimate"),
+                // One product, one SKU: Listening & Reading Pro is an Assessment Packages product (owner brief 6 Dec 2026), last in the list.
+                // Computer-based only (FormatsFor), so it shows in the Computer-based list of every profession and never in a Paper-based one.
+                Item("pkg_lr_pro", "bundle"),
             ]),
         };
 
