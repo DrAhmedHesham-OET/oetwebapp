@@ -6,30 +6,34 @@ This file is the engineering record. It follows `10-FINAL-FIXES-IMPLEMENTATION-2
 
 Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
 
-- **Nothing in this record is PASS.** No automated test exists or was run (owner directive 2026-10-06), and nothing was compiled
-  on the workstation. A change is only compiled by the `Build images` run of the release, and only proven by the on-demand
-  self-check rows named below (admin click, on the deployed release) or by a person running the live test.
-- The release SHA, the deployment id and the Actions run ids are written by `pnpm run ax:record` into `VERIFICATION.md`.
-  They are not typed here, so this file cannot disagree with them.
-- Paid production runs are not made by the code change. They need the owner's funding decision and spend cap (section 2.5).
+- No automated test exists or was run (owner directive 2026-10-06) and nothing was compiled on the workstation. The release is
+  commit `869c3b4e0`. Its `Build images` run (47607085002, API and web) and its `Deploy production` run (47607860845) succeeded,
+  and the live serving slot was verified to carry that SHA. The Actions run ids are also written by `pnpm run ax:record` into
+  `VERIFICATION.md`.
+- **Result of the on-demand checks on the live release, 6 Dec 2026 (admin click, writes nothing, calls no provider):**
+  the Command Centre self-check (Review centre) shows 128 of 128 passed and the Writing validator self-check (Admin > Writing)
+  shows 282 of 282 passed. Every new row named in section 6 was in those runs. A "self-check PASS" below means exactly that:
+  the real rule behaves as specified on an invented fixture. It does **not** mean a particular QA draft, letter or PDF is clean;
+  those stay NOT RUN until they are regenerated, re-validated or run.
+- Paid production runs are not made by the code change. They need the owner's go-ahead and spend cap (section 2.5).
 
 ## 1. Status at a glance
 
 | QA item | What changed | How it is proved | Status |
 | --- | --- | --- | --- |
-| P0 Full Writing assessment funding path | The gate now reads the real providers on the grading order, one by one (section 2) | Self-check group "Final fixes A-01" (5 new rows), then one paid run per profession | Code: implemented, self-check NOT RUN. Live proof: BLOCKED on the owner's funding decision and spend cap |
-| Seven professions have no authoring route | Tunable default lists all 12; role keywords added; no silent Medicine anywhere (section 3) | Self-check group "Writing Factory QA 5 Dec"; the Writing Factory profession list | Implemented, NOT RUN. A saved `aicc.wr.professions` value would still win (section 3) |
-| Speaking: candidate cues too specific | Validator rule 1 and a generation-prompt rule (section 4) | "Speaking QA fixes (6 Dec 2026)" rows 1-2 | Implemented, NOT RUN |
-| Speaking: role-player leaks before the trigger | Validator rule 2 (section 4) | Rows 3-4 | Implemented, NOT RUN |
-| Speaking: conflicting trigger definitions | One printed rule for the role-player card, the persona and the live patient prompt; divergence check (section 4) | Rows 5-6 | Implemented, NOT RUN |
-| Speaking: Dentistry detector armed on a greeting | Greeting guard, distinctive-word trigger matching, condition dated at the turn that meets it (section 4) | Rows 7-8 | Implemented, NOT RUN |
-| Speaking: Radiography unsolicited teach-back | Validator rule 4 (section 4) | Row 9 | Implemented, NOT RUN |
-| Speaking: Pharmacy inhaler role | Validator rule 5 (section 4) | Row 10 | Implemented, NOT RUN |
-| Speaking: Medicine, Nursing, Physiotherapy, Dietetics, Optometry, Podiatry, Speech Pathology, Veterinary, Occupational Therapy defects | Same rules and prompt rules; not separately proven per profession (section 4.2) | Regenerate or re-validate each QA draft, then read its findings | Implemented, NOT RUN |
-| Writing: false "not a complete sentence" findings | Fragment detector reads finite evidence through titles, brackets, linkers (section 5) | Validator self-check, "Correct English" rows starting "QA 5 Dec" (5 rows) | Implemented, NOT RUN |
-| Writing: Mx and title findings | `Mx` recognised wherever titles are matched (section 5) | Validator self-check, group "Mx title" (3 rows) | Implemented, NOT RUN |
-| Writing: repeated task boilerplate | The task sheet prints each standard answer line once (section 5) | "Writing Factory QA 5 Dec" rows 1-3, then read one real case-notes PDF | Implemented, NOT RUN |
-| Writing: nearly empty model-answer PDF page | Model answer is drawn on one page, scaled to fit (section 5) | Library export fidelity verification on a real model answer | Implemented, NOT RUN |
+| P0 Full Writing assessment funding path | The gate now reads the real providers on the grading order, one by one (section 2) | Self-check group "Final fixes A-01" (5 new rows), then one paid run per profession | Code: implemented. Self-check PASS (5 new rows). Live proof: BLOCKED on the owner's go-ahead and spend cap (the funding itself is in place, section 2.5) |
+| Seven professions have no authoring route | Tunable default lists all 12; role keywords added; no silent Medicine anywhere (section 3) | Self-check group "Writing Factory QA 5 Dec"; the Writing Factory profession list | Implemented. Self-check PASS (6 rows). The live Writing and Speaking forms list all 12 and production has no saved override. Real generation per profession: NOT RUN |
+| Speaking: candidate cues too specific | Validator rule 1 and a generation-prompt rule (section 4) | "Speaking QA fixes (6 Dec 2026)" rows 1-2 | Implemented. Self-check PASS |
+| Speaking: role-player leaks before the trigger | Validator rule 2 (section 4) | Rows 3-4 | Implemented. Self-check PASS |
+| Speaking: conflicting trigger definitions | One printed rule for the role-player card, the persona and the live patient prompt; divergence check (section 4) | Rows 5-6 | Implemented. Self-check PASS |
+| Speaking: Dentistry detector armed on a greeting | Greeting guard, distinctive-word trigger matching, condition dated at the turn that meets it (section 4) | Rows 7-8 | Implemented. Self-check PASS |
+| Speaking: Radiography unsolicited teach-back | Validator rule 4 (section 4) | Row 9 | Implemented. Self-check PASS |
+| Speaking: Pharmacy inhaler role | Validator rule 5 (section 4) | Row 10 | Implemented. Self-check PASS |
+| Speaking: Medicine, Nursing, Physiotherapy, Dietetics, Optometry, Podiatry, Speech Pathology, Veterinary, Occupational Therapy defects | Same rules and prompt rules; not separately proven per profession (section 4.2) | Regenerate or re-validate each QA draft, then read its findings | Implemented. Not separately proven per profession. Real drafts: NOT RUN |
+| Writing: false "not a complete sentence" findings | Fragment detector reads finite evidence through titles, brackets, linkers (section 5) | Validator self-check, "Correct English" rows starting "QA 5 Dec" (5 rows) | Implemented. Self-check PASS |
+| Writing: Mx and title findings | `Mx` recognised wherever titles are matched (section 5) | Validator self-check, group "Mx title" (3 rows) | Implemented. Self-check PASS |
+| Writing: repeated task boilerplate | The task sheet prints each standard answer line once (section 5) | "Writing Factory QA 5 Dec" rows 1-3, then read one real case-notes PDF | Implemented. Self-check PASS. A real case-notes PDF: NOT RUN |
+| Writing: nearly empty model-answer PDF page | Model answer is drawn on one page, scaled to fit (section 5) | Library export fidelity verification on a real model answer | Implemented. No self-check row covers it. A real PDF: NOT RUN |
 | Writing: Pellow draft stays blocked | Unchanged. The W-02 clinical timeline check still raises a HIGH finding (record 10) | The existing self-check rows of W-02 | Unchanged. Clinical review before acceptance: NOT RUN (human) |
 | Answer-only adds a version without changing the source notes | No code change in this pass | One paid answer-only run, then compare the notes | NOT RUN (needs a paid run) |
 | PDFs clean and correctly paginated | Boilerplate and one-page changes above | Open the produced PDFs | NOT RUN |
@@ -80,19 +84,34 @@ not a missing grant.
 The permanent grading order is the paid Anthropic API, then the Claude Max pool, then Gemini (AGENTS.md). Confirm the codes on the
 AI Pipelines page. `aicc.billing.require_verified_funding` stays ON. Turning it off is a bypass and is not part of this fix.
 
-### 2.5 What I did not do, and what only the owner can decide
+### 2.5 What is already in place on production, and what is still the owner's decision
 
-I did not record a credit grant, did not add a provider to the authorised list, did not change the daily cap and did not start a
-paid run. Each of those is the owner's decision. To unblock the live proof:
+I did not record a credit grant, did not add a provider to the authorised list, did not change any setting and did not start a paid
+run. The production admin was read, read-only, on 6 Dec 2026 before this release was live:
 
-1. Choose how the full assessments are paid. Either record the real Anthropic API balance as an API credit grant on the AI
-   Pipelines page (so the paid API hop passes), or add the exact provider codes you accept to "Providers authorised without
-   verified API credit" (`aicc.billing.authorised_providers`) on Admin > Settings > All backend tunables. Add a subscription
-   account only where its vendor permits this use.
-2. Agree the spend cap for the 12 runs and confirm the daily dollar cap on the Command Centre Operations tab leaves room.
-   The review asked for production tests under an agreed cap.
-3. Confirm the switches the paid call needs (the generation or review switch and the Writing paid-calls switch, where they apply).
-4. Run one full assessment per profession from Admin > AI Command Centre > Writing > Assess candidate letter, one fixture each.
+- **Funding is in place for the grading hop.** AI Pipelines > Credits & grants holds an active API credit grant for the paid
+  Anthropic API (kind API credit, 190 USD grant, 175 USD remaining, expires 27 Dec 2026, renews every month). An older
+  200 USD promotional grant is exhausted. The gate passes `anthropic` with no new grant and no authorisation.
+- **Grading order in force (version 10):** Anthropic API, Writing Claude (Max), Writing Claude account 2 (Max), Gemini. With no
+  authorisation only `anthropic` passes, so a full assessment is limited to the paid API. If that call fails the run fails with
+  its reason; it never falls over to a provider that did not pass.
+- **Reviewer order in force (version 3):** three Codex subscription accounts, then the Anthropic API. Subscription funding is not
+  verified, so the secondary review is left out of a full assessment and the report says so (primary grade only). To include it
+  the owner adds `writing-codex-sub`, `writing-codex-sub-2` and `writing-codex-sub-3` to `aicc.billing.authorised_providers`;
+  whether the vendor terms allow that use is the owner's decision.
+- **Command Centre allowed providers** (Operations > Provider status board): only `anthropic` and `gemini-text`. A full assessment
+  follows the saved grading order, not that list, exactly as before this change.
+- **`aicc.wr.professions`** showed no saved value (the old default of five professions, Reset greyed out). After this release the
+  box should show all 12.
+- **Cost.** The AI Pipelines cost table shows 0.52 USD for the one letter graded on the paid API that day, and 1.15 USD for two
+  successful paid-API grades in the last 7 days: about 0.5 to 0.6 USD per graded letter, so about 7 USD for 12 runs.
+
+What only the owner can decide, to run the live proof:
+
+1. The go-ahead and the spend cap for the paid runs (about 7 USD for 12 on the existing credit; a cap of 10 USD is enough), as the
+   review asked for tests under an agreed cap. The daily dollar cap on the Command Centre must leave room.
+2. Whether the secondary review should be part of the proof (the three Codex accounts above).
+3. Then one full assessment per profession from Admin > AI Command Centre > Writing > Assess candidate letter, one fixture each.
 
 ### 2.6 What a good run shows
 
@@ -110,7 +129,10 @@ authoring route, and that a missing profession quietly became Medicine.
 - `Tunables.AiccWriting.cs`: `aicc.wr.professions` now defaults to all 12 (Medicine, Nursing, Pharmacy, Physiotherapy,
   Dentistry, Radiography, Dietetics, OccupationalTherapy, Optometry, Podiatry, SpeechPathology, Veterinary).
   **A value saved on the Tunables page wins over the code default.** If an administrator saved a shorter list earlier, the seven
-  stay unavailable until that value is cleared (blank returns to the default). Check it before the live run.
+  stay unavailable until that value is cleared (blank returns to the default). On 6 Dec 2026, before this release, production showed
+  no saved value for it, so the default applies. Its own hint says to add a profession only after its approved rulebook and
+  templates exist: generation refuses a profession the rulebooks do not know (`aicc_profession_unknown`), and an unreleased rule
+  pack still stops the assessment.
 - `AiccWrFactSkeletonValidator`: role keywords for the seven, so the role check can recognise the recipient and the writer.
 - `writing-import-panel.tsx`: no default profession (not the first of the list, not Medicine). The profession is required before
   Confirm, and an empty list says to add professions on the Tunables page.
@@ -206,7 +228,7 @@ A red row is a defect in this change. Report the row name and its detail text; i
 
 | Item | Status | Why |
 | --- | --- | --- |
-| 12 paid full-assessment runs, one per profession | BLOCKED | Owner funding decision and spend cap (section 2.5) |
+| 12 paid full-assessment runs, one per profession | BLOCKED | The owner's go-ahead and spend cap; the funding is in place (section 2.5) |
 | Answer-only version proof, PDF pagination on real files | NOT RUN | Needs paid or real generated files |
 | Live audio, timer, transcript and billing for Speaking | NOT RUN | Needs a person with real audio |
 | Handwritten OCR | NOT RUN | Needs real handwriting pages |
@@ -238,12 +260,12 @@ One row per profession and feature. Cost is the real usage cost, recorded for a 
 
 ## 9. Known limits and risks
 
-- **Compile risk.** The Speaking changes were written without a compiler; the spots to look at first in the `Build images` log are
-  a `case var _ when` pattern, the raw-string `ConsistencyRules`, the JsonNode lambdas in the self-check and
-  `new JsonArray(JsonNode.Parse(...))`.
+- **Compile.** Compiled in `Build images` run 47607085002 (API and web images built). Nothing was compiled on the workstation.
 - **Self-check assumptions.** The "Mx title" letter rows assume the title, salutation and name rules are active for Medicine
-  model answers. If one is red, read its detail before assuming the fix is wrong.
-- **Saved `aicc.wr.professions`.** A saved override still limits the professions (section 3).
+  model answers. They passed on production (282 of 282). A PASS means the real rule on an invented fixture, not a particular
+  QA draft, letter or PDF.
+- **Saved `aicc.wr.professions`.** A saved override would still limit the professions (section 3). None is saved on production
+  as of 6 Dec 2026.
 - **Grounding default.** `AiccGrounding.For` and `AiccReviewService.BuildGrounding` still read a blank profession as Medicine for
   assets that already exist. New jobs and imports can no longer be created with no profession; old data is not rewritten.
 - **Left alone on purpose.** `Mx` is not in `Services/Rulebook/WritingReaderKnowledge.cs` (title list) or
@@ -255,8 +277,7 @@ One row per profession and feature. Cost is the real usage cost, recorded for a 
 
 ## 10. Decisions needed from the owner
 
-1. How the full assessments are paid: an API credit grant for `anthropic`, or exact providers authorised.
-2. The spend cap for the 12 production runs.
-3. Whether `aicc.wr.professions` holds a saved value that should be cleared.
-4. Who gives the clinical review of Pellow and of the Speaking scenarios.
-5. Who runs the human items in section 7, and when.
+1. The go-ahead and the spend cap for the 12 paid production runs (about 7 USD on the existing Anthropic credit; a 10 USD cap).
+2. Whether the secondary review is part of the proof, which needs the three Codex accounts authorised (section 2.5).
+3. Who gives the clinical review of Pellow and of the Speaking scenarios.
+4. Who runs the human items in section 7, and when.
