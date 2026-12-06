@@ -433,6 +433,24 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
 - Not collected: per-call record ids (Usage ledger > Export CSV, a file download), and the transcript of the Dentistry test (its
   Download transcript button). A download needs an explicit yes (section 10).
 
+### 8.2 Third window: the owner's "approve everything" (6 Dec 2026, evening)
+
+- **Downloads done.** Case-notes review copy 2 pages (115,582 bytes), Model Answer review copy 1 page (97,246 bytes), counted from
+  the PDF structure; the page text is glyph-encoded, so the boilerplate wording is NOT verified. The ledger CSV has 140 lines and
+  carries the per-call ids and the other actors' lines. The Dentistry transcript was not downloaded.
+- **Codex authorised.** The tunable `aicc.billing.authorised_providers` now reads `writing-codex-sub,writing-codex-sub-2,writing-codex-sub-3`
+  (Admin > Settings > All backend tunables, audited). The secondary review then ran live: a stored letter test "QA 6 Dec 2026
+  secondary review Medicine" (370 B) was reviewed by `writing-codex-sub-3` / `gpt-6.1-sol`, result PASS, 0.8233 USD.
+- **Veterinary pack: still NOT approved.** There is no admin screen for it, it needs the owner's approval evidence and approving it
+  makes candidate numeric scoring live for that profession. I did not force it.
+- **Dentistry card repaired as v2** (a new immutable version; v1 untouched): role-player and candidate card wording no longer state
+  the hidden facts or triggers (those stay in the persona hidden facts). The automatic checks now pass with 2 Low findings (the High
+  and the Medium are gone). It is "Automatic checks passed - not reviewed".
+- **Standard review of v2: did NOT finish.** Two attempts ended with "Primary reviewer unavailable; fallback not approved (R2 OET
+  blueprint reviewer)", so no verdict and no simulation ran. The screen offers "Run with fallback model (about 0.57 USD)"; my
+  attempt to click it was blocked by the permission check, so I stopped. Nothing was approved, staged or published.
+- The other 16 cards are not repaired: the same method applies, but the reviewer must be reachable first.
+
 ## 9. Known limits and risks
 
 - **Compile.** Compiled in `Build images` run 47607085002 (first release: API and web images built) and run 47613210992
@@ -493,5 +511,8 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
    cards and the Dentistry card's one High finding so each can be reviewed, tested and simulated. Each needs a corrected new
    version (a person decides the clinical wording), its automatic checks and a Standard review with simulations (about 68 paid
    calls a round, cost not measured). I will not edit, copy or re-review a QA draft without that say-so.
+   **Update (8.2):** the PDFs and ledger are downloaded and Dentistry v2 is prepared; its review is waiting on decision 7.
+7. **Open.** Approve the fallback reviewer model for the R2 blueprint reviewer (about 0.57 USD for Dentistry v2), or fix the
+   primary reviewer's availability; then say whether to repair and review the other 16 cards (about 68 paid calls a round each).
 5. Who gives the clinical review of Pellow and of the Speaking scenarios.
 6. Who runs the human items in section 7, and when.
