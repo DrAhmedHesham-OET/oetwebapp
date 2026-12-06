@@ -13,6 +13,9 @@ namespace OetLearner.Api.Services.Writing;
 /// <param name="Transcribed">The letter text came from a page read (a photo or scan), so the grader is told it reads a transcript of handwriting.</param>
 /// <param name="TranscriptConfirmed">The administrator confirmed the transcript against the pages.</param>
 /// <param name="WriterRole">The writer's role, when the letter is assessed against a linked platform task that records one.</param>
+/// <param name="AllowedProviders">Command Centre only (funding gate A-01): the providers of the saved grading order that passed the gate. The grader runs on these only and never falls
+/// over to another one. Null = no limit, which is what every candidate run uses.</param>
+/// <param name="SkipSecondaryReview">The reviewer would run but its order is not funded, so this run stops at the primary grade; <paramref name="SecondaryReviewSkipNote"/> says why.</param>
 public sealed record WritingLetterAssessmentRequest(
     string Profession,
     string LetterType,
@@ -22,7 +25,10 @@ public sealed record WritingLetterAssessmentRequest(
     string? TodayDate = null,
     bool Transcribed = false,
     bool TranscriptConfirmed = false,
-    string? WriterRole = null);
+    string? WriterRole = null,
+    IReadOnlyList<string>? AllowedProviders = null,
+    bool SkipSecondaryReview = false,
+    string? SecondaryReviewSkipNote = null);
 
 /// <summary>What kind of point a finding is. Only <c>error</c> is a fault of the candidate's letter.</summary>
 public static class WritingFindingClassifications
@@ -174,7 +180,9 @@ public sealed record WritingLetterAssessmentVersions(
     string? HouseStyleVersion = null,
     string? RuleProvenanceVersion = null,
     // The rulebook rule ids the grading prompt carried (the grounded prompt's metadata), kept so the report can list them (5 Dec 2026, W-07). Absent on older runs.
-    IReadOnlyList<string>? RuleIds = null);
+    IReadOnlyList<string>? RuleIds = null,
+    // The provider that served the grade (the gateway's resolved provider), so the ledger row and the report name the real route; absent on older runs.
+    string? GradingProvider = null);
 
 /// <summary>The primary grade and its findings as they stood before the secondary reviewer, kept so a stored run shows what the review changed.</summary>
 public sealed record WritingLetterAssessmentPrimary(

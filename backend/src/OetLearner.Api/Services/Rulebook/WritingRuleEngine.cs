@@ -1196,12 +1196,12 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     {
         if (s.SalutationIndex is null) yield break;
         var line = s.Lines[s.SalutationIndex.Value];
-        if (Regex.IsMatch(line, @"^Dear\s+(Dr\.?|Mr\.?|Ms\.?|Mrs\.?|Miss)\s+\w+\s+\w+", RegexOptions.IgnoreCase)
+        if (Regex.IsMatch(line, @"^Dear\s+(Dr\.?|Mr\.?|Ms\.?|Mx\.?|Mrs\.?|Miss)\s+\w+\s+\w+", RegexOptions.IgnoreCase)
             && !Regex.IsMatch(line, @"Sir/?Madam", RegexOptions.IgnoreCase)
             // "Dear Mr and Mrs Murray," addresses a couple by one shared
             // surname, not a first+last name — the second \w+ that matched
             // is the joining word "and", not a first name.
-            && !Regex.IsMatch(line, @"^Dear\s+(Dr\.?|Mr\.?|Ms\.?|Mrs\.?|Miss)\s+and\s+(Dr\.?|Mr\.?|Ms\.?|Mrs\.?|Miss)\s+\w+", RegexOptions.IgnoreCase))
+            && !Regex.IsMatch(line, @"^Dear\s+(Dr\.?|Mr\.?|Ms\.?|Mx\.?|Mrs\.?|Miss)\s+and\s+(Dr\.?|Mr\.?|Ms\.?|Mx\.?|Mrs\.?|Miss)\s+\w+", RegexOptions.IgnoreCase))
         {
             yield return new LintFinding(rule.Id, rule.Severity,
                 "Salutation should use LAST name only (e.g. 'Dear Dr Smith,'), not first+last.", Quote: line.Trim());
@@ -1216,7 +1216,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     {
         if (!input.PatientIsMinor || s.ReLineIndex is null) yield break;
         var line = s.Lines[s.ReLineIndex.Value];
-        if (Regex.IsMatch(line, @"^\s*Re\s*:\s*(Mr|Ms|Miss|Mrs|Dr|Master)\s", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(line, @"^\s*Re\s*:\s*(Mr|Ms|Mx|Miss|Mrs|Dr|Master)\s", RegexOptions.IgnoreCase))
             yield return new LintFinding(rule.Id, rule.Severity,
                 "For minors (under 18), do NOT use a title in the Re: line. Write the full name only.",
                 Quote: line.Trim());
@@ -2000,7 +2000,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
                 Quote: m.Value, Start: m.Index, End: m.Index + m.Length);
     }
 
-    private static readonly Regex SignoffTitleNamePattern = new(@"\b(Dr|Mr|Mrs|Ms|Miss)\.?\s+[A-Z][a-zA-Z'-]+");
+    private static readonly Regex SignoffTitleNamePattern = new(@"\b(Dr|Mr|Mrs|Ms|Mx|Miss)\.?\s+[A-Z][a-zA-Z'-]+");
     private static readonly HashSet<string> SignoffRoleWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "doctor", "nurse", "charge", "staff", "registered", "pharmacist", "physiotherapist", "dentist",

@@ -100,6 +100,7 @@ public static class AiccSpChecks
         PersonaCompleteness(s, issues);
         CardShape(s, issues);
         TriggerConflicts(s, issues);
+        issues.AddRange(QaConsistency(s));
         Guarantees(lines, issues);
         PlatformFit(s, issues);
         issues.AddRange(ClinicalReview(s));
@@ -304,6 +305,161 @@ public static class AiccSpChecks
                     + ". One question would unlock both. Give each fact its own trigger topic, or merge the facts."));
             }
         }
+    }
+
+    // ── Production QA of 5 Dec 2026 (fixed 6 Dec 2026): the candidate card, the role-player card and the persona must agree and leak nothing early ──
+
+    private static readonly Regex Emotion = new(
+        @"\b(?:afraid|scared|fear\w*|frighten\w*|terrified|worr\w*|anxious|anxiety|panic\w*|embarrass\w*|ashamed|guilt\w*)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex TeachBack = new(
+        @"\b(?:teach[- ]?back|repeat\w*\s+(?:\w+\s+){0,3}back|explain\w*\s+(?:\w+\s+){0,3}back|say\w*\s+(?:\w+\s+){0,3}back|summari[sz]\w*\s+(?:the|what|it|this|their|his|her))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex OnlyIfAsked = new(
+        @"\b(?:if|when|only when|once|only if)\s+(?:the\s+)?(?:candidate|clinician|doctor|nurse|they|you are|you re|you're|asked|invited)\b|\bif asked\b|\bwhen asked\b|\bon request\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex Device = new(
+        @"\b(?<d>inhalers?|puffers?|nebuli[sz]ers?|spacers?|auto-?injectors?|epi-?pens?|insulin pens?)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex InhalerRole = new(
+        @"\b(?:preventer|reliever|controller|rescue|maintenance|prevent\w*|reliev\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly Regex DeviceRole = new(
+        @"\b(?:preventer|reliever|controller|rescue|maintenance|for (?:pain|breathing|asthma|diabetes|blood sugar|allergy|allergies|anaphylaxis|nausea)|to (?:prevent|relieve|treat|control|reduce|lower|ease|manage|help)|used (?:for|to)|purpose)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static bool Safe(Regex regex, string text)
+    {
+        try
+        {
+            return regex.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The QA consistency rules, pure: (1) a candidate-card line that carries a hidden fact's whole trigger wording (medium); (2) a role-player
+    /// line outside the "reveal only when" rules that carries a hidden fact's keyword, most of its words, or its emotion (high when spoken or shown
+    /// early: prompts, opening line, emotional stance; medium in the background, fears or expected progress); (3) a role-player rule that differs from
+    /// the persona's (high); (4) a teach-back instruction that does not wait for the candidate to ask (medium); (5) an inhaler or other device with no
+    /// stated role or purpose anywhere in the scenario (medium). Word matching only: it can miss a rewording and can flag a harmless line.</summary>
+    public static IReadOnlyList<AiccValidationIssue> QaConsistency(AiccSpScenario s)
+    {
+        var issues = new List<AiccValidationIssue>();
+        var hidden = s.Facts.Where(f => f.Text.Length > 0 && f.Disclosure != AiccSpDisclosure.Volunteered).ToList();
+
+        // (1) The task says what to cover, never the trigger question itself.
+        var candidateLines = new List<(string Path, string Text)> { ("candidateCard.background", s.CandidateBackground) };
+        candidateLines.AddRange(s.Tasks.Select(t => ($"candidateCard.tasks[{t.Index}].text", t.Text)));
+        foreach (var fact in hidden.Where(f => AiccSpDisclosure.NeedsTrigger(f.Disclosure)))
+        {
+            foreach (var (path, text) in candidateLines)
+            {
+                var said = AiccSpText.Tokens(text).Select(AiccSpText.Root).ToHashSet(StringComparer.Ordinal);
+                var topic = new[] { fact.Trigger }.Concat(fact.AlsoAccept)
+                    .FirstOrDefault(t => AiccSpText.TriggerRoots(t) is { Count: >= 2 } roots && roots.All(said.Contains));
+                if (topic is null) continue;
+                issues.Add(Issue(AiccSeverities.Medium, AiccFindingCategories.HiddenFactLeak, path, AiccSpText.Clip(text, 200),
+                    "This candidate-card line gives away the trigger of hidden fact '" + fact.Id + "' (\"" + AiccSpText.Clip(topic, 80)
+                    + "\"). Say what to cover in general terms; the candidate must find the question themselves."));
+                break;
+            }
+        }
+
+        // (2) Nothing a hidden fact depends on appears on the role-player side before its trigger.
+        var early = new List<(string Path, string Text, bool Spoken)>
+        {
+            ("persona.emotionalStance", s.Persona.EmotionalStance, true),
+            ("interlocutorCard.background", s.InterlocutorBackground, false),
+            ("persona.expectedProgress", s.Persona.ExpectedProgress, false),
+        };
+        early.AddRange(s.Prompts.Select(p => ($"interlocutorCard.prompts[{p.Index}].text", p.Text, true)));
+        early.AddRange(s.Persona.Fears.Select((f, n) => ($"persona.fears[{n}]", f, false)));
+        foreach (var fact in hidden)
+        {
+            var factTokens = AiccSpText.Tokens(fact.Text);
+            var factRoots = factTokens.Select(AiccSpText.Root).ToHashSet(StringComparer.Ordinal);
+            var factEmotion = Safe(Emotion, fact.Text);
+            foreach (var (path, text, spoken) in early)
+            {
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                var norm = AiccSpText.Normalize(text);
+                var lineTokens = AiccSpText.TokenSet(text);
+                var keyword = fact.Keywords.Any(k => AiccSpText.ContainsPhrase(norm, k));
+                var near = factTokens.Count >= 3 && AiccSpText.Overlap(factTokens, lineTokens) >= 0.6;
+                var emotion = factEmotion && Safe(Emotion, text)
+                              && lineTokens.Any(t => !Safe(Emotion, t) && factRoots.Contains(AiccSpText.Root(t)));
+                if (!keyword && !near && !emotion) continue;
+                issues.Add(Issue(spoken ? AiccSeverities.High : AiccSeverities.Medium, AiccFindingCategories.HiddenFactLeak, path, AiccSpText.Clip(text, 200),
+                    "This role-player line hints at hidden fact '" + fact.Id + "' (" + fact.Disclosure.Replace('_', ' ')
+                    + ") before its trigger. Keep the fact, its emotion and any hint of it in the fact's own rule only."));
+                break;
+            }
+        }
+
+        // (3) The role-player script and the persona print the same rule, built from the same fact.
+        foreach (var id in AiccSpPlatformMapper.RuleDivergence(s, AiccSpPlatformMapper.ComposeHiddenInformation(s)))
+            issues.Add(Issue(AiccSeverities.High, "inconsistency", "hiddenFacts", id,
+                "The role-player's rule for hidden fact '" + id + "' differs from the persona's. Both must print the same trigger and alsoAccept."));
+
+        // (4) The patient never repeats the explanation back unless the candidate asks.
+        var rolePlayer = new List<(string Path, string Text)>
+        {
+            ("interlocutorCard.background", s.InterlocutorBackground), ("persona.expectedProgress", s.Persona.ExpectedProgress),
+            ("persona.ending", s.Persona.Ending), ("persona.openingLine", s.Persona.OpeningLine),
+        };
+        rolePlayer.AddRange(s.Prompts.Select(p => ($"interlocutorCard.prompts[{p.Index}].text", p.Text)));
+        rolePlayer.AddRange(s.Persona.Branches.Select((b, n) => ($"persona.branches[{n}]", b)));
+        foreach (var (path, text) in rolePlayer)
+        {
+            if (string.IsNullOrWhiteSpace(text) || !Safe(TeachBack, text) || Safe(OnlyIfAsked, text)) continue;
+            issues.Add(Issue(AiccSeverities.Medium, "rule_violation", path, AiccSpText.Clip(text, 200),
+                "The role-player repeats or summarises the explanation without being asked. That hides whether the candidate checks understanding: make it 'only if the candidate asks'."));
+        }
+
+        // (5) A device or medicine the scenario names needs its role (for an inhaler: preventer or reliever).
+        var all = new List<string> { s.CandidateBackground, s.InterlocutorBackground, s.Persona.OpeningLine, s.Persona.ExpectedProgress, s.Persona.SafetyNet };
+        all.AddRange(s.Tasks.Select(t => t.Text));
+        all.AddRange(s.Prompts.Select(p => p.Text));
+        all.AddRange(s.Facts.Select(f => f.Text));
+        all.AddRange(s.Persona.Fears);
+        all.AddRange(s.Persona.Branches);
+        var devices = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var text in all.Where(t => !string.IsNullOrWhiteSpace(t)))
+        {
+            MatchCollection found;
+            try
+            {
+                found = Device.Matches(text);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                continue;
+            }
+
+            foreach (Match m in found)
+            {
+                var key = AiccSpText.Normalize(m.Groups["d"].Value);
+                if (key.EndsWith('s') && !key.EndsWith("ss", StringComparison.Ordinal)) key = key[..^1];
+                var inhaler = key.StartsWith("inhal", StringComparison.Ordinal) || key.StartsWith("puff", StringComparison.Ordinal);
+                var stated = Safe(inhaler ? InhalerRole : DeviceRole, text);
+                devices[key] = (devices.TryGetValue(key, out var before) && before) || stated;
+            }
+        }
+
+        foreach (var device in devices.Where(d => !d.Value).Select(d => d.Key))
+            issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "persona", device,
+                "The scenario names a device ('" + device + "') but never says what it is for"
+                + (device.StartsWith("inhal", StringComparison.Ordinal) || device.StartsWith("puff", StringComparison.Ordinal) ? " (preventer or reliever)" : "")
+                + ". State its role once, in the same words on both cards and in the persona."));
+
+        return issues;
     }
 
     /// <summary>Guarantee wording on either card or in the persona. Medium, because a patient may fairly ASK for a promise: the reader decides.</summary>

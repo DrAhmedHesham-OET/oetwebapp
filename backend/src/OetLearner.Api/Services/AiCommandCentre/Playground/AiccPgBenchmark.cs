@@ -785,7 +785,7 @@ public sealed class AiccPgBenchmarkWorker(IServiceScopeFactory scopes, ILogger<A
             var outcome = api.ErrorCode switch
             {
                 "aicc_daily_cap_reached" or "aicc_monthly_cap_reached" => AiccPgBench.OutcomeBudget,
-                "aicc_review_disabled" or "aicc_generation_disabled" or "aicc_writing_paid_off" or "aicc_agent_not_active" or "aicc_no_bundle" => AiccPgBench.OutcomeRefused,
+                "aicc_review_disabled" or "aicc_generation_disabled" or "aicc_writing_paid_off" or "aicc_agent_not_active" or "aicc_no_bundle" or "aicc_funding_unverified" => AiccPgBench.OutcomeRefused,
                 _ => AiccPgBench.OutcomeFailed,
             };
             return new RunResult(outcome, AiccPgBench.Clip(api.Message, 500), null, null, [], null, null, null);
@@ -836,6 +836,9 @@ public sealed class AiccPgBenchmarkWorker(IServiceScopeFactory scopes, ILogger<A
         var view = await LoadTestAsync(sp, itemId, ct);
         if (view.Mode != AiccWrAssessService.ModeFull)
             return new RunResult(AiccPgBench.OutcomeFailed, "This letter test has no case notes.", null, null, [], null, null, null);
+        // The same funding gate as the Assess candidate letter tool (A-01): the run uses only the providers of the saved grading order that pass it, or stops the benchmark with nothing charged.
+        var route = await sp.GetRequiredService<IAiccWrFullRouteResolver>().ResolveAsync(ct);
+        if (route.GradeRefusal() is { } refusal) throw ApiException.Conflict("aicc_funding_unverified", refusal);
         await sp.GetRequiredService<IAiccSpendGuard>().EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, estimate, ct);
 
         var input = view.Input;
@@ -847,7 +850,8 @@ public sealed class AiccPgBenchmarkWorker(IServiceScopeFactory scopes, ILogger<A
             result = await sp.GetRequiredService<IWritingSubmissionEvaluationPipeline>().AssessLetterAsync(
                 new WritingLetterAssessmentRequest(
                     input.Profession, input.LetterType, input.TaskText, input.CaseNotes, input.LetterText, input.TodayDate,
-                    Transcribed: input.Transcribed, TranscriptConfirmed: input.TranscriptConfirmed, WriterRole: input.WriterRole),
+                    Transcribed: input.Transcribed, TranscriptConfirmed: input.TranscriptConfirmed, WriterRole: input.WriterRole,
+                    AllowedProviders: route.GradeAllowed, SkipSecondaryReview: route.ReviewWouldRun && !route.ReviewRuns, SecondaryReviewSkipNote: route.ReviewSkipNote),
                 actor.Id, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -880,12 +884,14 @@ public sealed class AiccPgBenchmarkWorker(IServiceScopeFactory scopes, ILogger<A
             var finished = DateTimeOffset.UtcNow;
             var ok = failure is null && result is not null;
             var model = result?.Versions.GradingModel;
+            // The provider that really served the grade; the label is only the fallback when the run failed before any provider answered.
+            var served = result?.Versions.GradingProvider;
             var entry = await ledgerScope.ServiceProvider.GetRequiredService<IAiccLedgerService>().RecordAsync(new AiccLedgerEntry
             {
                 Id = Guid.NewGuid().ToString("N"),
                 AgentId = AiccAgentTypes.WritingGenerator,
                 Kind = AiccWrAssessService.LedgerKindFull,
-                Provider = AiccWrAssessService.FullProviderLabel,
+                Provider = string.IsNullOrWhiteSpace(served) ? AiccWrAssessService.FullProviderLabel : served.Trim(),
                 Model = string.IsNullOrWhiteSpace(model) ? null : (model.Length <= 128 ? model : model[..128]),
                 LatencyMs = (int)Math.Min(int.MaxValue, (finished - startedAt).TotalMilliseconds),
                 Status = ok ? "ok" : "error",

@@ -73,6 +73,10 @@ public sealed record AiccLedgerCall(
 
 public sealed record AiccLedgerCallPage(DateTimeOffset From, DateTimeOffset To, int Total, int Skip, int Take, IReadOnlyList<AiccLedgerCall> Items);
 
+/// <summary>One provider on a route of several (the live grading order) and the funding gate's reading of it. <c>Why</c> is null when the provider may serve a paid run,
+/// otherwise one clause saying what keeps it out (6 Dec 2026 QA: a route is read provider by provider, never as one invented label).</summary>
+public sealed record AiccRouteHop(string Provider, string Funding, string? Why);
+
 /// <summary>The Command Centre's own per-call ledger (spec section 12): one logical entry per generation / review / audio call, with
 /// the job, step, provider, the model the provider reported, reasoning setting, units, retries, latency, status and cost. The
 /// gateway's <c>AiUsageRecord</c> stays the source of truth for the bill; this ledger adds the job, asset and reviewer attribution.</summary>
@@ -96,6 +100,9 @@ public interface IAiccLedgerService
     /// <summary>A-01 (owner brief 5 Dec 2026): refuses, before anything is sent, a paid call on a provider whose funding is not verified API credit (no grant on
     /// record, a spent or expired grant, or a subscription account) unless the owner authorised that provider. Does nothing while the switch is off.</summary>
     Task EnsureFundedAsync(string providerCode, CancellationToken ct);
+
+    /// <summary>The same gate for a route of several providers: each distinct provider on it is read on its own, so a caller can run only on those that pass. Reads only.</summary>
+    Task<IReadOnlyList<AiccRouteHop>> CheckRouteAsync(IEnumerable<string> providerCodes, CancellationToken ct);
 }
 
 public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry registry) : IAiccLedgerService
@@ -169,15 +176,21 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         if (!required || funding == FundingApiCredit) return null;
         var code = (providerCode ?? "").Trim();
         if (authorised.Any(a => string.Equals(a.Trim(), code, StringComparison.OrdinalIgnoreCase))) return null;
-        var why = funding switch
-        {
-            FundingCash => "its recorded API credit is spent or expired, so the call would be paid API usage",
-            FundingSubscription => "it is a subscription account, which is used only where the owner has confirmed the vendor permits it",
-            _ => "no API credit grant is recorded for it, so the platform cannot tell what would pay for the call",
-        };
-        return "Paused before anything was sent: the provider '" + code + "' is not verified as funded by API credit (" + why + "). Record its API credit grant, "
+        return "Paused before anything was sent: the provider '" + code + "' is not verified as funded by API credit (" + FundingReason(funding) + "). Record its API credit grant, "
                + "or add it to 'Providers authorised without verified API credit' (aicc.billing.authorised_providers) on the Tunables page if you accept this funding. Nothing was charged.";
     }
+
+    /// <summary>Why a funding class is not verified API credit, in plain words. Pure.</summary>
+    public static string FundingReason(string funding) => funding switch
+    {
+        FundingCash => "its recorded API credit is spent or expired, so the call would be paid API usage",
+        FundingSubscription => "it is a subscription account, which is used only where the owner has confirmed the vendor permits it",
+        _ => "no API credit grant is recorded for it, so the platform cannot tell what would pay for the call",
+    };
+
+    /// <summary>One provider of a route: null when it may serve a paid run (verified API credit, or authorised by the owner by its own code), else "provider: reason". Pure.</summary>
+    public static string? RouteWhy(string providerCode, string funding, bool required, IReadOnlyList<string> authorised)
+        => FundingRefusal(providerCode, funding, required, authorised) is null ? null : providerCode + ": " + FundingReason(funding);
 
     public async Task EnsureFundedAsync(string providerCode, CancellationToken ct)
     {
@@ -185,6 +198,20 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         var (_, funding) = await BillingAccountAsync(providerCode, ct);
         if (FundingRefusal(providerCode, funding, true, Tunables.AiccFundingAuthorisedProviders.Value) is { } refusal)
             throw ApiException.Conflict("aicc_funding_unverified", refusal);
+    }
+
+    public async Task<IReadOnlyList<AiccRouteHop>> CheckRouteAsync(IEnumerable<string> providerCodes, CancellationToken ct)
+    {
+        var required = Tunables.AiccRequireVerifiedFunding.Value;
+        var authorised = Tunables.AiccFundingAuthorisedProviders.Value;
+        var hops = new List<AiccRouteHop>();
+        foreach (var code in providerCodes.Select(c => (c ?? "").Trim()).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var (_, funding) = await BillingAccountAsync(code, ct);
+            hops.Add(new AiccRouteHop(code, funding, RouteWhy(code, funding, required, authorised)));
+        }
+
+        return hops;
     }
 
     public async Task<(string Label, string Funding)> BillingAccountAsync(string providerCode, CancellationToken ct)

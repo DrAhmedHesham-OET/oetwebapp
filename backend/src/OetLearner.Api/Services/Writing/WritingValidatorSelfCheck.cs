@@ -71,6 +71,12 @@ public static class WritingValidatorSelfCheck
         // Known-reader audit (4 Nov 2026): correct English the validator used to refuse.
         new("Correct English", "'A daily dose ... costs ...' is a complete sentence", "A daily dose of 10 g costs $50 per week", "Mrs Jones was told that a daily dose of 10 g was advised. A daily dose of 10 g costs $50 per week.", "sentence_fragment", false),
         new("Correct English", "'Her pharmacy record lists ...' is a complete sentence", "Allergies: none known", "Despite this suspected allergy, her pharmacy record lists no known allergies.", "sentence_fragment", false),
+        // Production QA (5 Dec 2026): complete sentences the fragment detector refused, and genuine fragments it must still hold.
+        new("Correct English", "QA 5 Dec: 'Mx Lee jogs every morning.' is a complete sentence (Mx title)", "Lives with Mx Lee", "Mrs Jones lives with Mx Lee. Mx Lee jogs every morning.", "sentence_fragment", false),
+        new("Correct English", "QA 5 Dec: 'Presented with knee pain, Mx Lee was admitted.' is a complete sentence", "Mx Lee admitted with knee pain", "Presented with knee pain, Mx Lee was admitted to the ward.", "sentence_fragment", false),
+        new("Correct English", "QA 5 Dec: 'Mrs Jones (aged 78) jogs every morning.' is a complete sentence (bracket before the verb)", "Jogs daily", "Mrs Jones (aged 78) jogs every morning.", "sentence_fragment", false),
+        new("Correct English", "QA 5 Dec: a bare noun phrase is still a fragment", "Asthma since childhood", "Mrs Jones has asthma. Poorly controlled asthma since childhood.", "sentence_fragment", true),
+        new("Correct English", "QA 5 Dec: a titled name with a bracket and no verb is still a fragment", "Poor sleep", "Mrs Jones has poor sleep. Mx Lee (aged 55) with poor sleep.", "sentence_fragment", true),
         new("Correct English", "'Mrs Jones commenced chemoradiotherapy' is not note-form medication English", "Chemoradiotherapy commenced", "Mrs Jones commenced chemoradiotherapy on 1 March 2010.", "medication_passive_grammar", false),
         new("Correct English", "'Amlodipine commenced' is still note-form medication English", "Amlodipine commenced", "Amlodipine commenced on 1 March 2010.", "medication_passive_grammar", true),
         // WA-02 (owner brief 25 Nov 2026): the generated HbA1c wording. A candidate's 'an HbA1c of 10%' is accepted elsewhere (the validator is Model Answer only).
@@ -105,6 +111,30 @@ public static class WritingValidatorSelfCheck
         "The Registrar\nAdverse Drug Reactions Data Bank\nCentreville\n\n1 March 2010\n\nDear Sir/Madam,\n{0}\n\nI am writing to report an adverse reaction to amoxicillin in Mrs Jones.\n\nYours faithfully,\n\nPharmacist";
 
     private const string ReLineLayoutNotes = "Mrs Mary Jones\nDOB: 12/03/1950\nAdverse reaction to amoxicillin";
+
+    // Production QA (5 Dec 2026): the gender-neutral title Mx. A titled recipient and patient raise no title, salutation or
+    // name finding; an untitled adult Re: line and a first + last name salutation are still held.
+    private static readonly string[] MxNameChecks =
+    [
+        "re_line_full_name", "salutation_last_name_only", "body_uses_last_name_only", "paragraph_start_patient_name",
+        "patient_title_mismatch", "patient_name_spelling", "minor_naming_convention", "yours_sincerely_vs_faithfully",
+        "missing_possessive_name", "sentence_fragment",
+    ];
+
+    private static readonly (string Name, string Salutation, string ReLine, string CheckId, bool ExpectFinding)[] MxLetters =
+    [
+        ("QA 5 Dec: 'Dear Mx Khan,' and 'Re: Mx Jordan Lee, DOB 3 March 1990' raise no title, salutation or name finding", "Dear Mx Khan,", "Re: Mx Jordan Lee, DOB 3 March 1990", "", false),
+        ("QA 5 Dec: an adult Re: line with no title is still held", "Dear Mx Khan,", "Re: Jordan Lee, DOB 3 March 1990", "re_line_full_name", true),
+        ("QA 5 Dec: 'Dear Mx Sam Khan,' (first + last name) is still held", "Dear Mx Sam Khan,", "Re: Mx Jordan Lee, DOB 3 March 1990", "salutation_last_name_only", true),
+    ];
+
+    private const string MxLetter =
+        "Mx Sam Khan\nCity Clinic\nCentreville\n\n1 March 2010\n\n{0}\n{1}\n\n"
+        + "I am writing to refer Mx Lee for assessment of chronic knee pain.\n\n"
+        + "Mx Lee jogs every morning. Presented with knee pain, Mx Lee was reviewed in the clinic.\n\n"
+        + "Should there be any queries, kindly do not hesitate to contact me.\n\nYours sincerely,\n\nDoctor";
+
+    private const string MxNotes = "Patient: Mx Jordan Lee\nDOB: 3 March 1990\nChronic knee pain\nJogs every morning";
 
     // ---------------------------------------------------------------------------------------------------------
     // Source grounding + source precedence (the Physiotherapy live-test regression and the CASE NOTES > MODEL ANSWER rule)
@@ -409,6 +439,30 @@ public static class WritingValidatorSelfCheck
             catch (Exception ex)
             {
                 results.Add(new CaseResult("Final audit", name, "re_line_dob_priority", expect, false, false, "check crashed: " + ex.GetType().Name));
+            }
+        }
+        foreach (var (name, salutation, reLine, checkId, expect) in MxLetters)
+        {
+            var checks = checkId.Length == 0 ? MxNameChecks : new[] { checkId };
+            try
+            {
+                var findings = engine.Lint(new WritingLintInput(
+                    LetterText: string.Format(MxLetter, salutation, reLine),
+                    LetterType: "LT-RR",
+                    CaseNotesText: MxNotes,
+                    TodayDate: "1 March 2010",
+                    DateAnchor: LetterDateAnchor.Day,
+                    Profession: ExamProfession.Medicine,
+                    IsModelAnswer: true))
+                    .Where(f => checks.Any(id => IsCheck(engine, f, id)))
+                    .ToList();
+                var actual = findings.Count > 0;
+                results.Add(new CaseResult("Mx title", name, checkId.Length == 0 ? "title_and_name_rules" : checkId, expect, actual, actual == expect,
+                    actual ? string.Join(" | ", findings.Select(f => f.RuleId + ": " + (f.Quote ?? "?"))) : "no finding"));
+            }
+            catch (Exception ex)
+            {
+                results.Add(new CaseResult("Mx title", name, checkId, expect, false, false, "check crashed: " + ex.GetType().Name));
             }
         }
         foreach (var p in Probes)

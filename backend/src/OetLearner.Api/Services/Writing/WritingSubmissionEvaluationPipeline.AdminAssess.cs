@@ -95,18 +95,22 @@ public sealed partial class WritingSubmissionEvaluationPipeline
 
         // No credit reservation: an admin test never touches a candidate's credits. freeSampleGrant only lifts the plan feature list
         // for this admin's own call, exactly as the admin re-review does; the kill switch, kill list and platform budget still apply.
-        var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct, freeSampleGrant: true, adminLetterTest: true);
+        var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct,
+            freeSampleGrant: true, adminLetterTest: true, allowedProviders: request.AllowedProviders);
 
         var candidateFindings = MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings);
         // Kept as they stood before the secondary reviewer, so a stored run shows what the review changed.
         var primaryFindings = candidateFindings;
 
-        var reviewMode = gradeReviewer is null ? WritingReviewMode.Off : await gradeReviewer.GetModeAsync(ct);
+        // A reviewer order the funding gate did not clear is left out of the run (A-01), and the note says so.
+        var reviewMode = gradeReviewer is null || request.SkipSecondaryReview ? WritingReviewMode.Off : await gradeReviewer.GetModeAsync(ct);
         WritingReviewOutcome? review = null;
         var reviewStatus = "not_run";
-        var reviewNote = reviewMode == WritingReviewMode.Off
-            ? "The secondary review is switched off on this platform, so the scores are the primary grade."
-            : $"The secondary review is in {reviewMode} mode on this platform (it does not change a result there), so the scores are the primary grade.";
+        var reviewNote = request.SkipSecondaryReview && !string.IsNullOrWhiteSpace(request.SecondaryReviewSkipNote)
+            ? request.SecondaryReviewSkipNote!
+            : reviewMode == WritingReviewMode.Off
+                ? "The secondary review is switched off on this platform, so the scores are the primary grade."
+                : $"The secondary review is in {reviewMode} mode on this platform (it does not change a result there), so the scores are the primary grade.";
         if (gradeReviewer is not null && reviewMode == WritingReviewMode.Enforce)
         {
             var reviewRequest = BuildReviewRequest(submission, preflight, WritingReviewMode.Enforce, rubric, candidateFindings) with { Unhurried = true };
@@ -229,7 +233,8 @@ public sealed partial class WritingSubmissionEvaluationPipeline
             "Same grader, rulebook, rule engine, secondary reviewer and report builder as candidate Writing grading.",
             HouseStyleVersion: OetLearner.Api.Services.Rulebook.WritingRev8HouseStyle.Version,
             RuleProvenanceVersion: OetLearner.Api.Services.Rulebook.WritingRuleProvenance.Version,
-            RuleIds: metadata.AppliedRuleIds.ToList());
+            RuleIds: metadata.AppliedRuleIds.ToList(),
+            GradingProvider: rubric.ProviderUsed);
 
         var notes2 = new List<string>
         {

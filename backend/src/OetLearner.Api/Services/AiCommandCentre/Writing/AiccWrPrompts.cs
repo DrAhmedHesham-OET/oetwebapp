@@ -33,7 +33,7 @@ public sealed record AiccWrPrompt(string Text, int StableChars);
 public static class AiccWrPrompts
 {
     /// <summary>Changes whenever the layout or the wording of these prompts changes; recorded on every generated draft.</summary>
-    public const string LayoutVersion = "aicc-wr-prompts.2026-12-02.1";
+    public const string LayoutVersion = "aicc-wr-prompts.2026-12-06.1";
 
     private const string ReplyAgain = "Reply with ONLY the JSON object described above, and nothing else.";
 
@@ -77,19 +77,23 @@ public static class AiccWrPrompts
             return v.Length <= AiccWrConstants.MaxFieldChars ? v : v[..AiccWrConstants.MaxFieldChars];
         }
 
+        // Owner directive (QA 5 Dec 2026): a job with no readable profession is refused, never silently written as Medicine.
+        const string NoProfession = "The job has no profession, so it cannot be written. Start it again and choose the profession.";
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
             var r = doc.RootElement;
             return new AiccWrJobInput(
-                S(r, "mode") ?? AiccWrConstants.JobKindFull, S(r, "profession") ?? "Medicine", S(r, "letterType") ?? WritingLetterTypeTaxonomy.RoutineReferral,
+                S(r, "mode") ?? AiccWrConstants.JobKindFull,
+                S(r, "profession") ?? throw ApiException.Conflict("aicc_job_profession_missing", NoProfession),
+                S(r, "letterType") ?? WritingLetterTypeTaxonomy.RoutineReferral,
                 S(r, "speciality"), S(r, "setting"), S(r, "patientProfile"), S(r, "recipient"), S(r, "complexity"), S(r, "difficulty"), S(r, "purpose"),
                 S(r, "topic"), AiccWrJson.Int(r, "index") ?? 1, AiccWrJson.Int(r, "count") ?? 1, S(r, "sourceVersionId"), S(r, "assetId"),
                 ClipBrief(AiccWrJson.Str(r, "brief")));
         }
         catch (System.Text.Json.JsonException)
         {
-            return new AiccWrJobInput(AiccWrConstants.JobKindFull, "Medicine", WritingLetterTypeTaxonomy.RoutineReferral, null, null, null, null, null, null, null, null, 1, 1, null, null);
+            throw ApiException.Conflict("aicc_job_profession_missing", NoProfession);
         }
     }
 
@@ -183,7 +187,7 @@ public static class AiccWrPrompts
         sb.AppendLine("- Dates and ages are consistent everywhere: every date agrees with the skeleton, no encounter is dated after the letter date, and any age written in the notes equals the date of birth at that date.");
         sb.AppendLine("- Add a realistic mixture of lines the letter does not need. Distractors are the ordinary detail a real record holds (an unrelated past illness, a routine check, social detail, an old resolved problem), never an obviously silly line. Label every fact line with the intended relevance: essential (the letter must use it), supporting (a useful detail), background (history the reader does not need for this task) or irrelevant (a distractor). Use at least " + Tunables.AiccWrMinEssentialLines.Value + " essential lines.");
         sb.AppendLine("- Do not include any unsupported medical assumption: the notes must hold enough information for a complete, realistic model answer without guessing.");
-        sb.AppendLine("- task.instruction is the instruction the candidate sees: using the case notes, write a letter to the recipient, stating the purpose. task.writerRole says who the candidate is. task.todayDate is the letter date as a written date (for example 5 August 2026). task.purpose is the one-line purpose. task.expectedAction is the documented next step.");
+        sb.AppendLine("- task.instruction is ONLY the task sentence or sentences the candidate sees: using the case notes, write a letter to the recipient, stating the purpose (who to write to and why). It must NOT contain the standard answer-format instructions (\"In your answer\", expand the notes into complete sentences, do not use note form, do not include irrelevant information, use letter format, the word count): the platform prints those itself, so writing them here prints them twice. task.writerRole says who the candidate is. task.todayDate is the letter date as a written date (for example 5 August 2026). task.purpose is the one-line purpose. task.expectedAction is the documented next step.");
         sb.AppendLine("- recipient.knowsPatient is true when the recipient already knows the patient (for example the patient's own GP) and false otherwise. address is a list of lines, one component per line, invented.");
         sb.AppendLine("- British English throughout.");
         BundleGuidance(sb, bundlePrompt);

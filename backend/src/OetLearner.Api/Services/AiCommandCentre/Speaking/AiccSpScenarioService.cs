@@ -194,24 +194,27 @@ public sealed class AiccSpScenarioService(
         string profession;
         if (string.IsNullOrWhiteSpace(r.Profession) || string.Equals(r.Profession.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
         {
-            // The profession is worked out from the description when it names one; otherwise the first profession on the list is the default.
-            var professions = Tunables.AiccSpProfessions.Value;
-            var found = AiccSpAutoFill.FindProfession(ideaAndHints, professions);
-            profession = found.Profession ?? professions.FirstOrDefault() ?? "Medicine";
-            reasons.Add(found.Profession is not null ? found.Reason : $"No profession was named, so {profession} (the default) was used.");
+            // The profession is worked out from the description when it names one; never a silent default (owner, 6 Dec 2026).
+            var found = AiccSpAutoFill.FindProfession(ideaAndHints, Tunables.AiccSpProfessions.Value);
+            profession = found.Profession ?? "";
+            if (found.Profession is not null) reasons.Add(found.Reason);
+            else problems.Add(new ApiFieldError("profession", "required", "Choose a profession. The description does not name one, and no profession is used by default."));
         }
         else
         {
             profession = r.Profession.Trim();
         }
 
-        try
+        if (profession.Length > 0)
         {
-            _ = AiccGrounding.For(AiccSkills.Speaking, profession);
-        }
-        catch (ApiException ex)
-        {
-            problems.Add(new ApiFieldError("profession", "unknown", ex.Message));
+            try
+            {
+                _ = AiccGrounding.For(AiccSkills.Speaking, profession);
+            }
+            catch (ApiException ex)
+            {
+                problems.Add(new ApiFieldError("profession", "unknown", ex.Message));
+            }
         }
 
         var cardTypeAuto = string.IsNullOrWhiteSpace(r.CardType) || string.Equals(r.CardType.Trim(), "auto", StringComparison.OrdinalIgnoreCase);

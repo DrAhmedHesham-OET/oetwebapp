@@ -35,7 +35,7 @@ public sealed partial class WritingRuleEngine
     // ("e.g.", "Dr.", "vitamin D.") is re-joined to the next piece, so an
     // abbreviation never manufactures a "fragment".
     private static readonly Regex SaG1AbbreviationEndRe = new(
-        @"(?:\b(?:e\.g|i\.e|etc|approx|vs|Dr|Mr|Mrs|Ms|St|No|Prof)|(?<![A-Za-z])[A-Z])\.$");
+        @"(?:\b(?:e\.g|i\.e|etc|approx|vs|Dr|Mr|Mrs|Ms|Mx|St|No|Prof)|(?<![A-Za-z])[A-Z])\.$");
 
     private static List<(string Text, int Index)> SaG1Sentences(string paragraph)
     {
@@ -72,13 +72,13 @@ public sealed partial class WritingRuleEngine
     // subject ("However, was initially resistant ..."). An inverted
     // conditional ("However, should there be ...") is excluded.
     private static readonly Regex SaG1LinkerNoSubjectRe = new(
-        @"^(?:However|Therefore|Thus|Consequently|Subsequently|Additionally|In addition|Nevertheless|Nonetheless|Initially|Later|Meanwhile|Furthermore|Moreover|Currently|Previously|Recently|Also),\s+(?:(?:also|still|now|then|initially|subsequently|later|only|never|since|recently|previously|currently)\s+)?(?:am|is|are|was|were|has|have|had|will|would|can|could|should|may|might|must|did|does)\b(?!\s+(?:there|you|he|she|it|they|we|I|his|her|their|its|the|a|an|any|this|these|those|Mr|Mrs|Ms|Miss|Dr)\b)");
+        @"^(?:However|Therefore|Thus|Consequently|Subsequently|Additionally|In addition|Nevertheless|Nonetheless|Initially|Later|Meanwhile|Furthermore|Moreover|Currently|Previously|Recently|Also),\s+(?:(?:also|still|now|then|initially|subsequently|later|only|never|since|recently|previously|currently)\s+)?(?:am|is|are|was|were|has|have|had|will|would|can|could|should|may|might|must|did|does)\b(?!\s+(?:there|you|he|she|it|they|we|I|his|her|their|its|the|a|an|any|this|these|those|Mr|Mrs|Ms|Mx|Miss|Dr)\b)");
 
     // F2 — a coordinator start with no subject ("And prescribed ...",
     // "And was ..."). The "-ed" branch is confirmed by the absence of any
     // finite evidence in the rest of the sentence.
     private static readonly Regex SaG1CoordinatorStartRe = new(
-        @"^(?:And|But|Or)\s+(?:(?:also|then|later|subsequently|initially)\s+)?(?:(?<ed>[a-z]{3,}ed)\b|(?:am|is|are|was|were|has|have|had|will|would|can|could|should|may|might|must)\b(?!\s+(?:there|you|he|she|it|they|we|I|his|her|their|its|the|a|an|any|this|these|those|Mr|Mrs|Ms|Miss|Dr)\b))");
+        @"^(?:And|But|Or)\s+(?:(?:also|then|later|subsequently|initially)\s+)?(?:(?<ed>[a-z]{3,}ed)\b|(?:am|is|are|was|were|has|have|had|will|would|can|could|should|may|might|must)\b(?!\s+(?:there|you|he|she|it|they|we|I|his|her|their|its|the|a|an|any|this|these|those|Mr|Mrs|Ms|Mx|Miss|Dr)\b))");
 
     // F3 — the sentence opens with a finite verb and has no subject. A
     // third-person-singular opener ("Lives with ...") always lacks a subject;
@@ -103,7 +103,7 @@ public sealed partial class WritingRuleEngine
     };
 
     private static readonly Regex SaG1OpenerMainClauseRe = new(
-        @",\s+(?:(?i:he|she|they|it|we|the|his|her|their)|I|Mr|Mrs|Ms|Miss|Dr)\b");
+        @",\s+(?:(?i:he|she|they|it|we|the|his|her|their)|I|Mr|Mrs|Ms|Mx|Miss|Dr)\b");
 
     // F1b — ", and <aux>" after a pre-clause with no finite verb ("With
     // insomnia, fatigue, joint pain and headaches, and was advised ...").
@@ -136,7 +136,7 @@ public sealed partial class WritingRuleEngine
     // and an "-ing" word after the name is a participle, not a verb
     // ("Ms Geller existing ...").
     private static readonly Regex SaG1TitledSubjectRe = new(
-        @"\b(?:Mr|Mrs|Ms|Miss|Dr)\s+[A-Z][A-Za-z\-]*(?:['’][A-Z][A-Za-z\-]*)?(?:\s+[A-Z][A-Za-z\-]*(?:['’][A-Z][A-Za-z\-]*)?)?\s+(?:[a-z]+ly\s+|(?:also|still|now|then|only|never|first|again|initially|subsequently|later|currently|previously|recently)\s+)?(?![a-z]+ing\b)(?!(?:and|or|with|to|at|in|on|of|for|by|from|as|within|during|after|before|who|which|that|since|until|about|over|under|into|despite|following|including|regarding|via|per)\b)[a-z]{2,}\b");
+        @"\b(?:Mr|Mrs|Ms|Mx|Miss|Dr)\.?\s+[A-Z][A-Za-z\-]*(?:['’][A-Z][A-Za-z\-]*)?(?:\s+[A-Z][A-Za-z\-]*(?:['’][A-Z][A-Za-z\-]*)?)?\s+(?:[a-z]+ly\s+|(?:also|still|now|then|only|never|first|again|initially|subsequently|later|currently|previously|recently)\s+)?(?![a-z]+ing\b)(?!(?:and|or|with|to|at|in|on|of|for|by|from|as|within|during|after|before|who|which|that|since|until|about|over|under|into|despite|following|including|regarding|via|per)\b)[a-z]{2,}\b");
 
     // "Crestor blocks ...", "Analgesia comprises ...".
     // Cross-profession repair (18 Sep 2026): only an "-ly" adverb could sit between the subject
@@ -149,7 +149,7 @@ public sealed partial class WritingRuleEngine
 
     // "His family shares most meals.", "Mrs Whitfield's risk factors ...".
     private static readonly Regex SaG1DeterminerSubjectVerbRe = new(
-        @"^(?:(?:His|Her|Their|Its|The|This|That|My|Our|Your|A|An)\s+|(?:(?:Mr|Mrs|Ms|Miss|Dr)\s+)?[A-Z][A-Za-z\-]*['’]s\s+)(?:[A-Za-z][A-Za-z\-]*\s+){0,3}?[a-z]{2,}s(?<!ss)(?<!us)(?<!is)(?<!as)\s+(?!(?:of|and|or|in|on|at|with|without|for|to|from|by|as|after|before|during|since|until|over|under|above|below|between|within|including|despite|via|per|than|that|which|who|while|when|where|whereas|because|although|but|nor|so|if)\b)[a-z]");
+        @"^(?:(?:His|Her|Their|Its|The|This|That|My|Our|Your|A|An)\s+|(?:(?:Mr|Mrs|Ms|Mx|Miss|Dr)\s+)?[A-Z][A-Za-z\-]*['’]s\s+)(?:[A-Za-z][A-Za-z\-]*\s+){0,3}?[a-z]{2,}s(?<!ss)(?<!us)(?<!is)(?<!as)\s+(?!(?:of|and|or|in|on|at|with|without|for|to|from|by|as|after|before|during|since|until|over|under|above|below|between|within|including|despite|via|per|than|that|which|who|while|when|where|whereas|because|although|but|nor|so|if)\b)[a-z]");
 
     private const string SaG1BaseVerbs =
         "live|work|respond|smoke|drink|take|report|remain|require|include|show|reveal|suggest|indicate|confirm|demonstrate|continue|cease|stop|start|begin|end|attend|occur|persist|need|want|use|feel|agree|decline|prefer|accept|visit|help|provide|radiate|worsen|improve|recur|resolve|settle|appear|seem|become|know|understand|deny|complain|describe|experience|find|enjoy|sleep|eat|cause|keep|receive|plan|return|state|worry|await|involve|affect|limit|reduce|increase|contain|allow|lead|see|suffer|follow|fluctuate|deteriorate|develop|produce|vary|exceed|subside|precede|trigger|prevent|reflect|swell|ache|bleed|hurt|place|share|last|spread|tolerate|consist|comprise|arise|shake|tremble|itch|wake|snore|cough|wheeze|sweat|faint|cope|manage|walk|average|range|wax|wane";
@@ -250,7 +250,7 @@ public sealed partial class WritingRuleEngine
     private static readonly Regex SaG1ByStartRe = new(@"^\s+by\b");
 
     private static readonly Regex SaG1SubjectStartRe = new(
-        @"^(?:The|A|An|His|Her|Their|Its|This|These|Those|He|She|They|It|I|We|Mr|Mrs|Ms|Miss|Dr)\b");
+        @"^(?:The|A|An|His|Her|Their|Its|This|These|Those|He|She|They|It|I|We|Mr|Mrs|Ms|Mx|Miss|Dr)\b");
 
     private static readonly HashSet<string> SaG1AdjectivalEdWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -270,8 +270,13 @@ public sealed partial class WritingRuleEngine
         "than", "between", "within", "through", "throughout", "against", "alongside", "including", "per",
     };
 
+    private static readonly Regex SaG1ParentheticalRe = new(@"\s*\([^()]*\)");
+
     private static bool SaG1HasFiniteEvidence(string x)
     {
+        // A bracketed aside between the subject and its verb ("Mr Lee (aged 55) jogs ...") hides the subject-verb pair.
+        var unbracketed = SaG1ParentheticalRe.Replace(x, "");
+        if (unbracketed.Length != x.Length && SaG1HasFiniteEvidence(unbracketed)) return true;
         if (SaG1AuxRe.IsMatch(x) || SaG1IrregularPastRe.IsMatch(x) || SaG1HomographPastRe.IsMatch(x)
             || SaG1PronounSubjectRe.IsMatch(x) || SaG1DemonstrativeSubjectRe.IsMatch(x) || SaG1TitledSubjectRe.IsMatch(x)
             || SaG1InitialNounVerbRe.IsMatch(x) || SaG1DeterminerSubjectVerbRe.IsMatch(x)

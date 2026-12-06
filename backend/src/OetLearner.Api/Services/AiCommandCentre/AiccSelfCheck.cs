@@ -111,11 +111,36 @@ public static class AiccSelfCheck
             && AiccLedgerService.CredentialOf("anthropic " + AiccLedgerService.FingerprintUnavailable, AiccLedgerService.FundingUnverified) == "no_key_found"
             && AiccLedgerService.CredentialOf("anthropic 1a2b", AiccLedgerService.FundingApiCredit) == "platform_api_key",
             "subscription_account / no_key_found / platform_api_key");
-        var order = Writing.AiccWrAssessService.FullProviderLabel;
-        check("Final fixes A-01", "A full assessment on the live grading order pauses until the owner authorises it",
-            AiccLedgerService.FundingRefusal(order, AiccLedgerService.FundingUnverified, true, none) is not null
-            && AiccLedgerService.FundingRefusal(order, AiccLedgerService.FundingUnverified, true, [order]) is null,
-            order + ": paused when not on the authorised list, allowed once listed");
+        // A-01, corrected after the all-profession QA (6 Dec 2026): the gate read "writing-grading-order", a name no provider has, so it could never verify anything. A full
+        // assessment now reads the providers of the grading order one by one and runs only on those that pass.
+        AiccRouteHop Hop(string provider, string funding, IReadOnlyList<string> authorised)
+            => new(provider, funding, AiccLedgerService.RouteWhy(provider, funding, true, authorised));
+        var apiHop = Hop("anthropic", AiccLedgerService.FundingApiCredit, none);
+        var maxHop = Hop("writing-claude-sub", AiccLedgerService.FundingSubscription, none);
+        var geminiHop = Hop("gemini-text", AiccLedgerService.FundingUnverified, none);
+        var mixed = new Writing.AiccWrFullRoute([maxHop, apiHop, geminiHop], [], [], false);
+        check("Final fixes A-01", "A full assessment runs only on the providers that pass the funding gate",
+            mixed.GradeAllowed.SequenceEqual(["anthropic"]) && mixed.GradeRefusal() is null,
+            "grading order writing-claude-sub, anthropic, gemini-text: allowed " + string.Join(", ", mixed.GradeAllowed));
+        var authorisedMax = Hop("writing-claude-sub", AiccLedgerService.FundingSubscription, ["writing-claude-sub"]);
+        check("Final fixes A-01", "A provider the owner authorised by its own code joins the route",
+            new Writing.AiccWrFullRoute([authorisedMax, geminiHop], [], [], false).GradeAllowed.SequenceEqual(["writing-claude-sub"]),
+            "writing-claude-sub authorised: it is the only provider allowed");
+        var blocked = new Writing.AiccWrFullRoute([maxHop, geminiHop], [], [], false).GradeRefusal();
+        check("Final fixes A-01", "With no provider cleared the run is paused and names the real providers",
+            blocked is not null && blocked.Contains("writing-claude-sub", StringComparison.Ordinal) && blocked.Contains("gemini-text", StringComparison.Ordinal)
+            && !blocked.Contains(Writing.AiccWrAssessService.FullProviderLabel, StringComparison.Ordinal) && blocked.Contains("Nothing was charged", StringComparison.Ordinal),
+            blocked ?? "not paused");
+        check("Final fixes A-01", "An empty grading order is paused with its own reason",
+            new Writing.AiccWrFullRoute([], ["anthropic: API credit exhausted (credit guard)"], [], false).GradeRefusal() is { } emptyOrder
+            && emptyOrder.Contains("no usable provider", StringComparison.Ordinal) && emptyOrder.Contains("credit guard", StringComparison.Ordinal),
+            "no hop left in the saved order");
+        check("Final fixes A-01", "The secondary review runs only when its whole order is cleared",
+            new Writing.AiccWrFullRoute([apiHop], [], [apiHop], true).ReviewRuns
+            && !new Writing.AiccWrFullRoute([apiHop], [], [apiHop, maxHop], true).ReviewRuns
+            && new Writing.AiccWrFullRoute([apiHop], [], [apiHop, maxHop], true).ReviewSkipNote is { } skip && skip.Contains("writing-claude-sub", StringComparison.Ordinal)
+            && new Writing.AiccWrFullRoute([apiHop], [], [], false).ReviewSkipNote is null,
+            "a reviewer order with one uncleared provider is left out and the note names it");
 
         // A-01: no silent paid fallback. A route with a fallback provider tries only its first provider unless the admin allows fallback.
         var route = new Speaking.AiccSpModelRoute("anthropic", "model-a", null, new Speaking.AiccSpModelRoute("openai", "model-b", null, null));
@@ -316,6 +341,7 @@ public static class AiccSelfCheck
         FinalFixRows(Check);
         Speaking.AiccSpFinalFixesSelfCheck.Run(Check);
         Writing.AiccWrAssessSelfCheck.Run(Check);
+        Writing.AiccWrQaFixesSelfCheck.Rows(Check);
 
         var failed = cases.Count(c => !c.Ok);
         return new AiccSelfCheckReport(DateTimeOffset.UtcNow, cases.Count, cases.Count - failed, failed, cases);

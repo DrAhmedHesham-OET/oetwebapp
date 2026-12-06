@@ -85,6 +85,9 @@ public static class AiccSpDisclosure
             _ => "Disclose only when the candidate has earned it.",
         };
     }
+
+    /// <summary>The ONE printed rule of a fact (trigger plus every alsoAccept). The role-player script, the persona and the patient prompt all use it, so they cannot diverge.</summary>
+    public static string Rule(AiccSpFact fact) => Describe(fact.Disclosure, fact.Trigger, fact.AlsoAccept);
 }
 
 public sealed record AiccSpTask(int Index, string Id, string Text, bool IdSupplied);
@@ -455,4 +458,71 @@ public static class AiccSpText
     public static bool HasReassurance(string line) => SafeMatch(Reassurance, Normalize(line));
 
     public static bool HasCoaching(string line) => !string.IsNullOrWhiteSpace(line) && SafeMatch(Coaching, line);
+
+    // QA 6 Dec 2026: words that say HOW a trigger is asked, never WHAT about, so they cannot arm a fact on their own.
+    private static readonly HashSet<string> TriggerGeneric = new(StringComparer.Ordinal)
+    {
+        "ask", "asks", "asked", "asking", "candidate", "patient", "client", "owner", "carer", "relative", "question", "enquire", "enquires", "inquire",
+        "inquires", "explore", "explores", "mention", "mentions", "discus", "discuss", "raise", "raises", "today", "day", "time", "now", "well", "doing",
+        "feel", "feeling", "thing", "more", "history", "detail", "specific", "specifically", "directly", "open", "general", "current", "currently",
+        "recent", "recently", "how", "his", "her", "their", "topic",
+    };
+
+    // A line made only of these words (after a self-introduction is removed) is a greeting, never a question about a hidden fact.
+    private static readonly HashSet<string> GreetingWords = new(StringComparer.Ordinal)
+    {
+        "hello", "hey", "hiya", "good", "morning", "afternoon", "evening", "today", "nice", "meet", "pleased", "welcome", "thank", "thanks", "come",
+        "coming", "seat", "please", "name", "call", "prefer", "introduce", "myself", "fine", "okay", "doing", "there", "dear", "lovely", "great",
+        "doctor", "nurse", "dentist", "pharmacist", "physiotherapist", "physio", "radiographer", "dietitian", "dietician", "therapist", "optometrist",
+        "podiatrist", "speech", "pathologist", "vet", "veterinarian", "surgeon", "student", "here", "team", "practice", "clinic", "hospital", "ward",
+        "one", "who", "will", "looking", "after", "seeing", "see", "first", "let", "start",
+    };
+
+    private static readonly Regex SelfIntroduction = new(
+        @"\b(?:i am|i m|my name is|this is|im)\s+(?:(?:dr|doctor|nurse|mr|mrs|ms|miss)\s+)?[a-z]+(?:\s+[a-z]+)?",
+        RegexOptions.CultureInvariant, RegexTimeout);
+
+    private static readonly string[] RootSuffixes = ["ings", "ing", "ers", "er", "ed", "es", "s"];
+
+    /// <summary>A crude word root so "smoke", "smokes", "smoker" and "smoking" compare equal in trigger matching.</summary>
+    public static string Root(string token)
+    {
+        foreach (var suffix in RootSuffixes)
+        {
+            if (token.Length - suffix.Length >= 3 && token.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                token = token[..^suffix.Length];
+                break;
+            }
+        }
+
+        return token.Length > 3 && token.EndsWith('e') ? token[..^1] : token;
+    }
+
+    /// <summary>The distinctive word roots of a trigger topic (generic asking words removed). When every word is generic, all of them are kept.</summary>
+    public static IReadOnlyList<string> TriggerRoots(string? trigger)
+    {
+        var tokens = Tokens(trigger);
+        var distinctive = tokens.Where(t => !TriggerGeneric.Contains(t)).ToList();
+        return (distinctive.Count > 0 ? distinctive : tokens.ToList()).Select(Root).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>True when the line is only a greeting or a self-introduction ("Hello, good morning, I am Dr Khan, how are you today?").</summary>
+    public static bool IsGreetingOnly(string? line)
+    {
+        var norm = Normalize(line);
+        if (norm.Length == 0) return false;
+        string rest;
+        try
+        {
+            rest = SelfIntroduction.Replace(norm, " ");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+
+        var hadGreeting = rest.Length != norm.Length || Normalize(line).Split(' ').Any(w => w is "hello" or "hi" or "hey" or "hiya" or "morning" or "afternoon" or "evening");
+        return hadGreeting && Tokens(rest).All(GreetingWords.Contains);
+    }
 }

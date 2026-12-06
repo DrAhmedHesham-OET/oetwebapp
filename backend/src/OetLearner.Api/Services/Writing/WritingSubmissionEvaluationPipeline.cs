@@ -2659,7 +2659,8 @@ private async Task AttachTaskModelAnswerAsync(
         int? resourceVersion,
         CancellationToken ct,
         bool freeSampleGrant = false,
-        bool adminLetterTest = false)
+        bool adminLetterTest = false,
+        IReadOnlyList<string>? allowedProviders = null)
     {
         AiGroundedPrompt prompt;
         try
@@ -2689,6 +2690,17 @@ private async Task AttachTaskModelAnswerAsync(
                     // hop while its grant runs low. Applied before the pool, which only permutes INSIDE
                     // each subscription engine group, so the demotion survives rotation untouched.
                     plan = await creditGuard.ApplyAsync(plan, logger, ct);
+                }
+                if (allowedProviders is not null)
+                {
+                    // Command Centre funding gate (A-01): the run uses only the providers the gate cleared, so it can never fall over to an unfunded one. The saved
+                    // order is untouched; the hops keep their saved positions.
+                    var dropped = plan.Hops.Where(h => !allowedProviders.Contains(h.Provider, StringComparer.OrdinalIgnoreCase)).ToList();
+                    plan = plan with
+                    {
+                        Hops = plan.Hops.Where(h => allowedProviders.Contains(h.Provider, StringComparer.OrdinalIgnoreCase)).ToList(),
+                        Skipped = [.. plan.Skipped, .. dropped.Select(h => h.Provider + ": not cleared by the funding gate")],
+                    };
                 }
                 if (accountPool is not null && accountState is not null)
                 {
@@ -2962,7 +2974,7 @@ private async Task AttachTaskModelAnswerAsync(
         // OetScoring.OetGradeLetterFromScaled — never from this raw total.
         // A complete contract is high confidence.
         return new RubricResult(c1, c2, c3, c4, c5, c6, rawTotal, ai.EstimatedScaledScore!.Value, perCriterion, topThree, "high", model,
-            ToAiGradeFindings(findings));
+            ToAiGradeFindings(findings), string.IsNullOrWhiteSpace(result.ResolvedProvider) ? null : result.ResolvedProvider);
     }
 
     private static void DemoteValidWording(RubricAiFinding finding, string? letter)
@@ -3487,7 +3499,7 @@ private async Task AttachTaskModelAnswerAsync(
     private sealed record RubricResult(int C1, int C2, int C3, int C4, int C5, int C6, int EstimatedBand,
         int EstimatedScaledScore,
         string PerCriterionFeedbackJson, string TopThreePrioritiesJson, string ConfidenceFlag, string ModelUsed,
-        IReadOnlyList<AiGradeFinding>? AiFindings = null);
+        IReadOnlyList<AiGradeFinding>? AiFindings = null, string? ProviderUsed = null);
 
     /// <summary>
     /// One AI-detected mistake, carried from the rubric call into the v1.1

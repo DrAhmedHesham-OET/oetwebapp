@@ -205,21 +205,17 @@ internal static class AiccOetPdf
                 body.Spacing(6);
                 if (!string.IsNullOrWhiteSpace(c.Task.Instruction)) body.Item().Text(c.Task.Instruction!).LineHeight(1.35f);
                 var recipient = RecipientLines(c);
-                if (recipient.Count > 0)
+                // Each standard line is printed once: an older stored instruction that already carries it is not followed by a second copy (QA 5 Dec 2026).
+                var plan = AiccWrTaskSheet.Plan(c.Task.Instruction, recipient, c.Task.Purpose, min, max);
+                if (plan.PrintRecipient)
                 {
                     body.Item().Text("Write to:").Bold();
                     body.Item().PaddingLeft(14).Text(string.Join('\n', recipient)).LineHeight(1.3f);
                 }
 
-                if (!string.IsNullOrWhiteSpace(c.Task.Purpose)) body.Item().Text(t => { t.Span("Purpose of the letter: ").Bold(); t.Span(c.Task.Purpose!.Trim()); });
-                body.Item().PaddingTop(4).Text("In your answer:").Bold();
-                foreach (var line in new[]
-                {
-                    "Expand the relevant notes into complete sentences. Do not use note form.",
-                    "Do not include irrelevant information.",
-                    "Use letter format.",
-                    $"The body of the letter should be about {min} to {max} words long.",
-                })
+                if (plan.PrintPurpose) body.Item().Text(t => { t.Span("Purpose of the letter: ").Bold(); t.Span(c.Task.Purpose!.Trim()); });
+                if (plan.PrintAnswerHeading) body.Item().PaddingTop(4).Text(AiccWrTaskSheet.AnswerHeading).Bold();
+                foreach (var line in plan.AnswerLines)
                     body.Item().Row(r =>
                     {
                         r.ConstantItem(14).Text("•");
@@ -332,7 +328,8 @@ internal static class AiccOetPdf
                 });
                 col.Item().Text("Line numbers count every line of the case notes from the top, section headings included. The candidate's case-notes sheet does not print them; the internal review pack lists each line with its number.").FontSize(8.5f).FontColor(Grey);
             }
-        });
+        // Layout rule (QA 5 Dec 2026): the model answer is always ONE page; content that would spill a few lines onto a near-empty second page is scaled down instead.
+        }, onePage: true);
     }
 
     private static void Section(ColumnDescriptor col, string heading) => col.Item().PaddingTop(6).Text(heading).Bold().FontColor(Deep);
@@ -748,8 +745,8 @@ internal static class AiccOetPdf
 
     /// <param name="candidate">True for a page a candidate is handed (the Writing case-notes sheet and answer sheet, the Speaking candidate card): its footer names the version only,
     /// never the content hash or an approver.</param>
-    /// <param name="onePage">True for a Speaking hand-out card (candidate or role-player): it must stay ONE A4 page, so content that would overflow is
-    /// scaled down to fit instead of running onto a second page. Writing pages never set it.</param>
+    /// <param name="onePage">True for a Speaking hand-out card (candidate or role-player) and the Writing model answer: it must stay ONE A4 page, so content
+    /// that would overflow is scaled down to fit instead of running onto a second, nearly empty page.</param>
     private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content,
         bool candidate = false, bool onePage = false)
     {
@@ -831,4 +828,51 @@ internal static class AiccOetPdf
     private static IContainer HeadCell(IContainer c) => c.Background(Lavender).PaddingVertical(4).PaddingHorizontal(6);
 
     private static IContainer BodyCell(IContainer c) => c.BorderBottom(0.5f).BorderColor(Edge).PaddingVertical(4).PaddingHorizontal(6);
+}
+
+/// <summary>What the Writing task box prints after the stored instruction.</summary>
+public sealed record AiccWrTaskSheetPlan(IReadOnlyList<string> AnswerLines, bool PrintAnswerHeading, bool PrintRecipient, bool PrintPurpose);
+
+/// <summary>
+/// The standard OET answer instructions the platform prints under every Writing task, and the pure rule that prints each one exactly once (production QA,
+/// 5 Dec 2026: older stored instructions already carried them, so the sheet showed them twice). The printer and the duplicate check share this one list.
+/// </summary>
+public static class AiccWrTaskSheet
+{
+    public const string AnswerHeading = "In your answer:";
+
+    public static IReadOnlyList<string> StandardLines(int min, int max) =>
+    [
+        "Expand the relevant notes into complete sentences. Do not use note form.",
+        "Do not include irrelevant information.",
+        "Use letter format.",
+        string.Create(CultureInfo.InvariantCulture, $"The body of the letter should be about {min} to {max} words long."),
+    ];
+
+    // How each standard line is recognised in a stored instruction, in the same order. The wording varies, so a key phrase decides. Matched on the
+    // normalised text (lower case, letters and digits only, single spaces, padded with a space at each end).
+    private static readonly Regex[] Signatures =
+    [
+        new(@" (?:complete sentences|note form) ", RegexOptions.CultureInvariant),
+        new(@" irrelevant information ", RegexOptions.CultureInvariant),
+        new(@" letter format ", RegexOptions.CultureInvariant),
+        new(@" \d{2,3} (?:to |and )?\d{2,3} words | words long ", RegexOptions.CultureInvariant),
+    ];
+
+    private static readonly Regex NonWord = new(@"[^a-z0-9]+", RegexOptions.CultureInvariant);
+
+    private static string Normalise(string? text) => " " + NonWord.Replace((text ?? string.Empty).ToLowerInvariant(), " ").Trim() + " ";
+
+    public static AiccWrTaskSheetPlan Plan(string? instruction, IReadOnlyList<string> recipient, string? purpose, int min, int max)
+    {
+        var text = Normalise(instruction);
+        var standard = StandardLines(min, max);
+        var lines = new List<string>();
+        for (var i = 0; i < standard.Count; i++)
+            if (!Signatures[i].IsMatch(text)) lines.Add(standard[i]);
+        var heading = lines.Count > 0 && !text.Contains(" in your answer ", StringComparison.Ordinal);
+        var printRecipient = recipient.Count > 0 && !recipient.All(line => text.Contains(Normalise(line), StringComparison.Ordinal));
+        var printPurpose = !string.IsNullOrWhiteSpace(purpose) && !text.Contains(Normalise(purpose), StringComparison.Ordinal);
+        return new AiccWrTaskSheetPlan(lines, heading, printRecipient, printPurpose);
+    }
 }

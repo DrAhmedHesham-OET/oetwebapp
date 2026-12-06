@@ -36,8 +36,8 @@ public static partial class Tunables
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrProfessions = Csv(
         "aicc.wr.professions", AreaAiccWriting, "Professions the Writing Factory may generate for",
-        "Profession names (comma separated) the generation form offers. Each must be one the platform rulebooks know (for example Medicine, Nursing, Pharmacy, Physiotherapy, Dentistry). Add a profession here only after its approved rulebook and templates exist.",
-        "Medicine,Nursing,Pharmacy,Physiotherapy,Dentistry");
+        "Profession names (comma separated) the generation and import forms offer. Each must be one the platform rulebooks know. Default: the twelve professions of the QA review (Medicine, Nursing, Pharmacy, Physiotherapy, Dentistry, Radiography, Dietetics, OccupationalTherapy, Optometry, Podiatry, SpeechPathology, Veterinary); add OtherAlliedHealth only if you want it. A profession whose rule pack is not released is still refused when its model answer is checked. A value saved here replaces this default.",
+        "Medicine,Nursing,Pharmacy,Physiotherapy,Dentistry,Radiography,Dietetics,OccupationalTherapy,Optometry,Podiatry,SpeechPathology,Veterinary");
 
     // ── Clinical safety (owner brief 5 Dec 2026, W-02) ────────────────────
 

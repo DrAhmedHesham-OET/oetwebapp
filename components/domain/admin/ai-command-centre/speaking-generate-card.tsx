@@ -159,7 +159,7 @@ export default function SpeakingGenerateCard({ readiness, onOpenAsset, onDone, o
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="Profession">
               <select className={fieldClass} value={form.profession} onChange={(e) => set('profession', e.target.value)}>
-                <option value="">Auto (from your description, otherwise {professions[0]})</option>
+                <option value="">Auto (from your description; you must name one there)</option>
                 {professions.map((p) => (
                   <option key={p} value={p}>
                     {p}

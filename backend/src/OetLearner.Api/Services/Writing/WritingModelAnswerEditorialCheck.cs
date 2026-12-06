@@ -30,7 +30,7 @@ public static class WritingModelAnswerEditorialCheck
     private static readonly Regex LetterCompleted = new(@"\b(?:was|has\s+been|have\s+been)\s+discharged\b", Opt);
     private static readonly Regex LetterPresent = new(@"\b(?:is|are)\s+being\s+discharged\b|\b(?:will|is\s+to)\s+be\s+discharged\b", Opt);
 
-    private static readonly Regex CompressedOpening = new(@"\b(?:Mr|Mrs|Ms|Miss|Dr)\s+[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)?,\s*(?:discharged|admitted|transferred)\b|,\s*discharged\s+(?:today|yesterday|this\b|on\b)[^.]*\band\s+(?:to\s+)?request\b", RegexOptions.CultureInvariant);
+    private static readonly Regex CompressedOpening = new(@"\b(?:Mr|Mrs|Ms|Mx|Miss|Dr)\s+[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)?,\s*(?:discharged|admitted|transferred)\b|,\s*discharged\s+(?:today|yesterday|this\b|on\b)[^.]*\band\s+(?:to\s+)?request\b", RegexOptions.CultureInvariant);
     private static readonly Regex IntoYourCare = new(@"\b(?:into|back\s+(?:in)?to|return(?:s|ed|ing)?\s+to|transfer(?:red|ring)?\s+to|under)\s+your\s+care\b", Opt);
     private static readonly Regex SourceSupportsCare = new(@"\b(?:your|ongoing|continued|continuing)\s+care\b|\binto\s+(?:the\s+)?care\b|\btransfer(?:red|ring)?\b|\bhand\s?over\b|\btake\s+over\b|\breturn(?:s|ed|ing)?\s+to\s+(?:the\s+)?(?:GP|community|care|home)\b|\bcare\s+of\b", Opt);
 
@@ -38,7 +38,7 @@ public static class WritingModelAnswerEditorialCheck
     private static readonly Regex ContactOffer = new(@"hesitate\s+to\s+(?:contact|call)|(?:please|kindly)\s+contact\s+me|feel\s+free\s+to\s+(?:contact|call)", Opt);
     private static readonly Regex IntroRequest = new(@"\b(?:request(?:ing)?|ask(?:ing)?|seek(?:ing)?|refer(?:ring)?)\b(?<rest>.*)$", Opt | RegexOptions.Singleline);
     private static readonly Regex ClosureVerb = new(@"\b(?:if\s+you\s+could|if\s+you\s+would|could\s+you|would\s+you)\s+(?:please\s+|kindly\s+)?(?:also\s+)?(?<verb>[a-z]+)", Opt);
-    private static readonly Regex PersonName = new(@"\b(?:Mr|Mrs|Ms|Miss|Dr)\s+[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)?(?:['’]s)?", RegexOptions.CultureInvariant);
+    private static readonly Regex PersonName = new(@"\b(?:Mr|Mrs|Ms|Mx|Miss|Dr)\s+[A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)?(?:['’]s)?", RegexOptions.CultureInvariant);
     private static readonly Regex FollowUpWord = new(@"\b(?:review|reviewed|follow[- ]up|appointment)\b", Opt);
     private static readonly Regex Word = new(@"[a-z][a-z'’-]{2,}", RegexOptions.CultureInvariant);
 

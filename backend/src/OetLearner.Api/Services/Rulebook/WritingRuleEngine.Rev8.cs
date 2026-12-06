@@ -174,7 +174,7 @@ public sealed partial class WritingRuleEngine
     }
 
     private static readonly Regex ReTitledNameRe = new(
-        @"\b(Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+([A-Z][a-zA-Z'’\-]+)(?:\s+([A-Z][a-zA-Z'’\-]+))?(?:\s+([A-Z][a-zA-Z'’\-]+))?");
+        @"\b(Mr|Mrs|Ms|Mx|Miss|Master|Dr)\.?\s+([A-Z][a-zA-Z'’\-]+)(?:\s+([A-Z][a-zA-Z'’\-]+))?(?:\s+([A-Z][a-zA-Z'’\-]+))?");
 
     private static readonly Regex ReUntitledNameRe = new(
         @"^\s*Re\s*:\s*([A-Z][a-zA-Z'’\-]+)\s+([A-Z][a-zA-Z'’\-]+)(?:\s+([A-Z][a-zA-Z'’\-]+))?\b");
@@ -229,7 +229,7 @@ public sealed partial class WritingRuleEngine
     {
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(name.Last))
-            parts.Add($@"\b(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+(?:{(name.First is null ? "" : Regex.Escape(name.First) + @"\s+")})?{Regex.Escape(name.Last)}\b");
+            parts.Add($@"\b(?:Mr|Mrs|Ms|Mx|Miss|Dr)\.?\s+(?:{(name.First is null ? "" : Regex.Escape(name.First) + @"\s+")})?{Regex.Escape(name.Last)}\b");
         if (!string.IsNullOrEmpty(name.First))
             parts.Add($@"\b{Regex.Escape(name.First)}\b");
         if (name.First is null && !string.IsNullOrEmpty(name.Last) && name.Title is null)
@@ -274,7 +274,7 @@ public sealed partial class WritingRuleEngine
         var name = ResolvePatientName(input, s);
         if (name is null || !name.HasFullName || s.Body.Length == 0) yield break;
         // A middle name ("Ms Margaret Helen Martin") is the same full name (2 Dec 2026: WR-0124/WR-0126 passed with it).
-        var re = new Regex($@"(?:(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?\s+)?{Regex.Escape(name.First!)}\s+(?:[A-Z][a-zA-Z'’\-]+\s+)?{Regex.Escape(name.Last!)}\b");
+        var re = new Regex($@"(?:(?:Mr|Mrs|Ms|Mx|Miss|Master|Dr)\.?\s+)?{Regex.Escape(name.First!)}\s+(?:[A-Z][a-zA-Z'’\-]+\s+)?{Regex.Escape(name.Last!)}\b");
         foreach (Match m in re.Matches(s.Body))
         {
             var approved = name.Child ? name.First : $"{name.Title ?? "Mr/Ms"} {name.Last}";
@@ -334,7 +334,7 @@ public sealed partial class WritingRuleEngine
     // carer by role ("his wife", "her daughter", "the carer"). Used only by the candidate ambiguity guard of
     // paragraph_start_patient_name.
     private static readonly Regex OtherPersonRe = new(
-        @"\b(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor|Sister|Nurse)\.?\s+[A-Z][a-zA-Z'’\-]+|(?i:\b(?:his|her|their)\s+(?:wife|husband|partner|mother|father|son|daughter|brother|sister|carer|friend|neighbour|parents?|children|child|GP|doctor|nurse)\b|\bthe\s+(?:wife|husband|mother|father|carer|daughter|son)\b)",
+        @"\b(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof|Professor|Sister|Nurse)\.?\s+[A-Z][a-zA-Z'’\-]+|(?i:\b(?:his|her|their)\s+(?:wife|husband|partner|mother|father|son|daughter|brother|sister|carer|friend|neighbour|parents?|children|child|GP|doctor|nurse)\b|\bthe\s+(?:wife|husband|mother|father|carer|daughter|son)\b)",
         RegexOptions.None);
 
     // OWN-W-012 — "When the patient is named, do not use 'your mother',
@@ -1013,7 +1013,7 @@ public sealed partial class WritingRuleEngine
     // apart from a parenthetical or adverbial use ("He did not, however,
     // attend" / "He was therefore referred"), which is standard English.
     private const string ClauseSubjectPattern =
-        @"(?:I|he|she|they|it|we|you|this|that|there|these|those|his|her|their|its|the|a|an|Mr|Mrs|Ms|Miss|Dr|[A-Z][a-z]+\s+(?:was|is|has|had|were|are|will|would|did|does))\b";
+        @"(?:I|he|she|they|it|we|you|this|that|there|these|those|his|her|their|its|the|a|an|Mr|Mrs|Ms|Mx|Miss|Dr|[A-Z][a-z]+\s+(?:was|is|has|had|were|are|will|would|did|does))\b";
 
     private static readonly Regex AdverbialLinkerPrecursorRe = new(
         @"\b(?:was|were|is|are|be|been|being|has|have|had|will|would|should|could|may|might|must|can|did|does|do|not)\s*,?\s*$",
@@ -1090,7 +1090,7 @@ public sealed partial class WritingRuleEngine
                 // notes never give a first name ("Mrs Daniels", WR-0220), title + surname is the full identity: demanding
                 // a first name would force an invented one (OA2 source-facts control).
                 if (input.CaseNotesText is { Length: > 0 } sourceNotes
-                    && !Regex.IsMatch(sourceNotes, @"\b(?!(?:Mr|Mrs|Ms|Miss|Master|Dr|Prof|Patient|Client|Name)\b)[A-Z][a-z]+\s+" + Regex.Escape(tokens[0]) + @"\b"))
+                    && !Regex.IsMatch(sourceNotes, @"\b(?!(?:Mr|Mrs|Ms|Mx|Miss|Master|Dr|Prof|Patient|Client|Name)\b)[A-Z][a-z]+\s+" + Regex.Escape(tokens[0]) + @"\b"))
                 {
                     yield break;
                 }
@@ -1108,7 +1108,7 @@ public sealed partial class WritingRuleEngine
             && !input.PatientIsMinor)
         {
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
-                "An adult patient's Re: line uses title + first + last name. Add the professional title (Mr/Mrs/Ms/Dr) before the full name.",
+                "An adult patient's Re: line uses title + first + last name. Add the professional title (Mr/Mrs/Ms/Mx/Dr) before the full name.",
                 Quote: reLine.Trim(),
                 FixSuggestion: $"Re: Mr/Ms {untitled.Groups[1].Value} {untitled.Groups[2].Value}");
         }
@@ -1562,8 +1562,8 @@ public sealed partial class WritingRuleEngine
         {
             var trimmed = line.Trim();
             if (trimmed.Length == 0) continue;
-            if (!Regex.IsMatch(trimmed, @"^(?:Dr|Mr|Mrs|Ms|Miss)\b")) continue;
-            var nameMatch = Regex.Match(trimmed, @"^(?:Dr|Mr|Mrs|Ms|Miss)\.?\s+(?<name>.+)$");
+            if (!Regex.IsMatch(trimmed, @"^(?:Dr|Mr|Mrs|Ms|Mx|Miss)\b")) continue;
+            var nameMatch = Regex.Match(trimmed, @"^(?:Dr|Mr|Mrs|Ms|Mx|Miss)\.?\s+(?<name>.+)$");
             if (!nameMatch.Success) continue;
             var nameTokens = Regex.Replace(nameMatch.Groups["name"].Value, @"[^A-Za-z0-9'’\-]+", " ").Trim().ToLowerInvariant();
             if (nameTokens.Length == 0) continue;
@@ -2117,7 +2117,7 @@ public sealed partial class WritingRuleEngine
         // The title after "Name:" is optional — canonical notes both with
         // ("Name: Mr Michael Weir") and without ("Name: Michael Weir") a
         // title must resolve.
-        var nameLine = Regex.Match(notes, @"Name\s*[:\-]\s*(?:(?<t>(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?)\s+)?(?<first>[A-Z][a-zA-Z'’\-]+)\s+(?<last>[A-Z][a-zA-Z'’\-]+)", RegexOptions.IgnoreCase);
+        var nameLine = Regex.Match(notes, @"Name\s*[:\-]\s*(?:(?<t>(?:Mr|Mrs|Ms|Mx|Miss|Master|Dr)\.?)\s+)?(?<first>[A-Z][a-zA-Z'’\-]+)\s+(?<last>[A-Z][a-zA-Z'’\-]+)", RegexOptions.IgnoreCase);
         if (nameLine.Success && IsTitleCaseName(nameLine.Groups["first"].Value, nameLine.Groups["last"].Value))
             return (nameLine.Groups["first"].Value, nameLine.Groups["last"].Value);
         foreach (Match m in NotesPatientNameRe.Matches(notes))
@@ -2142,7 +2142,7 @@ public sealed partial class WritingRuleEngine
         => first.Length > 0 && last.Length > 0 && char.IsUpper(first[0]) && char.IsUpper(last[0]);
 
     private static readonly Regex NotesPatientNameRe = new(
-        @"\b(?:Mr|Mrs|Ms|Miss)\.?\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b|\bPatient is\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b",
+        @"\b(?:Mr|Mrs|Ms|Mx|Miss)\.?\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b|\bPatient is\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b",
         RegexOptions.IgnoreCase);
 
 private static string? ReLineSurname(string reLine)
@@ -2244,7 +2244,7 @@ private static string? ReLineSurname(string reLine)
         // Garcia's"). Another person's full name matches neither source token
         // and is skipped — only a NEAR match to the patient's own name is a
         // spelling error.
-        foreach (Match m in Regex.Matches(input.LetterText, @"\b(?:Mr|Mrs|Ms|Miss)\.?\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b"))
+        foreach (Match m in Regex.Matches(input.LetterText, @"\b(?:Mr|Mrs|Ms|Mx|Miss)\.?\s+(?<first>[A-Z][a-z'’-]+)\s+(?<last>[A-Z][a-z'’-]+)\b"))
         {
             var first = m.Groups["first"].Value;
             var last = m.Groups["last"].Value;
@@ -2495,9 +2495,9 @@ private static string? ReLineSurname(string reLine)
         // different first name also marks a different person.
         var reLine = s.Lines[s.ReLineIndex.Value];
         var patientFirst = Regex.Match(reLine,
-            @"\b(?:Mr|Mrs|Ms|Miss)\.?\s+(?<first>[A-Z][a-zA-Z'’\-]+)\s+" + Regex.Escape(surname) + @"\b")
+            @"\b(?:Mr|Mrs|Ms|Mx|Miss)\.?\s+(?<first>[A-Z][a-zA-Z'’\-]+)\s+" + Regex.Escape(surname) + @"\b")
             .Groups["first"].Value;
-        foreach (Match m in Regex.Matches(s.Body, @"\b(?:Mr|Mrs|Ms|Miss)\.?\s+(?:(?<first>[A-Z][a-zA-Z'’\-]+)\s+)?(?<surname>" + Regex.Escape(surname) + @")\b"))
+        foreach (Match m in Regex.Matches(s.Body, @"\b(?:Mr|Mrs|Ms|Mx|Miss)\.?\s+(?:(?<first>[A-Z][a-zA-Z'’\-]+)\s+)?(?<surname>" + Regex.Escape(surname) + @")\b"))
         {
             var used = m.Value.TrimEnd(':').Split()[0].TrimEnd('.');
             if (string.Equals(used, canonical, StringComparison.OrdinalIgnoreCase)) continue;

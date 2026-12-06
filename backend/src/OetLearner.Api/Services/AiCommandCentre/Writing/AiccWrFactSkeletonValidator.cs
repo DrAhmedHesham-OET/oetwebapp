@@ -24,6 +24,14 @@ public static class AiccWrFactSkeletonValidator
         ["Pharmacy"] = ["pharmacist", "pharmacy"],
         ["Physiotherapy"] = ["physiotherapist", "physio", "physical therapist"],
         ["Dentistry"] = ["dentist", "dental", "orthodontist"],
+        // The other professions of the QA review (6 Dec 2026): without a row the writer's role was never checked for them. A word is matched inside the role, so each is a stem.
+        ["Radiography"] = ["radiographer", "radiography", "sonographer"],
+        ["Dietetics"] = ["dietitian", "dietician", "dietetic"],
+        ["OccupationalTherapy"] = ["occupational therap"],
+        ["Optometry"] = ["optometrist", "optometry", "optician"],
+        ["Podiatry"] = ["podiatrist", "podiatry", "chiropodist"],
+        ["SpeechPathology"] = ["speech patholog", "speech and language", "speech language", "speech therap"],
+        ["Veterinary"] = ["veterinar", "vet "],
     };
 
     public static bool TryDate(string? value, out DateOnly date)

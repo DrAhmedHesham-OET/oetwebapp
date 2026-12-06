@@ -58,7 +58,7 @@ public sealed partial class WritingRuleEngine
     // after a long labour", "His daughter was born on ...", "Mr Robert Taylor
     // was born on ..." for patient David Taylor) never becomes the DOB.
     private static readonly Regex SaG3BornOnRe = new(
-        @"(?:^|[.!?]\s+)(?:(?<pt>(?:The\s+)?[Pp]atient)|(?:(?<title>Mr|Mrs|Ms|Miss|Master)\.?\s+)?(?<first>[A-Z][a-zA-Z'’\-]+)(?:\s+(?<last>[A-Z][a-zA-Z'’\-]+))?)\s+was\s+born\s+on\s+",
+        @"(?:^|[.!?]\s+)(?:(?<pt>(?:The\s+)?[Pp]atient)|(?:(?<title>Mr|Mrs|Ms|Mx|Miss|Master)\.?\s+)?(?<first>[A-Z][a-zA-Z'’\-]+)(?:\s+(?<last>[A-Z][a-zA-Z'’\-]+))?)\s+was\s+born\s+on\s+",
         RegexOptions.Multiline);
 
     private static bool SaG3BornOnSubjectIsPatient(Match m, PatientNameForms? name)
@@ -181,7 +181,7 @@ public sealed partial class WritingRuleEngine
         if (name.Title is null)
         {
             if (name.First is null) return null;
-            reference = @"(?:(?:Mr|Mrs|Ms|Miss|Master)\.?\s+)?" + Regex.Escape(name.First) + @"(?:\s+" + last + ")?";
+            reference = @"(?:(?:Mr|Mrs|Ms|Mx|Miss|Master)\.?\s+)?" + Regex.Escape(name.First) + @"(?:\s+" + last + ")?";
         }
         else if (name.First is null)
         {
@@ -257,7 +257,7 @@ public sealed partial class WritingRuleEngine
         var first = Regex.Escape(name.First);
         var last = Regex.Escape(name.Last);
         var titled = name.Title is null
-            ? @"\b(?:Mr|Mrs|Ms|Miss|Master)\.?\s+" + first + @"\s+" + last + @"\b"
+            ? @"\b(?:Mr|Mrs|Ms|Mx|Miss|Master)\.?\s+" + first + @"\s+" + last + @"\b"
             : @"\b" + Regex.Escape(name.Title) + @"\.?\s+(?:" + first + @"\s+)?" + last + @"\b";
         var m = Regex.Match(s.Body,
             @"(?<!\b(?:mother|father|parents?|guardian|mum|dad|grandmother|grandfather|aunt|uncle)['’]?s?,?\s)" + titled);
@@ -289,7 +289,7 @@ public sealed partial class WritingRuleEngine
         if (!input.IsModelAnswer || s.Body.Length == 0) yield break;
         var name = ResolvePatientName(input, s);
         if (name is null || name.Child || name.First is null || name.Last is null
-            || name.Title is not ("Mr" or "Mrs" or "Ms" or "Miss")
+            || name.Title is not ("Mr" or "Mrs" or "Ms" or "Mx" or "Miss")
             || SaG3CalendarWords.Contains(name.First))
             yield break;
         var knownAge = SaG3PatientAgeAtLetterDate(input, s) ?? input.PatientAge;
@@ -307,7 +307,7 @@ public sealed partial class WritingRuleEngine
         // Hospital"), reversed "Zhang Ming", and a relative who shares the
         // first name ("his brother David").
         var bare = Regex.Match(s.Body,
-            @"(?<!\b(?:Mr|Mrs|Ms|Miss|Master|Dr|St|Saint)\.?\s+)"
+            @"(?<!\b(?:Mr|Mrs|Ms|Mx|Miss|Master|Dr|St|Saint)\.?\s+)"
             + @"(?<!\b(?:brother|sister|son|daughter|husband|wife|partner|father|mother|mum|dad|uncle|aunt|cousin|friend|carer|grandson|granddaughter)['’]?s?,?\s+)"
             + @"(?<!\b" + Regex.Escape(name.Last) + @"\s+)"
             + @"\b" + Regex.Escape(name.First) + @"\b(?!\s+[A-Z])(?!['’]s\s+[A-Z])");

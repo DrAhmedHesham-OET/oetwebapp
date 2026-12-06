@@ -30,7 +30,7 @@ public interface IWritingShowcaseService
 
 public sealed class WritingShowcaseService(LearnerDbContext db, TimeProvider clock) : IWritingShowcaseService
 {
-    private static readonly Regex NameRegex = new(@"\b(Mr|Mrs|Ms|Dr|Prof)\.?\s+[A-Z][a-zA-Z'\-]+(?:\s+[A-Z][a-zA-Z'\-]+)*", RegexOptions.Compiled);
+    private static readonly Regex NameRegex = new(@"\b(Mr|Mrs|Ms|Mx|Miss|Dr|Prof)\.?\s+[A-Z][a-zA-Z'\-]+(?:\s+[A-Z][a-zA-Z'\-]+)*", RegexOptions.Compiled);
     private static readonly Regex UntitledNameRegex = new(@"\b[A-Z][a-zA-Z'\-]+\s+[A-Z][a-zA-Z'\-]+\b", RegexOptions.Compiled);
     private static readonly Regex DateRegex = new(@"\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex DobRegex = new(@"\b(?:DOB|D\.O\.B\.|date of birth)\s*[:\-]?\s*\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+\d{2,4}\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);

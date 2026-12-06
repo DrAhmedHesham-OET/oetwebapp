@@ -45,7 +45,8 @@ export default function WritingImportPanel({ readiness, canEdit, onOpenVersion, 
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
 
   const professions = readiness?.professions ?? [];
-  const profession = form.profession || professions[0] || 'Medicine';
+  // No default: the profession picks the rulebook, so the administrator chooses it (never the first of the list, never Medicine; QA 5 Dec 2026).
+  const profession = form.profession;
 
   async function extract() {
     setBusy(true);
@@ -100,7 +101,7 @@ export default function WritingImportPanel({ readiness, canEdit, onOpenVersion, 
   const flagged = lines.filter((l) => l.flags.length > 0).length;
   const keptLines = lines.filter((l) => l.text.trim()).length;
   const canExtract = canEdit && !busy && (mode === 'file' ? file !== null : text.trim().length > 0);
-  const canConfirm = canEdit && !busy && confirmed && keptLines > 0 && form.taskInstruction.trim().length > 0;
+  const canConfirm = canEdit && !busy && confirmed && keptLines > 0 && form.taskInstruction.trim().length > 0 && profession.length > 0;
   const importerMissing = readiness !== null && !readiness.importerAvailable;
 
   return (
@@ -264,9 +265,13 @@ export default function WritingImportPanel({ readiness, canEdit, onOpenVersion, 
             </Button>
 
             <div className="grid gap-3 md:grid-cols-3">
-              <Field label="Profession">
+              <Field
+                label="Profession (required)"
+                hint={professions.length === 0 ? 'No profession is enabled for the Writing Factory. Add them on the Tunables page (aicc.wr.professions).' : undefined}
+              >
                 <select className={fieldClass} value={profession} onChange={(e) => setForm((f) => ({ ...f, profession: e.target.value }))}>
-                  {(professions.length > 0 ? professions : ['Medicine']).map((p) => (
+                  <option value="">Choose the profession</option>
+                  {professions.map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>

@@ -60,7 +60,7 @@ public sealed partial class WritingRuleEngine
         @"^[A-Z][^,.;]{1,120},\s+(?=I\s+would\b|please\b)");
 
     private static readonly Regex SaG4PatientRequestRe = new(
-        @"\bat\s+(?:his|her|their|(?:Mr|Mrs|Ms|Miss)\s+[A-Z][\w'’-]*)\s+request\b,?");
+        @"\bat\s+(?:his|her|their|(?:Mr|Mrs|Ms|Mx|Miss)\s+[A-Z][\w'’-]*)\s+request\b,?");
 
     // Request families. A compound noun such as "medication review" or
     // "endocrinologist review" is deliberately NOT an assess match, the
@@ -68,7 +68,7 @@ public sealed partial class WritingRuleEngine
     // "managed" and "treated" are not requests.
     private static readonly (string Label, Regex Pattern)[] SaG4RequestFamilies =
     [
-        ("#assess", new Regex(@"\b(?:assess(?:es|ed|ing|ments?)?|evaluat(?:e|ion)|examine)\b|\b(?:your|for|could)\s+review\b|\breview(?=\s+(?:him|her|Mr|Mrs|Ms|Miss)\b)|\bsee(?=\s+(?:him|her|Mr|Mrs|Ms|Miss)\b)", RegexOptions.IgnoreCase)),
+        ("#assess", new Regex(@"\b(?:assess(?:es|ed|ing|ments?)?|evaluat(?:e|ion)|examine)\b|\b(?:your|for|could)\s+review\b|\breview(?=\s+(?:him|her|Mr|Mrs|Ms|Mx|Miss)\b)|\bsee(?=\s+(?:him|her|Mr|Mrs|Ms|Mx|Miss)\b)", RegexOptions.IgnoreCase)),
         ("#manage", new Regex(@"\b(?:manag(?:e|es|ing|ement)|advi(?:se|ce)|guidance|treatment|opinion)\b", RegexOptions.IgnoreCase)),
         ("#admit", new Regex(@"\b(?:admit|admission)\b", RegexOptions.IgnoreCase)),
         ("#biopsy", new Regex(@"\bbiops(?:y|ies)\b", RegexOptions.IgnoreCase)),
@@ -85,7 +85,7 @@ public sealed partial class WritingRuleEngine
         "you", "could", "appreciate", "for", "your", "the", "a", "an", "of", "and", "on", "in", "with", "at",
         "earliest", "convenience", "his", "her", "him", "their", "them", "this", "these", "that", "who", "which",
         "has", "have", "is", "was", "are", "presents", "presented", "regarding", "including", "as", "by", "from",
-        "given", "urgent", "urgently", "please", "kindly", "mr", "mrs", "ms", "miss", "dr", "patient", "practice", "e",
+        "given", "urgent", "urgently", "please", "kindly", "mr", "mrs", "ms", "mx", "miss", "dr", "patient", "practice", "e",
         "further", "ongoing", "long-term", "appropriate", "full", "specialist", "possible", "query", "suspected",
         "diagnosis", "care", "condition", "review",
     };
@@ -482,8 +482,8 @@ public sealed partial class WritingRuleEngine
     // physiologist", and the verb use "asked that a neurologist review him".
     private static readonly Regex SaG4UnidiomaticRequestRe = new(
         @"\b[Pp]er\s+this\s+(?:referral|letter)\b"
-        + @"|(?<!\bexercise\s)\b(?<stem>[A-Za-z][a-z]*olog)ist\s+(?<noun>review|assessment|opinion|input)\b(?!\s+(?:him|her|them|the|this|his|their|Mr|Mrs|Ms|Miss|Dr)\b)"
-        + @"|\b[Pp]sychiatrist\s+(?<psychNoun>review|assessment|opinion|input)\b(?!\s+(?:him|her|them|the|this|his|their|Mr|Mrs|Ms|Miss|Dr)\b)");
+        + @"|(?<!\bexercise\s)\b(?<stem>[A-Za-z][a-z]*olog)ist\s+(?<noun>review|assessment|opinion|input)\b(?!\s+(?:him|her|them|the|this|his|their|Mr|Mrs|Ms|Mx|Miss|Dr)\b)"
+        + @"|\b[Pp]sychiatrist\s+(?<psychNoun>review|assessment|opinion|input)\b(?!\s+(?:him|her|them|the|this|his|their|Mr|Mrs|Ms|Mx|Miss|Dr)\b)");
 
     private static IEnumerable<LintFinding> DetectSaG4UnidiomaticRequestWording(OetRule rule, WritingLintInput input, LetterStructure s)
     {

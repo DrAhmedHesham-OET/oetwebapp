@@ -27,6 +27,8 @@ public static class AiccWrServiceCollectionExtensions
         services.AddScoped<IAiccWrRevalidationService, AiccWrRevalidationService>();
         services.AddScoped<IAiccWrExportService, AiccWrExportService>();
         services.AddScoped<IAiccWrAssessService, AiccWrAssessService>();
+        // The funding gate's reading of the providers a full assessment would really use (A-01). Reads the saved orders and the credit grants only.
+        services.AddScoped<IAiccWrFullRouteResolver, AiccWrFullRouteResolver>();
         // Letter upload (photos, PDF, Word, text) and the letter-only assessment. Both are admin-only, make no paid call by themselves and store nothing about a candidate.
         services.AddScoped<IAiccWrLetterReader, AiccWrLetterReader>();
         services.AddScoped<IAiccWrLetterOnlyAssessor, AiccWrLetterOnlyAssessor>();

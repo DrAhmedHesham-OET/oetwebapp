@@ -96,11 +96,11 @@ public sealed partial class WritingRuleEngine
         + @"|prescribe|prescribed|allow|allowed|wish|wished|ask|asked|help|helps|helped|helping|let|lets|make|makes|made|see|saw|seen|watch|watched"
         + @"|notice|noticed|observe|observed|find|found|hear|heard|keep|kept|leave|supply|supplied|issue|issued|lend|lent|award|awarded"
         + @"|have|having|get|getting|got)\s+)"
-        + @"(?<!\b(?:Mr|Mrs|Ms|Miss|Dr)\.?(?:\s+[A-Z][A-Za-z'’-]*)?\s+and\s+)";
+        + @"(?<!\b(?:Mr|Mrs|Ms|Mx|Miss|Dr)\.?(?:\s+[A-Z][A-Za-z'’-]*)?\s+and\s+)";
 
     private static readonly Regex SaG2MissingPossessiveTitledRe = new(
         SaG2PossContext
-        + @"\b(?<name>(?:Mr|Mrs|Ms|Miss|Master|Dr)\.?[ \t]+[A-Z][A-Za-z]*(?:['’-][A-Z][A-Za-z]*)*(?:[ \t]+[A-Z][A-Za-z]*(?:['’-][A-Z][A-Za-z]*)*)?)"
+        + @"\b(?<name>(?:Mr|Mrs|Ms|Mx|Miss|Master|Dr)\.?[ \t]+[A-Z][A-Za-z]*(?:['’-][A-Z][A-Za-z]*)*(?:[ \t]+[A-Z][A-Za-z]*(?:['’-][A-Z][A-Za-z]*)*)?)"
         + @"(?!['’A-Za-z])[ \t]+(?<np>" + SaG2PossNp + ")");
 
     // First names that are also months or common words are never used for the
@@ -122,7 +122,7 @@ public sealed partial class WritingRuleEngine
         {
             var firstNameRe = new Regex(
                 SaG2PossContext
-                + @"(?<!\b(?:[Ii]n|[Oo]n|[Bb]y|[Ss]ince|[Dd]uring|[Uu]ntil|[Ff]rom|[Oo]f|Mr|Mrs|Ms|Miss|Master|Dr)\.?[ \t])"
+                + @"(?<!\b(?:[Ii]n|[Oo]n|[Bb]y|[Ss]ince|[Dd]uring|[Uu]ntil|[Ff]rom|[Oo]f|Mr|Mrs|Ms|Mx|Miss|Master|Dr)\.?[ \t])"
                 + @"\b(?<name>" + Regex.Escape(first) + @")(?!['’A-Za-z])[ \t]+(?<np>" + SaG2PossNp + ")");
             hits.AddRange(firstNameRe.Matches(s.Body).Cast<Match>());
         }

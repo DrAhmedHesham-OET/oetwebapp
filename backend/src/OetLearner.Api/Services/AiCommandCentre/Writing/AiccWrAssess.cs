@@ -95,7 +95,7 @@ public interface IAiccWrAssessService
 /// </summary>
 public sealed class AiccWrAssessService(
     LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IWritingAssessmentPreflightService preflight, IAiccWrLetterOnlyAssessor letterOnly,
-    IAiccSpendGuard guard, IAiccModelCaller caller, IAiccLedgerService ledger, ILogger<AiccWrAssessService> logger) : IAiccWrAssessService
+    IAiccSpendGuard guard, IAiccModelCaller caller, IAiccWrFullRouteResolver fullRoute, ILogger<AiccWrAssessService> logger) : IAiccWrAssessService
 {
     public const string ModeFull = AiccWrLetterTypeDetector.ModeFull;
     public const string ModeLetterOnly = AiccWrLetterTypeDetector.ModeLetterOnly;
@@ -304,9 +304,10 @@ public sealed class AiccWrAssessService(
             // A full assessment is a paid grade: it passes the same spend guard as the letter-only path (the model-review switch, the Writing paid-calls
             // switch and the dollar limits), with its estimate, before a job exists.
             await guard.EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, estimate.Usd, ct);
-            // The live grading order may be served by the paid API, a Claude Max or Codex subscription account or Gemini, so the platform cannot verify what
-            // pays (owner brief 5 Dec 2026, A-01): it pauses here, before a job exists, until the owner lists it in aicc.billing.authorised_providers.
-            await ledger.EnsureFundedAsync(FullProviderLabel, ct);
+            // A-01 (owner brief 5 Dec 2026, corrected after the all-profession QA of the same day): the gate reads the providers the grader will really use, one by one,
+            // not a label no provider has. The run is limited to those that pass (verified API credit, or authorised by the owner by that provider's own code); it is
+            // paused here, before a job exists, only when none passes.
+            if ((await fullRoute.ResolveAsync(ct)).GradeRefusal() is { } refusal) throw ApiException.Conflict("aicc_funding_unverified", refusal);
         }
         else
         {
@@ -602,12 +603,17 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
                 // The same spend guard the letter-only path passes, checked again at the moment the paid grade starts (a switch or a limit may have changed
                 // while the test waited in the queue).
                 await scope.ServiceProvider.GetRequiredService<IAiccSpendGuard>().EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, estimate, ct);
+                // A-01 again at the moment the grade starts: funding may have changed while the test waited. The grader is limited to the providers that pass, and the
+                // secondary reviewer runs only when its whole order passes (the report says so when it is left out).
+                var route = await run.ServiceProvider.GetRequiredService<IAiccWrFullRouteResolver>().ResolveAsync(ct);
+                if (route.GradeRefusal() is { } refusal) throw ApiException.Conflict("aicc_funding_unverified", refusal);
                 var pipeline = run.ServiceProvider.GetRequiredService<IWritingSubmissionEvaluationPipeline>();
                 graderEntered = true;
                 result = await pipeline.AssessLetterAsync(
                     new WritingLetterAssessmentRequest(
                         input.Profession, input.LetterType, input.TaskText, input.CaseNotes, input.LetterText, input.TodayDate,
-                        Transcribed: input.Transcribed, TranscriptConfirmed: input.TranscriptConfirmed, WriterRole: input.WriterRole),
+                        Transcribed: input.Transcribed, TranscriptConfirmed: input.TranscriptConfirmed, WriterRole: input.WriterRole,
+                        AllowedProviders: route.GradeAllowed, SkipSecondaryReview: route.ReviewWouldRun && !route.ReviewRuns, SecondaryReviewSkipNote: route.ReviewSkipNote),
                     doc.CreatedBy, ct);
 
                 // Which rulebook row each finding rests on is worked out here, where the rulebook is at hand.
@@ -712,12 +718,14 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
             var finished = DateTimeOffset.UtcNow;
             var model = result?.Versions.GradingModel;
             var reason = string.IsNullOrWhiteSpace(error) ? null : (error.Length <= 300 ? error : error[..300]);
+            // The provider that really served the grade, so the row's billing account and funding read that provider; the label only when the run did not get that far.
+            var served = result?.Versions.GradingProvider;
             var entry = await scope.ServiceProvider.GetRequiredService<IAiccLedgerService>().RecordAsync(new AiccLedgerEntry
             {
                 Id = Guid.NewGuid().ToString("N"),
                 AgentId = AiccAgentTypes.WritingGenerator,
                 Kind = AiccWrAssessService.LedgerKindFull,
-                Provider = AiccWrAssessService.FullProviderLabel,
+                Provider = string.IsNullOrWhiteSpace(served) ? AiccWrAssessService.FullProviderLabel : served.Trim(),
                 Model = string.IsNullOrWhiteSpace(model) ? null : (model.Length <= 128 ? model : model[..128]),
                 LatencyMs = (int)Math.Min(int.MaxValue, (finished - startedAt).TotalMilliseconds),
                 Status = ok ? "ok" : "error",

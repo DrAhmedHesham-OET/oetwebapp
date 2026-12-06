@@ -495,7 +495,7 @@ public static class WritingStructuralMatchers
             var idx = letter.IndexOf(paragraph, cursor, StringComparison.Ordinal);
             cursor = idx + paragraph.Length;
             var hasPronoun = Regex.IsMatch(paragraph, @"\b(he|she|they)\b", RegexOptions.IgnoreCase);
-            var hasName = Regex.IsMatch(paragraph, @"\b(Mr|Mrs|Ms|Dr)\b", RegexOptions.IgnoreCase);
+            var hasName = Regex.IsMatch(paragraph, @"\b(Mr|Mrs|Ms|Mx|Dr)\b", RegexOptions.IgnoreCase);
             if (hasPronoun && !hasName)
             {
                 yield return (idx, idx + Math.Min(paragraph.Length, 240), paragraph, "Re-anchor the paragraph with the patient title (Mr/Mrs/Ms) before resuming pronouns.");

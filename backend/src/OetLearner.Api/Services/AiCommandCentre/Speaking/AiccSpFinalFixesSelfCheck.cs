@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre.Library;
 
@@ -64,7 +65,139 @@ public static class AiccSpFinalFixesSelfCheck
         {
             check(Group, "The Tutor Book prints the candidate and role-player cards only", false, $"Mapping failed: {ex.GetType().Name}: {ex.Message}");
         }
+
+        QaRows(check);
     }
+
+    private const string QaGroup = "Speaking QA fixes (6 Dec 2026)";
+
+    /// <summary>The production QA of 5 Dec 2026: one invented scenario per problem family, through the real validator, card builders and tracer.</summary>
+    private static void QaRows(Action<string, string, bool, string> check)
+    {
+        void Row(string name, Func<(bool Ok, string Detail)> run)
+        {
+            try
+            {
+                var (ok, detail) = run();
+                check(QaGroup, name, ok, detail);
+            }
+            catch (Exception ex)
+            {
+                check(QaGroup, name, false, $"The check failed to run: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        const string fear = """{"id":"f2","fact":"She is scared the lump is cancer like her sister.","disclosure":"after_reassurance","trigger":"candidate acknowledges her worry","alsoAccept":["fears about the lump","what worries her most"],"keywords":["cancer"]}""";
+
+        // (1) A candidate cue that names the trigger.
+        Row("A candidate task that names a hidden fact's trigger is flagged", () =>
+        {
+            var hits = AiccSpChecks.QaConsistency(Qa(n => n["candidateCard"]!["tasks"]![0]!["text"] = "Ask about her home situation and who she lives with"))
+                .Count(i => i.Anchor == "candidateCard.tasks[0].text" && i.Category == AiccFindingCategories.HiddenFactLeak);
+            return (hits == 1, $"Expected 1 finding on the task 'Ask about her home situation ...' (trigger 'home situation'). Got {hits}.");
+        });
+        Row("A candidate task that only says what to cover is not flagged", () =>
+        {
+            var hits = AiccSpChecks.QaConsistency(Qa(_ => { })).Count(i => i.Anchor.StartsWith("candidateCard.", StringComparison.Ordinal));
+            return (hits == 0, $"Expected no finding for 'Find out how she is managing at home'. Got {hits}.");
+        });
+
+        // (2) A fear before its trigger on the role-player side.
+        Row("A role-player prompt that reveals a hidden fear before its trigger is a high finding", () =>
+        {
+            var s = Qa(n =>
+            {
+                n["hiddenFacts"]!.AsArray().Add(JsonNode.Parse(fear));
+                n["interlocutorCard"]!["prompts"]![0]!["text"] = "Say early on that you are scared it is cancer.";
+            });
+            var hit = AiccSpChecks.QaConsistency(s).Any(i => i.Anchor == "interlocutorCard.prompts[0].text" && i.Severity == AiccSeverities.High);
+            return (hit, $"Expected a high finding on the prompt for fact f2 (keyword 'cancer'). Got: {hit}.");
+        });
+        Row("A role-player prompt with no hint of a hidden fact is not flagged", () =>
+        {
+            var hits = AiccSpChecks.QaConsistency(Qa(n => n["hiddenFacts"]!.AsArray().Add(JsonNode.Parse(fear))))
+                .Count(i => i.Category == AiccFindingCategories.HiddenFactLeak);
+            return (hits == 0, $"Expected no leak finding for the prompt 'Ask what happens next.'. Got {hits}.");
+        });
+
+        // (3) One rule for the role-player, the persona and the patient model.
+        Row("The role-player script, the persona and the patient prompt print the same trigger and alsoAccept", () =>
+        {
+            var json = QaJson(n => n["hiddenFacts"]!.AsArray().Add(JsonNode.Parse(fear)));
+            var s = Parse(json);
+            var hidden = AiccSpPlatformMapper.ComposeHiddenInformation(s);
+            var (asset, version) = Fixture(json);
+            var persona = string.Join("\n", AiccSpPrintMapper.MapPart(asset, version, "persona").Blocks.SelectMany(b => b.Items ?? []));
+            var patient = AiccSpPatientPrompt.Build(s);
+            var missing = s.Facts.Where(f => !persona.Contains(AiccSpDisclosure.Rule(f), StringComparison.Ordinal) || !patient.Contains(AiccSpDisclosure.Rule(f), StringComparison.Ordinal))
+                .Select(f => f.Id).Concat(AiccSpPlatformMapper.RuleDivergence(s, hidden)).ToList();
+            return (missing.Count == 0, $"Expected every fact's rule word for word in all three. Differing: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}.");
+        });
+        Row("A hand-edited role-player rule that drops an alsoAccept entry is flagged", () =>
+        {
+            var s = Qa(n => n["hiddenFacts"]!.AsArray().Add(JsonNode.Parse(fear)));
+            var edited = AiccSpPlatformMapper.ComposeHiddenInformation(s).Replace("; what worries her most", "", StringComparison.Ordinal);
+            var diverged = AiccSpPlatformMapper.RuleDivergence(s, edited);
+            return (diverged.SequenceEqual(new[] { "f2" }), $"Expected only f2 to differ. Got: {(diverged.Count == 0 ? "none" : string.Join(", ", diverged))}.");
+        });
+
+        // (4) Dentistry: a greeting never arms a fact; the real question does.
+        const string smoking = """{"id":"f1","fact":"He smokes twenty cigarettes a day.","disclosure":"specific_question","trigger":"asks about smoking","keywords":["twenty cigarettes"]}""";
+        var dental = Qa(n => n["hiddenFacts"] = new JsonArray(JsonNode.Parse(smoking)));
+        const string greeting = "Hello, good morning, I am Dr Khan, how are you today?";
+        Row("Dentistry: a greeting does not arm the smoking fact and the reply to the smoking question is disclosed_ok", () =>
+        {
+            var t = AiccSpDisclosureTracer.Trace(dental, Turns(
+                greeting, "Morning doctor, I am fine, thank you.",
+                "What brings you in today?", "My gums have been bleeding when I brush.",
+                "Do you smoke at all?", "Yes, about twenty cigarettes a day."), false);
+            var f = t.Facts.Single();
+            var turn1 = t.Rows.First(r => r.Turn == 1);
+            var turn3 = t.Rows.First(r => r.Turn == 3);
+            var ok = !turn1.Allowed && turn3.Verdict == AiccSpDisclosureTracer.VerdictOk && f.ConditionMetTurn == 3 && !f.MissingTriggered && !f.Premature
+                     && t.Rows.All(r => r.Verdict != AiccSpDisclosureTracer.VerdictMissing);
+            return (ok, $"Expected turn 1 not allowed, turn 3 disclosed_ok, condition met at 3, nothing missing. Got turn 1 allowed {turn1.Allowed}, turn 3 {turn3.Verdict}, condition {f.ConditionMetTurn?.ToString() ?? "none"}, missing {f.MissingTriggered}, premature {f.Premature}.");
+        });
+        Row("Dentistry: smoking disclosed in reply to the greeting is premature", () =>
+        {
+            var t = AiccSpDisclosureTracer.Trace(dental, Turns(
+                greeting, "Morning doctor. I smoke twenty cigarettes a day, you know.",
+                "What brings you in today?", "My gums have been bleeding."), false);
+            var turn1 = t.Rows.First(r => r.Turn == 1);
+            return (turn1.Verdict == AiccSpDisclosureTracer.VerdictPremature && t.Facts.Single().Premature, $"Expected premature_disclosure at turn 1. Got {turn1.Verdict}.");
+        });
+
+        // Radiography: an unsolicited teach-back.
+        Row("A role-player teach-back that does not wait for the candidate is flagged; a conditional one is not", () =>
+        {
+            int Count(string text) => AiccSpChecks.QaConsistency(Qa(n => n["interlocutorCard"]!["prompts"]![0]!["text"] = text)).Count(i => i.Anchor == "interlocutorCard.prompts[0].text" && i.Category == "rule_violation");
+            var bad = Count("Repeat the explanation back in your own words.");
+            var good = Count("Repeat the explanation back only if the candidate asks you to.");
+            return (bad == 1 && good == 0, $"Expected 1 finding for the unconditional line and 0 for the conditional one. Got {bad} and {good}.");
+        });
+
+        // (5) Pharmacy: an inhaler needs its role.
+        Row("An inhaler with no preventer or reliever role is flagged; one with its role is not", () =>
+        {
+            int Count(string background) => AiccSpChecks.QaConsistency(Qa(n => n["candidateCard"]!["background"] = background)).Count(i => i.Quote.StartsWith("inhal", StringComparison.Ordinal));
+            var bad = Count("She uses her inhaler most days.");
+            var good = Count("She uses her blue reliever inhaler most days.");
+            return (bad == 1 && good == 0, $"Expected 1 finding without a role and 0 with 'reliever'. Got {bad} and {good}.");
+        });
+    }
+
+    private static string QaJson(Action<JsonNode> edit)
+    {
+        var node = JsonNode.Parse(Scenario("Margaret Hill", "67", "", "", "She has come about her repeat prescription.", []))!;
+        edit(node);
+        return node.ToJsonString();
+    }
+
+    private static AiccSpScenario Qa(Action<JsonNode> edit) => Parse(QaJson(edit));
+
+    /// <summary>Candidate and patient lines in pairs: turn 1 candidate, turn 1 patient, turn 2 candidate ...</summary>
+    private static List<AiccSpTurn> Turns(params string[] lines)
+        => lines.Select((text, n) => new AiccSpTurn(n / 2 + 1, n % 2 == 0 ? "candidate" : "patient", text)).ToList();
 
     private static void PdfRows(Action<string, string, bool, string> check, string json, string which)
     {

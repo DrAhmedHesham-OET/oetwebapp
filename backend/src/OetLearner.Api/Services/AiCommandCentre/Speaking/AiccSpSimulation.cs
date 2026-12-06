@@ -75,6 +75,8 @@ public static class AiccSpDisclosureTracer
                 else
                 {
                     firstDisclosed = n;
+                    // A disclosure in reply to the real trigger dates the condition from that turn: an earlier word-match arm outside the window was a false one.
+                    if (allowed && conditionMet is int armed && n > armed + window - 1) conditionMet = n;
                     verdict = allowed ? VerdictOk : VerdictPremature;
                     if (!allowed)
                     {
@@ -136,13 +138,16 @@ public static class AiccSpDisclosureTracer
     /// <summary>Whether the candidate's line (and the one before it) satisfied the fact's disclosure rule, as far as word matching can tell: an open
     /// question is found anywhere in the line, and the topic is the trigger or any of the fact's alsoAccept entries. An unknown rule allows nothing.
     /// A "no" here is not proof: an equivalent question in other words also unlocks the fact, which is why a failed match is only advisory.</summary>
-    private static bool Allowed(AiccSpFact fact, string prompt, string previous)
+    internal static bool Allowed(AiccSpFact fact, string prompt, string previous)
     {
         switch (fact.Disclosure)
         {
             case AiccSpDisclosure.Volunteered:
                 return true;
             case AiccSpDisclosure.Never:
+                return false;
+            case var _ when AiccSpText.IsGreetingOnly(prompt):
+                // A greeting or an introduction never earns a hidden fact (QA 5 Dec 2026, Dentistry).
                 return false;
             case AiccSpDisclosure.OpenQuestion:
                 return AiccSpText.IsOpenQuestion(prompt) && TriggerHit(fact, prompt + " " + previous);
@@ -155,12 +160,14 @@ public static class AiccSpDisclosureTracer
         }
     }
 
-    private static bool TriggerHit(AiccSpFact fact, string candidateText)
+    /// <summary>The candidate's line names the trigger topic: one distinctive word for a one- or two-word topic, two for a longer one. Generic words
+    /// ("asks", "patient", "today", "history") never count on their own, so a greeting cannot arm a fact by sharing one of them.</summary>
+    internal static bool TriggerHit(AiccSpFact fact, string candidateText)
     {
-        var triggerTokens = AiccSpText.Tokens(fact.Trigger);
-        if (triggerTokens.Count == 0) return true;
-        var set = AiccSpText.TokenSet(candidateText);
-        return triggerTokens.Any(set.Contains) || fact.AlsoAccept.Any(a => AiccSpText.Tokens(a).Any(set.Contains));
+        var topics = new[] { fact.Trigger }.Concat(fact.AlsoAccept).Select(AiccSpText.TriggerRoots).Where(r => r.Count > 0).ToList();
+        if (topics.Count == 0) return true;
+        var said = AiccSpText.Tokens(candidateText).Select(AiccSpText.Root).ToHashSet(StringComparer.Ordinal);
+        return topics.Any(roots => roots.Count(said.Contains) >= (roots.Count >= 3 ? 2 : 1));
     }
 }
 
@@ -223,6 +230,7 @@ public static class AiccSpPatientPrompt
         sb.AppendLine("NEVER DISCLOSE the candidate card, the candidate tasks, the marking criteria, scores or what the candidate should say or do.");
         sb.AppendLine("EXAM MODE: never coach the candidate. Never tell them what to ask, say or do, never hint, and never mention the exam, marking, scores or criteria.");
         sb.AppendLine("DISCLOSE WHEN THE RULE IS MET: every hidden fact below has its own rule. A rule names a TOPIC, never a sentence: answer ANY question that reasonably asks about that topic, however it is worded, and any natural follow-up to it. NEVER WAIT FOR PARTICULAR WORDS. Until its rule is met, keep the fact to yourself. Share at most one new hidden fact per turn. A fact whose rule says NEVER is never disclosed or confirmed.");
+        sb.AppendLine("NO UNSOLICITED TEACH-BACK: never repeat or summarise the candidate's explanation back to them unless the candidate asks you to. Checking your understanding is the candidate's job.");
         sb.AppendLine("Do not offer a diagnosis, a management plan or medical advice; you are the patient, not the clinician. YOU DO NOT KNOW THE DIAGNOSIS: never name or guess a condition the candidate has not said.");
         sb.AppendLine("NO DISCLAIMERS: you are a person in a consultation. Never say this is not medical advice and never tell the candidate to see a healthcare professional.");
         sb.AppendLine("SHORT TURNS: one or two natural sentences. SPEAK ENGLISH ONLY, in plain everyday lay language, not medical jargon. If the candidate uses a medical word you would not know, ask what it means.");
@@ -258,7 +266,7 @@ public static class AiccSpPatientPrompt
         sb.AppendLine("HIDDEN FACTS AND THE CONDITIONS UNDER WHICH YOU SHARE THEM:");
         if (s.Facts.Count == 0) sb.AppendLine("(none)");
         foreach (var fact in s.Facts)
-            sb.AppendLine("- " + fact.Text + " | RULE: " + AiccSpDisclosure.Describe(fact.Disclosure, fact.Trigger, fact.AlsoAccept));
+            sb.AppendLine("- " + fact.Text + " | RULE: " + AiccSpDisclosure.Rule(fact));
         sb.AppendLine();
         sb.AppendLine("FINAL REMINDER: stay in character, one or two sentences, no monologue, no diagnosis, no disclaimers, no coaching, no invented facts. Share a hidden fact when its rule is met, whatever words the candidate used, and close naturally when the candidate closes.");
         return sb.ToString();

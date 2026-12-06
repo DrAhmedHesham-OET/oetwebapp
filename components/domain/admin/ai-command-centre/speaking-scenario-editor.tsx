@@ -70,7 +70,7 @@ function makeId(): string {
 
 export const BLANK_SCENARIO = {
   cardType: 'first_visit',
-  profession: 'Medicine',
+  profession: '',
   title: '',
   topic: '',
   setting: '',
@@ -145,7 +145,7 @@ function parse(json: string): { state: EditorState; original: Obj } | null {
     original: root,
     state: {
       cardType: str(root.cardType) || 'first_visit',
-      profession: str(root.profession) || 'Medicine',
+      profession: str(root.profession),
       title: str(root.title),
       topic: str(root.topic),
       setting: str(root.setting),
@@ -345,6 +345,10 @@ export default function SpeakingScenarioEditor({
 
   async function save() {
     if (!state) return;
+    if (!state.profession.trim()) {
+      setMessage({ tone: 'error', text: 'Choose a profession before saving. No profession is used by default.' });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -399,6 +403,9 @@ export default function SpeakingScenarioEditor({
             </Field>
             <Field label="Profession">
               <select className={fieldClass} value={state.profession} onChange={(e) => set('profession', e.target.value)}>
+                <option value="" disabled>
+                  Choose a profession
+                </option>
                 {PROFESSIONS.map((p) => (
                   <option key={p} value={p}>
                     {p}

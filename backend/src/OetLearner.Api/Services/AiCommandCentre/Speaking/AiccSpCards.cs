@@ -192,14 +192,12 @@ public static class AiccSpPlatformMapper
     }
 
     public static string ComposeHiddenInformation(AiccSpScenario s)
-    {
-        // The equivalent questions (alsoAccept) are written in only while the whole text still fits the script field: the rule itself already says
-        // "any question that reasonably asks about", so leaving them out never brings back an exact-phrase trigger.
-        var full = string.Join("\n", s.Facts.Select(f => "- " + f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger, f.AlsoAccept) + "]"));
-        return full.Length <= HiddenMax
-            ? full
-            : string.Join("\n", s.Facts.Select(f => "- " + f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger) + "]"));
-    }
+        // QA 6 Dec 2026: alsoAccept is never dropped, or the role-player's triggers become narrower than the persona's; an overlong text is blocked by the validator.
+        => string.Join("\n", s.Facts.Select(f => "- " + f.Text + " [" + AiccSpDisclosure.Rule(f) + "]"));
+
+    /// <summary>The ids of facts whose canonical rule (<see cref="AiccSpDisclosure.Rule"/>) is not printed word for word in the role-player's hidden information.</summary>
+    public static IReadOnlyList<string> RuleDivergence(AiccSpScenario s, string rolePlayerHiddenInformation)
+        => s.Facts.Where(f => !(rolePlayerHiddenInformation ?? "").Contains("[" + AiccSpDisclosure.Rule(f) + "]", StringComparison.Ordinal)).Select(f => f.Id).ToList();
 
     public static string ComposePatientBackground(AiccSpScenario s)
     {
@@ -329,7 +327,7 @@ public sealed class AiccSpPrintMapper : IAiccPrintMapper
 
     /// <summary>One clinical fact as the internal persona prints it: the fact, its disclosure rule with the equivalent questions, and why it exists.</summary>
     private static string PersonaFactLine(AiccSpFact f)
-        => f.Text + " [" + AiccSpDisclosure.Describe(f.Disclosure, f.Trigger, f.AlsoAccept) + "]" + (f.Purpose.Length > 0 ? " Purpose: " + f.Purpose : "");
+        => f.Text + " [" + AiccSpDisclosure.Rule(f) + "]" + (f.Purpose.Length > 0 ? " Purpose: " + f.Purpose : "");
 
     /// <summary>The three separate outputs of one scenario (owner brief 1 Dec 2026): candidate card, role-player card and internal persona.</summary>
     public static readonly string[] Parts = ["candidate", "roleplayer", "persona"];

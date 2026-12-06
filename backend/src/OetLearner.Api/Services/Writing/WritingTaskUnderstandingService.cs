@@ -193,7 +193,7 @@ public static class WritingTaskUnderstandingService
         if (Regex.IsMatch(text, @"\b(?:to|address(?:ing)?\s+(?:(?:a|the)\s+)?(?:letter\s+)?to)\s+(?:the\s+)?(?:(?:director|head|chief|manager|president|chair(?:man|person)?|coordinator|secretary|registrar)\s+of\s+(?:the\s+)?)?(?:(?!at\b)[\w\.'\-]+\s+){0,6}(?:clinic|hospital|centre|center|facility|department|ward|unit|practice|nursing\s+home|care\s+home|retirement\s+home|hospice|rehab(?:ilitation)?\s+centre|team|service|school|foundation|board|association|institute|authority|section)\b", RegexOptions.IgnoreCase)) return "health_facility";
         // Family / lay recipients: parents, guardians, next of kin, carers.
         if (Regex.IsMatch(text, @"\b(?:parents?|guardian|next\s+of\s+kin|family|daughter|son|carer|caregiver|care-giver|spouse)\b", RegexOptions.IgnoreCase)) return "family";
-        if (Regex.IsMatch(text, @"\b(?:Mr|Mrs|Ms|Miss|Prof|Professor)\.?\s+[A-Z][a-z]+", RegexOptions.IgnoreCase)) return "named_recipient";
+        if (Regex.IsMatch(text, @"\b(?:Mr|Mrs|Ms|Mx|Miss|Prof|Professor)\.?\s+[A-Z][a-z]+", RegexOptions.IgnoreCase)) return "named_recipient";
         // OCR tolerance: scanned prompts often render "a" as "@".
         if (Regex.IsMatch(text, @"(?i:\b(?:write|address(?:ing)?|send|refer(?:ral)?)\s+(?:(?:a|the|an|@)\s+)?(?:(?:urgent|routine|formal|discharge|transfer|referral)\s+)?(?:letter\s+(?:of\s+\w+\s+)?)?to\s+(?:the\s+)?(?!(?:the\s+|this\s+|that\s+)?(?:patient|hospital|clinic|centre|center|ward|department)\b))(?-i:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)")) return "named_recipient";
 

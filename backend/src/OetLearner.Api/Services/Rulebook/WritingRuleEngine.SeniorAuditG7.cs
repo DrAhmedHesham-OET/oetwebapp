@@ -96,14 +96,14 @@ public sealed partial class WritingRuleEngine
         @"\baddress\s+(?:the|your)\s+letter\s+to\b", RegexOptions.IgnoreCase);
 
     private static readonly Regex SaG7RegionEndRe = new(
-        @"\bIn your answer\b|\n[ \t]*\n|(?<!\b(?:Dr|Mr|Mrs|Ms|St|Rd|Mt|Prof|No))\.(?=\s|$)",
+        @"\bIn your answer\b|\n[ \t]*\n|(?<!\b(?:Dr|Mr|Mrs|Ms|Mx|St|Rd|Mt|Prof|No))\.(?=\s|$)",
         RegexOptions.IgnoreCase);
 
     // The task's recipient, when the recipient instruction opens with a titled
     // name: "Dr Anne Childers MBBS FRANZCOG", "Dr S Leyshon", "Dr. Helena Vance".
     // Post-nominals are all-capital tokens (MBBS, FRANZCOG, MRCP(UK)) or PhD.
     private static readonly Regex SaG7TaskRecipientNameRe = new(
-        @"^(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor)\.?[ \t]+(?<name>[A-Z][A-Za-z'’\-]*(?:[ \t]+[A-Z][A-Za-z'’\-]*){1,2}?)(?<post>(?:[ \t]+(?:[A-Z]{2,}[A-Z()]*|PhD))*)(?=[ \t]*(?:[,;\n.]|$))");
+        @"^(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof|Professor)\.?[ \t]+(?<name>[A-Z][A-Za-z'’\-]*(?:[ \t]+[A-Z][A-Za-z'’\-]*){1,2}?)(?<post>(?:[ \t]+(?:[A-Z]{2,}[A-Z()]*|PhD))*)(?=[ \t]*(?:[,;\n.]|$))");
 
     private static readonly Regex SaG7UkPostcodeRe = new(
         @"\b[A-Z]{1,2}\d[A-Z\d]?[ \t]+\d[A-Z]{2}\b");
@@ -114,11 +114,11 @@ public sealed partial class WritingRuleEngine
     private static readonly Regex SaG7NumericPostcodeRe = new(
         @"(?<=[A-Za-z][ \t,]+)(?<!\b(?i:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|in|since|from|of|by|until|year)[ \t,]+)\b\d{4}\b(?=[ \t]*(?:[,;.\n]|$))");
 
-    private static readonly Regex SaG7TitledLineRe = new(@"^(?:Dr|Mr|Mrs|Ms|Miss|Prof|Professor)\b");
+    private static readonly Regex SaG7TitledLineRe = new(@"^(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof|Professor)\b");
 
     private static readonly HashSet<string> SaG7AddressStopWords = new(StringComparer.Ordinal)
     {
-        "the", "of", "and", "at", "for", "in", "on", "to", "an", "dr", "mr", "mrs", "ms", "miss", "prof", "professor",
+        "the", "of", "and", "at", "for", "in", "on", "to", "an", "dr", "mr", "mrs", "ms", "mx", "miss", "prof", "professor",
     };
 
     // Standard address abbreviations and their expansions are the same
@@ -177,8 +177,8 @@ public sealed partial class WritingRuleEngine
         var normalisedTask = Regex.Replace(task, @"[^A-Za-z0-9'’\-]+", " ").ToLowerInvariant();
         for (var i = 0; i < blockLines.Count; i++)
         {
-            if (!Regex.IsMatch(blockLines[i], @"^(?:Dr|Mr|Mrs|Ms|Miss)\b")) continue;
-            var nameMatch = Regex.Match(blockLines[i], @"^(?:Dr|Mr|Mrs|Ms|Miss)\.?\s+(?<name>.+)$");
+            if (!Regex.IsMatch(blockLines[i], @"^(?:Dr|Mr|Mrs|Ms|Mx|Miss)\b")) continue;
+            var nameMatch = Regex.Match(blockLines[i], @"^(?:Dr|Mr|Mrs|Ms|Mx|Miss)\.?\s+(?<name>.+)$");
             if (!nameMatch.Success) continue;
             var nameTokens = Regex.Replace(nameMatch.Groups["name"].Value, @"[^A-Za-z0-9'’\-]+", " ").Trim().ToLowerInvariant();
             if (nameTokens.Length == 0) continue;
@@ -303,7 +303,7 @@ public sealed partial class WritingRuleEngine
         if (!task.Contains(role, StringComparison.OrdinalIgnoreCase)) yield break;
         // "Dr Phillip Wright, a surgical registrar": the task names the person,
         // so the salutation is the person's name, not the role.
-        if (Regex.IsMatch(task, @"\b(?:Dr|Mr|Mrs|Ms|Miss|Prof)\.?\s+[A-Z][A-Za-z'’\-]*(?:\s+[A-Z][A-Za-z'’\-]*){0,2}\s*,?\s*(?:(?i:a|an|the)\s+)?(?i:" + Regex.Escape(role) + @")")) yield break;
+        if (Regex.IsMatch(task, @"\b(?:Dr|Mr|Mrs|Ms|Mx|Miss|Prof)\.?\s+[A-Z][A-Za-z'’\-]*(?:\s+[A-Z][A-Za-z'’\-]*){0,2}\s*,?\s*(?:(?i:a|an|the)\s+)?(?i:" + Regex.Escape(role) + @")")) yield break;
         var salutation = s.Lines[s.SalutationIndex.Value].Trim();
         if (Regex.IsMatch(salutation, @"^Dear\s+" + Regex.Escape(role) + @"\s*,?\s*$", RegexOptions.IgnoreCase)) yield break;
         yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Critical),
