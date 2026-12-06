@@ -21,6 +21,13 @@ import { ACCOUNTS, configured, signIn } from './test-login.mjs';
 
 const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
 const PHASES = new Set((process.env.QA_PHASES || 'inspect,writing,plan,blank,checkout').split(',').map((s) => s.trim()));
+// Owner order 6 Dec 2026: phase `skill-ultimate` runs only the Writing / Speaking Ultimate publication check
+// (scripts/qa/skill-ultimate-check.mjs) so it can use this already-registered manual workflow.
+if (PHASES.has('skill-ultimate')) {
+  const skillUltimate = await import('./skill-ultimate-check.mjs');
+  try { await skillUltimate.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
+  process.exit(process.exitCode ?? 0);
+}
 const QA_LETTER = '949ce6a7-dfb6-42a2-9852-3ade6a9d3de4';
 const ADAM_TASK = '9c380c72-5037-46e5-8b48-3b6ff95ca928';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
