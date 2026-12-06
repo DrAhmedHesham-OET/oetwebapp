@@ -59,7 +59,7 @@ unverified).
 
 | | OpenAI GPT-Live (production default) | Gemini Live |
 | --- | --- | --- |
-| Model | `gpt-live-1.1` (rollback `gpt-live-1`), WebRTC via `POST /v1/live/sessions` | `models/gemini-3.8-live`, browser WebSocket with an ephemeral token |
+| Model | `gpt-live-1.1` (rollback `gpt-live-1`), WebRTC via `POST /v1/live/sessions` | `models/gemini-4-live`, browser WebSocket with an ephemeral token |
 | First choice | `LIVEVOICE__PRIMARYPROVIDER=openai` (code default, `appsettings.json`, compose): the first candidate whenever it is configured, verified and its circuit is not open; Gemini is then the failover | `LIVEVOICE__PRIMARYPROVIDER=gemini`; or, for a flagged QA learner only, `?voiceProvider=gemini` on the practice/exam page, which **pins** the run to that provider (no failover, circuit bypassed). The page value only asks: the server honours it only for an account holding an enabled `speaking_live_voice_pin:<learner user id>` feature flag ([QA provider pin](#qa-provider-pin)); for everyone else it is ignored |
 | Billing (published) | $0.05 per minute of session, billed per second | Tokens: $0.75/M text in, $3.00/M audio in, $4.50/M text out, $12.00/M audio out |
 | Measured usage | provider `session.closed` -> `usage.seconds`: 286 s per 5-minute role play, 298 s per exam card | `usageMetadata` per turn |

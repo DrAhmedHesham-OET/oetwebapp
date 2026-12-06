@@ -59,7 +59,7 @@ hard duration cap, hang-up): [../speaking/live-voice.md](../speaking/live-voice.
 | `LIVEVOICE__GEMINIAPIKEY` | yes for Gemini | — | Server-only Gemini Live credential. |
 | `LIVEVOICE__GEMINIBASEURL` | yes for Gemini | `https://generativelanguage.googleapis.com/v1beta/auth_tokens` | Constrained ephemeral-token endpoint. |
 | `LIVEVOICE__GEMINIMODELSBASEURL` | yes for Gemini | `https://generativelanguage.googleapis.com/v1beta/models` | Model catalog endpoint used by the live account probe. |
-| `LIVEVOICE__GEMINIMODEL` | yes for Gemini | `models/gemini-3.8-live` | Gemini Live model enabled on the account. |
+| `LIVEVOICE__GEMINIMODEL` | yes for Gemini | `models/gemini-4-live` | Gemini Live model enabled on the account. |
 | `LIVEVOICE__GEMINIWEBSOCKETBASEURL` | yes for Gemini | constrained Live WebSocket | Browser WebSocket endpoint used with the short-lived token. |
 | `LIVEVOICE__GEMINITOKENLIFETIMESECONDS` | optional | `900` | Kept only so existing config still binds; it has **no effect**. A Gemini token always expires at `min(now + 1800 s, hard stop + 15 s)`, so no value here can cut a conversation short (a 90 s lifetime did on 25 Sep 2026) or outlive the hard stop. |
 | `LIVEVOICE__GEMININEWSESSIONLIFETIMESECONDS` | optional | `60` | Window (clamped 15-120 s) in which the browser must open the Gemini socket with a fresh token: `newSessionExpireTime = min(now + this, expireTime)`. |

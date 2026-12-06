@@ -135,7 +135,7 @@ public static partial class Tunables
     public static readonly Tunable<string> SpeakingLiveGeminiModel = Text(
         "speaking.live_gemini_model", AreaSpeaking, "Gemini live voice model",
         "Model id for Gemini live voice sessions (with the models/ prefix).",
-        "models/gemini-3.8-live", configKey: "LiveVoice:GeminiModel");
+        "models/gemini-4-live", configKey: "LiveVoice:GeminiModel");
 
     public static readonly Tunable<string> SpeakingLiveOpenAiVoiceFemaleYounger = Text(
         "speaking.live_openai_voice_female_younger", AreaSpeaking, "OpenAI patient voice: woman under 45",

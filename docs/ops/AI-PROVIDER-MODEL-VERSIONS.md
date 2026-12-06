@@ -15,7 +15,7 @@ as a new audited pipeline version. See [Recommended actions](#recommended-action
 | Provider | Our model | Latest published | Verdict |
 | --- | --- | --- | --- |
 | **OpenAI GPT-Live** (`LIVEVOICE__OPENAIMODEL`) | `gpt-live-1.1` (code default since 5 Dec 2026); `gpt-live-1` stays allowed as the rollback | `gpt-live-1.1` | **Current, pending the owner's live voice test.** `gpt-live-1` is deprecated (notice 1 Dec 2026) and **shuts down 1 Jun 2027**. |
-| **Google Gemini Live** (`LIVEVOICE__GEMINIMODEL`) | `models/gemini-3.8-live` | `gemini-3.8-live` (and `gemini-3.8-live-extended-thinking`) | **Already current.** |
+| **Google Gemini Live** (`LIVEVOICE__GEMINIMODEL`) | `models/gemini-4-live` | `gemini-4-live` (stable since 2 Dec 2026; `gemini-3.8-live` is the previous generation) | **Current.** |
 
 ### GPT-Live 1.1 (updated 5 Dec 2026; supersedes the 20 Oct 2026 finding)
 
@@ -142,7 +142,7 @@ The **only** OpenAI deprecation that touches a live route today is `whisper-1` (
 | OpenAI (TTS) | not used (`gpt-4o-mini-tts` only as an admin preset) | `gpt-realtime-2.1-mini` | **Deprecated — 6 Jan 2027** (preset only) |
 | Anthropic | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1` | the same four | **None — current** |
 | Google Gemini (text) | `gemini-3.5-flash` | `gemini-3.8-flash`, `gemini-4-argon` | **Behind by 3 flash generations** |
-| Google Gemini Live | `models/gemini-3.8-live` | `models/gemini-3.8-live` | **None — current** |
+| Google Gemini Live | `models/gemini-4-live` | `models/gemini-4-live` | **None — current** |
 | Z.AI / GLM | `glm-5.3-flash`, `glm-5.3` | `glm-5.3-flash`, `glm-5.3` | **None — current** |
 | Mistral (OCR) | `mistral-ocr-latest` | `mistral-ocr-latest` (4.1) | **None — current** |
 | Voyage AI | `voyage-4-large` | `voyage-4-large` | **None — current** |
