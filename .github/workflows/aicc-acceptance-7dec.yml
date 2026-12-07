@@ -40,6 +40,10 @@ on:
         type: choice
         default: 'no'
         options: ['no', 'yes']
+      paper_sets:
+        description: 'paper-learner: which synthetic sets to run (1-page, 2-page or both)'
+        required: false
+        default: '1-page,2-page'
       evidence_public_key:
         description: 'Base64 of the PEM public key the evidence file is encrypted for'
         required: true
@@ -79,6 +83,7 @@ jobs:
           QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
           QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
+          QA_PAPER_SETS: ${{ github.event.inputs.paper_sets }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}

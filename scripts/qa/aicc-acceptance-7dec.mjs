@@ -94,18 +94,25 @@ async function section(name, run) {
 
 async function learnerSession(email, password, deviceId) {
   const headers = { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
-  const response = await fetch(`${API_URL}/v1/auth/sign-in`, {
-    method: 'POST', headers, body: JSON.stringify({ email, password, rememberMe: false }),
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`);
-  headers.Authorization = `Bearer ${body.accessToken}`;
+  // The access token is short-lived (a Paper attempt outlasts it), so a 401 signs the learner in again once and retries.
+  async function signIn() {
+    const { Authorization, ...plain } = headers;
+    const response = await fetch(`${API_URL}/v1/auth/sign-in`, {
+      method: 'POST', headers: plain, body: JSON.stringify({ email, password, rememberMe: false }),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`);
+    headers.Authorization = `Bearer ${body.accessToken}`;
+  }
+  await signIn();
   async function call(method, path, payload, extraHeaders) {
+    let renewed = false;
     for (let attempt = 0; ; attempt += 1) {
       const result = await fetch(`${API_URL}${path}`, {
         method, headers: { ...headers, ...extraHeaders },
         body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(90_000),
       });
+      if (result.status === 401 && !renewed) { renewed = true; await signIn(); continue; }
       if (result.status === 429 && attempt < 8) { await sleep(15_000); continue; }
       const text = await result.text();
       let json = null;
@@ -114,6 +121,7 @@ async function learnerSession(email, password, deviceId) {
     }
   }
   call.headers = headers;
+  call.signIn = signIn;
   return call;
 }
 
@@ -151,10 +159,12 @@ async function adminForm(path, form, timeoutMs = 300_000) {
 
 /** A multipart POST as the learner (a Paper page upload); the browser sets the multipart Content-Type itself. */
 async function learnerForm(learner, path, form) {
-  const headers = { ...learner.call.headers };
-  delete headers['Content-Type'];
+  let renewed = false;
   for (let attempt = 0; ; attempt += 1) {
+    const headers = { ...learner.call.headers };
+    delete headers['Content-Type'];
     const res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: form, signal: AbortSignal.timeout(120_000) });
+    if (res.status === 401 && !renewed) { renewed = true; await learner.call.signIn(); continue; }
     if (res.status === 429 && attempt < 8) { await sleep(15_000); continue; }
     const text = await res.text();
     let json = null;
@@ -767,6 +777,13 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
     ocrCostUsd: detail?.ocrCostUsd, gradingCostUsd: detail?.gradingCostUsd, totalCostUsd: detail?.totalCostUsd, cashCostUsd: detail?.cashCostUsd,
     calls: calls.map((c) => ({ at: c.at, stage: c.stage, featureCode: c.featureCode, provider: c.provider, model: c.model, outcome: c.outcome, errorCode: c.errorCode, costUsd: c.costUsd, cashUsd: c.cashUsd })),
   };
+  if (ocrText) {
+    const detected = await admin.post(`${AICC}/writing/assess/detect`, { taskText: '', caseNotes: '', letterText: ocrText }).catch((error) => ({ error: message(error) }));
+    out.detect = detected;
+    const dp = detected?.profession ?? {};
+    const dt = detected?.letterType ?? {};
+    say(`  detect on the transcript alone (no profession, no task): profession ${dp.value ?? 'none'} (${dp.level ?? '?'}, confidence ${dp.confidence ?? '?'}); letter type ${dt.code ?? '?'} ${dt.label ?? ''} (${dt.level ?? '?'}, confidence ${dt.confidence ?? '?'})${detected?.error ? `; ${detected.error}` : ''}`);
+  }
   say(`  [${SYNTHETIC}] OCR text (${words(ocrText)} words; ${diff.missing.length} source word(s) missing, ${diff.extra.length} extra; ${(detail?.excluded ?? []).length} span(s) left out as not the candidate's writing):`);
   say('  providers and models (Paper reads and grading):');
   for (const c of calls) say(`    ${c.stage ?? 'call'} ${c.featureCode} ${c.provider ?? '-'} ${c.model ?? '-'} ${c.outcome}${c.errorCode ? ` (${c.errorCode})` : ''} cost ${usd(c.costUsd)} cash ${usd(c.cashUsd)}`);
@@ -808,7 +825,8 @@ async function paperLearner() {
     check('P1', 'the learner still cannot fund one Paper letter after 4 Writing credits were set: Paper takes another credit pool or a package. Nothing was started.', 'BLOCKED');
     return;
   }
-  for (const [name, pages] of [['1-page', [task.text]], ['2-page', splitInTwo(task.text)]]) {
+  const wanted = new Set((process.env.QA_PAPER_SETS || '1-page,2-page').split(',').map((x) => x.trim()).filter(Boolean));
+  for (const [name, pages] of [['1-page', [task.text]], ['2-page', splitInTwo(task.text)]].filter(([name]) => wanted.has(name))) {
     const released = await paperAttempt(learner, task, name, pages, font, dir);
     if (!released) {
       if (name === '1-page') check('P9', 'the 2-page set was not run because the 1-page set did not finish', 'INFO');
