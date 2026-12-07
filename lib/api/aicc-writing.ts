@@ -641,6 +641,8 @@ export interface WrAssessResult {
     ruleProvenanceVersion?: string | null;
     /** The rulebook rule ids the grading prompt carried. Absent on tests stored before 5 Dec 2026. */
     ruleIds?: string[] | null;
+    /** The provider code that served the grade. Absent on older tests. */
+    gradingProvider?: string | null;
   };
   notes: string[];
   /** The primary grade and its findings before the secondary reviewer. Absent on older tests. */
@@ -712,6 +714,17 @@ export interface WrLetterOnlyResult {
   ruleIds?: string[] | null;
 }
 
+/** One provider on the route a full assessment ran on, in the saved order. `model` is set only for the provider that served the step. */
+export interface WrAssessRouteRow {
+  step: string;
+  order: number;
+  provider: string;
+  /** api_credit | cash | subscription | unverified, or a short text for a provider that was not on the route as read. */
+  funding: string;
+  outcome: string;
+  model?: string | null;
+}
+
 export interface WrAssessView {
   id: string;
   status: string;
@@ -729,6 +742,8 @@ export interface WrAssessView {
   updatedAt: string;
   /** The estimate shown before the run and the actual cost after it. Absent on a test stored before costs were recorded. */
   cost?: WrAssessCost | null;
+  /** The providers the run was limited to, with the funding read for each and what served each step. Absent on a letter-only test and on a test stored before 7 Dec 2026. */
+  route?: WrAssessRouteRow[] | null;
 }
 
 export type WrAssessFormat = 'pdf' | 'docx' | 'json';

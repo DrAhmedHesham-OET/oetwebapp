@@ -12,7 +12,10 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
   (section 2.7), fixed by commit `263836b88`: `Build images` run 47613210992 and `Deploy production` run 47613560001 succeeded and
   the serving slot (green) was verified to carry that SHA at 05:36 UTC on 6 Dec 2026. The second paid window found one more
   (section 4.5), fixed by commit `5faa03fb9` (pushed at 09:19 UTC): `Build images` run 47632519562 and `Deploy production` run
-  47633083687 succeeded and the serving slot (blue) was verified to carry that SHA. The Actions run ids are also written by
+  47633083687 succeeded and the serving slot (blue) was verified to carry that SHA. The follow-up release of the night of 6 to 7 Dec,
+  `e6b3fb712` (the Publish panel and the two-page case-notes sheet, section 11): `Build images` run 47691028474 and `Deploy
+  production` run 47692392961 succeeded and the serving slot (green) was verified to carry that SHA at 19:39 UTC. The "Route used"
+  table of section 11.1 is a later release; its run ids are in `VERIFICATION.md` once it is live. The Actions run ids are also written by
   `pnpm run ax:record` into `VERIFICATION.md` on the workstation (that file is machine-written and is not part of this record's commit).
 - **Result of the on-demand checks on the live release, 6 Dec 2026 (admin click, writes nothing, calls no provider):**
   on `869c3b4e0` the Command Centre self-check (Review centre) showed 128 of 128 passed and the Writing validator self-check
@@ -53,11 +56,11 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
 | Speaking: false "profession differs" finding on Speech Pathology and Occupational Therapy drafts | Found by the paid runs: the validator compared the asset's CamelCase code with the content's spaced spelling (section 4.5) | Self-check group "Speaking QA fixes (6 Dec 2026)" row 11, then re-open the two drafts | Fixed in `5faa03fb9`. Self-check PASS (row 11; 131 of 131 on the live release). Live proof: PASS. The two drafts were read again on the live release: Speech Pathology 0 / 1 / 1 / 2 became 0 / 1 / 0 / 2 and Occupational Therapy 0 / 0 / 3 / 2 became 0 / 0 / 2 / 2 (one Medium finding less each, no `profession` finding left); a control draft (Podiatry) did not change |
 | Writing: false "not a complete sentence" findings | Fragment detector reads finite evidence through titles, brackets, linkers (section 5) | Validator self-check, "Correct English" rows starting "QA 5 Dec" (5 rows) | Implemented. Self-check PASS |
 | Writing: Mx and title findings | `Mx` recognised wherever titles are matched (section 5) | Validator self-check, group "Mx title" (3 rows) | Implemented. Self-check PASS |
-| Writing: repeated task boilerplate | The task sheet prints each standard answer line once (section 5) | "Writing Factory QA 5 Dec" rows 1-3, then read one real case-notes PDF | Implemented. Self-check PASS. A real case-notes PDF: NOT RUN |
-| Writing: nearly empty model-answer PDF page | Model answer is drawn on one page, scaled to fit (section 5) | Library export fidelity verification on a real model answer | Implemented. No self-check row covers it. A real PDF: NOT RUN |
+| Writing: repeated task boilerplate | The task sheet prints each standard answer line once (section 5) | "Writing Factory QA 5 Dec" rows 1-3, then read one real case-notes PDF | Implemented. Self-check PASS. Real case-notes PDF read as text (Pharmacy, 7 Dec 2026): the Writing task box, "Purpose of the letter" and the four "In your answer" lines print once (sections 8.3 and 11.2) |
+| Writing: nearly empty model-answer PDF page | Model answer is drawn on one page, scaled to fit (section 5) | Library export fidelity verification on a real model answer | Implemented. No self-check row covers it. Real file: the Model Answer review copy of the Pharmacy draft counted 1 page (section 8.2). One file only |
 | Writing: Pellow draft stays blocked | Unchanged. The W-02 clinical timeline check still raises a HIGH finding (record 10) | The existing self-check rows of W-02 | Unchanged. Clinical review before acceptance: NOT RUN (human) |
 | Answer-only adds a version without changing the source notes | No code change in this pass | One paid answer-only run, then the library tool Compare two versions | PASS (section 8): the run added version 2 with a model answer; the notes, task and recipient did not change (0 changed, 80 added, 0 removed, 256 unchanged) |
-| PDFs clean and correctly paginated | Boilerplate and one-page changes above | Open the produced PDFs | NOT RUN |
+| PDFs clean and correctly paginated | Boilerplate and one-page changes above, then the two-page case-notes sheet of section 11.2 | Open the produced PDFs | PASS on two real files: the case-notes sheet (2 pages, no lone bullet, section 11.2) and the Model Answer (1 page, section 8.2). Not checked: the practice pack, any other task, the official sample's layout |
 | Live audio, timer, transcript, billing | Not changed | Person runs real audio | NOT RUN (human) |
 | Handwritten OCR, real-audio two-card mock | Not changed | Person runs them | NOT RUN (human) |
 
@@ -295,7 +298,7 @@ A red row is a defect in this change. Report the row name and its detail text; i
 | Veterinary full assessment | BLOCKED | The Veterinary Writing assessment pack is not approved (`profession_pack_not_approved`). Approving a pack needs the owner's approval evidence; I did not approve it (section 10) |
 | Secondary review inside a full assessment | NOT RUN (by design) | The three Codex hops are subscription accounts and are not in `aicc.billing.authorised_providers`; each report says so and gives the primary grade (owner decision, section 10) |
 | Answer-only version proof | PASS | One paid run on the owner's go-ahead (cap 6 USD), 0.4312 USD; evidence in section 8 |
-| PDF pagination on real files | NOT RUN | Needs a download of the real case-notes and model-answer PDFs, which needs an explicit yes |
+| PDF pagination on real files | PASS (one case-notes sheet, one Model Answer) | Downloaded on the owner's approval (sections 8.2 and 11.2). Other tasks and the practice pack were not opened |
 | Speaking text card test, Dentistry | PASS | One text test on the owner's go-ahead (cap 6 USD), 0.1556 USD; evidence in section 8 |
 | Speaking text card test and simulation, the other 16 scenarios | BLOCKED | The platform refuses a card test unless the version's review passed ("Only a reviewed version can be tested"). Thirteen are "Changes needed" and three are Draft (section 8). A simulation runs only inside a Standard or Deep review. A review is refused on a "Changes needed" version until a corrected new version has passed the automatic checks, and on a Draft until its automatic checks have been run. I did not edit, copy, check or re-review any QA draft |
 | Speaking simulation round (four simulated candidates and a judge, about 68 paid calls), any profession | NOT RUN | Needs a reviewable version of that card, which does not exist (previous row), and the owner's go-ahead for its cost |
@@ -337,8 +340,8 @@ own proof is in section 4.5).
 | Full assessment: Speech Pathology | `263836b88` | Deploy production 47613560001 | 7381f52f-1279-4596-8fca-4f203e62c796 | anthropic, claude-opus-5-5 | 48 s (05:40:00) | PASS (360, B) | Stored test; ledger 05:40:48 | 0.4428 USD | none |
 | Full assessment: Veterinary | n/a | n/a | not created | n/a | n/a | BLOCKED: refused at the gate with `profession_pack_not_approved`; nothing queued | n/a | n/a | 0 USD (no call made) |
 | Answer-only version (source notes unchanged): "Pharmacy routine referral: Ankle swelling and concerns after a newly supplied antihypertensive", Pharmacy, LT-RR, version 1 to 2 | `263836b88` | Deploy production 47613560001 | job 19489315-ee2c-4f5e-9d1f-8e53d030a312 (`writing_model_answer`) | anthropic, claude-opus-5-5 (ledger line `wr.model_answer`, funding `api_credit`) | 49 s (08:40:11 to 08:41:00) | PASS: version 2 created; Compare two versions: 0 changed, 80 added, 0 removed, 256 unchanged. Version 2 stands at "Automatic checks passed - not reviewed", not approved or published | Jobs (completed, 1:40:11 PM local); Library and publishing > the asset > Compare two versions; ledger line 08:41:00 UTC | 0.4312 USD (ledger estimate) | none |
-| Case-notes PDF (boilerplate once) | n/a | n/a | n/a | n/a | n/a | NOT RUN: needs the real PDF, a file download that needs an explicit yes | n/a | n/a | n/a |
-| Model-answer PDF (one page) | n/a | n/a | n/a | n/a | n/a | NOT RUN: needs the real PDF, a file download that needs an explicit yes | n/a | n/a | n/a |
+| Case-notes PDF (boilerplate once) | n/a | n/a | n/a | n/a | n/a | NOT RUN in this window (it needed a download and an explicit yes); done later, see sections 8.2, 8.3 and 11.2 | n/a | n/a | n/a |
+| Model-answer PDF (one page) | n/a | n/a | n/a | n/a | n/a | NOT RUN in this window (it needed a download and an explicit yes); done later, see section 8.2 (1 page) | n/a | n/a | n/a |
 | Speaking text card test: Dentistry "White Patch Found at a First Dental Check-up"; the six candidate lines of the failed test of 20:03:09 UTC on 5 Dec 2026 (tester support) replayed | `263836b88` | Deploy production 47613560001 | card test started 08:31:45 UTC, tester admin, version content e32593129e32 | anthropic, claude-opus-5-5 (six ledger lines `simulation / patient`, funding `api_credit`) | 1 min 40 s (08:31:45 to the last patient reply at 08:33:25) | PASS: 6 turns, no blockers. The smoking fact (rule "specific question") had its condition met at turn 3 and was disclosed at turn 3, "as the rule allows"; the greeting at turn 1 did not arm it. Text only: no audio result | Speaking Factory > the card > Test this card > text tests (row 12/6/2026 1:31:45 PM local, passed); ledger lines 08:31:57 to 08:33:25 UTC | 0.1556 USD (ledger estimates 0.0502 + 0.0197 + 0.0240 + 0.0213 + 0.0201 + 0.0203) | none (the earlier failure was the old tracer, section 4.2, not a failed call) |
 | Speaking text card test, the other 16 scenarios (11 professions; section 8.1) | n/a | n/a | not created | n/a | n/a | BLOCKED: 13 versions are "Changes needed" and 3 are Draft; the platform refuses a card test unless the review passed. Nothing was started | Section 8.1 table | n/a | 0 USD (no call made) |
 | Speaking simulation round, any profession | n/a | n/a | not created | n/a | n/a | NOT RUN: a simulation runs only inside a Standard or Deep review of a reviewable version, and each round is about 68 paid calls (section 7) | n/a | n/a | n/a |
@@ -436,8 +439,9 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
 ### 8.2 Third window: the owner's "approve everything" (6 Dec 2026, evening)
 
 - **Downloads done.** Case-notes review copy 2 pages (115,582 bytes), Model Answer review copy 1 page (97,246 bytes), counted from
-  the PDF structure; the page text is glyph-encoded, so the boilerplate wording is NOT verified. The ledger CSV has 140 lines and
-  carries the per-call ids and the other actors' lines. The Dentistry transcript was not downloaded.
+  the PDF structure. The ledger CSV has 140 lines and carries the per-call ids and the other actors' lines. The Dentistry transcript
+  was not downloaded. (Correction, 7 Dec 2026: the boilerplate wording was not checked that evening because the tool I used then
+  returned encoded glyphs, not because the file is encoded; the file was read as text the next day, section 8.3.)
 - **Codex authorised.** The tunable `aicc.billing.authorised_providers` now reads `writing-codex-sub,writing-codex-sub-2,writing-codex-sub-3`
   (Admin > Settings > All backend tunables, audited). The secondary review then ran live: a stored letter test "QA 6 Dec 2026
   secondary review Medicine" (370 B) was reviewed by `writing-codex-sub-3` / `gpt-6.1-sol`, result PASS, 0.8233 USD.
@@ -453,15 +457,45 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
   critical, 2 high (one `hidden_fact_leak`, one `inconsistency` under RULE_05), 4 medium, 6 low. It was DEGRADED: only one provider
   (anthropic) answered, so provider diversity was lost and it cannot be a PASS. A medium finding shows my repair over-corrected: the
   interlocutor's private notes now say only "You smoke hand-rolled cigarettes", so the actor cannot answer how many or how long
-  (15 a day, 25 years sit in the hidden facts). No simulation ran. Cost shown before the run: about 0.57 USD (ledger actual not
-  read). v2 is not approved, staged or published. Next repair would put the quantities back in the private notes without the card
-  stating them as an opening line, then review again with a second provider reachable.
+  (15 a day, 25 years sit in the hidden facts). The run did include 68 simulation calls (the page did not say so). Cost shown before
+  the run: about 0.57 USD; the ledger actual was 1.3491 USD (section 8.3). v2 is not approved, staged or published. The next repair
+  puts the quantities back in the private notes without the card stating them as an opening line (done as v3, section 8.3).
 - The other 16 cards are not repaired: the same method applies, but the reviewer must be reachable first.
+
+### 8.3 Fourth window: Dentistry v3 and what a review really costs (6 Dec 2026, night)
+
+- **Dentistry card repaired again as v3** (a new immutable version; v1 and v2 untouched). The reviewer of v2 had found that the
+  role-player's private notes no longer gave the quantities the actor needs to answer "how many, for how long". v3 puts them back in
+  the private notes, not as an opening line. The validator and the reviewer disagree about stating those quantities in the
+  role-player's background; I kept the reviewer's version and I flag the conflict for the clinical reviewer.
+- **Automatic checks on v3:** 0 High, 1 Medium, 2 Low. **Fallback review (owner: "Approve fallback", second time):** "Changes needed
+  (blocked)": 0 critical, 1 high (an `inconsistency`), 3 medium, 7 low. It was DEGRADED again (fewer than 2 providers answered), so it
+  cannot be a PASS, and the page says "0 of 1 required human approval". Nothing was approved, staged or published.
+- **What the two fallback runs really cost.** The screen offered "about 0.57 USD" before each run. The usage ledger shows each run was
+  71 paid calls (3 reviewer calls and 68 simulation calls), all provider `anthropic`, model `claude-opus-5-5`, funding `api_credit`,
+  outcome ok; the blueprint reviewer was served by the fallback on both:
+
+  | Run | Window (UTC, 6 Dec) | Calls | Ledger estimate |
+  | --- | --- | --- | --- |
+  | v2 | 14:49 to 15:22 | 71 (review 3, simulation 68) | 1.3491 USD |
+  | v3 | 15:30 to 16:28 | 71 (review 3, simulation 68) | 1.2941 USD |
+
+  So each approved run cost about 2.3 times the figure shown, because the 68 simulation calls of a review are not in the screen's
+  estimate. That is a defect of the estimate, not of the approval, and it is not fixed by this release: **read "about 0.57 USD" as the
+  reviewers only; a Standard review with simulations is about 1.3 USD.** Costs are ledger estimates (the platform's own computation
+  from the token counts), not provider-reported charges.
+- **Spend since the owner's two caps were used up:** 0.8233 (secondary review, section 8.2) + 1.3491 + 1.2941 = 3.4665 USD. With the
+  two earlier windows (4.8888 provider-reported and 0.5868 ledger estimate = 5.4756 USD) the total of 6 Dec is 8.9421 USD.
+- **The Pharmacy case-notes review copy was read as text on 7 Dec** (PyMuPDF on the downloaded file, 115,582 bytes, 2 pages): the
+  Writing task box prints once, "Purpose of the letter" once and "In your answer:" with its four lines once. The page break fell inside
+  the "Pharmacy record" list: five bullets on page 1 and the sixth alone at the top of page 2. That is the layout defect fixed in
+  section 11.2.
 
 ## 9. Known limits and risks
 
 - **Compile.** Compiled in `Build images` run 47607085002 (first release: API and web images built) and run 47613210992
-  (`263836b88`) and run 47632519562 (`5faa03fb9`). Nothing was compiled on the workstation.
+  (`263836b88`) and run 47632519562 (`5faa03fb9`) and run 47691028474 (`e6b3fb712`, section 11). Nothing was compiled on the
+  workstation. The "Route used" table (section 11.1) is compiled only by the `Build images` run of its own release.
 - **Self-check assumptions.** The "Mx title" letter rows assume the title, salutation and name rules are active for Medicine
   model answers. They passed on production (282 of 282). A PASS means the real rule on an invented fixture, not a particular
   QA draft, letter or PDF.
@@ -523,3 +557,151 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
    primary reviewer's availability; then say whether to repair and review the other 16 cards (about 68 paid calls a round each).
 5. Who gives the clinical review of Pellow and of the Speaking scenarios.
 6. Who runs the human items in section 7, and when.
+
+**Update (7 Dec 2026):** items 2, 4, 5, 6 and 7 above are still open as stated. The new decisions of the follow-up brief are in
+section 12.
+
+## 11. Follow-up brief: four items before sign-off (7 Dec 2026)
+
+The owner forwarded a four-item brief "Send to AI Engineer for Writing & Speaking": (1) match the assessment routes, (2) fix Writing
+OCR and PDFs, (3) make Writing publication self-service, (4) verify the Speaking sequence. Release `e6b3fb712` carries the code of
+items 2 (PDF) and 3; a later release adds the "Route used" table of item 1. The order of item 1, item 4 and the OCR part of item 2
+need the owner's decision, funding facts or a person, as below.
+
+| Item | What was done | Status |
+| --- | --- | --- |
+| 1 Match the assessment routes | Read the live saved orders and 7 days of usage (section 11.1). No order, grant or setting was changed. Added a "Route used" table to every full Factory test: provider, model and funding source at each step | The order: NOT CHANGED, owner decision and funding facts needed. The table: implemented, not yet seen on a real test (it appears on the next paid test) |
+| 2 PDF layout | Case-notes sheet keeps the Writing task box whole, groups the notes, and steps the type down to stay within two A4 pages (section 11.2) | Implemented in `e6b3fb712`. Checked on the real file that showed the defect: PASS (section 11.2) |
+| 2 OCR upload failure | Not reproduced: it needs the exact failure the owner saw, one-page and two-page handwriting photos and a learner session (section 11.2) | BLOCKED (human input) |
+| 3 Self-service publication | Publish panel, three endpoints, a publication target and a sign-off path that records the Factory's own evidence (section 11.3) | Implemented in `e6b3fb712`. The panel is live (section 11.3). Proof on two real versions: BLOCKED until two versions are reviewed and approved by the owner |
+| 4 Speaking sequence | The revised Pharmacy card is v2, "Automatic checks passed - not reviewed". The review, the microphone test, the owner approval and the publish were not run (section 11.4) | NOT RUN (cost approval, a person with a microphone, the owner) |
+
+### 11.1 Item 1: the routes as they are, and what matching them needs
+
+Read from Admin > AI Pipelines on 7 Dec 2026 (nothing was changed):
+
+| Stage | Saved order (version) | Off |
+| --- | --- | --- |
+| Writing grading (v10) | 1 Anthropic API `claude-opus-5-5`, 2 Claude Max account 1, 3 Claude Max account 2, 4 Gemini API `gemini-3.5-flash` | Codex, Z.AI |
+| Speaking grading (v6) | the same four steps | Codex, Z.AI |
+| Writing reviewer (v3) | Codex account 1, 2, 3 (`gpt-6.1-sol`), then Anthropic API | none |
+| Speaking reviewer (v3) | Codex account 3, Codex account 1, Anthropic API (off) | none |
+| Speaking live voice (v1) | OpenAI GPT Live, Gemini Live | none |
+
+- OpenAI Platform (API) is offered in "Add a step" but is in no grading order. The Writing and Speaking grading stages are therefore
+  Anthropic API, Claude Max, Claude Max, Gemini, which is the order the brief says it does not want for learner traffic.
+- The Factory's full Writing assessment already uses the same saved order: `AiccWrFullRouteResolver` reads the Writing grading stage
+  after the credit guard and checks the funding of each hop. So "Factory tests use the learner route" is true by construction for
+  Writing; what differs is the content of the order. The Speaking Factory has no learner-assessment test at all: its simulation judge
+  is a separate call on the review bundle, not the Speaking grading stage. Matching Speaking would be a new feature (assess a
+  transcript through the real Speaking grading chain), not a setting.
+- Last 7 days, Writing grading: Claude Max account 1 served 65 requests ($0 incremental, API-equivalent 20.97 USD), the Anthropic API
+  18 (7.83 USD), Gemini 2 and Max account 2 2 (all four failed, cost 0). Speaking grading: Max 83 (API-equivalent 15.41 USD), the API
+  4 (0.7942 USD). Since 6 Dec 04:35 UTC the API serves first (its credit grant is active, about 163 USD left by the page's own
+  estimate).
+- **What matching the route needs, none of which I did:** (a) remove both Claude Max steps from both grading stages (the page needs
+  the typed confirmation `DISABLE CLAUDE MAX` for each stage); (b) add OpenAI Platform (API) as step 2 with a model that passed the
+  benchmark (a model that leaves Claude in a scoring stage must be benchmarked first, a paid measurement); (c) verified funding for
+  OpenAI and Gemini: an API-credit grant entered by the owner, or authorisation of that provider, otherwise the funding check
+  refuses the hop and a review is marked degraded; no auto-reload anywhere; (d) a written answer on cost: moving the Max-served
+  grading to the API is about 36 USD a week at the current volume (the page's own API-equivalent figures, 20.97 + 15.41), and a
+  failure of the single funded provider would leave nothing behind it until OpenAI and Gemini are funded.
+- **"Show the provider, model and funding source used at each step": built, not yet seen on a real test.** The result of every full
+  test of the Writing Factory ("Assess a candidate letter") now carries a "Route used" table, below the result and above the cost
+  box; a test that was paused or failed shows it too. In the saved order it lists every provider of the grading order and, when the
+  review was due, of the second-review order, with the funding the platform read for it when the run started (verified API credit,
+  credit spent or expired, subscription account, no grant on record), what happened to it (served this step; kept out by the
+  funding gate, with the reason; allowed but did not serve; allowed but not needed) and, for the provider that served the step, the
+  model. The same rows are in the JSON download. Limits: it appears only on tests run after its release (an earlier test shows
+  nothing); the PDF and Word reports do not print it; a letter-only test has no route; the Speaking Factory has no assessment test
+  to show it on; and I have not seen it render, because that needs one paid test (about 0.45 USD) and the owner's go. The Ledger
+  tab already lists provider, model and funding for every call.
+
+### 11.2 Item 2: the case-notes PDF
+
+- **Cause (read on the real file).** The case-notes box was one long box that the page break could cut anywhere, so a list could end
+  with one bullet alone on the next page; and the task box could be split or pushed to a third page when the notes were long.
+- **Change** (`AiccOetPdf.cs`): the notes are drawn in small groups that never split (a heading stays with its first two lines, the
+  last two lines of a list stay together); the Writing task box, with its instructions, is never split and moves to the next page
+  whole; the sheet is first drawn at 10.5 pt and, only if it needs more than two A4 pages (counted with PdfPig), is drawn again at
+  10, 9.5 and 9 pt, the readable floor. The practice pack uses the same size for its first part. The standard instruction lines are
+  still printed once (the 5 Dec fix is untouched).
+- **Known limit:** notes so long that they need a third page even at 9 pt keep it; nothing shrinks further.
+- **Real-file check on the live release (7 Dec 2026): PASS.** The same task that showed the defect (Pharmacy, "ankle swelling", v2),
+  case-notes review copy, downloaded from `e6b3fb712` through the owner's signed-in admin session (a download inside the owner's
+  "approve everything" of 6 Dec; the file stays on the workstation): 115,569 bytes (the old file was 115,582), **2 A4 pages** at
+  10.5 pt, no clipped text. The "Pharmacy record" list now breaks 4 bullets on page 1 and 2 on page 2 (before: 5, then a lone 1). The
+  Writing task box is whole and printed once, with "Purpose of the letter" once and "In your answer" with its four lines once. Not
+  checked: the layout against the official sample PDF (I had no copy to compare), the 9 pt step-down on a long task (this task fitted
+  at 10.5 pt), the practice pack, and any other task.
+- **OCR and the two upload flows: not reproduced.** I have no record of the failure the brief names, no handwriting photo (one page
+  and two pages) and no learner session, and a paid OCR or grading run on a real learner's account is not mine to start. Needed: the
+  exact error or screenshot and time of the failure, the two photo sets (or a yes to use generated test images, which prove the upload
+  mechanics but not real handwriting), a test learner of a profession that is offered Paper (Medicine or Nursing), and a cap for the
+  OCR and grading calls.
+
+### 11.3 Item 3: self-service publication
+
+- **What the owner does now (all on the Writing asset page):** approve the version (the existing version workflow), then in the new
+  "Publish as a learner Writing Task" panel: Create the learner task, Record the website sign-off, stage the version, Publish. Each
+  step says what it did and what blocks the next.
+- **What carries across:** profession; letter type; the task and its instructions word for word; every structured case note with a
+  relevance label; the approved Model Answer, imported with the website's own rules and held until publication; both practice modes
+  (`SimulationModes` = both, so the task is listed in Computer and Paper practice for learners whose access includes that mode). The
+  exam-format policy and the package catalogue are not touched, so Paper does not become a purchasable package for Pharmacy.
+- **Built on the website's own services**, not a copy of them: the draft task is created by the task-authoring service, the case notes
+  by the case-notes service, the Model Answer by the Model Answer importer with `includeSemantic: false`, and the publish target
+  calls the website's approve and publish gates inside the Command Centre's publish transaction, so a refusal records nothing.
+  Unpublish archives the task; publishing a new version archives the previous version's task.
+- **Decisions this release makes, for the owner to confirm or reverse:**
+  1. The website's editorial sign-off may be recorded from the Factory's own evidence: reviewer A is the Factory's human approver,
+     reviewer B is the latest completed, non-degraded independent model review (a model review, not a person). It needs an explicit
+     confirmation and a Super Admin, and it never weakens the sign-off refusals. The admin tunable `aicc.wr.signoff_from_factory`
+     (default on) switches this path off.
+  2. A new source-evidence kind `factory_case_notes` exists, because a Factory task has no original page to quote.
+  3. Factory relevance labels map to the website's three: essential and supporting become "relevant", background and unlabelled lines
+     and headings become "maybe", irrelevant stays "irrelevant". They can be changed afterwards in the website's case-note editor.
+  4. No stimulus PDF is attached and no recipient override is set; the website's own checks decide whether the recipient resolves.
+- **Live check of the panel (6 to 7 Dec 2026).** The Publish panel is on the real version page of the Pharmacy ankle-swelling v2 and
+  showed the plan and which steps were still blocked. Nothing was created, signed, staged or published. I could not re-read the
+  panel for this record: the owner's admin session in the browser had expired, and I do not sign in for the owner.
+- **Proof on production: BLOCKED.** None of the 14 Writing tasks in the library is approved. On 6 Dec the two Pharmacy routine
+  referrals were "Automatic checks passed - not reviewed" (v1 inhalers, v2 ankle swelling). Since then the inhalers letter has a v2,
+  made by the account "support" at 00:19 UTC on 7 Dec, which reads "Changes needed (blocked)" (section 11.5), so the ankle-swelling
+  v2 is the only Pharmacy candidate. To prove the path I need: an independent review of the ankle-swelling v2 and of one other
+  letter type (for example the Physiotherapy discharge letter or the Medicine urgent referral), the owner's approval of each, and the
+  owner's go for Create, Sign-off, Stage and Publish on each. I will not approve, sign or publish for the owner.
+
+### 11.4 Item 4: the Speaking sequence on the revised Pharmacy card
+
+- The revised card is "Follow-up review of a newly added preventer inhaler", Pharmacy, core, **v2**, "Automatic checks passed - not
+  reviewed". The five steps and where each stands: automatic checks passed (done); independent review NOT RUN (a Standard review with
+  simulations is about 1.3 USD, section 8.3, and needs the fallback approval for the blueprint reviewer while the primary is
+  unavailable); microphone test of the exact version NOT RUN (a person with a microphone; the admin switch
+  `aicc.speaking.live_test_required` can make it a publication requirement); owner approval NOT RUN; publish NOT RUN.
+- The brief's two checks are answered by the live test screen when it runs: the model that served it (the live voice provider and
+  model are read from the live voice setting, currently OpenAI `gpt-live-1.1` first and Gemini Live second) and the candidate
+  exposure check (Speaking Factory, "Run the exposure check", free, writes nothing). I did not run either of them for this card.
+
+### 11.5 Activity by another account on 7 Dec 2026 (for the owner to confirm)
+
+While reading the library I found work that this session did not do. The Audit log and the ledger show the admin account "support"
+working in the Factory between 00:16 and 00:21 UTC on 7 Dec 2026: a version 2 of the Pharmacy inhalers letter (now "Changes needed
+(blocked)"), a full letter assessment (0.8142 USD), and a new Nursing Speaking card, "Discharge Home with a Lower-Leg Dressing", v1,
+with a light review. The ledger shows 1.8246 USD for those five minutes. That spend is outside the caps of section 10 and this
+session did not start it. If the owner or a colleague did it, nothing is needed; if not, the account should be checked
+(section 12, item 6).
+
+## 12. Decisions needed from the owner (7 Dec 2026)
+
+1. **Item 1.** Whether to change the live grading order to Anthropic API, OpenAI API, Gemini API (typed `DISABLE CLAUDE MAX`, OpenAI
+   model and benchmark, funding of OpenAI and Gemini, the weekly cost in 11.1). Until then nothing changes. The "Route used" table
+   does not depend on this decision.
+2. **Item 3 proof.** A cap (about 1 USD for two Writing reviews, 2 USD with a fallback run) to review the Pharmacy v2 and one other
+   letter type, then your approval of each and your go for the publish steps.
+3. **Item 4.** A cap of about 1.5 USD for the Standard review of the Pharmacy v2 card, approval of the fallback reviewer for it, and a
+   person with a microphone for the live test.
+4. **Item 2 OCR.** The failure details, the handwriting photos and a test learner (section 11.2).
+5. Whether the sign-off from Factory evidence is acceptable (section 11.3, decision 1).
+6. Whether the work of the account "support" on 7 Dec (section 11.5, 1.8246 USD) was intended.
+7. A go for one paid Writing test (about 0.45 USD) to see the "Route used" table on a real run (section 11.1).

@@ -50,6 +50,10 @@ public sealed record AiccWrAssessCost(
     decimal EstimateUsd, string? EstimateBasis = null, decimal? ActualUsd = null, string? ActualBasis = null, decimal PageReadsUsd = 0m,
     IReadOnlyList<string>? LedgerEntryIds = null);
 
+/// <summary>One provider on the route a full assessment ran on, in the saved order (7 Dec 2026): what the funding gate read for it when the run started and what it did.
+/// <c>Model</c> is set only for the provider that served the step. Absent on a test stored before 7 Dec 2026.</summary>
+public sealed record AiccWrAssessRouteRow(string Step, int Order, string Provider, string Funding, string Outcome, string? Model = null);
+
 public sealed record AiccWrAssessEstimate(decimal Usd, string Basis, int Samples);
 
 /// <summary>The cost an administrator is shown before each paid click of the letter test, and the rules the page needs to apply them. <c>Professions</c> is the
@@ -65,7 +69,8 @@ public sealed record AiccWrAssessRow(string Id, string Status, string Mode, stri
 
 public sealed record AiccWrAssessView(
     string Id, string Status, string Mode, string? Label, AiccWrAssessInput Input, WritingLetterAssessmentResult? Result, AiccWrLetterOnlyResult? LetterOnly,
-    AiccWrDetection? Detection, string? Error, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, AiccWrAssessCost? Cost = null);
+    AiccWrDetection? Detection, string? Error, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, AiccWrAssessCost? Cost = null,
+    IReadOnlyList<AiccWrAssessRouteRow>? Route = null);
 
 public sealed record AiccWrAssessFile(byte[] Bytes, string ContentType, string FileName);
 
@@ -426,8 +431,10 @@ public sealed class AiccWrAssessService(
     }
 
     /// <summary>The stored body of one test. Written by the service when a test starts and by the worker when it finishes, so the shape is defined once.</summary>
-    internal static string Body(AiccWrAssessInput input, string mode, AiccWrDetection? detection, object? result, object? letterOnlyResult, string? error, AiccWrAssessCost? cost = null)
-        => JsonSupport.Serialize(new { input, mode, detection, result, letterOnly = letterOnlyResult, error, cost });
+    internal static string Body(
+        AiccWrAssessInput input, string mode, AiccWrDetection? detection, object? result, object? letterOnlyResult, string? error, AiccWrAssessCost? cost = null,
+        IReadOnlyList<AiccWrAssessRouteRow>? route = null)
+        => JsonSupport.Serialize(new { input, mode, detection, result, letterOnly = letterOnlyResult, error, cost, route });
 
     public async Task<AiccWrAssessView> GetAsync(string id, CancellationToken ct)
         => View(await Load(id, ct));
@@ -510,10 +517,14 @@ public sealed class AiccWrAssessService(
             AiccWrAssessCost? cost = null;
             if (root.TryGetProperty("cost", out var co) && co.ValueKind == JsonValueKind.Object)
                 cost = JsonSerializer.Deserialize<AiccWrAssessCost>(co.GetRawText(), JsonSupport.Options);
+            // A test stored before the route was recorded (7 Dec 2026) has none.
+            IReadOnlyList<AiccWrAssessRouteRow>? route = null;
+            if (root.TryGetProperty("route", out var ro) && ro.ValueKind == JsonValueKind.Array)
+                route = JsonSerializer.Deserialize<List<AiccWrAssessRouteRow>>(ro.GetRawText(), JsonSupport.Options);
             // A test stored before letter-only existed has no mode: it was always a full assessment.
             var mode = root.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String && m.GetString() == ModeLetterOnly ? ModeLetterOnly : ModeFull;
             string? error = root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
-            return new AiccWrAssessView(d.Id, d.Status ?? string.Empty, mode, input.Label, input, result, only, detection, error, d.CreatedBy, d.CreatedAt, d.UpdatedAt, cost);
+            return new AiccWrAssessView(d.Id, d.Status ?? string.Empty, mode, input.Label, input, result, only, detection, error, d.CreatedBy, d.CreatedAt, d.UpdatedAt, cost, route);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
         {
@@ -587,6 +598,7 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
         string status;
         WritingLetterAssessmentResult? result = null;
         AiccWrLetterOnlyResult? letterOnlyResult = null;
+        AiccWrFullRoute? route = null;
         string? error = null;
         try
         {
@@ -605,7 +617,7 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
                 await scope.ServiceProvider.GetRequiredService<IAiccSpendGuard>().EnsureCanSpendAsync(AiccSkills.Writing, AiccPurposes.Review, estimate, ct);
                 // A-01 again at the moment the grade starts: funding may have changed while the test waited. The grader is limited to the providers that pass, and the
                 // secondary reviewer runs only when its whole order passes (the report says so when it is left out).
-                var route = await run.ServiceProvider.GetRequiredService<IAiccWrFullRouteResolver>().ResolveAsync(ct);
+                route = await run.ServiceProvider.GetRequiredService<IAiccWrFullRouteResolver>().ResolveAsync(ct);
                 if (route.GradeRefusal() is { } refusal) throw ApiException.Conflict("aicc_funding_unverified", refusal);
                 var pipeline = run.ServiceProvider.GetRequiredService<IWritingSubmissionEvaluationPipeline>();
                 graderEntered = true;
@@ -647,9 +659,50 @@ public sealed class AiccWrAssessWorker(IServiceScopeFactory scopes, ILogger<Aicc
             fullLedgerId = await RecordFullAsync(doc.Id, doc.CreatedBy, view.Input.DraftId, result, status == AiccWrAssess.Completed, error, estimate, startedAt);
 
         var cost = CostOf(view.Cost, estimate, result, letterOnlyResult, fullLedgerId);
-        var body = AiccWrAssessService.Body(view.Input, view.Mode, view.Detection, result, letterOnlyResult, error, cost);
+        IReadOnlyList<AiccWrAssessRouteRow>? routeRows = route is null ? null : RouteRows(route, result);
+        var body = AiccWrAssessService.Body(view.Input, view.Mode, view.Detection, result, letterOnlyResult, error, cost, routeRows);
         await db.AiccDocuments.Where(d => d.Id == next)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, status).SetProperty(d => d.BodyJson, body).SetProperty(d => d.UpdatedAt, AiccHash.NowMicros()), CancellationToken.None);
+    }
+
+    /// <summary>The route the run was limited to (7 Dec 2026): one row per provider of the grading order and, when the review was due, of the reviewer order, each with the funding
+    /// the gate read for it and what it did, and the provider and model that really served each step. The owner's 7 Dec brief asks for the provider, model and funding source at each step.</summary>
+    private static IReadOnlyList<AiccWrAssessRouteRow> RouteRows(AiccWrFullRoute route, WritingLetterAssessmentResult? result)
+    {
+        var rows = new List<AiccWrAssessRouteRow>();
+        AddRouteRows(rows, "Grade", route.Grade, result?.Versions.GradingProvider, result?.Versions.GradingModel, null);
+        if (route.ReviewWouldRun)
+        {
+            AddRouteRows(rows, "Second review", route.Review, result?.Versions.ReviewProvider, result?.Versions.ReviewModel,
+                route.ReviewRuns ? null : "Allowed, but the review did not run: every provider on its order must pass the funding gate");
+        }
+
+        return rows;
+    }
+
+    private static void AddRouteRows(List<AiccWrAssessRouteRow> rows, string step, IReadOnlyList<AiccRouteHop> hops, string? servedProvider, string? servedModel, string? idleOutcome)
+    {
+        var wanted = servedProvider?.Trim() ?? string.Empty;
+        var served = -1;
+        for (var i = 0; i < hops.Count && wanted.Length > 0; i++)
+        {
+            if (string.Equals(hops[i].Provider, wanted, StringComparison.OrdinalIgnoreCase)) served = i;
+        }
+
+        for (var i = 0; i < hops.Count; i++)
+        {
+            var hop = hops[i];
+            var outcome = i == served ? "Served this step"
+                : hop.Why is not null ? "Kept out: " + hop.Why
+                : served < 0 ? idleOutcome ?? "Allowed, but no answer from it was recorded"
+                : i < served ? "Allowed; did not serve (the run moved on to the next provider)"
+                : "Allowed; not needed";
+            rows.Add(new AiccWrAssessRouteRow(step, i + 1, hop.Provider, hop.Funding, outcome, i == served ? servedModel : null));
+        }
+
+        // A provider that served the step without being on the order as read is still shown: the table never hides who answered.
+        if (served < 0 && wanted.Length > 0)
+            rows.Add(new AiccWrAssessRouteRow(step, hops.Count + 1, wanted, "not on the route as read", "Served this step", servedModel));
     }
 
     private static IReadOnlyList<WritingLetterAssessmentFinding> WithRuleIds(IReadOnlyList<WritingLetterAssessmentFinding> findings, AiccWrRuleIndex rules)

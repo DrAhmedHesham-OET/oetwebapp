@@ -6,6 +6,7 @@ import type {
   WrAssessCost,
   WrAssessFormat,
   WrAssessResult,
+  WrAssessRouteRow,
   WrAssessView,
   WrFindingClassification,
   WrLetterOnlyCriterion,
@@ -269,6 +270,54 @@ function PagesRead({ view }: { view: WrAssessView }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+// What the funding class the platform read for a provider means, in the words of the funding gate (AiccLedgerService.FundingReason).
+const FUNDING_LABEL: Record<string, string> = {
+  api_credit: 'Verified API credit',
+  cash: 'API credit spent or expired (paid API usage)',
+  subscription: 'Subscription account (not API credit)',
+  unverified: 'No API credit grant on record',
+};
+
+/** The providers the run was limited to, in the saved order, with the funding the platform read for each and which one served each step. A test stored before
+ *  the route was recorded (7 Dec 2026), and a letter-only test, have none. */
+function RouteBox({ route }: { route: WrAssessRouteRow[] | null | undefined }) {
+  if (!route || route.length === 0) return null;
+  return (
+    <div className="rounded-admin-lg border border-admin-border p-3 text-xs">
+      <p className="font-medium">Route used</p>
+      <p className="text-admin-fg-muted">
+        The saved Writing grading order and second-review order as they stood when the run started, the funding the platform read for each provider, and which provider and model served each step.
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className={tableClass}>
+          <thead>
+            <tr>
+              <th className={thClass}>Step</th>
+              <th className={thClass}>Order</th>
+              <th className={thClass}>Provider</th>
+              <th className={thClass}>Model</th>
+              <th className={thClass}>Funding source</th>
+              <th className={thClass}>What happened</th>
+            </tr>
+          </thead>
+          <tbody>
+            {route.map((h) => (
+              <tr key={`${h.step}-${h.order}`}>
+                <td className={tdClass}>{h.step}</td>
+                <td className={tdClass}>{h.order}</td>
+                <td className={tdClass}>{h.provider}</td>
+                <td className={tdClass}>{h.model ?? '-'}</td>
+                <td className={tdClass}>{FUNDING_LABEL[h.funding] ?? h.funding}</td>
+                <td className={tdClass}>{h.outcome}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -559,6 +608,7 @@ export default function AssessResults({ view, busy, canEdit, onDownload, onDelet
     return (
       <>
         <LinkedTask view={view} />
+        <RouteBox route={view.route} />
         <CostBox cost={view.cost} finished={!active} />
         {active ? null : (
           <div className="flex flex-wrap gap-2">
@@ -590,6 +640,7 @@ export default function AssessResults({ view, busy, canEdit, onDownload, onDelet
       <LinkedTask view={view} />
       {full ? <FullResult r={full} view={view} /> : null}
       {letterOnly ? <LetterOnlyView lo={letterOnly} view={view} /> : null}
+      <RouteBox route={view.route} />
       <CostBox cost={view.cost} finished />
     </>
   );
