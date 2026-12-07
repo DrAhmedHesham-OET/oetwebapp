@@ -884,7 +884,7 @@ export function SelfCheckPanel() {
     <Section
       id="free-practice-check"
       title="Self-check"
-      hint="Runs the briefs' own examples (W01-W12, AUD-01 to AUD-08, the 13:27 return, no midnight reset, the limit message, and the 5 Dec 2026 rows P01-P04 day / week / month windows and local time, C01-C02 cohorts, X01 blocked learners) through the real rules, then audits the live tables (D01-D11). It writes nothing and runs only when you click. Scenarios that need real attempts on a live account (two devices at once, paper upload, live Speaking) stay manual."
+      hint="Runs the briefs' own examples (W01-W12, AUD-01 to AUD-08, the 13:27 return, no midnight reset, the limit message, and the 5 Dec 2026 rows P01-P04 day / week / month windows and local time, C01-C02 cohorts, X01 blocked learners, and the 7 Dec 2026 rows P05-P07 six usable credits, no drift on a refusal, and a stored return time corrected to first use) through the real rules, then audits the live tables (D01-D11). It writes nothing and runs only when you click. Scenarios that need real attempts on a live account (two devices at once, paper upload, live Speaking) stay manual."
       actions={
         <Button variant="outline" startIcon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />} onClick={() => void run()} loading={checking}>
           Run self-check

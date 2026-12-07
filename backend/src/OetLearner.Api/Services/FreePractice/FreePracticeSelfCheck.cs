@@ -237,13 +237,13 @@ internal static class FreePracticeSelfCheck
             var legacyCharge = letter.Units == 1 && sim.Window is { Used: 6, PolicyVersion: 1 };
             sim.Take(Utc(15, 10, 30), L);
             var last = sim.Take(Utc(15, 11, 0), S, "practice");
-            var blocked = sim.Take(Utc(16, 10, 59), L);
-            var fresh = sim.Take(Utc(16, 11, 0), W);
+            var blocked = sim.Take(Utc(16, 8, 59, 59), L);
+            var fresh = sim.Take(Utc(16, 9, 0), W);
             Add("W10", "A window already open under the launch rule (8 attempts) finishes under it with no retroactive debit; the next window uses six weighted units",
                 legacyCharge && last.Kind == FreePracticeConsumeKind.Granted && sim.Ledger.Count == 4
                 && blocked.Kind == FreePracticeConsumeKind.Exhausted
                 && fresh.Kind == FreePracticeConsumeKind.Granted && fresh.Units == 2 && sim.Window is { PolicyVersion: 2, Used: 2 },
-                $"legacy Letter cost {letter.Units}; cooldown holds until the same time next day ({blocked.Kind}); new window under v{sim.Window?.PolicyVersion}, Letter {fresh.Units} units.");
+                $"legacy Letter cost {letter.Units}; cooldown holds until the window's own end, first use + 24 h ({blocked.Kind} at 08:59:59); new window under v{sim.Window?.PolicyVersion}, Letter {fresh.Units} units.");
         }
 
         // W11 - an edited allowance applies to NEW windows; a window already open keeps the policy it started under.
@@ -273,15 +273,16 @@ internal static class FreePracticeSelfCheck
         // 05 / 05b / 06 / 14a - the timing rules of the 10 Nov brief, in weighted units (six Listening activities fill the pool).
         {
             var account = new Sim();
-            foreach (var at in new[] { Utc(15, 9, 0), Utc(15, 10, 0), Utc(15, 11, 0), Utc(15, 12, 0), Utc(15, 12, 30) }) account.Ok(at, L);
+            foreach (var at in new[] { Utc(15, 9, 7), Utc(15, 10, 0), Utc(15, 11, 0), Utc(15, 12, 0), Utc(15, 12, 30) }) account.Ok(at, L);
             var sixth = account.Take(Utc(15, 13, 27, 0), L);
-            var beforeOk = account.Take(Utc(16, 13, 26, 59), L);
-            var overridesRefresh = account.Take(Utc(16, 9, 0), L).Kind == FreePracticeConsumeKind.Exhausted;
-            var atOk = account.Take(Utc(16, 13, 27, 0), L);
-            Add("05", "The sixth unit at 13:27:00 -> free practice returns exactly next day 13:27:00 (no 09:00 refresh)",
-                sixth.Kind == FreePracticeConsumeKind.Granted && beforeOk.ReturnAt == Utc(16, 13, 27, 0)
-                && beforeOk.Kind == FreePracticeConsumeKind.Exhausted && overridesRefresh && atOk.Kind == FreePracticeConsumeKind.Granted,
-                $"blocked until {beforeOk.ReturnAt:O}; 13:26:59 {beforeOk.Kind}; 13:27:00 {atOk.Kind}.");
+            var beforeOk = account.Take(Utc(16, 9, 6, 59), L);
+            var atRefresh = account.Take(Utc(16, 9, 0), L);
+            var atOk = account.Take(Utc(16, 9, 7, 0), L);
+            Add("05", "The sixth unit at 13:27:00 -> free practice returns 24 h after the learner's first use (09:07 next day), never at a fixed 09:00 reset",
+                sixth.Kind == FreePracticeConsumeKind.Granted && beforeOk.ReturnAt == Utc(16, 9, 7, 0)
+                && beforeOk.Kind == FreePracticeConsumeKind.Exhausted && atRefresh.Kind == FreePracticeConsumeKind.Exhausted
+                && atOk.Kind == FreePracticeConsumeKind.Granted,
+                $"blocked until {beforeOk.ReturnAt:O}; 09:06:59 {beforeOk.Kind}; 09:00 still {atRefresh.Kind}; 09:07:00 {atOk.Kind}.");
         }
 
         {
@@ -290,9 +291,9 @@ internal static class FreePracticeSelfCheck
             account.Ok(Utc(15, 23, 58), L);
             var midnight = account.Take(Utc(16, 0, 0), L);
             var noon = account.Take(Utc(16, 12, 0), L);
-            var returned = account.Take(Utc(16, 23, 58), L);
-            Add("05b", "No midnight reset: the sixth unit at 23:58 returns the next day at 23:58",
-                midnight.Kind == FreePracticeConsumeKind.Exhausted && noon.ReturnAt == Utc(16, 23, 58) && returned.Kind == FreePracticeConsumeKind.Granted,
+            var returned = account.Take(Utc(16, 20, 0), L);
+            Add("05b", "No midnight reset: a window that began at 20:00 returns at 20:00 the next day, not at midnight",
+                midnight.Kind == FreePracticeConsumeKind.Exhausted && noon.ReturnAt == Utc(16, 20, 0) && returned.Kind == FreePracticeConsumeKind.Granted,
                 $"00:00 {midnight.Kind}; returns at {noon.ReturnAt:O}.");
         }
 
