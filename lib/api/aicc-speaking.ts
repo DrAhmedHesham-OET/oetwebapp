@@ -241,6 +241,22 @@ export interface SpLiveChecklist {
   noInventedFacts: boolean;
   naturalTurnTaking: boolean;
   naturalClose: boolean;
+  /** The tester heard the patient's replies clearly (7 Dec 2026; absent on older records). */
+  patientAudible?: boolean;
+}
+
+/** `short` = the per-card audio check; `long` = the end-to-end check on a sample card of each profession (owner brief 7 Dec 2026). */
+export type SpLiveProfile = 'short' | 'long';
+
+/** What the server worked out from the provider's own transcription when the check finished. */
+export interface SpLiveEvidence {
+  exchanges: number;
+  testerLines: number;
+  patientLines: number;
+  endReason: string;
+  minSeconds: number;
+  minExchanges: number;
+  minWordsPerTurn: number;
 }
 
 export interface SpLiveOffer {
@@ -251,6 +267,8 @@ export interface SpLiveOffer {
   maxSeconds: number;
   contentHash: string;
   voiceSource: string;
+  profile?: SpLiveProfile;
+  minSeconds?: number;
 }
 
 export interface SpLiveTestBody {
@@ -273,6 +291,11 @@ export interface SpLiveTestBody {
   blockers: string[];
   /** Lines captured in the browser from the provider's transcription events during the call (absent on older records). */
   transcript?: SpLiveTurn[] | null;
+  /** Absent on records made before the short/long checks (7 Dec 2026). */
+  profile?: SpLiveProfile | null;
+  routeSignature?: string | null;
+  profession?: string | null;
+  evidence?: SpLiveEvidence | null;
 }
 
 /** One captured line of a live test: `patient` is the voice, `tester` is the person speaking as the candidate. */
@@ -445,15 +468,22 @@ export const speakingApi = {
   cardTests: (versionId: string) =>
     apiClient.get<{ items: SpDoc<SpCardTestBody>[]; prepSeconds?: number; speakSeconds?: number }>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
   cardTestTurn: (testId: string, line: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/card-tests/${enc(testId)}/turn`, { line }, { timeoutMs: 290_000 }),
-  liveStart: (versionId: string, sdp: string) =>
-    jsonPost<SpLiveOffer>(`${base}/speaking/versions/${enc(versionId)}/live-tests`, { sdp }, { maxRetries: 0, timeoutMs: 60_000 }),
+  liveStart: (versionId: string, sdp: string, profile: SpLiveProfile = 'short') =>
+    jsonPost<SpLiveOffer>(`${base}/speaking/versions/${enc(versionId)}/live-tests`, { sdp, profile }, { maxRetries: 0, timeoutMs: 60_000 }),
   /** `prepSeconds` and `speakSeconds` are the admin-set preparation and speaking times the live test counts down; with `endAtTime` the call ends
    *  by itself `graceSeconds` after the speaking countdown reaches zero. */
   liveTests: (versionId: string) =>
-    apiClient.get<{ items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number; endAtTime?: boolean; graceSeconds?: number }>(
+    apiClient.get<{
+      items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number; endAtTime?: boolean; graceSeconds?: number;
+      shortSeconds?: number; shortMinSeconds?: number; longMinSeconds?: number; minExchanges?: number; minWordsPerTurn?: number;
+      longCheckRequired?: boolean; longCheckValidDays?: number; route?: string;
+    }>(
       `${base}/speaking/versions/${enc(versionId)}/live-tests`,
     ),
-  liveFinish: (testId: string, body: { passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[] }) =>
+  /** `endReason`: `tester` (ended by the tester) or `time` (ended at the check's length); anything else is not a normal finish. */
+  liveFinish: (testId: string, body: {
+    passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[]; endReason?: string;
+  }) =>
     jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/finish`, body),
   /** Discards an unfinished real-audio test: it is closed as abandoned with no verdict, so a new one can start. */
   liveAbandon: (testId: string) => jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/abandon`),

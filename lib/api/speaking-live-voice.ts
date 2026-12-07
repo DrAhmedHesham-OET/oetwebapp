@@ -146,6 +146,8 @@ export interface LiveVoiceUsageInput {
   outputAudioTokens: number;
   basis: 'final' | 'sum' | 'mixed';
   responses: number;
+  /** GPT-Live's own billed audio seconds (session.closed usage.seconds); absent when the provider sent none. */
+  billedSeconds?: number;
 }
 
 export function persistLiveVoiceUsage(

@@ -62,9 +62,39 @@ public static partial class Tunables
         420, 60, 1800, "seconds");
 
     public static readonly Tunable<int> AiccSpLiveTestMinSeconds = Int(
-        "aicc.speaking.live_test_min_seconds", AreaAiccSpeaking, "Shortest real-audio card test that can pass",
-        "A real-audio test shorter than this cannot be recorded as passed: too short a conversation proves nothing about disclosure rules or closure.",
-        90, 10, 600, "seconds");
+        "aicc.speaking.live_test_min_seconds", AreaAiccSpeaking, "Shortest short audio check that can pass",
+        "The per-card short audio check (owner brief 7 Dec 2026) cannot pass when the call lasted less than this. It proves the audio path works for this exact version (genuine exchanges, microphone, audible patient, normal finish); the text card test keeps proving hidden-fact disclosure and scenario logic. Was 90 seconds for every card until 7 Dec 2026; that rule now belongs to the long end-to-end check ('Shortest long end-to-end audio check'). Default 30 seconds; range 10 to 600.",
+        30, 10, 600, "seconds");
+
+    public static readonly Tunable<int> AiccSpLiveShortCheckSeconds = Int(
+        "aicc.speaking.live_short_check_seconds", AreaAiccSpeaking, "Length of the short audio check",
+        "The browser ends a short audio check by itself after this many seconds (the tester may end it earlier, once the shortest length has passed). Default 45 seconds; range 20 to 300.",
+        45, 20, 300, "seconds");
+
+    public static readonly Tunable<int> AiccSpLiveMinExchanges = Int(
+        "aicc.speaking.live_min_exchanges", AreaAiccSpeaking, "Genuine exchanges a real-audio check needs",
+        "A short or long audio check passes only when the provider's own transcription shows at least this many genuine two-way exchanges: the tester speaks (so the microphone reached the provider) and the patient answers aloud. Default 2; range 1 to 20.",
+        2, 1, 20, "exchanges");
+
+    public static readonly Tunable<int> AiccSpLiveMinWordsPerTurn = Int(
+        "aicc.speaking.live_min_words_per_turn", AreaAiccSpeaking, "Words a turn needs to count in an exchange",
+        "A tester line or a patient reply counts towards a genuine exchange only with at least this many words, so a cough or a one-word mis-hearing is not counted. Default 2; range 1 to 10.",
+        2, 1, 10, "words");
+
+    public static readonly Tunable<int> AiccSpLiveLongMinSeconds = Int(
+        "aicc.speaking.live_long_min_seconds", AreaAiccSpeaking, "Shortest long end-to-end audio check",
+        "A long end-to-end audio check (the full conversation through its natural close, on a sample card of each profession) cannot pass when the call lasted less than this. Default 90 seconds (the former per-card rule); range 30 to 1800.",
+        90, 30, 1800, "seconds");
+
+    public static readonly Tunable<bool> AiccSpLiveLongCheckRequired = Bool(
+        "aicc.speaking.live_long_check_required", AreaAiccSpeaking, "Require a long audio check per profession",
+        "On (the shipped default, owner brief 7 Dec 2026) = while 'Require a passing real-audio test' is on, a Speaking scenario can be published only when its profession also has a passing long end-to-end audio check made on the CURRENT live voice route (provider order and models) within 'Long audio check stays valid for'. A model or voice-routing change therefore needs a new long check per profession. Off = the per-card check alone is enough.",
+        true);
+
+    public static readonly Tunable<int> AiccSpLiveLongCheckValidDays = Int(
+        "aicc.speaking.live_long_check_valid_days", AreaAiccSpeaking, "Long audio check stays valid for",
+        "How long a passing long end-to-end audio check covers its profession for publishing (the batch window). Default 30 days; range 0 to 365; 0 = until the live voice route changes.",
+        30, 0, 365, "days");
 
     public static readonly Tunable<int> AiccSpLiveTestPrepSeconds = Int(
         "aicc.speaking.live_test_prep_seconds", AreaAiccSpeaking, "Preparation time before a real-audio card test",

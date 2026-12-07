@@ -300,6 +300,16 @@ public static partial class Tunables
         "On (the default): when the first reader returns nothing for a page, the page is reported as failed with its reason and the administrator chooses Try the second reader, which is a second paid read. Off: the second reader runs automatically, as before. Default on.",
         true);
 
+    public static readonly Tunable<bool> AiccWrCaseNotesLayoutGate = Bool(
+        "aicc.wr.case_notes_layout_gate", AreaAiccWriting, "Block publishing a task whose case notes do not lay out",
+        "On (the default, owner acceptance brief 7 Dec 2026): a Writing task cannot be published while its candidate case-notes sheet needs a third A4 page at the smallest readable size (9 pt), or leaves a nearly empty final page (see 'Fullest a final case-notes page must be'). The publish plan lists the problem so the notes can be edited. Off: the sheet is printed as before and publishing is not blocked.",
+        true);
+
+    public static readonly Tunable<int> AiccWrCaseNotesMinLastPageFill = Int(
+        "aicc.wr.case_notes_min_last_page_fill", AreaAiccWriting, "Fullest a final case-notes page must be",
+        "When the candidate case-notes sheet runs onto a second page, that page must be at least this full (percent of the printable height) at one of the readable sizes (10.5 to 9 pt); otherwise it is a nearly empty final page and, while the layout check is on, the task cannot be published. Default 25 percent; range 0 to 90; 0 = never treat a second page as nearly empty.",
+        25, 0, 90, "percent");
+
     // ── Publish an approved version as a learner Writing Task ──
 
     public static readonly Tunable<bool> AiccWrSignOffFromFactory = Bool(

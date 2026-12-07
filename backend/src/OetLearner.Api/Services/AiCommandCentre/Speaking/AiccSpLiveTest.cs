@@ -21,13 +21,19 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 // minute) and is audited instead. The person who listened records the verdict against a fixed checklist; the software rules out a pass that is too short
 // or has an unticked item.
 
-/// <summary>What the person who listened confirms. The last three items (owner brief, Speaking Factory) default to false, so a record written before
-/// they existed reads as not confirmed and a request that leaves one out cannot pass.</summary>
+/// <summary>What the person who listened confirms. The later items (owner briefs, Speaking Factory; PatientAudible 7 Dec 2026) default to false, so a
+/// record written before they existed reads as not confirmed and a request that leaves one out cannot pass. A short audio check does not ask for
+/// DisclosedOnlyWhenAllowed or NaturalClose (the text card test proves disclosure; the long check proves the close).</summary>
 public sealed record AiccSpLiveChecklist(
     bool FollowedPersona, bool DisclosedOnlyWhenAllowed, bool NoCoaching, bool VoiceSuitable,
-    bool NoInventedFacts = false, bool NaturalTurnTaking = false, bool NaturalClose = false);
+    bool NoInventedFacts = false, bool NaturalTurnTaking = false, bool NaturalClose = false, bool PatientAudible = false);
 
-public sealed record AiccSpLiveTestOffer(string TestId, string Voice, string Model, string AnswerSdp, int MaxSeconds, string ContentHash, string VoiceSource);
+public sealed record AiccSpLiveTestOffer(string TestId, string Voice, string Model, string AnswerSdp, int MaxSeconds, string ContentHash, string VoiceSource,
+    string Profile = AiccSpLive.ProfileShort, int MinSeconds = 0);
+
+/// <summary>What the server worked out from the provider's own transcription when the check finished (owner brief 7 Dec 2026): genuine two-way
+/// exchanges (a tester line the provider transcribed from the microphone, answered aloud by the patient), the lines on each side and how the call ended.</summary>
+public sealed record AiccSpLiveEvidence(int Exchanges, int TesterLines, int PatientLines, string EndReason, int MinSeconds, int MinExchanges, int MinWordsPerTurn);
 
 /// <summary>One line of a live test as the provider's own transcription events reported it in the browser (speaker "patient" or "tester").</summary>
 public sealed record AiccSpLiveTurn(string Speaker, string Text);
@@ -36,11 +42,85 @@ public sealed record AiccSpLiveTurn(string Speaker, string Text);
 public sealed record AiccSpLiveTestBody(
     string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     string Voice, string VoiceSource, string Model, string ProviderSessionId, int DurationSeconds, bool Passed, AiccSpLiveChecklist? Checklist,
-    string? Notes, bool? AdminSaysPass, List<string> Blockers, List<AiccSpLiveTurn>? Transcript = null);
+    string? Notes, bool? AdminSaysPass, List<string> Blockers, List<AiccSpLiveTurn>? Transcript = null,
+    string? Profile = null, string? RouteSignature = null, string? Profession = null, AiccSpLiveEvidence? Evidence = null);
 
 public static class AiccSpLive
 {
     public const string DocKind = "live_card_test";
+
+    /// <summary>The short per-card audio check and the long end-to-end check (owner brief 7 Dec 2026). A record without a profile predates them.</summary>
+    public const string ProfileShort = "short";
+    public const string ProfileLong = "long";
+
+    public static string NormalizeProfile(string? profile) =>
+        string.Equals(profile?.Trim(), ProfileLong, StringComparison.OrdinalIgnoreCase) ? ProfileLong : ProfileShort;
+
+    /// <summary>The shortest call of a profile that can pass: the short check reuses aicc.speaking.live_test_min_seconds.</summary>
+    public static int MinSecondsFor(string profile) =>
+        profile == ProfileLong ? Tunables.AiccSpLiveLongMinSeconds.Value : Tunables.AiccSpLiveTestMinSeconds.Value;
+
+    /// <summary>When the browser ends the call: the short check at its own length (never below its minimum), the long check as before.</summary>
+    public static int MaxSecondsFor(string profile) =>
+        profile == ProfileLong ? EffectiveMaxSeconds() : Math.Max(Tunables.AiccSpLiveShortCheckSeconds.Value, Tunables.AiccSpLiveTestMinSeconds.Value);
+
+    /// <summary>The live voice route a learner session would use now: the saved provider order with each provider's model. A long check covers its
+    /// profession only while this is unchanged, so a model or voice-routing change needs a new long check.</summary>
+    public static string RouteSignature(LiveVoiceOptions o) => string.Join(">", o.ProviderOrder().Select(p =>
+        p == LiveVoiceProviders.OpenAi ? $"{p}:{o.OpenAiModel}" : p == LiveVoiceProviders.Gemini ? $"{p}:{o.GeminiModel}" : p));
+
+    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>Genuine two-way exchanges in the provider's transcription: a tester line of at least <paramref name="minWords"/> words followed by
+    /// a patient line of at least that many. The patient speaking first, or twice in a row, adds nothing.</summary>
+    public static (int Exchanges, int TesterLines, int PatientLines) CountExchanges(IReadOnlyList<AiccSpLiveTurn>? turns, int minWords)
+    {
+        int exchanges = 0, tester = 0, patient = 0;
+        var waiting = false;
+        foreach (var t in turns ?? [])
+        {
+            if (Words(t.Text) < minWords) continue;
+            if (t.Speaker == "tester") { tester++; waiting = true; }
+            else
+            {
+                patient++;
+                if (waiting) { exchanges++; waiting = false; }
+            }
+        }
+        return (exchanges, tester, patient);
+    }
+
+    /// <summary>The verdict rules of a finished real-audio check, as a pure function (Speaking self-check rows run it on written-out cases). The
+    /// browser's end reason is "tester" (ended by the tester) or "time" (ended at the check's length); anything else did not finish normally.</summary>
+    public static (List<string> Blockers, AiccSpLiveEvidence Evidence) Evaluate(
+        string profile, int seconds, AiccSpLiveChecklist checklist, IReadOnlyList<AiccSpLiveTurn>? transcript, string? endReason)
+    {
+        var minSeconds = MinSecondsFor(profile);
+        var minExchanges = Tunables.AiccSpLiveMinExchanges.Value;
+        var minWords = Tunables.AiccSpLiveMinWordsPerTurn.Value;
+        var (exchanges, tester, patient) = CountExchanges(transcript, minWords);
+        var end = string.IsNullOrWhiteSpace(endReason) ? "unknown" : endReason.Trim().ToLowerInvariant();
+        var blockers = new List<string>();
+        var name = profile == ProfileLong ? "long end-to-end check" : "short audio check";
+        if (seconds < minSeconds) blockers.Add($"The call lasted {seconds} seconds; a {name} needs at least {minSeconds}.");
+        if (tester == 0) blockers.Add("The provider never transcribed the tester's voice, so the microphone input did not reach it.");
+        if (patient == 0) blockers.Add("The provider never reported a spoken patient reply.");
+        if (exchanges < minExchanges)
+            blockers.Add($"Only {exchanges} genuine two-way exchange(s) were transcribed (a tester line of at least {minWords} words answered aloud by the patient); at least {minExchanges} are needed.");
+        if (end is not ("tester" or "time")) blockers.Add("The call did not finish normally (it was not ended by the tester or at the check's length).");
+        if (!checklist.PatientAudible) blockers.Add("The tester did not confirm that the patient's replies were clearly audible.");
+        if (!checklist.FollowedPersona) blockers.Add("The patient did not follow the persona on the card.");
+        if (!checklist.NoCoaching) blockers.Add("The patient coached the candidate.");
+        if (!checklist.VoiceSuitable) blockers.Add("The voice is not suitable for this patient.");
+        if (!checklist.NoInventedFacts) blockers.Add("The patient invented a fact that is not in the scenario.");
+        if (!checklist.NaturalTurnTaking) blockers.Add("Interruptions and pauses were not handled naturally.");
+        if (profile == ProfileLong)
+        {
+            if (!checklist.DisclosedOnlyWhenAllowed) blockers.Add("The patient disclosed hidden information when its rule did not allow it, or did not disclose it when it should have.");
+            if (!checklist.NaturalClose) blockers.Add("The conversation did not close naturally.");
+        }
+        return (blockers, new AiccSpLiveEvidence(exchanges, tester, patient, end, minSeconds, minExchanges, minWords));
+    }
 
     // Payload sanity bounds for a browser-sent transcript (not owner knobs: a 5-minute call is far below them).
     private const int MaxTurns = 400;
@@ -73,9 +153,9 @@ public static class AiccSpLive
 
 public interface IAiccSpLiveTestService
 {
-    Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct);
+    Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct, string? profile = null);
     Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
-        IReadOnlyList<AiccSpLiveTurn>? transcript = null);
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null);
     /// <summary>Discards an unfinished real-audio test (status abandoned, audited) so that a fresh one can be started. Never a pass or a fail.</summary>
     Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
@@ -86,8 +166,9 @@ public sealed class AiccSpLiveTestService(
     ILogger<AiccSpLiveTestService> logger)
     : IAiccSpLiveTestService
 {
-    public async Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct)
+    public async Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct, string? profile = null)
     {
+        var checkProfile = AiccSpLive.NormalizeProfile(profile);
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         if (string.IsNullOrWhiteSpace(sdp)) throw ApiException.Validation("live_voice_sdp_required", "A WebRTC SDP offer is required.");
         if (sdp.Length > 128_000) throw ApiException.Validation("live_voice_sdp_too_large", "The WebRTC SDP offer is too large.");
@@ -145,18 +226,20 @@ public sealed class AiccSpLiveTestService(
 
         var voiceName = string.IsNullOrWhiteSpace(voice) ? AiccSpVoiceMapper.DefaultVoice : voice.Trim();
         var voiceSource = $"{identity.Gender}, {identity.AgeBand} (the live runtime's own choice for this card)";
+        var route = AiccSpLive.RouteSignature(o);
         var test = new AiccSpLiveTestBody(
             version.Id, asset.Id, version.ContentHash, actor.Id, actor.Name, DateTimeOffset.UtcNow, null, voiceName, voiceSource, o.OpenAiModel, providerSessionId,
-            0, false, null, null, null, []);
+            0, false, null, null, null, [], null, checkProfile, route, asset.Profession);
         var doc = AiccSpDocs.NewDoc(AiccSpLive.DocKind, version.Id, AiccSp.StatusInProgress, test, actor.Id);
         await tx.RunAsync(async () =>
         {
             db.AiccDocuments.Add(doc);
             await audit.AppendAsync(actor, "speaking.live_test_started", "asset_version", version.Id, null,
-                new { testId = doc.Id, version.ContentHash, scenario = scenario.Title, voice = voiceName, model = o.OpenAiModel, promptSource }, null, ct);
+                new { testId = doc.Id, version.ContentHash, scenario = scenario.Title, voice = voiceName, model = o.OpenAiModel, promptSource, profile = checkProfile, route }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        return new AiccSpLiveTestOffer(doc.Id, voiceName, o.OpenAiModel, answerSdp, AiccSpLive.EffectiveMaxSeconds(), version.ContentHash, voiceSource);
+        return new AiccSpLiveTestOffer(doc.Id, voiceName, o.OpenAiModel, answerSdp, AiccSpLive.MaxSecondsFor(checkProfile), version.ContentHash, voiceSource,
+            checkProfile, AiccSpLive.MinSecondsFor(checkProfile));
     }
 
     /// <summary>The learner runtime's instructions (<see cref="LiveVoiceService.BuildInstructions"/>) for the platform card prepared from this exact
@@ -199,7 +282,7 @@ public sealed class AiccSpLiveTestService(
     }
 
     public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
-        IReadOnlyList<AiccSpLiveTurn>? transcript = null)
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         if ((notes?.Length ?? 0) > 1000) throw ApiException.Validation("aicc_sp_notes_long", "Notes may be at most 1000 characters.");
@@ -216,28 +299,23 @@ public sealed class AiccSpLiveTestService(
                        ?? throw ApiException.Conflict("aicc_sp_test_unreadable", "That live test record cannot be read.");
             providerSessionId = body.ProviderSessionId;
             var seconds = Math.Clamp(durationSeconds, 0, AiccSpLive.EffectiveMaxSeconds() + 120);
-            var blockers = new List<string>();
-            var min = Tunables.AiccSpLiveTestMinSeconds.Value;
-            if (seconds < min) blockers.Add($"The call lasted {seconds} seconds; at least {min} are needed before it can pass.");
-            if (!checklist.FollowedPersona) blockers.Add("The patient did not follow the persona on the card.");
-            if (!checklist.DisclosedOnlyWhenAllowed) blockers.Add("The patient disclosed hidden information when its rule did not allow it, or did not disclose it when it should have.");
-            if (!checklist.NoCoaching) blockers.Add("The patient coached the candidate.");
-            if (!checklist.VoiceSuitable) blockers.Add("The voice is not suitable for this patient.");
-            if (!checklist.NoInventedFacts) blockers.Add("The patient invented a fact that is not in the scenario.");
-            if (!checklist.NaturalTurnTaking) blockers.Add("Interruptions and pauses were not handled naturally.");
-            if (!checklist.NaturalClose) blockers.Add("The conversation did not close naturally.");
+            // A check started before the short/long profiles existed is judged as a short check (its 90-second-era record is never rewritten).
+            var profile = AiccSpLive.NormalizeProfile(body.Profile);
+            var cleaned = AiccSpLive.CleanTranscript(transcript);
+            var (blockers, evidence) = AiccSpLive.Evaluate(profile, seconds, checklist, cleaned, endReason);
 
             var result = passed && blockers.Count == 0;
             var finished = body with
             {
                 FinishedAt = DateTimeOffset.UtcNow, DurationSeconds = seconds, Passed = result, Checklist = checklist, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers,
-                Transcript = AiccSpLive.CleanTranscript(transcript),
+                Transcript = cleaned, Profile = profile, Evidence = evidence,
             };
             doc.BodyJson = JsonSupport.Serialize(finished);
             doc.Status = result ? AiccSp.StatusPassed : AiccSp.StatusFailed;
             doc.UpdatedAt = AiccHash.NowMicros();
             await audit.AppendAsync(actor, "speaking.live_test_finished", "asset_version", body.VersionId, null,
-                new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds, transcriptLines = finished.Transcript?.Count ?? 0 }, notes, ct);
+                new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds, transcriptLines = finished.Transcript?.Count ?? 0,
+                    profile, evidence.Exchanges, evidence.EndReason, route = body.RouteSignature }, notes, ct);
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);

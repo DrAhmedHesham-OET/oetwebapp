@@ -76,7 +76,8 @@ public sealed record LiveVoiceUsageRequest(
     long? InputAudioTokens,
     long? OutputAudioTokens,
     string? Basis = null,
-    int? Responses = null);
+    int? Responses = null,
+    double? BilledSeconds = null);
 
 public sealed record LiveVoiceUsageResponse(bool Accepted);
 

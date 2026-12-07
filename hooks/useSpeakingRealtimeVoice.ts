@@ -237,15 +237,17 @@ function readGeminiUsage(raw: unknown): UsageTotals | null {
   return totals.input + totals.output > 0 ? totals : null;
 }
 
-/** The larger of the per-response sum and the provider's own end-of-session total, per field. */
+/** The larger of the per-response sum and the provider's own end-of-session total, per field. `billedSeconds` is GPT-Live's own
+ *  session.closed usage.seconds (summed over the card's provider sessions); it is reported even when no token counts arrived. */
 function snapshotUsage(
   sum: UsageTotals,
   closing: UsageTotals,
   responses: number,
+  billedSeconds = 0,
 ): Omit<LiveVoiceUsageInput, 'providerSessionId'> | null {
   const input = Math.max(sum.input, closing.input);
   const output = Math.max(sum.output, closing.output);
-  if (input + output <= 0) return null;
+  if (input + output <= 0 && billedSeconds <= 0) return null;
   const closingTotal = closing.input + closing.output;
   const sumTotal = sum.input + sum.output;
   const basis: LiveVoiceUsageInput['basis'] = closingTotal > 0 && closingTotal >= sumTotal ? 'final' : closingTotal > 0 ? 'mixed' : 'sum';
@@ -257,6 +259,7 @@ function snapshotUsage(
     outputAudioTokens: Math.max(sum.outputAudio, closing.outputAudio),
     basis,
     responses,
+    billedSeconds: billedSeconds > 0 ? Math.round(billedSeconds * 1000) / 1000 : undefined,
   };
 }
 
@@ -892,6 +895,7 @@ export function useSpeakingRealtimeVoice(
   const usageSumRef = useRef<UsageTotals>(emptyUsage());
   const usageFinalRef = useRef<UsageTotals>(emptyUsage());
   const usageResponsesRef = useRef(0);
+  const billedSecondsRef = useRef(0);
   const assignedBurstStartRef = useRef(-1);
   // One clock for the whole role-play (see markSessionLive): performance.now() when the FIRST provider session went live,
   // the same instant as Date.now() (a reload rebuilds the clock from it), and how long after the origin the CURRENT
@@ -1411,8 +1415,12 @@ export function useSpeakingRealtimeVoice(
         usageResponsesRef.current += 1;
       }
     } else if (type === 'session.closed' || type === 'session.ended' || type === 'session.usage') {
-      const reported = readOpenAiUsage(value.usage ?? usageRecord(value.session)?.usage);
+      const closingUsage = value.usage ?? usageRecord(value.session)?.usage;
+      const reported = readOpenAiUsage(closingUsage);
       if (reported) usageFinalRef.current = addUsage(usageFinalRef.current, reported);
+      // GPT-Live bills audio by the second and reports them only here (usage.seconds); one closing event per provider session.
+      const seconds = usageRecord(closingUsage)?.seconds;
+      if (type === 'session.closed' && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) billedSecondsRef.current += seconds;
     }
     if (
       (type.includes('output_audio') || type.includes('response.audio'))
@@ -2167,7 +2175,7 @@ export function useSpeakingRealtimeVoice(
       // Provider-reported usage, for cost reporting only: bounded and best-effort, it can never keep the transcript
       // from being saved.
       if (finalSegments.length > 0 && current()) {
-        const usage = snapshotUsage(usageSumRef.current, usageFinalRef.current, usageResponsesRef.current);
+        const usage = snapshotUsage(usageSumRef.current, usageFinalRef.current, usageResponsesRef.current, billedSecondsRef.current);
         if (usage) {
           await Promise.race([
             persistLiveVoiceUsage(sessionId, { providerSessionId, ...usage }).catch(() => undefined),
@@ -2258,6 +2266,7 @@ export function useSpeakingRealtimeVoice(
     usageSumRef.current = emptyUsage();
     usageFinalRef.current = emptyUsage();
     usageResponsesRef.current = 0;
+    billedSecondsRef.current = 0;
     // A departing card's uploads keep running on their own; the next card's must not queue behind them.
     clipUploadChainRef.current = Promise.resolve();
     patientAudioPlaybackRef.current = false;

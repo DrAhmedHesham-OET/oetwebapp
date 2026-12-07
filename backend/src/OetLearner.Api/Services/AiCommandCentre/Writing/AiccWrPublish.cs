@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Library;
 using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
@@ -255,6 +256,9 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
         var factoryLines = content.Notes.Count(n => !string.IsNullOrWhiteSpace(n.Text));
         var warnings = new List<string>();
         var blockers = new List<string>();
+        // Owner acceptance brief 7 Dec 2026: flagged for editing when the candidate case-notes sheet does not fit two readable A4 pages without a nearly
+        // empty final page (the same rule AiccWrLayoutPublishGate enforces at publication).
+        if (AiccWrLayoutPublishGate.Check(asset, version, content) is { } layoutProblem) blockers.Add(layoutProblem);
 
         var linkDoc = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == AiccWrConstants.DocTaskLink && d.RefId == versionId, ct);
         AiccWrTaskLink? link = linkDoc is null ? null : AiccWrLinks.Read(linkDoc);
@@ -406,6 +410,25 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
 /// <summary>Publication target "website_task": publishes (and unpublishes) the learner Writing task made from the version. The reference is the task id returned by
 /// the create step. The website's own gates decide: the Model Answer approval (ready, current validator, no source conflict, sign-off) and the task publication
 /// gate (case notes, instructions, rulebook, assessment pack, recipient, approved Model Answer). A refusal stops the whole publication and nothing is recorded.</summary>
+/// <summary>Owner acceptance brief 7 Dec 2026: a Writing task whose candidate case-notes sheet needs a third A4 page at the smallest readable size, or leaves a
+/// nearly empty final page, is flagged for editing and cannot be published (aicc.wr.case_notes_layout_gate, aicc.wr.case_notes_min_last_page_fill).</summary>
+public sealed class AiccWrLayoutPublishGate : IAiccPublishGate
+{
+    public Task<string?> CheckAsync(AiccAsset asset, AiccAssetVersion version, CancellationToken ct)
+    {
+        if (asset.Skill != AiccSkills.Writing || asset.AssetType != AiccWrConstants.AssetType) return Task.FromResult<string?>(null);
+        return Task.FromResult(Check(asset, version, AiccWrContentReader.Read(version.ContentJson)));
+    }
+
+    /// <summary>The problem to show, or null when the sheet lays out (or the check is switched off, or there are no notes to print).</summary>
+    public static string? Check(AiccAsset asset, AiccAssetVersion version, AiccWrContent content)
+    {
+        if (!Tunables.AiccWrCaseNotesLayoutGate.Value || content.Notes.Count == 0) return null;
+        var layout = AiccOetPdf.WritingCaseNotesLayout(content, new AiccLibVersionContext(asset, version, null, []));
+        return layout.Ready ? null : layout.Problem;
+    }
+}
+
 public sealed class AiccWrTaskPublishTarget(LearnerDbContext db, IServiceProvider services) : IAiccPublishTarget
 {
     public string Kind => AiccWrConstants.TargetWebsiteTask;

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Options;
+using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre;
 using OetLearner.Api.Services.AiCommandCentre.Library;
@@ -22,8 +24,9 @@ public static class AiccSpeakingEndpoints
     public sealed record AssignVoiceRequest(string PresetId);
     public sealed record LineRequest(string Line);
     public sealed record FinishRequest(bool Passed, string? Notes);
-    public sealed record LiveStartRequest(string Sdp);
-    public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes, List<AiccSpLiveTurn>? Transcript = null);
+    public sealed record LiveStartRequest(string Sdp, string? Profile = null);
+    public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes, List<AiccSpLiveTurn>? Transcript = null,
+        string? EndReason = null);
     public sealed record ReplayRequest(string SourceTranscriptId, string VersionId);
     public sealed record VoiceIdRequest(string VoiceId);
     public sealed record PreviewRequest(string VoiceId, string Text);
@@ -131,11 +134,12 @@ public static class AiccSpeakingEndpoints
 
         // ── Test this card live: a real spoken conversation with the patient on the live voice provider (admin only, no candidate record or credit) ──
         g.MapPost("/speaking/versions/{versionId}/live-tests", async (string versionId, LiveStartRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
-                => Results.Ok(await live.StartAsync(versionId, body.Sdp, AiccActor.FromPrincipal(http.User), ct)))
+                => Results.Ok(await live.StartAsync(versionId, body.Sdp, AiccActor.FromPrincipal(http.User), ct, body.Profile)))
             .WithAdminWrite("AdminAiccEdit");
 
         // The list also carries the two countdowns of the test screen (preparation, then speaking), both admin tunables.
-        g.MapGet("/speaking/versions/{versionId}/live-tests", async (string versionId, IAiccSpLiveTestService live, CancellationToken ct)
+        // Since 7 Dec 2026 it also carries the short/long audio check rules, so the screen states exactly what a pass needs.
+        g.MapGet("/speaking/versions/{versionId}/live-tests", async (string versionId, IAiccSpLiveTestService live, IOptions<LiveVoiceOptions> liveVoice, CancellationToken ct)
                 => Results.Ok(new
                 {
                     items = await live.ListAsync(versionId, ct),
@@ -143,11 +147,20 @@ public static class AiccSpeakingEndpoints
                     speakSeconds = Tunables.AiccSpLiveTestSpeakSeconds.Value,
                     endAtTime = Tunables.AiccSpLiveTestEndAtTime.Value,
                     graceSeconds = Tunables.AiccSpLiveTestGraceSeconds.Value,
+                    shortSeconds = AiccSpLive.MaxSecondsFor(AiccSpLive.ProfileShort),
+                    shortMinSeconds = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileShort),
+                    longMinSeconds = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileLong),
+                    minExchanges = Tunables.AiccSpLiveMinExchanges.Value,
+                    minWordsPerTurn = Tunables.AiccSpLiveMinWordsPerTurn.Value,
+                    longCheckRequired = Tunables.AiccSpLiveTestRequired.Value && Tunables.AiccSpLiveLongCheckRequired.Value,
+                    longCheckValidDays = Tunables.AiccSpLiveLongCheckValidDays.Value,
+                    route = AiccSpLive.RouteSignature(liveVoice.Value),
                 }))
             .WithAdminRead("AdminAiccReview");
 
         g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
-                => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct, body.Transcript)))
+                => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct, body.Transcript,
+                    body.EndReason)))
             .WithAdminWrite("AdminAiccEdit");
 
         g.MapPost("/speaking/live-tests/{testId}/abandon", async (string testId, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)

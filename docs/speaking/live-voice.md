@@ -190,8 +190,10 @@ owner's listening check_ (record the date here once given).
   only while **no** provider is usable (`liveVoiceAvailable` = at least one candidate; it was primary-only before). The
   flag is computed whenever a session or exam DTO is read, and each page fixes the mode of a card when the card starts
   (see the client fail-open rules under [Hard duration cap](#hard-duration-cap)).
-- The app does not record billed seconds or live-voice cost; live voice sits outside the AI budget caps. Duration is
-  bounded by the [hard duration cap](#hard-duration-cap).
+- Since 7 Dec 2026 the learner page reports GPT-Live's billed seconds (`session.closed` -> `usage.seconds`) with its usage
+  report (`live_usage` row, `billedSeconds`), and the cost view prices from them when present. Before that no usage report was
+  stored at all (the row id was longer than its 64-character column). Live voice still sits outside the AI budget caps. Duration
+  is bounded by the [hard duration cap](#hard-duration-cap).
 - Grader: `speaking.grade` tries the Claude Max subscription sidecar first (`writing-claude-sub`, Opus 5.5, effort `high`,
   under one wall-clock budget of `Speaking:Grading:PinnedTimeoutSeconds`, 900 s) and falls back to the default route
   (`claude-sonnet-5`; the gateway forces effort `max`, adaptive thinking and `max_tokens` 128000 for `speaking.grade`

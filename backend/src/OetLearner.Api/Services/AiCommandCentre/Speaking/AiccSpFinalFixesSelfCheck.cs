@@ -67,6 +67,59 @@ public static class AiccSpFinalFixesSelfCheck
         }
 
         QaRows(check);
+        AudioCheckRows(check);
+    }
+
+    private const string AudioGroup = "Speaking audio checks (7 Dec 2026)";
+
+    /// <summary>The short/long real-audio check rules through the real pure verdict (AiccSpLive.Evaluate) at the current settings: invented transcripts,
+    /// nothing written, no provider.</summary>
+    private static void AudioCheckRows(Action<string, string, bool, string> check)
+    {
+        var all = new AiccSpLiveChecklist(true, true, true, true, true, true, true, true);
+        var shortOnly = all with { DisclosedOnlyWhenAllowed = false, NaturalClose = false };
+        var two = new List<AiccSpLiveTurn>
+        {
+            new("tester", "Good morning, I am the nurse looking after you today."),
+            new("patient", "Morning. I just want to go home, to be honest."),
+            new("tester", "I understand. Can I explain how to look after the dressing?"),
+            new("patient", "Fine, but I have managed wounds before."),
+        };
+        var min = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileShort);
+        var (okBlockers, okEvidence) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, min, shortOnly, two, "tester");
+        var needed = okEvidence.MinExchanges;
+        check(AudioGroup, "A short check at its minimum length with two genuine exchanges, a normal finish and the short checklist passes",
+            needed > 2 || okBlockers.Count == 0,
+            $"Expected no blocker at {min} s with 2 exchanges (needed {needed}). Got {okEvidence.Exchanges} exchanges; blockers: {(okBlockers.Count == 0 ? "none" : string.Join(" | ", okBlockers))}.");
+
+        var (shortBlockers, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, Math.Max(0, min - 1), shortOnly, two, "tester");
+        check(AudioGroup, "A short check one second under its minimum cannot pass", shortBlockers.Any(b => b.Contains("seconds", StringComparison.Ordinal)),
+            $"Expected a duration blocker at {Math.Max(0, min - 1)} s (minimum {min}). Got: {string.Join(" | ", shortBlockers)}.");
+
+        var patientOnly = new List<AiccSpLiveTurn> { new("patient", "Hello, I am waiting for the nurse."), new("patient", "Is anyone there at all?") };
+        var (micBlockers, micEvidence) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly, patientOnly, "tester");
+        check(AudioGroup, "A call where the provider never transcribed the tester (connection probe, no microphone) is not a conversation",
+            micEvidence.Exchanges == 0 && micBlockers.Any(b => b.Contains("microphone", StringComparison.Ordinal)),
+            $"Expected 0 exchanges and a microphone blocker. Got {micEvidence.Exchanges} exchanges; blockers: {string.Join(" | ", micBlockers)}.");
+
+        var noise = new List<AiccSpLiveTurn> { new("tester", "Hm."), new("patient", "Yes?"), new("tester", "Okay."), new("patient", "Sorry?") };
+        var (_, noiseEvidence) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly, noise, "tester");
+        check(AudioGroup, "One-word noises are not genuine exchanges", noiseEvidence.MinWordsPerTurn < 2 || noiseEvidence.Exchanges == 0,
+            $"Expected 0 exchanges with at least {noiseEvidence.MinWordsPerTurn} words per turn. Got {noiseEvidence.Exchanges}.");
+
+        var (dropBlockers, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly, two, "dropped");
+        check(AudioGroup, "A call whose connection failed did not finish normally", dropBlockers.Any(b => b.Contains("finish normally", StringComparison.Ordinal)),
+            $"Expected a normal-finish blocker. Got: {string.Join(" | ", dropBlockers)}.");
+
+        var longMin = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileLong);
+        var (longBlockers, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileLong, longMin, shortOnly, two, "tester");
+        check(AudioGroup, "A long check still needs the disclosure and natural-close confirmations",
+            longBlockers.Any(b => b.Contains("closed naturally", StringComparison.Ordinal)) && longBlockers.Any(b => b.Contains("hidden information", StringComparison.Ordinal)),
+            $"Expected close and disclosure blockers at {longMin} s. Got: {string.Join(" | ", longBlockers)}.");
+
+        var (inaudible, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly with { PatientAudible = false }, two, "tester");
+        check(AudioGroup, "A check where the tester did not hear the replies clearly cannot pass", inaudible.Any(b => b.Contains("audible", StringComparison.Ordinal)),
+            $"Expected an audibility blocker. Got: {string.Join(" | ", inaudible)}.");
     }
 
     private const string QaGroup = "Speaking QA fixes (6 Dec 2026)";

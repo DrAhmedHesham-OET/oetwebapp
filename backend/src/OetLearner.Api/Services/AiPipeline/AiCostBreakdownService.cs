@@ -606,7 +606,7 @@ public sealed class AiCostBreakdownService(
 
     // ── live voice (connected minutes + provider-reported tokens) ─────────────
 
-    private sealed record LiveUsage(string Provider, string Model, long Input, long Output, long Cached, long InAudio, long OutAudio, string Basis);
+    private sealed record LiveUsage(string Provider, string Model, long Input, long Output, long Cached, long InAudio, long OutAudio, string Basis, double BilledSeconds = 0);
 
     private sealed record LiveLeg(string Provider, string Model, double Minutes);
 
@@ -651,7 +651,7 @@ public sealed class AiCostBreakdownService(
                     usage.Provider, usage.Model,
                     previous.Input + usage.Input, previous.Output + usage.Output, previous.Cached + usage.Cached,
                     previous.InAudio + usage.InAudio, previous.OutAudio + usage.OutAudio,
-                    previous.Basis == usage.Basis ? usage.Basis : "mixed");
+                    previous.Basis == usage.Basis ? usage.Basis : "mixed", previous.BilledSeconds + usage.BilledSeconds);
             }
 
             usageBySession[row.SessionId] = usage;
@@ -717,10 +717,11 @@ public sealed class AiCostBreakdownService(
                 provider = p.GetString()!.Trim().ToLowerInvariant();
 
             var basis = root.TryGetProperty("basis", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "sum" : "sum";
+            var billed = root.TryGetProperty("billedSeconds", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetDouble(out var sec) && sec > 0 ? sec : 0d;
             usage = new LiveUsage(
                 provider, model, Read("inputTokens"), Read("outputTokens"), Read("cachedInputTokens"),
-                Read("inputAudioTokens"), Read("outputAudioTokens"), basis);
-            return usage.Input + usage.Output > 0;
+                Read("inputAudioTokens"), Read("outputAudioTokens"), basis, billed);
+            return usage.Input + usage.Output > 0 || usage.BilledSeconds > 0;
         }
         catch (JsonException)
         {
@@ -772,8 +773,10 @@ public sealed class AiCostBreakdownService(
             }
 
             var tokenCost = usage is not null ? TokenCost(usage, leg.Provider, rates) : null;
-            var cost = tokenCost ?? (decimal)leg.Minutes * RateFor(leg.Provider, rates, out _);
-            result.Add(new LiveLegCost(leg.Provider, leg.Model, leg.Minutes, cost, tokenCost is not null, usage));
+            // The provider's own billed seconds, when reported, replace the connected-minutes estimate (7 Dec 2026).
+            var minutes = usage is { BilledSeconds: > 0 } ? usage.BilledSeconds / 60d : leg.Minutes;
+            var cost = tokenCost ?? (decimal)minutes * RateFor(leg.Provider, rates, out _);
+            result.Add(new LiveLegCost(leg.Provider, leg.Model, minutes, cost, tokenCost is not null, usage));
         }
 
         if (!usageApplied && facts.Usage is { } orphan)

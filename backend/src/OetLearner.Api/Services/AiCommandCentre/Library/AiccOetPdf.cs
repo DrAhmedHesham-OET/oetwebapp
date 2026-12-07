@@ -135,6 +135,11 @@ internal static class AiccOetPdf
 
     public static byte[] WritingCaseNotes(AiccWrContent c, AiccLibVersionContext ctx) => FitCaseNotes(c, ctx).Bytes;
 
+    /// <summary>How the candidate's case-notes sheet lays out at the size the export uses (owner acceptance brief 7 Dec 2026): pages, how full the last
+    /// page is, and whether it is publication-ready (one page, or two with the second at least aicc.wr.case_notes_min_last_page_fill full).</summary>
+    /// <remarks>Measured as the CLEAN candidate copy even for a version not yet approved, so the plan shown before approval matches what publishes.</remarks>
+    public static AiccWrCaseNotesLayout WritingCaseNotesLayout(AiccWrContent c, AiccLibVersionContext ctx) => FitCaseNotes(c, ctx, clean: true).Layout;
+
     public static byte[] WritingModelAnswer(AiccWrContent c, AiccLibVersionContext ctx)
         => Build(ctx, "Writing model answer", d => d.Page(page => AddModelAnswer(page, c, ctx))).GeneratePdf();
 
@@ -151,25 +156,48 @@ internal static class AiccOetPdf
     }
 
     // The candidate's sheet must fit two readable A4 pages (QA 6 Dec 2026). It is drawn at the normal size and steps down only as far as it has to; 9 pt is the
-    // readable floor, so notes that are still too long keep their third page rather than shrink further.
+    // readable floor, so notes that are still too long keep their third page rather than shrink further, and are flagged as not publication-ready.
+    // Since 7 Dec 2026 a size whose second page would be nearly empty is skipped too, when a smaller readable size fits one page or fills the second.
     private static readonly float[] CaseNoteSizes = [10.5f, 10f, 9.5f, 9f];
 
-    private static (float Size, byte[] Bytes) FitCaseNotes(AiccWrContent c, AiccLibVersionContext ctx)
+    private static (float Size, byte[] Bytes, AiccWrCaseNotesLayout Layout) FitCaseNotes(AiccWrContent c, AiccLibVersionContext ctx, bool clean = false)
     {
-        var bytes = Array.Empty<byte>();
+        var minFill = Tunables.AiccWrCaseNotesMinLastPageFill.Value;
+        (float Size, byte[] Bytes, int Pages, int Fill)? firstTwoPages = null;
+        (float Size, byte[] Bytes, int Pages, int Fill) last = (CaseNoteSizes[^1], [], 0, 0);
         foreach (var size in CaseNoteSizes)
         {
-            bytes = Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx, size))).GeneratePdf();
-            if (PageCount(bytes) <= 2) return (size, bytes);
+            var bytes = Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx, size, clean))).GeneratePdf();
+            var (pages, fill) = MeasureLastPage(bytes);
+            last = (size, bytes, pages, fill);
+            if (pages == 1 || (pages == 2 && fill >= minFill)) return (size, bytes, new AiccWrCaseNotesLayout(size, pages, fill, true, null));
+            if (pages == 2) firstTwoPages ??= last;
         }
 
-        return (CaseNoteSizes[^1], bytes);
+        if (firstTwoPages is { } two)
+            return (two.Size, two.Bytes, new AiccWrCaseNotesLayout(two.Size, 2, two.Fill, false,
+                $"The candidate case-notes sheet leaves its second page only {two.Fill}% full at {two.Size} pt, and no readable size (10.5 to 9 pt) fits it on one page or fills the second page to {minFill}%: a nearly empty final page. Edit the notes (shorten them to one page, or add the missing relevant detail) before publishing."));
+        return (last.Size, last.Bytes, new AiccWrCaseNotesLayout(last.Size, last.Pages, last.Fill, false,
+            $"The candidate case-notes sheet needs {last.Pages} A4 pages even at {last.Size} pt, the smallest readable size; it must fit two. Shorten the notes before publishing."));
     }
 
-    private static int PageCount(byte[] pdf)
+    // The page frame (Frame): a 34 pt margin, the header band (about 36 pt) and the content's 14 pt top padding; the footer text is 7.5 pt at the bottom.
+    private const double HeaderBandPt = 34 + 38;
+
+    /// <summary>The page count and how full the LAST page's body is, in percent of the printable height between the header band and the footer,
+    /// read back from the PDF's own text layer (letters of 8 pt or more; the 7.5 pt footer is the bottom bound).</summary>
+    internal static (int Pages, int LastPageFillPercent) MeasureLastPage(byte[] pdf)
     {
         using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
-        return doc.NumberOfPages;
+        var pages = doc.NumberOfPages;
+        if (pages == 0) return (0, 0);
+        var page = doc.GetPage(pages);
+        var top = page.Height - HeaderBandPt;
+        var footer = page.Letters.Where(l => l.PointSize < 8 && l.GlyphRectangle.Top < 90).Select(l => l.GlyphRectangle.Top).DefaultIfEmpty(34).Max();
+        var body = page.Letters.Where(l => l.PointSize >= 8 && l.GlyphRectangle.Top < top && l.GlyphRectangle.Bottom > footer + 1).ToList();
+        if (body.Count == 0) return (pages, 0);
+        var fill = (top - body.Min(l => l.GlyphRectangle.Bottom)) / Math.Max(1, top - footer);
+        return (pages, (int)Math.Round(Math.Clamp(fill, 0, 1) * 100));
     }
 
     public static byte[] WritingReviewPack(AiccWrContent c, AiccLibVersionContext ctx, AiccWrVersionAnalysis analysis)
@@ -178,7 +206,7 @@ internal static class AiccOetPdf
     /// <summary>The candidate's sheet, laid out like an exam paper: the profession, the two times, who the candidate is, the patient, the notes under their
     /// headings and the task. It never prints a line number, a relevance label, the model answer, a content hash or an approver's name: the candidate must
     /// choose the relevant information unaided.</summary>
-    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, float fontSize)
+    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, float fontSize, bool clean = false)
     {
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
@@ -255,7 +283,7 @@ internal static class AiccOetPdf
                         r.RelativeItem().Text(line);
                     });
             }));
-        }, candidate: true, fontSize: fontSize);
+        }, candidate: true, fontSize: fontSize, clean: clean);
     }
 
     /// <summary>The notes split into runs that stay on one page: a heading is kept with the first two lines under it and the last two lines of a list are kept
@@ -805,13 +833,14 @@ internal static class AiccOetPdf
     /// that would overflow is scaled down to fit instead of running onto a second, nearly empty page.</param>
     /// <param name="fontSize">The body text size. Only the Writing case-notes sheet changes it, to stay within two pages.</param>
     private static void Frame(PageDescriptor page, string area, string profession, string label, AiccLibVersionContext ctx, Action<ColumnDescriptor> content,
-        bool candidate = false, bool onePage = false, float fontSize = 10.5f)
+        bool candidate = false, bool onePage = false, float fontSize = 10.5f, bool clean = false)
     {
         page.Size(PageSizes.A4);
         page.Margin(34);
         // Ligatures off, exactly as the other exports do, so the PDF text layer reads back cleanly.
         page.DefaultTextStyle(t => t.FontSize(fontSize).FontFamily("Lato").FontColor(Ink).DisableFontFeature("clig").DisableFontFeature("liga"));
-        var draft = IsDraft(ctx);
+        // `clean`: laid out as the approved candidate copy for measuring only (never returned as a file).
+        var draft = !clean && IsDraft(ctx);
         // A review copy of an unapproved draft: a diagonal mark behind the text (as the learner PDFs do) plus a red banner at the top of every page.
         if (draft)
             page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
@@ -933,3 +962,6 @@ public static class AiccWrTaskSheet
         return new AiccWrTaskSheetPlan(lines, heading, printRecipient, printPurpose);
     }
 }
+
+/// <summary>The candidate case-notes sheet's layout (owner acceptance brief 7 Dec 2026). <c>Problem</c> is null when it is publication-ready.</summary>
+public sealed record AiccWrCaseNotesLayout(float Size, int Pages, int LastPageFillPercent, bool Ready, string? Problem);

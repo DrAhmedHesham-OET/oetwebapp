@@ -35,6 +35,7 @@ public static class AiccWrServiceCollectionExtensions
         // Self-service publication: an approved version becomes a learner Writing Task through the website's own approve and publish gates.
         services.AddScoped<IAiccWrPublishService, AiccWrPublishService>();
         services.AddScoped<IAiccPublishTarget, AiccWrTaskPublishTarget>();
+        services.AddScoped<IAiccPublishGate, AiccWrLayoutPublishGate>();
         return services;
     }
 }

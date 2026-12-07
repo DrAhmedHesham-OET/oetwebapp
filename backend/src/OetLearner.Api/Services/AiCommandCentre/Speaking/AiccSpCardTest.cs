@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.TunableConfig;
@@ -207,7 +209,7 @@ public sealed class AiccSpCardTestService(
 /// <summary>Refuses to publish a Speaking scenario version without a PASSING card test of that exact content hash, a passing real-audio test (while
 /// aicc.speaking.live_test_required is on), a passing candidate exposure check (while aicc.speaking.exposure_check_required is on) and, when its voice
 /// preset names an ElevenLabs voice, an approved and current licence (and consent where the voice is cloned or recorded). Provider-native live voices need no licence.</summary>
-public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
+public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOptions> liveVoice) : IAiccPublishGate
 {
     public async Task<string?> CheckAsync(AiccAsset asset, AiccAssetVersion version, CancellationToken ct)
     {
@@ -261,7 +263,43 @@ public sealed class AiccSpPublishGate(LearnerDbContext db) : IAiccPublishGate
             }
 
             if (!livePassing)
-                return "A Speaking scenario cannot be published without a passing real-audio test of this exact version (the setting 'Require a passing real-audio test' is on). Run 'Test this card live' and finish it as passed.";
+                return "A Speaking scenario cannot be published without a passing real-audio test of this exact version (the setting 'Require a passing real-audio test' is on). Run 'Test this card live' (the short audio check is enough for one card) and finish it as passed.";
+
+            // Owner brief 7 Dec 2026: a long end-to-end check on a sample card of the same profession, on the live voice route learners get NOW,
+            // within the batch window. A model or voice-routing change therefore needs a fresh long check per profession.
+            if (Tunables.AiccSpLiveLongCheckRequired.Value)
+            {
+                var route = AiccSpLive.RouteSignature(liveVoice.Value);
+                var validDays = Tunables.AiccSpLiveLongCheckValidDays.Value;
+                var since = validDays > 0 ? DateTimeOffset.UtcNow.AddDays(-validDays) : DateTimeOffset.MinValue;
+                var recent = await db.AiccDocuments.AsNoTracking()
+                    .Where(d => d.Kind == AiccSpLive.DocKind && d.Status == AiccSp.StatusPassed)
+                    .OrderByDescending(d => d.CreatedAt).Take(500).ToListAsync(ct);
+                var longPassing = false;
+                foreach (var test in recent)
+                {
+                    try
+                    {
+                        var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(test.BodyJson, JsonSupport.Options);
+                        if (body is { Passed: true, Profile: AiccSpLive.ProfileLong } && body.FinishedAt >= since
+                            && string.Equals(body.RouteSignature, route, StringComparison.Ordinal)
+                            && string.Equals(body.Profession ?? "", asset.Profession ?? "", StringComparison.OrdinalIgnoreCase))
+                        {
+                            longPassing = true;
+                            break;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // An unreadable record never counts as a pass.
+                    }
+                }
+
+                if (!longPassing)
+                    return $"A Speaking scenario cannot be published until a long end-to-end audio check has passed for the profession '{asset.Profession ?? "(none)"}' on the current live voice route ({route})"
+                           + (validDays > 0 ? $" within the last {validDays} days" : "")
+                           + " (the setting 'Require a long audio check per profession' is on). Run 'Test this card live' with 'Long end-to-end check' on any card of that profession, then publish again.";
+            }
         }
 
         // Owner brief 5 Dec 2026 (S-03): the candidate exposure check (a static check of the compiled learner-facing types and this module's own card

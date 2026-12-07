@@ -443,11 +443,14 @@ public sealed class LiveVoiceService(
             outputAudioTokens = ClampTokenCount(request.OutputAudioTokens),
             basis,
             responses = Math.Clamp(request.Responses ?? 0, 0, 100_000),
+            // GPT-Live's own billed audio seconds (session.closed usage.seconds), the figure the provider charges by.
+            billedSeconds = request.BilledSeconds is > 0 and < 86_400 ? Math.Round(request.BilledSeconds.Value, 3) : 0d,
             reportedAt = clock.GetUtcNow(),
         };
+        // ClientTurnId is varchar(64): "live-voice-usage:" plus the whole 64-character hash never fitted, so every report was refused (7 Dec 2026).
         await patientTurns.PersistAsync(
             context.Session.Id,
-            $"live-voice-usage:{hash}",
+            $"live-voice-usage:{hash[..40]}",
             LiveVoiceUsageRole,
             $"{provider}:{model}",
             report,
