@@ -226,7 +226,8 @@ export async function main() {
     const outOfOrder = await me('POST', `/v1/mock-exams/sittings/${sid}/launch/reading`);
     check('X4', 'Reading cannot be opened before Listening (strict order)', !outOfOrder.ok, brief(outOfOrder));
 
-    // Listening
+    // Listening (a candidate passes the sound check first, as in the app)
+    await must(await me('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 70 }), 'listening sound check');
     const lLaunch = await must(await me('POST', `/v1/mock-exams/sittings/${sid}/launch/listening`), 'launch listening');
     const lq = new URL(lLaunch.launchRoute, 'https://x').searchParams;
     const lAttempt = await must(await me('POST', `/v1/listening-papers/papers/${lq.get('paperId')}/attempts`, {
