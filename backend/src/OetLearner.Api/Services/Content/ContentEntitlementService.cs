@@ -136,11 +136,48 @@ public sealed class ContentEntitlementService(
                 Allowed: true, Reason: "free_practice", CurrentTier: "free", RequiredScope: null);
         }
 
+        // An attempt already in flight on this paper keeps the paper open. The campaign took its unit when that attempt started, so the
+        // window's last unit can fund an attempt whose own page read, audio and answer saves would otherwise be refused by the campaign's
+        // limit state - which left the learner with an In progress attempt that could never open (owner bug report, 7 Dec 2026: five
+        // usable starts out of six). Same shape as the paid-mock rule above: an attempt that has already been paid for grants access to
+        // its own paper, and the start gate stays authoritative for anything new.
+        if (promo.CoolingDown && await HasOpenAttemptOnPaperAsync(userId, paper.Id, ct))
+        {
+            return new ContentEntitlementResult(
+                Allowed: true, Reason: "free_practice_attempt", CurrentTier: "free", RequiredScope: null);
+        }
+
         return promo.CoolingDown
             ? new ContentEntitlementResult(
                 Allowed: false, Reason: FreePracticeLimitReason, CurrentTier: "free",
                 RequiredScope: $"subtest:{paper.SubtestCode}")
             : paid;
+    }
+
+    /// <summary>
+    /// True when the learner already has an attempt on this paper that is still in flight. Whatever paid for that attempt (a paid credit,
+    /// a mock bundle or a free practice unit) was taken when it started, so a later refusal must never lock a paper the learner has
+    /// already paid for. Three attempt tables are read because Reading and Listening keep their authored attempts in
+    /// <see cref="ReadingAttempt"/> and <see cref="ListeningAttempt"/> while the JSON-backed papers use <see cref="Attempt"/>.
+    /// </summary>
+    private async Task<bool> HasOpenAttemptOnPaperAsync(string userId, string paperId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(paperId)) return false;
+
+        if (await db.ReadingAttempts.AsNoTracking()
+                .AnyAsync(a => a.UserId == userId && a.PaperId == paperId && a.Status == ReadingAttemptStatus.InProgress, ct))
+        {
+            return true;
+        }
+
+        if (await db.ListeningAttempts.AsNoTracking()
+                .AnyAsync(a => a.UserId == userId && a.PaperId == paperId && a.Status == ListeningAttemptStatus.InProgress, ct))
+        {
+            return true;
+        }
+
+        return await db.Attempts.AsNoTracking()
+            .AnyAsync(a => a.UserId == userId && a.ContentId == paperId && a.State == AttemptState.InProgress, ct);
     }
 
     private async Task<ContentEntitlementResult> AllowPaidAccessAsync(

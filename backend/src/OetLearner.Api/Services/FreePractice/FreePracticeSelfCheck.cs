@@ -523,6 +523,45 @@ internal static class FreePracticeSelfCheck
         }
 
         {
+            // The live campaign's policy was written before the day/week/month periods existed: six units in a 168-hour fixed-length window.
+            // The owner's rule of 7 Dec 2026 is that the window starts at the learner's first use and is never pushed, so the return time is
+            // first use + 168 h even when the sixth unit is spent minutes later. The earlier rule returned last debit + 168 h instead, which
+            // pushed the promise by however long the learner took to spend the window (3m54s on the account that reported it).
+            var legacyWeek = new FreePracticePolicy(3, 6, TimeSpan.FromHours(168), 1, 1, 2, 2, 4);
+            var sim = new Sim();
+            sim.Adopt(legacyWeek);
+            var firstUse = Utc(6, 0, 25, 57);
+            var spent = Enumerable.Range(0, 5).All(i => sim.Ok(firstUse.AddSeconds(i * 50), L));
+            var last = sim.Take(firstUse.AddMinutes(3).AddSeconds(54), L);
+            var after = sim.Take(firstUse.AddMinutes(4).AddSeconds(30), L);
+            var expected = firstUse.AddHours(168);
+            var cooldown = sim.Window?.CooldownUntil;
+            Add("P05", "A fixed-length (hours) policy returns at the end of the window that started at first use, never 168 h after the last debit",
+                spent && last.Kind == FreePracticeConsumeKind.Granted && sim.Window is { Used: 6 }
+                && cooldown == expected && after.Kind == FreePracticeConsumeKind.Exhausted && after.ReturnAt == expected,
+                $"first use {firstUse:O}, last unit {firstUse.AddMinutes(3).AddSeconds(54):O}; cooldown {cooldown:O} (expected {expected:O}); next start {after.Kind} until {after.ReturnAt:O}.");
+        }
+
+        {
+            // A refused attempt is a read-only answer: it never moves the window, its start or its return time, and the next refusal says the
+            // same time (owner bug report of 7 Dec 2026: the promise drifted to the moment of the refused attempt).
+            var weekly = new FreePracticePolicy(3, 6, TimeSpan.FromHours(168), 1, 1, 2, 2, 4, FreePracticePeriod.Week);
+            var sim = new Sim();
+            sim.Adopt(weekly);
+            var start = Utc(6, 9, 0);
+            var spent = Enumerable.Range(0, 6).All(i => sim.Ok(start.AddSeconds(i * 20), L));
+            var before = sim.Window;
+            var refused = sim.Take(start.AddMinutes(3), L);
+            var refusedAgain = sim.Take(start.AddMinutes(7), W);
+            var refusedMuchLater = sim.Take(start.AddHours(20), S, "practice");
+            Add("P06", "A refused attempt changes nothing: the window, its start and the return time are exactly what the last grant left",
+                spent && refused.Kind == FreePracticeConsumeKind.Exhausted && sim.Window == before
+                && refused.ReturnAt == start.AddDays(7) && refusedAgain.ReturnAt == start.AddDays(7)
+                && refusedMuchLater.ReturnAt == start.AddDays(7),
+                $"six units spent from {start:O}; window unchanged after three refusals: {sim.Window == before}; return {refused.ReturnAt:O} / {refusedAgain.ReturnAt:O} / {refusedMuchLater.ReturnAt:O}.");
+        }
+
+        {
             // The window is counted on the learner's own calendar: a London learner whose clocks go back mid-week still gets the same wall-clock
             // time on the following Tuesday, and a Cairo learner whose first use falls just after local midnight returns on the same local date.
             var london = FreePracticeZones.Find("Europe/London");

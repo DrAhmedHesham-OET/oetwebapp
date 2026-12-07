@@ -119,8 +119,9 @@ public interface IFreePracticeService
 /// Window rule: the first debit opens a window. A policy of a day, a week or a month (brief of 5 Dec 2026) is a rolling window from that
 /// first debit: it ends exactly one day, seven days or one calendar month later on the learner's own clock, and a learner who uses the
 /// allowance up simply waits for that end. The earlier fixed-length rule (<c>hours</c>, still honoured for windows opened under it)
-/// refreshes one window length after the first debit, and when the allowance is used up a cooldown starts at that last debit and ends
-/// one window length later, overriding any earlier refresh. There is no midnight reset and no top-up on login, refresh or purchase.
+/// runs one window length from the first debit as well: since 7 Dec 2026 the start is never pushed, so a used-up allowance waits for
+/// the end of the window that started at the learner's first use and a refused attempt changes nothing. There is no midnight reset and
+/// no top-up on login, refresh or purchase.
 /// Every window is stamped with the policy version it started under, so a later edit never re-prices or revokes a window already open.
 ///
 /// Audience rule (derived, so an old account can never be re-granted): the campaign's audience choice and activation timestamp decide

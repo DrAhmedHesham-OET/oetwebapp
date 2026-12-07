@@ -35,7 +35,9 @@ return time is exactly what it was.
   31 Jan to the last day of February. A clock time that does not exist (spring-forward gap) moves one hour on; one that happens twice takes
   the first (`FreePracticeRules.WindowEnd`). A day window is therefore 23 or 25 hours across a clock change, by design.
 - Exhaustion no longer pushes the return seven days (or a month) after the last debit: the learner who spends the allowance on day 3 of a
-  week is back on day 7. The earlier `hours` rule keeps its cooldown from the debit that used the allowance up.
+  week is back on day 7. (Since 7 Dec 2026 the earlier `hours` rule is anchored the same way - one window length from the first debit, never
+  from the debit that used the allowance up - so the live 168-hour policy also returns at first use + 7 days. See
+  `FREE-PRACTICE-CREDIT-FIXES-2026-12-07.md`.)
 - The 168 h limit is gone: `free_practice.window_hours` was replaced by `free_practice.window_period` (Admin > Settings > All backend
   tunables, `day` / `week` / `month`, default `day`), which is only the period pre-selected when a campaign is created. Any value stored for
   the old key is simply ignored.

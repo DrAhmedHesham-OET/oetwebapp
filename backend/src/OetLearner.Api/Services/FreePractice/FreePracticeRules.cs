@@ -31,12 +31,15 @@ internal sealed record FreePracticePolicy(
         => FreePracticeRules.WindowEnd(start, Period, Span, zone);
 
     /// <summary>
-    /// When free practice returns for an account that has just used the allowance up. The fixed-length rule keeps its original cooldown (one
-    /// window after the debit that used the allowance up); a day, week or month simply runs to the end of its own window, so a learner who
-    /// spends the allowance on day 3 of a week is back on day 7, not day 10.
+    /// When free practice returns for an account that has just used the allowance up: always the end of the window that started at
+    /// <paramref name="windowStart"/>, whatever the period. A window starts at the learner's own first use and nothing after it moves that
+    /// start - not a later debit and not a refused attempt - so a week that began at 00:25 returns at 00:25 seven days later even when the
+    /// last unit was spent at 00:29. (The earlier fixed-length rule started its cooldown at the debit that used the allowance up, which
+    /// pushed the return time by however long the learner took to spend the window; the owner's rule of 7 Dec 2026 is that the window
+    /// starts at first use and is never pushed, and that one rule now holds for every period.)
     /// </summary>
-    internal DateTimeOffset ReturnAfterUse(DateTimeOffset windowStart, DateTimeOffset usedUpAt, TimeZoneInfo? zone = null)
-        => Period == FreePracticePeriod.Hours ? usedUpAt + Span : EndOf(windowStart, zone);
+    internal DateTimeOffset ReturnAfterUse(DateTimeOffset windowStart, TimeZoneInfo? zone = null)
+        => EndOf(windowStart, zone);
 
     /// <summary>
     /// What the learner is told the window is (the wording of "today", "this week", "this month"): day, week or month; a fixed length of
@@ -273,7 +276,7 @@ internal static class FreePracticeRules
             : window;
         var used = start.Used + cost;
         var next = used >= view.Policy.Allowance
-            ? start with { Used = used, ExhaustedAt = now, CooldownUntil = view.Policy.ReturnAfterUse(start.StartedAt, now, zone) }
+            ? start with { Used = used, ExhaustedAt = now, CooldownUntil = view.Policy.ReturnAfterUse(start.StartedAt, zone) }
             : start with { Used = used };
         return new ConsumeResult(FreePracticeConsumeKind.Granted, next, null, cost, view.Policy.Allowance - used, view.Policy);
     }
