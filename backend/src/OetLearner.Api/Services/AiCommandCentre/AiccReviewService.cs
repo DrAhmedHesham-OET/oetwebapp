@@ -49,7 +49,8 @@ public interface IAiccReviewService
     /// reviewers' anthropic calls as Anthropic Message Batches (about half price, up to 24 h; only while aicc.batch.enabled is on). When the latest review of the version
     /// stopped because a fallback was not approved, the SAME run is resumed: the reviewers that already answered are kept and not paid again.</summary>
     Task<AiccReviewRunView> StartReviewAsync(
-        string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false, bool batch = false);
+        string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false, bool batch = false,
+        bool reReview = false);
 
     /// <summary>The estimated cost of reviewing a version with a profile. Database reads only: it never calls a provider.</summary>
     Task<AiccReviewEstimate> EstimateReviewAsync(string versionId, string profile, string? bundleId, CancellationToken ct, bool batch = false);
