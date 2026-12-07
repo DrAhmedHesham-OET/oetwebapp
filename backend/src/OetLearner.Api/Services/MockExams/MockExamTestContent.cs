@@ -62,6 +62,11 @@ public static class MockExamTestContent
                 throw ApiException.Conflict("mock_exam_test_no_cards", $"Fewer than two published {profession} Speaking cards with a ready role-player.");
         }
 
+        // Earlier failed attempts may have left an unused Draft Reading clone: remove those (never a paper a set uses).
+        var orphans = await db.ContentPapers.Where(p => p.Slug.StartsWith("mec-test-reading-") && p.Status == ContentStatus.Draft
+            && !db.MockExamSets.Any(s => s.ReadingPaperId == p.Id)).Select(p => p.Id).ToListAsync(ct);
+        if (orphans.Count > 0) await TryDeleteAsync(db, orphans);
+
         var stamp = DateTimeOffset.UtcNow;
         var suffix = stamp.ToString("yyyyMMddHHmmss");
 
@@ -69,8 +74,40 @@ public static class MockExamTestContent
         var readingClone = await reading.ClonePaperAsync(readingSourceId,
             new ReadingPaperCloneRequest(null, $"mec-test-reading-{suffix}", ResetReviewState: false), adminId, ct);
 
+        try
+        {
+            return await FinishAsync(db, adminId, readingClone.PaperId, readingSourceId, listeningSourceId, writingSourceId, cards, profession, suffix, stamp, ct);
+        }
+        catch
+        {
+            // The Reading clone commits on its own; never leave it behind when the rest fails.
+            db.ChangeTracker.Clear();
+            await TryDeleteAsync(db, [readingClone.PaperId]);
+            throw;
+        }
+    }
+
+    /// <summary>Best effort: a Draft clone that cannot be removed stays as an invisible Draft (never candidate-visible).</summary>
+    private static async Task TryDeleteAsync(LearnerDbContext db, List<string> paperIds)
+    {
+        try
+        {
+            var parts = db.ReadingParts.Where(p => paperIds.Contains(p.PaperId)).Select(p => p.Id);
+            await db.ReadingQuestions.Where(q => parts.Contains(q.ReadingPartId)).ExecuteDeleteAsync(CancellationToken.None);
+            await db.ReadingParts.Where(p => paperIds.Contains(p.PaperId)).ExecuteDeleteAsync(CancellationToken.None);
+            await db.ContentPapers.Where(p => paperIds.Contains(p.Id)).ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Left as an unused Draft.
+        }
+    }
+
+    private static async Task<object> FinishAsync(LearnerDbContext db, string adminId, string readingCloneId, string readingSourceId,
+        string listeningSourceId, Guid writingSourceId, List<string> cards, string profession, string suffix, DateTimeOffset stamp, CancellationToken ct)
+    {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var readingPaper = await db.ContentPapers.FirstAsync(p => p.Id == readingClone.PaperId, ct);
+        var readingPaper = await db.ContentPapers.FirstAsync(p => p.Id == readingCloneId, ct);
         var readingSource = await db.ContentPapers.AsNoTracking().FirstAsync(p => p.Id == readingSourceId, ct);
         MarkCopy(readingPaper, readingSource.Title, stamp);
 
@@ -248,6 +285,7 @@ public static class MockExamTestContent
         scenario.Id = Guid.NewGuid();
         scenario.Title = MockExamLedger.Fit($"[MEC TEST] {source.Title}", 200);
         scenario.Status = "draft";
+        scenario.InternalCode = null; // unique per task
         scenario.PublishedAt = null;
         scenario.CreatedAt = now;
         scenario.UpdatedAt = now;
