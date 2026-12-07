@@ -41,6 +41,8 @@ public sealed class UserHardDeleteService(
         // the exact value remains scoped to the account being purged.
         "learnerid", "expertid", "adminid", "resourceid", "identity",
         "useraid", "userbid",
+        // Mock Examination Centre rows name the candidate / mentor account explicitly.
+        "candidateuserid", "expertuserid", "mentoruserid",
         // User-owned media is collected before deletion and its id is added to
         // the match set, so link rows are deleted before the MediaAsset row.
         "mediaassetid", "uploadedby",

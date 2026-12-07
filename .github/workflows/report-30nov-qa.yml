@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       submission_ids:

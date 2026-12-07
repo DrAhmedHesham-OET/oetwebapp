@@ -28,6 +28,13 @@ if (PHASES.has('skill-ultimate')) {
   try { await skillUltimate.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
   process.exit(process.exitCode ?? 0);
 }
+// Owner order 7 Dec 2026: phase `mock-exams` switches the Mock Examination Centre to staff_only and checks it with
+// disposable harness learners (scripts/qa/mock-exam-centre-check.mjs).
+if (PHASES.has('mock-exams')) {
+  const mockExams = await import('./mock-exam-centre-check.mjs');
+  try { await mockExams.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
+  process.exit(process.exitCode ?? 0);
+}
 const QA_LETTER = '949ce6a7-dfb6-42a2-9852-3ade6a9d3de4';
 const ADAM_TASK = '9c380c72-5037-46e5-8b48-3b6ff95ca928';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

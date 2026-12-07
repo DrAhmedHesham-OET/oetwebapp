@@ -18,7 +18,7 @@ One server value drives every surface: Admin > Settings > All backend tunables >
 
 | Mode | Web app / apps | Checkout | Content and exam APIs | Ads page (go.) | Website |
 | --- | --- | --- | --- | --- | --- |
-| `coming_soon` (default) | Coming Soon page, nothing actionable | refused (`mock_exam_coming_soon`) | refused | Coming Soon card, no price, no link | Coming Soon block, no price, no link |
+| `coming_soon` (default) | Coming Soon page, nothing actionable | refused (`mock_exams_coming_soon`) | refused | Coming Soon card, no price, no link | Coming Soon block, no price, no link |
 | `staff_only` | only accounts in **Staff test accounts** (`mockexams.staff_emails`) | same accounts only | same accounts only | Coming Soon | Coming Soon |
 | `public` | open | open (approved price needed) | open | "OET Mock Examination Centre" card linking to the app | heading and link to the app |
 
@@ -109,7 +109,7 @@ create Draft products with a test price, import one set, then walk each case.
 
 | # | Case | How to check |
 | --- | --- | --- |
-| 1 | Coming Soon consistent; direct URLs, checkout and content APIs blocked; practice unaffected | `coming_soon`: open `/mock-exams`, ads page, website mock-test page; call `/v1/mock-exams/catalogue` and a quote with a Mock product (expect `mock_exam_coming_soon`); open a Centre paper id in the practice player (expect refusal) |
+| 1 | Coming Soon consistent; direct URLs, checkout and content APIs blocked; practice unaffected | `coming_soon`: open `/mock-exams`, ads page, website mock-test page; call `/v1/mock-exams/catalogue` and a quote with a Mock product (expect `mock_exams_coming_soon`); open a Centre paper id in the practice player (expect refusal) |
 | 2 | 1/3/5 purchase and entitlement | Buy each product as the staff learner (card and manual transfer); ledger shows lots; refund reverses unused units only |
 | 3 | Four route combinations | Standard+Virtual, Standard+Mentor, Personal+Virtual, Personal+Mentor |
 | 4 | Profession, exclusive content, timers, auto-submit, no duplicate debit or booking | Two tabs starting the same sitting; let timers expire; double-click booking |
