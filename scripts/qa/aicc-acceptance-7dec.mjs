@@ -11,6 +11,8 @@
 //   vet-status     free: the Veterinary assessment pack, what blocks it and what its approval needs
 //   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
 //   vet-grade      paid: a full assessment of a synthetic Veterinary routine-referral letter
+//   export-check   free: the candidate case-notes PDF (item 2): the layout gate on every Writing version, a clean export of a draft
+//                  must be refused, and REVIEW copies (marked as drafts) measured for pages, last-page fill and the task box
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -948,6 +950,147 @@ async function vetGrade() {
   }
 }
 
+// ───────────────────────── export-check (free; item 2: the candidate case-notes sheet) ─────────────────────────
+/** A GET on the admin client's own session returning the raw bytes of an export, or the refusal's status and code. */
+async function adminBytes(path, timeoutMs = 180_000) {
+  for (let attempt = 0; ; attempt += 1) {
+    if (!adminBearer) await admin.get(`${AICC}/review-readiness`);
+    const res = await fetch(`${API_URL}${path}`, {
+      headers: { 'X-OET-Client-Platform': 'web', Authorization: adminBearer }, signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 401 && attempt === 0) { await admin.get(`${AICC}/review-readiness`); continue; }
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      return { ok: false, status: res.status, code: json?.code ?? json?.errorCode ?? 'request_failed' };
+    }
+    return { ok: true, status: res.status, bytes: Buffer.from(await res.arrayBuffer()) };
+  }
+}
+
+const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+const occurrences = (hay, needle) => {
+  if (!needle) return 0;
+  let n = 0;
+  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + needle.length)) n += 1;
+  return n;
+};
+
+/** The PDF's text per page (pdftotext, reading order), flattened and lower-cased; never printed. */
+function pdfPages(file) {
+  const raw = execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const pages = raw.split('\f');
+  if (pages.length && !pages.at(-1).trim()) pages.pop();
+  return pages.map(flat);
+}
+
+/** How full the last page's body is, in percent of the height between the body's top (the "Writing practice task" heading's line on
+ * page 1; every page shares the header) and the footer, read from pdftotext's word boxes. The 60 pt diagonal DRAFT mark is left out. */
+function lastPageFill(file) {
+  const html = execFileSync('pdftotext', ['-bbox', file, '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const pages = html.split('<page ').slice(1).map((p) => ({
+    words: [...p.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
+      .map((m) => ({ yMin: Number(m[2]), yMax: Number(m[4]), text: m[5] })),
+  }));
+  if (pages.length === 0) return null;
+  const seq = (words, a, b, c) => words.findIndex((w, i) => w.text === a && words[i + 1]?.text === b && (words[i + 2]?.text ?? '').startsWith(c));
+  const first = pages[0].words;
+  const last = pages.at(-1).words;
+  const head = seq(first, 'Writing', 'practice', 'task');
+  const foot = seq(last, 'Original', 'practice', 'material');
+  if (head < 0 || foot < 0) return null;
+  const top = first[head].yMin;
+  const footerTop = last[foot].yMin - 5; // the footer's rule and padding sit just above its text
+  const body = last.filter((w) => w.yMax - w.yMin <= 20 && w.yMin >= top - 1 && w.yMax < footerTop);
+  if (body.length === 0) return 0;
+  return Math.round(Math.min(1, Math.max(0, (Math.max(...body.map((w) => w.yMax)) - top) / (footerTop - top))) * 100);
+}
+
+// The task box (AiccWrTaskSheet): its heading and each standard line printed once, on the box's page. Short needles, so a stored
+// instruction that words a line its own way still counts; a line printed by both the instruction and the sheet counts twice.
+const TASK_LINES = [
+  ['heading', 'writing task'],
+  ['answer heading', 'in your answer'],
+  ['complete sentences', 'into complete sentences'],
+  ['note form', 'note form'],
+  ['irrelevant', 'irrelevant information'],
+  ['letter format', 'letter format'],
+  ['length', 'the body of the letter should be'],
+];
+// The sheet's opening line ("Read the case notes below, then complete the writing task that follows.") is not the task box.
+const INTRO = 'complete the writing task that follows';
+
+async function exportCheckVersion(label, versionId, expectFit = true) {
+  const stored = await admin.get(`${AICC}/versions/${versionId}`);
+  const content = JSON.parse(stored.contentJson ?? '{}');
+  const status = stored.version?.status ?? stored.status ?? '?';
+  const out = { label, versionId, status };
+  report.data.exportCheck.versions.push(out);
+  // A clean candidate file exists only for an approved version: the export of a draft without reviewCopy must be refused.
+  const clean = await adminBytes(`${AICC}/writing/versions/${versionId}/pdf?kind=case-notes`);
+  out.cleanExport = clean.ok ? { ok: true, bytes: clean.bytes.length } : { ok: false, status: clean.status, code: clean.code };
+  check('E1', `${label} ${versionId} (${status}): clean case-notes export ${clean.ok ? `RETURNED a file (${clean.bytes.length} bytes)` : `refused, HTTP ${clean.status} ${clean.code}`}`,
+    clean.ok ? 'FAIL' : 'PASS');
+
+  const copy = await adminBytes(`${AICC}/writing/versions/${versionId}/pdf?kind=case-notes&reviewCopy=true`);
+  if (!copy.ok) { check('E2', `${label}: review copy refused, HTTP ${copy.status} ${copy.code}`, 'FAIL'); return; }
+  const dir = mkdtempSync(join(tmpdir(), 'aicc-export-'));
+  const file = join(dir, `${versionId}.pdf`);
+  writeFileSync(file, copy.bytes);
+  const pages = pdfPages(file).map((p) => p.replaceAll(INTRO, ' '));
+  const all = pages.join(' ');
+  const fill = lastPageFill(file);
+  out.reviewCopy = { bytes: copy.bytes.length, pages: pages.length, lastPageFillPercent: fill };
+
+  // Draft marks: the banner on every page, the diagonal mark and the footer line.
+  const bannerPages = pages.filter((p) => p.includes('draft for review. not approved.')).length;
+  const footerPages = pages.filter((p) => p.includes('draft for review, not approved.')).length;
+  out.reviewCopy.draftMarks = { bannerPages, footerPages, diagonal: occurrences(all, 'draft - not approved') };
+
+  // The task box: every standard line once, all on one page; the instruction's opening words once, on that page.
+  const lines = TASK_LINES.map(([name, text]) => ({ name, count: occurrences(all, text), pages: pages.flatMap((p, i) => (p.includes(text) ? [i + 1] : [])) }));
+  const instruction = flat(content?.task?.instruction).split(' ').slice(0, 8).join(' ');
+  if (instruction) lines.push({ name: 'instruction opening', count: occurrences(all, instruction), pages: pages.flatMap((p, i) => (p.includes(instruction) ? [i + 1] : [])) });
+  out.reviewCopy.taskBox = lines;
+  const taskPages = new Set(lines.flatMap((l) => l.pages));
+  const onceEach = lines.every((l) => l.count === 1);
+
+  say(`  ${label} review copy: ${copy.bytes.length} bytes, ${pages.length} A4 page(s), last page about ${fill ?? '?'}% full; draft banner on ${bannerPages}/${pages.length} page(s), draft footer on ${footerPages}/${pages.length}, diagonal mark ${out.reviewCopy.draftMarks.diagonal}`);
+  for (const l of lines) say(`    ${l.name}: ${l.count} time(s), page(s) ${l.pages.join(',') || '-'}`);
+  check('E2', `${label} review copy: ${pages.length} page(s)${expectFit ? ' (at most 2 needed)' : ' (flagged by the layout gate, so not expected to fit)'}`,
+    expectFit ? (pages.length <= 2 ? 'PASS' : 'FAIL') : 'INFO');
+  check('E3', `${label} task and instructions: ${onceEach ? 'each standard line once' : 'a line missing or repeated'}, ${taskPages.size === 1 ? `together on page ${[...taskPages][0]}` : `spread over pages ${[...taskPages].join(',')}`}`,
+    onceEach && taskPages.size === 1 ? 'PASS' : 'FAIL');
+  check('E4', `${label} review copy marked as a draft on every page`, bannerPages === pages.length && footerPages === pages.length ? 'PASS' : 'FAIL');
+}
+
+async function exportCheck() {
+  report.data.exportCheck = { versions: [], plans: [] };
+  // Server's own measure of the CLEAN candidate copy (the layout publish gate) on every Command Centre Writing version.
+  const list = await admin.get(`${AICC}/assets?skill=writing&assetType=writing_task&take=200`);
+  const assets = list?.items ?? [];
+  let measured = 0;
+  const flagged = [];
+  for (const a of assets) {
+    const detail = await adminTry(`${AICC}/assets/${a.id}`);
+    for (const v of detail?.versions ?? []) {
+      const plan = await adminTry(`${AICC}/writing/versions/${v.id}/publish-plan`);
+      if (plan?.error) { report.data.exportCheck.plans.push({ id: v.id, error: plan.error }); continue; }
+      measured += 1;
+      const layout = (plan.publishBlockers ?? []).filter((b) => /case-notes sheet/i.test(b));
+      report.data.exportCheck.plans.push({ id: v.id, status: v.status, layout });
+      if (layout.length) flagged.push({ id: v.id, status: v.status, problem: layout[0] });
+    }
+  }
+  check('E0', `layout gate on the clean candidate copy: ${measured} Command Centre Writing version(s) measured, ${flagged.length} flagged as not publication-ready`, 'INFO');
+  for (const f of flagged) say(`    flagged ${f.id} (${f.status}): ${f.problem}`);
+  const inhaler = await admin.get(`${AICC}/assets/${INHALER_ASSET}`);
+  const inhalerNewest = [...(inhaler.versions ?? [])].sort((x, y) => y.versionNumber - x.versionNumber)[0];
+  await exportCheckVersion('ankle-swelling v2', ANKLE_V2);
+  if (inhalerNewest) await exportCheckVersion(`inhaler v${inhalerNewest.versionNumber}`, inhalerNewest.id);
+  const one = flagged[0];
+  if (one) await exportCheckVersion('a flagged version', one.id, false);
+}
+
 // ───────────────────────── run ─────────────────────────
 const PHASES = {
   inventory,
@@ -959,6 +1102,7 @@ const PHASES = {
   'vet-status': vetStatus,
   'vet-approve': vetApprove,
   'vet-grade': vetGrade,
+  'export-check': exportCheck,
 };
 
 async function main() {

@@ -24,6 +24,7 @@ on:
           - vet-status
           - vet-approve
           - vet-grade
+          - export-check
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait'
         required: false
@@ -76,6 +77,9 @@ jobs:
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/kalam/Kalam-Regular.ttf' -o "$dir/Kalam-Regular.ttf" || rm -f "$dir/Kalam-Regular.ttf"
           ls -l "$dir"
           echo "QA_HANDWRITING_FONT_DIR=$dir" >> "$GITHUB_ENV"
+      - name: PDF text tools (export-check only)
+        if: ${{ github.event.inputs.phase == 'export-check' }}
+        run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
       - name: AICC acceptance checklist (7 Dec 2026)
         env:
           QA_PHASE: ${{ github.event.inputs.phase }}
