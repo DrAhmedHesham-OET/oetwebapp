@@ -2,7 +2,7 @@
 
 Session: mock-exam-centre-2026-12-07
 Goal: Owner brief v1.0 (7 Dec 2026): build the OET Mock Examination Centre (products, ledger, exclusive content, timed LRWS sitting, mentors, assessments, results, PDF, email, admin hub, Coming Soon on every surface), ship dark in coming_soon
-Mode: execute
+Mode: done
 Updated: 2026-12-07T17:13:20Z
 Branch: main
 HEAD: 548add180
@@ -32,8 +32,8 @@ results, PDF and e-mail, an admin hub, and Coming Soon on every surface. Ship it
 
 ## Acceptance criteria
 
-- [ ] AC-1 Build images compiles the API and web with the Centre; Deploy production green for this SHA.
-- [ ] AC-2 Release mode `coming_soon` live: /mock-exams shows Coming Soon, quotes with a Mock product refused, ads page and website show Coming Soon.
+- [x] AC-1 Build images compiles the API and web with the Centre; Deploy production green for this SHA.
+- [x] AC-2 Release mode `coming_soon` live: /mock-exams shows Coming Soon, quotes with a Mock product refused, ads page and website show Coming Soon.
 - [ ] AC-3 Owner QA of docs/MOCK-EXAM-CENTRE-2026-12-07.md section 7 (not by the agent).
 
 ## Decisions (do not revisit)
@@ -56,8 +56,8 @@ results, PDF and e-mail, an admin hub, and Coming Soon on every surface. Ship it
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| deploy | production-deploy.yml | 47879542870 | PASS |
 
 ## Blockers
 
@@ -65,4 +65,4 @@ results, PDF and e-mail, an admin hub, and Coming Soon on every surface. Ship it
 
 ## Next action
 
-1. pnpm run ship (after an explicit-path commit), then watch Deploy production for this SHA.
+1. Owner: decide docs/MOCK-EXAM-CENTRE-2026-12-07.md section 9, then run the section 7 QA on a staff_only account; only the owner switches release mode to public.
