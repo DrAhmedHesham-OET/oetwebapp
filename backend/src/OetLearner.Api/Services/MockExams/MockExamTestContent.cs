@@ -39,8 +39,9 @@ public static class MockExamTestContent
         }
 
         var profession = string.IsNullOrWhiteSpace(request.Profession) ? "medicine" : request.Profession.Trim().ToLowerInvariant();
-        var usedPapers = await db.MockExamSets.AsNoTracking()
-            .SelectMany(s => new[] { s.ListeningPaperId, s.ReadingPaperId }).ToListAsync(ct);
+        var usedPapers = (await db.MockExamSets.AsNoTracking()
+                .Select(s => new { s.ListeningPaperId, s.ReadingPaperId }).ToListAsync(ct))
+            .SelectMany(s => new[] { s.ListeningPaperId, s.ReadingPaperId }).ToList();
 
         var listeningSourceId = request.ListeningPaperId ?? await PickPaperAsync(db, "listening", usedPapers, ct)
             ?? throw ApiException.Conflict("mock_exam_test_no_listening", "No published 42-question Listening paper with audio to copy.");
