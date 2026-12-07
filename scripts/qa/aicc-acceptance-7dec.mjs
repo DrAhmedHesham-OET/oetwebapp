@@ -454,7 +454,20 @@ async function inventory() {
   await section('I1 inhaler versions', inhalerVersions);
   await section('I2 veterinary', vetStatus);
   await section('I3 self-check', selfCheck);
+  await section('I3 validator self-check', validatorSelfCheck);
   await section('I4 speaking', speakingLiveTests);
+}
+
+/** Admin > Writing "Validator self-check" (writes nothing, calls no provider): totals, every failing row and the medication-list rows. */
+async function validatorSelfCheck() {
+  const result = await admin.post('/v1/admin/writing/validator-self-check', {});
+  const cases = result.cases ?? [];
+  const failing = cases.filter((c) => !c.ok);
+  const medication = cases.filter((c) => c.group === 'Medication list');
+  report.data.validatorSelfCheck = { ranAt: result.ranAt, validatorVersion: result.validatorVersion, total: result.total, passed: result.passed, failed: result.failed, failing, medication };
+  check('I3', `Writing validator self-check ${result.passed}/${result.total} passed (validator ${result.validatorVersion}); "Medication list" ${medication.filter((c) => c.ok).length}/${medication.length}`,
+    failing.length === 0 && medication.length > 0);
+  for (const c of [...medication, ...failing.filter((c) => c.group !== 'Medication list')]) say(`    ${c.ok ? 'ok  ' : 'FAIL'} [${c.group}] ${c.name}`);
 }
 
 // ───────────────────────── fix-inhaler (free: the studio's own direct edit) ─────────────────────────
