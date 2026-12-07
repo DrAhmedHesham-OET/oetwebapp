@@ -60,6 +60,11 @@ public interface IAiccReviewService
     /// produce is saved. Needs the Content Editor role.</summary>
     Task<AiccReviewRunView> StopReviewAsync(string versionId, string? reason, AiccActor actor, CancellationToken ct);
 
+    /// <summary>Returns a version that a review BLOCKED for a technical reason (a provider error, a time-out, a worker restart: the run ended "failed" and
+    /// blocked the version itself) to CODE VALIDATED, so the same review can be started again; it resumes that run, keeping the reviewers that already
+    /// answered. Refused for a version blocked by its content, its checks or a person. Changes no finding and starts no paid call. Content Editor role.</summary>
+    Task ReleaseFailedReviewAsync(string versionId, AiccActor actor, CancellationToken ct);
+
     Task<AiccReviewDetail> GetReviewsAsync(string versionId, bool includeSnapshots, CancellationToken ct);
     Task<AiccFindingView> AdjudicateAsync(string findingId, string decision, string reason, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccInboxItem>> InboxAsync(CancellationToken ct);
@@ -250,15 +255,16 @@ public sealed class AiccReviewService(
 
     private static string RoleOutcomeId(string runId, string role) => "rr_" + (runId.Length <= 32 ? runId : AiccHash.Sha256Hex(runId)[..32]) + "_" + AiccHash.Sha256Hex(role)[..16];
 
-    /// <summary>The latest model review of the version when it is a run that stopped because a reviewer's fallback was not approved, with the same profile and bundle.
-    /// Such a run is resumed instead of a new one being started.</summary>
+    /// <summary>The latest model review of the version when it is a run that stopped because a reviewer's fallback was not approved, or one that failed for a technical
+    /// reason (the BLOCKED result FailRunAsync records), with the same profile and bundle. Such a run is resumed instead of a new one being started. A run a person
+    /// stopped (failed, no result) is not resumed.</summary>
     private async Task<AiccReviewRun?> LatestWithheldRunAsync(string versionId, string profile, string bundleId, bool track, CancellationToken ct)
     {
         var query = db.AiccReviewRuns.Where(r => r.AssetVersionId == versionId && r.Profile != ValidatorsProfile).OrderByDescending(r => r.StartedAt);
         var latest = track ? await query.FirstOrDefaultAsync(ct) : await query.AsNoTracking().FirstOrDefaultAsync(ct);
-        if (latest is null || latest.Profile != profile || latest.Status != "failed" || latest.Result is not null
-            || !(latest.DegradedReason ?? "").StartsWith(FallbackNotApproved, StringComparison.Ordinal))
-            return null;
+        if (latest is null || latest.Profile != profile || latest.Status != "failed") return null;
+        var withheld = latest.Result is null && (latest.DegradedReason ?? "").StartsWith(FallbackNotApproved, StringComparison.Ordinal);
+        if (!withheld && latest.Result != AiccAssetStatuses.Blocked) return null;
         return string.Equals(AiccJson.GetString(latest.RequiredRolesJson, "bundleId"), bundleId, StringComparison.Ordinal) ? latest : null;
     }
 
@@ -488,6 +494,30 @@ public sealed class AiccReviewService(
             await audit.AppendAsync(actor, "review.stopped", "review_run", run.Id, new { status = previous }, new { status = run.Status, versionStatus = AiccAssetStatuses.CodeValidated }, why, ct);
             await db.SaveChangesAsync(ct);
             return ToRunView(run);
+        }, ct);
+    }
+
+    public async Task ReleaseFailedReviewAsync(string versionId, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.IsHuman || !actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Retrying a review needs the Content Editor role.");
+
+        await tx.RunAsync(async () =>
+        {
+            var version = await db.AiccAssetVersions.FirstOrDefaultAsync(v => v.Id == versionId, ct)
+                          ?? throw ApiException.NotFound("aicc_version_not_found", "That version does not exist.");
+            var run = await db.AiccReviewRuns.AsNoTracking()
+                .Where(r => r.AssetVersionId == versionId && r.Profile != ValidatorsProfile).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+            // FailRunAsync records the run's end BEFORE it blocks the version, so a version blocked by the failure changed at or after that moment; one a person
+            // blocked while the review was still running changed before it, and keeps its block.
+            if (version.Status != AiccAssetStatuses.Blocked || run is null || run.Status != "failed" || run.Result != AiccAssetStatuses.Blocked
+                || run.CompletedAt is null || version.UpdatedAt < run.CompletedAt)
+                throw ApiException.Conflict("aicc_retry_not_technical",
+                    "Only a version whose review stopped for a technical reason can be retried. This one was blocked by its content, its checks or a person: open it, correct it and check it again.");
+
+            await assets.TransitionAsync(versionId, AiccAssetStatuses.CodeValidated, AiccActor.System(), $"Review that failed for a technical reason released for a retry by {actor.Name}", ct);
+            await audit.AppendAsync(actor, "review.retry_released", "review_run", run.Id, new { versionStatus = AiccAssetStatuses.Blocked },
+                new { versionId, versionStatus = AiccAssetStatuses.CodeValidated }, run.DegradedReason, ct);
+            await db.SaveChangesAsync(ct);
         }, ct);
     }
 

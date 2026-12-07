@@ -196,6 +196,11 @@ public static class AiccSelfCheck
             AiccStateMachine.CanTransition(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated)
             && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated), SuperAdmin)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.InReview, AiccAssetStatuses.CodeValidated), Platform), "a person cannot force it; the stop action does it and records who stopped the review");
+        Check("Authority", "A review blocked for a technical reason returns to CODE VALIDATED only as the platform",
+            AiccStateMachine.CanTransition(AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated)
+            && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated), SuperAdmin)
+            && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated), Platform),
+            "only the retry of a failed review does it; a block by content, checks or a person stays");
         Check("Authority", "A Content Editor cannot approve; a Super Admin can",
             !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), Editor)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), SuperAdmin), "approval is Super Admin only");

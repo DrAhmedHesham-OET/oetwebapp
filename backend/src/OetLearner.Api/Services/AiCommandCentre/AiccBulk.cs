@@ -691,10 +691,9 @@ public sealed class AiccBulkService(
 
             try
             {
-                // The failed version is immutable and BLOCKED; a fresh copy of exactly the same text is checked again for free.
-                var current = await db.AiccAssetVersions.AsNoTracking().FirstAsync(v => v.Id == item.VersionId, ct);
-                var copy = await assets.AddVersionAsync(item.AssetId, current.ContentJson, current.Id, current.SourceBundleId, current.RulebookVersion, actor, ct);
-                await reviews.ValidateAsync(copy.Id, actor, ct);
+                // The platform returns the version to CODE VALIDATED (the text is unchanged, so no new version is made); the review below then resumes the
+                // failed run, keeping the reviewers that already answered, so none is paid twice.
+                await reviews.ReleaseFailedReviewAsync(item.VersionId, actor, ct);
                 reset.Add(item.Id);
                 var i = body.Items.FindIndex(x => x.Id == item.Id);
                 if (i >= 0) body.Items[i] = body.Items[i] with { Retries = body.Items[i].Retries + 1 };

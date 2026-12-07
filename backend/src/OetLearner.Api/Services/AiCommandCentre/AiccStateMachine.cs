@@ -40,7 +40,9 @@ public static class AiccStateMachine
             [AiccAssetStatuses.Pass, AiccAssetStatuses.PassWithMinorFindings, AiccAssetStatuses.NeedsRevision, AiccAssetStatuses.Blocked],
         [AiccAssetStatuses.Pass] = [AiccAssetStatuses.Approved, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.PassWithMinorFindings] = [AiccAssetStatuses.Approved, AiccAssetStatuses.Archived],
-        [AiccAssetStatuses.Blocked] = [AiccAssetStatuses.Revising, AiccAssetStatuses.Approved, AiccAssetStatuses.Archived],
+        // Blocked -> CodeValidated is platform-only: the review service makes it solely for a version that a review blocked for a technical reason (a provider
+        // error, a time-out, a worker restart), so the same review can be retried (bulk review test, 8 Dec 2026). A content verdict is never released this way.
+        [AiccAssetStatuses.Blocked] = [AiccAssetStatuses.Revising, AiccAssetStatuses.Approved, AiccAssetStatuses.Archived, AiccAssetStatuses.CodeValidated],
         [AiccAssetStatuses.Approved] = [AiccAssetStatuses.Staged, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.Staged] = [AiccAssetStatuses.Published, AiccAssetStatuses.Approved, AiccAssetStatuses.Archived],
         [AiccAssetStatuses.Published] = [AiccAssetStatuses.Unpublished],

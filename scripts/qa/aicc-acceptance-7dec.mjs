@@ -19,8 +19,8 @@
 //                  archives the test copies (never approves or publishes)
 //   bulk-convert   paid (same approval, at most USD 2): step two, two existing items written out as plain-text documents plus an unreadable file are
 //                  uploaded, converted by the factory model, checked word for word against the document, and archived
-//   bulk-retry     paid (same approval, at most USD 1.50): retries the bulk test items whose review failed for a technical reason, waits
-//                  for the reviews and archives the copies
+//   bulk-retry     paid (same approval, at most USD 1.50): makes two Writing copies fail for a technical reason at $0 (the Writing paid-call
+//                  switch is off for about a minute while the worker idles), retries them, waits for the reviews and archives the copies
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -1384,27 +1384,69 @@ async function bulkConvert() {
   }
 }
 
-// ── bulk-retry: the live retry path. The 8 Dec bulk run's two Writing reviews were cut off when a deploy restarted the worker; once the stale limit
-// failed them (a real technical failure) this phase retries them from their batch, waits for the reviews and archives the copies. ──
+// ── bulk-retry: Retry of a review that stopped for a technical reason (owner request 8 Dec 2026: "retry functionality").
+// A real technical failure is made at $0 and without a provider call: the worker's idle wait is lengthened so it does not pick the runs at
+// once, two Writing copies are queued, and the Writing paid-call switch is turned off before the worker picks them, so each run fails with
+// "switch turned off". Both settings are restored straight away (and again in finally). Retry must then release each item once and the
+// reviews must finish with a real review result. Nothing is approved or published; the copies are archived.
+async function tunableRows(keys) {
+  const all = (await admin.get('/v1/admin/tunables')).items ?? [];
+  return Object.fromEntries(keys.map((k) => [k, all.find((t) => t.key === k)]));
+}
+const setTunable = (key, value) => admin.put(`/v1/admin/tunables/${encodeURIComponent(key)}`, { value: value ?? '' });
+
 async function bulkRetry() {
   const started = Date.now();
   const tag = `BULK TEST ${RUN_KEY.slice(-6)}`;
-  const batches = ((await admin.get(`${BULK}/?skill=writing&take=30`)).items ?? []).filter((b) => /^BULK TEST /.test(b.title ?? ''));
-  let batch = null;
-  for (const b of batches) {
-    const full = await admin.get(`${BULK}/${b.id}`);
-    if (full.items.some((i) => i.stage === 'failed' && i.retryable)) { batch = full; break; }
+  const POLL = 'aicc.review.poll_seconds';
+  const WPAID = 'aicc.writing.paid_calls_allowed';
+  const rows = await tunableRows([POLL, WPAID]);
+  if (String(rows[WPAID]?.effectiveValue) !== 'true') { check('R0', 'the Writing paid-call switch is off, so there is nothing to retry against', 'BLOCKED'); return; }
+  const busy = ((await admin.get(`${AICC}/review-inbox`)).items ?? []).filter((i) => i.status === 'in_review');
+  if (busy.length) { check('R0', `${busy.length} other review(s) are queued or running; the switch is not touched while they run`, 'BLOCKED'); return; }
+  const restore = { [POLL]: rows[POLL]?.storedValue ?? '', [WPAID]: rows[WPAID]?.storedValue ?? '' };
+  const restoreAll = async () => { for (const [k, v] of Object.entries(restore)) await setTunable(k, v).catch(() => {}); };
+
+  const wr = await bulkSources('writing', 'writing_task', 2);
+  if (wr.length < 2) { check('R0', `not enough Writing source items (${wr.length})`, 'BLOCKED'); return; }
+  const files = wr.map((w, n) => ({ name: `wr-retry-${n + 1}.json`, text: JSON.stringify({ ...w.content, _bulkTest: `${tag}-retry-${n + 1}` }) }));
+  let batch = await bulkUpload(`${BULK}/`, files, { skill: 'writing', title: `${tag} writing retry` });
+  printBatch(batch, 'writing batch after upload');
+  const ids = batch.items.filter((i) => i.stage === 'validated').map((i) => i.id);
+  if (ids.length !== 2) { check('R0', `expected 2 validated copies, got ${ids.length}`, 'BLOCKED'); return; }
+
+  let failed = [];
+  try {
+    await setTunable(POLL, '300');
+    say('  idle wait set to 300 s; waiting 45 s for the worker to take it');
+    await sleep(45_000);
+    const q = await admin.post(`${BULK}/${batch.id}/review`, { itemIds: ids, profile: 'standard', confirmSpend: true });
+    say(`  queued ${q.succeeded}, skipped ${q.skipped}`);
+    await setTunable(WPAID, 'false');
+    say('  Writing paid-call switch off; waiting 30 s, then the idle wait goes back');
+    await sleep(30_000);
+    await setTunable(POLL, restore[POLL]);
+    const deadline = Date.now() + 8 * 60_000;
+    for (;;) {
+      batch = await admin.get(`${BULK}/${batch.id}`);
+      failed = batch.items.filter((i) => ids.includes(i.id) && i.stage === 'failed' && i.retryable);
+      if (failed.length === 2 || batch.items.some((i) => ids.includes(i.id) && ['passed', 'requires_corrections'].includes(i.stage)) || Date.now() > deadline) break;
+      await sleep(15_000);
+    }
+  } finally {
+    await restoreAll();
   }
-  if (!batch) { check('R1', 'no bulk test batch has an item whose review failed for a technical reason (has the stale limit passed?)', 'BLOCKED'); return; }
-  printBatch(batch, 'writing batch before retry');
-  const failed = batch.items.filter((i) => i.stage === 'failed' && i.retryable);
-  check('R1', `a technical failure is shown as Failed with Retry offered (${failed.length} item(s)); the other items are untouched`, failed.length > 0,
-    failed.map((i) => clip(i.detail ?? '', 80)).join(' | '));
-  // The retry endpoint has no estimate mode; like the page, the person confirms first (owner approved the spend), then one call retries.
-  if (failed.length > 4) { check('R2', `${failed.length} failed items is more than this check expects; nothing was retried`, 'BLOCKED'); return; }
+  printBatch(batch, 'writing batch after the forced failure');
+  check('R1', `a technical failure is shown as Failed with Retry offered (${failed.length} of 2), at no cost`,
+    failed.length === 2 && failed.every((i) => Number(i.spentUsd ?? 0) === 0), failed.map((i) => clip(i.detail ?? '', 80)).join(' | '));
+  if (failed.length !== 2) return;
+
+  say('  switches restored; waiting 30 s for every process to read them');
+  await sleep(30_000);
   const retry = await admin.post(`${BULK}/${batch.id}/retry`, { profile: 'standard', confirmSpend: true });
-  check('R2', 'retry: each failed item got a fresh copy of the same text, was checked again and queued once', retry.succeeded === failed.length,
-    `${retry.succeeded} re-queued of ${failed.length}, estimate ${usd(retry.totalEstimateUsd)}`);
+  for (const r of (retry.results ?? []).filter((x) => !x.ok)) say(`    not retried ${r.itemId}: ${clip(r.message, 160)}`);
+  check('R2', 'retry: each failed item was released (same version, no copy) and queued once', retry.succeeded === 2,
+    `${retry.succeeded} re-queued of 2, estimate ${usd(retry.totalEstimateUsd)}`);
   const again = await admin.post(`${BULK}/${batch.id}/retry`, { profile: 'standard', confirmSpend: true });
   check('R3', 'asking to retry again while the reviews run queues nothing and pays nothing', (again.succeeded ?? 0) === 0, `${again.succeeded ?? 0} re-queued`);
   const seen = new Set();
@@ -1417,18 +1459,19 @@ async function bulkRetry() {
     await sleep(20_000);
   }
   printBatch(batch, 'writing batch after retry');
-  const retried = batch.items.filter((i) => failed.some((f) => f.id === i.id));
-  check('R4', 'the retried reviews finished with a review result (passed or requires corrections), not another technical failure',
-    retried.every((i) => ['passed', 'requires_corrections'].includes(i.stage)), retried.map((i) => `${i.id} ${i.stage} (retries ${i.retries ?? '?'})`).join(', '));
+  const retried = batch.items.filter((i) => ids.includes(i.id));
+  check('R4', 'the retried reviews finished with a review result (passed or requires corrections), on the same version',
+    retried.every((i) => ['passed', 'requires_corrections'].includes(i.stage) && failed.some((f) => f.id === i.id && f.versionId === i.versionId)),
+    retried.map((i) => `${i.id} ${i.stage} v${i.versionNumber} (retries ${i.retries ?? '?'})`).join(', '));
   for (const i of retried.filter((x) => x.versionId)) {
     const detail = await adminTry(`${AICC}/versions/${i.versionId}/reviews`);
     const runs = (detail.runs ?? []).filter((r) => r.profile !== 'validators');
     const f = detail.findings ?? [];
     say(`    report ${i.id}: ${runs.map((r) => `${r.profile} ${r.status} ${r.result ?? ''}${r.degraded ? ' degraded' : ''}`).join('; ')}; open findings `
-      + ['critical', 'high', 'medium', 'low'].map((s) => `${s} ${f.filter((x) => x.severity === s && x.status === 'open').length}`).join(', '));
+      + ['critical', 'high', 'medium', 'low'].map((sev) => `${sev} ${f.filter((x) => x.severity === sev && x.status === 'open').length}`).join(', '));
   }
-  check('R5', `cost of the retried reviews: ${usd(retried.reduce((s, i) => s + Number(i.spentUsd ?? 0), 0))} (owner limit USD 5 for the whole test)`,
-    retried.reduce((s, i) => s + Number(i.spentUsd ?? 0), 0) <= 1.5, `${((Date.now() - started) / 60_000).toFixed(1)} min`);
+  const spent = retried.reduce((sum, i) => sum + Number(i.spentUsd ?? 0), 0);
+  check('R5', `cost of the retried reviews: ${usd(spent)} (at most USD 1.50 of the owner's USD 5)`, spent <= 1.5, `${((Date.now() - started) / 60_000).toFixed(1)} min`);
   for (const i of batch.items.filter((x) => x.versionId && !['queued', 'reviewing', 'archived'].includes(x.stage))) {
     try {
       await admin.post(`${AICC}/versions/${i.versionId}/transition`, { to: 'archived', reason: `${tag}: test copy archived after the bulk retry check` });

@@ -130,8 +130,8 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiccBulkConvertEstimateUsd = Decimal(
         "aicc.bulk.convert_estimate_usd", AreaAiCommandCentre, "Estimated cost of converting one Word or PDF file (US dollars)",
-        "Shown before 'Convert documents' and used for the spend confirmation and the daily limit: one model call turns one uploaded Word, PDF or text file into a factory item. The ledger records the real cost. Default 0.10, range 0 to 5.",
-        0.10, 0, 5, "USD");
+        "Shown before 'Convert documents' and used for the spend confirmation and the daily limit: one model call (plus the repair calls aicc.wr.max_repair_calls allows) turns one uploaded Word, PDF or text file into a factory item. The ledger records the real cost (measured 8 Dec 2026: Writing about 0.44, Speaking about 0.13). Default 0.50, range 0 to 5.",
+        0.50, 0, 5, "USD");
 
     // ── Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on. ──
 
