@@ -511,9 +511,10 @@ public sealed partial class WritingRuleEngine
 
     // Words between two medication items that mean the sentence is not a
     // plain list ("ceftriaxone, 2 g twice daily, together with dexamethasone,
-    // 10 mg") — the list-grammar check is skipped for those.
+    // 10 mg") — the list-grammar check is skipped for those. "added" (QA 7 Dec 2026): "Beclometasone, 200 mcg twice daily,
+    // was added to salbutamol, 200 mcg when required" is one medicine added to another, not a two-item list.
     private static readonly Regex NonListConnectiveRe = new(
-        @"\b(?:with|together|followed|then|before|after|while|until|plus|instead|replaced|switched|changed|increased|reduced|converted|alongside|as well as)\b",
+        @"\b(?:with|together|followed|then|before|after|while|until|plus|instead|replaced|switched|changed|increased|reduced|converted|alongside|as well as|added)\b",
         RegexOptions.IgnoreCase);
 
     private static IEnumerable<LintFinding> DetectMedicationListPunctuation(OetRule rule, WritingLintInput input, LetterStructure s)

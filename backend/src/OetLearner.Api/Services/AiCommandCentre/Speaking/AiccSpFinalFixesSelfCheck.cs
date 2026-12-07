@@ -114,7 +114,7 @@ public static class AiccSpFinalFixesSelfCheck
         var longMin = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileLong);
         var (longBlockers, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileLong, longMin, shortOnly, two, "tester");
         check(AudioGroup, "A long check still needs the disclosure and natural-close confirmations",
-            longBlockers.Any(b => b.Contains("closed naturally", StringComparison.Ordinal)) && longBlockers.Any(b => b.Contains("hidden information", StringComparison.Ordinal)),
+            longBlockers.Any(b => b.Contains("close naturally", StringComparison.Ordinal)) && longBlockers.Any(b => b.Contains("hidden information", StringComparison.Ordinal)),
             $"Expected close and disclosure blockers at {longMin} s. Got: {string.Join(" | ", longBlockers)}.");
 
         var (inaudible, _) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly with { PatientAudible = false }, two, "tester");
