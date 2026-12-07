@@ -383,8 +383,11 @@ public static class MockExamContentService
         foreach (var paperId in new[] { manifest.ListeningPaperId, manifest.ReadingPaperId })
         {
             var p = await db.ContentPapers.AsNoTracking().Where(x => x.Id == paperId)
-                .Select(x => new { x.RowVersion, x.PublishedRevisionId, x.Status }).FirstOrDefaultAsync(ct);
-            sb.Append(paperId).Append(':').Append(p?.RowVersion).Append(':').Append(p?.PublishedRevisionId).Append(':').Append(p?.Status).Append('|');
+                .Select(x => new { x.PublishedRevisionId, x.Status }).FirstOrDefaultAsync(ct);
+            // The published revision, not the row version: background jobs (PDF text extraction, script maintenance)
+            // rewrite a paper's row without changing its published content, which made a freshly published set
+            // unassignable ("no unseen Mock paper").
+            sb.Append(paperId).Append(':').Append(p?.PublishedRevisionId).Append(':').Append(p?.Status).Append('|');
         }
         foreach (var form in manifest.Forms.OrderBy(f => f.Profession))
         {
