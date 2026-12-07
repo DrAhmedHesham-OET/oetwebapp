@@ -17,6 +17,8 @@
 //                  end on copies of existing factory items, with a broken file, an invalid profession and a duplicate; follows the
 //                  batch until every review settles, retries the failed import, checks approve/publish refuse unready items, and
 //                  archives the test copies (never approves or publishes)
+//   bulk-convert   paid (same approval, at most USD 2): step two, two existing items written out as plain-text documents plus an unreadable file are
+//                  uploaded, converted by the factory model, checked word for word against the document, and archived
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -45,7 +47,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk', 'bulk-convert']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1131,7 +1133,7 @@ async function bulkSources(skill, assetType, n) {
 async function bulkUpload(path, files, fields = {}) {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
-  for (const f of files) form.append('files', new Blob([f.text], { type: 'application/json' }), f.name);
+  for (const f of files) form.append('files', new Blob([f.text], { type: f.type ?? 'application/json' }), f.name);
   return adminForm(path, form);
 }
 
@@ -1275,9 +1277,115 @@ async function bulk() {
   say(`  archived ${report.cleanup.filter((c) => c.kind === 'archived').length} test cop(ies); batches kept: ${spBatch.id}, ${wrBatch.id}`);
 }
 
+// ── bulk-convert: step two, a Word / PDF / text file becomes a factory item (owner's choice "Both", 8 Dec 2026; inside the same USD 5 approval) ──
+const CONVERT_BUDGET_USD = 2;
+
+function writingDocText(c) {
+  const lines = ['WRITING TASK', c.task?.instruction ?? '', '', 'CASE NOTES', ...(c.caseNotes ?? []).map((n) => n.text)];
+  const m = c.modelAnswer;
+  if (m?.sentences?.length) {
+    lines.push('', 'MODEL ANSWER', ...(m.recipientBlock ?? []), m.date ?? '', m.salutation ?? '', m.reLine ?? '');
+    let para = null;
+    let buf = [];
+    for (const x of m.sentences) {
+      if (x.paragraph !== para && buf.length) { lines.push(buf.join(' ')); buf = []; }
+      para = x.paragraph;
+      buf.push(x.text);
+    }
+    if (buf.length) lines.push(buf.join(' '));
+    lines.push(m.closing ?? '', m.signOff ?? '');
+  }
+  return lines.join('\n');
+}
+
+function speakingDocText(c) {
+  const cc = c.candidateCard ?? {};
+  const ic = c.interlocutorCard ?? {};
+  return ['CANDIDATE CARD', `Setting: ${cc.setting ?? c.setting ?? ''}`, `Candidate: ${cc.candidateRole ?? ''}`, `Patient: ${cc.patient ?? ''}`, '', cc.background ?? '', '', 'TASKS',
+    ...(cc.tasks ?? []).map((t) => `- ${t.text}`), '', 'ROLE-PLAYER CARD', ic.background ?? '', '', ...(ic.prompts ?? []).map((x) => `- ${x.text}`)].join('\n');
+}
+
+async function bulkConvert() {
+  const started = Date.now();
+  const tag = `BULK CONVERT ${RUN_KEY.slice(-6)}`;
+  await authoriseGemini();
+  const sp = await bulkSources('speaking', 'speaking_scenario', 1);
+  const wr = (await bulkSources('writing', 'writing_task', 8)).filter((x) => x.content?.modelAnswer?.sentences?.length && x.content?.caseNotes?.length).slice(0, 1);
+  if (!sp.length || !wr.length) { check('C1', `not enough source items (speaking ${sp.length}, writing ${wr.length})`, 'BLOCKED'); return; }
+  say(`  sources: speaking ${sp[0].assetId}, writing ${wr[0].assetId} (their text is written out as plain-text documents; no new content)`);
+  const spDoc = { name: 'card.txt', type: 'text/plain', text: speakingDocText(sp[0].content) };
+  const wrDoc = { name: 'task.txt', type: 'text/plain', text: writingDocText(wr[0].content) };
+  const bad = { name: 'empty.txt', type: 'text/plain', text: 'nothing here' }; // intentionally invalid: no readable task
+  let spB = await bulkUpload(`${BULK}/`, [spDoc], { skill: 'speaking', title: `${tag} speaking`, profession: sp[0].profession ?? '' });
+  let wrB = await bulkUpload(`${BULK}/`, [wrDoc, bad], { skill: 'writing', title: `${tag} writing`, profession: wr[0].profession ?? '' });
+  printBatch(spB, 'speaking batch after upload');
+  printBatch(wrB, 'writing batch after upload');
+  const st = (b, f) => b.items.find((i) => i.fileName === f)?.stage;
+  check('C1', 'documents are read at upload and wait for conversion; an unreadable file fails alone',
+    st(spB, 'card.txt') === 'to_convert' && st(wrB, 'task.txt') === 'to_convert' && st(wrB, 'empty.txt') === 'failed',
+    `card ${st(spB, 'card.txt')}, task ${st(wrB, 'task.txt')}, empty ${st(wrB, 'empty.txt')}`);
+  if (st(spB, 'card.txt') !== 'to_convert' && st(wrB, 'task.txt') !== 'to_convert') return;
+
+  let projected = 0;
+  for (const b of [spB, wrB]) projected += Number((await admin.post(`${BULK}/${b.id}/convert`, { estimateOnly: true })).totalEstimateUsd ?? 0);
+  if (2 * projected > CONVERT_BUDGET_USD) { check('C2', `projected ${usd(2 * projected)} is above USD ${CONVERT_BUDGET_USD}; nothing converted`, 'BLOCKED'); return; }
+  for (const b of [spB, wrB]) {
+    try {
+      const r = await admin.post(`${BULK}/${b.id}/convert`, { confirmSpend: true });
+      check('C2', `convert (${b.skill}): started after one confirmation`, r.succeeded === 1, `${r.succeeded} started, ${r.skipped} skipped`);
+      const again = await admin.post(`${BULK}/${b.id}/convert`, { confirmSpend: true });
+      check('C3', `convert (${b.skill}): asking again starts nothing and pays nothing`, again.succeeded === 0, clip(again.message ?? '', 100));
+    } catch (error) {
+      check('C2', `convert (${b.skill}) refused: ${clip(message(error), 300)}`, 'BLOCKED');
+    }
+  }
+
+  const deadline = Date.now() + 20 * 60_000;
+  const seen = new Set();
+  for (;;) {
+    spB = await admin.get(`${BULK}/${spB.id}`);
+    wrB = await admin.get(`${BULK}/${wrB.id}`);
+    const line = `speaking: ${bulkStages(spB)} | writing: ${bulkStages(wrB)}`;
+    if (!seen.has(line)) { seen.add(line); say(`  ${iso(Date.now())} ${line}`); }
+    if (![...spB.items, ...wrB.items].some((i) => ['converting', 'importing'].includes(i.stage)) || Date.now() > deadline) break;
+    await sleep(15_000);
+  }
+  printBatch(spB, 'speaking batch, final');
+  printBatch(wrB, 'writing batch, final');
+  const spItem = spB.items.find((i) => i.fileName === 'card.txt');
+  const wrItem = wrB.items.find((i) => i.fileName === 'task.txt');
+  check('C4', 'each document became one factory item and was checked by the free automatic checks',
+    [spItem, wrItem].every((i) => i?.assetId && ['validated', 'requires_corrections'].includes(i.stage)), `${spItem?.stage} / ${wrItem?.stage}; ${spItem?.detail ?? ''}`);
+  if (wrItem?.versionId) {
+    const c = JSON.parse((await admin.get(`${AICC}/versions/${wrItem.versionId}`)).contentJson);
+    const missing = c._import?.linesNotInDocument ?? [];
+    const src = wr[0].content;
+    say(`  writing conversion: case-note lines ${c.caseNotes?.length ?? 0} (source ${src.caseNotes.length}), model-answer sentences ${c.modelAnswer?.sentences?.length ?? 0} (source ${src.modelAnswer.sentences.length}), letter type ${c.letterType} (source ${src.letterType}), profession ${c.profession}, lines not word for word in the document ${missing.length}`);
+    check('C5', 'writing conversion copied the case notes word for word (every line found in the document) and kept the letter type',
+      missing.length === 0 && (c.caseNotes?.length ?? 0) > 0 && c.letterType === src.letterType, `${missing.length} line(s) differ`);
+  }
+  if (spItem?.versionId) {
+    const c = JSON.parse((await admin.get(`${AICC}/versions/${spItem.versionId}`)).contentJson);
+    const srcTasks = sp[0].content.candidateCard?.tasks?.length ?? 0;
+    say(`  speaking conversion: candidate tasks ${c.candidateCard?.tasks?.length ?? 0} (source ${srcTasks}), prompts ${c.interlocutorCard?.prompts?.length ?? 0}, hidden facts ${c.hiddenFacts?.length ?? 0}, card type ${c.cardType}, review notes ${c.clinicalReviewNotes?.length ?? 0}`);
+    check('C6', 'speaking conversion kept every candidate task', (c.candidateCard?.tasks?.length ?? 0) === srcTasks, `${c.candidateCard?.tasks?.length ?? 0} of ${srcTasks}`);
+  }
+  const spent = Number(spB.spentUsd) + Number(wrB.spentUsd);
+  check('C7', `conversion cost recorded ${usd(spent)} (limit USD ${CONVERT_BUDGET_USD})`, spent <= CONVERT_BUDGET_USD, `${((Date.now() - started) / 60_000).toFixed(1)} min`);
+  for (const i of [spItem, wrItem].filter((x) => x?.versionId)) {
+    try {
+      await admin.post(`${AICC}/versions/${i.versionId}/transition`, { to: 'archived', reason: `${tag}: converted test copy archived after the check` });
+      report.cleanup.push({ kind: 'archived', assetId: i.assetId, versionId: i.versionId });
+    } catch (error) {
+      report.cleanup.push({ kind: 'archive_failed', versionId: i.versionId, error: message(error) });
+    }
+  }
+}
+
 const PHASES = {
   inventory,
   bulk,
+  'bulk-convert': bulkConvert,
   'fix-inhaler': fixInhaler,
   review,
   'assess-full': assessFull,

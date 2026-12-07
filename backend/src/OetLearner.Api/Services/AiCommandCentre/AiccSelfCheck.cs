@@ -360,6 +360,10 @@ public static class AiccSelfCheck
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "queued", null, false, 0, none).Stage == AiccBulkStages.Queued
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "running", null, false, 0, none).Stage == AiccBulkStages.Reviewing,
             "queued / reviewing");
+        Check("Bulk", "A converted line that is not word for word in the uploaded document is listed; bullets, case and spacing are not differences",
+            AiccBulkConvert.NotInSource("- Mr John Smith, 54\n  BP 140/90 mmHg", ["mr john smith 54", "BP 140/90  mmHg"]).Count == 0
+            && AiccBulkConvert.NotInSource("BP 140/90 mmHg", ["BP 150/90 mmHg"]).Count == 1
+            && AiccBulkConvert.IsDocument("notes.DOCX") && !AiccBulkConvert.IsDocument("card.json"), "copied lines kept; a changed value is caught");
 
         FinalFixRows(Check);
         Speaking.AiccSpFinalFixesSelfCheck.Run(Check);

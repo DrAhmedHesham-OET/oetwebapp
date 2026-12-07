@@ -40,7 +40,7 @@ public sealed record AiccSpGenInput(
 public static class AiccSpGenerationPrompt
 {
     /// <summary>The scenario shape the generator must return. Placeholders describe each field; the output is one JSON object and nothing else.</summary>
-    private const string Schema = """
+    internal const string Schema = """
         {
           "cardType": "snake_case card type, for example first_visit, follow_up, breaking_bad_news, angry_patient",
           "profession": "the profession name",

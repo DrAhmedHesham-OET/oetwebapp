@@ -12,6 +12,8 @@ import { useAccUrlState } from './url-state';
 
 const STAGES: Record<BulkStage, { label: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'muted' | 'default' }> = {
   importing: { label: 'Importing', tone: 'muted' },
+  to_convert: { label: 'Ready to convert', tone: 'default' },
+  converting: { label: 'Converting', tone: 'info' },
   failed: { label: 'Failed', tone: 'danger' },
   duplicate: { label: 'Duplicate', tone: 'muted' },
   imported: { label: 'Imported', tone: 'muted' },
@@ -39,7 +41,8 @@ const PROFILES: Record<BulkSkill, Array<[string, string]>> = {
   ],
 };
 
-const BUSY_STAGES: BulkStage[] = ['importing', 'queued', 'reviewing'];
+const BUSY_STAGES: BulkStage[] = ['importing', 'converting', 'queued', 'reviewing'];
+const FILE_TYPES = '.json,application/json,.docx,.pdf,.txt,.md';
 
 /**
  * Bulk upload and batch review for the Writing and Speaking factories (owner feature request, 8 Dec 2026). Every item becomes an ordinary
@@ -53,6 +56,7 @@ export default function BulkPanel() {
   const batchId = url.get('batch');
   const [skill, setSkill] = useState<BulkSkill>('writing');
   const [title, setTitle] = useState('');
+  const [profession, setProfession] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok' | 'info'; text: string } | null>(null);
@@ -66,7 +70,7 @@ export default function BulkPanel() {
     setBusy(true);
     setMessage(null);
     try {
-      const batch = await aiccBulkApi.create(skill, title.trim(), files);
+      const batch = await aiccBulkApi.create(skill, title.trim(), files, profession.trim());
       setFiles([]);
       setTitle('');
       list.reload();
@@ -87,7 +91,9 @@ export default function BulkPanel() {
           <CardDescription>
             Upload many Speaking cards, or many Writing tasks (case notes, task and Model Answer), as the factory&apos;s own JSON: one item per file, or many in one
             file (a JSON array, or an object with an &quot;items&quot; array). Each item keeps its profession and its category (Speaking &quot;cardType&quot;, Writing
-            &quot;letterType&quot;) and is checked by the free automatic checks at once. Nothing is reviewed or paid for until you choose Review.
+            &quot;letterType&quot;) and is checked by the free automatic checks at once. Word (.docx), PDF and text files are read now and converted into factory
+            items only when you choose Convert documents (one paid model call each; the case notes, tasks and Model Answer are copied word for word). Nothing is
+            reviewed or paid for until you choose Review.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
@@ -95,7 +101,7 @@ export default function BulkPanel() {
           {limits.data ? (
             <p className="text-xs text-admin-fg-muted">
               Limits (admin settings): up to {limits.data.maxItems} items per batch, {limits.data.maxFileMb} MB per file; {limits.data.parallelReviews} review(s) run at the same
-              time.
+              time; converting one document is estimated at {usd(limits.data.convertEstimateUsd)}.
             </p>
           ) : null}
           <div className="flex flex-wrap items-end gap-3">
@@ -111,10 +117,14 @@ export default function BulkPanel() {
               <input className={fieldClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} disabled={busy} />
             </label>
             <label className="space-y-1">
-              <span className="block text-xs text-admin-fg-muted">JSON files</span>
+              <span className="block text-xs text-admin-fg-muted">Profession for Word/PDF files (when the document does not say)</span>
+              <input className={fieldClass} value={profession} onChange={(e) => setProfession(e.target.value)} maxLength={32} disabled={busy} placeholder="for example Medicine" />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs text-admin-fg-muted">Files (.json, .docx, .pdf, .txt)</span>
               <input
                 type="file"
-                accept=".json,application/json"
+                accept={FILE_TYPES}
                 multiple
                 disabled={busy || !canEdit}
                 onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
@@ -233,11 +243,31 @@ function BatchView({
           if (!ok) return;
           return aiccBulkApi.review(batchId, { itemIds, profile: chosenProfile, confirmSpend: true });
         }
-        const ok = await askToSpend('Retry the failed reviews? Each gets a fresh copy of the same text, is checked again and is queued again.', null);
+        const ok = await askToSpend(
+          'Retry the failed items? A failed review gets a fresh copy of the same text, is checked again and is queued again; a failed conversion is run again.',
+          null,
+        );
         if (!ok) return;
         return aiccBulkApi.retry(batchId, { itemIds, profile: chosenProfile, confirmSpend: true });
       },
       (r) => `${r.succeeded} queued, ${r.skipped} skipped.`,
+    );
+
+  // Convert: estimate first, one confirmation for the whole selection, then the ai-worker converts each document.
+  const convert = (itemIds: string[] | undefined) =>
+    run(
+      async () => {
+        const estimate = await aiccBulkApi.convert(batchId, { itemIds, estimateOnly: true });
+        const ready = estimate.results.filter((r) => r.ok).length;
+        if (ready === 0) return estimate;
+        const ok = await askToSpend(
+          `Convert ${ready} document(s) into factory items? Each is one paid model call; the converted items are then checked for free and wait for your review.`,
+          usd(estimate.totalEstimateUsd),
+        );
+        if (!ok) return;
+        return aiccBulkApi.convert(batchId, { itemIds, confirmSpend: true });
+      },
+      (r) => `${r.succeeded} conversion(s) started, ${r.skipped} skipped.`,
     );
 
   const addFiles = () =>
@@ -302,8 +332,13 @@ function BatchView({
             Review all ready ({pick(['validated']).length})
           </Button>
           <Button size="sm" variant="secondary" disabled={busy || !canEdit || failedRetryable.length === 0} onClick={() => review(ids.length ? ids : failedRetryable, true)}>
-            Retry failed reviews ({ids.length ? ids.length : failedRetryable.length})
+            Retry failed ({ids.length ? ids.length : failedRetryable.length})
           </Button>
+          {pick(['to_convert']).length > 0 ? (
+            <Button size="sm" variant="secondary" disabled={busy || !canEdit} onClick={() => convert(ids.length ? ids : pick(['to_convert']))}>
+              Convert documents ({ids.length ? ids.length : pick(['to_convert']).length})
+            </Button>
+          ) : null}
           {isSuper ? (
             <>
               <Button
@@ -395,7 +430,7 @@ function BatchView({
               <span className="block text-xs text-admin-fg-muted">
                 Add files to this batch. A corrected file with the SAME name replaces that file&apos;s items that failed to import.
               </span>
-              <input type="file" accept=".json,application/json" multiple disabled={busy} onChange={(e) => setMore(Array.from(e.target.files ?? []))} className="block text-sm" />
+              <input type="file" accept={FILE_TYPES} multiple disabled={busy} onChange={(e) => setMore(Array.from(e.target.files ?? []))} className="block text-sm" />
             </label>
             <Button size="sm" variant="secondary" disabled={busy || more.length === 0} onClick={addFiles}>
               Add {more.length || ''} file(s)

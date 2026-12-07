@@ -24,6 +24,7 @@ public static class AiccBulkEndpoints
             {
                 maxItems = Tunables.AiccBulkMaxItems.Value,
                 maxFileMb = Tunables.AiccBulkMaxFileMb.Value,
+                convertEstimateUsd = Tunables.AiccBulkConvertEstimateUsd.Value,
                 parallelReviews = Tunables.AiccReviewParallelRuns.Value,
             }))
             .WithAdminRead("AdminAiccReview");
@@ -40,7 +41,7 @@ public static class AiccBulkEndpoints
             {
                 var form = await http.Request.ReadFormAsync(ct);
                 return Results.Ok(await svc.ImportAsync(form["skill"].ToString().Trim().ToLowerInvariant(), form["title"].ToString(), await FilesAsync(form, ct),
-                    AiccActor.FromPrincipal(http.User), ct));
+                    NullIfBlank(form["profession"].ToString()), AiccActor.FromPrincipal(http.User), ct));
             })
             .DisableAntiforgery()
             .WithAdminWrite("AdminAiccEdit");
@@ -48,7 +49,7 @@ public static class AiccBulkEndpoints
         b.MapPost("/{batchId}/files", async (string batchId, HttpContext http, IAiccBulkService svc, CancellationToken ct) =>
             {
                 var form = await http.Request.ReadFormAsync(ct);
-                return Results.Ok(await svc.AddFilesAsync(batchId, await FilesAsync(form, ct), AiccActor.FromPrincipal(http.User), ct));
+                return Results.Ok(await svc.AddFilesAsync(batchId, await FilesAsync(form, ct), NullIfBlank(form["profession"].ToString()), AiccActor.FromPrincipal(http.User), ct));
             })
             .DisableAntiforgery()
             .WithAdminWrite("AdminAiccEdit");
@@ -57,6 +58,10 @@ public static class AiccBulkEndpoints
                 => Results.Ok(await svc.ReviewAsync(batchId, body.ItemIds, body.Profile ?? AiccReviewProfiles.Standard, body.ConfirmSpend ?? false,
                     body.EstimateOnly ?? false, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccReview");
+
+        b.MapPost("/{batchId}/convert", async (string batchId, ReviewBody body, HttpContext http, IAiccBulkService svc, CancellationToken ct)
+                => Results.Ok(await svc.ConvertAsync(batchId, body.ItemIds, body.ConfirmSpend ?? false, body.EstimateOnly ?? false, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
 
         b.MapPost("/{batchId}/retry", async (string batchId, ReviewBody body, HttpContext http, IAiccBulkService svc, CancellationToken ct)
                 => Results.Ok(await svc.RetryAsync(batchId, body.ItemIds, body.Profile ?? AiccReviewProfiles.Standard, body.ConfirmSpend ?? false,
@@ -74,6 +79,8 @@ public static class AiccBulkEndpoints
 
         return g;
     }
+
+    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>Approve and publish name their items explicitly: "all" is never implied for an action a person must choose.</summary>
     private static IReadOnlyList<string> Required(string[]? ids)

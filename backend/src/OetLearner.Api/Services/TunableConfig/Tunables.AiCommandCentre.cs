@@ -128,6 +128,11 @@ public static partial class Tunables
         "The largest single file the bulk upload reads. A larger file is reported as failed; the other files are still imported.",
         5, 1, 50, "MB");
 
+    public static readonly Tunable<double> AiccBulkConvertEstimateUsd = Decimal(
+        "aicc.bulk.convert_estimate_usd", AreaAiCommandCentre, "Estimated cost of converting one Word or PDF file (US dollars)",
+        "Shown before 'Convert documents' and used for the spend confirmation and the daily limit: one model call turns one uploaded Word, PDF or text file into a factory item. The ledger records the real cost. Default 0.10, range 0 to 5.",
+        0.10, 0, 5, "USD");
+
     // ── Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on. ──
 
     public static readonly Tunable<bool> AiccBatchEnabled = Bool(

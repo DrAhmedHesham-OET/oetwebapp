@@ -8,6 +8,8 @@ const enc = encodeURIComponent;
 export type BulkSkill = 'writing' | 'speaking';
 export type BulkStage =
   | 'importing'
+  | 'to_convert'
+  | 'converting'
   | 'failed'
   | 'duplicate'
   | 'imported'
@@ -89,6 +91,7 @@ export interface BulkActionResult {
 export interface BulkLimits {
   maxItems: number;
   maxFileMb: number;
+  convertEstimateUsd: number;
   parallelReviews: number;
 }
 
@@ -107,8 +110,10 @@ export const aiccBulkApi = {
   limits: () => apiClient.get<BulkLimits>(`${b}/limits`),
   list: (skill?: BulkSkill) => apiClient.get<{ items: BulkSummary[] }>(`${b}/${skill ? `?skill=${skill}` : ''}`),
   get: (id: string) => apiClient.get<BulkBatch>(`${b}/${enc(id)}`),
-  create: (skill: BulkSkill, title: string, files: File[]) => upload<BulkBatch>(`${b}/`, files, { skill, title }),
-  addFiles: (id: string, files: File[]) => upload<BulkBatch>(`${b}/${enc(id)}/files`, files, {}),
+  create: (skill: BulkSkill, title: string, files: File[], profession = '') => upload<BulkBatch>(`${b}/`, files, { skill, title, profession }),
+  addFiles: (id: string, files: File[], profession = '') => upload<BulkBatch>(`${b}/${enc(id)}/files`, files, { profession }),
+  // Word, PDF and text files: one paid model call each turns them into factory items (run by the ai-worker).
+  convert: (id: string, body: { itemIds?: string[]; confirmSpend?: boolean; estimateOnly?: boolean }) => post<BulkActionResult>(`${b}/${enc(id)}/convert`, body),
   review: (id: string, body: { itemIds?: string[]; profile: string; confirmSpend?: boolean; estimateOnly?: boolean }) =>
     post<BulkActionResult>(`${b}/${enc(id)}/review`, body),
   retry: (id: string, body: { itemIds?: string[]; profile: string; confirmSpend?: boolean }) => post<BulkActionResult>(`${b}/${enc(id)}/retry`, body),

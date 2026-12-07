@@ -26,6 +26,7 @@ on:
           - vet-grade
           - export-check
           - bulk
+          - bulk-convert
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait'
         required: false

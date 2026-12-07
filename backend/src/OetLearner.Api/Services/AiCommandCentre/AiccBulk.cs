@@ -21,12 +21,12 @@ namespace OetLearner.Api.Services.AiCommandCentre;
 /// (<paramref name="Error"/> says why) or was a duplicate (<paramref name="DuplicateOfAssetId"/>).</summary>
 public sealed record AiccBulkItem(
     string Id, string FileName, int Index, string Title, string? Profession, string? Category, string AssetType, string? AssetId, string? Error,
-    string? DuplicateOfAssetId, string? ContentHash, decimal? EstimateUsd = null, string? Profile = null, int Retries = 0);
+    string? DuplicateOfAssetId, string? ContentHash, decimal? EstimateUsd = null, string? Profile = null, int Retries = 0, string? JobId = null);
 
 public sealed record AiccBulkBody(string Skill, string Title, List<AiccBulkItem> Items);
 
-/// <summary>An item with its live state. <paramref name="Stage"/> is one of: importing, failed, duplicate, imported, validated, queued, reviewing,
-/// passed, requires_corrections, ready_for_testing, approved, published, archived.</summary>
+/// <summary>An item with its live state. <paramref name="Stage"/> is one of: importing, to_convert, converting, failed, duplicate, imported, validated,
+/// queued, reviewing, passed, requires_corrections, ready_for_testing, approved, published, archived.</summary>
 public sealed record AiccBulkItemView(
     string Id, string FileName, int Index, string Title, string? Profession, string? Category, string AssetType, string? AssetId, string? VersionId,
     int? VersionNumber, string? VersionStatus, string Stage, string? Detail, bool Retryable, decimal? EstimateUsd, decimal SpentUsd, int OpenFindings,
@@ -49,8 +49,12 @@ public sealed record AiccBulkActionResult(
 
 public interface IAiccBulkService
 {
-    Task<AiccBulkBatchView> ImportAsync(string skill, string? title, IReadOnlyList<AiccBulkFile> files, AiccActor actor, CancellationToken ct);
-    Task<AiccBulkBatchView> AddFilesAsync(string batchId, IReadOnlyList<AiccBulkFile> files, AiccActor actor, CancellationToken ct);
+    /// <param name="profession">Used for a Word, PDF or text file whose text names no profession; factory JSON files carry their own.</param>
+    Task<AiccBulkBatchView> ImportAsync(string skill, string? title, IReadOnlyList<AiccBulkFile> files, string? profession, AiccActor actor, CancellationToken ct);
+    Task<AiccBulkBatchView> AddFilesAsync(string batchId, IReadOnlyList<AiccBulkFile> files, string? profession, AiccActor actor, CancellationToken ct);
+
+    /// <summary>Asks the ai-worker to convert the selected (or all waiting) Word, PDF and text files: one paid model call each, after one spend confirmation.</summary>
+    Task<AiccBulkActionResult> ConvertAsync(string batchId, IReadOnlyList<string>? itemIds, bool confirmSpend, bool estimateOnly, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccBulkSummary>> ListAsync(string? skill, int take, CancellationToken ct);
     Task<AiccBulkBatchView> GetAsync(string batchId, CancellationToken ct);
 
@@ -67,7 +71,7 @@ public interface IAiccBulkService
 
 public static class AiccBulkStages
 {
-    public const string Importing = "importing", Failed = "failed", Duplicate = "duplicate", Imported = "imported", Validated = "validated", Queued = "queued",
+    public const string Importing = "importing", ToConvert = "to_convert", Converting = "converting", Failed = "failed", Duplicate = "duplicate", Imported = "imported", Validated = "validated", Queued = "queued",
         Reviewing = "reviewing", Passed = "passed", RequiresCorrections = "requires_corrections", ReadyForTesting = "ready_for_testing", Approved = "approved",
         Published = "published", Archived = "archived";
 
@@ -86,6 +90,8 @@ public sealed class AiccBulkService(
     IAiccAuditService audit,
     IAiccSpPublishService speakingPublish,
     IAiccWrPublishService writingPublish,
+    IAiccJobService jobs,
+    IEnumerable<IAiccDocumentImporter> importers,
     ILogger<AiccBulkService> logger) : IAiccBulkService
 {
     public const string DocumentKind = "aicc_bulk_batch";
@@ -93,7 +99,7 @@ public sealed class AiccBulkService(
 
     // ── Upload ──────────────────────────────────────────────────────────────
 
-    public async Task<AiccBulkBatchView> ImportAsync(string skill, string? title, IReadOnlyList<AiccBulkFile> files, AiccActor actor, CancellationToken ct)
+    public async Task<AiccBulkBatchView> ImportAsync(string skill, string? title, IReadOnlyList<AiccBulkFile> files, string? profession, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Uploading needs the Content Editor role.");
         if (skill is not (AiccSkills.Writing or AiccSkills.Speaking))
@@ -110,10 +116,10 @@ public sealed class AiccBulkService(
         await db.SaveChangesAsync(ct);
         await audit.AppendAsync(actor, "bulk.created", "bulk_batch", doc.Id, null, new { skill, files = files.Count }, null, ct);
         await db.SaveChangesAsync(ct);
-        return await AddFilesAsync(doc.Id, files, actor, ct);
+        return await AddFilesAsync(doc.Id, files, profession, actor, ct);
     }
 
-    public async Task<AiccBulkBatchView> AddFilesAsync(string batchId, IReadOnlyList<AiccBulkFile> files, AiccActor actor, CancellationToken ct)
+    public async Task<AiccBulkBatchView> AddFilesAsync(string batchId, IReadOnlyList<AiccBulkFile> files, string? profession, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Uploading needs the Content Editor role.");
         if (files.Count == 0) throw ApiException.Validation("aicc_bulk_no_files", "Choose at least one file.");
@@ -122,22 +128,24 @@ public sealed class AiccBulkService(
         var body = Read(doc);
 
         // Parse every file first, so a limit is refused before anything is created.
-        var parsed = new List<(string FileName, int Index, string? Raw, string? Error)>();
+        var parsed = new List<(string FileName, int Index, string? Raw, string? Error, byte[]? Document)>();
         foreach (var file in files)
         {
             var fileName = Clip(Path.GetFileName(file.FileName ?? "upload.json"), 200);
             if (file.Bytes.LongLength > maxBytes)
             {
-                parsed.Add((fileName, 1, null, $"The file is larger than {Tunables.AiccBulkMaxFileMb.Value} MB."));
+                parsed.Add((fileName, 1, null, $"The file is larger than {Tunables.AiccBulkMaxFileMb.Value} MB.", null));
                 continue;
             }
 
-            parsed.AddRange(SplitFile(fileName, file.Bytes).Select(p => (fileName, p.Index, p.Raw, p.Error)));
+            // A Word, PDF or text file is one item that is converted later (step two); a factory JSON file may hold many.
+            if (AiccBulkConvert.IsDocument(fileName)) parsed.Add((fileName, 1, null, null, file.Bytes));
+            else parsed.AddRange(SplitFile(fileName, file.Bytes).Select(p => (fileName, p.Index, p.Raw, p.Error, (byte[]?)null)));
         }
 
         // A corrected file with the same name replaces that file's failed items (the "retry" of an item that could not be imported).
         var replaced = parsed.Select(p => p.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        body.Items.RemoveAll(i => i.AssetId is null && i.DuplicateOfAssetId is null && replaced.Contains(i.FileName));
+        body.Items.RemoveAll(i => i.AssetId is null && i.DuplicateOfAssetId is null && (i.Error is not null || i.JobId is null) && replaced.Contains(i.FileName));
         var max = Tunables.AiccBulkMaxItems.Value;
         if (body.Items.Count + parsed.Count > max)
             throw ApiException.Validation("aicc_bulk_too_many",
@@ -148,7 +156,11 @@ public sealed class AiccBulkService(
         {
             var itemId = Guid.NewGuid().ToString("N")[..16];
             AiccBulkItem item;
-            if (p.Raw is null)
+            if (p.Document is not null)
+            {
+                item = await PrepareConversionAsync(body.Skill, doc.Id, itemId, p.FileName, p.Document, profession, seen, actor, ct);
+            }
+            else if (p.Raw is null)
             {
                 item = new AiccBulkItem(itemId, p.FileName, p.Index, p.FileName, null, null, AssetTypeOf(body.Skill), null, p.Error, null, null);
             }
@@ -172,7 +184,7 @@ public sealed class AiccBulkService(
     internal static IReadOnlyList<(int Index, string? Raw, string? Error)> SplitFile(string fileName, byte[] bytes)
     {
         if (!fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            return [(1, null, "Only .json files are read by the bulk upload. Use 'Convert documents' for Word or PDF files.")];
+            return [(1, null, "The bulk upload reads factory .json files and Word (.docx), PDF and text (.txt, .md) files.")];
         JsonNode? root;
         try
         {
@@ -262,6 +274,70 @@ public sealed class AiccBulkService(
         }
     }
 
+    /// <summary>A Word, PDF or text file: its text is read now (free) and a conversion job is created but NOT run; a person starts the paid conversion with
+    /// 'Convert documents' after seeing the estimate.</summary>
+    private async Task<AiccBulkItem> PrepareConversionAsync(
+        string skill, string batchId, string itemId, string fileName, byte[] bytes, string? professionHint, HashSet<string> seen, AiccActor actor, CancellationToken ct)
+    {
+        var assetType = AssetTypeOf(skill);
+        AiccBulkItem Failed(string? profession, string error) => new(itemId, fileName, 1, fileName, profession, null, assetType, null, error, null, null);
+        try
+        {
+            string text;
+            string format;
+            if (AiccBulkConvert.ContentTypeOf(fileName) == "text/plain")
+            {
+                text = System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+                format = "text";
+            }
+            else
+            {
+                var importer = importers.FirstOrDefault();
+                if (importer is null) return Failed(null, "The PDF and Word reader is not available in this deployment. Upload the text as a .txt file instead.");
+                var extracted = await importer.ExtractAsync(fileName, AiccBulkConvert.ContentTypeOf(fileName), bytes, ct);
+                text = extracted.Text;
+                format = extracted.Format;
+            }
+
+            text = text.Replace("\0", "").Trim();
+            if (text.Length < 40)
+                return Failed(null, "No readable text was found in the file. A scanned page has no text layer: upload a text PDF, a Word file or the text itself.");
+            if (text.Length > AiccBulkConvert.MaxTextChars)
+                return Failed(null, $"The file holds more than {AiccBulkConvert.MaxTextChars:N0} characters of text. Upload one task or card per file.");
+
+            var hash = AiccHash.Sha256Hex(text);
+            if (!seen.Add(hash)) return new AiccBulkItem(itemId, fileName, 1, fileName, null, null, assetType, null, null, "same_upload", hash);
+
+            // The profession comes from the document when it names one, else from the upload form. Never a silent default.
+            var profession = ProfessionOf(skill, text, professionHint);
+            if (profession is null)
+                return Failed(null, "The document does not name a profession. Choose the profession on the upload form and upload the file again.");
+
+            var input = JsonSupport.Serialize(new AiccBulkConvertInput(skill, fileName, format, text, profession, batchId, itemId));
+            var estimate = (decimal)Tunables.AiccBulkConvertEstimateUsd.Value;
+            var job = await jobs.CreateAsync(new AiccCreateJobRequest(
+                skill == AiccSkills.Writing ? AiccAgentTypes.WritingGenerator : AiccAgentTypes.SpeakingFactory, AiccBulkConvert.JobKind, $"bulk-conv-{itemId}", input,
+                [AiccBulkConvert.StepName], null, estimate, null), actor, ct);
+            return new AiccBulkItem(itemId, fileName, 1, fileName, profession, null, assetType, null, null, null, hash, JobId: job.Job.Id);
+        }
+        catch (ApiException ex)
+        {
+            return Failed(null, ex.Message);
+        }
+    }
+
+    private static string? ProfessionOf(string skill, string text, string? hint)
+    {
+        if (skill == AiccSkills.Writing)
+        {
+            if (AiccWrContentReader.CanonicalProfession(hint) is { } chosen) return chosen;
+            return AiccWrContentReader.CanonicalProfession(AiccWrLetterTypeDetector.Detect(text, null, null, Tunables.AiccWrProfessions.Value).Profession.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(hint) && AiccWrContentReader.CanonicalProfession(hint) is not null) return Clip(hint.Trim(), 32);
+        return AiccSpAutoFill.FindProfession(text, Tunables.AiccSpProfessions.Value).Profession;
+    }
+
     private static string DefaultTitle(string skill, JsonObject obj, string? profession, string? category)
     {
         var lead = skill == AiccSkills.Writing ? Str(obj["task"] as JsonObject, "instruction") : Str(obj, "topic") ?? Str(obj, "candidateSetting");
@@ -297,7 +373,23 @@ public sealed class AiccBulkService(
 
     private async Task<List<AiccBulkItemView>> ViewItemsAsync(AiccBulkBody body, CancellationToken ct)
     {
-        var assetIds = body.Items.Where(i => i.AssetId is not null).Select(i => i.AssetId!).Distinct().ToList();
+        // A converted document's asset is found through its conversion job (the job, not the batch record, holds the result), so the worker never
+        // writes the batch record and an admin's upload can never overwrite a finished conversion.
+        var jobIds = body.Items.Where(i => i.JobId is not null).Select(i => i.JobId!).Distinct().ToList();
+        var jobRows = await db.AiccJobs.AsNoTracking().Where(j => jobIds.Contains(j.Id))
+            .Select(j => new { j.Id, j.Status, j.ErrorMessage, j.ResultAssetVersionId, j.EstimatedCostUsd }).ToListAsync(ct);
+        var resultVersionIds = jobRows.Where(j => j.ResultAssetVersionId != null).Select(j => j.ResultAssetVersionId!).ToList();
+        var jobAssets = await db.AiccAssetVersions.AsNoTracking().Where(v => resultVersionIds.Contains(v.Id)).Select(v => new { v.Id, v.AssetId }).ToListAsync(ct);
+        var jobCosts = await db.AiccLedgerEntries.AsNoTracking().Where(l => l.JobId != null && jobIds.Contains(l.JobId))
+            .Select(l => new { l.JobId, Cost = l.ActualChargeUsd ?? l.EstimatedCostUsd }).ToListAsync(ct);
+        string? AssetOf(AiccBulkItem i)
+        {
+            if (i.AssetId is not null || i.JobId is null) return i.AssetId;
+            var versionId = jobRows.FirstOrDefault(j => j.Id == i.JobId)?.ResultAssetVersionId;
+            return versionId is null ? null : jobAssets.FirstOrDefault(a => a.Id == versionId)?.AssetId;
+        }
+
+        var assetIds = body.Items.Select(AssetOf).Where(a => a is not null).Select(a => a!).Distinct().ToList();
         var versions = await db.AiccAssetVersions.AsNoTracking().Where(v => assetIds.Contains(v.AssetId))
             .Select(v => new { v.Id, v.AssetId, v.VersionNumber, v.Status }).ToListAsync(ct);
         var versionIds = versions.Select(v => v.Id).ToList();
@@ -319,26 +411,45 @@ public sealed class AiccBulkService(
         var list = new List<AiccBulkItemView>();
         foreach (var item in body.Items)
         {
-            if (item.AssetId is null)
+            var assetId = AssetOf(item);
+            var convertSpent = item.JobId is null ? 0m : jobCosts.Where(c => c.JobId == item.JobId).Sum(c => c.Cost);
+            if (assetId is null && item.JobId is not null && item.Error is null)
+            {
+                var job = jobRows.FirstOrDefault(j => j.Id == item.JobId);
+                var (stage, detail, retryable) = job?.Status switch
+                {
+                    AiccJobStatuses.Queued => (AiccBulkStages.ToConvert, $"Ready to convert: one paid model call, about ${job.EstimatedCostUsd:0.00}.", false),
+                    AiccJobStatuses.RunRequested or AiccJobStatuses.Running => (AiccBulkStages.Converting, "Being converted into a factory item.", false),
+                    AiccJobStatuses.Failed or AiccJobStatuses.Blocked or AiccJobStatuses.Paused or AiccJobStatuses.Cancelled
+                        => (AiccBulkStages.Failed, "The conversion stopped: " + (job.ErrorMessage ?? "no reason was recorded") + " Use Retry.", job.Status != AiccJobStatuses.Cancelled),
+                    AiccJobStatuses.Completed => (AiccBulkStages.Failed, "The conversion finished without creating an item.", false),
+                    _ => (AiccBulkStages.Failed, "The conversion job no longer exists. Upload the file again.", false),
+                };
+                list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, null, null, null, null,
+                    stage, detail, retryable, job?.EstimatedCostUsd, convertSpent, 0, null, item.Retries));
+                continue;
+            }
+
+            if (assetId is null)
             {
                 var dup = item.DuplicateOfAssetId is not null;
                 list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, null, null, null, null,
                     item.Error is null && !dup ? AiccBulkStages.Importing : dup ? AiccBulkStages.Duplicate : AiccBulkStages.Failed,
                     dup ? (item.DuplicateOfAssetId == "same_upload" ? "The same content appears earlier in this batch; it was not created twice." : "The same content already exists in the factory; it was not created again.")
                         : item.Error,
-                    !dup && item.Error is not null, null, 0m, 0, dup && item.DuplicateOfAssetId != "same_upload" ? item.DuplicateOfAssetId : null, item.Retries));
+                    false, null, 0m, 0, dup && item.DuplicateOfAssetId != "same_upload" ? item.DuplicateOfAssetId : null, item.Retries));
                 continue;
             }
 
-            var own = versions.Where(v => v.AssetId == item.AssetId).ToList();
+            var own = versions.Where(v => v.AssetId == assetId).ToList();
             var ownIds = own.Select(v => v.Id).ToHashSet(StringComparer.Ordinal);
             var latest = own.OrderByDescending(v => v.VersionNumber).FirstOrDefault();
             var ownRuns = runs.Where(r => ownIds.Contains(r.AssetVersionId)).ToList();
             var ownRunIds = ownRuns.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-            var spent = costs.Where(c => (c.ReviewRunId != null && ownRunIds.Contains(c.ReviewRunId)) || (c.AssetVersionId != null && ownIds.Contains(c.AssetVersionId))).Sum(c => c.Cost);
+            var spent = convertSpent + costs.Where(c => (c.ReviewRunId != null && ownRunIds.Contains(c.ReviewRunId)) || (c.AssetVersionId != null && ownIds.Contains(c.AssetVersionId))).Sum(c => c.Cost);
             if (latest is null)
             {
-                list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, item.AssetId, null, null, null,
+                list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, assetId, null, null, null,
                     AiccBulkStages.Failed, "The asset has no version.", false, item.EstimateUsd, spent, 0, null, item.Retries));
                 continue;
             }
@@ -347,9 +458,11 @@ public sealed class AiccBulkService(
             var lastCheck = ownRuns.Where(r => r.AssetVersionId == latest.Id && r.Profile == ValidatorsProfile).OrderByDescending(r => r.StartedAt).FirstOrDefault();
             var open = findings.FirstOrDefault(f => f.Key == latest.Id)?.Count ?? 0;
             var testKinds = tested.Where(t => t.RefId == latest.Id).Select(t => t.Kind).ToHashSet(StringComparer.Ordinal);
-            var (stage, detail, retryable) = StageOf(body.Skill, latest.Status, lastReview?.Status, lastReview?.DegradedReason, lastCheck is not null, open, testKinds);
-            list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, item.AssetId, latest.Id,
-                latest.VersionNumber, latest.Status, stage, detail, retryable, item.EstimateUsd, spent, open, null, item.Retries));
+            var (itemStage, itemDetail, itemRetryable) = StageOf(body.Skill, latest.Status, lastReview?.Status, lastReview?.DegradedReason, lastCheck is not null, open, testKinds);
+            if (item.JobId is not null && itemStage is AiccBulkStages.Validated or AiccBulkStages.RequiresCorrections)
+                itemDetail = "Converted from the uploaded document: open it and compare it with the file before review. " + itemDetail;
+            list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, assetId, latest.Id,
+                latest.VersionNumber, latest.Status, itemStage, itemDetail, itemRetryable, item.EstimateUsd, spent, open, null, item.Retries));
         }
 
         return list;
@@ -463,6 +576,63 @@ public sealed class AiccBulkService(
         return await ResultAsync(batchId, results, queued, total, false, null, ct);
     }
 
+    public async Task<AiccBulkActionResult> ConvertAsync(string batchId, IReadOnlyList<string>? itemIds, bool confirmSpend, bool estimateOnly, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Converting needs the Content Editor role.");
+        var body = Read(await LoadDocAsync(batchId, ct));
+        var results = new List<AiccBulkItemResult>();
+        var eligible = new List<(AiccBulkItemView Item, string JobId, decimal Estimate)>();
+        foreach (var item in Choose(await ViewItemsAsync(body, ct), itemIds))
+        {
+            var jobId = body.Items.FirstOrDefault(x => x.Id == item.Id)?.JobId;
+            if (item.Stage != AiccBulkStages.ToConvert || jobId is null)
+            {
+                if (itemIds is not null) results.Add(new AiccBulkItemResult(item.Id, item.Title, false, $"Only an uploaded Word, PDF or text file waiting for conversion can be converted; this item is {Label(item.Stage)}."));
+                continue;
+            }
+
+            eligible.Add((item, jobId, item.EstimateUsd ?? (decimal)Tunables.AiccBulkConvertEstimateUsd.Value));
+        }
+
+        var total = eligible.Sum(e => e.Estimate);
+        if (estimateOnly || eligible.Count == 0)
+        {
+            results.AddRange(eligible.Select(e => new AiccBulkItemResult(e.Item.Id, e.Item.Title, true, "Ready to convert.", e.Estimate)));
+            return await ResultAsync(batchId, results, 0, total, false, eligible.Count == 0 ? "No selected item is waiting for conversion." : null, ct);
+        }
+
+        try
+        {
+            AiccSpend.RequireConfirmation(total, confirmSpend, $"converting {eligible.Count} document(s)");
+        }
+        catch (ApiException ex) when (ex.ErrorCode == AiccSpend.ConfirmCode)
+        {
+            results.AddRange(eligible.Select(e => new AiccBulkItemResult(e.Item.Id, e.Item.Title, false, "Waiting for your confirmation of the cost.", e.Estimate)));
+            return await ResultAsync(batchId, results, 0, total, true, ex.Message, ct);
+        }
+
+        await spend.EnsureCanSpendAsync(body.Skill, AiccPurposes.Generation, total, ct);
+        var started = 0;
+        foreach (var (item, jobId, estimate) in eligible)
+        {
+            try
+            {
+                // The ai-worker runs it; a second click finds the job already requested and never starts it twice.
+                await jobs.RequestRunAsync(jobId, actor, ct);
+                started++;
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, true, "Conversion started.", estimate));
+            }
+            catch (ApiException ex)
+            {
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, estimate));
+            }
+        }
+
+        await audit.AppendAsync(actor, "bulk.convert_requested", "bulk_batch", batchId, null, new { started, estimateUsd = total }, null, ct);
+        await db.SaveChangesAsync(ct);
+        return await ResultAsync(batchId, results, started, total, false, null, ct);
+    }
+
     public async Task<AiccBulkActionResult> RetryAsync(string batchId, IReadOnlyList<string>? itemIds, string profile, bool confirmSpend, AiccActor actor, CancellationToken ct)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Retrying needs the Content Editor role.");
@@ -471,8 +641,44 @@ public sealed class AiccBulkService(
         var view = await ViewItemsAsync(body, ct);
         var results = new List<AiccBulkItemResult>();
         var reset = new List<string>();
+
+        // A conversion that stopped (a provider error, a time-out, a switch turned off) is resumed: one more paid call each, after the same confirmation.
+        var conversions = Choose(view, itemIds).Where(i => i.Retryable && i.AssetId is null)
+            .Select(i => (Item: i, JobId: body.Items.FirstOrDefault(x => x.Id == i.Id)?.JobId)).Where(x => x.JobId is not null).ToList();
+        if (conversions.Count > 0)
+        {
+            var estimate = (decimal)Tunables.AiccBulkConvertEstimateUsd.Value;
+            var cost = estimate * conversions.Count;
+            try
+            {
+                AiccSpend.RequireConfirmation(cost, confirmSpend, $"converting {conversions.Count} document(s) again");
+            }
+            catch (ApiException ex) when (ex.ErrorCode == AiccSpend.ConfirmCode)
+            {
+                results.AddRange(conversions.Select(c => new AiccBulkItemResult(c.Item.Id, c.Item.Title, false, "Waiting for your confirmation of the cost.", estimate)));
+                return await ResultAsync(batchId, results, 0, cost, true, ex.Message, ct);
+            }
+
+            await spend.EnsureCanSpendAsync(body.Skill, AiccPurposes.Generation, cost, ct);
+            foreach (var (item, jobId) in conversions)
+            {
+                try
+                {
+                    await jobs.ResumeAsync(jobId!, actor, ct);
+                    results.Add(new AiccBulkItemResult(item.Id, item.Title, true, "Conversion started again.", estimate));
+                    var i = body.Items.FindIndex(x => x.Id == item.Id);
+                    if (i >= 0) body.Items[i] = body.Items[i] with { Retries = body.Items[i].Retries + 1 };
+                }
+                catch (ApiException ex)
+                {
+                    results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, estimate));
+                }
+            }
+        }
+
         foreach (var item in Choose(view, itemIds))
         {
+            if (conversions.Any(c => c.Item.Id == item.Id)) continue;
             if (!item.Retryable || item.AssetId is null || item.VersionId is null)
             {
                 if (itemIds is not null)
@@ -501,9 +707,9 @@ public sealed class AiccBulkService(
 
         await SaveAsync(doc, body, ct);
         if (reset.Count == 0)
-            return await ResultAsync(batchId, results, 0, 0m, false, results.Count == 0 ? "No selected item needs a retry." : null, ct);
+            return await ResultAsync(batchId, results, results.Count(r => r.Ok), 0m, false, results.Count == 0 ? "No selected item needs a retry." : null, ct);
         var review = await ReviewAsync(batchId, reset, profile, confirmSpend, false, actor, ct);
-        return review with { Results = results.Concat(review.Results).ToList(), Skipped = review.Skipped + results.Count(r => !r.Ok) };
+        return review with { Results = results.Concat(review.Results).ToList(), Succeeded = review.Succeeded + results.Count(r => r.Ok), Skipped = review.Skipped + results.Count(r => !r.Ok) };
     }
 
     // ── Approve, publish ────────────────────────────────────────────────────
@@ -600,6 +806,8 @@ public sealed class AiccBulkService(
 
     private static string NotReviewable(AiccBulkItemView item) => item.Stage switch
     {
+        AiccBulkStages.ToConvert => "Convert it first ('Convert documents').",
+        AiccBulkStages.Converting => "It is still being converted.",
         AiccBulkStages.Queued or AiccBulkStages.Reviewing => "Already queued or in review; it is not queued twice.",
         AiccBulkStages.Failed when item.Retryable => "Its review failed for a technical reason: use Retry.",
         AiccBulkStages.Failed => item.Detail ?? "It could not be imported.",
