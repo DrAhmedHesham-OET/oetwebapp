@@ -1,0 +1,91 @@
+name: aicc-acceptance-7dec
+
+# Owner-ordered (7 Dec 2026) AI Command Centre acceptance checklist against production, one phase per run, through the
+# audited admin API with the stored admin login (AGENTS.md "AICC acceptance checklist" carve-out). Manual dispatch only:
+# never add a push, pull_request or schedule trigger. Paid phases refuse unless confirm_paid is yes; the Veterinary pack
+# approval runs only with confirm_vet_approve yes; nothing is signed off, staged or published. The evidence file is
+# encrypted for the dispatcher (evidence_public_key); the log carries ids, statuses, scores, counts and costs only. fix-inhaler
+# reads its sentences from the temporary secret QA_INHALER_EDITS, deleted after the run.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'One phase per run'
+        required: true
+        type: choice
+        default: inventory
+        options:
+          - inventory
+          - fix-inhaler
+          - review
+          - assess-full
+          - handwriting
+          - paper-learner
+          - vet-status
+          - vet-approve
+          - vet-grade
+      version_id:
+        description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait'
+        required: false
+        default: ''
+      confirm_paid:
+        description: 'yes = allow the paid model calls of review, assess-full, handwriting, paper-learner and vet-grade'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+      confirm_vet_approve:
+        description: 'yes = approve the Veterinary assessment pack (phase vet-approve only)'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+      evidence_public_key:
+        description: 'Base64 of the PEM public key the evidence file is encrypted for'
+        required: true
+
+permissions:
+  contents: read
+
+# One admin session at a time: a second admin sign-in revokes the first.
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Handwriting-style font and ImageMagick (synthetic pages only)
+        if: ${{ github.event.inputs.phase == 'handwriting' || github.event.inputs.phase == 'paper-learner' }}
+        run: |
+          set -euo pipefail
+          command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; }
+          dir="$RUNNER_TEMP/handwriting-fonts"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/caveat/Caveat%5Bwght%5D.ttf' -o "$dir/Caveat.ttf" || rm -f "$dir/Caveat.ttf"
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/kalam/Kalam-Regular.ttf' -o "$dir/Kalam-Regular.ttf" || rm -f "$dir/Kalam-Regular.ttf"
+          ls -l "$dir"
+          echo "QA_HANDWRITING_FONT_DIR=$dir" >> "$GITHUB_ENV"
+      - name: AICC acceptance checklist (7 Dec 2026)
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_VERSION_ID: ${{ github.event.inputs.version_id }}
+          QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
+          QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
+          QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
+          QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/aicc-acceptance-7dec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: aicc-acceptance-7dec-evidence
+          path: aicc-acceptance-7dec-evidence.enc.json
+          retention-days: 3

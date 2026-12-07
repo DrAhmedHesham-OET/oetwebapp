@@ -1,0 +1,964 @@
+#!/usr/bin/env node
+// Owner-ordered (7 Dec 2026) AI Command Centre acceptance checklist, run on demand from Actions (workflow aicc-acceptance-7dec,
+// manual dispatch only, one phase per run) against production through the audited admin API with the stored admin login:
+//   inventory      free, read-only: the two Pharmacy letters, the Veterinary pack, the AICC self-check, the Speaking live-test rules
+//   fix-inhaler    free: the Writing studio's own direct edit (a new draft version with two Model Answer sentences changed, no
+//                  model call), then the free code validation
+//   review         paid: the standard independent review of QA_VERSION_ID; never approves, signs off, stages or publishes
+//   assess-full    paid: a full letter assessment of one published Medicine routine referral's own Model Answer
+//   handwriting    paid: pages in a synthetic handwriting-style FONT (not real handwriting) read, detected and assessed
+//   paper-learner  paid: one Paper-Based attempt on ONE disposable synthetic learner, always purged
+//   vet-status     free: the Veterinary assessment pack, what blocks it and what its approval needs
+//   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
+//   vet-grade      paid: a full assessment of a synthetic Veterinary routine-referral letter
+// Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
+// Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
+// the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
+// from the temporary secret QA_INHALER_EDITS (JSON [{ "old": ..., "next": ... }]), deleted after the run, never from the repository.
+//   QA_PHASE=inventory node scripts/qa/aicc-acceptance-7dec.mjs
+import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import * as api from './writing-prod-qa/api.mjs';
+import { API_URL } from './writing-prod-qa/contract.mjs';
+import { deriveDeviceId, syntheticEmail } from './writing-prod-qa/lib.mjs';
+
+const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
+const PHASE = (process.env.QA_PHASE || 'inventory').trim();
+const PAID = process.env.QA_CONFIRM_PAID === 'yes';
+const VET_APPROVE = process.env.QA_CONFIRM_VET_APPROVE === 'yes';
+const VERSION_ID = (process.env.QA_VERSION_ID || '').trim();
+const FONT_DIR = process.env.QA_HANDWRITING_FONT_DIR || '';
+const AICC = '/v1/admin/ai-command-centre';
+const PACKS = '/v1/admin/writing/assessment-v11/packs';
+const ANKLE_V2 = 'f0484ee3b7df432a8515e210c04c18cf';
+const INHALER_ASSET = 'c4f2449abeb94ac9a938b0df4f35bcd2';
+const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
+const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
+const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
+const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade']);
+function inhalerChanges() {
+  let edits = null;
+  try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
+  const ok = Array.isArray(edits) && edits.length > 0
+    && edits.every((e) => typeof e?.old === 'string' && e.old.trim() && typeof e?.next === 'string' && e.next.trim() && e.old.trim() !== e.next.trim());
+  if (!ok) throw new Error('fix-inhaler needs the temporary secret QA_INHALER_EDITS: a JSON array of { "old": sentence, "next": sentence }');
+  return edits.map((e) => ({ old: e.old.trim(), next: e.next.trim() }));
+}
+const ROUTINE_REFERRAL = /^(lt[-_]?rr|routine[_ -]?referral|referral|routine)$/i;
+// A pack of these letter types covers only itself; any other approved Veterinary pack covers every other letter type.
+const OWN_PACK_TYPES = new Set(['transfer', 'referral_to_gp']);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const now = () => new Date().toISOString();
+const iso = (ms) => new Date(ms).toISOString();
+const report = { startedAt: now(), runKey: RUN_KEY, commit: process.env.GITHUB_SHA, phase: PHASE, paidConfirmed: PAID, checks: [], data: {}, cleanup: [] };
+
+// The multipart uploads below reuse this client's one session (a second admin sign-in would revoke it), so its bearer is kept.
+let adminBearer = null;
+const admin = api.createAdminClient({
+  email: process.env.OET_ADMIN_EMAIL,
+  password: process.env.OET_ADMIN_PASSWORD,
+  fetchImpl: (url, init) => {
+    if (init?.headers?.Authorization) adminBearer = init.headers.Authorization;
+    return fetch(url, init);
+  },
+});
+const learners = [];
+
+function check(ref, name, status, detail = '') {
+  const value = typeof status === 'boolean' ? (status ? 'PASS' : 'FAIL') : status;
+  report.checks.push({ ref, name, status: value, detail, at: now() });
+  console.log(`${value}  ${ref} ${name}`);
+}
+const say = (line) => console.log(line);
+const message = (error) => `${error?.message ?? error}${error?.detail ? ` - ${error.detail}` : ''}`
+  .replace(/[\w.+-]+@[\w.-]+/g, '[email]').slice(0, 400);
+const norm = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const words = (text) => (norm(text) ? norm(text).split(' ').length : 0);
+const clip = (text, n = 160) => (norm(text).length > n ? `${norm(text).slice(0, n - 3)}...` : norm(text));
+const usd = (n) => (n === null || n === undefined || Number.isNaN(Number(n)) ? 'n/a' : `$${Number(n).toFixed(4)}`);
+const sameId = (a, b) => String(a ?? '').replace(/-/g, '').toLowerCase() === String(b ?? '').replace(/-/g, '').toLowerCase();
+const slim = (r) => ({ status: r.status, json: r.json });
+
+async function section(name, run) {
+  try {
+    await run();
+  } catch (error) {
+    check(name, `section stopped: ${message(error)}`, 'BLOCKED');
+  }
+}
+
+async function learnerSession(email, password, deviceId) {
+  const headers = { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
+  const response = await fetch(`${API_URL}/v1/auth/sign-in`, {
+    method: 'POST', headers, body: JSON.stringify({ email, password, rememberMe: false }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`);
+  headers.Authorization = `Bearer ${body.accessToken}`;
+  async function call(method, path, payload, extraHeaders) {
+    for (let attempt = 0; ; attempt += 1) {
+      const result = await fetch(`${API_URL}${path}`, {
+        method, headers: { ...headers, ...extraHeaders },
+        body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(90_000),
+      });
+      if (result.status === 429 && attempt < 8) { await sleep(15_000); continue; }
+      const text = await result.text();
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch { json = { nonJson: text.slice(0, 200) }; }
+      return { ok: result.ok, status: result.status, json };
+    }
+  }
+  call.headers = headers;
+  return call;
+}
+
+async function provision(key, professionId) {
+  const password = `Qa-${randomBytes(18).toString('base64url')}`;
+  console.log(`::add-mask::${password}`);
+  const email = syntheticEmail(RUN_KEY, key);
+  const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} AICC acceptance ${RUN_KEY}`, professionId, password });
+  const learner = { key, userId, professionId };
+  learners.push(learner);
+  learner.call = await learnerSession(email, password, deriveDeviceId(`${RUN_KEY}:${key}`));
+  return learner;
+}
+
+const adminTry = async (path) => {
+  try { return await admin.get(path); } catch (error) { return { error: message(error) }; }
+};
+
+/** A multipart POST on the admin client's own session (the letter test's page read). */
+async function adminForm(path, form, timeoutMs = 300_000) {
+  for (let attempt = 0; ; attempt += 1) {
+    if (!adminBearer) await admin.get(`${AICC}/review-readiness`);
+    const res = await fetch(`${API_URL}${path}`, {
+      method: 'POST', headers: { 'X-OET-Client-Platform': 'web', Authorization: adminBearer }, body: form, signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 401 && attempt === 0) {
+      await admin.get(`${AICC}/review-readiness`); // the client signs in again on its own 401; the new bearer is captured
+      continue;
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new api.ApiError('POST', path, res.status, json?.code ?? json?.errorCode ?? 'request_failed', json?.message ?? null);
+    return json;
+  }
+}
+
+/** A multipart POST as the learner (a Paper page upload); the browser sets the multipart Content-Type itself. */
+async function learnerForm(learner, path, form) {
+  const headers = { ...learner.call.headers };
+  delete headers['Content-Type'];
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: form, signal: AbortSignal.timeout(120_000) });
+    if (res.status === 429 && attempt < 8) { await sleep(15_000); continue; }
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = { nonJson: text.slice(0, 200) }; }
+    return { ok: res.ok, status: res.status, json };
+  }
+}
+
+/** The server asks "This will cost about $X. Continue?" above the admin limit; confirm_paid=yes is that answer, as the UI's retry is. */
+async function withSpend(ref, run) {
+  try {
+    return await run(false);
+  } catch (error) {
+    if (error?.code !== 'aicc_confirm_spend') throw error;
+    check(ref, `the server asked to confirm the cost (${clip(error.detail ?? 'no estimate given', 240)}); confirmed by confirm_paid=yes`, 'INFO');
+    return run(true);
+  }
+}
+
+async function ledgerCalls(fromIso, toIso, keep) {
+  const rows = [];
+  for (let skip = 0; skip < 2000; skip += 200) {
+    const page = await admin.get(`${AICC}/ledger/calls?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}&skip=${skip}&take=200`);
+    const items = page?.items ?? [];
+    rows.push(...items.filter(keep));
+    if (items.length < 200) break;
+  }
+  return rows.map((r) => ({
+    id: r.id, createdAt: r.createdAt, kind: r.kind, operation: r.operation, reviewerRole: r.reviewerRole, provider: r.provider, model: r.model,
+    requestedModel: r.requestedModel, reviewRunId: r.reviewRunId, assetVersionId: r.assetVersionId, correlationId: r.correlationId,
+    estimatedCostUsd: r.estimatedCostUsd, actualChargeUsd: r.actualChargeUsd, funding: r.funding, outcome: r.outcome,
+    fallbackServed: r.fallbackServed, ocrPages: r.ocrPages, errorCode: r.errorCode,
+  })).reverse();
+}
+const callCost = (r) => Number(r.actualChargeUsd ?? r.estimatedCostUsd ?? 0);
+function printLedger(rows) {
+  for (const r of rows) {
+    const charged = r.actualChargeUsd === null || r.actualChargeUsd === undefined ? ' (estimate)' : '';
+    say(`    ${r.kind}/${r.operation} ${r.reviewerRole ?? ''} ${r.provider} ${r.model ?? '-'} ${r.outcome}${r.errorCode ? ` (${r.errorCode})` : ''} funding ${r.funding} cost ${usd(callCost(r))}${charged}${r.fallbackServed ? ' fallback' : ''}`);
+  }
+  say(`    ledger total ${usd(rows.reduce((sum, r) => sum + callCost(r), 0))} over ${rows.length} call(s)`);
+}
+
+/** AI usage rows of one user in a time window (the newest 500), reduced to the fields the report prints. */
+async function usageRows(userId, fromMs, toMs) {
+  const page = await admin.get(`/v1/admin/ai/usage?userId=${encodeURIComponent(userId)}&pageSize=500`);
+  return (page?.rows ?? [])
+    .filter((r) => { const at = Date.parse(r.createdAt); return at >= fromMs && at <= toMs; })
+    .map((r) => ({ createdAt: r.createdAt, featureCode: r.featureCode, providerId: r.providerId, model: r.model, costEstimateUsd: r.costEstimateUsd, outcome: r.outcome, errorCode: r.errorCode }))
+    .reverse();
+}
+function printUsage(rows) {
+  for (const r of rows) say(`    ${r.featureCode} ${r.providerId ?? '-'} ${r.model ?? '-'} ${r.outcome}${r.errorCode ? ` (${r.errorCode})` : ''} ${usd(r.costEstimateUsd)}`);
+  say(`    ${rows.length} AI usage row(s), ${usd(rows.reduce((sum, r) => sum + Number(r.costEstimateUsd ?? 0), 0))}`);
+}
+
+/** Severity, category and who raised it; the explanation and the quote stay in the evidence file (they quote the letter). */
+function printFindings(findings, prefix) {
+  for (const f of findings) {
+    const who = [f.reviewerRole, f.provider, f.model].filter(Boolean).join(' ');
+    say(`${prefix} ${f.id ?? ''} ${f.severity} ${f.category} [${who}] ${f.status ?? ''}${f.evidencePath ? ` at ${f.evidencePath}` : ''}`);
+  }
+}
+
+/** Word-by-word difference (counts, punctuation ignored) between the text the harness rendered and the text read back. */
+function tokenDiff(expected, actual) {
+  const bag = (text) => {
+    const counts = new Map();
+    for (const w of norm(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)) counts.set(w, (counts.get(w) ?? 0) + 1);
+    return counts;
+  };
+  const a = bag(expected);
+  const b = bag(actual);
+  const missing = [];
+  const extra = [];
+  for (const [w, n] of a) for (let i = b.get(w) ?? 0; i < n; i += 1) missing.push(w);
+  for (const [w, n] of b) for (let i = a.get(w) ?? 0; i < n; i += 1) extra.push(w);
+  return { missing, extra };
+}
+
+// ───────────────────────── tasks and synthetic pages ─────────────────────────
+/** A published routine-referral task whose candidate-visible Model Answer the letter test can assess, confirmed in the letter test's own task list. */
+async function pickTask(professions, { paper = false } = {}) {
+  const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
+  const minWords = Number(estimates?.minWords ?? 1);
+  const seen = new Set();
+  for (const profession of professions) {
+    const list = await admin.get(`/v1/admin/writing/tasks?profession=${profession}&status=published&pageSize=200`);
+    for (const task of list?.items ?? []) {
+      seen.add(`${profession}:${task.letterType}`);
+      if (!ROUTINE_REFERRAL.test(String(task.letterType ?? '').trim())) continue;
+      if (paper && String(task.simulationModes ?? '').toLowerCase() === 'computer') continue;
+      const answer = await adminTry(`/v1/admin/writing/tasks/${task.id}/model-answer`);
+      const text = String(answer?.modelAnswerText ?? '').replace(/\r\n?/g, '\n').trim();
+      const n = words(text);
+      if (!answer?.isCandidateVisible || n < minWords || n > 400) continue;
+      const found = await adminTry(`${AICC}/writing/assess/tasks?query=${encodeURIComponent(task.id)}`);
+      const listed = (found?.items ?? []).find((t) => sameId(t.id, task.id));
+      if (!listed) continue;
+      return {
+        id: task.id, code: listed.code ?? task.internalCode ?? null, title: task.title, profession: task.profession, professionId: profession, letterType: task.letterType,
+        simulationModes: task.simulationModes ?? null, text, words: n, estimates,
+      };
+    }
+  }
+  throw new Error(`no published ${professions.join(' or ')} routine-referral task has a candidate-visible Model Answer of ${minWords}-400 words that the letter test lists (letter types seen: ${[...seen].join(', ') || 'none'})`);
+}
+const taskMeta = ({ text, estimates, ...meta }) => meta;
+
+function fontFile() {
+  const found = ['Caveat.ttf', 'Kalam-Regular.ttf'].map((name) => join(FONT_DIR, name)).find((file) => FONT_DIR && existsSync(file));
+  if (!found) throw new Error('no handwriting-style font was downloaded (QA_HANDWRITING_FONT_DIR is empty or holds neither font)');
+  return found;
+}
+
+/** One A4 page (1240 x 1754 px) of blue handwriting-style text. It is a FONT, not real handwriting. */
+function renderPage(text, file, font) {
+  // ImageMagick reads % as an escape and a leading @ as a file to read, so both are neutralised (caption:@file is also blocked by policy).
+  const caption = String(text).replace(/%/g, '%%').replace(/^@/, ' @');
+  execFileSync('convert', ['-background', 'white', '-fill', '#1b2a6b', '-font', font, '-size', '1080x1574', `caption:${caption}`,
+    '-bordercolor', 'white', '-border', '80x90', '-quality', '88', file], { stdio: ['ignore', 'ignore', 'inherit'] });
+  return readFileSync(file);
+}
+
+/** The letter cut at the line nearest its middle (a sentence when it has no lines), so the 2-page set reads as one letter over two pages. */
+function splitInTwo(text) {
+  const lines = text.split('\n');
+  if (lines.length >= 4) {
+    let at = 1;
+    let best = Infinity;
+    let total = 0;
+    for (let i = 0; i < lines.length - 1; i += 1) {
+      total += lines[i].length + 1;
+      const gap = Math.abs(total - text.length / 2);
+      if (gap < best) { best = gap; at = i + 1; }
+    }
+    return [lines.slice(0, at).join('\n').trim(), lines.slice(at).join('\n').trim()];
+  }
+  const middle = Math.floor(text.length / 2);
+  const stop = text.indexOf('. ', middle);
+  const at = stop > 0 ? stop + 1 : Math.max(1, text.lastIndexOf(' ', middle));
+  return [text.slice(0, at).trim(), text.slice(at).trim()];
+}
+
+// ───────────────────────── letter test (Assess candidate letter) ─────────────────────────
+const ASSESS_BASE = {
+  profession: 'auto', letterType: 'auto', taskText: '', caseNotes: '', letterText: '', todayDate: null, label: null, source: null,
+  transcribed: false, transcriptConfirmed: false, pageReads: null, draftId: null, linkedTaskId: null, linkedTaskTitle: null, linkedTaskCode: null,
+};
+
+function printAssessment(view) {
+  const r = view.result;
+  if (r) {
+    say(`  score ${r.estimatedScaledScore}/500, grade ${r.gradeLetter}, raw ${r.rawTotal}/${r.rawMax}, pass anchor ${r.meetsPassAnchor}; second review ${r.reviewStatus} (note of ${words(r.reviewNote)} words in the evidence)`);
+    for (const c of r.criteria ?? []) say(`    ${c.code} ${c.label}: ${c.score}/${c.maxScore}`);
+    if (r.primary) {
+      const changed = r.primary.rawTotal !== r.rawTotal || r.primary.estimatedScaledScore !== r.estimatedScaledScore;
+      say(`  repair by the second review: ${changed ? 'yes' : 'no'} (primary ${r.primary.estimatedScaledScore}/500 raw ${r.primary.rawTotal}, final ${r.estimatedScaledScore}/500 raw ${r.rawTotal})`);
+    }
+    const v = r.versions ?? {};
+    say(`  grader ${v.gradingProvider ?? '?'} ${v.gradingModel ?? '?'}; second review ${v.reviewProvider ?? 'none'} ${v.reviewModel ?? ''}; rule pack ${v.rulePackVersion ?? '?'}, rulebook ${v.rulebookVersion ?? '?'}`);
+    say(`  findings (${(r.findings ?? []).length}):`);
+    for (const f of r.findings ?? []) say(`    ${f.severity} ${f.criterion}/${f.category}`);
+  }
+  if (view.letterOnly) say('  letter-only result: no OET score (Content not assessed)');
+  say('  Route used (step, provider, model, funding, outcome):');
+  for (const s of view.route ?? []) say(`    ${s.step} #${s.order} ${s.provider} ${s.model ?? '-'} funding ${s.funding} outcome ${s.outcome}`);
+  if (!(view.route ?? []).length) say('    (this run has no route table)');
+  const c = view.cost ?? {};
+  say(`  cost: estimate ${usd(c.estimateUsd)}, actual ${c.actualUsd === null || c.actualUsd === undefined ? 'not tied to the run' : usd(c.actualUsd)} (${c.actualBasis ?? '-'}), page reads ${usd(c.pageReadsUsd)}`);
+}
+
+/** Starts one letter test exactly as the Assess page does, follows it to the end and prints the result, the route and the cost. */
+async function assess(ref, body) {
+  const started = Date.now();
+  const row = await withSpend(ref, (confirmSpend) => admin.post(`${AICC}/writing/assess`, { ...ASSESS_BASE, ...body, confirmSpend }));
+  check(ref, `assessment ${row.id} queued (${row.mode}, ${row.profession}, ${row.letterType})`, 'INFO');
+  let view = row;
+  const deadline = Date.now() + 30 * 60_000;
+  while (Date.now() < deadline && view.status !== 'completed' && view.status !== 'failed') {
+    await sleep(20_000);
+    try { view = await admin.get(`${AICC}/writing/assess/${row.id}`); } catch (error) { say(`    poll: ${message(error)}`); }
+  }
+  if (view.status === 'completed') {
+    const full = await adminTry(`${AICC}/writing/assess/${row.id}/report?format=json`);
+    if (full?.id) view = full;
+  }
+  check(ref, `assessment ${row.id} ${view.status}${view.error ? `: ${clip(view.error, 300)}` : ''}`, view.status === 'completed');
+  printAssessment(view);
+  const finished = Date.now();
+  const ids = new Set(view.cost?.ledgerEntryIds ?? []);
+  const correlation = body.draftId || row.id;
+  const ledger = await ledgerCalls(iso(started - 60_000), iso(finished + 60_000),
+    (r) => ids.has(r.id) || (r.correlationId === correlation && r.operation !== 'page_read'));
+  say('  ledger (this assessment):');
+  printLedger(ledger);
+  // The run's AI usage rows are written under the admin who started it, so the window may also hold that admin's other calls.
+  const until = Date.parse(view.updatedAt ?? '') + 60_000 || finished + 60_000;
+  const usage = view.createdBy ? await usageRows(view.createdBy, started - 60_000, until) : [];
+  say('  AI usage rows in the run window (per stage: feature, provider, model, outcome, cost):');
+  printUsage(usage);
+  const { createdBy, ...stored } = view;
+  return { id: row.id, view: stored, ledger, usage };
+}
+
+// ───────────────────────── inventory (free, read-only) ─────────────────────────
+const scrubPlan = (plan) => {
+  if (!plan || plan.error) return plan;
+  const { signOff, ...rest } = plan;
+  return { ...rest, signOff: signOff ? { state: signOff.state, allowsPublishing: signOff.allowsPublishing, refusal: signOff.refusal } : null };
+};
+
+async function versionState(label, id) {
+  const detail = await admin.get(`${AICC}/versions/${id}`);
+  const version = detail.version ?? {};
+  const reviews = await admin.get(`${AICC}/versions/${id}/reviews`);
+  const runs = reviews.runs ?? [];
+  const open = (reviews.findings ?? []).filter((f) => f.status === 'open');
+  const plan = await adminTry(`${AICC}/writing/versions/${id}/publish-plan`);
+  report.data.versions[label] = { version, hashVerified: detail.hashVerified, runs, findings: reviews.findings ?? [], plan: scrubPlan(plan) };
+  check('I1', `${label} ${id}: v${version.versionNumber} ${version.status}; ${runs.length} review run(s); ${open.length} open finding(s)`, 'INFO');
+  for (const r of runs) {
+    say(`    run ${r.id} ${r.profile} round ${r.round}: ${r.status}, result ${r.result ?? '-'}${r.degraded ? `, degraded (${r.degradedReason ?? 'no reason'})` : ''}, cost ${usd(r.costUsd)}`);
+  }
+  printFindings(open, '    open');
+  if (plan?.error) { say(`    publish plan unavailable: ${plan.error}`); return; }
+  say(`    publish plan: version ${plan.versionStatus}, task ${plan.taskStatus ?? 'not prepared'}, Model Answer ${plan.modelAnswerStatus ?? '-'}, sign-off ${plan.signOff?.state ?? 'none'}`);
+  for (const b of plan.publishBlockers ?? []) say(`      blocker: ${b}`);
+  for (const w of plan.warnings ?? []) say(`      warning: ${w}`);
+  for (const p of plan.prepareProblems ?? []) say(`      prepare problem: ${p}`);
+}
+
+async function inhalerVersions() {
+  const asset = await admin.get(`${AICC}/assets/${INHALER_ASSET}`);
+  const versions = (asset.versions ?? []).map((v) => ({ id: v.id, versionNumber: v.versionNumber, status: v.status, parentVersionId: v.parentVersionId, createdAt: v.createdAt }));
+  report.data.inhalerVersions = versions;
+  check('I1', `inhaler asset ${INHALER_ASSET}: ${versions.length} version(s), current ${asset.asset?.currentVersionId ?? '-'}`, 'INFO');
+  for (const v of versions) say(`    v${v.versionNumber} ${v.id} ${v.status}`);
+}
+
+async function selfCheck() {
+  const result = await admin.post(`${AICC}/self-check`, {});
+  const cases = result.cases ?? [];
+  const audio = cases.filter((c) => c.group === AUDIO_GROUP);
+  const failing = cases.filter((c) => !c.ok && c.group !== AUDIO_GROUP);
+  report.data.selfCheck = { ranAt: result.ranAt, total: result.total, passed: result.passed, failed: result.failed, audio, failing };
+  check('I3', `AICC self-check ${result.passed}/${result.total} passed; "${AUDIO_GROUP}" ${audio.filter((c) => c.ok).length}/${audio.length}`,
+    audio.length > 0 && audio.every((c) => c.ok) && failing.length === 0);
+  for (const c of audio) say(`    ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ` - ${clip(c.detail, 300)}` : ''}`);
+  for (const c of failing) say(`    FAIL [${c.group}] ${c.name}${c.detail ? ` - ${clip(c.detail, 300)}` : ''}`);
+}
+
+async function speakingLiveTests() {
+  let matches = [];
+  for (const search of ['lower-leg dressing', 'discharge home']) {
+    const list = await admin.get(`${AICC}/assets?skill=speaking&search=${encodeURIComponent(search)}&take=50`);
+    matches = (Array.isArray(list) ? list : list?.items ?? []).filter((a) => /lower-leg dressing/i.test(`${a.title} ${a.topic ?? ''}`));
+    if (matches.length) break;
+  }
+  if (!matches.length) { check('I4', `no Speaking asset titled "${SPEAKING_TITLE}" was found`, 'BLOCKED'); return; }
+  const asset = matches.find((a) => /nurs/i.test(String(a.profession ?? ''))) ?? matches[0];
+  const detail = await admin.get(`${AICC}/assets/${asset.id}`);
+  const latest = (detail.versions ?? []).reduce((best, v) => (!best || v.versionNumber > best.versionNumber ? v : best), null);
+  if (!latest) { check('I4', `${asset.title}: the asset has no versions`, 'BLOCKED'); return; }
+  const live = await admin.get(`${AICC}/speaking/versions/${latest.id}/live-tests`);
+  // Never the tester, the transcript or the notes: only the outcome of each test.
+  const items = (live.items ?? []).map((t) => {
+    const body = typeof t.body === 'string' ? JSON.parse(t.body || '{}') : (t.body ?? {});
+    const evidence = Object.fromEntries(Object.entries(body.evidence ?? {}).filter(([, v]) => v === null || typeof v !== 'object'));
+    return {
+      id: t.id, kind: t.kind, status: t.status, createdAt: t.createdAt, profile: body.profile ?? null, durationSeconds: body.durationSeconds ?? null,
+      passed: body.passed ?? null, blockers: (body.blockers ?? []).map((b) => (typeof b === 'string' ? b : JSON.stringify(b))), evidence,
+      model: body.model ?? null, voice: body.voice ?? null,
+    };
+  });
+  const keys = ['shortSeconds', 'shortMinSeconds', 'longMinSeconds', 'minExchanges', 'minWordsPerTurn', 'longCheckRequired', 'longCheckValidDays', 'route'];
+  const rules = Object.fromEntries(keys.map((k) => [k, live[k] ?? null]));
+  report.data.speaking = { asset: { id: asset.id, title: asset.title, profession: asset.profession }, version: { id: latest.id, number: latest.versionNumber, status: latest.status }, rules, items };
+  check('I4', `${asset.title} (${asset.profession ?? '?'}) latest v${latest.versionNumber} ${latest.id} ${latest.status}: ${items.length} live test(s)`, 'INFO');
+  say(`    rules: ${keys.map((k) => `${k}=${typeof rules[k] === 'object' && rules[k] !== null ? JSON.stringify(rules[k]) : rules[k]}`).join(', ')}`);
+  for (const t of items) {
+    say(`    test ${t.id}: profile ${t.profile ?? '-'}, ${t.status ?? '-'}, ${t.durationSeconds ?? '?'} s, passed ${t.passed}, exchanges ${t.evidence.exchanges ?? '?'}, end ${t.evidence.endReason ?? '-'}; blockers: ${t.blockers.length ? t.blockers.join('; ') : 'none'}`);
+  }
+}
+
+async function inventory() {
+  report.data.versions = {};
+  await section('I1 ankle', () => versionState('ankle-swelling letter v2', ANKLE_V2));
+  await section('I1 inhaler', () => versionState('inhaler letter v2', INHALER_V2));
+  await section('I1 inhaler versions', inhalerVersions);
+  await section('I2 veterinary', vetStatus);
+  await section('I3 self-check', selfCheck);
+  await section('I4 speaking', speakingLiveTests);
+}
+
+// ───────────────────────── fix-inhaler (free: the studio's own direct edit) ─────────────────────────
+async function validateAndReport(versionId, status) {
+  let outcome = null;
+  if (status === 'draft') {
+    outcome = await admin.post(`${AICC}/versions/${versionId}/validate`, {});
+    say(`  code validation: ${outcome.status}, ${outcome.issues} issue(s)`);
+  }
+  const detail = await admin.get(`${AICC}/versions/${versionId}`);
+  const reviews = await admin.get(`${AICC}/versions/${versionId}/reviews`);
+  const open = (reviews.findings ?? []).filter((f) => f.status === 'open');
+  report.data.validation = { versionId, outcome, status: detail.version?.status, open };
+  check('F3', `${versionId}: status ${detail.version?.status}; ${open.length} open finding(s)`, detail.version?.status === 'code_validated');
+  printFindings(open, '    open');
+}
+
+async function fixInhaler() {
+  const asset = await admin.get(`${AICC}/assets/${INHALER_ASSET}`);
+  const newest = [...(asset.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber)[0];
+  if (!newest) throw new Error('the inhaler asset has no versions');
+  const stored = await admin.get(`${AICC}/versions/${newest.id}`);
+  const content = JSON.parse(stored.contentJson);
+  const sentences = content?.modelAnswer?.sentences ?? [];
+  const carries = (text) => sentences.some((s) => norm(s.text).includes(norm(text)));
+  const INHALER_CHANGES = inhalerChanges();
+  report.data.fixInhaler = { newest: { id: newest.id, number: newest.versionNumber, status: newest.status }, changes: [] };
+  if (newest.id !== INHALER_V2) {
+    if (!INHALER_CHANGES.every((c) => carries(c.next))) {
+      check('F0', `the newest inhaler version is v${newest.versionNumber} ${newest.id} (${newest.status}), not v2 ${INHALER_V2}, and it does not carry both corrections: nothing was changed`, 'BLOCKED');
+      return;
+    }
+    check('F0', `v${newest.versionNumber} ${newest.id} already carries both corrections: no new version was made`, 'INFO');
+    await validateAndReport(newest.id, newest.status);
+    return;
+  }
+  for (const [index, change] of INHALER_CHANGES.entries()) {
+    const hits = sentences.filter((s) => norm(s.text).includes(norm(change.old)));
+    if (hits.length !== 1) {
+      report.data.fixInhaler.sentences = sentences.map((s) => ({ id: s.id, text: s.text }));
+      check('F1', `edit ${index + 1}: expected one Model Answer sentence holding its "old" text, found ${hits.length}: nothing was changed (the sentences are in the evidence)`, 'BLOCKED');
+      return;
+    }
+    const before = hits[0].text;
+    hits[0].text = norm(before).replace(norm(change.old), () => norm(change.next));
+    report.data.fixInhaler.changes.push({ id: hits[0].id, before, after: hits[0].text });
+  }
+  for (const c of report.data.fixInhaler.changes) say(`  sentence ${c.id}: ${words(c.before)} words before, ${words(c.after)} after (text in the evidence)`);
+  // Exactly what the studio's "Edit directly" save sends (writing-parts-editor): the stored content with only these sentences
+  // changed, as a new draft version. No model is called; the version is never approved here.
+  const added = await admin.post(`${AICC}/assets/${INHALER_ASSET}/versions`, { contentJson: JSON.stringify(content) });
+  report.data.fixInhaler.newVersion = added;
+  check('F2', `new draft v${added.versionNumber} ${added.id} saved through the studio's direct edit (parent ${added.parentVersionId ?? '-'}); no model was called`, 'INFO');
+  await validateAndReport(added.id, added.status);
+}
+
+// ───────────────────────── review (paid) ─────────────────────────
+async function review() {
+  if (!VERSION_ID) { check('R0', 'review needs version_id (the AICC version to review)', 'BLOCKED'); return; }
+  const readiness = await admin.get(`${AICC}/review-readiness`);
+  report.data.review = { readiness };
+  say(`  review switch ${readiness.reviewEnabled}, Writing paid calls ${readiness.writingPaidCallsAllowed}, allowed providers: ${(readiness.allowedProviders ?? []).join(', ') || 'none'}`);
+  const detail = await admin.get(`${AICC}/versions/${VERSION_ID}`);
+  let status = detail.version?.status;
+  say(`  version ${VERSION_ID}: v${detail.version?.versionNumber} ${status}`);
+  if (status === 'draft') {
+    const outcome = await admin.post(`${AICC}/versions/${VERSION_ID}/validate`, {});
+    status = outcome.status;
+    say(`  free code validation first: ${outcome.status}, ${outcome.issues} issue(s)`);
+    if (status !== 'code_validated') {
+      check('R1', `the version is ${status} after code validation; a review needs code_validated (nothing was spent)`, 'BLOCKED');
+      printFindings((outcome.findings ?? []).filter((f) => f.status === 'open'), '    open');
+      return;
+    }
+  }
+  const approval = await adminTry(`${AICC}/versions/${VERSION_ID}/approval-status?profile=standard&batch=false`);
+  const estimate = approval?.reviewEstimate;
+  report.data.review.estimate = estimate ?? approval;
+  if (estimate) {
+    say(`  standard review estimate ${usd(estimate.totalUsd)} for ${estimate.reviewers} reviewer(s); fallback models would add ${usd(estimate.fallbackExtraUsd)} (${estimate.basis})`);
+    for (const r of estimate.roles ?? []) say(`    ${r.role}: ${r.provider} ${r.model} about ${usd(r.perCallUsd)} per call (${r.sampleSize} sample(s))`);
+  }
+  const standardRuns = async () => ((await admin.get(`${AICC}/versions/${VERSION_ID}/reviews`)).runs ?? [])
+    .filter((r) => r.profile === 'standard')
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  let run = null;
+  try {
+    // The Writing studio's "Start review": the standard profile, no fallback models, no batch.
+    run = await withSpend('R2', (confirmSpend) => admin.post(`${AICC}/versions/${VERSION_ID}/review`, { profile: 'standard', confirmSpend, allowFallback: false, batch: false }));
+    check('R2', `standard review ${run.id} started (${run.status}); reviewers: ${(run.requiredRoles ?? []).join(', ')}`, 'INFO');
+  } catch (error) {
+    const runs = await standardRuns();
+    if (error?.code === 'aicc_review_unchanged') run = runs.find((r) => r.status === 'completed') ?? null;
+    else if (error?.code === 'aicc_review_state' && status === 'in_review') run = runs.find((r) => r.status === 'queued' || r.status === 'running') ?? null;
+    if (!run) throw error;
+    check('R2', `${error.code}: following review ${run.id} (${run.status}) instead; nothing new was spent`, 'INFO');
+  }
+  const deadline = Date.now() + 25 * 60_000;
+  let view = { runs: [], findings: [] };
+  for (;;) {
+    view = await admin.get(`${AICC}/versions/${VERSION_ID}/reviews`);
+    const runId = run.id;
+    run = (view.runs ?? []).find((r) => r.id === runId) ?? run;
+    if ((run.status !== 'queued' && run.status !== 'running') || Date.now() > deadline) break;
+    await sleep(20_000);
+  }
+  const findings = (view.findings ?? []).filter((f) => f.reviewRunId === run.id);
+  report.data.review.run = run;
+  report.data.review.findings = findings;
+  const degraded = run.degraded ? `degraded (${run.degradedReason ?? 'no reason'})` : 'not degraded';
+  check('R3', `review ${run.id}: ${run.status}, result ${run.result ?? '-'}, ${degraded}${run.fallbackWithheld ? ', fallback models withheld (not approved by this harness)' : ''}, ${findings.length} finding(s), cost ${usd(run.costUsd)}`,
+    run.status === 'completed' ? 'INFO' : 'FAIL');
+  printFindings(findings, '   ');
+  const ledger = await ledgerCalls(iso(Date.parse(run.startedAt) - 60_000), iso(Date.now() + 60_000), (r) => r.reviewRunId === run.id);
+  report.data.review.ledger = ledger;
+  say('  ledger (this review):');
+  printLedger(ledger);
+}
+
+// ───────────────────────── assess-full (paid) ─────────────────────────
+async function assessFull() {
+  const task = await pickTask(['medicine']);
+  report.data.assessFull = { task: taskMeta(task), estimates: task.estimates };
+  check('A0', `task ${task.code ?? task.id} "${task.title}" (${task.profession}, ${task.letterType}): its own Model Answer (${task.words} words) is the letter; estimate ${usd(task.estimates?.full?.usd)}`, 'INFO');
+  report.data.assessFull.run = await assess('A1', {
+    letterText: task.text, label: `QA 7 Dec assess-full ${RUN_KEY}`, linkedTaskId: task.id, linkedTaskTitle: task.title, linkedTaskCode: task.code,
+  });
+}
+
+// ───────────────────────── handwriting (paid; a font, not real handwriting) ─────────────────────────
+async function handwritingSet(task, name, pages, font, dir) {
+  const out = { set: name, label: SYNTHETIC, pages: [] };
+  report.data.handwriting.sets.push(out);
+  const draftId = `d${RUN_KEY}${name}${randomBytes(4).toString('hex')}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  const started = Date.now();
+  const reads = [];
+  for (let i = 0; i < pages.length; i += 1) {
+    const fileName = `synthetic-${name}-page-${i + 1}.jpg`;
+    const bytes = renderPage(pages[i], join(dir, fileName), font);
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: 'image/jpeg' }), fileName);
+    form.append('kind', 'letter');
+    form.append('paperScan', 'true');
+    form.append('draftId', draftId);
+    const read = await adminForm(`${AICC}/writing/assess/read-page`, form);
+    reads.push({ fileName, read });
+    const page = read.pages?.[0] ?? {};
+    out.pages.push({
+      page: i + 1, bytes: bytes.length, source: page.source ?? null, kind: page.kind ?? null, legibility: page.legibility ?? null, reason: page.reason ?? read.reason ?? null,
+      words: page.words ?? read.words ?? 0, uncertain: (page.uncertain ?? []).length, removedBookletLines: (read.removedBookletLines ?? []).length,
+      fallbackRan: page.fallbackRan ?? false, estimatedCostUsd: page.estimatedCostUsd ?? read.estimatedCostUsd ?? null, text: read.text ?? '',
+    });
+    say(`  [${SYNTHETIC}] ${name} page ${i + 1}: source ${page.source ?? '-'}, kind ${page.kind ?? '-'}, legibility ${page.legibility ?? '-'}, reason ${page.reason ?? read.reason ?? '-'}, ${page.words ?? read.words ?? 0} words, ${(page.uncertain ?? []).length} unread span(s), ${(read.removedBookletLines ?? []).length} line(s) removed as printed, estimate ${usd(page.estimatedCostUsd ?? read.estimatedCostUsd)}`);
+  }
+  const readLedger = await ledgerCalls(iso(started - 60_000), iso(Date.now() + 60_000), (r) => r.correlationId === draftId && r.operation === 'page_read');
+  out.readLedger = readLedger;
+  say(`  reader (ledger, ${name}):`);
+  printLedger(readLedger);
+
+  const readText = reads.map(({ read }) => String(read.text ?? '').trim()).filter(Boolean).join('\n\n');
+  const detected = await admin.post(`${AICC}/writing/assess/detect`, { taskText: '', caseNotes: '', letterText: readText });
+  out.detect = detected;
+  const p = detected?.profession ?? {};
+  const t = detected?.letterType ?? {};
+  say(`  detect (no profession, no task): profession ${p.value ?? 'none'} (${p.level ?? '?'}, confidence ${p.confidence ?? '?'}); letter type ${t.code ?? '?'} ${t.label ?? ''} (${t.level ?? '?'}, confidence ${t.confidence ?? '?'})`);
+
+  const diff = tokenDiff(task.text, readText);
+  const corrected = diff.missing.length + diff.extra.length > 0;
+  out.transcript = { corrected, missing: diff.missing, extra: diff.extra };
+  say(corrected
+    ? `  correction needed: ${diff.missing.length} source word(s) missing, ${diff.extra.length} extra (the words are in the evidence)`
+    : '  correction needed: no (the pages were read word for word)');
+  if (!readText) { check(`H2 ${name}`, 'nothing was read from the pages, so nothing was assessed', 'FAIL'); return; }
+  // The harness is the administrator who checks the transcript: it compares it with the text it rendered and corrects it to that text.
+  const letterText = corrected ? task.text : readText;
+  const pageReads = reads.map(({ fileName, read }, i) => {
+    const page = read.pages?.[0] ?? {};
+    return {
+      page: i + 1, fileName, sha256: page.sha256 ?? read.sha256 ?? null, bytes: page.bytes ?? read.bytes ?? 0, source: page.source ?? null,
+      reason: page.reason ?? read.reason ?? null, words: page.words ?? read.words ?? 0, uncertainCount: (page.uncertain ?? []).length,
+      costUsd: Number(page.estimatedCostUsd ?? read.estimatedCostUsd ?? 0), edited: corrected,
+    };
+  });
+  out.assessment = await assess(`H3 ${name}`, {
+    letterText, label: `QA 7 Dec handwriting ${name} (${SYNTHETIC}) ${RUN_KEY}`,
+    source: { files: reads.map((r) => r.fileName), pages: pages.length, ocrText: readText, ocrEdited: corrected },
+    transcribed: true, transcriptConfirmed: true, pageReads, draftId,
+    linkedTaskId: task.id, linkedTaskTitle: task.title, linkedTaskCode: task.code,
+  });
+}
+
+async function handwriting() {
+  const font = fontFile();
+  const task = await pickTask(['nursing', 'medicine']);
+  const dir = mkdtempSync(join(tmpdir(), 'aicc-hw-'));
+  report.data.handwriting = { label: SYNTHETIC, font: basename(font), task: taskMeta(task), estimates: task.estimates, sets: [] };
+  check('H0', `task ${task.code ?? task.id} (${task.profession}, ${task.letterType}): its Model Answer (${task.words} words) in a ${SYNTHETIC} (${basename(font)}); page read about ${usd(task.estimates?.readPage?.usd)}, full assessment about ${usd(task.estimates?.full?.usd)}`, 'INFO');
+  for (const [name, pages] of [['1-page', [task.text]], ['2-page', splitInTwo(task.text)]]) {
+    await section(`handwriting ${name}`, () => handwritingSet(task, name, pages, font, dir));
+  }
+}
+
+// ───────────────────────── paper-learner (paid; one disposable synthetic learner) ─────────────────────────
+async function paperAttempt(learner, task, name, pages, font, dir) {
+  const out = { set: name, label: SYNTHETIC, pages: pages.length };
+  report.data.paper.sets.push(out);
+  const startedMs = Date.now();
+  const start = await learner.call('POST', '/v1/writing/paper/attempts', { scenarioId: task.id });
+  out.start = slim(start);
+  if (!start.ok) {
+    check('P2', `${name}: the Paper attempt was refused, HTTP ${start.status} ${start.json?.code ?? ''}: ${start.json?.message ?? ''}`, 'BLOCKED');
+    return false;
+  }
+  let attempt = start.json;
+  const id = attempt.id;
+  check('P2', `${name}: attempt ${id} started (${attempt.state}, phase ${attempt.phase}, reading time left ${attempt.readingSecondsRemaining} s)`, 'INFO');
+  const reread = async () => {
+    const r = await learner.call('GET', `/v1/writing/paper/attempts/${id}`);
+    if (!r.ok) throw new Error(`attempt read HTTP ${r.status} ${r.json?.code ?? ''}`);
+    return r.json;
+  };
+  // The reading time cannot be skipped: the harness waits it out like a candidate (bounded, so the purge always runs inside the job).
+  const readingDeadline = Date.now() + 15 * 60_000;
+  while (attempt.phase === 'reading' && Date.now() < readingDeadline) {
+    await sleep(Math.min(Number(attempt.readingSecondsRemaining ?? 30) + 3, 60) * 1000);
+    attempt = await reread();
+  }
+  if (attempt.phase === 'reading') { check('P3', `${name}: still in reading time after 15 minutes`, 'BLOCKED'); return false; }
+  if (attempt.phase === 'writing') {
+    const done = await learner.call('POST', `/v1/writing/paper/attempts/${id}/finish-writing`);
+    if (!done.ok) { check('P3', `${name}: finish-writing refused, HTTP ${done.status} ${done.json?.code ?? ''}`, 'BLOCKED'); return false; }
+    attempt = done.json ?? attempt;
+  }
+  for (let i = 0; i < pages.length; i += 1) {
+    const fileName = `synthetic-paper-${name}-page-${i + 1}.jpg`;
+    const bytes = renderPage(pages[i], join(dir, fileName), font);
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: 'image/jpeg' }), fileName);
+    form.append('width', '1240');
+    form.append('height', '1754');
+    const up = await learnerForm(learner, `/v1/writing/paper/attempts/${id}/pages`, form);
+    if (!up.ok || up.json?.quality === 'retake') {
+      check('P3', `${name}: page ${i + 1} ${up.ok ? `asks for a retake (${up.json?.qualityMessage ?? ''})` : `upload refused, HTTP ${up.status} ${up.json?.code ?? ''}`}`, 'BLOCKED');
+      return false;
+    }
+    say(`  ${name}: page ${i + 1} uploaded (${bytes.length} bytes, quality ${up.json?.quality})`);
+  }
+  const submitted = await learner.call('POST', `/v1/writing/paper/attempts/${id}/submit`);
+  if (!submitted.ok) {
+    check('P4', `${name}: submit refused, HTTP ${submitted.status} ${submitted.json?.code ?? ''}: ${submitted.json?.message ?? ''}`, 'BLOCKED');
+    return false;
+  }
+  attempt = submitted.json ?? attempt;
+  check('P4', `${name}: submitted (${attempt.state})`, 'INFO');
+
+  // The release hold is about 15 minutes; the harness waits up to 35.
+  const deadline = Date.now() + 35 * 60_000;
+  let lastState = '';
+  let released = false;
+  let submissionId = attempt.submissionId ?? null;
+  while (Date.now() < deadline) {
+    await sleep(60_000);
+    try { attempt = await reread(); } catch (error) { say(`    poll: ${message(error)}`); continue; }
+    const internal = (await adminTry(`/v1/admin/writing/paper/attempts/${id}`))?.attempt?.status ?? '-';
+    if (`${attempt.state}/${internal}` !== lastState) {
+      lastState = `${attempt.state}/${internal}`;
+      say(`  ${name}: ${attempt.state} (internal ${internal}) ${clip(attempt.message ?? '', 160)}`);
+    }
+    if (internal === 'awaiting_word_review') {
+      check('P5', `${name}: the letter waits for the owner's word review (an Admin Home task and one alert e-mail were raised for this synthetic letter)`, 'BLOCKED');
+      break;
+    }
+    if (['unable_to_assess', 'needs_reupload', 'abandoned', 'expired'].includes(attempt.state)) break;
+    submissionId = attempt.submissionId ?? submissionId;
+    if (!submissionId) continue;
+    const submission = await learner.call('GET', `/v1/writing/submissions/${submissionId}`);
+    const view = await learner.call('GET', `/v1/writing/submissions/${submissionId}/assessment-v11`);
+    const status = String(submission.json?.status ?? '').toLowerCase();
+    released = view.ok && JSON.stringify(view.json).includes('"criteria"') && /graded|completed|released/.test(status);
+    if (released || /failed/.test(status)) { out.submissionStatus = status; break; }
+  }
+  out.state = attempt.state;
+  out.released = released;
+  check('P6', `${name}: ${released ? 'result released' : `not released (${attempt.state})`} after ${Math.round((Date.now() - startedMs) / 60_000)} min`, released);
+
+  const detail = await adminTry(`/v1/admin/writing/paper/attempts/${id}`);
+  const transcript = await learner.call('GET', `/v1/writing/paper/attempts/${id}/transcript`);
+  const ocrText = detail?.transcriptText ?? transcript.json?.text ?? '';
+  const calls = [...(detail?.ocrCallRows ?? []), ...(detail?.gradingCalls ?? [])];
+  const diff = tokenDiff(task.text, ocrText);
+  out.ocrText = ocrText;
+  out.diff = diff;
+  out.transcript = transcript.ok ? { source: transcript.json?.source, verified: transcript.json?.verified, excludedPrintedLines: transcript.json?.excludedPrintedLines } : { status: transcript.status };
+  out.admin = detail?.error ? detail : {
+    status: detail?.attempt?.status, verificationState: detail?.attempt?.verificationState, statusReason: detail?.attempt?.statusReason,
+    lastErrorCode: detail?.attempt?.lastErrorCode, submission: detail?.submission ?? null, excluded: detail?.excluded ?? [],
+    ocrCostUsd: detail?.ocrCostUsd, gradingCostUsd: detail?.gradingCostUsd, totalCostUsd: detail?.totalCostUsd, cashCostUsd: detail?.cashCostUsd,
+    calls: calls.map((c) => ({ at: c.at, stage: c.stage, featureCode: c.featureCode, provider: c.provider, model: c.model, outcome: c.outcome, errorCode: c.errorCode, costUsd: c.costUsd, cashUsd: c.cashUsd })),
+  };
+  say(`  [${SYNTHETIC}] OCR text (${words(ocrText)} words; ${diff.missing.length} source word(s) missing, ${diff.extra.length} extra; ${(detail?.excluded ?? []).length} span(s) left out as not the candidate's writing):`);
+  say('  providers and models (Paper reads and grading):');
+  for (const c of calls) say(`    ${c.stage ?? 'call'} ${c.featureCode} ${c.provider ?? '-'} ${c.model ?? '-'} ${c.outcome}${c.errorCode ? ` (${c.errorCode})` : ''} cost ${usd(c.costUsd)} cash ${usd(c.cashUsd)}`);
+  say(`  Paper cost: OCR ${usd(detail?.ocrCostUsd)}, grading ${usd(detail?.gradingCostUsd)}, total ${usd(detail?.totalCostUsd)} (cash ${usd(detail?.cashCostUsd)})`);
+  if (submissionId) {
+    const r = await adminTry(`/v1/admin/writing/assessment-v11/reports/${submissionId}`);
+    out.report = r?.error ? r : {
+      status: r?.status, estimatedPracticeScore: r?.estimatedPracticeScore, scoreLabel: r?.scoreLabel, gradeBand: r?.gradeBand,
+      rulePackVersion: r?.rulePackVersion, modelVersion: r?.modelVersion, corrections: (r?.errors ?? []).length,
+      criteria: (r?.criteria ?? []).map((c) => ({ code: c.criterionCode, score: c.score, max: c.maximumScore })),
+    };
+    if (r?.error) say(`  report: ${r.error}`);
+    else say(`  score ${r.estimatedPracticeScore ?? '-'} (${r.scoreLabel ?? '-'}, band ${r.gradeBand ?? '-'}), report ${r.status}; ${out.report.criteria.map((c) => `${c.code} ${c.score}/${c.max}`).join(', ')}`);
+  }
+  const usage = await usageRows(learner.userId, startedMs - 60_000, Date.now() + 60_000);
+  out.usage = usage;
+  say('  AI usage rows of the synthetic learner (feature, provider, model, outcome, cost):');
+  printUsage(usage);
+  return released;
+}
+
+async function paperLearner() {
+  const font = fontFile();
+  const task = await pickTask(['medicine', 'nursing'], { paper: true });
+  const dir = mkdtempSync(join(tmpdir(), 'aicc-paper-'));
+  report.data.paper = { label: SYNTHETIC, font: basename(font), task: taskMeta(task), sets: [] };
+  check('P0', `task ${task.code ?? task.id} (${task.profession}, ${task.letterType}, modes ${task.simulationModes ?? '?'}): its Model Answer (${task.words} words) in a ${SYNTHETIC}`, 'INFO');
+  const learner = await provision('paper', task.professionId);
+  await api.setWritingCredits(admin, learner.userId, 4, iso(Date.now() + 2 * 86_400_000));
+  const availability = await learner.call('GET', '/v1/writing/paper/availability');
+  const a = availability.json ?? {};
+  report.data.paper.availability = slim(availability);
+  say(`  Paper availability for the synthetic ${task.profession} learner: enabled ${a.enabled}, ${a.creditsPerAssessment} credit(s) per letter, ${a.unlimited ? 'unlimited' : `${a.remainingAssessments} letter(s) fundable`}, free practice ${a.freePractice}, reading ${a.readingSeconds} s`);
+  if (!availability.ok || a.enabled !== true) {
+    check('P1', `Paper practice is closed to this learner (${a.disabledReason ?? `HTTP ${availability.status}`}). Missing: a Paper access rule that opens it for this user, its plan or the ${task.profession} profession, or the global Paper switch. Nothing was started and nothing was paid.`, 'BLOCKED');
+    return;
+  }
+  if (!a.unlimited && Number(a.remainingAssessments ?? 0) < 1 && a.freePractice !== true) {
+    check('P1', 'the learner still cannot fund one Paper letter after 4 Writing credits were set: Paper takes another credit pool or a package. Nothing was started.', 'BLOCKED');
+    return;
+  }
+  for (const [name, pages] of [['1-page', [task.text]], ['2-page', splitInTwo(task.text)]]) {
+    const released = await paperAttempt(learner, task, name, pages, font, dir);
+    if (!released) {
+      if (name === '1-page') check('P9', 'the 2-page set was not run because the 1-page set did not finish', 'INFO');
+      break;
+    }
+  }
+}
+
+// ───────────────────────── Veterinary ─────────────────────────
+async function vetPacks() {
+  const packs = await admin.get(`${PACKS}?profession=veterinary`);
+  return Array.isArray(packs) ? packs : [];
+}
+const jsonObject = (text) => {
+  try { const value = JSON.parse(text ?? ''); return value !== null && typeof value === 'object' && !Array.isArray(value); } catch { return false; }
+};
+const isLive = (p) => p.status === 'Approved' && p.candidateFacing === true;
+
+async function vetStatus() {
+  const packs = await vetPacks();
+  // The approval evidence and the approver stay out of the log and the evidence file: only whether the evidence is a JSON object.
+  const rows = packs.map((p) => ({
+    id: p.id, letterType: p.letterType, versionKey: p.versionKey, status: p.status, candidateFacing: p.candidateFacing,
+    rulesJsonObject: jsonObject(p.rulesJson), evidenceJsonObject: jsonObject(p.approvalEvidenceJson), approvedAt: p.approvedAt, createdAt: p.createdAt,
+  }));
+  report.data.vetPacks = rows;
+  const live = rows.filter(isLive);
+  check('V1', `Veterinary assessment packs: ${rows.length}; approved and candidate-facing: ${live.length}`, 'INFO');
+  for (const p of rows) {
+    let next = 'ready: phase vet-approve with confirm_vet_approve=yes approves it';
+    if (isLive(p)) next = 'live';
+    else if (!p.rulesJsonObject) next = 'blocked: pack_rules_invalid_json (its rules are not a JSON object)';
+    else if (!p.evidenceJsonObject) next = 'blocked: pack_owner_approval_evidence_required (no owner approval evidence is stored on it, and no endpoint adds evidence to an existing pack)';
+    say(`    pack ${p.id}: letter type ${p.letterType}, version ${p.versionKey}, ${p.status}, candidate-facing ${p.candidateFacing} -> ${next}`);
+  }
+  const ownLive = live.filter((p) => OWN_PACK_TYPES.has(p.letterType)).map((p) => p.letterType);
+  if (live.length) say(`    coverage: every Veterinary letter type except transfer and referral_to_gp, which need their own approved pack (own packs live: ${ownLive.join(', ') || 'none'})`);
+  else say('    coverage: none. A full Veterinary assessment is refused with profession_pack_not_approved (letter_type_pack_not_approved for transfer and referral_to_gp).');
+  say('    approval requires: a pack whose rules and owner approval evidence are both stored as JSON objects, approved by an admin with content-publish rights (POST /v1/admin/writing/assessment-v11/packs/{id}/approve), which makes it Approved and candidate-facing and writes an audit event. A pack without evidence needs a new pack version created with approvalEvidenceJson (POST /packs), then that approval.');
+}
+
+async function vetApprove() {
+  if (!VET_APPROVE) { check('VA', 'refused: vet-approve needs confirm_vet_approve=yes; nothing was approved', 'BLOCKED'); return; }
+  const packs = await vetPacks();
+  const waiting = packs.filter((p) => !isLive(p));
+  const target = VERSION_ID ? packs.find((p) => sameId(p.id, VERSION_ID)) : (waiting.length === 1 ? waiting[0] : null);
+  if (!target) {
+    const named = waiting.map((p) => `${p.id} ${p.letterType} ${p.versionKey}`).join('; ') || 'none';
+    check('VA', VERSION_ID ? `no Veterinary pack has id ${VERSION_ID}` : `${waiting.length} Veterinary pack(s) wait for approval; name one in version_id (${named})`, 'BLOCKED');
+    return;
+  }
+  try {
+    // The normal approval call (the governance endpoint the admin UI uses); it refuses a pack without rules or owner evidence.
+    const approved = await admin.post(`${PACKS}/${target.id}/approve`, {});
+    check('VA', `pack ${target.id} (${target.letterType}, ${target.versionKey}): ${approved?.status}, candidate-facing ${approved?.candidateFacing}`,
+      approved?.status === 'Approved' && approved?.candidateFacing === true);
+  } catch (error) {
+    check('VA', `pack ${target.id} approval refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}) ${error?.detail ?? message(error)}`, 'FAIL');
+  }
+  await vetStatus();
+}
+
+// Invented case notes, task and letter (7 Dec 2026): no real animal, owner or clinician.
+const VET_TASK = "Using the information in the case notes, write a letter of referral to Dr Alan Pierce, Veterinary Orthopaedic Surgeon, Northfield Referral Hospital, 22 Park Road, Northfield, requesting assessment and management of Bella's left hind limb lameness. In your answer: expand the relevant notes into complete sentences; do not use note form; use letter format. The body of the letter should be approximately 180-200 words.";
+const VET_NOTES = [
+  'Patient: Bella, 7-year-old female spayed Labrador Retriever, 34 kg',
+  'Owner: Mrs Karen Hollis',
+  'Date: 3 December 2026',
+  'Presenting complaint: intermittent left hind limb lameness for 6 weeks, worse after exercise',
+  'Examination: positive drawer sign left stifle, mild effusion, pain on full extension',
+  'Radiographs (1 Dec 2026): left stifle joint effusion, early osteophytes, no fracture',
+  'Treatment: meloxicam 1.5 mg once daily with food for 14 days; exercise restricted to short lead walks',
+  'Progress: partial improvement; lameness persists at a trot',
+  'Background: hypothyroidism, levothyroxine 0.6 mg twice daily; weight gain 3 kg over past year',
+  'Plan: refer to orthopaedic surgeon - suspected cranial cruciate ligament rupture, assess surgical options',
+].join('\n');
+const VET_LETTER = [
+  'Dr Alan Pierce',
+  'Veterinary Orthopaedic Surgeon',
+  'Northfield Referral Hospital',
+  '22 Park Road',
+  'Northfield',
+  '',
+  '3 December 2026',
+  '',
+  'Dear Dr Pierce,',
+  '',
+  'Re: Bella, 7-year-old female spayed Labrador Retriever',
+  '',
+  'I am writing to refer Bella, owned by Mrs Karen Hollis, for assessment and management of a suspected cranial cruciate ligament rupture of the left stifle.',
+  '',
+  'Bella has had intermittent left hind limb lameness for six weeks, which is worse after exercise. On examination, there was a positive drawer sign in the left stifle, with mild effusion and pain on full extension. Radiographs taken on 1 December 2026 showed a left stifle joint effusion and early osteophytes, with no fracture.',
+  '',
+  'Meloxicam, 1.5 mg once daily with food, was commenced for 14 days, and exercise was restricted to short lead walks. Although there has been partial improvement, the lameness persists at a trot.',
+  '',
+  'Regarding her background, Bella has hypothyroidism, for which she takes levothyroxine, 0.6 mg twice daily. She has gained 3 kg over the past year and now weighs 34 kg.',
+  '',
+  'I would be grateful if you could advise on the most appropriate surgical options for Bella.',
+  '',
+  'Should there be any queries, kindly do not hesitate to contact me.',
+  '',
+  'Yours sincerely,',
+  '',
+  'Veterinary Surgeon',
+].join('\n');
+
+async function vetGrade() {
+  const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
+  const profession = (estimates?.professions ?? []).find((p) => /veterinary/i.test(String(p))) ?? 'Veterinary';
+  report.data.vetGrade = { profession, estimates };
+  say(`  synthetic Veterinary routine referral: ${VET_NOTES.split('\n').length} invented case-note lines, letter ${words(VET_LETTER)} words; profession ${profession}, letter type LT-RR; estimate ${usd(estimates?.full?.usd)}`);
+  try {
+    report.data.vetGrade.run = await assess('G1', {
+      profession, letterType: 'LT-RR', taskText: VET_TASK, caseNotes: VET_NOTES, letterText: VET_LETTER, label: `QA 7 Dec vet-grade ${RUN_KEY}`,
+    });
+  } catch (error) {
+    report.data.vetGrade.refusal = { code: error?.code ?? null, status: error?.status ?? null, detail: error?.detail ?? message(error) };
+    check('G1', `refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}): ${error?.detail ?? message(error)}`, 'BLOCKED');
+  }
+}
+
+// ───────────────────────── run ─────────────────────────
+const PHASES = {
+  inventory,
+  'fix-inhaler': fixInhaler,
+  review,
+  'assess-full': assessFull,
+  handwriting,
+  'paper-learner': paperLearner,
+  'vet-status': vetStatus,
+  'vet-approve': vetApprove,
+  'vet-grade': vetGrade,
+};
+
+async function main() {
+  report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }));
+  const run = PHASES[PHASE];
+  if (!run) { check('phase', `unknown phase "${PHASE}"`, 'BLOCKED'); return; }
+  if (PAID_PHASES.has(PHASE) && !PAID) {
+    check(PHASE, 'refused: a paid phase needs confirm_paid=yes; no model was called and nothing was changed', 'BLOCKED');
+    return;
+  }
+  say(`phase ${PHASE}, run ${RUN_KEY}`);
+  await section(PHASE, run);
+}
+
+function save() {
+  report.finishedAt = now();
+  const key = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(report), 'utf8'), cipher.final()]);
+  const publicKey = Buffer.from(process.env.QA_EVIDENCE_PUBLIC_KEY, 'base64').toString('utf8');
+  const wrapped = publicEncrypt({ key: publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key);
+  writeFileSync('aicc-acceptance-7dec-evidence.enc.json', JSON.stringify({ key: wrapped.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') }));
+}
+
+try {
+  await main();
+} finally {
+  for (const learner of learners) {
+    try {
+      await api.deleteLearner(admin, learner.userId, RUN_KEY);
+      report.cleanup.push({ key: learner.key, userId: learner.userId, removed: true });
+    } catch (error) {
+      report.cleanup.push({ key: learner.key, userId: learner.userId, removed: false, error: message(error) });
+      console.log(`FAIL  cleanup ${learner.key}`);
+    }
+  }
+  console.log(`removed ${report.cleanup.filter((c) => c.removed).length}/${learners.length} disposable accounts`);
+  save();
+  if (report.checks.some((c) => c.status === 'FAIL' || c.status === 'BLOCKED')) process.exitCode = 1;
+}
