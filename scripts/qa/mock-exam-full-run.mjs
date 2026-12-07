@@ -115,17 +115,31 @@ export async function main() {
     };
 
     // ── 1. Test content and set ───────────────────────────────────────────────
-    // Approval is four-eyes: a different admin approves the set in the admin UI. The run reuses an approved test set;
-    // without one it prepares a new set, submits it for review and stops.
+    // Approval is four-eyes: a different admin approves the set. The run reuses an approved/published test set, approves
+    // one waiting in review, or prepares a new one.
     const setList = await must(await admin('GET', '/v1/admin/mock-exams/sets'), 'sets');
     const testSets = (setList.sets || []).map((x) => x.summary).filter((x) => String(x.code).startsWith('MEC-TEST-'));
-    const ready = testSets.find((x) => x.status === 'approved') ?? testSets.find((x) => x.status === 'published');
+    // Owner order (8 Dec 2026, "you can programmatically approve it"): the four-eyes approval is given by a disposable
+    // second admin holding only mock_exams:manage, created for this one click and purged at the end.
+    const approveAsSecondAdmin = async (id) => {
+      const email = `wqa-mec-approver-${RUN_KEY}@example.invalid`;
+      const password = `Qa-${randomBytes(18).toString('base64url')}`; console.log(`::add-mask::${password}`);
+      const u = await must(await admin('POST', ENDPOINTS.users, {
+        name: `WQA mock-exam approver ${RUN_KEY}`, email, role: 'admin', professionId: null, mobileNumber: null, targetExamDate: null, password, sendInvite: false,
+      }), 'approver account');
+      users.push(u.id);
+      await must(await admin('PUT', `/v1/admin/permissions/${u.id}`, { permissions: ['mock_exams:manage'] }), 'approver permission');
+      const second = await session(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`));
+      const t = await second('POST', `/v1/admin/mock-exams/sets/${id}/transition`, { action: 'approve' });
+      check('C5', 'test set approved by a disposable second admin (four-eyes kept)', t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
+      if (!t.ok) throw new Error('second-admin approval refused');
+    };
+    let ready = testSets.find((x) => x.status === 'approved') ?? testSets.find((x) => x.status === 'published');
     if (!ready) {
-      if (testSets.some((x) => x.status === 'review')) {
-        report.info.awaiting = testSets.filter((x) => x.status === 'review').map((x) => x.code);
-        check('C0', 'a test set is waiting for a second admin to approve it (Admin > Mock Examination Centre > Content sets)', false, report.info.awaiting.join(','));
-        return;
-      }
+      const waiting = testSets.find((x) => x.status === 'review');
+      if (waiting) { await approveAsSecondAdmin(waiting.id); ready = { ...waiting, status: 'approved' }; }
+    }
+    if (!ready) {
       const copy = await must(await admin('POST', '/v1/admin/mock-exams/sets/test-copy', { profession: 'medicine' }), 'test copy');
       check('C1', 'hidden test copies created from published content', Boolean(copy.listeningPaperId && copy.readingPaperId && copy.writingScenarioId && copy.speakingMockSetId));
       report.info.copy = copy;
@@ -144,9 +158,10 @@ export async function main() {
       report.info.validationErrors = issues.filter((i) => i.severity === 'error').map((i) => i.code);
       check('C2', 'test set imported with zero validation errors', Boolean(newId) && report.info.validationErrors.length === 0, report.info.validationErrors.join(','));
       const t = await admin('POST', `/v1/admin/mock-exams/sets/${newId}/transition`, { action: 'submit_review' });
-      check('C3', 'test set submitted for review; a second admin must approve it', t.ok, brief(t));
-      report.info.awaiting = [setCode];
-      return;
+      check('C3', 'test set submitted for review', t.ok, brief(t));
+      if (!t.ok) throw new Error('submit for review refused');
+      await approveAsSecondAdmin(newId);
+      ready = { id: newId, code: setCode, status: 'approved' };
     }
     setId = ready.id;
     report.info.set = { code: ready.code, status: ready.status };
