@@ -338,6 +338,29 @@ public static class AiccSelfCheck
             AiccSpendGuard.IsCapRefusal("Refused by the daily spend limit: 20.00 USD is already recorded today") && !AiccSpendGuard.IsCapRefusal("The provider answered HTTP 529 (overloaded)."),
             "a provider failure keeps its own reason");
 
+        // ── Bulk upload and batch review (owner feature request, 8 Dec 2026) ──
+        var none = new HashSet<string>(StringComparer.Ordinal);
+        var split = AiccBulkService.SplitFile("cards.json", "[{\"profession\":\"medicine\"},{\"profession\":\"nursing\"},7]"u8.ToArray());
+        Check("Bulk", "One file with an array becomes one item per entry; a non-object entry fails alone",
+            split.Count == 3 && split[0].Raw is not null && split[1].Raw is not null && split[2].Error is not null, "3 entries: 2 items, 1 failed");
+        Check("Bulk", "Broken JSON and a non-JSON file are reported, never thrown",
+            AiccBulkService.SplitFile("bad.json", "{\"profession\":"u8.ToArray()).Single().Error is not null
+            && AiccBulkService.SplitFile("card.docx", [1, 2, 3]).Single().Error is not null, "both reported as failed items");
+        Check("Bulk", "A review that failed for a technical reason is retryable; one blocked by findings needs corrections",
+            AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "failed", "time-out", false, 0, none) is (AiccBulkStages.Failed, _, true)
+            && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "completed", null, false, 2, none) is (AiccBulkStages.RequiresCorrections, _, false),
+            "failed run => retry; completed with findings => corrections");
+        Check("Bulk", "A passed Speaking card is ready for patient testing until its tests pass; Writing is passed at once",
+            AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.ReadyForTesting
+            && AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0,
+                new HashSet<string>([Speaking.AiccSp.DocCardTest, Speaking.AiccSpLive.DocKind])).Stage == AiccBulkStages.Passed
+            && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed,
+            "review stage kept separate from patient testing");
+        Check("Bulk", "Queued and running reviews are shown apart",
+            AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "queued", null, false, 0, none).Stage == AiccBulkStages.Queued
+            && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "running", null, false, 0, none).Stage == AiccBulkStages.Reviewing,
+            "queued / reviewing");
+
         FinalFixRows(Check);
         Speaking.AiccSpFinalFixesSelfCheck.Run(Check);
         Writing.AiccWrAssessSelfCheck.Run(Check);

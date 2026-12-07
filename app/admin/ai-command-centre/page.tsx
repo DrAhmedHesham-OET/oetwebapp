@@ -26,6 +26,7 @@ const Foundations = dynamic(() => import('@/components/domain/admin/ai-command-c
 const Playground = dynamic(() => import('@/components/domain/admin/ai-command-centre/playground-panel'), { loading });
 const Operations = dynamic(() => import('@/components/domain/admin/ai-command-centre/operations-panel'), { loading });
 const QaLab = dynamic(() => import('@/components/domain/admin/ai-command-centre/qa-lab-panel'), { loading });
+const Bulk = dynamic(() => import('@/components/domain/admin/ai-command-centre/bulk-panel'), { loading });
 
 const VIEW = [AdminPermission.AiccReview, AdminPermission.AiccEdit];
 
@@ -38,6 +39,7 @@ const TABS: HubTab[] = [
   { id: 'ledger', label: 'Usage ledger', permissions: VIEW, render: () => <Ledger /> },
   { id: 'writing', label: 'Writing Factory', permissions: VIEW, render: () => <WritingStudio /> },
   { id: 'speaking', label: 'Speaking Factory', permissions: VIEW, render: () => <SpeakingStudio /> },
+  { id: 'bulk', label: 'Bulk upload and review', permissions: VIEW, render: () => <Bulk /> },
   { id: 'voice', label: 'Voice Studio', permissions: VIEW, render: () => <VoiceStudio /> },
   { id: 'foundations', label: 'Reading and Listening', permissions: VIEW, render: () => <Foundations /> },
   { id: 'knowledge', label: 'Knowledge centre', permissions: VIEW, render: () => <Knowledge /> },

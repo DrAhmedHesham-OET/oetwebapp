@@ -15,6 +15,8 @@ public static class AiccServiceCollectionExtensions
         services.AddScoped<IAiccAssetService, AiccAssetService>();
         services.AddScoped<IAiccReviewService, AiccReviewService>();
         services.AddScoped<IAiccSpendGuard, AiccSpendGuard>();
+        // Bulk upload and batch review (owner feature request 8 Dec 2026): one batch layer over the single-item services of both factories.
+        services.AddScoped<IAiccBulkService, AiccBulkService>();
         // The Readiness / Fix setup checklist (owner brief 17 Nov 2026). Reading is open to every Command Centre role; applying a fix is Super Admin only.
         services.AddScoped<IAiccSetupService, AiccSetupService>();
         services.AddScoped<IAiccModelCaller, AiccModelCaller>();

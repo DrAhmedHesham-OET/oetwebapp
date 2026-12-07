@@ -113,6 +113,21 @@ public static partial class Tunables
         "The ai-worker checks for queued reviews this often while it has nothing to do.",
         15, 5, 300, "seconds");
 
+    public static readonly Tunable<int> AiccReviewParallelRuns = Int(
+        "aicc.review.parallel_runs", AreaAiCommandCentre, "Reviews run at the same time",
+        "How many queued reviews the ai-worker runs at once (oldest first). A batch of 50 items is worked through this many at a time, so providers are never flooded. 1 = one after another. Applies on the worker's next cycle.",
+        2, 1, 4, "reviews");
+
+    public static readonly Tunable<int> AiccBulkMaxItems = Int(
+        "aicc.bulk.max_items", AreaAiCommandCentre, "Most items in one bulk upload",
+        "The largest number of Speaking cards or Writing tasks one bulk-upload batch may hold. A larger upload is refused before anything is created.",
+        50, 1, 200, "items");
+
+    public static readonly Tunable<int> AiccBulkMaxFileMb = Int(
+        "aicc.bulk.max_file_mb", AreaAiCommandCentre, "Largest bulk-upload file",
+        "The largest single file the bulk upload reads. A larger file is reported as failed; the other files are still imported.",
+        5, 1, 50, "MB");
+
     // ── Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on. ──
 
     public static readonly Tunable<bool> AiccBatchEnabled = Bool(

@@ -1264,17 +1264,24 @@ public sealed class AiccReviewService(
     }
 }
 
-/// <summary>Picks up queued reviews in the ai-worker (cost-bearing, so it runs only there). Idle while the review switch is off.</summary>
+/// <summary>Picks up queued reviews in the ai-worker (cost-bearing, so it runs only there). Idle while the review switch is off. Up to
+/// <c>aicc.review.parallel_runs</c> lanes work at once (bulk review, 8 Dec 2026); each claim is atomic (queued to running), so two lanes never take the same run.</summary>
 public sealed class AiccReviewWorker(IServiceScopeFactory scopes, ILogger<AiccReviewWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private const int MaxLanes = 4;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        => Task.WhenAll(Enumerable.Range(0, MaxLanes).Select(lane => LaneAsync(lane, stoppingToken)));
+
+    private async Task LaneAsync(int lane, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             var worked = false;
             try
             {
-                if (Tunables.AiccReviewEnabled.Value)
+                // A lane above the admin's setting idles; lowering the setting takes effect once that lane's current run ends.
+                if (Tunables.AiccReviewEnabled.Value && lane < Tunables.AiccReviewParallelRuns.Value)
                 {
                     using var scope = scopes.CreateScope();
                     var reviews = scope.ServiceProvider.GetRequiredService<IAiccReviewService>();

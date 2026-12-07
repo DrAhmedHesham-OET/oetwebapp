@@ -13,6 +13,10 @@
 //   vet-grade      paid: a full assessment of a synthetic Veterinary routine-referral letter
 //   export-check   free: the candidate case-notes PDF (item 2): the layout gate on every Writing version, a clean export of a draft
 //                  must be refused, and REVIEW copies (marked as drafts) measured for pages, last-page fill and the task box
+//   bulk           paid (owner feature request 8 Dec 2026, up to USD 5, Gemini authorised in chat): bulk upload and batch review end to
+//                  end on copies of existing factory items, with a broken file, an invalid profession and a duplicate; follows the
+//                  batch until every review settles, retries the failed import, checks approve/publish refuse unready items, and
+//                  archives the test copies (never approves or publishes)
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -41,7 +45,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1092,8 +1096,188 @@ async function exportCheck() {
 }
 
 // ───────────────────────── run ─────────────────────────
+// ── bulk: bulk upload and batch review, end to end (owner feature request 8 Dec 2026; owner approved up to USD 5 and Gemini in chat) ──
+const BULK = `${AICC}/bulk`;
+const BULK_BUDGET_USD = 5;
+const BULK_STATES_WITH_ASSET = new Set(['validated', 'requires_corrections', 'queued', 'reviewing', 'passed', 'ready_for_testing', 'imported']);
+const bulkStages = (batch) => Object.entries(batch.stages ?? {}).map(([k, v]) => `${k} ${v}`).join(', ');
+
+async function authoriseGemini() {
+  const all = await admin.get('/v1/admin/tunables');
+  const row = (all.items ?? []).find((t) => t.key === 'aicc.billing.authorised_providers');
+  let raw = row?.effectiveValue ?? '';
+  try { if (String(raw).startsWith('"') || String(raw).startsWith('[')) raw = JSON.parse(raw); } catch { /* plain csv */ }
+  const list = (Array.isArray(raw) ? raw : String(raw).split(',')).map((s) => String(s).trim()).filter(Boolean);
+  say(`  authorised without verified credit (before): ${list.join(', ') || 'none'}`);
+  if (list.includes('gemini-text')) { check('B0', 'gemini-text already authorised for Command Centre calls', 'INFO'); return; }
+  const next = [...list, 'gemini-text'].join(',');
+  await admin.put(`/v1/admin/tunables/${encodeURIComponent('aicc.billing.authorised_providers')}`, { value: next });
+  report.cleanup.push({ kind: 'tunable', key: 'aicc.billing.authorised_providers', before: list.join(','), after: next, note: 'owner approved Gemini in chat, 8 Dec 2026; left on' });
+  check('B0', `gemini-text added to "Providers authorised without verified API credit" (audited tunable; owner approval in chat 8 Dec 2026): ${next}`, 'INFO');
+}
+
+async function bulkSources(skill, assetType, n) {
+  const good = ['code_validated', 'pass', 'pass_with_minor_findings', 'approved', 'staged', 'published'];
+  const list = (await admin.get(`${AICC}/assets?skill=${skill}&assetType=${assetType}&take=100`)).items ?? [];
+  const picked = [];
+  for (const a of list.filter((x) => good.includes(x.currentStatus) && !/bulk test/i.test(x.title ?? ''))) {
+    if (picked.length >= n) break;
+    const v = await admin.get(`${AICC}/versions/${a.currentVersionId}`);
+    if (v?.contentJson) picked.push({ assetId: a.id, versionId: a.currentVersionId, status: a.currentStatus, profession: a.profession, content: JSON.parse(v.contentJson) });
+  }
+  return picked;
+}
+
+async function bulkUpload(path, files, fields = {}) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  for (const f of files) form.append('files', new Blob([f.text], { type: 'application/json' }), f.name);
+  return adminForm(path, form);
+}
+
+function printBatch(batch, label) {
+  say(`  ${label}: ${batch.total} item(s); ${bulkStages(batch)}; done ${batch.done}/${batch.total}; estimate ${usd(batch.estimateUsd)}, spent ${usd(batch.spentUsd)}`);
+  for (const i of batch.items) {
+    say(`    ${i.id} ${i.fileName}#${i.index} [${i.profession ?? '-'} / ${i.category ?? '-'}] ${i.stage}${i.retryable ? ' (retryable)' : ''}`
+      + ` asset ${i.assetId ?? '-'} v${i.versionNumber ?? '-'} ${i.versionStatus ?? ''} est ${usd(i.estimateUsd)} spent ${usd(i.spentUsd)} open ${i.openFindings}`);
+  }
+}
+
+async function bulk() {
+  const started = Date.now();
+  const tag = `BULK TEST ${RUN_KEY.slice(-6)}`;
+  const limits = await admin.get(`${BULK}/limits`);
+  report.data.bulk = { limits, batches: {} };
+  say(`  limits: ${limits.maxItems} items per batch, ${limits.maxFileMb} MB per file, ${limits.parallelReviews} review(s) at a time`);
+  await authoriseGemini();
+
+  // Test items are copies of existing factory items (no new content is invented); each is marked so it is a new item, never a duplicate of its source.
+  const sp = await bulkSources('speaking', 'speaking_scenario', 2);
+  const wr = await bulkSources('writing', 'writing_task', 2);
+  if (sp.length < 2 || wr.length < 2) { check('B1', `not enough source items (speaking ${sp.length}, writing ${wr.length})`, 'BLOCKED'); return; }
+  const spItems = sp.map((s, n) => ({ ...s.content, title: `${tag} ${n + 1} - ${s.content.title ?? 'card'}` }));
+  const wrItems = wr.map((s, n) => ({ ...s.content, _bulkTest: `${tag}-${n + 1}` }));
+  const spFiles = [
+    { name: 'sp-a.json', text: JSON.stringify(spItems[0], null, 2) },
+    { name: 'sp-b.json', text: JSON.stringify([spItems[1], spItems[0]]) }, // an array; its second entry repeats sp-a: a duplicate
+    { name: 'sp-bad.json', text: '{"profession": "medicine", "cardType": ' }, // intentionally broken JSON
+  ];
+  const wrFiles = [
+    { name: 'wr-a.json', text: JSON.stringify({ title: `${tag} W1`, content: wrItems[0] }) }, // the wrapper form
+    { name: 'wr-b.json', text: JSON.stringify(wrItems[1]) },
+    { name: 'wr-bad.json', text: JSON.stringify({ ...wrItems[1], profession: 'astronaut', _bulkTest: `${tag}-bad` }) }, // intentionally invalid profession
+  ];
+  say(`  sources: speaking ${sp.map((s) => `${s.assetId}(${s.status})`).join(', ')}; writing ${wr.map((s) => `${s.assetId}(${s.status})`).join(', ')}`);
+
+  const t0 = Date.now();
+  let spBatch = await bulkUpload(`${BULK}/`, spFiles, { skill: 'speaking', title: `${tag} speaking` });
+  let wrBatch = await bulkUpload(`${BULK}/`, wrFiles, { skill: 'writing', title: `${tag} writing` });
+  say(`  both uploads took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  report.data.bulk.batches = { speaking: spBatch.id, writing: wrBatch.id };
+  printBatch(spBatch, 'speaking batch after upload');
+  printBatch(wrBatch, 'writing batch after upload');
+
+  const stageOf = (batch, file, index = 1) => batch.items.find((i) => i.fileName === file && i.index === index)?.stage;
+  check('B1', 'bulk upload: one file per item, an array file, the wrapper form and profession / category kept per item',
+    spBatch.total === 4 && wrBatch.total === 3 && spBatch.items.concat(wrBatch.items).filter((i) => i.assetId).every((i) => i.profession && i.category),
+    `speaking ${spBatch.total}, writing ${wrBatch.total}`);
+  check('B2', 'error isolation: the broken JSON and the unknown profession failed alone; every other item was created and checked',
+    stageOf(spBatch, 'sp-bad.json') === 'failed' && stageOf(wrBatch, 'wr-bad.json') === 'failed'
+      && ['sp-a.json', 'sp-b.json'].every((f) => BULK_STATES_WITH_ASSET.has(stageOf(spBatch, f)))
+      && ['wr-a.json', 'wr-b.json'].every((f) => BULK_STATES_WITH_ASSET.has(stageOf(wrBatch, f))),
+    `sp-bad ${stageOf(spBatch, 'sp-bad.json')}, wr-bad ${stageOf(wrBatch, 'wr-bad.json')}`);
+  check('B3', 'duplicate prevention at upload: the repeated card was not created twice', stageOf(spBatch, 'sp-b.json', 2) === 'duplicate', stageOf(spBatch, 'sp-b.json', 2));
+
+  // Review: estimate, budget, one confirmation per batch, queue.
+  const profiles = { [spBatch.id]: 'light', [wrBatch.id]: 'standard' };
+  const est = {};
+  for (const b of [spBatch, wrBatch]) {
+    est[b.id] = await admin.post(`${BULK}/${b.id}/review`, { profile: profiles[b.id], estimateOnly: true });
+    say(`  estimate ${b.skill} (${profiles[b.id]}): ${est[b.id].results.filter((r) => r.ok).length} ready, total ${usd(est[b.id].totalEstimateUsd)}`);
+    for (const r of est[b.id].results.filter((x) => !x.ok)) say(`    not reviewable: ${r.itemId} - ${clip(r.message, 120)}`);
+  }
+  // Recorded costs have run at about twice the estimate (7 Dec 2026), so the budget check doubles it.
+  const projected = 2 * Object.values(est).reduce((s, e) => s + Number(e.totalEstimateUsd ?? 0), 0);
+  if (projected > BULK_BUDGET_USD) { check('B4', `projected cost ${usd(projected)} is above the owner's USD ${BULK_BUDGET_USD}; nothing was queued`, 'BLOCKED'); return; }
+  for (const b of [spBatch, wrBatch]) {
+    const r = await admin.post(`${BULK}/${b.id}/review`, { profile: profiles[b.id], confirmSpend: true });
+    say(`  queued ${b.skill}: ${r.succeeded}, skipped ${r.skipped}`);
+    for (const x of r.results.filter((y) => !y.ok)) say(`    skipped ${x.itemId}: ${clip(x.message, 140)}`);
+    check('B4', `review all (${b.skill}): every ready item queued after one batch confirmation`, r.succeeded === est[b.id].results.filter((x) => x.ok).length && r.succeeded > 0, `${r.succeeded} queued`);
+    const again = await admin.post(`${BULK}/${b.id}/review`, { profile: profiles[b.id], confirmSpend: true });
+    check('B5', `duplicate processing (${b.skill}): asking again queues nothing and pays nothing`, again.succeeded === 0, again.results.map((x) => clip(x.message, 60)).join(' | '));
+  }
+
+  // Retry of a failed import: a corrected file with the SAME name replaces the failed item.
+  const fixed = await bulkUpload(`${BULK}/${wrBatch.id}/files`, [{ name: 'wr-bad.json', text: JSON.stringify({ ...wrItems[1], _bulkTest: `${tag}-fixed` }) }]);
+  check('B6', 'retry of a failed import: the corrected file replaced the failed item and was created and checked',
+    BULK_STATES_WITH_ASSET.has(stageOf(fixed, 'wr-bad.json')) && fixed.items.filter((i) => i.fileName === 'wr-bad.json').length === 1, stageOf(fixed, 'wr-bad.json'));
+  const retryNot = await admin.post(`${BULK}/${wrBatch.id}/retry`, { itemIds: [fixed.items.find((i) => i.fileName === 'wr-a.json').id], profile: 'standard', confirmSpend: true });
+  check('B7', 'retry refuses an item whose review did not fail for a technical reason', retryNot.succeeded === 0 && retryNot.results.every((r) => !r.ok), clip(retryNot.results[0]?.message, 120));
+
+  // Approval and publication stay gated: unready items are refused one by one, the others are not affected.
+  const unready = fixed.items.filter((i) => ['failed', 'validated', 'queued', 'reviewing'].includes(i.stage)).map((i) => i.id);
+  const ap = await admin.post(`${BULK}/${wrBatch.id}/approve`, { itemIds: unready });
+  const pb = await admin.post(`${BULK}/${wrBatch.id}/publish`, { itemIds: unready });
+  check('B8', 'approve / publish selected refuse items that have not passed review, item by item', ap.succeeded === 0 && pb.succeeded === 0 && ap.results.length === unready.length,
+    `${unready.length} unready item(s) refused`);
+
+  // Progress tracking: follow the batches until every queued review settled (the page does the same every 10 s).
+  const seen = new Set();
+  let maxReviewing = 0;
+  const deadline = Date.now() + 40 * 60_000;
+  for (;;) {
+    spBatch = await admin.get(`${BULK}/${spBatch.id}`);
+    wrBatch = await admin.get(`${BULK}/${wrBatch.id}`);
+    const line = `speaking: ${bulkStages(spBatch)} | writing: ${bulkStages(wrBatch)}`;
+    maxReviewing = Math.max(maxReviewing, (spBatch.stages.reviewing ?? 0) + (wrBatch.stages.reviewing ?? 0));
+    if (!seen.has(line)) { seen.add(line); say(`  ${iso(Date.now())} ${line}`); }
+    const busy = [...spBatch.items, ...wrBatch.items].some((i) => ['queued', 'reviewing', 'importing'].includes(i.stage));
+    if (!busy || Date.now() > deadline) break;
+    await sleep(20_000);
+  }
+  printBatch(spBatch, 'speaking batch, final');
+  printBatch(wrBatch, 'writing batch, final');
+  check('B9', 'progress tracking: the stored batch moved from queued through reviewing to a settled state', seen.size >= 2, `${seen.size} distinct states seen`);
+  check('B10', `controlled concurrency: at most ${limits.parallelReviews} review(s) ran at once`, maxReviewing <= limits.parallelReviews, `max reviewing at once: ${maxReviewing}`);
+  const settled = [...spBatch.items, ...wrBatch.items].every((i) => !['queued', 'reviewing'].includes(i.stage));
+  check('B11', 'every queued review settled within 40 minutes', settled, settled ? 'all settled' : 'some still running');
+  for (const i of [...spBatch.items, ...wrBatch.items].filter((x) => x.versionId && ['passed', 'requires_corrections', 'ready_for_testing', 'failed'].includes(x.stage))) {
+    const detail = await adminTry(`${AICC}/versions/${i.versionId}/reviews`);
+    const runs = (detail.runs ?? []).filter((r) => r.profile !== 'validators');
+    const f = detail.findings ?? [];
+    const sev = ['critical', 'high', 'medium', 'low'].map((s) => `${s} ${f.filter((x) => x.severity === s && x.status === 'open').length}`).join(', ');
+    say(`    report ${i.id}: ${runs.map((r) => `${r.profile} ${r.status} ${r.result ?? ''}${r.degraded ? ' degraded' : ''}`).join('; ')}; open findings ${sev}`);
+  }
+  if ([...spBatch.items, ...wrBatch.items].some((i) => i.stage === 'failed' && i.retryable)) {
+    const retry = await withSpend('B12', (confirm) => admin.post(`${BULK}/${wrBatch.id}/retry`, { profile: 'standard', confirmSpend: confirm }));
+    check('B12', 'a review that failed for a technical reason was retried (fresh copy, checked, queued)', retry.succeeded > 0, `${retry.succeeded} re-queued`);
+  } else {
+    check('B12', 'no review failed for a technical reason in this run, so the technical retry path was not exercised live (the self-check covers its rule)', 'INFO');
+  }
+  const ledger = await ledgerCalls(iso(started - 60_000), iso(Date.now() + 60_000), () => true);
+  const ids = new Set([...spBatch.items, ...wrBatch.items].map((i) => i.versionId).filter(Boolean));
+  const mine = ledger.filter((r) => ids.has(r.assetVersionId));
+  const batchSpent = Number(spBatch.spentUsd) + Number(wrBatch.spentUsd);
+  check('B13', `cost: estimate ${usd(Number(spBatch.estimateUsd) + Number(wrBatch.estimateUsd))}, recorded ${usd(batchSpent)} (owner limit USD ${BULK_BUDGET_USD})`, batchSpent <= BULK_BUDGET_USD,
+    `ledger rows in the window: ${mine.length}`);
+  report.data.bulk.final = { speaking: spBatch, writing: wrBatch };
+
+  // Clean up: the test copies are archived (never approved or published); the batches stay visible as a record.
+  for (const i of [...spBatch.items, ...wrBatch.items].filter((x) => x.versionId && !['queued', 'reviewing'].includes(x.stage))) {
+    try {
+      await admin.post(`${AICC}/versions/${i.versionId}/transition`, { to: 'archived', reason: `${tag}: test copy archived after the bulk end-to-end check` });
+      report.cleanup.push({ kind: 'archived', assetId: i.assetId, versionId: i.versionId });
+    } catch (error) {
+      report.cleanup.push({ kind: 'archive_failed', versionId: i.versionId, error: message(error) });
+    }
+  }
+  say(`  archived ${report.cleanup.filter((c) => c.kind === 'archived').length} test cop(ies); batches kept: ${spBatch.id}, ${wrBatch.id}`);
+}
+
 const PHASES = {
   inventory,
+  bulk,
   'fix-inhaler': fixInhaler,
   review,
   'assess-full': assessFull,
