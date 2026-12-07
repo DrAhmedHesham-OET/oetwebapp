@@ -211,6 +211,21 @@ function isSponsorPortalEnabled(): boolean {
 }
 
 /**
+ * Campaign tags and ad click ids survive the auth redirects (tracking handoff, 7 Dec 2026).
+ * Flattening `next` keeps only the innermost destination, so `/placement-test?next=%2Fplacement-test&utm_source=...`
+ * used to reach /register with every campaign tag gone. They are copied onto the redirect itself, where
+ * `captureAttribution()` (lib/attribution.ts) reads them as the sign-up's first touch. A value already on the target wins.
+ */
+const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'] as const;
+
+function carryCampaignParams(from: URLSearchParams, to: URL): void {
+  for (const key of CAMPAIGN_PARAMS) {
+    const value = from.get(key);
+    if (value && !to.searchParams.has(key)) to.searchParams.set(key, value.slice(0, 200));
+  }
+}
+
+/**
  * Capture affiliate / agent attribution from URL params and persist as a cookie.
  * Phase 8 cookie-attribution: `?ref=CODE` or `?agent=CODE` sets `oet_affiliate`
  * for `cookieDays` (default 30). The cookie is read at signup and POSTed to
@@ -297,10 +312,12 @@ export function proxy(request: NextRequest) {
       const registerUrl = new URL('/register', request.url);
       registerUrl.searchParams.set('purpose', 'placement');
       registerUrl.searchParams.set('next', nextPath);
+      carryCampaignParams(request.nextUrl.searchParams, registerUrl);
       return withCsp(NextResponse.redirect(registerUrl));
     }
     const signInUrl = new URL('/sign-in', request.url);
     signInUrl.searchParams.set('next', nextPath);
+    carryCampaignParams(request.nextUrl.searchParams, signInUrl);
     return withCsp(NextResponse.redirect(signInUrl));
   }
 
