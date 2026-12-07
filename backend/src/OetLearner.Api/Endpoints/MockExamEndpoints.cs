@@ -218,6 +218,9 @@ public static class MockExamEndpoints
             => Results.Ok(await s.ImportSetAsync(Uid(http), req.Manifest, ct))).WithAdminWrite(Manage);
         g.MapPut("/sets/{id}", async (string id, MockExamSetImportRequest req, HttpContext http, MockExamService s, CancellationToken ct)
             => Results.Ok(await s.UpdateSetAsync(Uid(http), id, req.Manifest, ct))).WithAdminWrite(Manage);
+        g.MapPost("/sets/test-copy", async (MockExamTestCopyRequest req, HttpContext http, OetLearner.Api.Data.LearnerDbContext db,
+                OetLearner.Api.Services.Reading.IReadingStructureService reading, CancellationToken ct)
+            => Results.Ok(await MockExamTestContent.CreateAsync(db, reading, Uid(http), req, ct))).WithAdminWrite(Manage);
         g.MapPost("/sets/{id}/validate", async (string id, MockExamService s, CancellationToken ct) => Results.Ok(await s.ValidateSetAsync(id, ct))).WithAdminWrite(Manage);
         g.MapPost("/sets/{id}/transition", async (string id, MockExamSetTransitionRequest req, HttpContext http, MockExamService s, CancellationToken ct)
             => Results.Ok(await s.TransitionSetAsync(Uid(http), id, req.Action, ct))).WithAdminWrite(Manage);

@@ -92,6 +92,11 @@ changed after approval is caught by its content fingerprint. Versions are immuta
 sitting gets a Published set the candidate has never sat; inventory per profession is shown to admins, and a purchase
 is refused when no unseen set exists for the candidate's profession (no selling beyond validated inventory).
 
+Staff test content: `POST /v1/admin/mock-exams/sets/test-copy` (admin, refused while `public`) makes hidden "[MEC TEST]" copies of published
+practice content (Listening paper with its structure, Reading paper, Writing task with case notes and Ready model answer, a Draft
+Speaking set over two published cards) for a staff test set; the sources are untouched. Harness: phase `mock-exam-full` of
+`report-30nov-qa` (`scripts/qa/mock-exam-full-run.mjs`) runs one whole sitting on it.
+
 ## 6. Admin settings (all on Admin > Settings > All backend tunables > Mock Exams)
 
 Release mode; staff test accounts; Speaking policy version; reschedules allowed and cut-off (owner approval); no-show
