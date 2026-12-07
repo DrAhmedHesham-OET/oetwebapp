@@ -115,27 +115,45 @@ export async function main() {
     };
 
     // ── 1. Test content and set ───────────────────────────────────────────────
-    const copy = await must(await admin('POST', '/v1/admin/mock-exams/sets/test-copy', { profession: 'medicine' }), 'test copy');
-    check('C1', 'hidden test copies created from published content', Boolean(copy.listeningPaperId && copy.readingPaperId && copy.writingScenarioId && copy.speakingMockSetId));
-    report.info.copy = copy;
-    const setCode = `MEC-TEST-${String(RUN_KEY).slice(-10)}`;
-    const imported = await must(await admin('POST', '/v1/admin/mock-exams/sets/import', {
-      manifest: {
-        code: setCode, title: `Staff test set ${RUN_KEY}`, professions: ['medicine'],
-        listeningPaperId: copy.listeningPaperId, readingPaperId: copy.readingPaperId,
-        forms: [{ profession: 'medicine', writingScenarioId: copy.writingScenarioId, speakingMockSetId: copy.speakingMockSetId }],
-        scoringMappingVersion: 'oet-2026', calibrationReference: `staff-test-${RUN_KEY}`,
-        rubrics: { writing: 'writing-current', speaking: 'speaking-current' }, notes: 'Mock Exam Centre staff test set (harness).',
-      },
-    }), 'import set');
-    setId = imported?.summary?.id;
-    const issues = imported?.summary?.validation?.issues ?? [];
-    report.info.validationErrors = issues.filter((i) => i.severity === 'error').map((i) => i.code);
-    check('C2', 'test set imported with zero validation errors', Boolean(setId) && report.info.validationErrors.length === 0, report.info.validationErrors.join(','));
-    for (const action of ['submit_review', 'approve', 'publish']) {
-      const t = await admin('POST', `/v1/admin/mock-exams/sets/${setId}/transition`, { action });
-      check('C3', `set ${action}`, t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
-      if (!t.ok) throw new Error(`set ${action} refused`);
+    // Approval is four-eyes: a different admin approves the set in the admin UI. The run reuses an approved test set;
+    // without one it prepares a new set, submits it for review and stops.
+    const setList = await must(await admin('GET', '/v1/admin/mock-exams/sets'), 'sets');
+    const testSets = (setList.sets || []).map((x) => x.summary).filter((x) => String(x.code).startsWith('MEC-TEST-'));
+    const ready = testSets.find((x) => x.status === 'approved') ?? testSets.find((x) => x.status === 'published');
+    if (!ready) {
+      if (testSets.some((x) => x.status === 'review')) {
+        report.info.awaiting = testSets.filter((x) => x.status === 'review').map((x) => x.code);
+        check('C0', 'a test set is waiting for a second admin to approve it (Admin > Mock Examination Centre > Content sets)', false, report.info.awaiting.join(','));
+        return;
+      }
+      const copy = await must(await admin('POST', '/v1/admin/mock-exams/sets/test-copy', { profession: 'medicine' }), 'test copy');
+      check('C1', 'hidden test copies created from published content', Boolean(copy.listeningPaperId && copy.readingPaperId && copy.writingScenarioId && copy.speakingMockSetId));
+      report.info.copy = copy;
+      const setCode = `MEC-TEST-${String(RUN_KEY).slice(-10)}`;
+      const imported = await must(await admin('POST', '/v1/admin/mock-exams/sets/import', {
+        manifest: {
+          code: setCode, title: `Staff test set ${RUN_KEY}`, professions: ['medicine'],
+          listeningPaperId: copy.listeningPaperId, readingPaperId: copy.readingPaperId,
+          forms: [{ profession: 'medicine', writingScenarioId: copy.writingScenarioId, speakingMockSetId: copy.speakingMockSetId }],
+          scoringMappingVersion: 'oet-2026', calibrationReference: `staff-test-${RUN_KEY}`,
+          rubrics: { writing: 'writing-current', speaking: 'speaking-current' }, notes: 'Mock Exam Centre staff test set (harness).',
+        },
+      }), 'import set');
+      const newId = imported?.summary?.id;
+      const issues = imported?.summary?.validation?.issues ?? [];
+      report.info.validationErrors = issues.filter((i) => i.severity === 'error').map((i) => i.code);
+      check('C2', 'test set imported with zero validation errors', Boolean(newId) && report.info.validationErrors.length === 0, report.info.validationErrors.join(','));
+      const t = await admin('POST', `/v1/admin/mock-exams/sets/${newId}/transition`, { action: 'submit_review' });
+      check('C3', 'test set submitted for review; a second admin must approve it', t.ok, brief(t));
+      report.info.awaiting = [setCode];
+      return;
+    }
+    setId = ready.id;
+    report.info.set = { code: ready.code, status: ready.status };
+    if (ready.status === 'approved') {
+      const t = await admin('POST', `/v1/admin/mock-exams/sets/${setId}/transition`, { action: 'publish' });
+      check('C4', 'approved test set published', t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
+      if (!t.ok) throw new Error('set publish refused');
     }
 
     // ── 2. Accounts, grants, mentor ───────────────────────────────────────────
