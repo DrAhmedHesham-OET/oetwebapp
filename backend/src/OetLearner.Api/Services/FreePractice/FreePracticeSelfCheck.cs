@@ -562,6 +562,24 @@ internal static class FreePracticeSelfCheck
         }
 
         {
+            // A window stored before 7 Dec 2026 carries a cooldown anchored on the debit that used the allowance up (first use + 3m54s + 168 h).
+            // Reading that row must answer the rule's own time, never the stored drift, so no learner waits past their own window because of data the
+            // old rule wrote; the 20270327 correction rewrites the stored value to the same time.
+            var legacyWeek = new FreePracticePolicy(3, 6, TimeSpan.FromHours(168), 1, 1, 2, 2, 4);
+            var firstUse = Utc(6, 0, 25, 57);
+            var lastUnit = firstUse.AddMinutes(3).AddSeconds(54);
+            var expected = firstUse.AddHours(168);
+            var stored = new FreePracticeWindowState(firstUse, 6, lastUnit, lastUnit.AddHours(168), 3);
+            var read = FreePracticeRules.Evaluate(stored, legacyWeek, legacyWeek, lastUnit.AddHours(1), null);
+            var corrected = FreePracticeRules.CooldownEnd(stored, legacyWeek, null);
+            var stillBlocked = FreePracticeRules.Evaluate(stored, legacyWeek, legacyWeek, expected.AddSeconds(-1), null);
+            var reopened = FreePracticeRules.Evaluate(stored, legacyWeek, legacyWeek, expected, null);
+            Add("P07", "A window stored by the old rule returns at first use + the window length, not 168 h after the last debit",
+                read.BlockedUntil == expected && corrected == expected && !stillBlocked.Reset && reopened.Reset,
+                $"stored cooldown {stored.CooldownUntil:O} (drifted); read as {read.BlockedUntil:O}; corrected to {corrected:O}; a second before {expected:O} blocked={!stillBlocked.Reset}, at it reopened={reopened.Reset}.");
+        }
+
+        {
             // The window is counted on the learner's own calendar: a London learner whose clocks go back mid-week still gets the same wall-clock
             // time on the following Tuesday, and a Cairo learner whose first use falls just after local midnight returns on the same local date.
             var london = FreePracticeZones.Find("Europe/London");

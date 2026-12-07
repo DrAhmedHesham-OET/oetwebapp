@@ -687,8 +687,14 @@ public static class FreePracticeKeys
         var scope = string.IsNullOrWhiteSpace(scopeJson)
             ? "-"
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scopeJson)))[..12];
-        return $"reading:{userId}:{paperId}:{mode}:{scope}:{now.ToUnixTimeSeconds() / 30}";
+        return $"{ReadingPrefix(userId, paperId)}{mode}:{scope}:{now.ToUnixTimeSeconds() / 30}";
     }
+
+    /// <summary>
+    /// The part of a Reading key that names the account and the paper, so a later read can tell whether the campaign paid for an attempt on that
+    /// paper at all (the key also carries the mode, the scope hash and a 30-second bucket, which a reader cannot rebuild).
+    /// </summary>
+    public static string ReadingPrefix(string userId, string paperId) => $"reading:{userId}:{paperId}:";
 }
 
 /// <summary>The one candidate-facing refusal of the campaign. Never mentions credits, counts or quota.</summary>

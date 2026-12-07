@@ -3805,7 +3805,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
     var storage = scope.ServiceProvider
         .GetRequiredService<OetLearner.Api.Services.Content.IFileStorage>();
-    await DatabaseBootstrapper.InitializeAsync(db, app.Environment, bootstrapOptions, storageOptions, storage);
+    await DatabaseBootstrapper.InitializeAsync(db, app.Environment, bootstrapOptions, storageOptions, storage, logger: app.Logger);
 
 // Sync AI provider keys from the environment (AI__ApiKey/AI__BaseUrl/AI__DefaultModel, and the
     // dedicated ZAI__ApiKey/ZAI__BaseUrl/ZAI__DefaultModel for the z-ai row) into AiProviders so the

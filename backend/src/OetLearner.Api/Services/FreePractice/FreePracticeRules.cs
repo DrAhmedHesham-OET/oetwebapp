@@ -219,9 +219,11 @@ internal static class FreePracticeRules
 
         var endsAt = windowPolicy.EndOf(window.StartedAt, zone);
 
-        // An exhausted window: the hard cooldown (from the debit that used the allowance up) wins over the normal refresh time.
-        if (window.CooldownUntil is { } cooldown)
+        // An exhausted window: the hard cooldown wins over the normal refresh time. What it reads is CooldownEnd, never the raw stored value,
+        // so a row written before 7 Dec 2026 cannot hold a learner past their own window.
+        if (window.CooldownUntil is not null)
         {
+            var cooldown = CooldownEnd(window, windowPolicy, zone);
             return now >= cooldown
                 ? new WindowView(true, null, current.Allowance, null, current)
                 : new WindowView(false, cooldown, 0, endsAt, windowPolicy);
@@ -233,6 +235,18 @@ internal static class FreePracticeRules
         return remaining == 0
             ? new WindowView(false, endsAt, 0, endsAt, windowPolicy)
             : new WindowView(false, null, remaining, endsAt, windowPolicy);
+    }
+
+    /// <summary>
+    /// When a stored, used-up window really returns: the earlier of the rule's end for the window that started at first use and the stored
+    /// cooldown. Before 7 Dec 2026 the stored value was anchored on the debit that used the allowance up (last use + the window length), so it can
+    /// only ever be later than the rule. Reading the earlier one means no learner waits past their own window because of older data, while a stored
+    /// value that is somehow earlier still wins. The correction of the rows already stored (the 20270327 migration) writes the rule's own value.
+    /// </summary>
+    internal static DateTimeOffset CooldownEnd(FreePracticeWindowState window, FreePracticePolicy windowPolicy, TimeZoneInfo? zone = null)
+    {
+        var rule = windowPolicy.ReturnAfterUse(window.StartedAt, zone);
+        return window.CooldownUntil is { } stored && stored < rule ? stored : rule;
     }
 
     /// <summary>

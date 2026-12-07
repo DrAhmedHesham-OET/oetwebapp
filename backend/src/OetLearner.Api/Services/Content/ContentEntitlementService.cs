@@ -57,11 +57,12 @@ public interface IContentEntitlementService
     Task<ContentEntitlementResult> AllowAccessAsync(
         string? userId,
         ContentPaper paper,
-        CancellationToken ct);
+        CancellationToken ct,
+        string? mode = null);
 
     /// <summary>Convenience wrapper that throws <see cref="ApiException.PaymentRequired"/>
     /// when access is denied, so call sites can stay one line.</summary>
-    Task RequireAccessAsync(string? userId, ContentPaper paper, CancellationToken ct);
+    Task RequireAccessAsync(string? userId, ContentPaper paper, CancellationToken ct, string? mode = null);
 
     /// <summary>True if the caller has an admin role claim. Useful when an
     /// endpoint needs to skip the gate explicitly (e.g. preview-as-admin).</summary>
@@ -119,7 +120,7 @@ public sealed class ContentEntitlementService(
     }
 
     public async Task<ContentEntitlementResult> AllowAccessAsync(
-        string? userId, ContentPaper paper, CancellationToken ct)
+        string? userId, ContentPaper paper, CancellationToken ct, string? mode = null)
     {
         var paid = await AllowPaidAccessAsync(userId, paper, ct);
         if (paid.Allowed || freePractice is null || string.IsNullOrWhiteSpace(userId))
@@ -128,20 +129,22 @@ public sealed class ContentEntitlementService(
         }
 
         // Free Practice Campaign: only where paid access said no, so a paid learner's own path is untouched. The paid check
-        // never reveals a count, and neither does this: it answers "may open" or "free practice returns later".
-        var promo = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, "exam", ct);
+        // never reveals a count, and neither does this: it answers "may open" or "free practice returns later". The activity's own
+        // mode prices it (see GateMode): the old hardcoded "exam" priced every Speaking paper as a two-card exam.
+        var gateMode = GateMode(paper, mode);
+        var promo = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, gateMode, ct);
         if (promo.UnitAvailable)
         {
             return new ContentEntitlementResult(
                 Allowed: true, Reason: "free_practice", CurrentTier: "free", RequiredScope: null);
         }
 
-        // An attempt already in flight on this paper keeps the paper open. The campaign took its unit when that attempt started, so the
-        // window's last unit can fund an attempt whose own page read, audio and answer saves would otherwise be refused by the campaign's
-        // limit state - which left the learner with an In progress attempt that could never open (owner bug report, 7 Dec 2026: five
-        // usable starts out of six). Same shape as the paid-mock rule above: an attempt that has already been paid for grants access to
-        // its own paper, and the start gate stays authoritative for anything new.
-        if (promo.CoolingDown && await HasOpenAttemptOnPaperAsync(userId, paper.Id, ct))
+        // An attempt already in flight on this paper keeps the paper open, but only the attempt the campaign itself paid for. The campaign took
+        // that attempt's units when it started, so the window's last unit can fund an attempt whose own page read, audio and answer saves would
+        // otherwise be refused by the campaign's limit state - which left the learner with an In progress attempt that could never open (owner bug
+        // report, 7 Dec 2026: five usable starts out of six). Same shape as the paid-mock rule above: an attempt that has already been paid for
+        // grants access to its own paper, and the start gate stays authoritative for anything new. An attempt nothing paid for is not opened here.
+        if (promo.CoolingDown && await HasCampaignFundedAttemptOnPaperAsync(userId, paper, ct))
         {
             return new ContentEntitlementResult(
                 Allowed: true, Reason: "free_practice_attempt", CurrentTier: "free", RequiredScope: null);
@@ -155,29 +158,50 @@ public sealed class ContentEntitlementService(
     }
 
     /// <summary>
-    /// True when the learner already has an attempt on this paper that is still in flight. Whatever paid for that attempt (a paid credit,
-    /// a mock bundle or a free practice unit) was taken when it started, so a later refusal must never lock a paper the learner has
-    /// already paid for. Three attempt tables are read because Reading and Listening keep their authored attempts in
-    /// <see cref="ReadingAttempt"/> and <see cref="ListeningAttempt"/> while the JSON-backed papers use <see cref="Attempt"/>.
+    /// The mode the campaign's gate prices this paper at. A caller that knows the activity passes it (a Speaking card is <c>practice</c>, a two-card
+    /// exam is <c>exam</c>); a Speaking paper with no mode given is priced as one card, its cheaper use, so the read gate never demands the exam's
+    /// four units for a single card. Every other skill ignores the mode. This gate only reads: the start path decides what is actually charged.
     /// </summary>
-    private async Task<bool> HasOpenAttemptOnPaperAsync(string userId, string paperId, CancellationToken ct)
+    private static string GateMode(ContentPaper paper, string? mode)
     {
-        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(paperId)) return false;
+        if (!string.IsNullOrWhiteSpace(mode)) return mode.Trim().ToLowerInvariant();
+        return string.Equals(paper.SubtestCode, FreePracticeSkills.Speaking, StringComparison.OrdinalIgnoreCase)
+            ? "practice"
+            : "exam";
+    }
 
-        if (await db.ReadingAttempts.AsNoTracking()
-                .AnyAsync(a => a.UserId == userId && a.PaperId == paperId && a.Status == ReadingAttemptStatus.InProgress, ct))
-        {
-            return true;
-        }
+    /// <summary>
+    /// True when the campaign itself paid for an attempt this account still has open on this paper. The ledger is the proof: a start records one
+    /// committed promotional row keyed by the attempt's own id (Listening and the JSON-backed papers) or, for Reading, by a key that carries the
+    /// account and the paper. An open attempt the campaign never funded - and that no paid, plan, mock or free-sample rule in
+    /// <see cref="AllowPaidAccessAsync"/> covers either - is not opened by this exception, so it can never become a way to reach a paper without
+    /// having paid for it. Three attempt tables are read because Reading and Listening keep their authored attempts in <see cref="ReadingAttempt"/>
+    /// and <see cref="ListeningAttempt"/> while the JSON-backed papers use <see cref="Attempt"/>.
+    /// </summary>
+    private async Task<bool> HasCampaignFundedAttemptOnPaperAsync(string userId, ContentPaper paper, CancellationToken ct)
+    {
+        var openAttemptIds = new List<string>(3);
 
-        if (await db.ListeningAttempts.AsNoTracking()
-                .AnyAsync(a => a.UserId == userId && a.PaperId == paperId && a.Status == ListeningAttemptStatus.InProgress, ct))
-        {
-            return true;
-        }
+        openAttemptIds.AddRange(await db.ReadingAttempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.PaperId == paper.Id && a.Status == ReadingAttemptStatus.InProgress)
+            .Select(a => a.Id).Take(20).ToListAsync(ct));
 
-        return await db.Attempts.AsNoTracking()
-            .AnyAsync(a => a.UserId == userId && a.ContentId == paperId && a.State == AttemptState.InProgress, ct);
+        openAttemptIds.AddRange(await db.ListeningAttempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.PaperId == paper.Id && a.Status == ListeningAttemptStatus.InProgress)
+            .Select(a => a.Id).Take(20).ToListAsync(ct));
+
+        openAttemptIds.AddRange(await db.Attempts.AsNoTracking()
+            .Where(a => a.UserId == userId && a.ContentId == paper.Id && a.State == AttemptState.InProgress)
+            .Select(a => a.Id).Take(20).ToListAsync(ct));
+
+        if (openAttemptIds.Count == 0) return false;
+
+        var readingPrefix = FreePracticeKeys.ReadingPrefix(userId, paper.Id);
+        return await db.FreePracticeUsages.AsNoTracking().AnyAsync(u =>
+            u.UserId == userId
+            && u.FundingSource == FreePracticeFunding.Promo
+            && u.Outcome == FreePracticeOutcomes.Committed
+            && (openAttemptIds.Contains(u.AttemptKey) || u.AttemptKey.StartsWith(readingPrefix)), ct);
     }
 
     private async Task<ContentEntitlementResult> AllowPaidAccessAsync(
@@ -316,9 +340,9 @@ public sealed class ContentEntitlementService(
             RequiredScope: $"subtest:{paper.SubtestCode}");
     }
 
-    public async Task RequireAccessAsync(string? userId, ContentPaper paper, CancellationToken ct)
+    public async Task RequireAccessAsync(string? userId, ContentPaper paper, CancellationToken ct, string? mode = null)
     {
-        var result = await AllowAccessAsync(userId, paper, ct);
+        var result = await AllowAccessAsync(userId, paper, ct, mode);
         if (result.Allowed) return;
 
         // A covered account with no free attempt left and no paid access gets the free-limit answer, not the paywall.
@@ -326,7 +350,7 @@ public sealed class ContentEntitlementService(
             && freePractice is not null
             && !string.IsNullOrWhiteSpace(userId))
         {
-            var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, "exam", ct);
+            var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, GateMode(paper, mode), ct);
             if (limit.CooldownUntil is not null)
             {
                 throw FreePracticeLimit.Create(limit);

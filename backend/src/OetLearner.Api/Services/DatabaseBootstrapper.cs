@@ -17,7 +17,8 @@ public static class DatabaseBootstrapper
         BootstrapOptions options,
         StorageOptions storageOptions,
         OetLearner.Api.Services.Content.IFileStorage storage,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ILogger? logger = null)
     {
         var autoMigrate = options.AutoMigrate ?? environment.IsDevelopment();
         var seedDemoData = options.SeedDemoData ?? environment.IsDevelopment();
@@ -64,6 +65,7 @@ public static class DatabaseBootstrapper
         await EnsureFreezePolicyAsync(db, cancellationToken);
         await EnsureLiveClassTutorOwnerBackfillAsync(db, cancellationToken);
         await EnsurePrivateSpeakingConfigDefaultsBackfillAsync(db, cancellationToken);
+        await EnsureFreePracticeReturnTimesAsync(db, logger, cancellationToken);
         await OetLearner.Api.Services.Billing.InvoiceEvidenceReconciliationService.ReconcileAsync(db, cancellationToken);
 
         // Reference data (professions, subtests, criteria, content) is always seeded
@@ -942,6 +944,24 @@ public static class DatabaseBootstrapper
             WHERE COALESCE("BookingPolicyText", '') = '';
             """,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Corrects the free-practice return times the pre-7-Dec-2026 rule stored (owner requirement of 7 Dec 2026). Runs on every startup and
+    /// changes nothing once the stored rows agree with the rule, so it also repairs a value an older instance wrote during a rolling deploy.
+    /// A fault here must never stop the API from serving: the campaign's own read path (<c>FreePracticeRules.CooldownEnd</c>) already answers
+    /// the rule's time for a drifted row, so the failure is logged rather than thrown.
+    /// </summary>
+    private static async Task EnsureFreePracticeReturnTimesAsync(LearnerDbContext db, ILogger? logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await OetLearner.Api.Services.FreePractice.FreePracticeReturnTimeRepair.EnsureAsync(db, logger, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogError(ex, "Free practice return-time correction skipped (non-fatal).");
+        }
     }
 
     private static string QuoteIdentifier(string identifier)
