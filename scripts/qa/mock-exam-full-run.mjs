@@ -100,13 +100,14 @@ export async function main() {
   const restore = [];
   let setId = null;
   let mentorId = null;
+  let approverId = null;
   try {
     const status = await (await fetch(`${API_URL}/v1/mock-exams/status`)).json().catch(() => null);
     report.info.mode = status?.releaseMode ?? null;
     if (status?.releaseMode !== 'staff_only') throw new Error(`release mode is ${status?.releaseMode}; this run needs staff_only`);
 
     const tunables = async (key) => (await admin('GET', `/v1/admin/tunables`)).json;
-    const setTunable = async (key, value) => must(await admin('PUT', `/v1/admin/tunables/${encodeURIComponent(key)}`, { value }), `set ${key}`);
+    const setTunable = async (key, value) => must(await admin('PUT', `/v1/admin/tunables/${encodeURIComponent(key)}`, { value: String(value) }), `set ${key}`);
     const all = await tunables();
     const current = (key) => {
       const list = Array.isArray(all) ? all : all?.items ?? all?.tunables ?? [];
@@ -127,7 +128,7 @@ export async function main() {
       const u = await must(await admin('POST', ENDPOINTS.users, {
         name: `WQA mock-exam approver ${RUN_KEY}`, email, role: 'admin', professionId: null, mobileNumber: null, targetExamDate: null, password, sendInvite: false,
       }), 'approver account');
-      users.push(u.id);
+      approverId = u.id;
       await must(await admin('PUT', `/v1/admin/permissions/${u.id}`, { permissions: ['mock_exams:manage'] }), 'approver permission');
       const second = await session(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`));
       const t = await second('POST', `/v1/admin/mock-exams/sets/${id}/transition`, { action: 'approve' });
@@ -341,6 +342,16 @@ export async function main() {
     check('P8', 'result e-mail queued or sent once', msgs.filter((x) => String(x.kind ?? x.type ?? '').includes('result')).length === 1, JSON.stringify(report.info.messages));
     report.info.events = (detail.events || []).map((e) => e.kind ?? e.type).slice(0, 60);
   } finally {
+    // Admin accounts cannot be deleted: strip the permission and suspend every disposable approver (this run's and any
+    // left by an earlier run).
+    const found = await admin('GET', `${ENDPOINTS.users}?search=wqa-mec-approver-&pageSize=50`);
+    const rows = [found.json?.items, found.json?.users, found.json].find(Array.isArray) ?? [];
+    const approvers = new Set([approverId, ...rows.filter((r) => String(r.email ?? '').startsWith('wqa-mec-approver-') && r.status !== 'suspended').map((r) => r.id)].filter(Boolean));
+    for (const id of approvers) {
+      const p = await admin('PUT', `/v1/admin/permissions/${id}`, { permissions: [] });
+      const st = await admin('PUT', `/v1/admin/users/${id}/status`, { status: 'suspended', reason: `Mock Exam Centre full run ${RUN_KEY} cleanup` });
+      report.cleanup.push(p.ok && st.ok ? 'approver admin stripped and suspended' : `APPROVER NOT CLOSED ${id}: ${brief(p)} / ${brief(st)}`);
+    }
     if (setId) {
       await admin('POST', `/v1/admin/mock-exams/sets/${setId}/transition`, { action: 'retire' })
         .then((r) => report.cleanup.push(r.ok ? 'test set retired' : `SET NOT RETIRED ${brief(r)}`));
