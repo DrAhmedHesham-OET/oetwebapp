@@ -599,6 +599,10 @@ public sealed class AiccReviewService(
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            // The worker is shutting down (a deploy restarts it): hand the run back to the queue so the next worker resumes it at once, keeping the
+            // reviewers that already answered, instead of leaving it looking busy until the stale limit fails it (bulk review test, 8 Dec 2026).
+            await db.AiccReviewRuns.Where(r => r.Id == id && r.Status == "running")
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "queued"), CancellationToken.None);
             throw;
         }
         catch (ReviewStoppedException)

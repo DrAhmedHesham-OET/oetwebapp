@@ -19,6 +19,8 @@
 //                  archives the test copies (never approves or publishes)
 //   bulk-convert   paid (same approval, at most USD 2): step two, two existing items written out as plain-text documents plus an unreadable file are
 //                  uploaded, converted by the factory model, checked word for word against the document, and archived
+//   bulk-retry     paid (same approval, at most USD 1.50): retries the bulk test items whose review failed for a technical reason, waits
+//                  for the reviews and archives the copies
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -47,7 +49,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk', 'bulk-convert']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk', 'bulk-convert', 'bulk-retry']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1382,10 +1384,66 @@ async function bulkConvert() {
   }
 }
 
+// ── bulk-retry: the live retry path. The 8 Dec bulk run's two Writing reviews were cut off when a deploy restarted the worker; once the stale limit
+// failed them (a real technical failure) this phase retries them from their batch, waits for the reviews and archives the copies. ──
+async function bulkRetry() {
+  const started = Date.now();
+  const tag = `BULK TEST ${RUN_KEY.slice(-6)}`;
+  const batches = ((await admin.get(`${BULK}/?skill=writing&take=30`)).items ?? []).filter((b) => /^BULK TEST /.test(b.title ?? ''));
+  let batch = null;
+  for (const b of batches) {
+    const full = await admin.get(`${BULK}/${b.id}`);
+    if (full.items.some((i) => i.stage === 'failed' && i.retryable)) { batch = full; break; }
+  }
+  if (!batch) { check('R1', 'no bulk test batch has an item whose review failed for a technical reason (has the stale limit passed?)', 'BLOCKED'); return; }
+  printBatch(batch, 'writing batch before retry');
+  const failed = batch.items.filter((i) => i.stage === 'failed' && i.retryable);
+  check('R1', `a technical failure is shown as Failed with Retry offered (${failed.length} item(s)); the other items are untouched`, failed.length > 0,
+    failed.map((i) => clip(i.detail ?? '', 80)).join(' | '));
+  // The retry endpoint has no estimate mode; like the page, the person confirms first (owner approved the spend), then one call retries.
+  if (failed.length > 4) { check('R2', `${failed.length} failed items is more than this check expects; nothing was retried`, 'BLOCKED'); return; }
+  const retry = await admin.post(`${BULK}/${batch.id}/retry`, { profile: 'standard', confirmSpend: true });
+  check('R2', 'retry: each failed item got a fresh copy of the same text, was checked again and queued once', retry.succeeded === failed.length,
+    `${retry.succeeded} re-queued of ${failed.length}, estimate ${usd(retry.totalEstimateUsd)}`);
+  const again = await admin.post(`${BULK}/${batch.id}/retry`, { profile: 'standard', confirmSpend: true });
+  check('R3', 'asking to retry again while the reviews run queues nothing and pays nothing', (again.succeeded ?? 0) === 0, `${again.succeeded ?? 0} re-queued`);
+  const seen = new Set();
+  const deadline = Date.now() + 40 * 60_000;
+  for (;;) {
+    batch = await admin.get(`${BULK}/${batch.id}`);
+    const line = bulkStages(batch);
+    if (!seen.has(line)) { seen.add(line); say(`  ${iso(Date.now())} ${line}`); }
+    if (!batch.items.some((i) => ['queued', 'reviewing'].includes(i.stage)) || Date.now() > deadline) break;
+    await sleep(20_000);
+  }
+  printBatch(batch, 'writing batch after retry');
+  const retried = batch.items.filter((i) => failed.some((f) => f.id === i.id));
+  check('R4', 'the retried reviews finished with a review result (passed or requires corrections), not another technical failure',
+    retried.every((i) => ['passed', 'requires_corrections'].includes(i.stage)), retried.map((i) => `${i.id} ${i.stage} (retries ${i.retries ?? '?'})`).join(', '));
+  for (const i of retried.filter((x) => x.versionId)) {
+    const detail = await adminTry(`${AICC}/versions/${i.versionId}/reviews`);
+    const runs = (detail.runs ?? []).filter((r) => r.profile !== 'validators');
+    const f = detail.findings ?? [];
+    say(`    report ${i.id}: ${runs.map((r) => `${r.profile} ${r.status} ${r.result ?? ''}${r.degraded ? ' degraded' : ''}`).join('; ')}; open findings `
+      + ['critical', 'high', 'medium', 'low'].map((s) => `${s} ${f.filter((x) => x.severity === s && x.status === 'open').length}`).join(', '));
+  }
+  check('R5', `cost of the retried reviews: ${usd(retried.reduce((s, i) => s + Number(i.spentUsd ?? 0), 0))} (owner limit USD 5 for the whole test)`,
+    retried.reduce((s, i) => s + Number(i.spentUsd ?? 0), 0) <= 1.5, `${((Date.now() - started) / 60_000).toFixed(1)} min`);
+  for (const i of batch.items.filter((x) => x.versionId && !['queued', 'reviewing', 'archived'].includes(x.stage))) {
+    try {
+      await admin.post(`${AICC}/versions/${i.versionId}/transition`, { to: 'archived', reason: `${tag}: test copy archived after the bulk retry check` });
+      report.cleanup.push({ kind: 'archived', assetId: i.assetId, versionId: i.versionId });
+    } catch (error) {
+      report.cleanup.push({ kind: 'archive_failed', versionId: i.versionId, error: message(error) });
+    }
+  }
+}
+
 const PHASES = {
   inventory,
   bulk,
   'bulk-convert': bulkConvert,
+  'bulk-retry': bulkRetry,
   'fix-inhaler': fixInhaler,
   review,
   'assess-full': assessFull,
