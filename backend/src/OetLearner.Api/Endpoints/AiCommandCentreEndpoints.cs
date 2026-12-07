@@ -32,7 +32,7 @@ public static class AiCommandCentreEndpoints
     public sealed record UnpublishRequest(bool ConfirmedWhereUsed, string Reason);
     public sealed record AssetRollbackRequest(string TargetVersionId, bool ConfirmedWhereUsed, string Reason);
     /// <summary><c>ConfirmSpend</c> = the person accepted the "this will cost about $X" question; <c>AllowFallback</c> = the person approved the reviewers' fallback models for this one review.</summary>
-    public sealed record ReviewRequest(string? Profile, string? BundleId, bool? ConfirmSpend = null, bool? AllowFallback = null, bool? Batch = null);
+    public sealed record ReviewRequest(string? Profile, string? BundleId, bool? ConfirmSpend = null, bool? AllowFallback = null, bool? Batch = null, bool? ReReview = null);
     public sealed record StopReviewRequest(string? Reason);
     public sealed record AdjudicateRequest(string Decision, string Reason);
 
@@ -261,7 +261,7 @@ public static class AiCommandCentreEndpoints
 
         g.MapPost("/versions/{versionId}/review", async (string versionId, ReviewRequest body, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.StartReviewAsync(versionId, body.Profile ?? AiccReviewProfiles.Standard, body.BundleId, AiccActor.FromPrincipal(http.User), ct,
-                    body.ConfirmSpend ?? false, body.AllowFallback ?? false, body.Batch ?? false)))
+                    body.ConfirmSpend ?? false, body.AllowFallback ?? false, body.Batch ?? false, body.ReReview ?? false)))
             .WithAdminWrite("AdminAiccReview");
 
         // Stops a queued or running review (for example one orphaned by a restart) and returns the version to code-validated so a review can start again.

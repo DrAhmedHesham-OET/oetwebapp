@@ -329,7 +329,8 @@ public sealed class AiccReviewService(
     }
 
     public async Task<AiccReviewRunView> StartReviewAsync(
-        string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false, bool batch = false)
+        string versionId, string profile, string? bundleId, AiccActor actor, CancellationToken ct, bool? confirmSpend = null, bool allowFallback = false, bool batch = false,
+        bool reReview = false)
     {
         if (!actor.IsHuman) throw ApiException.Forbidden("aicc_forbidden", "A review is started by a person.");
         if (!Tunables.AiccReviewEnabled.Value)
@@ -391,6 +392,23 @@ public sealed class AiccReviewService(
             var resumable = await LatestWithheldRunAsync(versionId, profile, bundle.Id, track: true, ct);
             var done = resumable is null ? new HashSet<string>(StringComparer.Ordinal) : await SavedRoleNamesAsync(resumable.Id, ct);
             var withheld = resumable is null ? new HashSet<string>(StringComparer.Ordinal) : JsonStrings(resumable.ReportJson, "fallbackWithheld");
+
+            // Owner cost directive 7 Dec 2026 (lower cost per operation; no duplicate or repeat calls): a version is immutable, so a review that
+            // already completed on it covered exactly this text. Starting another one pays the same reviewers again for the same answer, so it is
+            // refused unless the person explicitly asks for a re-review (for example after changing the bundle or its review policy). A stopped or
+            // withheld run is not "completed", so resuming and restarting after a stop still work.
+            if (!reReview && profile != ValidatorsProfile)
+            {
+                var completed = await db.AiccReviewRuns.AsNoTracking()
+                    .Where(r => r.AssetVersionId == versionId && r.Profile == profile && r.Status == "completed")
+                    .OrderByDescending(r => r.CompletedAt)
+                    .Select(r => new { r.Id, r.Result })
+                    .FirstOrDefaultAsync(ct);
+                if (completed is not null)
+                    throw ApiException.Conflict("aicc_review_unchanged",
+                        $"This version already has a completed {profile} review ({(completed.Result ?? "result recorded")}) and its content has not changed since. "
+                        + "Reviewing it again would pay the same reviewers twice for the same text. Read that review's findings, or ask for a re-review if you changed the bundle or its review policy.");
+            }
 
             // Spend controls (owner cost brief, 2 Dec 2026): the dollar limits are checked against what is already spent PLUS this review's estimate, and an
             // estimate above the admin's confirmation limit needs the person's explicit yes. Nothing has been queued or paid for yet.
