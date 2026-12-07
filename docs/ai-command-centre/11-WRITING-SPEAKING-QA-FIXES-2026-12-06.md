@@ -15,7 +15,7 @@ Status words follow the brief: PASS / FAIL / BLOCKED / NOT RUN / N/A.
   47633083687 succeeded and the serving slot (blue) was verified to carry that SHA. The follow-up release of the night of 6 to 7 Dec,
   `e6b3fb712` (the Publish panel and the two-page case-notes sheet, section 11): `Build images` run 47691028474 and `Deploy
   production` run 47692392961 succeeded and the serving slot (green) was verified to carry that SHA at 19:39 UTC. The "Route used"
-  table of section 11.1 is a later release; its run ids are in `VERIFICATION.md` once it is live. The Actions run ids are also written by
+  table of section 11.1 is release `f826a66bb`: `Build images` run 47792771452 (second attempt, section 11.6) and `Deploy production` run 47801283940 succeeded and the serving slot (blue) was verified to carry that SHA at 10:38 UTC on 7 Dec 2026. The Actions run ids are also written by
   `pnpm run ax:record` into `VERIFICATION.md` on the workstation (that file is machine-written and is not part of this record's commit).
 - **Result of the on-demand checks on the live release, 6 Dec 2026 (admin click, writes nothing, calls no provider):**
   on `869c3b4e0` the Command Centre self-check (Review centre) showed 128 of 128 passed and the Writing validator self-check
@@ -494,8 +494,8 @@ Ledger reconciliation of the second window (Usage ledger, read after the runs):
 ## 9. Known limits and risks
 
 - **Compile.** Compiled in `Build images` run 47607085002 (first release: API and web images built) and run 47613210992
-  (`263836b88`) and run 47632519562 (`5faa03fb9`) and run 47691028474 (`e6b3fb712`, section 11). Nothing was compiled on the
-  workstation. The "Route used" table (section 11.1) is compiled only by the `Build images` run of its own release.
+  (`263836b88`) and run 47632519562 (`5faa03fb9`) and run 47691028474 (`e6b3fb712`, section 11) and run 47792771452 (`f826a66bb`, section 11.6). Nothing was compiled on the
+  workstation. The "Route used" table (section 11.1) was compiled by `Build images` run 47792771452 (`f826a66bb`); it has not been seen on a real test.
 - **Self-check assumptions.** The "Mx title" letter rows assume the title, salutation and name rules are active for Medicine
   model answers. They passed on production (282 of 282). A PASS means the real rule on an invented fixture, not a particular
   QA draft, letter or PDF.
@@ -565,12 +565,12 @@ section 12.
 
 The owner forwarded a four-item brief "Send to AI Engineer for Writing & Speaking": (1) match the assessment routes, (2) fix Writing
 OCR and PDFs, (3) make Writing publication self-service, (4) verify the Speaking sequence. Release `e6b3fb712` carries the code of
-items 2 (PDF) and 3; a later release adds the "Route used" table of item 1. The order of item 1, item 4 and the OCR part of item 2
+items 2 (PDF) and 3; release `f826a66bb` adds the "Route used" table of item 1 (both are live, section 11.6). The order of item 1, item 4 and the OCR part of item 2
 need the owner's decision, funding facts or a person, as below.
 
 | Item | What was done | Status |
 | --- | --- | --- |
-| 1 Match the assessment routes | Read the live saved orders and 7 days of usage (section 11.1). No order, grant or setting was changed. Added a "Route used" table to every full Factory test: provider, model and funding source at each step | The order: NOT CHANGED, owner decision and funding facts needed. The table: implemented, not yet seen on a real test (it appears on the next paid test) |
+| 1 Match the assessment routes | Read the live saved orders and 7 days of usage (section 11.1). No order, grant or setting was changed. Added a "Route used" table to every full Factory test: provider, model and funding source at each step | The order: NOT CHANGED, owner decision and funding facts needed. The table: live in `f826a66bb`, not yet seen on a real test (it appears on the next paid test) |
 | 2 PDF layout | Case-notes sheet keeps the Writing task box whole, groups the notes, and steps the type down to stay within two A4 pages (section 11.2) | Implemented in `e6b3fb712`. Checked on the real file that showed the defect: PASS (section 11.2) |
 | 2 OCR upload failure | Not reproduced: it needs the exact failure the owner saw, one-page and two-page handwriting photos and a learner session (section 11.2) | BLOCKED (human input) |
 | 3 Self-service publication | Publish panel, three endpoints, a publication target and a sign-off path that records the Factory's own evidence (section 11.3) | Implemented in `e6b3fb712`. The panel is live (section 11.3). Proof on two real versions: BLOCKED until two versions are reviewed and approved by the owner |
@@ -640,6 +640,17 @@ Read from Admin > AI Pipelines on 7 Dec 2026 (nothing was changed):
   mechanics but not real handwriting), a test learner of a profession that is offered Paper (Medicine or Nursing), and a cap for the
   OCR and grading calls.
 
+- **What I read in the code of the two upload paths (7 Dec 2026; nothing was exercised, so this is a lead, not a finding).** The
+  Factory's "Assess a candidate letter" uploader sends one file per request (`POST .../assess/read-page`): the largest file is the
+  admin tunable `aicc.wr.letter_max_file_mb` (25 MB) and the most pages one upload may hold is `aicc.wr.letter_max_pages` (60). A
+  HEIC photo is read only by the handwriting reader; when that reader is not set up the upload is refused with "Save the photo as
+  JPG and upload it again" (the readiness checklist shows the reader). A page that keeps no words is reported as a failed read with
+  its reason, never as an empty success. The learner's Paper upload sends one page per request (`POST /v1/writing/paper/attempts/{id}/pages`,
+  endpoint limit 110 MB) and the free OCR upload is limited by `writing.ocr_request_limit_mb` (30 MB). None of these limits explains
+  a failure on an ordinary phone photo of one or two pages. Where I would look first, if the failing photo was a HEIC file or the
+  test learner was not a Medicine or Nursing learner (Paper is offered to those two professions only since 5 Dec): both would fail
+  in these paths by design. The exact error is still needed to confirm either.
+
 ### 11.3 Item 3: self-service publication
 
 - **What the owner does now (all on the Writing asset page):** approve the version (the existing version workflow), then in the new
@@ -691,6 +702,24 @@ working in the Factory between 00:16 and 00:21 UTC on 7 Dec 2026: a version 2 of
 with a light review. The ledger shows 1.8246 USD for those five minutes. That spend is outside the caps of section 10 and this
 session did not start it. If the owner or a colleague did it, nothing is needed; if not, the account should be checked
 (section 12, item 6).
+
+### 11.6 The two releases of 7 Dec 2026, and the build that timed out
+
+| Release | Carries | Build images | Deploy production | Serving proof |
+| --- | --- | --- | --- | --- |
+| `e6b3fb712` | items 2 (PDF) and 3 | 47691028474, success | 47692392961, success | slot green, 6 Dec 19:39 UTC |
+| `f826a66bb` | item 1 "Route used" table and the first version of this record | 47792771452: attempt 1 cancelled, attempt 2 success | 47801283940, success | web, API ready and API live all answered `X-Oet-Release: f826a66bb...`; the serving-image check passed for web and API; slot blue; 10:38 UTC |
+
+The first attempt of run 47792771452 ended "cancelled" at 10:13 UTC. Its `build-web` job reached its 30-minute limit
+(`timeout-minutes: 30` in `build-images.yml`): GitHub's cache restore took 10 minutes and the web compile had run for 19 minutes and
+more (about 4 minutes is usual). Typecheck and lint, the guards and `build-api` had passed in that attempt, so it was not a code
+failure. The cancellation matches the job's 30-minute limit (started 09:43, ended 10:13 UTC), so I do not read it as a visibility
+change; the first ship's watcher gave up at the same 30-minute mark and found the repository already private. Production kept
+serving `e6b3fb712` throughout. I re-ran the failed job through the public window the ship
+script opens (`--open-window`, `gh run rerun --failed`, then the recovery watch `--sha`); attempt 2 passed, the ship script recorded
+the run ids and closed the window, and the repository is private again with no holder and no queued run. If GitHub is that slow
+again, a web build can hit the limit again; the limit lives in `build-images.yml`, which rebuilds all four images when edited, so I
+left it unchanged.
 
 ## 12. Decisions needed from the owner (7 Dec 2026)
 
