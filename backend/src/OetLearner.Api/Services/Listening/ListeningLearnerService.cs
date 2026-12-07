@@ -8,6 +8,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.FreePractice;
+using OetLearner.Api.Services.MockExams;
 using OetLearner.Api.Services.Recalls;
 using OetLearner.Api.Services.Assessment;
 
@@ -415,9 +416,10 @@ public sealed class ListeningLearnerService(
     public async Task<object> GetSessionAsync(string userId, string paperId, string? mode, string? attemptId, string? pathwayStage, CancellationToken ct)
     {
         await EnsureLearnerAsync(userId, ct);
-        await RequirePaperAccessIfAuthoredAsync(userId, paperId, ct);
-        var source = await ResolveSourceAsync(paperId, ct);
         var normalizedMode = NormalizeMode(mode);
+        // A Mock Exam Centre paper is reachable by its own candidate in exam mode only.
+        await RequirePaperAccessIfAuthoredAsync(userId, paperId, ct, allowOwnMockExam: normalizedMode == "exam");
+        var source = await ResolveSourceAsync(paperId, ct);
         var normalizedPathwayStage = NormalizePathwayStage(pathwayStage);
         ListeningAttempt? relationalAttempt = null;
         Attempt? attempt = null;
@@ -637,7 +639,9 @@ public sealed class ListeningLearnerService(
     {
         await EnsureLearnerMutationAllowedAsync(userId, ct);
 
-        await RequirePaperAccessIfAuthoredAsync(userId, paperId, ct);
+        // A Mock Exam Centre paper starts only as the exam-mode attempt bound to the candidate's own Centre attempt.
+        await RequirePaperAccessIfAuthoredAsync(userId, paperId, ct,
+            allowOwnMockExam: !billObjectivePractice && NormalizeMode(mode) == "exam");
 
         var source = await ResolveSourceAsync(paperId, ct);
         if (source.Questions.Count == 0)
@@ -1184,6 +1188,20 @@ public sealed class ListeningLearnerService(
         string? idempotencyKey,
         CancellationToken ct)
     {
+        var result = await SubmitAndReviewAsync(userId, attemptId, finalAnswers, idempotencyKey, ct);
+        // A Mock Exam Centre attempt never reveals answers or a score at submission (brief section 10).
+        return await MockExamPaperAccess.IsReviewLockedAsync(db, attemptId, ct)
+            ? new { attemptId, state = "submitted", reviewLocked = true }
+            : result;
+    }
+
+    private async Task<object> SubmitAndReviewAsync(
+        string userId,
+        string attemptId,
+        IReadOnlyDictionary<string, string?>? finalAnswers,
+        string? idempotencyKey,
+        CancellationToken ct)
+    {
         await EnsureLearnerMutationAllowedAsync(userId, ct);
         var relationalAttempt = await TryGetRelationalAttemptOwnedByUserAsync(userId, attemptId, asNoTracking: false, ct);
         if (relationalAttempt is not null)
@@ -1411,6 +1429,7 @@ public sealed class ListeningLearnerService(
 
     public async Task<object> GetReviewAsync(string userId, string attemptId, CancellationToken ct)
     {
+        await MockExamPaperAccess.EnsureReviewOpenAsync(db, attemptId, ct);
         var relationalAttempt = await TryGetRelationalAttemptOwnedByUserAsync(userId, attemptId, asNoTracking: true, ct);
         if (relationalAttempt is not null)
         {
@@ -2864,7 +2883,10 @@ public sealed class ListeningLearnerService(
             .Include(p => p.Assets.Where(a => a.IsPrimary))
                 .ThenInclude(a => a.MediaAsset)
             .Where(p => p.Id == id && p.SubtestCode == Subtest)
-            .WhereCandidateVisible()
+            // Mock Exam Centre papers are hidden from practice; every user-facing entry point checks ownership first
+            // (RequirePaperAccessIfAuthoredAsync or an owned attempt), so the source itself may load them.
+            .Where(p => p.Status == ContentStatus.Published
+                && (p.CandidateVisible || db.MockExamSets.Any(s => s.ListeningPaperId == p.Id)))
             .FirstOrDefaultAsync(ct);
         if (paper is not null)
         {
@@ -2877,7 +2899,7 @@ public sealed class ListeningLearnerService(
         return BuildLegacySource(legacy);
     }
 
-    private async Task RequirePaperAccessIfAuthoredAsync(string userId, string paperId, CancellationToken ct)
+    private async Task RequirePaperAccessIfAuthoredAsync(string userId, string paperId, CancellationToken ct, bool allowOwnMockExam = false)
     {
         var paper = await db.ContentPapers.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == paperId && p.SubtestCode == Subtest, ct);
@@ -2886,7 +2908,9 @@ public sealed class ListeningLearnerService(
             return;
         }
 
-        if (!ContentVisibility.IsCandidateVisible(paper))
+        var ownMockExamPaper = allowOwnMockExam && paper.Status == ContentStatus.Published
+            && await MockExamPaperAccess.IsOwnMockExamPaperAsync(db, userId, paperId, ct);
+        if (!ownMockExamPaper && !ContentVisibility.IsCandidateVisible(paper))
         {
             // Hidden test/demo/staging papers are indistinguishable from
             // missing ones: direct URLs and API calls get a 404, never the

@@ -30,6 +30,8 @@ public static class AdminRoleCatalog
     public const string AiccContentEditor = "aicc_content_editor";
     public const string AiccReviewer = "aicc_reviewer";
     public const string WebinarManager = "webinar_manager";
+    public const string MockExamManager = "mock_exam_manager";
+    public const string MockExamAssessor = "mock_exam_assessor";
 
     private static readonly IReadOnlyList<AdminRoleDefinition> BuiltInRoleList =
     [
@@ -49,7 +51,9 @@ public static class AdminRoleCatalog
         new(MarketingAnalyst, "Marketing Analyst", "View Marketing Analytics and download the aggregated, privacy-safe exports only", [AdminPermissions.MarketingAnalyticsRead, AdminPermissions.MarketingAnalyticsExport]),
         new(AiccContentEditor, "AI Command Centre Editor", "Generate and edit drafts, run reviews, draft rulebooks and assign existing voices; no approval, publishing or bundle activation", [AdminPermissions.AiccEdit, AdminPermissions.AiccReview]),
         new(AiccReviewer, "AI Command Centre Reviewer", "Run AI Command Centre reviews and comment only", [AdminPermissions.AiccReview]),
-        new(WebinarManager, "Webinar Manager", "Run webinars end to end: events, Zoom, emails, registrants, attendance and exports", [AdminPermissions.WebinarsManage, AdminPermissions.WebinarsRegistrants])
+        new(WebinarManager, "Webinar Manager", "Run webinars end to end: events, Zoom, emails, registrants, attendance and exports", [AdminPermissions.WebinarsManage, AdminPermissions.WebinarsRegistrants]),
+        new(MockExamManager, "Mock Exam Manager", "Run the Mock Exam Centre: products, release mode, content sets, mentors, sittings, invalidation and restoration", [AdminPermissions.MockExamsManage, AdminPermissions.MockExamsAssess]),
+        new(MockExamAssessor, "Mock Exam Assessor", "Score and publish personal Writing and real-mentor Speaking Mock assessments only", [AdminPermissions.MockExamsAssess])
     ];
 
     public static IReadOnlyList<AdminRoleDefinition> BuiltInRoles => BuiltInRoleList;

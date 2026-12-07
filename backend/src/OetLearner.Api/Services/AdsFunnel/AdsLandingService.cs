@@ -186,7 +186,14 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             sections = body?.Sections ?? [],
             lists = body?.Lists ?? [],
             products = body?.Products ?? new Dictionary<string, object>(),
-            mocks = new { enabled = config.MocksEnabled, planned = new[] { "1 OET Mock", "3 OET Mocks", "5 OET Mocks" } },
+            // The Mock Exam Centre opens here only once its server release mode is public (brief section 02); until then the
+            // section stays Coming Soon whatever the page setting says. Purchase happens in the Centre's own catalogue.
+            mocks = new
+            {
+                enabled = config.MocksEnabled && MockExams.MockExamRelease.IsPublic,
+                planned = new[] { "1 Full OET Mock", "3 Full OET Mocks", "5 Full OET Mocks" },
+                url = MockExams.MockExamService.AppLink("/mock-exams"),
+            },
         };
     }
 
@@ -201,7 +208,7 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
     /// <summary>Sections, eligible lists and priced products for one display currency (null = no conversion). Null when a rate is missing.</summary>
     private async Task<LandingBody?> BuildBodyAsync(DateTimeOffset? configVersion, AdsLandingConfig config, string? currency, CancellationToken ct)
     {
-        var key = $"ads-landing:{configVersion?.UtcTicks ?? 0}:{currency ?? "-"}";
+        var key = $"ads-landing:{configVersion?.UtcTicks ?? 0}:{currency ?? "-"}:{MockExams.MockExamRelease.Mode}";
         if (cache.TryGetValue(key, out LandingBody? cached)) return cached;
 
         var plans = (await db.BillingPlans.AsNoTracking()
@@ -226,7 +233,9 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
                 id = section.Id,
                 label = SectionLabels[section.Id],
                 visible = true,
-                comingSoon = section.Id == "mocks" ? !config.MocksEnabled || section.ComingSoon : section.ComingSoon,
+                comingSoon = section.Id == "mocks"
+                    ? !config.MocksEnabled || !MockExams.MockExamRelease.IsPublic || section.ComingSoon
+                    : section.ComingSoon,
                 subTabs = subTabs.Select(t => new { id = t.Id, label = SubTabLabels[t.Id] }).ToList(),
             });
             if (section.Id == "mocks" || section.ComingSoon) continue;

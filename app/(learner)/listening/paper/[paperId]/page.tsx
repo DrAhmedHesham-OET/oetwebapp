@@ -162,6 +162,8 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
   // launch route carries these so submission can write the score back.
   const mockAttemptId = search?.get('mockAttemptId') ?? null;
   const mockSectionId = search?.get('mockSectionId') ?? null;
+  // Mock Examination Centre: the server completes the section; no score or review is shown until the whole Mock is complete.
+  const examCentreSittingId = search?.get('examCentre') === '1' ? search?.get('sittingId') ?? null : null;
 
   const [session, setSession] = useState<ListeningSessionDto | null>(null);
   const [attempt, setAttempt] = useState<ListeningAttemptDto | null>(null);
@@ -547,6 +549,10 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     try {
       await flushPendingAnswers();
       const graded = await submitListeningAttempt(attempt.attemptId);
+      if (examCentreSittingId) {
+        router.push(`/mock-exams/sittings/${encodeURIComponent(examCentreSittingId)}`);
+        return;
+      }
       if (mockAttemptId && mockSectionId) {
         try {
           await completeMockSection(mockAttemptId, mockSectionId, {
@@ -582,7 +588,7 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
       setError(readErrorMessage(err, 'Could not submit Listening attempt.'));
       setSubmitting(false);
     }
-  }, [attempt, flushPendingAnswers, mockAttemptId, mockSectionId, router, submitting]);
+  }, [attempt, examCentreSittingId, flushPendingAnswers, mockAttemptId, mockSectionId, router, submitting]);
 
   // Single forward advance — shared by the Next button and the timer's
   // onExpire. Flushes the leaving section's answers, calls the server-side
@@ -656,7 +662,11 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     <>
       <main className="space-y-5">
         {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-        {mockAttemptId ? (
+        {examCentreSittingId ? (
+          <InlineAlert variant="info">
+            This Listening part belongs to your Mock Examination Centre Mock. When it is submitted you return to your Mock; no answers or scores are shown until the whole Mock is complete.
+          </InlineAlert>
+        ) : mockAttemptId ? (
           <InlineAlert variant="info">
             You&rsquo;re taking this section as part of a mock. Submitting marks this section complete and returns you to the mock dashboard.
           </InlineAlert>

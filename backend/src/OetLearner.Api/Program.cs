@@ -1170,6 +1170,16 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminWebinarsRegistrants", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "webinars:registrants", "system_admin")));
+    // Mock Exam Centre (owner brief 7 Dec 2026): operations vs. the assessment queues.
+    options.AddPolicy("AdminMockExamsRead", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "mock_exams:manage", "mock_exams:assess", "system_admin")));
+    options.AddPolicy("AdminMockExamsManage", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "mock_exams:manage", "system_admin")));
+    options.AddPolicy("AdminMockExamsAssess", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "mock_exams:assess", "system_admin")));
     options.AddPolicy("AdminAuditLogs", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "audit_logs", "system_admin")));
@@ -1773,6 +1783,9 @@ builder.Services.AddHostedService<OetLearner.Api.Services.EmailCampaigns.EmailCa
 // Webinars Management System (owner brief 21 Nov 2026, docs/WEBINARS.md).
 builder.Services.AddScoped<OetLearner.Api.Services.Webinars.WebinarService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Webinars.WebinarWorker>();
+// Mock Examination Centre (owner brief v1.0, 7 Dec 2026; docs/MOCK-EXAM-CENTRE-2026-12-07.md).
+builder.Services.AddScoped<OetLearner.Api.Services.MockExams.MockExamService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.MockExams.MockExamWorker>();
 // Ads sales funnel (owner spec v1.2, docs/ADS-FUNNEL-2026-12-01.md): email-code checkout, resume links, activation gate, landing page.
 builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.IAdsResumeLinkService, OetLearner.Api.Services.AdsFunnel.AdsResumeLinkService>();
 builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.IAdsFunnelNotifier, OetLearner.Api.Services.AdsFunnel.AdsFunnelNotifier>();
@@ -3572,6 +3585,7 @@ app.MapCandidateEndpoints();
 app.MapMarketingTrackingEndpoints();
 app.MapEmailCampaignEndpoints();
 app.MapWebinarEndpoints();
+app.MapMockExamEndpoints();
 app.MapAdsFunnelEndpoints();
 app.MapTutorBookEndpoints();
 app.MapAffiliatePortalEndpoints();

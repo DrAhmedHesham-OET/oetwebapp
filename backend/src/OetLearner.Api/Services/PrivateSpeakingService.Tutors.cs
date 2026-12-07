@@ -283,6 +283,19 @@ public sealed partial class PrivateSpeakingService
                 && b.Status != PrivateSpeakingBookingStatus.Refunded)
             .Select(b => new { b.SessionStartUtc, b.DurationMinutes })
             .ToListAsync(ct);
+        // A confirmed Mock Exam Centre mentor appointment keeps the same tutor busy.
+        var mockExamBusy = await db.MockExamBookings.AsNoTracking()
+            .Where(b => b.TutorProfileId == tutorProfileId
+                && b.Status == MockExamBookingStatuses.Confirmed
+                && b.StartUtc < queryEndUtc
+                && b.EndUtc > queryStartUtc)
+            .Select(b => new { b.StartUtc, b.EndUtc })
+            .ToListAsync(ct);
+        existingBookings.AddRange(mockExamBusy.Select(b => new
+        {
+            SessionStartUtc = b.StartUtc,
+            DurationMinutes = (int)Math.Ceiling((b.EndUtc - b.StartUtc).TotalMinutes),
+        }));
 
         var slots = new List<AvailableSlot>();
 

@@ -676,6 +676,12 @@ public sealed class UserAccessAllocationService(
         var addonCode = request.AddonCode.Trim();
         var addon = await db.BillingAddOns.AsNoTracking().FirstOrDefaultAsync(a => a.Code == addonCode, ct)
             ?? throw ApiException.Validation("addon_not_found", $"Add-on '{addonCode}' was not found.");
+        if (OetLearner.Api.Services.MockExams.MockExamCommerce.IsMockExamProduct(addon.AddonKind))
+        {
+            // Mock Exam Centre units live in their own ledger; this path would grant nothing.
+            throw ApiException.Validation("mock_exam_use_centre_grant",
+                "Grant Mock Exam units from Admin > Mock Examination Centre > Candidates & grants, so they reach the Mock Exam ledger.");
+        }
 
         // Resolve target subscription: explicit id, else a live course package,
         // else a hidden standalone container for AI / skill / mock packs that

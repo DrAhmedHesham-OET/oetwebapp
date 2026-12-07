@@ -184,9 +184,11 @@ export function AdsLandingPage() {
   const visibleSubTabs = activeSection?.subTabs ?? [];
   const activeSub = visibleSubTabs.find((tab) => tab.id === selection.sub)?.id ?? visibleSubTabs[0]?.id ?? null;
   const mocksSoon = activeSection?.id === 'mocks' && (activeSection.comingSoon || !landing?.mocks.enabled);
+  // Once the Mock Exam Centre is released, its packages are bought in the Centre's own catalogue.
+  const mocksOpen = activeSection?.id === 'mocks' && !mocksSoon;
 
   const cards = useMemo<AdsCard[]>(() => {
-    if (!landing || !activeSection || !professionValid || !formatValid || mocksSoon) return [];
+    if (!landing || !activeSection || !professionValid || !formatValid || mocksSoon || mocksOpen) return [];
     const list = findList(landing.lists, activeSection, activeSub, selection.profession!, format!);
     if (!list) return [];
     const result: AdsCard[] = [];
@@ -199,7 +201,7 @@ export function AdsLandingPage() {
       if (result.length >= MAX_CARDS) break;
     }
     return result;
-  }, [activeSection, activeSub, bundles, format, formatValid, landing, mocksSoon, presentation, professionValid, selection.profession]);
+  }, [activeSection, activeSub, bundles, format, formatValid, landing, mocksOpen, mocksSoon, presentation, professionValid, selection.profession]);
 
   useEffect(() => {
     const category = activeSection ? `${activeSection.id}${activeSub ? `/${activeSub}` : ''}` : null;
@@ -484,12 +486,27 @@ export function AdsLandingPage() {
                   <p className="flex items-center gap-2 text-base font-semibold text-navy">
                     <CalendarClock className="h-5 w-5 text-primary" aria-hidden="true" /> Mock Exams are coming soon
                   </p>
-                  <p className="mt-1 text-sm text-muted">Planned packages (6 months access when they launch):</p>
+                  <p className="mt-1 text-sm text-muted">Full computer-based OET Mock Exams with all four sub-tests. Planned packages:</p>
                   <ul className="mt-3 flex flex-wrap gap-2">
-                    {(landing.mocks.planned.length > 0 ? landing.mocks.planned : ['1 OET Mock', '3 OET Mocks', '5 OET Mocks']).map((name) => (
+                    {(landing.mocks.planned.length > 0 ? landing.mocks.planned : ['1 Full OET Mock', '3 Full OET Mocks', '5 Full OET Mocks']).map((name) => (
                       <li key={name} className="rounded-full border border-border bg-background-light px-3 py-1 text-sm font-medium text-muted">{name}</li>
                     ))}
                   </ul>
+                </div>
+              ) : mocksOpen ? (
+                <div className="rounded-card border border-border bg-surface p-5">
+                  <p className="text-base font-semibold text-navy">OET Mock Examination Centre</p>
+                  <p className="mt-1 text-sm text-muted">
+                    Full computer-based Mock Exams: Listening, Reading, Writing and Speaking in one sitting, with a Mock Statement of Results.
+                  </p>
+                  {landing.mocks.url ? (
+                    <a
+                      href={landing.mocks.url}
+                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white"
+                    >
+                      See Mock Exam packages <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  ) : null}
                 </div>
               ) : !professionValid || !formatValid ? (
                 <p className="rounded-card border border-dashed border-border bg-surface p-5 text-sm text-muted">

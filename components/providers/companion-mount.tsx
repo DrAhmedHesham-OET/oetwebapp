@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { Suspense } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { isAdsHost } from '@/lib/ads-funnel/host';
 import { useFeatureFlagMap } from '@/hooks/use-feature-flag-map';
@@ -28,18 +29,30 @@ import { AiAssistantWidget } from '@/components/domain/ai-assistant';
 const COMPANION_FLAG = 'ai_learning_companion';
 
 export function CompanionMount() {
+  // useSearchParams needs a Suspense boundary, or a statically prerendered page fails the build.
+  return (
+    <Suspense fallback={null}>
+      <CompanionMountContent />
+    </Suspense>
+  );
+}
+
+function CompanionMountContent() {
   const { isAuthenticated, role } = useAuth();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   // The ads landing page has no floating launcher of any kind (owner spec v1.2 page 5).
   const onAdsPage =
     pathname === '/go' ||
     (pathname?.startsWith('/go/') ?? false) ||
     (typeof window !== 'undefined' && isAdsHost(window.location.hostname));
+  // Mock Examination Centre: no SAMI or coaching on its pages or on any part launched from it (`examCentre=1`).
+  const inMockExam = (pathname?.startsWith('/mock-exams') ?? false) || searchParams?.get('examCentre') === '1';
   const isStaff = isAuthenticated && (role === 'admin' || role === 'expert');
   const isLearner = isAuthenticated && role === 'learner';
-  const flags = useFeatureFlagMap([COMPANION_FLAG], isLearner && !onAdsPage);
+  const flags = useFeatureFlagMap([COMPANION_FLAG], isLearner && !onAdsPage && !inMockExam);
 
-  if (onAdsPage) return null;
+  if (onAdsPage || inMockExam) return null;
 
   // Admin chatbot: bottom-right, always available to staff — never gated on
   // the learner companion flag.

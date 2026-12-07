@@ -49,10 +49,17 @@ export default function MockPlayerPage() {
     if (!sessionId) return;
     analytics.track('content_view', { page: 'mock-player', sessionId });
     fetchMockSession(sessionId)
-      .then(setSession)
+      .then((value) => {
+        // A Mock Examination Centre attempt has no practice player: the API points it at its sitting page.
+        if (value.resumeRoute?.startsWith('/mock-exams/')) {
+          router.replace(value.resumeRoute);
+          return;
+        }
+        setSession(value);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Could not load this mock session.'))
       .finally(() => setLoading(false));
-  }, [sessionId]);
+  }, [router, sessionId]);
 
   const selectedSection = useMemo(
     () => session?.sectionStates.find((section) => section.id === selectedSectionId) ?? session?.sectionStates[0] ?? null,

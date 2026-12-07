@@ -509,6 +509,35 @@ public partial class LearnerService : IOfflineOrderFulfilment
                              now);
                     }
                 }
+
+                // Mock Examination Centre (owner brief 7 Dec 2026): Full Mocks and upgrades go to the Centre's own ledger,
+                // independent of practice, free-practice and subscription credits. The terms and price are those of the order
+                // (quote snapshot, else the sold version), never a later edit of the product; idempotent on (quote, product).
+                if (OetLearner.Api.Services.MockExams.MockExamCommerce.IsMockExamProduct(resolvedAddonKind))
+                {
+                    var liveMockProduct = await db.BillingAddOns.AsNoTracking().FirstOrDefaultAsync(a => a.Code == addOn.Code, ct);
+                    if (liveMockProduct is not null)
+                    {
+                        static bool HasMockTerms(string? json)
+                            => OetLearner.Api.Services.MockExams.MockExamCommerce.ReadTerms(json).TotalUnits > 0;
+                        var soldTerms = HasMockTerms(addOn.GrantEntitlementsJson) ? addOn.GrantEntitlementsJson
+                            : HasMockTerms(addOnVersion?.GrantEntitlementsJson) ? addOnVersion!.GrantEntitlementsJson
+                            : liveMockProduct.GrantEntitlementsJson;
+                        var sold = new BillingAddOn
+                        {
+                            Id = liveMockProduct.Id,
+                            Code = liveMockProduct.Code,
+                            Name = string.IsNullOrWhiteSpace(addOn.Name) ? liveMockProduct.Name : addOn.Name,
+                            GrantEntitlementsJson = soldTerms,
+                            AddonKind = liveMockProduct.AddonKind,
+                        };
+                        var mockUnits = Math.Max(1, item.Quantity);
+                        var paidLine = item.PayableAmount ?? item.Amount;
+                        await OetLearner.Api.Services.MockExams.MockExamCommerce.GrantForOrderAsync(
+                            db, transaction.LearnerUserId, sold, mockUnits, Math.Round(paidLine / mockUnits, 2, MidpointRounding.AwayFromZero),
+                            item.Currency, quote.Id, transaction.GatewayTransactionId, now, ct);
+                    }
+                }
             }
 
             var isAiPackageAddOn = await IsAiPackageAddOnAsync(addOn.Code, ct);
@@ -1157,6 +1186,11 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         var reversedWalletCredits = await ReverseCheckoutWalletCreditsAsync(transaction, ct);
         var reversedEntitlements = await ReverseCheckoutEntitlementsAsync(transaction, ct);
+        if (await OetLearner.Api.Services.MockExams.MockExamLedger.ReverseUnusedForQuoteAsync(
+                db, quote.Id, refundIdempotencyKey, DateTimeOffset.UtcNow, ct) > 0)
+        {
+            reversedEntitlements = true;
+        }
 
         // A fully refunded order is not a confirmed sale and no longer holds a discount-code use.
         await BillingCouponLedger.VoidForRefundAsync(db, quote.Id, DateTimeOffset.UtcNow, ct);

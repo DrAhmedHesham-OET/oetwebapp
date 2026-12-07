@@ -5,6 +5,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.MockExams;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Listening;
 
@@ -443,7 +444,7 @@ public static class ListeningLearnerEndpoints
             {
                 return new ApiErrorResult(400, "grounded_ai_not_ready", ApiErrorResult.SafeMessage(ex, "Grounded AI is available only after submission.")) { Exception = ex };
             }
-        }).RequireRateLimiting("PerUser");
+        }).RequireRateLimiting("PerUser").WithMockExamReviewLock();
 
         // Grounded post-submit candidate Q&A. The service derives all answer,
         // rationale, and transcript evidence from the owned attempt; the
@@ -480,6 +481,7 @@ public static class ListeningLearnerEndpoints
             }
         })
             .RequireRateLimiting("AiInteractive")
+            .WithMockExamReviewLock()
             .WithName("AskListeningQuestionGroundedAi")
             .WithSummary("Ask grounded advisory AI about a submitted Listening question");
 
@@ -490,7 +492,8 @@ public static class ListeningLearnerEndpoints
             HttpContext http,
             CancellationToken ct) =>
             Results.Ok(await reports.CreateListeningAsync(http.UserId(), attemptId, request, ct)))
-            .RequireRateLimiting("PerUserWrite");
+            .RequireRateLimiting("PerUserWrite")
+            .WithMockExamReviewLock();
 
         group.MapGet("/attempts/{attemptId}/answer-reports", async (
             string attemptId,
@@ -505,6 +508,7 @@ public static class ListeningLearnerEndpoints
             ListeningLearnerService service,
             CancellationToken ct) =>
             Results.Ok(await service.GetReviewAsync(http.UserId(), attemptId, ct)))
+            .WithMockExamReviewLock()
             .WithName("GetListeningPaperReview")
             .WithSummary("Get policy-safe Listening result and transcript-backed review");
 

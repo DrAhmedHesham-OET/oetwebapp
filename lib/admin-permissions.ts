@@ -49,6 +49,10 @@ export const AdminPermission = {
   WebinarsManage: 'webinars:manage',
   /** Webinars: registrants' personal data, CSV export, resend, cancel and attendance corrections. */
   WebinarsRegistrants: 'webinars:registrants',
+  /** Mock Examination Centre: operations, sittings, mentors, content sets, products and grants. */
+  MockExamsManage: 'mock_exams:manage',
+  /** Mock Examination Centre: the human assessment queue only. */
+  MockExamsAssess: 'mock_exams:assess',
 } as const;
 
 /**
@@ -214,6 +218,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/live-classes': [AdminPermission.ReviewOps],
   // Webinars: either permission opens the hub; the API gates personal data (registrants, exports) by webinars:registrants.
   '/admin/webinars': [AdminPermission.WebinarsManage, AdminPermission.WebinarsRegistrants],
+  // Mock Exams: either permission opens the hub; tabs and the API gate operations (manage) vs the assessment queue (assess).
+  '/admin/mock-exams': [AdminPermission.MockExamsManage, AdminPermission.MockExamsAssess],
   '/admin/notifications': [AdminPermission.Notifications],
   '/admin/onboarding/interlocutor': [AdminPermission.ReviewOps],
   '/admin/pending-review': [

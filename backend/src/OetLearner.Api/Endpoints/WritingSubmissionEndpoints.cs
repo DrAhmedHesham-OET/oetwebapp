@@ -1,6 +1,7 @@
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Writing;
+using OetLearner.Api.Services.MockExams;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -10,7 +11,9 @@ public static class WritingSubmissionEndpoints
     {
         var group = app.MapGroup("/v1/writing/submissions")
             .RequireAuthorization("LearnerOnly")
-            .RequireRateLimiting("PerUser");
+            .RequireRateLimiting("PerUser")
+            // A Mock Exam Centre letter shows its score and feedback only in the Centre, once the whole Mock is complete.
+            .WithMockExamReviewLock();
 
         group.MapPost("/", async (
             WritingSubmissionCreateRequest request,

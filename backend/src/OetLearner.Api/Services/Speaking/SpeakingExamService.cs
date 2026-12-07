@@ -90,6 +90,13 @@ public sealed class SpeakingExamService(
         // The exam always uses the caller's OWN registered profession; a
         // client-supplied ProfessionId is ignored.
         var ownProfession = await ResolveOwnProfessionAsync(userId, ct);
+        // A Mock Exam Centre Speaking set is exclusive: only its own candidate's live sitting may open it.
+        if (!string.IsNullOrWhiteSpace(req.MockSetId)
+            && await OetLearner.Api.Services.MockExams.MockExamPaperAccess.IsMockExamSpeakingSetAsync(db, req.MockSetId, ct)
+            && !await OetLearner.Api.Services.MockExams.MockExamPaperAccess.IsOwnLiveSpeakingSetAsync(db, userId, req.MockSetId, req.MockAttemptId, ct))
+        {
+            throw ApiException.NotFound("speaking_mock_set_not_found", "That mock set does not exist.");
+        }
         var (cardA, cardB, professionId) = await ResolveCardsAsync(userId, req.MockSetId, ownProfession, ct);
 
         // A MockAttemptId only pre-pays the exam when it is the caller's own
@@ -1176,7 +1183,9 @@ public sealed class SpeakingExamService(
             return false;
         }
 
+        // A Mock Exam Centre attempt is paid by its Full Mock entitlement (brief sections 03 and 06).
         if (string.Equals(attempt.MockType, "full", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(attempt.MockType, OetLearner.Api.Services.MockExams.MockExamContentService.BundleMockType, StringComparison.OrdinalIgnoreCase)
             || string.Equals(attempt.SubtestCode, "speaking", StringComparison.OrdinalIgnoreCase))
         {
             return true;

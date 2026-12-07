@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { AppShell, ExpertDashboardShell, type MobileMenuSection } from '@/components/layout';
 import type { NavGroup, NavItem } from '@/components/layout/sidebar';
-import { LayoutDashboard, Inbox, CheckCircle, BarChart3, CalendarClock, CalendarCheck, Users, Mic, Rocket, MessageSquare, DollarSign, Headphones, Video, ClipboardList, BookOpen, AudioLines, Scale, Gauge, StickyNote, BookMarked, MessagesSquare, GraduationCap } from 'lucide-react';
+import { LayoutDashboard, Inbox, CheckCircle, BarChart3, CalendarClock, CalendarCheck, Users, Mic, Rocket, MessageSquare, DollarSign, Headphones, Video, ClipboardList, BookOpen, AudioLines, Scale, Gauge, StickyNote, BookMarked, MessagesSquare, GraduationCap, ClipboardCheck } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useExpertAuth } from '@/lib/hooks/use-expert-auth';
 
@@ -27,6 +27,7 @@ const expertNavItems: NavItem[] = [
   { href: '/expert/speaking/moderation', label: 'Moderation', icon: <Scale className="w-5 h-5" />, matchPrefix: '/expert/speaking/moderation' },
   { href: '/expert/scoring-quality', label: 'Scoring Quality', icon: <Gauge className="w-5 h-5" />, matchPrefix: '/expert/scoring-quality' },
   { href: '/expert/sessions', label: 'Sessions', icon: <CalendarCheck className="w-5 h-5" />, matchPrefix: '/expert/sessions' },
+  { href: '/expert/mock-exams', label: 'Mock Exams', icon: <ClipboardCheck className="w-5 h-5" />, matchPrefix: '/expert/mock-exams' },
 ];
 
 const expertToolsNavItems: NavItem[] = [
@@ -82,6 +83,10 @@ function getExpertPageTitle(pathname: string | null): string | undefined {
 
   if (pathname.startsWith('/expert/private-speaking')) {
     return 'Private Speaking';
+  }
+
+  if (pathname.startsWith('/expert/mock-exams')) {
+    return 'Mock Exams';
   }
 
   if (pathname.startsWith('/expert/messages')) {
@@ -226,6 +231,7 @@ function ExpertLayoutContent({ children }: { children: React.ReactNode }) {
         items: [
           expertNavItems[7], // Live Classes
           expertNavItems[9], // Private Speaking
+          expertNavItems[17], // Mock Exams
           expertNavItems[8], // Learners
           expertNavItems[16], // Sessions
           expertNavItems[6], // Schedule

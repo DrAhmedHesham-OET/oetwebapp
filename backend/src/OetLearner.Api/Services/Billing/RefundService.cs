@@ -235,7 +235,12 @@ public sealed class RefundService
                                        || await ReverseWalletCreditsAsync(transaction, ct);
         var reversedEntitlements = await ReverseEntitlementsAsync(transaction, ct);
         var reversedAiCredits = await ReverseAiPackageCreditsAsync(transaction, refund.Id.ToString("N"), ct);
-        refund.ReversedEntitlements = refund.ReversedEntitlements || reversedEntitlements || reversedAiCredits;
+        // Mock Examination Centre: the unused Full Mocks and upgrades of the order leave the Centre's own ledger.
+        var reversedMockUnits = string.IsNullOrWhiteSpace(transaction.QuoteId)
+            ? 0
+            : await OetLearner.Api.Services.MockExams.MockExamLedger.ReverseUnusedForQuoteAsync(
+                _db, transaction.QuoteId, "refund:" + refund.Id.ToString("N"), DateTimeOffset.UtcNow, ct);
+        refund.ReversedEntitlements = refund.ReversedEntitlements || reversedEntitlements || reversedAiCredits || reversedMockUnits > 0;
         // A fully refunded order is not a confirmed sale and no longer holds a discount-code use (owner handover 2 Nov 2026).
         await BillingCouponLedger.VoidForRefundAsync(_db, transaction.QuoteId, DateTimeOffset.UtcNow, ct);
         transaction.Status = "refunded";

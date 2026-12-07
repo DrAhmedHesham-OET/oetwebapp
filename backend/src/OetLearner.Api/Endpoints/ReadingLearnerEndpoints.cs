@@ -6,6 +6,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.MockExams;
 using OetLearner.Api.Services.Reading;
 
 namespace OetLearner.Api.Endpoints;
@@ -54,15 +55,16 @@ public static class ReadingLearnerEndpoints
             CancellationToken ct) =>
         {
             var globalPolicy = await policyService.GetGlobalAsync(ct);
+            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? throw new InvalidOperationException("auth required");
+            // A Mock Exam Centre paper is hidden from practice; its own candidate reaches it in the exam player.
             var paper = await db.ContentPapers.AsNoTracking()
                 .Where(p => p.Id == paperId && p.SubtestCode == "reading")
-                .WhereAttemptable(globalPolicy.AllowAttemptOnArchivedPaper)
+                .WhereAttemptableOrOwnMockExam(db, userId, globalPolicy.AllowAttemptOnArchivedPaper, allowOwnMockExam: true)
                 .FirstOrDefaultAsync(ct);
             if (paper is null)
                 throw PaperUnavailable();
 
-            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                ?? throw new InvalidOperationException("auth required");
             if (!await CanLearnerSeePaperAsync(db, http, userId, paper, ct))
                 throw PaperUnavailable();
 
@@ -525,6 +527,11 @@ public static class ReadingLearnerEndpoints
                     ? hdr.ToString()
                     : null;
                 var result = await svc.SubmitAsync(userId, attemptId, idempotencyKey, ct);
+                // A Mock Exam Centre attempt never reveals answers or a score at submission (brief section 10).
+                if (await MockExamPaperAccess.IsReviewLockedAsync(db, attemptId, ct))
+                {
+                    return Results.Ok(new { attemptId, reviewLocked = true, reviewRoute = (string?)null });
+                }
                 var paperId = await db.ReadingAttempts.AsNoTracking()
                     .Where(a => a.Id == attemptId && a.UserId == userId)
                     .Select(a => a.PaperId)
@@ -574,7 +581,9 @@ public static class ReadingLearnerEndpoints
             if (attempt is null) return Results.NotFound();
 
             var policy = ResolvePolicySnapshot(attempt.PolicySnapshotJson);
-            var isSubmitted = attempt.Status == ReadingAttemptStatus.Submitted;
+            // A Mock Exam Centre attempt keeps marks and correctness hidden until the whole Mock is complete.
+            var reviewLocked = await MockExamPaperAccess.IsReviewLockedAsync(db, attempt.Id, ct);
+            var isSubmitted = attempt.Status == ReadingAttemptStatus.Submitted && !reviewLocked;
             var showExplain = isSubmitted
                 && policy.ShowExplanationsAfterSubmit;
             var scopeIds = ParseScopeQuestionIdsForPlayer(attempt.ScopeJson);
@@ -599,10 +608,11 @@ public static class ReadingLearnerEndpoints
                 attempt.StartedAt,
                 attempt.DeadlineAt,
                 attempt.SubmittedAt,
-                attempt.RawScore,
+                RawScore = reviewLocked ? null : attempt.RawScore,
+                reviewLocked,
                 requiresAdminReview = attempt.RequiresAdminReview,
                 adminReviewReason = attempt.RequiresAdminReview ? attempt.AdminReviewReason : null,
-                scaledScore = hasApprovedConversion ? attempt.ScaledScore : null,
+                scaledScore = hasApprovedConversion && !reviewLocked ? attempt.ScaledScore : null,
                 attempt.MaxRawScore,
                 partADeadlineAt = partADeadline,
                 partBCDeadlineAt = partBCDeadline,
@@ -648,7 +658,7 @@ public static class ReadingLearnerEndpoints
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             return Results.Ok(await reports.CreateReadingAsync(userId, attemptId, request, ct));
-        }).RequireRateLimiting("PerUserWrite");
+        }).RequireRateLimiting("PerUserWrite").WithMockExamReviewLock();
 
         group.MapGet("/attempts/{attemptId}/answer-reports", async (
             string attemptId,
@@ -659,7 +669,7 @@ public static class ReadingLearnerEndpoints
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             return Results.Ok(new { items = await reports.ListReadingForAttemptAsync(userId, attemptId, ct) });
-        });
+        }).WithMockExamReviewLock();
 
         group.MapGet("/attempts/{attemptId}/review", async (
             string attemptId,
@@ -669,7 +679,7 @@ public static class ReadingLearnerEndpoints
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             return await BuildReviewAsync(db, userId, attemptId, ct);
-        });
+        }).WithMockExamReviewLock();
 
         // ── Per-user policy snapshot (what timer / limits apply to me) ─────
         group.MapGet("/me/policy", async (
@@ -1337,7 +1347,7 @@ public static class ReadingLearnerEndpoints
         var globalPolicy = await policyService.GetGlobalAsync(ct);
         var paper = await db.ContentPapers.AsNoTracking()
             .Where(p => p.Id == paperId && p.SubtestCode == "reading")
-            .WhereAttemptable(globalPolicy.AllowAttemptOnArchivedPaper)
+            .WhereAttemptableOrOwnMockExam(db, userId, globalPolicy.AllowAttemptOnArchivedPaper, allowOwnMockExam: true)
             .FirstOrDefaultAsync(ct);
         if (paper is null || !await CanLearnerSeePaperAsync(db, http, userId, paper, ct))
             return false;

@@ -74,7 +74,8 @@ public sealed partial class MockService
             .ToListAsync(ct);
 
         var attempts = await db.MockAttempts.AsNoTracking()
-            .Where(x => x.UserId == userId)
+            // Mock Exam Centre attempts live in the Centre (/mock-exams), never in the practice Mocks history.
+            .Where(x => x.UserId == userId && x.MockType != MockExams.MockExamContentService.BundleMockType)
             .OrderByDescending(x => x.StartedAt)
             .Take(12)
             .ToListAsync(ct);
@@ -488,6 +489,21 @@ public sealed partial class MockService
         var reservation = await db.MockReviewReservations.AsNoTracking()
             .FirstOrDefaultAsync(x => x.MockAttemptId == attempt.Id, ct);
         var config = JsonSupport.Deserialize<Dictionary<string, object?>>(attempt.ConfigJson, new Dictionary<string, object?>());
+        var examCentreSittingId = await ExamCentreSittingIdAsync(attempt, ct);
+
+        if (examCentreSittingId is not null)
+        {
+            // A Mock Exam Centre attempt is resumed and reported only in the Centre.
+            return new
+            {
+                mockAttemptId = attempt.Id,
+                state = ToApiState(attempt.State),
+                examCentre = true,
+                sittingId = examCentreSittingId,
+                resumeRoute = $"/mock-exams/sittings/{examCentreSittingId}",
+                reportRoute = (string?)null,
+            };
+        }
 
         return new
         {
@@ -1045,9 +1061,26 @@ public sealed partial class MockService
         bool ScoreConversionPassed,
         string EvidenceSource);
 
+    /// <summary>The Centre sitting of a Mock Exam Centre attempt, or null for a practice mock.</summary>
+    private async Task<string?> ExamCentreSittingIdAsync(MockAttempt attempt, CancellationToken ct)
+        => attempt.MockType == MockExams.MockExamContentService.BundleMockType
+            ? await db.MockExamSittings.AsNoTracking().Where(s => s.MockAttemptId == attempt.Id).Select(s => s.Id).FirstOrDefaultAsync(ct)
+                ?? string.Empty
+            : null;
+
+    /// <summary>A Mock Exam Centre attempt is submitted, scored and closed only by the Centre (brief section 05).</summary>
+    private async Task RefuseExamCentreAttemptAsync(MockAttempt attempt, CancellationToken ct)
+    {
+        if (await ExamCentreSittingIdAsync(attempt, ct) is not null)
+        {
+            throw ApiException.Conflict("mock_exam_centre_attempt", "This attempt belongs to the Mock Exam Centre. Continue it from Mock Exams.");
+        }
+    }
+
     public async Task<object> SubmitMockAttemptAsync(string userId, string mockAttemptId, CancellationToken ct)
     {
         var attempt = await GetMockAttemptOwnedByUserAsync(userId, mockAttemptId, ct);
+        await RefuseExamCentreAttemptAsync(attempt, ct);
         if (attempt.State == AttemptState.Completed && attempt.ReportId is not null)
         {
             return new { mockAttemptId = attempt.Id, state = "completed", reportId = attempt.ReportId, reportRoute = $"/mocks/report/{attempt.ReportId}" };
@@ -1130,6 +1163,7 @@ public sealed partial class MockService
     public async Task<object> CancelMockAttemptAsync(string userId, string mockAttemptId, CancellationToken ct)
     {
         var attempt = await GetMockAttemptOwnedByUserAsync(userId, mockAttemptId, ct);
+        await RefuseExamCentreAttemptAsync(attempt, ct);
         if (attempt.State is AttemptState.Completed or AttemptState.Abandoned)
         {
             return await GetMockAttemptAsync(userId, attempt.Id, ct);

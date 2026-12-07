@@ -115,6 +115,12 @@ public sealed class MediaAssetAccessService(
             return true;
         }
 
+        if (relationKinds.Contains(MockExamPaperRelation)
+            && await CanLearnerAccessMockExamPaperAssetAsync(userId, media.Id, ct))
+        {
+            return true;
+        }
+
         var learnerVisibleRoles = LearnerVisiblePaperAssetRoles;
         var attachedPaperAssets = relationKinds.Contains(PublishedPaperRelation)
             ? await db.ContentPaperAssets
@@ -188,6 +194,8 @@ public sealed class MediaAssetAccessService(
     private const string ResultTemplateRelation = "result_template";
     private const string WritingStimulusRelation = "writing_stimulus";
     private const string PublishedPaperRelation = "published_paper";
+    private const string MockExamPaperRelation = "mock_exam_paper";
+    private const string MockExamAttemptType = OetLearner.Api.Services.MockExams.MockExamContentService.BundleMockType;
     private const string FreePreviewRelation = "free_preview";
 
     /// <summary>
@@ -278,6 +286,18 @@ public sealed class MediaAssetAccessService(
                     && asset.Paper.Status == ContentStatus.Published
                     && asset.Paper.CandidateVisible)
                 .Select(_ => PublishedPaperRelation))
+            // A Mock Exam Centre paper is hidden from practice; its own candidate's live Centre attempt reaches it.
+            .Concat(db.ContentPaperAssets
+                .AsNoTracking()
+                .Where(asset => asset.MediaAssetId == mediaAssetId
+                    && asset.Paper != null
+                    && asset.Paper.Status == ContentStatus.Published
+                    && db.MockSectionAttempts.Any(section => section.ContentPaperId == asset.PaperId
+                        && db.MockAttempts.Any(attempt => attempt.Id == section.MockAttemptId
+                            && attempt.UserId == learnerId
+                            && attempt.MockType == MockExamAttemptType
+                            && attempt.State != AttemptState.Abandoned)))
+                .Select(_ => MockExamPaperRelation))
             .Concat(db.FreePreviewAssets
                 .AsNoTracking()
                 .Where(preview => preview.MediaAssetId == mediaAssetId
@@ -295,6 +315,56 @@ public sealed class MediaAssetAccessService(
     /// All three require the owning video to be Published, release-dated,
     /// and profession-visible.
     /// </summary>
+    /// <summary>
+    /// Audio and question papers of a Mock Exam Centre paper open for its own candidate's live Centre attempt; the
+    /// audio script opens only once that Mock is complete or terminally closed (no answer reveal, brief section 10).
+    /// </summary>
+    private async Task<bool> CanLearnerAccessMockExamPaperAssetAsync(string userId, string mediaAssetId, CancellationToken ct)
+    {
+        var rows = await db.ContentPaperAssets.AsNoTracking()
+            .Where(asset => asset.MediaAssetId == mediaAssetId
+                && asset.IsPrimary
+                && asset.Paper != null
+                && asset.Paper.Status == ContentStatus.Published)
+            .Select(asset => new { asset.Role, asset.PaperId })
+            .ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            if (row.Role is not (PaperAssetRole.Audio or PaperAssetRole.QuestionPaper or PaperAssetRole.AudioScript))
+            {
+                continue;
+            }
+
+            var mockAttemptIds = await db.MockSectionAttempts.AsNoTracking()
+                .Where(section => section.ContentPaperId == row.PaperId
+                    && db.MockAttempts.Any(attempt => attempt.Id == section.MockAttemptId
+                        && attempt.UserId == userId
+                        && attempt.MockType == MockExamAttemptType
+                        && attempt.State != AttemptState.Abandoned))
+                .Select(section => section.MockAttemptId)
+                .ToListAsync(ct);
+            if (mockAttemptIds.Count == 0)
+            {
+                continue;
+            }
+
+            if (row.Role != PaperAssetRole.AudioScript)
+            {
+                return true;
+            }
+
+            var active = MockExamSittingStates.Active.ToArray();
+            if (await db.MockExamSittings.AsNoTracking().AnyAsync(sitting => sitting.MockAttemptId != null
+                    && mockAttemptIds.Contains(sitting.MockAttemptId)
+                    && !active.Contains(sitting.State), ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private async Task<bool> CanLearnerAccessVideoLibraryAssetAsync(
         string userId, string mediaAssetId, string? normalizedProfession, CancellationToken ct)
     {

@@ -83,6 +83,13 @@ function formatMmSs(secondsLeft: number): string {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Mock Examination Centre launch (`?examCentre=1&sittingId=...`): the sitting page replaces the practice results. */
+function examCentreSittingId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const query = new URLSearchParams(window.location.search);
+  return query.get('examCentre') === '1' ? query.get('sittingId') : null;
+}
+
 /** Seconds remaining derived from the server clock + local elapsed since fetch. */
 function deriveSecondsLeft(detail: SpeakingExamDetail | null, fetchedAtMs: number): number | null {
   if (!detail?.clock?.stageEndsAt) return null;
@@ -198,6 +205,12 @@ export default function SpeakingExamPage() {
       setFetchedAt(Date.now());
       setLoadError(null);
       pollFailuresRef.current = 0;
+      const sittingId = examCentreSittingId();
+      // A Centre exam's section is completed by the server; the practice results page is never shown mid-Mock.
+      if (sittingId && (detail.state === 'completed' || detail.state === 'expired' || detail.state === 'cancelled')) {
+        router.replace(`/mock-exams/sittings/${encodeURIComponent(sittingId)}`);
+        return;
+      }
       if (detail.state === 'completed' && detail.mockAttemptId && detail.mockSectionId && !mockSectionCompletedRef.current) {
         mockSectionCompletedRef.current = true;
         try {
@@ -408,7 +421,8 @@ export default function SpeakingExamPage() {
   // "Leave the queue": give the place back at once (best effort; the heartbeat window frees it anyway), then go.
   const leaveQueue = useCallback(() => {
     void leaveSpeakingExamQueue(examId).catch(() => undefined);
-    router.push('/speaking');
+    const sittingId = examCentreSittingId();
+    router.push(sittingId ? `/mock-exams/sittings/${encodeURIComponent(sittingId)}` : '/speaking');
   }, [examId, router]);
 
   // Rules + consent at the intro, then straight into Card A prep.

@@ -125,7 +125,12 @@ public sealed partial class PrivateSpeakingService
             && b.Status != PrivateSpeakingBookingStatus.Cancelled
             && b.Status != PrivateSpeakingBookingStatus.Expired
             && b.Status != PrivateSpeakingBookingStatus.Failed
-            && b.Status != PrivateSpeakingBookingStatus.Refunded, ct);
+            && b.Status != PrivateSpeakingBookingStatus.Refunded, ct)
+            // A confirmed Mock Exam Centre mentor appointment keeps the same tutor busy.
+            || await db.MockExamBookings.AnyAsync(b => b.TutorProfileId == tutorProfileId
+                && b.Status == MockExamBookingStatuses.Confirmed
+                && b.StartUtc < sessionEndWithBuffer
+                && b.EndUtc > sessionStartWithBuffer, ct);
 
         if (hasConflict)
             return BookingCheckoutResult.Fail("This time slot is no longer available. Please select another slot.");
@@ -670,7 +675,11 @@ public sealed partial class PrivateSpeakingService
             && b.Status != PrivateSpeakingBookingStatus.Cancelled
             && b.Status != PrivateSpeakingBookingStatus.Expired
             && b.Status != PrivateSpeakingBookingStatus.Failed
-            && b.Status != PrivateSpeakingBookingStatus.Refunded, ct);
+            && b.Status != PrivateSpeakingBookingStatus.Refunded, ct)
+            || await db.MockExamBookings.AnyAsync(b => b.TutorProfileId == original.TutorProfileId
+                && b.Status == MockExamBookingStatuses.Confirmed
+                && b.StartUtc < newSessionEndWithBuffer
+                && b.EndUtc > newSessionStartWithBuffer, ct);
         if (hasTutorConflict)
             return BookingCheckoutResult.Fail("This time slot is no longer available. Please select another slot.");
 

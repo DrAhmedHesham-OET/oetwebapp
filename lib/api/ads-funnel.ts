@@ -91,7 +91,8 @@ export interface AdsLanding {
   sections: AdsSection[];
   lists: AdsList[];
   products: Record<string, AdsProduct>;
-  mocks: { enabled: boolean; planned: string[] };
+  /** The Mock Exam Centre: enabled only once the server release mode is public; url is its catalogue in the app. */
+  mocks: { enabled: boolean; planned: string[]; url: string | null };
 }
 
 function str(value: unknown, fallback = ''): string {
@@ -198,6 +199,7 @@ export function normalizeAdsLanding(raw: unknown): AdsLanding {
     mocks: {
       enabled: mocks.enabled === true,
       planned: arr<string>(mocks.planned).filter((x) => typeof x === 'string'),
+      url: typeof mocks.url === 'string' && /^(https:\/\/|\/)/.test(mocks.url) ? mocks.url : null,
     },
   };
 }

@@ -9,6 +9,7 @@ using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.FreePractice;
+using OetLearner.Api.Services.MockExams;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
@@ -257,9 +258,12 @@ public sealed class ReadingAttemptService(
         var isPracticeMode = mode != ReadingAttemptMode.Exam;
         var globalPolicy = await policyService.GetGlobalAsync(ct);
 
+        // A Mock Exam Centre paper opens only as the exam-mode attempt bound to the candidate's own Centre attempt
+        // (billObjectivePractice is false only for a mock-bound start); practice, part practice and untimed never reach it.
         var paper = await db.ContentPapers.AsNoTracking()
             .Where(p => p.Id == paperId && p.SubtestCode == "reading")
-            .WhereAttemptable(globalPolicy.AllowAttemptOnArchivedPaper)
+            .WhereAttemptableOrOwnMockExam(db, userId, globalPolicy.AllowAttemptOnArchivedPaper,
+                allowOwnMockExam: mode == ReadingAttemptMode.Exam && !billObjectivePractice && !untimed)
             .FirstOrDefaultAsync(ct)
             ?? throw new InvalidOperationException("Paper not found.");
 

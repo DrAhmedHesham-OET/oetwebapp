@@ -39,6 +39,8 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   // not stuck on "Pending".
   const mockAttemptId = search?.get('mockAttemptId') ?? null;
   const mockSectionId = search?.get('mockSectionId') ?? null;
+  // Mock Examination Centre: the server completes the section; no score or review is shown until the whole Mock is complete.
+  const examCentreSittingId = search?.get('examCentre') === '1' ? search?.get('sittingId') ?? null : null;
   const router = useRouter();
 
   const [structure, setStructure] = useState<ReadingLearnerStructureDto | null>(null);
@@ -825,6 +827,10 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
       // R08 — land any debounced rule-out / highlight edits before grading.
       await annotations.flush();
       const graded = await submitReadingAttempt(attempt.attemptId);
+      if (examCentreSittingId) {
+        router.push(`/mock-exams/sittings/${encodeURIComponent(examCentreSittingId)}`);
+        return;
+      }
       if (mockAttemptId && mockSectionId) {
         let mockCompletionRecorded = true;
         try {
@@ -887,7 +893,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     } finally {
       setSubmitting(false);
     }
-  }, [answers, attempt, breakPending, mockAttemptId, mockSectionId, paperId, paperExpired, partALocked, partBCWindowEnded, questionPartById, router, submitting]);
+  }, [answers, attempt, breakPending, examCentreSittingId, mockAttemptId, mockSectionId, paperId, paperExpired, partALocked, partBCWindowEnded, questionPartById, router, submitting]);
 
   /**
    * Ends Part A at the candidate's request. Everything downstream — the locked
@@ -1082,7 +1088,11 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
         ) : null}
         {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
         {timingNotice ? <InlineAlert variant="warning">{timingNotice}</InlineAlert> : null}
-        {mockAttemptId ? (
+        {examCentreSittingId ? (
+          <InlineAlert variant="info">
+            This Reading part belongs to your Mock Examination Centre Mock. When it is submitted you return to your Mock; no answers or scores are shown until the whole Mock is complete.
+          </InlineAlert>
+        ) : mockAttemptId ? (
           <InlineAlert variant="info">
             You&rsquo;re taking this section as part of a mock. Submitting will mark this section complete and return you to the mock dashboard.
           </InlineAlert>

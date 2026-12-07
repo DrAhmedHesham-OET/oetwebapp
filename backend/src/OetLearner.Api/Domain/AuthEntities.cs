@@ -330,6 +330,12 @@ public static class AdminPermissions
     /// <summary>Webinars: see and act on registrants' personal data (roster, CSV export, resend, cancel, attendance corrections).</summary>
     public const string WebinarsRegistrants = "webinars:registrants";
 
+    /// <summary>Mock Exam Centre: products, release mode, content sets, mentors, sittings, invalidation and restoration.</summary>
+    public const string MockExamsManage = "mock_exams:manage";
+
+    /// <summary>Mock Exam Centre: assessment queues (personal Writing, real-mentor Speaking scoring and publication).</summary>
+    public const string MockExamsAssess = "mock_exams:assess";
+
     /// <summary>Full permission set granted to system administrators.</summary>
     public static readonly string[] All =
     [
@@ -349,7 +355,8 @@ public static class AdminPermissions
         MarketingAnalyticsRead, MarketingAnalyticsExport,
         UsersExport, UsersExportMarketing,
         AiccEdit, AiccReview,
-        WebinarsManage, WebinarsRegistrants
+        WebinarsManage, WebinarsRegistrants,
+        MockExamsManage, MockExamsAssess
     ];
 }
 

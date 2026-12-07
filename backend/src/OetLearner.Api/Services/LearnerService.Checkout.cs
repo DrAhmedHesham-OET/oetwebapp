@@ -212,7 +212,8 @@ public partial class LearnerService
     public async Task<object> GetBillingExtrasAsync()
     {
         var addOns = await db.BillingAddOns.AsNoTracking()
-            .Where(x => x.Status == BillingAddOnStatus.Active && (x.IsRecurring || x.GrantCredits > 0 || x.AppliesToAllPlans))
+            .Where(x => x.Status == BillingAddOnStatus.Active && (x.IsRecurring || x.GrantCredits > 0 || x.AppliesToAllPlans)
+                && x.AddonKind != OetLearner.Api.Services.MockExams.MockExamCommerce.AddonKind)
             .OrderBy(x => x.DisplayOrder)
             .ThenBy(x => x.Price)
             .ToListAsync();

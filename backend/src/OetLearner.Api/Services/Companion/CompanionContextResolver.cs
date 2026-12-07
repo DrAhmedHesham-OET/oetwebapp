@@ -237,6 +237,16 @@ public sealed class CompanionContextResolver(
 
             if (hasLiveAttempt) return true;
 
+            // No coaching or SAMI from the first timed start of a Mock Exam Centre sitting until its result is final
+            // (brief sections 05 and 10: no SAMI during the exam, post-exam recommendations only).
+            if (await db.MockExamSittings.AsNoTracking().AnyAsync(
+                    s => s.UserId == userId && (s.State == MockExamSittingStates.InProgress
+                        || s.State == MockExamSittingStates.AwaitingSpeaking
+                        || s.State == MockExamSittingStates.AwaitingResults), ct))
+            {
+                return true;
+            }
+
             // A client-supplied attempt id can only ever ADD protection: if the
             // surface says the learner is on an attempt page, honour it even when
             // the row does not look live, and fail closed on an id we cannot find.

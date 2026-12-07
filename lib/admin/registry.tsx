@@ -234,6 +234,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('people', '/admin/community', 'Community'),
   more('people', '/admin/live-classes', 'Live classes'),
   more('people', '/admin/webinars', 'Webinars', 'webinar webinars zoom meeting registration register registrants attendance attended no-show unverified invitation reminder publish reschedule cancel export csv report'),
+  more('people', '/admin/mock-exams', 'Mock Examination Centre', 'mock exam exams examination centre full mock sittings assessments mentors speaking booking calendar zoom content sets products grants entitlements release invalidate'),
   page('people', '/admin/billing/affiliates', 'Affiliates'),
   page('people', '/admin/billing/catalog', 'Catalog seeder'),
   page('people', '/admin/billing/dunning', 'Dunning'),

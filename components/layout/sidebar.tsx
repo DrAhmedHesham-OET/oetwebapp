@@ -14,6 +14,7 @@ import { useLearnerNavVisibility } from '@/hooks/use-learner-nav-visibility';
 import { PLACEMENT_NAV_HREF } from '@/hooks/use-placement-access';
 import {
   ClipboardCheck,
+  ClipboardList,
   LayoutDashboard,
   FilePenLine,
   Mic,
@@ -142,6 +143,8 @@ export const learnerMainNavItems: NavItem[] = [
   { href: '/writing', label: 'Writing', mobileLabel: 'Write', sidebarLabel: 'Writing Practice', icon: <FilePenLine className="w-5 h-5" />, matchPrefix: '/writing' },
   { href: '/speaking', label: 'Speaking', mobileLabel: 'Speak', sidebarLabel: 'Speaking Practice', icon: <Mic className="w-5 h-5" />, matchPrefix: '/speaking' },
   { href: '/mocks', label: 'Mocks', icon: <FileQuestion className="w-5 h-5" />, matchPrefix: '/mocks', moduleKey: 'Mocks' },
+  // Mock Examination Centre (full computer-based Mock Exams); the page itself shows "coming soon" until released.
+  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams' },
   { href: '/recalls', label: 'Recalls', icon: <Brain className="w-5 h-5" />, matchPrefix: '/recalls' },
   { href: '/materials', label: 'Materials', sidebarLabel: 'Course Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
   { href: '/videos', label: 'Videos', icon: <Video className="w-5 h-5" />, matchPrefix: '/videos' },

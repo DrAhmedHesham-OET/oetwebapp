@@ -1183,6 +1183,20 @@ public partial class LearnerService
                 reviewPack.Description));
         }
 
+        // Mock Examination Centre products (owner brief 7 Dec 2026): release gate, approved price, computer-based acknowledgement,
+        // eligible profession and unsold inventory, checked across every Mock line of the order before anything is quoted.
+        var mockOrderLines = items
+            .Where(line => string.Equals(line.Kind, "addon", StringComparison.OrdinalIgnoreCase))
+            .Select(line => (AddOn: snapshotAddOns.FirstOrDefault(a => string.Equals(a.Code, line.Code, StringComparison.OrdinalIgnoreCase)), line.Quantity))
+            .Where(line => line.AddOn is not null && OetLearner.Api.Services.MockExams.MockExamCommerce.IsMockExamProduct(line.AddOn.AddonKind))
+            .Select(line => (line.AddOn!, line.Quantity))
+            .ToList();
+        if (mockOrderLines.Count > 0)
+        {
+            await OetLearner.Api.Services.MockExams.MockExamCommerce.EnsureOrderPurchasableAsync(
+                db, userId, mockOrderLines, beneficiary is not null, cancellationToken);
+        }
+
         // Apply any running pricing experiment for this product. A discount code replaces a price test, it never stacks with it
         // (owner handover 2 Nov 2026: one code at a time, no stacking with other codes or sales), so a quote that carries a code is
         // priced from the list prices and takes no experiment assignment.
