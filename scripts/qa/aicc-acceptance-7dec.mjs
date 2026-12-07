@@ -274,8 +274,15 @@ function fontFile() {
 function renderPage(text, file, font) {
   // ImageMagick reads % as an escape and a leading @ as a file to read, so both are neutralised (caption:@file is also blocked by policy).
   const caption = String(text).replace(/%/g, '%%').replace(/^@/, ' @');
-  execFileSync('convert', ['-background', 'white', '-fill', '#1b2a6b', '-font', font, '-size', '1080x1574', `caption:${caption}`,
-    '-bordercolor', 'white', '-border', '80x90', '-quality', '88', file], { stdio: ['ignore', 'ignore', 'inherit'] });
+  // A fixed pen size (an auto-fitted caption of a short page grows past ImageMagick's size limit), padded to the A4 area.
+  // ImageMagick's own messages repeat the caption, i.e. the letter, so they are never printed: only the exit status is.
+  try {
+    execFileSync('convert', ['-background', 'white', '-fill', '#1b2a6b', '-font', font, '-pointsize', '30', '-size', '1080x', `caption:${caption}`,
+      '-gravity', 'north', '-extent', '1080x1574', '-bordercolor', 'white', '-border', '80x90', '-quality', '88', file],
+    { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (error) {
+    throw new Error(`ImageMagick could not draw the synthetic page (exit ${error?.status ?? '?'}; its message is withheld because it repeats the letter)`);
+  }
   return readFileSync(file);
 }
 
