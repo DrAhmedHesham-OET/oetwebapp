@@ -1475,19 +1475,33 @@ async function paper8(apply) {
 const NOTICE_8DEC = 'We are sorry about the Study Plan and score problem you reported. It has been fixed: a paper submitted with nothing answered no longer shows as 0/500, and your Study Plan now builds and repairs itself when you open it. Please open your Study Plan once and take a fresh Reading or Listening test. If anything still looks wrong, please tell our Support team. Thank you for letting us know.';
 async function notice8() {
   const data = (report.data.review8Notice = {});
-  const target = String(process.env.QA_LEARNER_NAME_SHA256 ?? '').trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(target)) throw new Error('QA_LEARNER_NAME_SHA256 is not available to this job');
+  // Comma-separated candidates: the SHA-256 of the whole normalised name, or token hashes joined by '+' (every token must be
+  // one of the name's words), so a spelling or a middle name still matches without the name ever reaching GitHub.
+  const targets = String(process.env.QA_LEARNER_NAME_SHA256 ?? '').trim().toLowerCase().split(',').map((t) => t.trim()).filter(Boolean)
+    .map((t) => t.split('+'));
+  if (!targets.length || targets.some((t) => t.some((h) => !/^[0-9a-f]{64}$/.test(h)))) throw new Error('QA_LEARNER_NAME_SHA256 is not available to this job');
   const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const words = (s) => new Set(norm(s).normalize('NFKD').replace(/[ً-ٟـ]/g, '').split(/[^\p{L}]+/u).filter(Boolean).map(sha256));
   const matches = [];
+  data.perCandidate = targets.map(() => 0);
   for (let page = 1; page <= 100; page += 1) {
     const list = await admin.get(`/v1/admin/users?role=learner&page=${page}&pageSize=500`);
     const items = list.items ?? [];
-    for (const u of items) if (sha256(norm(u.name)) === target && String(u.status).toLowerCase() !== 'deleted') matches.push(u.id);
+    for (const u of items) {
+      if (String(u.status).toLowerCase() === 'deleted') continue;
+      const whole = sha256(norm(u.name));
+      const tokens = words(u.name);
+      let hit = false;
+      targets.forEach((t, i) => {
+        if (t.length === 1 ? t[0] === whole : t.every((h) => tokens.has(h))) { data.perCandidate[i] += 1; hit = true; }
+      });
+      if (hit) matches.push(u.id);
+    }
     if (items.length < 500) break;
   }
   data.matches = matches.length;
   if (matches.length !== 1) {
-    check('R8-N1', `learner lookup: ${matches.length} accounts carry that name; no notice sent`, 'BLOCKED');
+    check('R8-N1', `learner lookup: ${matches.length} accounts match (per candidate ${data.perCandidate.join('/')}); no notice sent`, 'BLOCKED');
     return;
   }
   data.userId = matches[0];
