@@ -53,6 +53,15 @@ function remaining(ms: number): string {
   return `${h > 0 ? `${h}:` : ''}${String(m).padStart(h > 0 ? 2 : 1, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+/** Progress-timeline label for one part (close-out brief 8 Dec 2026): Score ready / Pending / Booked, never a zero. */
+function timelineStep(section: MockExamSection, sitting: MockExamSitting): { label: string; variant: 'success' | 'info' | 'danger' | 'muted' } {
+  if (section.state === 'scored') return section.scoreReleased ? { label: 'Score ready', variant: 'success' } : { label: 'Submitted', variant: 'info' };
+  if (section.state === 'assessing') return { label: 'Pending', variant: 'info' };
+  if (section.state === 'forfeited' || section.state === 'not_completed') return { label: SECTION_STATE_LABEL[section.state], variant: 'danger' };
+  if (section.component === 'speaking' && section.route === 'mentor' && sitting.booking?.status === 'confirmed') return { label: 'Booked', variant: 'info' };
+  return { label: SECTION_STATE_LABEL[section.state], variant: section.state === 'in_progress' ? 'info' : 'muted' };
+}
+
 /** One Full Mock sitting: choices and equipment check before the start, then the ordered parts, Speaking and the result link. */
 export default function MockExamSittingPage() {
   const params = useParams<{ id: string }>();
@@ -265,6 +274,18 @@ export default function MockExamSittingPage() {
             title="Your Mock parts"
             description="Each part opens in order. No score is shown during the timed exam; each score appears as soon as that part is assessed, and answers open when the whole Mock is complete. These are practice Mock scores, not official OET results."
           />
+          <ol className="flex flex-wrap items-center gap-2" aria-label="Mock progress">
+            {sections.map((section, index) => {
+              const step = timelineStep(section, sitting);
+              return (
+                <li key={section.component} className="flex items-center gap-2">
+                  {index > 0 ? <span aria-hidden="true" className="text-muted">→</span> : null}
+                  <span className="text-sm font-semibold text-navy">{COMPONENT_LABEL[section.component]}</span>
+                  <Badge variant={step.variant}>{step.label}</Badge>
+                </li>
+              );
+            })}
+          </ol>
           <ul className="space-y-2">
             {sections.map((section) => {
               const deadline = section.deadlineAt ? Date.parse(section.deadlineAt) : null;
