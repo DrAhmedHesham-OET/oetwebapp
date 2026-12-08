@@ -1007,6 +1007,14 @@ public sealed class ManualPaymentService : IManualPaymentService
             await CancelReplacedSubscriptionsAsync(subscription, quote?.Id, now, ct);
         }
 
+        // Tutor Book "Digital edition coming soon" offer (close-out test 9 Dec 2026): a plan-only order approved here never runs
+        // the checkout completion, so the paid offer order records its one locked digital reservation here too. Idempotent (one
+        // row per learner, ON CONFLICT DO NOTHING) and a no-op for any order without the offer tag and the Tutor Book package.
+        if (quote is not null)
+        {
+            await OetLearner.Api.Services.TutorBook.TutorBookDigitalOffer.RecordForPaidOrderAsync(_db, row.UserId, quote, subscription.Id, now, ct);
+        }
+
         // Deferred Flow-A grants the webhook skipped while the order was Pending
         // Verification: wallet review credits included with legacy plans, plus the
         // current-plan pointer. Idempotent via the (type,type-ref,id) uniqueness check.

@@ -84,3 +84,8 @@ claim, an admin approval with funds confirmed, then: one locked reservation for 
 the Tutor Book, the digital edition stays locked, a second approval and a second promotion order add nothing. The learner
 is purged afterwards; the £45 order record may remain, labelled as that QA run. Results: the close-out matrix
 `docs/MOCK-EXAMS-TUTOR-BOOK-CLOSEOUT-2026-12-09.md`.
+
+Defect the first run found (run 48178730648, 9 Dec 2026, fixed the same day): a promotion order paid by an approved bank
+transfer granted the Tutor Book but recorded no reservation. A plan-only manual order is approved by the ordinary plan branch
+of `ManualPaymentService.ApproveAsync`, which never runs the checkout completion where the reservation was written; that
+branch now records it too (same idempotent writer). No real offer order existed, so nobody needed a backfill.
