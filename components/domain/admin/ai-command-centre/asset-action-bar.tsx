@@ -21,6 +21,7 @@ const PROFILE_LABELS: Record<ReviewProfile, string> = {
 const ACTION_NAMES: Record<AccActionKey, string> = {
   start_review: 'Start review',
   stop_review: 'Stop review',
+  retry_review: 'Retry review',
   approve: 'Approve',
   stage: 'Stage',
   publish: 'Publish',
