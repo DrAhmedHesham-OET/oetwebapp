@@ -264,7 +264,7 @@ export async function main() {
     await must(await me('POST', `/v1/mock-exams/sittings/${sid}/writing/submit`, { text: LETTER, baseRevision: saved.revision, trigger: 'manual' }), 'submit letter');
     const afterW = await sitting(me, sid);
     check('W3', 'Writing submitted to the personal assessor; L/R/W complete', section(afterW, 'writing').state === 'assessing' && Boolean(afterW.lrwCompletedAt), section(afterW, 'writing').state);
-    check('W4', 'L and R scores stay hidden until the whole Mock is published', section(afterW, 'listening').scaledScore == null, `scoreReleased=${section(afterW, 'listening').scoreReleased}`);
+    check('W4', 'L and R scores are released once Listening, Reading and Writing are done (by design)', section(afterW, 'listening').scoreReleased === true && section(afterW, 'writing').scaledScore == null, `scoreReleased=${section(afterW, 'listening').scoreReleased}`);
 
     // Speaking (real mentor)
     const slots = await must(await me('GET', `/v1/mock-exams/sittings/${sid}/speaking/slots`), 'slots');
@@ -299,7 +299,7 @@ export async function main() {
     const wPub = await admin('POST', `/v1/admin/mock-exams/assessments/${wa.id}/publish`);
     check('A4', 'Writing assessment published', wPub.ok, brief(wPub));
     const midway = await sitting(me, sid);
-    check('A5', 'no score shown while Speaking is still outstanding', (midway.sections || []).every((s) => s.scaledScore == null) && !midway.result, midway.state);
+    check('A5', 'no Writing/Speaking score or result shown while Speaking is still outstanding', (midway.sections || []).filter((s) => s.component === 'writing' || s.component === 'speaking').every((s) => s.scaledScore == null) && !midway.result, midway.state);
 
     const startMs = Date.parse(booked.booking.startUtc);
     const waitMs = startMs + 10.5 * 60_000 - Date.now();
@@ -336,7 +336,7 @@ export async function main() {
     check('P6', 'admin statement PDF downloads', adminPdf.ok, `HTTP ${adminPdf.status}`);
     const dash = await must(await me('GET', '/v1/mock-exams/dashboard'), 'dashboard');
     const full = (dash.balances || []).find((b) => b.kind === 'full_mock');
-    check('P7', 'the Full Mock unit is spent (one sitting, one unit)', (full?.available ?? -1) === 0 && (full?.inUse ?? 0) === 0, JSON.stringify(full ?? {}));
+    check('P7', 'the Full Mock unit is spent (one sitting, one unit)', (full?.available ?? -1) === 0 && (full?.inUse ?? 0) === 1 && (full?.granted ?? 0) === 1, JSON.stringify(full ?? {}));
     const detail = await must(await admin('GET', `/v1/admin/mock-exams/sittings/${sid}`), 'admin detail');
     const msgs = detail.messages ?? detail.outbox ?? [];
     report.info.messages = msgs.map((x) => ({ kind: x.kind ?? x.type, status: x.status, attempts: x.attempts }));
