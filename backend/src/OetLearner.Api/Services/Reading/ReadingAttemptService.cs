@@ -408,7 +408,7 @@ public sealed class ReadingAttemptService(
             // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
             var promo = billObjectivePractice && freePractice is not null
                 ? await freePractice.TryReserveAsync(
-                    userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, ct)
+                    userId, FreePracticeSkills.Reading, mode.ToString().ToLowerInvariant(), promoAttemptKey, paperId, ct)
                 : FreePracticeGrant.NotEligible;
             if (promo.Covered)
             {

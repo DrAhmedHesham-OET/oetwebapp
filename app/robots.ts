@@ -65,6 +65,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/mfa/',
           '/device/',
           '/my-webinars',
+          '/free-practice',
           '/go',
           '/go/',
           '/complete-registration',

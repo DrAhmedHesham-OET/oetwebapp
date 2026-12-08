@@ -89,7 +89,8 @@ public interface IAiCreditReservationService
 public sealed class AiCreditReservationService(
     LearnerDbContext db,
     IAiPackageCreditService packageCredits,
-    TimeProvider clock) : IAiCreditReservationService
+    TimeProvider clock,
+    OetLearner.Api.Services.FreePractice.IFreeTrialService? freeTrial = null) : IAiCreditReservationService
 {
     public async Task<AiCreditReservationTicket> ReserveWritingAsync(
         string userId,
@@ -291,6 +292,12 @@ public sealed class AiCreditReservationService(
         row.State = AiCreditReservationState.Committed;
         row.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+
+        // One-time trial (8 Dec 2026): the result was delivered, so the trial's hold for this attempt is settled once.
+        if (freeTrial is not null && row.BucketKind == "free_practice")
+        {
+            await freeTrial.SettleAsync(row.BusinessReference, "result_delivered", ct);
+        }
     }
 
     public async Task CommitByBusinessReferenceAsync(string businessReference, CancellationToken ct)
@@ -334,6 +341,12 @@ public sealed class AiCreditReservationService(
         row.State = AiCreditReservationState.Released;
         row.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+
+        // One-time trial: a grade hold released after a terminal failure refunds the trial's credits once (abandonment is settled instead).
+        if (freeTrial is not null && row.BucketKind == "free_practice")
+        {
+            await freeTrial.RefundAsync(row.BusinessReference, "grade_released", ct);
+        }
     }
 
     private static AiCreditReservationTicket Ticket(AiCreditReservation row, bool alreadyExisted)

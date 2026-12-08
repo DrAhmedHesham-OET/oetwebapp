@@ -749,7 +749,7 @@ public sealed class ListeningLearnerService(
             // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
             var promo = billObjectivePractice && freePractice is not null
                 ? await freePractice.TryReserveAsync(
-                    userId, FreePracticeSkills.Listening, normalizedMode, genericAttemptId, ct)
+                    userId, FreePracticeSkills.Listening, normalizedMode, genericAttemptId, source.Id, ct)
                 : FreePracticeGrant.NotEligible;
             if (promo.Covered)
             {
@@ -2059,7 +2059,7 @@ public sealed class ListeningLearnerService(
             // Free Practice Campaign, priority 1: taken before any paid balance, which then stays untouched.
             var promo = billObjectivePractice && freePractice is not null
                 ? await freePractice.TryReserveAsync(
-                    userId, FreePracticeSkills.Listening, isPartPractice ? "part_practice" : normalizedMode, relationalAttemptId, ct)
+                    userId, FreePracticeSkills.Listening, isPartPractice ? "part_practice" : normalizedMode, relationalAttemptId, source.Id, ct)
                 : FreePracticeGrant.NotEligible;
             if (promo.Covered)
             {

@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.FreePractice;
 
@@ -487,6 +488,13 @@ public sealed partial class FreePracticeService
             throw ApiException.Validation("free_practice_confirmation_required", "Confirm the reviewed activation before it is applied.");
         }
 
+        // The weekly campaign and the one-time trial are mutually exclusive (owner specification of 8 Dec 2026).
+        if (string.Equals(Tunables.FreeTrialMode.Value, FreeTrialMode.OneTime, StringComparison.Ordinal))
+        {
+            throw ApiException.Conflict("free_trial_mode_one_time",
+                "The one-time free trial is the current free practice mode. Switch the mode back to weekly before activating a weekly campaign.");
+        }
+
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
         await using var transaction = await BeginLockedAsync(db, "free-practice:campaign", ct);
@@ -705,6 +713,12 @@ public sealed partial class FreePracticeService
         if (!confirm)
         {
             throw ApiException.Validation("free_practice_confirmation_required", "Confirm the change before the campaign is changed.");
+        }
+
+        if (action == "resume" && string.Equals(Tunables.FreeTrialMode.Value, FreeTrialMode.OneTime, StringComparison.Ordinal))
+        {
+            throw ApiException.Conflict("free_trial_mode_one_time",
+                "The one-time free trial is the current free practice mode. Switch the mode back to weekly before resuming a weekly campaign.");
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();

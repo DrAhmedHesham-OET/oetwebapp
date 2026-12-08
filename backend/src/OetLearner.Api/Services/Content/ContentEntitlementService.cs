@@ -85,7 +85,8 @@ public sealed class ContentEntitlementService(
     LearnerDbContext db,
     IEffectiveEntitlementResolver entitlementResolver,
     IAiPackageCreditService? aiPackageCreditService = null,
-    IFreePracticeService? freePractice = null) : IContentEntitlementService
+    IFreePracticeService? freePractice = null,
+    IFreeTrialService? freeTrial = null) : IContentEntitlementService
 {
     private const string AccessFreeTag = "access:free";
     private const string AccessPremiumTag = "access:premium";
@@ -132,7 +133,7 @@ public sealed class ContentEntitlementService(
         // never reveals a count, and neither does this: it answers "may open" or "free practice returns later". The activity's own
         // mode prices it (see GateMode): the old hardcoded "exam" priced every Speaking paper as a two-card exam.
         var gateMode = GateMode(paper, mode);
-        var promo = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, gateMode, ct);
+        var promo = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, gateMode, paper.Id, ct);
         if (promo.UnitAvailable)
         {
             return new ContentEntitlementResult(
@@ -195,6 +196,9 @@ public sealed class ContentEntitlementService(
             .Select(a => a.Id).Take(20).ToListAsync(ct));
 
         if (openAttemptIds.Count == 0) return false;
+
+        // One-time trial (8 Dec 2026): an attempt the trial holds keeps its own paper open in the same way.
+        if (freeTrial is not null && await freeTrial.HasFundedAttemptOnContentAsync(userId, paper.Id, ct)) return true;
 
         var readingPrefix = FreePracticeKeys.ReadingPrefix(userId, paper.Id);
         return await db.FreePracticeUsages.AsNoTracking().AnyAsync(u =>
@@ -350,8 +354,8 @@ public sealed class ContentEntitlementService(
             && freePractice is not null
             && !string.IsNullOrWhiteSpace(userId))
         {
-            var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, GateMode(paper, mode), ct);
-            if (limit.CooldownUntil is not null)
+            var limit = await freePractice.GetAvailabilityAsync(userId, paper.SubtestCode, GateMode(paper, mode), paper.Id, ct);
+            if (limit.CoolingDown)
             {
                 throw FreePracticeLimit.Create(limit);
             }

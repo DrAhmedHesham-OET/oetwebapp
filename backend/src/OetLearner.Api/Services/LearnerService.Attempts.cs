@@ -360,7 +360,7 @@ public partial class LearnerService
         string? promoKey = null;
         if (freePractice is not null && subtest == "listening")
         {
-            var grant = await freePractice.TryReserveAsync(userId, "listening", mode, attempt.Id, cancellationToken);
+            var grant = await freePractice.TryReserveAsync(userId, "listening", mode, attempt.Id, attempt.ContentId, cancellationToken);
             if (grant.Covered) promoKey = attempt.Id;
         }
 

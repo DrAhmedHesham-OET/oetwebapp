@@ -302,7 +302,7 @@ public sealed class SpeakingSessionService(
                 // untouched. Idempotent on the session reference, so a retried finish-warmup never spends a second unit.
                 var promo = freePractice is null
                     ? FreePracticeGrant.NotEligible
-                    : await freePractice.TryReserveAsync(userId, FreePracticeSkills.Speaking, "practice", refId, ct);
+                    : await freePractice.TryReserveAsync(userId, FreePracticeSkills.Speaking, "practice", refId, session.RolePlayCardId, ct);
                 if (promo.Covered)
                 {
                     promoKey = refId;
@@ -403,7 +403,10 @@ public sealed class SpeakingSessionService(
 
         // Free Practice Campaign: a free attempt open to the account (or one this card already holds) funds the card; the unit
         // itself is taken at the hold. Only when there is none and no paid access does a covered account see the free-limit answer.
-        var promo = await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Speaking, "practice", ct);
+        // The one-time trial pays only for its curated cards, so the card of this session is part of the question.
+        var cardId = await db.SpeakingSessions.AsNoTracking()
+            .Where(s => s.Id == sessionId).Select(s => s.RolePlayCardId).FirstOrDefaultAsync(ct);
+        var promo = await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Speaking, "practice", cardId, ct);
         if (promo.UnitAvailable || await freePractice.IsFundedAsync($"practice:{sessionId}", ct))
         {
             return;

@@ -6,6 +6,7 @@ import {
   isFreePracticeLimitMessage,
   recordFreePracticeLimit,
 } from '@/components/domain/FreePracticeLimitPanel';
+import { FreeTrialPanel, isFreeTrialError, isFreeTrialMessage, readFreeTrialMessage } from '@/components/domain/FreeTrialNotice';
 
 /**
  * Detects whether a thrown attempt-start error is the backend's
@@ -33,6 +34,8 @@ export function readContentLockedMessage(err: unknown, fallback = 'This paper re
     detail?: { message?: string };
     fieldErrors?: Array<{ field?: string; message?: string }>;
   };
+  // A one-time Free Practice Trial refusal: record its details (options, resume link, offer) for the trial card below.
+  if (isFreeTrialError(err)) return readFreeTrialMessage(err);
   // A Free Practice Campaign refusal is also a 402: record its return time so the dedicated state below can count down.
   if (e.code === FREE_PRACTICE_LIMIT_CODE) recordFreePracticeLimit(e);
   return e.detail?.message ?? e.message ?? fallback;
@@ -60,6 +63,9 @@ export function ContentLockedNotice({
 }) {
   // The Free Practice Campaign's limit is not a subscription gate: every start point shows its own state (owner brief 11 Nov 2026),
   // never "Subscription required" and never a UTC-only timestamp.
+  if (isFreeTrialMessage(message)) {
+    return <FreeTrialPanel message={message} className={className} />;
+  }
   if (isFreePracticeLimitMessage(message)) {
     return <FreePracticeLimitPanel message={message} className={className} />;
   }

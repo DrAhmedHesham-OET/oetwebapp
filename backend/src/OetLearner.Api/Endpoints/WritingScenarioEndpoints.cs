@@ -110,6 +110,7 @@ public static class WritingScenarioEndpoints
         IWritingEntitlementService writingEntitlement,
         LearnerDbContext db,
         IFreeTierContentResolver freeTierContent,
+        OetLearner.Api.Services.FreePractice.IFreeTrialService freeTrial,
         CancellationToken ct)
     {
         // Addendum Rev8 §16-§17: the task must exist, be published and be
@@ -122,8 +123,11 @@ public static class WritingScenarioEndpoints
         // The learner's own pinned free sample (FreeSampleService) is never
         // blocked by the free-tier featured-item rule — even if an admin moved
         // the designation after the learner claimed it.
+        // A task of the one-time free trial's curated catalogue that the trial can pay for is started on the trial, never through the
+        // free-tier featured-item rule; one the trial cannot pay for now answers with the trial's own message.
         if (entitlement.Allowed && string.Equals(entitlement.Tier, "free", StringComparison.OrdinalIgnoreCase)
-            && !await new FreeSampleService(db).IsOfferedAsync(userId, FreeSampleService.Writing, id.ToString("D"), ct))
+            && !await new FreeSampleService(db).IsOfferedAsync(userId, FreeSampleService.Writing, id.ToString("D"), ct)
+            && await freeTrial.CheckAsync(userId, OetLearner.Api.Services.FreePractice.FreePracticeSkills.Writing, "computer", id.ToString("D"), ct) is { Covered: false } trialDecision)
         {
             var profession = await db.Users.AsNoTracking()
                 .Where(user => user.Id == userId)
@@ -138,6 +142,7 @@ public static class WritingScenarioEndpoints
             }
             if (featured.Id != id)
             {
+                if (trialDecision.Refusal is not null) throw trialDecision.Refusal;
                 throw ApiException.PaymentRequired(
                     "free_tier_featured_item_only",
                     "Free Writing access is limited to the featured case-note task for your profession.");

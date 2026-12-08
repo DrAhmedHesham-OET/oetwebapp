@@ -30,8 +30,11 @@ public sealed record FreePracticeAvailability(
 {
     public static readonly FreePracticeAvailability None = new(false, false, null);
 
-    /// <summary>Eligible but this activity cannot start now: the state that shows the free-limit message.</summary>
-    public bool CoolingDown => Eligible && !UnitAvailable && CooldownUntil is not null;
+    /// <summary>One-time trial (8 Dec 2026): the trial's own refusal for this activity (under review, redeemed, not enough credits, VPN ...).</summary>
+    public ApiException? TrialRefusal { get; init; }
+
+    /// <summary>Eligible but this activity cannot start now: the state that shows the free-limit message (or the trial's own refusal).</summary>
+    public bool CoolingDown => (Eligible && !UnitAvailable && CooldownUntil is not null) || TrialRefusal is not null;
 }
 
 /// <summary>The outcome of one reservation. <see cref="Covered"/>: the attempt is paid for by the campaign (its units were just spent, or this attempt already held them).</summary>
@@ -40,7 +43,10 @@ public sealed record FreePracticeGrant(
 {
     public static readonly FreePracticeGrant NotEligible = new(false, false, null);
 
-    public bool CoolingDown => Eligible && !Covered && CooldownUntil is not null;
+    /// <summary>One-time trial (8 Dec 2026): the trial's own refusal for this start (under review, redeemed, not enough credits, VPN ...).</summary>
+    public ApiException? TrialRefusal { get; init; }
+
+    public bool CoolingDown => (Eligible && !Covered && CooldownUntil is not null) || TrialRefusal is not null;
 }
 
 public interface IFreePracticeService
@@ -51,6 +57,9 @@ public interface IFreePracticeService
     /// <summary>Read-only: can this skill and mode (a Letter, a Card, a two-card exam ...) start on the free pool, at its weighted cost.</summary>
     Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, string skill, string mode, CancellationToken ct);
 
+    /// <summary>As above for one piece of content (a paper, Writing task or Speaking card): the one-time trial pays only for its curated catalogue.</summary>
+    Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, string skill, string mode, string? contentId, CancellationToken ct);
+
     /// <summary>True when a campaign already paid for this attempt key (a resume, retry or second device). Independent of the switch.</summary>
     Task<bool> IsFundedAsync(string attemptKey, CancellationToken ct);
 
@@ -60,6 +69,9 @@ public interface IFreePracticeService
     /// spends twice. The cost is derived here from the skill and mode, never from a client value.
     /// </summary>
     Task<FreePracticeGrant> TryReserveAsync(string userId, string skill, string mode, string attemptKey, CancellationToken ct);
+
+    /// <summary>As above for one piece of content; while the one-time trial is the free practice mode this reserves its credits instead.</summary>
+    Task<FreePracticeGrant> TryReserveAsync(string userId, string skill, string mode, string attemptKey, string? contentId, CancellationToken ct);
 
     /// <summary>Compensation: gives back exactly the units the attempt was charged when it could not be created. A no-op for an unknown or already reversed key.</summary>
     Task ReleaseAsync(string attemptKey, string reason, CancellationToken ct);
@@ -134,7 +146,8 @@ public interface IFreePracticeService
 public sealed partial class FreePracticeService(
     IServiceScopeFactory scopeFactory,
     TimeProvider clock,
-    ILogger<FreePracticeService> logger) : IFreePracticeService
+    ILogger<FreePracticeService> logger,
+    IFreeTrialService? freeTrial = null) : IFreePracticeService
 {
     private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
 
@@ -167,7 +180,24 @@ public sealed partial class FreePracticeService(
 
     private static string NormalizeSkill(string skill) => skill.Trim().ToLowerInvariant();
 
-    private static string AvailabilityKey(string userId, string skill, string mode) => $"{userId}|{skill}|{mode}";
+    private static string AvailabilityKey(string userId, string skill, string mode, string? contentId = null) => $"{userId}|{skill}|{mode}|{contentId}";
+
+    /// <summary>The one-time trial is the free practice mode now (the weekly campaign grants nothing while it is).</summary>
+    private bool TrialMode => freeTrial is not null && FreeTrialMode.IsOneTime(clock.GetUtcNow());
+
+    private static FreePracticeAvailability FromTrial(FreeTrialDecision decision)
+        => !decision.Applies
+            ? FreePracticeAvailability.None
+            : decision.Covered
+                ? new FreePracticeAvailability(true, true, null)
+                : new FreePracticeAvailability(true, false, null) { TrialRefusal = decision.Refusal };
+
+    private static FreePracticeGrant GrantFromTrial(FreeTrialDecision decision)
+        => !decision.Applies
+            ? FreePracticeGrant.NotEligible
+            : decision.Covered
+                ? new FreePracticeGrant(true, true, null)
+                : new FreePracticeGrant(false, true, null) { TrialRefusal = decision.Refusal };
 
     private void ForgetUser(string userId)
     {
@@ -260,15 +290,26 @@ public sealed partial class FreePracticeService(
     public Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, CancellationToken ct)
         => GetAvailabilityAsync(userId, FreePracticeSkills.Listening, "exam", ct);
 
-    public async Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, string skill, string mode, CancellationToken ct)
+    public Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, string skill, string mode, CancellationToken ct)
+        => GetAvailabilityAsync(userId, skill, mode, null, ct);
+
+    public async Task<FreePracticeAvailability> GetAvailabilityAsync(string userId, string skill, string mode, string? contentId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userId)) return FreePracticeAvailability.None;
         skill = NormalizeSkill(skill);
         mode = mode.Trim().ToLowerInvariant();
-        if (memo.TryGetValue(AvailabilityKey(userId, skill, mode), out var cached)) return cached;
+        var memoKey = AvailabilityKey(userId, skill, mode, TrialMode ? contentId : null);
+        if (memo.TryGetValue(memoKey, out var cached)) return cached;
 
         try
         {
+            if (TrialMode)
+            {
+                var trial = FromTrial(await freeTrial!.CheckAsync(userId, skill, mode, contentId, ct));
+                memo[memoKey] = trial;
+                return trial;
+            }
+
             return await ComputeAvailabilityAsync(userId, skill, mode, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -326,7 +367,7 @@ public sealed partial class FreePracticeService(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
-            return await IsFundedAsync(db, key, ct);
+            return await IsFundedAsync(db, key, ct) || (freeTrial is not null && await freeTrial.IsFundedAsync(key, ct));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -380,13 +421,34 @@ public sealed partial class FreePracticeService(
         return transaction;
     }
 
-    public async Task<FreePracticeGrant> TryReserveAsync(
+    public Task<FreePracticeGrant> TryReserveAsync(
         string userId, string skill, string mode, string attemptKey, CancellationToken ct)
+        => TryReserveAsync(userId, skill, mode, attemptKey, null, ct);
+
+    public async Task<FreePracticeGrant> TryReserveAsync(
+        string userId, string skill, string mode, string attemptKey, string? contentId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(attemptKey)) return FreePracticeGrant.NotEligible;
 
         try
         {
+            if (freeTrial is not null)
+            {
+                // An attempt the trial already holds resumes on it in any mode; in one-time mode the trial is the only free source.
+                var key = Fit(attemptKey, 200);
+                if (await freeTrial.IsFundedAsync(key, ct)) return new FreePracticeGrant(true, true, null);
+                if (TrialMode)
+                {
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+                    // A weekly-campaign attempt already paid for keeps its funding (resume), but the weekly pool grants nothing new.
+                    if (await IsFundedAsync(db, key, ct)) return new FreePracticeGrant(true, true, null);
+                    var grant = GrantFromTrial(await freeTrial.ReserveAsync(userId, NormalizeSkill(skill), mode.Trim().ToLowerInvariant(), key, contentId, ct));
+                    ForgetUser(userId);
+                    return grant;
+                }
+            }
+
             return await ReserveCoreAsync(userId, NormalizeSkill(skill), mode.Trim().ToLowerInvariant(), Fit(attemptKey, 200), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -538,6 +600,8 @@ public sealed partial class FreePracticeService(
 
         try
         {
+            // The trial's refund never throws (it logs), so the weekly campaign's own compensation always runs after it.
+            if (freeTrial is not null) await freeTrial.RefundAsync(key, reason, ct);
             await ReleaseCoreAsync(key, reason, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -562,7 +626,8 @@ public sealed partial class FreePracticeService(
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
 
-            // Only while a campaign is active: while none is, this is one cheap read and nothing is written.
+            // Only while a campaign is active: while none is, this is one cheap read and nothing is written. Never in one-time trial mode.
+            if (TrialMode) return;
             var active = await LoadActiveAsync(db, ct);
             if (active is null) return;
 
@@ -705,13 +770,13 @@ public static class FreePracticeLimit
     /// <summary>The limit state's title. The web client recognises a refusal by it, so the two must stay identical.</summary>
     public const string Title = "Keep your momentum going";
 
-    /// <summary>The refusal for an availability that is cooling down: its own window wording and the learner's own time zone.</summary>
+    /// <summary>The refusal for an availability that is cooling down: its own window wording and the learner's own time zone (or the one-time trial's own refusal).</summary>
     public static ApiException Create(FreePracticeAvailability limit)
-        => Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
+        => limit.TrialRefusal ?? Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
 
-    /// <summary>The refusal for a reservation that was not covered: its own window wording and the learner's own time zone.</summary>
+    /// <summary>The refusal for a reservation that was not covered: its own window wording and the learner's own time zone (or the one-time trial's own refusal).</summary>
     public static ApiException Create(FreePracticeGrant limit)
-        => Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
+        => limit.TrialRefusal ?? Create(limit.CooldownUntil!.Value, DateTimeOffset.UtcNow, limit.Partial, limit.Period, limit.TimeZoneId);
 
     /// <summary>
     /// <paramref name="partial"/>: free practice is not used up, but what is left does not cover this activity. It says so honestly

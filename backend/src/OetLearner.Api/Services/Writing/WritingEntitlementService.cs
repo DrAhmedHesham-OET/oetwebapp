@@ -196,7 +196,7 @@ public sealed class WritingEntitlementService(
         var promo = FreePracticeGrant.NotEligible;
         if (!string.IsNullOrWhiteSpace(userId) && freePractice is not null)
         {
-            promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "computer", referenceId, ct);
+            promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "computer", referenceId, taskId, ct);
             if (promo.Covered)
             {
                 try

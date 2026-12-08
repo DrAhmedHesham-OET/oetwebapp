@@ -55,6 +55,10 @@ internal static class FreePracticeCoverage
     {
         if (string.IsNullOrWhiteSpace(userId)) return false;
 
+        // One-time trial mode (8 Dec 2026): the weekly campaign covers nobody, and the trial pays only for its own curated catalogue, so the
+        // separate free samples keep their own rules.
+        if (FreeTrialMode.IsOneTimeNow) return false;
+
         try
         {
             var rows = await db.FreePracticeCampaigns.AsNoTracking()

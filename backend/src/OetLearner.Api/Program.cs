@@ -2707,6 +2707,11 @@ builder.Services.AddScoped<OetLearner.Api.Services.FreeSamples.IFreeSampleServic
 // Free Practice Campaign (10 Nov 2026) — the one gatekeeper of the promotional allowance. Scoped: it memoises per request.
 builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.IFreePracticeService,
     OetLearner.Api.Services.FreePractice.FreePracticeService>();
+// One-time 600-credit Free Practice Trial (8 Dec 2026): the wallet, its admin service and the settlement sweep.
+builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.IFreeTrialService,
+    OetLearner.Api.Services.FreePractice.FreeTrialService>();
+builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.FreeTrialAdminService>();
+builder.Services.AddHostedService<OetLearner.Api.Services.FreePractice.FreeTrialSweepWorker>();
 
 // ── Writing Module V2 services and crons (OET_WRITING_MODULE_PATHWAY.md §WS5) ──
 // Config root bound from appsettings.json:Writing.* — feature flags,
@@ -3609,6 +3614,7 @@ app.MapAnswerKeyReportAdminEndpoints();
 app.MapAdminCampaignEndpoints();
 app.MapAdminFreePracticeEndpoints();
 app.MapFreePracticeLearnerEndpoints();
+app.MapFreeTrialEndpoints();
 app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
 app.MapEmbeddingUsageAdminEndpoints();

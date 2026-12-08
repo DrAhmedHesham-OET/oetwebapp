@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { Gift } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -10,7 +11,34 @@ import { MotionStill } from '@/components/ui/motion-primitives';
 import { AppShell, type AppShellProps } from './app-shell';
 import { resolveLearnerChrome } from './learner-dashboard-route-policy';
 import { LearnerWorkspaceContainer } from './learner-workspace-container';
-import { learnerMainNavItems, learnerMobileNavItems } from './sidebar';
+import { learnerMainNavItems, learnerMobileNavItems, type NavItem } from './sidebar';
+import { useFreeTrialStatus } from '@/hooks/use-free-trial-status';
+import { freeTrialHasCentre } from '@/lib/api/free-trial';
+
+/**
+ * The learner menu with the one-time Free Practice Trial's entry (owner specification 8 Dec 2026): "Free Practice" right after the
+ * Dashboard, with the free balance in its label, while one-time mode is live and the account has a trial. Everything else unchanged.
+ */
+function useLearnerNavWithFreeTrial(items: NavItem[]): NavItem[] {
+  const { status } = useFreeTrialStatus();
+  return useMemo(() => {
+    if (!freeTrialHasCentre(status) || items.some((item) => item.href === '/free-practice')) return items;
+    const wallet = status.state === 'granted' || status.state === 'exhausted';
+    const entry: NavItem = {
+      href: '/free-practice',
+      label: 'Free Practice',
+      mobileLabel: 'Free',
+      sidebarLabel: wallet ? `Free Practice · ${status.balance} credits` : 'Free Practice',
+      icon: <Gift className="w-5 h-5" />,
+      matchPrefix: '/free-practice',
+      keywords: 'free trial credits',
+    };
+    const dashboardIndex = items.findIndex((item) => item.href === '/');
+    const next = [...items];
+    next.splice(dashboardIndex >= 0 ? dashboardIndex + 1 : 0, 0, entry);
+    return next;
+  }, [items, status]);
+}
 
 /**
  * The TopNav actions element of the layout-owned learner shell: `undefined`
@@ -43,7 +71,7 @@ export function LearnerDashboardShell({
   // Mocks | Recalls | Progress | Billing. The legacy Learn group
   // (Grammar/Classes/Lessons/Strategies/Conversation) is not surfaced in the
   // candidate workspace.
-  const learnerNavItems = navItems ?? learnerMainNavItems;
+  const learnerNavItems = useLearnerNavWithFreeTrial(navItems ?? learnerMainNavItems);
   const learnerMobileMenuSections = mobileMenuSections ?? [
     { label: 'Practice', items: learnerNavItems },
   ];

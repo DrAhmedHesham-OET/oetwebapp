@@ -17,6 +17,14 @@ import {
   recordFreePracticeLimit,
   useBackToPractice,
 } from '@/components/domain/FreePracticeLimitPanel';
+import {
+  FREE_TRIAL_CODE_PREFIX,
+  FreeTrialModal,
+  inAppUpgradeHref,
+  isFreeTrialError,
+  isFreeTrialMessage,
+  readFreeTrialMessage,
+} from '@/components/domain/FreeTrialNotice';
 
 // The Free Practice Campaign's refusal now lives in FreePracticeLimitPanel (shared with the inline state of the Listening and
 // Reading pages). These re-exports keep every existing import working.
@@ -51,7 +59,8 @@ export function isInsufficientCreditsError(
 ): err is { message: string; status?: number; code?: string } {
   if (typeof err !== 'object' || err === null) return false;
   const e = err as { code?: unknown };
-  return typeof e.code === 'string' && INSUFFICIENT_CREDIT_CODES.has(e.code);
+  // The one-time Free Practice Trial's refusals (free_trial_*) are shown by the same modal, with their own card.
+  return typeof e.code === 'string' && (INSUFFICIENT_CREDIT_CODES.has(e.code) || e.code.startsWith(FREE_TRIAL_CODE_PREFIX));
 }
 
 export function readInsufficientCreditsMessage(
@@ -60,6 +69,7 @@ export function readInsufficientCreditsMessage(
 ): string {
   if (typeof err !== 'object' || err === null) return fallback;
   const e = err as { message?: string; code?: unknown; fieldErrors?: Array<{ field?: string; message?: string }> };
+  if (isFreeTrialError(err)) return readFreeTrialMessage(err);
   if (e.code === FREE_PRACTICE_LIMIT_CODE) {
     recordFreePracticeLimit(e);
     // Always starts with the title: that is how the modal knows to show the free-limit presentation.
@@ -80,6 +90,11 @@ export function creditPurchaseHrefForError(err: unknown): string {
     // The verified Subscription & Packages route.
     if (code === FREE_PRACTICE_LIMIT_CODE) {
       return FREE_PRACTICE_PACKAGES_HREF;
+    }
+    if (isFreeTrialError(err)) {
+      const url = (err as { fieldErrors?: Array<{ field?: string; message?: string }> }).fieldErrors
+        ?.find((entry) => entry.field === 'upgradeUrl')?.message;
+      return inAppUpgradeHref(url);
     }
   }
   return '/ai-packages';
@@ -109,6 +124,9 @@ export function InsufficientCreditsModal({
   ctaLabel?: string;
 }) {
   const router = useRouter();
+  if (isFreeTrialMessage(message)) {
+    return <FreeTrialModal open={open} message={message} onClose={onClose} />;
+  }
   if (isFreePracticeLimitMessage(message)) {
     return <FreePracticeLimitModal open={open} message={message} onClose={onClose} />;
   }
@@ -127,8 +145,9 @@ export function InsufficientCreditsModal({
   );
 }
 
+/** A free-practice refusal: the weekly campaign's limit or one of the one-time trial's messages. */
 export function isFreePracticeLimitError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === FREE_PRACTICE_LIMIT_CODE;
+  return (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === FREE_PRACTICE_LIMIT_CODE) || isFreeTrialError(err);
 }
 
 /**

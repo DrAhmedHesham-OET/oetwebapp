@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { AdsCheckoutPanel, type AdsCheckoutSelection } from './ads-checkout-panel';
 import { AdsCompare } from './ads-compare';
 import { AdsFooter } from './ads-footer';
+import { AdsFreeTrialBanner } from './ads-free-trial-banner';
 import { AdsHero } from './ads-hero';
 import styles from './ads-landing.module.css';
 import { AdsPackageCard } from './ads-package-card';
@@ -335,6 +336,7 @@ export function AdsLandingPage() {
         <div ref={heroRef}>
           <AdsHero onViewPackages={() => scrollToSection('packages')} onViewResults={() => scrollToSection('results')} />
         </div>
+        <AdsFreeTrialBanner />
         <AdsTrustMetrics />
         <AdsProof />
         <AdsWhy />

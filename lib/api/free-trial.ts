@@ -1,0 +1,164 @@
+import { apiRequest } from './client';
+
+/**
+ * The one-time 600-credit Free Practice Trial (owner specification, 8 Dec 2026), learner side. One shared wallet granted once,
+ * spent at fixed costs per skill and never refilled. The server decides every start; these calls only show the wallet, its
+ * curated catalogue and its messages. Free credits are always shown apart from paid credits.
+ */
+
+export type FreeTrialState =
+  | 'unavailable'
+  | 'not_learner'
+  | 'unclaimed'
+  | 'granted'
+  | 'exhausted'
+  | 'pending_review'
+  | 'redeemed'
+  | 'denied'
+  | 'not_offered'
+  | 'email_unverified'
+  | 'vpn_detected'
+  | 'disposable_email';
+
+export type FreeTrialSkill = 'listening' | 'reading' | 'writing' | 'speaking';
+
+export interface FreeTrialSkillCost {
+  skill: FreeTrialSkill;
+  label: string;
+  cost: number;
+  affordable: boolean;
+}
+
+export interface FreeTrialPromo {
+  title: string;
+  text: string;
+  endsAt: string;
+}
+
+export interface FreeTrialActiveAttempt {
+  skill: FreeTrialSkill;
+  contentId: string | null;
+  resumeUrl: string | null;
+  startedAt: string;
+  activeUntil: string;
+}
+
+export interface FreeTrialStatus {
+  mode: string;
+  live: boolean;
+  state: FreeTrialState;
+  allocation: number;
+  balance: number;
+  reserved: number;
+  spent: number;
+  costs: FreeTrialSkillCost[];
+  lowBalanceThreshold: number;
+  lowBalance: boolean;
+  upgradeUrl: string;
+  supportUrl: string;
+  promo: FreeTrialPromo | null;
+  active: FreeTrialActiveAttempt | null;
+  title: string | null;
+  message: string | null;
+}
+
+export interface FreeTrialCatalogItem {
+  id: string;
+  contentId: string;
+  title: string;
+  url: string;
+  cost: number;
+  affordable: boolean;
+}
+
+export interface FreeTrialCatalogSkill {
+  skill: FreeTrialSkill;
+  label: string;
+  cost: number;
+  items: FreeTrialCatalogItem[];
+}
+
+export interface FreeTrialCatalog {
+  status: FreeTrialStatus;
+  professionId: string | null;
+  skills: FreeTrialCatalogSkill[];
+}
+
+/** The verified Subscription & Packages route (the server sends the same address as `upgradeUrl`). */
+export const FREE_TRIAL_UPGRADE_HREF = '/subscriptions';
+
+/** States in which the learner has a Free Practice Centre to look at (everything except "not offered here"). */
+export function freeTrialHasCentre(status: FreeTrialStatus | null | undefined): status is FreeTrialStatus {
+  if (!status || !status.live) return false;
+  return status.state !== 'unavailable' && status.state !== 'not_learner' && status.state !== 'not_offered';
+}
+
+/**
+ * A short, stable browser fingerprint: a SHA-256 of a few coarse browser traits, never the traits themselves. The server keys it
+ * again before storing it, and it is one signal among several (a shared device alone never denies a trial).
+ */
+export async function browserFingerprint(): Promise<string | null> {
+  try {
+    if (typeof window === 'undefined' || !globalThis.crypto?.subtle) return null;
+    const nav = window.navigator;
+    const traits = [
+      nav.userAgent,
+      nav.language,
+      (nav.languages ?? []).join(','),
+      Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
+      `${window.screen?.width ?? 0}x${window.screen?.height ?? 0}x${window.screen?.colorDepth ?? 0}`,
+      String(nav.hardwareConcurrency ?? ''),
+      String((nav as Navigator & { deviceMemory?: number }).deviceMemory ?? ''),
+      String(nav.maxTouchPoints ?? ''),
+    ].join('|');
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(traits));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchFreeTrialStatus(): Promise<FreeTrialStatus> {
+  return apiRequest<FreeTrialStatus>('/v1/free-trial');
+}
+
+/** Claims the trial once (safe to repeat) and re-checks a temporary refusal ("Check Connection Again", email now verified). */
+export async function claimFreeTrial(): Promise<FreeTrialStatus> {
+  const fingerprint = await browserFingerprint();
+  return apiRequest<FreeTrialStatus>('/v1/free-trial/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fingerprint }),
+  });
+}
+
+export async function fetchFreeTrialCatalog(): Promise<FreeTrialCatalog> {
+  return apiRequest<FreeTrialCatalog>('/v1/free-trial/catalog');
+}
+
+/** Records one upgrade click (aggregate analytics on the admin page); never blocks the navigation. */
+export async function recordFreeTrialUpgradeClick(source: string): Promise<void> {
+  try {
+    await apiRequest('/v1/free-trial/upgrade-click', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source }),
+    });
+  } catch {
+    // Analytics only.
+  }
+}
+
+/** The public offer for the website and the ads landing page: whether the trial is live and what it gives. No account data. */
+export interface FreeTrialPublicOffer {
+  live: boolean;
+  credits: number;
+  costs: Array<{ skill: FreeTrialSkill; label: string; cost: number }>;
+  headline: string;
+  text: string;
+  signUpUrl: string;
+}
+
+export async function fetchFreeTrialPublicOffer(): Promise<FreeTrialPublicOffer> {
+  return apiRequest<FreeTrialPublicOffer>('/v1/public/free-trial/offer', { cache: 'no-store' });
+}

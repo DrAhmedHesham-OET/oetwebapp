@@ -32,6 +32,7 @@ import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklis
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
 import { AccessGrantedModal } from '@/components/domain/dashboard/access-granted-modal';
 import { ActiveAccessSection } from '@/components/domain/dashboard/active-access-section';
+import { FreeTrialWelcomeCard } from '@/components/domain/dashboard/free-trial-welcome-card';
 import { OetPerformanceSection } from '@/components/domain/dashboard/oet-performance-section';
 import { PracticeOffersSection } from '@/components/domain/dashboard/practice-offers-section';
 import { StudyPlanSection } from '@/components/domain/dashboard/study-plan-section';
@@ -210,6 +211,10 @@ export default function Dashboard() {
           highlights={dashboardHeroHighlights}
         />
       </div>
+
+      {/* One-time Free Practice Trial welcome card (owner specification 8 Dec 2026): only while one-time mode is live and the
+          account has a trial; outside the data boundary so a slow dashboard feed never hides it. */}
+      <FreeTrialWelcomeCard />
 
       <AsyncStateWrapper
         status={asyncStatus}

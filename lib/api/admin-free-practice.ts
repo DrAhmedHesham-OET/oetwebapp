@@ -466,3 +466,258 @@ export const fetchFreePracticePaidTraining = (search: string, skip: number, take
 /** Admin click only: runs the briefs' examples through the real rules and audits the live tables. Writes nothing. */
 export const runFreePracticeSelfCheck = () =>
   apiRequest<FreePracticeSelfCheckReport>(`${BASE}/self-check`, { method: 'POST' }, WRITE);
+
+// ── One-time Free Practice Trial (owner specification of 8 Dec 2026) ────────────────────────────────────────────
+// Routes under /v1/admin/free-practice/trial (FreeTrialEndpoints.cs, FreeTrialAdminService.cs). The mode switch, the review queue
+// and its actions, the curated catalogue, analytics and the legacy reconciliation. Every write needs a reason and is audited.
+
+export type FreeTrialMode = 'weekly' | 'one_time';
+export type FreeTrialAccountStatus = 'granted' | 'pending_review' | 'denied' | 'not_offered' | 'redeemed';
+export type FreeTrialSkillCode = 'listening' | 'reading' | 'writing' | 'speaking';
+
+export interface FreeTrialAdminConfig {
+  allocation: number;
+  costs: Record<FreeTrialSkillCode, number>;
+  lowBalanceThreshold: number;
+  catalogMax: Record<FreeTrialSkillCode, number>;
+  activeMinutes: Record<FreeTrialSkillCode, number>;
+  settleAbandonedHours: number;
+  retryLimit: number;
+  requireVerifiedEmail: boolean;
+  blockDisposableEmail: boolean;
+  ipRegistrationsBeforeReview: number;
+  ipWindowDays: number;
+  deviceReview: boolean;
+  vpnRestriction: boolean;
+  upgradeUrl: string;
+  supportUrl: string;
+  promoTitle: string;
+  promoText: string;
+  promoStartsAt: string;
+  promoEndsAt: string;
+  promoLive: boolean;
+  publicBanner: boolean;
+  eventRetentionDays: number;
+}
+
+export interface FreeTrialAdminOverview {
+  mode: FreeTrialMode;
+  live: boolean;
+  startsAt: string;
+  config: FreeTrialAdminConfig;
+  counts: Record<FreeTrialAccountStatus, number>;
+  weeklyCampaign: { id: string; name: string; state: string } | null;
+  catalog: Array<{ skill: FreeTrialSkillCode; professionId: string; count: number }>;
+}
+
+export interface FreeTrialAdminAccountRow {
+  userId: string;
+  displayName: string;
+  maskedEmail: string;
+  status: FreeTrialAccountStatus;
+  reasonCodes: string | null;
+  allocated: number;
+  balance: number;
+  reserved: number;
+  spent: number;
+  createdAt: string;
+  grantedAt: string | null;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+}
+
+export interface FreeTrialAdminLinkedAccount {
+  userId: string;
+  displayName: string;
+  maskedEmail: string;
+  source: string;
+  trialStatus: string | null;
+  usedWeeklyFreePractice: boolean;
+  paidAccess: boolean;
+}
+
+export interface FreeTrialAdminLedgerEntry {
+  id: string;
+  kind: string;
+  units: number;
+  balanceAfter: number;
+  reservationId: string | null;
+  skill: string | null;
+  contentId: string | null;
+  reason: string | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface FreeTrialAdminReservation {
+  id: string;
+  skill: string;
+  mode: string;
+  contentId: string | null;
+  units: number;
+  status: string;
+  activeUntil: string;
+  createdAt: string;
+  settledAt: string | null;
+  refundedAt: string | null;
+  outcomeReason: string | null;
+}
+
+export interface FreeTrialAdminEvent {
+  id: string;
+  kind: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface FreeTrialAdminAccountDetail {
+  account: FreeTrialAdminAccountRow;
+  evidence: Record<string, unknown> | null;
+  reviewNote: string | null;
+  linked: FreeTrialAdminLinkedAccount[];
+  ledger: FreeTrialAdminLedgerEntry[];
+  reservations: FreeTrialAdminReservation[];
+  events: FreeTrialAdminEvent[];
+}
+
+export interface FreeTrialAdminAnalytics {
+  days: number;
+  trialsGranted: number;
+  trialsGrantedRecent: number;
+  trialsUsed: number;
+  trialsExhausted: number;
+  creditsAllocated: number;
+  creditsSpent: number;
+  creditsReserved: number;
+  bySkill: Array<{ skill: FreeTrialSkillCode; settledCredits: number; reservedCredits: number; refundedCredits: number; attempts: number; uniqueUsers: number }>;
+  uniqueUsers: number;
+  blockedAttempts: number;
+  blockedAttemptsRecent: number;
+  vpnEvents: number;
+  vpnEventsRecent: number;
+  pendingReviews: number;
+  upgradeClicks: number;
+  upgradeClicksRecent: number;
+  paidConversions: number;
+  paidConversionRate: number;
+  generatedAt: string;
+}
+
+export interface FreeTrialLegacyReconciliation {
+  enrolledAccounts: number;
+  usedFreePractice: number;
+  unusedEnrolments: number;
+  unusedEnrolmentsQualifying: number;
+  unusedEnrolmentsWithPaidAccess: number;
+  openWeeklyWindows: number;
+  rule: string;
+  generatedAt: string;
+}
+
+export interface FreeTrialContentRow {
+  id: string;
+  skill: FreeTrialSkillCode;
+  professionId: string;
+  contentId: string;
+  title: string;
+  sortOrder: number;
+  active: boolean;
+  qualityApproved: boolean;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  published: boolean;
+  url: string;
+}
+
+export interface FreeTrialContentList {
+  items: FreeTrialContentRow[];
+  limits: Record<FreeTrialSkillCode, number>;
+  costs: Record<FreeTrialSkillCode, number>;
+}
+
+export interface FreeTrialContentCandidate {
+  contentId: string;
+  title: string;
+  professionId: string | null;
+}
+
+const TRIAL = `${BASE}/trial`;
+
+function send<T>(path: string, method: string, body?: unknown): Promise<T> {
+  return apiRequest<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }, WRITE);
+}
+
+export const fetchFreeTrialAdminOverview = () => apiRequest<FreeTrialAdminOverview>(TRIAL);
+
+export const fetchFreeTrialAdminAnalytics = (days: number) => apiRequest<FreeTrialAdminAnalytics>(`${TRIAL}/analytics?days=${days}`);
+
+export const fetchFreeTrialReconciliation = () => apiRequest<FreeTrialLegacyReconciliation>(`${TRIAL}/reconciliation`);
+
+export const applyFreeTrialReconciliation = (reason: string) =>
+  send<{ pausedCampaign: string | null }>(`${TRIAL}/reconciliation/apply`, 'POST', { reason, confirm: true });
+
+/** Switches between the weekly campaigns and the one-time trial (mutually exclusive). Switching to one-time pauses the active weekly campaign. */
+export const setFreeTrialMode = (mode: FreeTrialMode, startsAt: string | null, reason: string) =>
+  send<{ mode: FreeTrialMode; startsAt: string | null; pausedCampaign: string | null }>(`${TRIAL}/mode`, 'PUT', { mode, startsAt, reason, confirm: true });
+
+export const fetchFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; skip: number; take: number }) => {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.reason) q.set('reason', params.reason);
+  if (params.search) q.set('search', params.search);
+  q.set('skip', String(params.skip));
+  q.set('take', String(params.take));
+  return apiRequest<{ total: number; skip: number; take: number; items: FreeTrialAdminAccountRow[] }>(`${TRIAL}/accounts?${q.toString()}`);
+};
+
+export const exportFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; format: 'csv' | 'xlsx' }) => {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.reason) q.set('reason', params.reason);
+  if (params.search) q.set('search', params.search);
+  q.set('format', params.format);
+  return apiRequest<{ fileName: string; mime: string; contentBase64: string }>(`${TRIAL}/accounts/export?${q.toString()}`);
+};
+
+export const fetchFreeTrialAccount = (query: string) =>
+  apiRequest<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/detail?query=${encodeURIComponent(query)}`);
+
+export const approveFreeTrialAccount = (userId: string, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/approve`, 'POST', { reason, confirm: true });
+
+export const denyFreeTrialAccount = (userId: string, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/deny`, 'POST', { reason, confirm: true });
+
+export const linkFreeTrialAccounts = (userId: string, other: string, note: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/links`, 'POST', { other, note });
+
+export const unlinkFreeTrialAccounts = (userId: string, otherUserId: string, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(
+    `${TRIAL}/accounts/${encodeURIComponent(userId)}/links/${encodeURIComponent(otherUserId)}?reason=${encodeURIComponent(reason)}`,
+    'DELETE',
+  );
+
+/** Corrects a wallet: a positive delta restores credits (never above what was spent), a negative one removes unused credits. */
+export const adjustFreeTrialAccount = (userId: string, delta: number, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/adjust`, 'POST', { delta, reason, confirm: true });
+
+export const fetchFreeTrialContent = (skill?: string, professionId?: string) => {
+  const q = new URLSearchParams();
+  if (skill) q.set('skill', skill);
+  if (professionId) q.set('professionId', professionId);
+  const query = q.toString();
+  return apiRequest<FreeTrialContentList>(`${TRIAL}/content${query ? `?${query}` : ''}`);
+};
+
+export const searchFreeTrialContent = (skill: string, professionId: string, query: string) =>
+  apiRequest<FreeTrialContentCandidate[]>(
+    `${TRIAL}/content/search?skill=${encodeURIComponent(skill)}&professionId=${encodeURIComponent(professionId)}&q=${encodeURIComponent(query)}`,
+  );
+
+export const addFreeTrialContent = (body: { skill: string; professionId: string; contentId: string; sortOrder?: number; approve: boolean }) =>
+  send<FreeTrialContentRow>(`${TRIAL}/content`, 'POST', body);
+
+export const updateFreeTrialContent = (id: string, body: { sortOrder?: number; active?: boolean; qualityApproved?: boolean }) =>
+  send<FreeTrialContentRow>(`${TRIAL}/content/${encodeURIComponent(id)}`, 'PATCH', body);
+
+export const removeFreeTrialContent = (id: string) => send<void>(`${TRIAL}/content/${encodeURIComponent(id)}`, 'DELETE');

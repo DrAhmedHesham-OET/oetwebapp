@@ -1,0 +1,165 @@
+namespace OetLearner.Api.Services.TunableConfig;
+
+/// <summary>
+/// One-time 600-credit Free Practice Trial (owner specification of 8 Dec 2026, docs/FREE-TRIAL-600-CREDITS-2026-12-08.md).
+/// Every knob of the trial is here and is edited on Admin > Marketing > Free practice campaign > One-time trial
+/// (or Admin > Settings > All backend tunables), audited, within about 20 seconds in every process.
+/// </summary>
+public static partial class Tunables
+{
+    private const string AreaFreeTrial = "Free practice trial (one-time 600 credits)";
+
+    public static readonly Tunable<string> FreeTrialMode = Choice(
+        "free_trial.mode", AreaFreeTrial, "Free practice mode",
+        "'weekly': the recurring Free Practice Campaign (allowance per day, week or month) works as before. 'one_time': every eligible learner gets ONE free trial wallet (default 600 credits) that never refills; the weekly campaign grants nothing while this is on (attempts it already paid for still resume) and its history is kept. The two modes are mutually exclusive. Change it with the mode switch on the One-time trial tab, which also pauses an active weekly campaign and records an audit entry.",
+        "weekly", ["weekly", "one_time"]);
+
+    public static readonly Tunable<string> FreeTrialStartsAt = Text(
+        "free_trial.one_time_starts_at", AreaFreeTrial, "One-time trial start (UTC, optional)",
+        "Optional ISO date-time in UTC (for example 2027-01-01T00:00:00Z). While the mode is 'one_time' and this time is still in the future, the weekly campaign keeps working and the trial is not yet offered. Blank: the trial starts as soon as the mode is 'one_time'.",
+        "");
+
+    public static readonly Tunable<int> FreeTrialAllocation = Int(
+        "free_trial.allocation", AreaFreeTrial, "Free trial credits",
+        "Credits granted ONCE to an eligible learner (default 600). A change applies to trials granted after it; a wallet already granted is never topped up or reduced by it.",
+        600, 100, 5000, "credits");
+
+    public static readonly Tunable<int> FreeTrialCostListening = Int(
+        "free_trial.cost_listening", AreaFreeTrial, "Cost of a full Listening test",
+        "Free trial credits one full Listening test costs (default 100).", 100, 1, 5000, "credits");
+
+    public static readonly Tunable<int> FreeTrialCostReading = Int(
+        "free_trial.cost_reading", AreaFreeTrial, "Cost of a full Reading test",
+        "Free trial credits one full Reading test costs (default 100).", 100, 1, 5000, "credits");
+
+    public static readonly Tunable<int> FreeTrialCostWriting = Int(
+        "free_trial.cost_writing", AreaFreeTrial, "Cost of a Writing assessment",
+        "Free trial credits one Writing letter (computer or paper) costs (default 200).", 200, 1, 5000, "credits");
+
+    public static readonly Tunable<int> FreeTrialCostSpeaking = Int(
+        "free_trial.cost_speaking", AreaFreeTrial, "Cost of a Live Virtual Patient card",
+        "Free trial credits one Live Virtual Patient Speaking card costs (default 200).", 200, 1, 5000, "credits");
+
+    public static readonly Tunable<int> FreeTrialLowBalanceThreshold = Int(
+        "free_trial.low_balance_threshold", AreaFreeTrial, "Low balance message threshold",
+        "When the free credits left are above 0 and at or below this number, the learner sees the low balance message with the Subscriptions & Packages link (default 200).",
+        200, 0, 5000, "credits");
+
+    public static readonly Tunable<bool> FreeTrialRequireVerifiedEmail = Bool(
+        "free_trial.require_verified_email", AreaFreeTrial, "Require a verified email",
+        "On (default): the trial is granted only after the learner has verified their email address; until then they see the 'verify your email' message with a resend button.",
+        true);
+
+    public static readonly Tunable<bool> FreeTrialBlockDisposableEmail = Bool(
+        "free_trial.block_disposable_email", AreaFreeTrial, "Reject disposable email addresses",
+        "On (default): an account whose email is on a temporary/disposable email domain is not granted the trial (it can still sign in and buy).",
+        true);
+
+    public static readonly Tunable<IReadOnlyList<string>> FreeTrialDisposableDomainsExtra = Csv(
+        "free_trial.disposable_domains_extra", AreaFreeTrial, "Extra disposable email domains",
+        "Comma-separated domains to treat as disposable in addition to the built-in list (for example tempmail.example).",
+        "");
+
+    public static readonly Tunable<int> FreeTrialIpRegistrationsBeforeReview = Int(
+        "free_trial.ip_registrations_before_review", AreaFreeTrial, "Trials per network before review",
+        "How many free trials may be granted automatically from one network address within the window below (default 2). The next one is held for admin review, never refused outright: a shared network alone is not proof of a duplicate.",
+        2, 1, 100, "trials");
+
+    public static readonly Tunable<int> FreeTrialIpWindowDays = Int(
+        "free_trial.ip_window_days", AreaFreeTrial, "Network window",
+        "The period in which trials from one network address are counted (default 30 days).", 30, 1, 365, "days");
+
+    public static readonly Tunable<bool> FreeTrialDeviceReview = Bool(
+        "free_trial.device_review", AreaFreeTrial, "Review a device shared with another trial",
+        "On (default): when the app device ID or browser fingerprint was already used by another account that holds or used a free trial, the new claim is held for admin review (never refused automatically).",
+        true);
+
+    public static readonly Tunable<bool> FreeTrialVpnRestriction = Bool(
+        "free_trial.vpn_restriction", AreaFreeTrial, "Restrict trial use over VPN, proxy or Tor",
+        "On (default): when the network lookup says with high confidence that the learner is behind a VPN, proxy, relay or Tor, the trial cannot be claimed or spent until they reconnect without it ('VPN or Proxy Detected'). Sign-in, paid access and everything else are unaffected. Needs the IP intelligence key; without it nothing is restricted.",
+        true);
+
+    public static readonly Tunable<int> FreeTrialActiveMinutesListening = Int(
+        "free_trial.active_minutes_listening", AreaFreeTrial, "Listening attempt time limit",
+        "How long a free Listening test counts as the one active free attempt before another free activity may start (default 60 minutes). Submitting earlier frees it at once.",
+        60, 10, 600, "minutes");
+
+    public static readonly Tunable<int> FreeTrialActiveMinutesReading = Int(
+        "free_trial.active_minutes_reading", AreaFreeTrial, "Reading attempt time limit",
+        "How long a free Reading test counts as the one active free attempt (default 80 minutes). Submitting earlier frees it at once.",
+        80, 10, 600, "minutes");
+
+    public static readonly Tunable<int> FreeTrialActiveMinutesWriting = Int(
+        "free_trial.active_minutes_writing", AreaFreeTrial, "Writing attempt time limit",
+        "How long a free Writing letter counts as the one active free attempt (default 75 minutes). Its result being delivered frees it at once.",
+        75, 10, 1440, "minutes");
+
+    public static readonly Tunable<int> FreeTrialActiveMinutesSpeaking = Int(
+        "free_trial.active_minutes_speaking", AreaFreeTrial, "Speaking attempt time limit",
+        "How long a free Live Virtual Patient card counts as the one active free attempt (default 40 minutes). Its result being delivered frees it at once.",
+        40, 10, 1440, "minutes");
+
+    public static readonly Tunable<int> FreeTrialSettleAbandonedHours = Int(
+        "free_trial.settle_abandoned_hours", AreaFreeTrial, "Settle an unfinished Writing or Speaking attempt after",
+        "A Writing or Speaking attempt whose result was never delivered and that was never refunded for a platform or provider failure is settled (the credits stay used: abandonment is not refunded) this many hours after it started (default 48).",
+        48, 2, 720, "hours");
+
+    public static readonly Tunable<int> FreeTrialRetryLimit = Int(
+        "free_trial.retry_limit", AreaFreeTrial, "Refunds per learner",
+        "How many platform or provider failure refunds one learner can receive automatically (default 3). After that a failed attempt is still never charged twice, but further refunds are left to an admin correction.",
+        3, 0, 50, "refunds");
+
+    public static readonly Tunable<int> FreeTrialMaxListening = Int(
+        "free_trial.catalog_max_listening", AreaFreeTrial, "Listening items per profession",
+        "Most Listening tests the Free Practice Centre lists per profession (default 6).", 6, 1, 30, "items");
+
+    public static readonly Tunable<int> FreeTrialMaxReading = Int(
+        "free_trial.catalog_max_reading", AreaFreeTrial, "Reading items per profession",
+        "Most Reading tests the Free Practice Centre lists per profession (default 6).", 6, 1, 30, "items");
+
+    public static readonly Tunable<int> FreeTrialMaxWriting = Int(
+        "free_trial.catalog_max_writing", AreaFreeTrial, "Writing items per profession",
+        "Most Writing tasks the Free Practice Centre lists per profession (default 4).", 4, 1, 30, "items");
+
+    public static readonly Tunable<int> FreeTrialMaxSpeaking = Int(
+        "free_trial.catalog_max_speaking", AreaFreeTrial, "Speaking items per profession",
+        "Most Live Virtual Patient cards the Free Practice Centre lists per profession (default 4).", 4, 1, 30, "items");
+
+    public static readonly Tunable<string> FreeTrialUpgradeUrl = Text(
+        "free_trial.upgrade_url", AreaFreeTrial, "Upgrade destination",
+        "Where every 'Subscriptions & Packages' button of the trial goes (default https://app.oetwithdrhesham.co.uk/subscriptions).",
+        "https://app.oetwithdrhesham.co.uk/subscriptions");
+
+    public static readonly Tunable<string> FreeTrialSupportUrl = Text(
+        "free_trial.support_url", AreaFreeTrial, "Contact Support destination",
+        "Where the 'Contact Support' button of the 'Your Free Trial Is Under Review' message goes (default the in-app support page).",
+        "/support");
+
+    public static readonly Tunable<string> FreeTrialPromoTitle = Text(
+        "free_trial.promo_title", AreaFreeTrial, "Offer title",
+        "Title of the time-limited offer shown on the 'Ready to Take Your OET Preparation Further?' message, for example 'New Year offer'. Shown only between the offer start and end below.",
+        "New Year offer");
+
+    public static readonly Tunable<string> FreeTrialPromoText = Text(
+        "free_trial.promo_text", AreaFreeTrial, "Offer text",
+        "One or two sentences describing the offer (blank hides the offer even inside its dates).",
+        "");
+
+    public static readonly Tunable<string> FreeTrialPromoStartsAt = Text(
+        "free_trial.promo_starts_at", AreaFreeTrial, "Offer start (UTC)",
+        "ISO date-time in UTC when the offer starts showing (blank: not shown).", "");
+
+    public static readonly Tunable<string> FreeTrialPromoEndsAt = Text(
+        "free_trial.promo_ends_at", AreaFreeTrial, "Offer end (UTC)",
+        "ISO date-time in UTC when the offer stops showing (blank: not shown).", "");
+
+    public static readonly Tunable<bool> FreeTrialPublicBanner = Bool(
+        "free_trial.public_banner", AreaFreeTrial, "Show the free trial on the website and ads page",
+        "On (default): while the one-time trial is live, the public website and the ads landing page show the '600 free practice credits' banner. Off hides it there; the app itself is unchanged.",
+        true);
+
+    public static readonly Tunable<int> FreeTrialEventRetentionDays = Int(
+        "free_trial.event_retention_days", AreaFreeTrial, "Keep protection events for",
+        "Days the trial's protection and analytics events (hashed network and device identifiers, reason codes) are kept before they are deleted automatically (default 365). The wallet and its ledger are kept with the account and erased with it.",
+        365, 30, 3650, "days");
+}

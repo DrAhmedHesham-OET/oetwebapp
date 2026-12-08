@@ -222,7 +222,7 @@ public sealed class WritingPaperService(
         // upload is accepted (SubmitAsync), so an attempt abandoned before that spends nothing.
         var promo = freePractice is null
             ? FreePracticeAvailability.None
-            : await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Writing, "paper", ct);
+            : await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Writing, "paper", scenarioId.ToString("D"), ct);
         if (promo.UnitAvailable)
         {
             return;
@@ -255,6 +255,8 @@ public sealed class WritingPaperService(
             }
             if (featured.Id != scenarioId)
             {
+                // A task of the one-time trial's catalogue the trial cannot pay for now answers with the trial's own message.
+                if (promo.TrialRefusal is not null) throw promo.TrialRefusal;
                 throw ApiException.PaymentRequired("free_tier_featured_item_only", "Free Writing access is limited to the featured case-note task for your profession.");
             }
         }
@@ -584,7 +586,7 @@ public sealed class WritingPaperService(
         {
             var reference = WritingCreditReferences.Start(
                 userId, attempt.ScenarioId, await WritingCreditReferences.GradedCountAsync(db, userId, attempt.ScenarioId, ct));
-            var promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "paper", reference, ct);
+            var promo = await freePractice.TryReserveAsync(userId, FreePracticeSkills.Writing, "paper", reference, attempt.ScenarioId.ToString("D"), ct);
             if (promo.Covered)
             {
                 promoKey = reference;

@@ -25,7 +25,7 @@ public static class FreePracticeLearnerEndpoints
             return Results.Ok(new
             {
                 covered = availability.Eligible,
-                samplesStandDown = availability.Eligible && Tunables.FreePracticeSamplesInsidePool.Value,
+                samplesStandDown = !FreeTrialMode.IsOneTimeNow && availability.Eligible && Tunables.FreePracticeSamplesInsidePool.Value,
             });
         });
 
