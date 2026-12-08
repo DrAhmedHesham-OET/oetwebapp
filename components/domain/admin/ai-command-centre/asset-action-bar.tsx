@@ -252,6 +252,22 @@ export default function AssetActionBar({ versionId, refreshKey = '', onChanged, 
               Run with fallback model{withFallbackUsd !== null ? ` (about ${usd(withFallbackUsd)})` : ''}
             </Button>
           ) : null}
+          {allowed('retry_review') ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              title="The last review stopped for a technical reason. Retry resumes it; reviewers that already answered are not paid again."
+              onClick={() =>
+                void run(async () => {
+                  await aiCommandCentreApi.retryFailedReview(versionId);
+                  return 'The review is ready to run again. Press Start review: it resumes the same review, and reviewers that already answered are not paid again.';
+                })
+              }
+            >
+              Retry review
+            </Button>
+          ) : null}
           {allowed('stop_review') ? (
             <Button
               size="sm"

@@ -221,13 +221,13 @@ public sealed class AiccReviewService(
                 continue;
             }
 
-            var primary = await AverageCallCostAsync(role, cfg, sample, ct);
+            var primary = await AverageCallCostAsync(role, cfg, plan.Skill, sample, ct);
             var perCall = Price(primary.Average ?? unmeasured, cfg.Provider);
             total += perCall;
             decimal? fallbackUsd = null;
             if (cfg.Fallback is { } fallback)
             {
-                fallbackUsd = Price((await AverageCallCostAsync(role, fallback, sample, ct)).Average ?? unmeasured, fallback.Provider);
+                fallbackUsd = Price((await AverageCallCostAsync(role, fallback, plan.Skill, sample, ct)).Average ?? unmeasured, fallback.Provider);
                 fallbackExtra += fallbackUsd.Value;
             }
 
@@ -237,7 +237,7 @@ public sealed class AiccReviewService(
         }
 
         var measured = roles.Count(r => r.SampleSize > 0);
-        var basis = "Estimate only: one call per reviewer. " + measured + " of " + roles.Count + " reviewer(s) are priced from their last successful calls in the ledger (up to "
+        var basis = "Estimate only: one call per reviewer, priced from earlier reviews in the same factory. " + measured + " of " + roles.Count + " reviewer(s) are priced from their last successful calls in the ledger (up to "
             + sample + " each); the rest use the default of $" + AiccSpend.Usd(unmeasured) + " per call (Tunables: Estimated cost of one reviewer call). A repair call adds to it."
             + (plan.DynamicRoles.Count > 0 ? " " + plan.DynamicRoles.Count + " simulation role(s) of this profile are not priced here." : "")
             + (resumed > 0 ? " The last review stopped part-way: starting again resumes it, keeps the " + resumed + " reviewer(s) that already answered and does not pay for them again." : "")
@@ -320,14 +320,23 @@ public sealed class AiccReviewService(
         return set;
     }
 
-    private async Task<(decimal? Average, int Sample)> AverageCallCostAsync(string role, ReviewerCfg cfg, int sample, CancellationToken ct)
+    private async Task<(decimal? Average, int Sample)> AverageCallCostAsync(string role, ReviewerCfg cfg, string skill, int sample, CancellationToken ct)
     {
         var provider = cfg.Provider;
         var model = cfg.Model;
+        // Same factory only: a Writing reviewer reads case notes and a letter (about 22k characters) and costs several times a Speaking card review (about 8k),
+        // so a mixed average made the Writing estimate about a third of the real cost (bulk review test, 8 Dec 2026).
         // The snapshot keeps the model the provider reported, which may be a dated form of the model that was asked for.
-        var ids = await db.AiccReviewerInputSnapshots.AsNoTracking()
-            .Where(s => s.Role == role && s.Status == "ok" && s.LedgerEntryId != null && s.Provider == provider && (s.Model == model || s.Model.StartsWith(model)))
-            .OrderByDescending(s => s.CreatedAt).Take(sample).Select(s => s.LedgerEntryId!).ToListAsync(ct);
+        var ids = await (
+                from s in db.AiccReviewerInputSnapshots.AsNoTracking()
+                join r in db.AiccReviewRuns.AsNoTracking() on s.ReviewRunId equals r.Id
+                join v in db.AiccAssetVersions.AsNoTracking() on r.AssetVersionId equals v.Id
+                join a in db.AiccAssets.AsNoTracking() on v.AssetId equals a.Id
+                where a.Skill == skill && s.Role == role && s.Status == "ok" && s.LedgerEntryId != null && s.Provider == provider
+                      && (s.Model == model || s.Model.StartsWith(model))
+                orderby s.CreatedAt descending
+                select s.LedgerEntryId!)
+            .Take(sample).ToListAsync(ct);
         if (ids.Count == 0) return (null, 0);
         var costs = await db.AiccLedgerEntries.AsNoTracking().Where(l => ids.Contains(l.Id))
             .Select(l => new { l.EstimatedCostUsd, l.ActualChargeUsd }).ToListAsync(ct);
@@ -497,6 +506,12 @@ public sealed class AiccReviewService(
         }, ct);
     }
 
+    /// <summary>True when the version is BLOCKED only because its latest model review failed for a technical reason (FailRunAsync: run failed with a BLOCKED result,
+    /// and the version changed at or after the run ended). The one rule behind both the Retry action shown on the version screen and the release itself.</summary>
+    public static bool FailedForTechnicalReason(string versionStatus, DateTimeOffset versionUpdatedAt, AiccReviewRun? latestModelRun)
+        => versionStatus == AiccAssetStatuses.Blocked && latestModelRun is { Status: "failed", CompletedAt: not null }
+           && latestModelRun.Result == AiccAssetStatuses.Blocked && versionUpdatedAt >= latestModelRun.CompletedAt;
+
     public async Task ReleaseFailedReviewAsync(string versionId, AiccActor actor, CancellationToken ct)
     {
         if (!actor.IsHuman || !actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Retrying a review needs the Content Editor role.");
@@ -509,8 +524,7 @@ public sealed class AiccReviewService(
                 .Where(r => r.AssetVersionId == versionId && r.Profile != ValidatorsProfile).OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
             // FailRunAsync records the run's end BEFORE it blocks the version, so a version blocked by the failure changed at or after that moment; one a person
             // blocked while the review was still running changed before it, and keeps its block.
-            if (version.Status != AiccAssetStatuses.Blocked || run is null || run.Status != "failed" || run.Result != AiccAssetStatuses.Blocked
-                || run.CompletedAt is null || version.UpdatedAt < run.CompletedAt)
+            if (!FailedForTechnicalReason(version.Status, version.UpdatedAt, run))
                 throw ApiException.Conflict("aicc_retry_not_technical",
                     "Only a version whose review stopped for a technical reason can be retried. This one was blocked by its content, its checks or a person: open it, correct it and check it again.");
 

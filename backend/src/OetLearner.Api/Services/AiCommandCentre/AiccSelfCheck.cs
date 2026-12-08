@@ -201,6 +201,17 @@ public static class AiccSelfCheck
             && !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated), SuperAdmin)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Blocked, AiccAssetStatuses.CodeValidated), Platform),
             "only the retry of a failed review does it; a block by content, checks or a person stays");
+        {
+            var ended = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+            AiccReviewRun Run(string st, string? result) => new() { Status = st, Result = result, CompletedAt = ended };
+            Check("Authority", "Retry is offered only for a review that failed for a technical reason",
+                AiccReviewService.FailedForTechnicalReason(AiccAssetStatuses.Blocked, ended, Run("failed", AiccAssetStatuses.Blocked))
+                && !AiccReviewService.FailedForTechnicalReason(AiccAssetStatuses.Blocked, ended.AddMinutes(-1), Run("failed", AiccAssetStatuses.Blocked))
+                && !AiccReviewService.FailedForTechnicalReason(AiccAssetStatuses.Blocked, ended, Run("failed", null))
+                && !AiccReviewService.FailedForTechnicalReason(AiccAssetStatuses.Blocked, ended, Run("completed", AiccAssetStatuses.Blocked))
+                && !AiccReviewService.FailedForTechnicalReason(AiccAssetStatuses.NeedsRevision, ended, Run("failed", AiccAssetStatuses.Blocked)),
+                "a block by a person before the run ended, a stopped run or a content verdict is never retried");
+        }
         Check("Authority", "A Content Editor cannot approve; a Super Admin can",
             !AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), Editor)
             && AiccStateMachine.AuthorityAllows(AiccStateMachine.RequiredAuthority(AiccAssetStatuses.Pass, AiccAssetStatuses.Approved), SuperAdmin), "approval is Super Admin only");

@@ -86,7 +86,16 @@ Writing reviews should be read as a lower bound.
 - Bulk approve and bulk publish of items that DID pass review: the harness never approves (owner-only action).
 - Speaking patient testing after review stays the separate, single-card stage it was before.
 
-## Known gap
+## Faults fixed after the test (8 Dec 2026)
 
-The single-item version page has no Retry button for a review that failed for a technical reason; the release (`ReleaseFailedReviewAsync`)
-is reached from the bulk tab's Retry only. On the single-item page such a version still needs a corrected version, as before.
+1. **Writing review estimate about three times too low.** Root cause (production ledger): the estimate averaged each reviewer's last 20 calls across
+   BOTH factories, so 108 Speaking card reviews (about USD 0.05-0.06 per call, about 8k characters of input) drowned out the Writing reviews (clinical
+   reviewer about USD 0.36 per call, about 22k characters). Fix: the average now uses only earlier reviews from the same factory
+   (`AiccReviewService.AverageCallCostAsync`). With today's ledger a Writing review is now estimated close to the measured USD 0.57 to 0.61 per letter instead of about USD 0.20.
+2. **No Retry on the single-item page.** The version workflow now shows **Retry review** when, and only when, the latest review stopped for a
+   technical reason (one shared rule, `AiccReviewService.FailedForTechnicalReason`, used by the button, the bulk tab and the release; endpoint
+   `POST /v1/admin/ai-command-centre/versions/{id}/review/retry`, Content Editor). It returns the version to "automatic checks passed"; Start review then
+   resumes the same run with its normal cost confirmation, and reviewers that already answered are not paid again. Self-check row
+   "Retry is offered only for a review that failed for a technical reason".
+
+Both: not tested - owner QA (compiled by Build images only).

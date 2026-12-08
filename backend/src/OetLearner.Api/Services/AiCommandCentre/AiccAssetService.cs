@@ -345,6 +345,11 @@ public sealed class AiccAssetService(
         else if (signers < required) approvalsShort = "This version has " + signers + " of the " + required + " required human approval(s).";
         var pastPublications = await db.AiccPublications.AsNoTracking().AnyAsync(p => p.AssetVersionId == versionId, ct);
 
+        var technicalFailure = AiccReviewService.FailedForTechnicalReason(status, version.UpdatedAt, review);
+        string? retryReview = null;
+        if (!technicalFailure) retryReview = "Only a version whose review stopped for a technical reason can be retried.";
+        else if (!actor.CanEdit) retryReview = "Retrying a review needs the Content Editor role.";
+
         string? startReview = null;
         if (!Tunables.AiccReviewEnabled.Value)
             startReview = "Model reviews are switched off. Turn on 'Run independent model reviews' on the Tunables page.";
@@ -357,6 +362,8 @@ public sealed class AiccAssetService(
             startReview = "Run the automatic checks first: only a version that passed them can be reviewed.";
         else if (status == AiccAssetStatuses.InReview || status == AiccAssetStatuses.ReReview)
             startReview = "A review of this version is already queued or running.";
+        else if (technicalFailure)
+            startReview = "The last review stopped for a technical reason (a provider error, a time-out or a restart). Press Retry review: it resumes the same review and does not pay again for reviewers that already answered.";
         else if (status == AiccAssetStatuses.NeedsRevision || status == AiccAssetStatuses.Blocked || status == AiccAssetStatuses.Revising)
             startReview = "This version was stopped or needs changes. Save a corrected version, run the automatic checks on it, then review that version.";
         else if (status == AiccAssetStatuses.Pass || status == AiccAssetStatuses.PassWithMinorFindings)
@@ -402,7 +409,7 @@ public sealed class AiccAssetService(
         AiccStatusAction Action(string key, string? refusal) => new(key, refusal is null, refusal);
         var actions = new List<AiccStatusAction>
         {
-            Action("start_review", startReview), Action("stop_review", stopReview), Action("approve", approve), Action("stage", stage),
+            Action("start_review", startReview), Action("stop_review", stopReview), Action("retry_review", retryReview), Action("approve", approve), Action("stage", stage),
             Action("publish", publish), Action("unpublish", unpublish), Action("rollback", rollback),
         };
 

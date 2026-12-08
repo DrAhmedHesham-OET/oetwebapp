@@ -251,7 +251,7 @@ export interface AccReviewEstimate {
   batch?: boolean;
 }
 
-export type AccActionKey = 'start_review' | 'stop_review' | 'approve' | 'stage' | 'publish' | 'unpublish' | 'rollback';
+export type AccActionKey = 'start_review' | 'stop_review' | 'retry_review' | 'approve' | 'stage' | 'publish' | 'unpublish' | 'rollback';
 
 /** Everything the one-screen workflow shows about a version. The server builds it from database reads only and decides every `allowed`. */
 export interface AccApprovalStatus {
@@ -632,6 +632,8 @@ export const aiCommandCentreApi = {
   /** Stops a queued or running review (for example one lost when the worker restarted) and returns the version to code-validated so a review can start again. */
   stopReview: (versionId: string, reason?: string) =>
     apiClient.post<AccReviewRun>(`${base}/versions/${encodeURIComponent(versionId)}/review/stop`, { reason }),
+  retryFailedReview: (versionId: string) =>
+    apiClient.post<{ versionId: string; status: string }>(`${base}/versions/${encodeURIComponent(versionId)}/review/retry`, {}),
   reviews: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews`),
   reviewSnapshots: (versionId: string) => apiClient.get<AccReviewDetail>(`${base}/versions/${encodeURIComponent(versionId)}/reviews/snapshots`),
   adjudicate: (findingId: string, decision: 'upheld' | 'dismissed' | 'resolved', reason: string) =>

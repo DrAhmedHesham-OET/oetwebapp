@@ -269,6 +269,15 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await reviews.StopReviewAsync(versionId, body?.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // Releases a version whose review failed for a technical reason back to code-validated, so Start review resumes the same run (reviewers that already
+        // answered are not paid again). Refused for a version blocked by its content, its checks or a person.
+        g.MapPost("/versions/{versionId}/review/retry", async (string versionId, HttpContext http, IAiccReviewService reviews, CancellationToken ct) =>
+            {
+                await reviews.ReleaseFailedReviewAsync(versionId, AiccActor.FromPrincipal(http.User), ct);
+                return Results.Ok(new { versionId, status = AiccAssetStatuses.CodeValidated });
+            })
+            .WithAdminWrite("AdminAiccEdit");
+
         g.MapGet("/versions/{versionId}/reviews", async (string versionId, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.GetReviewsAsync(versionId, includeSnapshots: false, ct)))
             .WithAdminRead("AdminAiccReview");
