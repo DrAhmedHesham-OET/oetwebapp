@@ -290,7 +290,8 @@ export async function main() {
     const signIn = (learner) => session(learner.email, learner.password, deriveDeviceId(`${RUN_KEY}:mec-${learner.key}`));
     const detailOf = async (sid) => must(await admin('GET', `/v1/admin/mock-exams/sittings/${sid}`), 'admin detail');
     const messagesOf = async (sid, kind) => ((await detailOf(sid)).messages || []).filter((m) => m.kind === kind);
-    const policy = await must(await admin('GET', '/v1/mock-exams/policy'), 'policy');
+    // The policy endpoint sits behind the release gate, so a staff-listed learner reads it (an admin is not staff-listed).
+    const policy = await must(await (await signIn(L.full))('GET', '/v1/mock-exams/policy'), 'policy');
     const policyVersion = policy.version ?? policy.policyVersion;
 
     // ── Answer keys of the test papers (admin structure; the learner never sees them) ──
