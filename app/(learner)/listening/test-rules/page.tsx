@@ -143,7 +143,6 @@ export default function ListeningTestRulesPage() {
             title: 'Start your Listening attempt',
             description: 'Choose computer-based practice or exam mode. The real-exam flow is one-play with no replay.',
             primaryAction: { label: 'Open Listening Home', href: '/listening' },
-            secondaryAction: { label: 'View Mocks', href: '/mocks' },
           }}
         />
       </MotionSection>

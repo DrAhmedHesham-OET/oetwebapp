@@ -177,9 +177,8 @@ export default function ConversationPage() {
           <LearnerEmptyState
             icon={MessageSquare}
             title="No scenario types are currently enabled"
-            description="AI conversation scenarios will appear here once they are published. Use speaking role plays or mocks while this module is being prepared."
+            description="AI conversation scenarios will appear here once they are published. Use speaking role plays while this module is being prepared."
             primaryAction={{ label: 'Open Speaking', href: '/speaking' }}
-            secondaryAction={{ label: 'Open Mocks', href: '/mocks' }}
           />
         )}
       </section>

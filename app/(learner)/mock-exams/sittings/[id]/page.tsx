@@ -263,7 +263,7 @@ export default function MockExamSittingPage() {
         <section className="space-y-3">
           <LearnerSurfaceSectionHeader
             title="Your Mock parts"
-            description="Each part opens in order. No score is shown during the timed exam; each score appears as soon as that part is assessed, and answers open when the whole Mock is complete."
+            description="Each part opens in order. No score is shown during the timed exam; each score appears as soon as that part is assessed, and answers open when the whole Mock is complete. These are practice Mock scores, not official OET results."
           />
           <ul className="space-y-2">
             {sections.map((section) => {
@@ -283,6 +283,13 @@ export default function MockExamSittingPage() {
                           <p className="text-sm text-navy tabular-nums">Time left: {remaining(deadline - serverNow)}</p>
                         ) : null}
                         {section.submittedAt ? <p className="text-xs text-muted">Submitted {format(section.submittedAt)}</p> : null}
+                        {section.component === 'speaking' && section.route === 'mentor' && (section.state === 'locked' || section.state === 'ready') ? (
+                          <p className="text-xs text-muted">
+                            {sitting.booking?.status === 'confirmed'
+                              ? `Booked: ${format(sitting.booking.startUtc, 'dateTimeZone')}`
+                              : 'Not booked yet. Book your appointment in the Real Speaking Mentor section.'}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge variant={section.state === 'scored' ? 'success' : section.state === 'not_completed' || section.state === 'forfeited' ? 'danger' : 'muted'}>

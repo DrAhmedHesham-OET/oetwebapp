@@ -38,6 +38,10 @@ path needs a real purchase).
 - Prices stay in Admin > Billing > Pricing: the package £45, the subscriber add-on **£25 now** (the factory seed now says
   25, matching the brief; the live price is whatever the admin row says), **£32 is the future** subscriber price, set by
   the owner in Admin when it applies. No price is hard-coded in the page or the Buy button.
+- **Live price correction (owner popup, 9 Dec 2026, close-out brief of 8 Dec 2026):** the live add-on row
+  `tutor-book-addon` was still £32 (last edited 6 Nov 2026). The owner chose "Set it to £25 now"; it is set through the
+  audited admin add-on update (a new catalogue version, every other field unchanged) by phase `tutor-book-closeout` of the
+  manual workflow `report-30nov-qa` (`scripts/qa/tutor-book-closeout.mjs`). The promotion page never mentions the £25 price.
 
 ## 3. Admin controls (Admin > Settings > All backend tunables > Tutor Book)
 
@@ -66,3 +70,12 @@ from `GET /v1/admin/tutor-book/digital-reservations`.
 1. Whether earlier Tutor Book buyers get digital access, and how.
 2. The launch date and what the digital edition opens (a separate build when the owner says so).
 3. When the subscriber add-on moves from £25 to £32 (an Admin price change, no code).
+
+## 6. Close-out purchase test (owner popup, 9 Dec 2026)
+
+The same phase runs one simulated purchase on a disposable learner, with no money moving: the £45 quote with the
+`tutorbook-digital` tag (standard package, full price, never the add-on), a private receipt upload, a manual bank-transfer
+claim, an admin approval with funds confirmed, then: one locked reservation for £45 on the admin list, the learner owns
+the Tutor Book, the digital edition stays locked, a second approval and a second promotion order add nothing. The learner
+is purged afterwards; the £45 order record may remain, labelled as that QA run. Results: the close-out matrix
+`docs/MOCK-EXAMS-TUTOR-BOOK-CLOSEOUT-2026-12-09.md`.
