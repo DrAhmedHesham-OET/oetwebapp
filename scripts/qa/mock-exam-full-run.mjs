@@ -579,7 +579,9 @@ export async function main() {
       const booking = (det2.bookings || []).find((b) => b.id === bookingId) || {};
       check('S9', `mentor Speaking deadline is ${sla.speakingMinutes} min after the appointment END`, Math.abs(minutesBetween(sAssess.dueAt, booking.endUtc) - sla.speakingMinutes) <= 1,
         `${minutesBetween(sAssess.dueAt, booking.endUtc).toFixed(1)} min after end`);
-      check('S10', 'the mentor is notified of the new assessment', (det2.messages || []).some((m) => m.kind === 'assessment_new'));
+      // The notice is queued by the worker on its next pass, not in the request that completes the session.
+      const notice = await settle(waitFor('mentor notice', async () => ((await messagesOf(sid, 'assessment_new')).length > 0 ? true : null), { tries: 12, every: 15_000 }));
+      check('S10', 'the mentor is notified of the new assessment', notice === true);
 
       // Overdue alert: the assessment is left unpublished past its deadline.
       const overdueWait = Date.parse(sAssess.dueAt) + 30_000 - Date.now();

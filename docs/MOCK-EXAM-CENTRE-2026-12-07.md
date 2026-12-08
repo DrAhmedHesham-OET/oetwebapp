@@ -223,7 +223,9 @@ Defects the first full run found (8 Dec 2026, fixed the same day):
 - **Standard Writing was never graded for a candidate without Writing credits or a course.** The Mock letter goes
   through the normal Writing Assessment, which reserves no credit for a mock letter and then asked the AI gateway to
   check the candidate's plan: a Mock-only candidate was refused before any provider call ("feature_not_in_plan"), the
-  letter failed and the section stayed "assessing". The grade is now a paid grant funded by the Mock unit
+  letter failed and the section stayed "assessing"; past that check, the gateway's own Writing-credit debit refused it too
+  ("ai_credits_insufficient"). The grade is now a paid grant funded by the Mock unit, and the grading request names the
+  Mock unit as what funded it, so no Writing credit is checked or taken
   (`WritingSubmissionEvaluationPipeline.IsMockExamCentreGradeAsync`: the letter carries the Centre's key
   "mec:{section id}" and that Standard Writing section belongs to the same candidate). The key is reserved: a learner's
   own Writing submit that uses it is refused (`writing_idempotency_key_reserved`), so a practice letter can never be

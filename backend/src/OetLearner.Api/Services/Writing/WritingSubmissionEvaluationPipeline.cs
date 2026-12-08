@@ -2223,8 +2223,11 @@ private async Task AttachTaskModelAnswerAsync(
         // free sample and a credit-funded Speaking grade already do: the learner
         // paid with credits, so a default free/starter plan must not refuse it.
         // The kill list, kill switch, platform budget and per-user disable still apply.
+        // The gateway debits a Writing credit for a graded letter unless the request names what funded it; a Mock Exam grade is
+        // funded by the Mock unit, so it carries that reference instead (never committed or released here: it holds no credit).
+        var fundingReference = reservationId ?? (_mockCentreGrant ? "mock-exam-centre:" + submission.Id.ToString("N") : null);
         var rubric = await CallRubricAsync(
-            submission, scenario, caseNotesSnapshot, reservationId, resourceVersion, ct,
+            submission, scenario, caseNotesSnapshot, fundingReference, resourceVersion, ct,
             freeSampleGrant: freeSample || reservationId is not null || _mockCentreGrant);
         submission.ProviderResultJson = JsonSerializer.Serialize(new PersistedProviderResult(
             rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6,
