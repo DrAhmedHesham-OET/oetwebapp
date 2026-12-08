@@ -1,0 +1,4 @@
+question_id,paper_id,order,old_stem,new_stem,change
+6458f4a763134b939f50432e92a6ee24,b1efd40fee0b4e57a93a85c9829abad0,5,Production of the protein in response to damage to cell SSc more commonly occurs with the ILD,Production of the protein in response to damage to cell ______,"stem only, key unchanged"
+fbba2a645e1d487fa0e5e756a4fa3997,b1efd40fee0b4e57a93a85c9829abad0,6,SSc more commonly occurs with the ILD. Answer,SSc more commonly occurs with the ILD.,"stem only, key unchanged"
+e4fa8cb8da3847bf9a93ad227a9907c1,b1efd40fee0b4e57a93a85c9829abad0,7,"A more common form of interstitial lung disease Each answer may include words, numbers or both",A more common form of interstitial lung disease,"stem only, key unchanged"
