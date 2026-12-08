@@ -433,6 +433,10 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
     /// <summary>What the CURRENT run's grader and reviewer are told about a handwritten letter's transcript; null for a typed letter. Same lifetime as <see cref="_lanePriority"/>.</summary>
     private string? _paperNote;
 
+    // Mock Examination Centre, Standard route (owner brief v1.2, 8 Dec 2026): this grade is paid by the candidate's Mock Exam
+    // unit (the Centre's own ledger), never by Writing credits or a plan, so it runs as a paid grant like a credit-funded grade.
+    private bool _mockCentreGrant;
+
     /// <summary>
     /// True while the CURRENT run grades a handwritten letter under the fail-closed release (owner order 10 Nov 2026,
     /// <c>writing.paper_fail_closed</c>): a reviewer outage or time-out holds and retries the letter instead of publishing the
@@ -711,7 +715,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
                         // The grade ran as a credit-funded / free-sample grant (a reservation
                         // exists exactly then); its canon detection belongs to the same paid grade,
                         // so a free/starter plan must not silently drop the LLM canon violations.
-                        FreeSampleGrant: reservationId is not null), ct);
+                        FreeSampleGrant: reservationId is not null || _mockCentreGrant), ct);
         }
         catch (Exception ex)
         {
@@ -2207,6 +2211,9 @@ private async Task AttachTaskModelAnswerAsync(
             submission.GradeOperationId = ticket.OperationId;
         }
 
+        // Without this a candidate who bought only the Mock Exam was refused before any provider call (feature_not_in_plan).
+        _mockCentreGrant = await IsMockExamCentreGradeAsync(submission, ct);
+
         if (TryReadPersistedRubric(submission, out var persisted))
         {
             return (persisted, reservationId);
@@ -2218,7 +2225,7 @@ private async Task AttachTaskModelAnswerAsync(
         // The kill list, kill switch, platform budget and per-user disable still apply.
         var rubric = await CallRubricAsync(
             submission, scenario, caseNotesSnapshot, reservationId, resourceVersion, ct,
-            freeSampleGrant: freeSample || reservationId is not null);
+            freeSampleGrant: freeSample || reservationId is not null || _mockCentreGrant);
         submission.ProviderResultJson = JsonSerializer.Serialize(new PersistedProviderResult(
             rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6,
             rubric.EstimatedBand, rubric.EstimatedScaledScore,
@@ -2280,6 +2287,28 @@ private async Task AttachTaskModelAnswerAsync(
         {
             return false;
         }
+    }
+
+    /// <summary>The key prefix only the Mock Examination Centre writes ("mec:" + its Writing section id). A learner's own submit refuses it.</summary>
+    public const string MockExamCentreKeyPrefix = "mec:";
+
+    /// <summary>
+    /// True when this letter is the Standard-route Writing of a Mock Examination Centre sitting: the submission carries the Centre's
+    /// key and that Writing section belongs to the same candidate. Race-free: the section exists before the letter is submitted.
+    /// </summary>
+    private async Task<bool> IsMockExamCentreGradeAsync(WritingSubmission submission, CancellationToken ct)
+    {
+        if (!string.Equals(submission.Mode, "mock", StringComparison.OrdinalIgnoreCase)
+            || submission.IdempotencyKey is not { } key
+            || !key.StartsWith(MockExamCentreKeyPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        var sectionId = key[MockExamCentreKeyPrefix.Length..];
+        return await db.MockExamSections.AsNoTracking().AnyAsync(s => s.Id == sectionId
+            && s.UserId == submission.UserId
+            && s.Component == MockExamComponents.Writing
+            && s.Route == MockExamRoutes.WritingStandard, ct);
     }
 
     private static string? NormalizeIdempotencyKey(string? raw)

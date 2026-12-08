@@ -217,3 +217,20 @@ During the run it sets Writing reading time 30 s, reschedule cut-off 0 h, mentor
 mentor Speaking deadline 15 min, and restores them at the end. The two Standard Writing flows make two real Writing
 Assessment grades. Not covered by the run (stays owner QA): purchases and prices, lot expiry, virtual Speaking scoring
 (needs a live voice session), the personal Writing overdue alert (shortest deadline 1 h), PDF/e-mail visual layout.
+
+Defects the first full run found (8 Dec 2026, fixed the same day):
+
+- **Standard Writing was never graded for a candidate without Writing credits or a course.** The Mock letter goes
+  through the normal Writing Assessment, which reserves no credit for a mock letter and then asked the AI gateway to
+  check the candidate's plan: a Mock-only candidate was refused before any provider call ("feature_not_in_plan"), the
+  letter failed and the section stayed "assessing". The grade is now a paid grant funded by the Mock unit
+  (`WritingSubmissionEvaluationPipeline.IsMockExamCentreGradeAsync`: the letter carries the Centre's key
+  "mec:{section id}" and that Standard Writing section belongs to the same candidate). The key is reserved: a learner's
+  own Writing submit that uses it is refused (`writing_idempotency_key_reserved`), so a practice letter can never be
+  bound to a Mock or graded on its unit. An already failed letter is rerun from the sitting's admin page ("Retry Writing
+  assessment").
+- **Reminder queueing raced between processes.** Every API process and the worker queue reminders; when two queued the
+  same one, the unique dedupe key refused the second and its whole pass was lost until the next loop. Each booking is now
+  saved on its own and a duplicate is dropped quietly (the first row stands).
+- The harness itself answered Listening with the authored question ids; it now maps the approved key to the attempt's
+  own question ids by question number and sends a multiple-choice answer as its option letter.

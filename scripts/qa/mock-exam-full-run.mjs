@@ -289,6 +289,20 @@ export async function main() {
     };
     const signIn = (learner) => session(learner.email, learner.password, deriveDeviceId(`${RUN_KEY}:mec-${learner.key}`));
     const detailOf = async (sid) => must(await admin('GET', `/v1/admin/mock-exams/sittings/${sid}`), 'admin detail');
+    /** Waits for the Standard Writing score; a failed grade ends the wait at once with its reason (admin view). */
+    const standardWritingScored = async (me, sid) => {
+      for (let i = 0; i < 70; i += 1) {
+        const v = await sitting(me, sid);
+        if (section(v, 'writing').state === 'scored') return v;
+        const d = await detailOf(sid);
+        const ws = (d.sections || []).find((x) => x.component === 'writing') || {};
+        if (ws.failureReason || (d.events || []).some((e) => e.kind === 'writing_assessment_failed')) {
+          throw new Error(`Standard Writing assessment failed: ${ws.failureReason ?? 'writing_assessment_failed'}`);
+        }
+        await sleep(30_000);
+      }
+      throw new Error('timed out waiting for Standard Writing score');
+    };
     const messagesOf = async (sid, kind) => ((await detailOf(sid)).messages || []).filter((m) => m.kind === kind);
     // The policy endpoint sits behind the release gate, so a staff-listed learner reads it (an admin is not staff-listed).
     const policy = await must(await (await signIn(L.full))('GET', '/v1/mock-exams/policy'), 'policy');
@@ -304,12 +318,22 @@ export async function main() {
       const simple = (a) => typeof a === 'string' && a.trim() !== '' && !/[/()[\]|;]/.test(a);
       const mcq = qs.filter((q) => q.type === 'multiple_choice_3' && simple(q.correctAnswer));
       const shortAnswer = qs.filter((q) => q.type !== 'multiple_choice_3' && simple(q.correctAnswer));
+      // Keyed by question NUMBER: the attempt knows its questions by their relational ids, which differ from the authored
+      // ids, so lrw maps each number to the learner's own question id. An MCQ answer is sent as its option KEY (A/B/C).
+      const mcqKey = (q) => {
+        const a = q.correctAnswer.trim();
+        if (/^[A-Ca-c]$/.test(a)) return a.toUpperCase();
+        const i = (q.options || []).findIndex((o) => String(typeof o === 'string' ? o : o?.text ?? '').trim().toLowerCase() === a.toLowerCase());
+        return i >= 0 ? String.fromCharCode(65 + i) : null;
+      };
       const answers = {};
       let raw = 0;
       for (const q of [...mcq, ...shortAnswer]) {
         const p = q.points ?? 1;
-        if (raw + p > target) continue;
-        answers[q.id] = q.correctAnswer;
+        if (raw + p > target || q.number == null) continue;
+        const value = q.type === 'multiple_choice_3' ? mcqKey(q) : q.correctAnswer;
+        if (!value) continue;
+        answers[q.number] = value;
         raw += p;
         if (raw === target) break;
       }
@@ -358,7 +382,12 @@ export async function main() {
       }), `${p}start listening attempt`);
       out.lAttemptId = lAttempt.attemptId;
       out.lKey = listenTarget == null ? { answers: {}, raw: 0, max: 42 } : await listeningKey(lq.get('paperId'), listenTarget);
-      const lSubmit = await me('POST', `/v1/listening-papers/attempts/${lAttempt.attemptId}/submit`, { answers: out.lKey.answers }, { 'Idempotency-Key': `listening-submit:${lAttempt.attemptId}` });
+      const lSession = await must(await me('GET', `/v1/listening-papers/papers/${encodeURIComponent(lq.get('paperId'))}/session?mode=exam&attemptId=${encodeURIComponent(lAttempt.attemptId)}`), `${p}listening session`);
+      const idByNumber = new Map((lSession.questions || []).map((q) => [String(q.number), q.id]));
+      const lAnswers = {};
+      for (const [number, value] of Object.entries(out.lKey.answers)) if (idByNumber.has(String(number))) lAnswers[idByNumber.get(String(number))] = value;
+      if (listenTarget != null) check(`${p}L0`, `Listening answers mapped to the attempt's questions (${Object.keys(lAnswers).length} from the approved key)`, Object.keys(lAnswers).length === Object.keys(out.lKey.answers).length, `${Object.keys(lAnswers).length}/${Object.keys(out.lKey.answers).length}`);
+      const lSubmit = await me('POST', `/v1/listening-papers/attempts/${lAttempt.attemptId}/submit`, { answers: lAnswers }, { 'Idempotency-Key': `listening-submit:${lAttempt.attemptId}` });
       check(`${p}L1`, 'Listening submitted; no score or answers shown at submission', lSubmit.ok && lSubmit.json?.reviewLocked === true, brief(lSubmit));
       const lReview = await me('GET', `/v1/listening-papers/attempts/${lAttempt.attemptId}/review`);
       check(`${p}L2`, 'Listening review locked while the sitting is open', !lReview.ok && code(lReview) === 'mock_exam_review_locked', brief(lReview));
@@ -635,7 +664,7 @@ export async function main() {
       const twice = await me('POST', `/v1/mock-exams/sittings/${sid}/speaking/reschedule`, { mentorId: mentorB, startUtc: another?.startUtc, acceptPolicy: true, policyVersion, timezone: 'Africa/Cairo' });
       check(`${p}B5`, 'a second reschedule is refused (limit 1)', !twice.ok && code(twice) === 'mock_exam_reschedule_limit', brief(twice));
 
-      const scored = await waitFor('Standard Writing score', async () => { const v = await sitting(me, sid); return section(v, 'writing').state === 'scored' ? v : null; }, { tries: 70, every: 30_000 });
+      const scored = await standardWritingScored(me, sid);
       const sw = section(scored, 'writing');
       check(`${p}W6`, 'Standard Writing score shown when ready, before Speaking; no final result', Number.isFinite(sw.scaledScore) && sw.scaledScore % 10 === 0 && sw.grade === gradeOf(sw.scaledScore)
         && !scored.result && section(scored, 'speaking').scaledScore == null, `${sw.scaledScore} ${sw.grade}`);
@@ -692,7 +721,8 @@ export async function main() {
       const after = await sitting(me, sid);
       const lr = expectLR(after, run);
       check(`${p}V6`, 'Listening and Reading appear once virtual Speaking is no longer pending', lr.ok, lr.detail);
-      const final = await waitFor('incomplete result', async () => { const v = await sitting(me, sid); return v.result ? v : null; }, { tries: 70, every: 30_000 });
+      await standardWritingScored(me, sid);
+      const final = await waitFor('incomplete result', async () => { const v = await sitting(me, sid); return v.result ? v : null; }, { tries: 20, every: 6_000 });
       const res = final.result;
       check(`${p}V7`, 'incomplete Mock summary once Writing is scored (Speaking not completed)', final.state === 'incomplete' && res.status === 'incomplete' && res.speakingStatus === 'not_completed'
         && Number.isFinite(res.writing?.scaled) && res.writing?.scaled === section(final, 'writing').scaledScore, `${final.state}/${res.status}/${res.writing?.scaled}`);

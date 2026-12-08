@@ -227,7 +227,7 @@ public sealed partial class MockExamService
                     StartedAt: writingStarted,
                     IsRevision: false,
                     OriginalSubmissionId: null,
-                    IdempotencyKey: "mec:" + section.Id,
+                    IdempotencyKey: WritingSubmissionEvaluationPipeline.MockExamCentreKeyPrefix + section.Id,
                     CheckTerminalLock: false), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

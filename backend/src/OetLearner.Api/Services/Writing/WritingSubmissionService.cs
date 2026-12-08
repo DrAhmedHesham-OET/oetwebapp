@@ -113,6 +113,13 @@ public sealed class WritingSubmissionService(
         await LearnerProfessionGuard.RequireAsync(db, userId, scenarioProfession,
             "writing_scenario_not_found", "Scenario was not found.", ct);
 
+        // The Mock Examination Centre's key is reserved: a learner's own submit may never claim it (it would bind a practice
+        // letter to a Mock sitting and grade it on the Mock unit).
+        if (request.IdempotencyKey?.Trim().StartsWith(WritingSubmissionEvaluationPipeline.MockExamCentreKeyPrefix, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            throw ApiException.Validation("writing_idempotency_key_reserved", "This submission key is reserved.");
+        }
+
         var mode = NormalizeMode(request.Mode);
         var startedAt = DateTimeOffset.UtcNow.AddSeconds(-Math.Max(0, request.TimeSpentSeconds));
         if (checkTerminalLock) await RequireValidSubmitStateAsync(userId, request, mode, ct);

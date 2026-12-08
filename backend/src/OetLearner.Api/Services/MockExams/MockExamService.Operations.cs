@@ -375,9 +375,22 @@ public sealed partial class MockExamService
             foreach (var o in dueOffsets) sentTokens.Add(o.ToString(CultureInfo.InvariantCulture));
             booking.RemindersSent = MockExamLedger.Fit(string.Join(';', sentTokens), 128);
             booking.UpdatedAt = now;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            {
+                // Every API process and the worker run this loop: another one queued the same reminder first and its row
+                // stands (the unique dedupe key). Drop ours, keep the booking marked, and carry on with the next booking.
+                foreach (var entry in db.ChangeTracker.Entries<MockExamMessage>().Where(e => e.State == EntityState.Added).ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+                await db.SaveChangesAsync(ct);
+            }
             queued++;
         }
-        await db.SaveChangesAsync(ct);
         return queued;
     }
 
