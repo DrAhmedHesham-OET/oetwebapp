@@ -59,39 +59,69 @@ async function learnerSession(email, password, deviceId) {
 // A real 1x1 PNG (the proof upload checks the file's leading bytes).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-/** Step 1: the subscriber add-on price, through the same audited PUT the Pricing page sends. */
+/** Step 1: the subscriber add-on price, through the Subscriptions & Packages save the admin Pricing > Packages page sends
+ *  for an add-on package's price (one audited, versioned commercial update in the same transaction as the package copy).
+ *  The stored package copy is sent back exactly as read; the save is refused before it starts if any entry looks unknown.
+ *  (The Pricing > Add-ons editor refuses this row: it is a parent-eligibility add-on with no compatible-plan list.) */
 async function setAddOnPrice(admin) {
-  const list = await admin.get('/v1/admin/billing/add-ons');
-  const rows = Array.isArray(list) ? list : list?.items ?? [];
-  const before = rows.find((r) => r.code === ADDON);
+  const addOns = async () => { const r = await admin.get('/v1/admin/billing/add-ons'); return Array.isArray(r) ? r : r?.items ?? []; };
+  const before = (await addOns()).find((r) => r.code === ADDON);
   if (!before) { check('P0', `${ADDON} exists`, false); return; }
   check('P0', `${ADDON} read: live price before`, true, `${before.currency} ${before.price}`);
-  const required = ['code', 'name', 'description', 'price', 'currency', 'interval', 'durationDays', 'grantCredits', 'displayOrder', 'isRecurring',
-    'appliesToAllPlans', 'isStackable', 'quantityStep', 'maxQuantity', 'status', 'compatiblePlanCodes', 'grantEntitlements', 'originalPriceGbp',
-    'addonKind', 'requiresEligibleParent', 'eligibilityFlag', 'lettersGranted', 'sessionsGranted', 'aiPackageGroup', 'aiFeatures'];
-  const missing = required.filter((k) => !(k in before));
-  if (missing.length) { check('P1', 'every add-on field is readable before the update (nothing would be cleared)', false, missing.join(',')); return; }
-  if (Number(before.price) === ADDON_PRICE) {
-    check('P1', `${ADDON} is already £${ADDON_PRICE}; nothing changed`, true);
+  if (Number(before.price) === ADDON_PRICE) { check('P1', `${ADDON} is already £${ADDON_PRICE}; nothing changed`, true); await addOnEditorSave(admin, addOns); return; }
+
+  const pres = await admin.get('/v1/admin/billing/catalog/presentation');
+  const stored = pres?.presentation?.websitePackages ?? { byCode: {}, sections: {} };
+  const revision = pres?.revisions?.websitePackages;
+  // Mirrors CatalogPackageCodes.Normalize/Candidates: lower-case codes plus the two aliased Speaking plan codes.
+  const bare = (c) => String(c ?? '').trim().toLowerCase();
+  const aliases = { 'speaking-1session': 'speaking-1session-plan', 'speaking-2sessions': 'speaking-2sessions-plan' };
+  const known = new Set([...(pres?.plans ?? []), ...(pres?.addOns ?? [])].map((r) => bare(r.code)));
+  for (const [canonical, legacy] of Object.entries(aliases)) { if (known.has(canonical) || known.has(legacy)) { known.add(canonical); known.add(legacy); } }
+  const keys = Object.keys(stored.byCode ?? {});
+  const unknown = keys.filter((k) => !known.has(bare(k)));
+  if (!revision || unknown.length) {
+    check('P1', 'package copy can be sent back unchanged (no unknown entries) - nothing saved', false, unknown.join(',') || 'no revision');
     return;
   }
-  await admin.put(`/v1/admin/billing/add-ons/${encodeURIComponent(before.id)}`, {
-    code: before.code, name: before.name, description: before.description, price: ADDON_PRICE, currency: before.currency,
-    interval: before.interval, durationDays: before.durationDays, grantCredits: before.grantCredits, displayOrder: before.displayOrder,
-    isRecurring: before.isRecurring, appliesToAllPlans: before.appliesToAllPlans, isStackable: before.isStackable,
-    quantityStep: before.quantityStep, maxQuantity: before.maxQuantity, status: before.status,
-    compatiblePlanCodesJson: JSON.stringify(before.compatiblePlanCodes ?? []),
-    grantEntitlementsJson: JSON.stringify(before.grantEntitlements ?? {}),
-    originalPriceGbp: before.originalPriceGbp, addonKind: before.addonKind, requiresEligibleParent: before.requiresEligibleParent,
-    eligibilityFlag: before.eligibilityFlag, lettersGranted: before.lettersGranted, sessionsGranted: before.sessionsGranted,
-    aiPackageGroup: before.aiPackageGroup, aiFeaturesJson: JSON.stringify(before.aiFeatures ?? []),
+  const res = await admin.put('/v1/admin/billing/catalog/website-packages', {
+    expectedRevision: revision,
+    websitePackages: { byCode: stored.byCode ?? {}, sections: stored.sections ?? {} },
+    commercialUpdates: [{ kind: 'addon', code: ADDON, price: ADDON_PRICE, currency: null, interval: null, status: null, isVisible: null, isDraft: null }],
   });
-  const after = ((await admin.get('/v1/admin/billing/add-ons')) ?? []);
-  const row = (Array.isArray(after) ? after : after.items ?? []).find((r) => r.code === ADDON) ?? {};
-  check('P1', `${ADDON} price is now £${ADDON_PRICE} (audited admin update, new version)`, Number(row.price) === ADDON_PRICE && row.currency === 'GBP',
-    `${row.currency} ${row.price}`);
-  const changed = required.filter((k) => k !== 'price' && JSON.stringify(row[k]) !== JSON.stringify(before[k]));
-  check('P2', 'no other add-on field changed', changed.length === 0, changed.join(',') || 'unchanged');
+  const commercial = (res?.commercial ?? []).find((c) => c.kind === 'addon');
+  const after = (await addOns()).find((r) => r.code === ADDON) ?? {};
+  check('P1', `${ADDON} price is now £${ADDON_PRICE} (audited admin update, new version)`, Number(after.price) === ADDON_PRICE && after.currency === 'GBP'
+    && commercial?.changed === true, `${after.currency} ${after.price}`);
+  const afterKeys = Object.keys(res?.presentation?.websitePackages?.byCode ?? {});
+  check('P2', 'package copy unchanged by the save (nothing dropped)', (res?.droppedCodes ?? []).length === 0 && afterKeys.length === keys.length,
+    `${keys.length} -> ${afterKeys.length} entries; dropped ${(res?.droppedCodes ?? []).length}`);
+  const fields = ['currency', 'interval', 'status', 'durationDays', 'appliesToAllPlans', 'requiresEligibleParent', 'eligibilityFlag', 'addonKind', 'originalPriceGbp', 'grantCredits'];
+  const changed = fields.filter((k) => JSON.stringify(after[k]) !== JSON.stringify(before[k]));
+  check('P3', 'no other add-on field changed', changed.length === 0, changed.join(',') || 'unchanged');
+  await addOnEditorSave(admin, addOns);
+}
+
+/** The Pricing > Add-ons editor can save this row again (it refused every save before the 9 Dec fix): every field sent back as
+ *  read, so nothing changes except a new audited version. */
+async function addOnEditorSave(admin, addOns) {
+  const row = (await addOns()).find((r) => r.code === ADDON);
+  try {
+    await admin.put(`/v1/admin/billing/add-ons/${encodeURIComponent(row.id)}`, {
+      code: row.code, name: row.name, description: row.description, price: row.price, currency: row.currency, interval: row.interval,
+      durationDays: row.durationDays, grantCredits: row.grantCredits, displayOrder: row.displayOrder, isRecurring: row.isRecurring,
+      appliesToAllPlans: row.appliesToAllPlans, isStackable: row.isStackable, quantityStep: row.quantityStep, maxQuantity: row.maxQuantity,
+      status: row.status, compatiblePlanCodesJson: JSON.stringify(row.compatiblePlanCodes ?? []),
+      grantEntitlementsJson: JSON.stringify(row.grantEntitlements ?? {}), originalPriceGbp: row.originalPriceGbp, addonKind: row.addonKind,
+      requiresEligibleParent: row.requiresEligibleParent, eligibilityFlag: row.eligibilityFlag, lettersGranted: row.lettersGranted,
+      sessionsGranted: row.sessionsGranted, aiPackageGroup: row.aiPackageGroup, aiFeaturesJson: JSON.stringify(row.aiFeatures ?? []),
+    });
+    const again = (await addOns()).find((r) => r.code === ADDON) ?? {};
+    check('P4', 'the Pricing > Add-ons editor saves this add-on (no compatible-plan refusal); price still £25', Number(again.price) === ADDON_PRICE,
+      `${again.currency} ${again.price}`);
+  } catch (error) {
+    check('P4', 'the Pricing > Add-ons editor saves this add-on (no compatible-plan refusal)', false, `HTTP ${error.status ?? ''} ${error.code ?? error.message}`);
+  }
 }
 
 /** Step 2: the simulated £45 transfer on a disposable learner. */
@@ -178,6 +208,9 @@ export async function main() {
   try {
     await setAddOnPrice(admin);
     await simulatedPurchase(admin);
+  } catch (error) {
+    if (error?.detail) console.error(`DETAIL: ${String(error.detail).replace(/[w.+-]+@[w.-]+/g, '[email]')}`);
+    throw error;
   } finally {
     const failed = report.checks.filter((c) => !c.pass);
     report.summary = { total: report.checks.length, failed: failed.length };

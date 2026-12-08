@@ -40,8 +40,13 @@ path needs a real purchase).
   the owner in Admin when it applies. No price is hard-coded in the page or the Buy button.
 - **Live price correction (owner popup, 9 Dec 2026, close-out brief of 8 Dec 2026):** the live add-on row
   `tutor-book-addon` was still £32 (last edited 6 Nov 2026). The owner chose "Set it to £25 now"; it is set through the
-  audited admin add-on update (a new catalogue version, every other field unchanged) by phase `tutor-book-closeout` of the
+  audited Subscriptions & Packages price save (a new add-on version; the Pricing > Add-ons editor refuses this row because
+  it is a parent-eligibility add-on with no compatible-plan list) by phase `tutor-book-closeout` of the
   manual workflow `report-30nov-qa` (`scripts/qa/tutor-book-closeout.mjs`). The promotion page never mentions the £25 price.
+- **Add-ons editor fix (9 Dec 2026):** the Pricing > Add-ons editor refused every save of this row ("Restricted add-ons
+  must list at least one compatible plan code"), price included. A parent-eligibility add-on (`requiresEligibleParent` with
+  an eligibility flag) is gated by `AddonEligibilityPolicy`, not by that list, so the validator now accepts an empty list
+  for it (`AdminService.CatalogValidation.cs`). The later £25 -> £32 change can be made from either editor.
 
 ## 3. Admin controls (Admin > Settings > All backend tunables > Tutor Book)
 

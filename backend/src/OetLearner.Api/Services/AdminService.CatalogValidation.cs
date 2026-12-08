@@ -940,14 +940,18 @@ public partial class AdminService
         // partial save (for example a non-AI add-on editor that never loads the JSON) cannot wipe it.
         string? storedAddonKind = null;
         string? storedGrantEntitlementsJson = null;
+        bool storedRequiresEligibleParent = false;
+        string? storedEligibilityFlag = null;
         if (existingAddOnId is not null)
         {
             var stored = await db.BillingAddOns.AsNoTracking()
                 .Where(addOn => addOn.Id == existingAddOnId)
-                .Select(addOn => new { addOn.AddonKind, addOn.GrantEntitlementsJson })
+                .Select(addOn => new { addOn.AddonKind, addOn.GrantEntitlementsJson, addOn.RequiresEligibleParent, addOn.EligibilityFlag })
                 .FirstOrDefaultAsync(ct);
             storedAddonKind = stored?.AddonKind;
             storedGrantEntitlementsJson = stored?.GrantEntitlementsJson;
+            storedRequiresEligibleParent = stored?.RequiresEligibleParent ?? false;
+            storedEligibilityFlag = stored?.EligibilityFlag;
         }
 
         var grantEntitlementsJson = ValidateCatalogObjectJson(
@@ -980,7 +984,12 @@ public partial class AdminService
             AddCatalogError(errors, "maxQuantity", "min", "Max quantity must be greater than or equal to the quantity step.");
         }
 
-        if (!request.AppliesToAllPlans && compatiblePlanCodes.Values.Count == 0)
+        // A parent-eligibility add-on (for example the subscriber Tutor Book add-on) is gated by AddonEligibilityPolicy from its
+        // eligibility flag, not by a compatible-plan list, so an empty list is valid for it (close-out brief 8 Dec 2026: the
+        // Add-ons editor refused every save of tutor-book-addon, price included).
+        var usesParentEligibility = (request.Oet2026.RequiresEligibleParent ?? storedRequiresEligibleParent)
+            && !string.IsNullOrWhiteSpace(request.Oet2026.EligibilityFlag ?? storedEligibilityFlag);
+        if (!request.AppliesToAllPlans && compatiblePlanCodes.Values.Count == 0 && !usesParentEligibility)
         {
             AddCatalogError(errors, "compatiblePlanCodesJson", "required", "Restricted add-ons must list at least one compatible plan code.");
         }
