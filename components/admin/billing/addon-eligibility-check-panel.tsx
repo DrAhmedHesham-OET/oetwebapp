@@ -97,7 +97,7 @@ export function AddonEligibilityCheckPanel() {
               <ShieldCheck aria-hidden className="h-4 w-4" /> Approved-rule check
             </h2>
             <p className="mt-1 text-sm text-admin-fg-muted">
-              Checks every live product against the approved add-on rule (Writing 3/5/7/10, private Speaking 1/2 and the £32 Tutor
+              Checks every live product against the approved add-on rule (Writing 3/5/7/10, private Speaking 1/2 and the subscriber Tutor
               Book). Runs on the server when you click; it changes nothing.
             </p>
           </div>

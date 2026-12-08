@@ -65,6 +65,7 @@ const LEARNER_WORKSPACE_ROUTE_ROOTS = [
   '/strategies',
   '/study-plan',
   '/submissions',
+  '/tutor-book',
   '/vocabulary',
   '/writing',
 ] as const;

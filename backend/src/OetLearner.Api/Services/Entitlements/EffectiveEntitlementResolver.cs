@@ -559,7 +559,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
         // automatic web access is capped at 6 months for any profession or any
         // package, with no exceptions) — a Tutor Book grant now expires exactly
         // like every other package. Both the standalone `tutor-book` plan AND
-        // the £32 `tutor-book-addon` flip TutorBookUnlocked, the latter on a
+        // the subscriber `tutor-book-addon` flip TutorBookUnlocked, the latter on a
         // parent COURSE sub whose ExpiresAt is the course's own (possibly
         // earlier) expiry — that still gates this block correctly, since the
         // Tutor Book itself is never entitled to outlive its owning row's

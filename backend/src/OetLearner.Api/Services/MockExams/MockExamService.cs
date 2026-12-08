@@ -228,9 +228,10 @@ public sealed partial class MockExamService(
     }
 
     /// <summary>
-    /// What a candidate may see: section states, routes, deadlines and the scores the publication rules allow
-    /// (brief section 10). Listening/Reading appear only once the whole written exam (L, R and W) is submitted; Writing and
-    /// Speaking appear on their own when both chosen routes are the fast ones, otherwise together when all four are ready.
+    /// What a candidate may see: section states, routes, deadlines and the scores the progressive-results rule allows
+    /// (owner addendum v1.2, MockExamScoreRelease): nothing during the timed written exam or the immediate virtual Speaking;
+    /// otherwise each section as soon as it is scored. Once the whole Mock is published every figure comes from the one
+    /// canonical result record, the same one the e-mail and the Statement PDF use.
     /// </summary>
     private async Task<object> SittingViewAsync(MockExamSitting sitting, bool forCandidate, CancellationToken ct)
     {
@@ -243,19 +244,22 @@ public sealed partial class MockExamService(
         var assessments = await db.MockExamAssessments.AsNoTracking().Where(a => a.SittingId == sitting.Id).ToListAsync(ct);
         var result = await db.MockExamResults.AsNoTracking().FirstOrDefaultAsync(r => r.SittingId == sitting.Id, ct);
         var now = DateTimeOffset.UtcNow;
-        var lrwDone = sitting.LrwCompletedAt is not null;
-        var fullyPublished = result?.PublishedAt is not null;
-        var fastOnly = sitting.WritingRoute == MockExamRoutes.WritingStandard && sitting.SpeakingRoute == MockExamRoutes.SpeakingVirtual;
+        var fullyPublished = result?.PublishedAt is not null && sitting.State != MockExamSittingStates.Invalidated;
+        var speakingSection = sections.FirstOrDefault(s => s.Component == MockExamComponents.Speaking);
 
         bool ScoreVisible(MockExamSection s)
+            => !forCandidate || MockExamScoreRelease.CandidateMaySee(sitting, s, speakingSection, fullyPublished);
+
+        // After publication the canonical result record is the only source of the figures shown.
+        (int? Raw, int? Scaled, string? Grade) Figures(MockExamSection s)
         {
-            if (!forCandidate) return true;
-            if (sitting.State == MockExamSittingStates.Invalidated) return false;
-            if (fullyPublished) return true;
+            if (!fullyPublished || result is null) return (s.RawScore, s.ScaledScore, s.Grade);
             return s.Component switch
             {
-                MockExamComponents.Listening or MockExamComponents.Reading => lrwDone,
-                _ => fastOnly && lrwDone,
+                MockExamComponents.Listening => (result.ListeningRaw, result.ListeningScaled, result.ListeningGrade),
+                MockExamComponents.Reading => (result.ReadingRaw, result.ReadingScaled, result.ReadingGrade),
+                MockExamComponents.Writing => (null, result.WritingScaled, result.WritingGrade),
+                _ => (null, result.SpeakingScaled, result.SpeakingGrade),
             };
         }
 
@@ -287,6 +291,8 @@ public sealed partial class MockExamService(
             {
                 var assessment = assessments.FirstOrDefault(a => a.SectionId == s.Id);
                 var visible = ScoreVisible(s) && s.State == MockExamSectionStates.Scored;
+                var figures = Figures(s);
+                var lr = s.Component is MockExamComponents.Listening or MockExamComponents.Reading;
                 return new
                 {
                     component = s.Component,
@@ -298,10 +304,10 @@ public sealed partial class MockExamService(
                     submittedAt = s.SubmittedAt,
                     assessmentDueAt = s.AssessmentDueAt,
                     overdue = s.State == MockExamSectionStates.Assessing && s.AssessmentDueAt is { } due && now > due,
-                    scaledScore = visible ? s.ScaledScore : null,
-                    grade = visible ? s.Grade : null,
-                    rawScore = visible && s.Component is MockExamComponents.Listening or MockExamComponents.Reading ? s.RawScore : null,
-                    rawMax = visible && s.Component is MockExamComponents.Listening or MockExamComponents.Reading ? s.RawMax : null,
+                    scaledScore = visible ? figures.Scaled : null,
+                    grade = visible ? figures.Grade : null,
+                    rawScore = visible && lr ? figures.Raw : null,
+                    rawMax = visible && lr ? (s.RawMax is > 0 ? s.RawMax : 42) : null,
                     scoreReleased = visible,
                     notCompletedReason = s.State is MockExamSectionStates.NotCompleted or MockExamSectionStates.Forfeited ? s.FailureReason : null,
                     feedback = visible && assessment is not null && assessment.State == MockExamAssessmentStates.Published

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { CandidateEquipmentCheck } from '@/components/mock-exams/candidate-equipment-check';
+import { FeedbackBlock } from '@/components/mock-exams/candidate-feedback-block';
 import { CandidateMentorBooking } from '@/components/mock-exams/candidate-mentor-booking';
 import {
   CandidateRoutePicker,
@@ -246,9 +247,24 @@ export default function MockExamSittingPage() {
         </Card>
       ) : null}
 
+      {sitting.state === 'awaiting_speaking' && speakingSection?.route === 'virtual' && canOpen(speakingSection) ? (
+        <Card padding="lg" className="space-y-3 border-primary/40">
+          <p className="text-base font-semibold text-navy">Next: Speaking with the Live Virtual Patient</p>
+          <p className="text-sm text-navy">
+            Listening, Reading and Writing are submitted. Go straight on to Speaking (two role-plays). Your scores appear after Speaking.
+          </p>
+          <Button loading={busy === 'open-speaking'} disabled={busy !== null} onClick={() => void open(speakingSection)}>
+            {speakingSection.state === 'in_progress' ? 'Continue Speaking' : 'Start Speaking now'}
+          </Button>
+        </Card>
+      ) : null}
+
       {sitting.state !== 'selected' && sitting.state !== 'cancelled' ? (
         <section className="space-y-3">
-          <LearnerSurfaceSectionHeader title="Your Mock parts" description="Each part opens in order. Answers and scores are shown only when the whole Mock is complete." />
+          <LearnerSurfaceSectionHeader
+            title="Your Mock parts"
+            description="Each part opens in order. No score is shown during the timed exam; each score appears as soon as that part is assessed, and answers open when the whole Mock is complete."
+          />
           <ul className="space-y-2">
             {sections.map((section) => {
               const deadline = section.deadlineAt ? Date.parse(section.deadlineAt) : null;
@@ -298,6 +314,12 @@ export default function MockExamSittingPage() {
                         {section.rawScore != null && section.rawMax != null ? ` · ${section.rawScore}/${section.rawMax}` : ''}
                       </p>
                     ) : null}
+                    {section.feedback ? (
+                      <FeedbackBlock
+                        title={`${section.component === 'writing' ? 'Writing' : 'Speaking'} feedback (${ROUTE_LABEL[section.route] ?? section.route})`}
+                        feedback={section.feedback}
+                      />
+                    ) : null}
                   </Card>
                 </li>
               );
@@ -315,7 +337,7 @@ export default function MockExamSittingPage() {
             <li>You have one attempt only.</li>
             <li>Timers keep running once a part has started, even if you close the page.</li>
             <li>Each part is submitted automatically when its time ends.</li>
-            <li>No answers or scores are shown until the whole Mock is complete.</li>
+            <li>No score is shown during the timed exam. Each score appears once that part is assessed; answers open only when the whole Mock is complete.</li>
             <li>SAMI and coaching are not available during the exam.</li>
           </ul>
           <div className="flex flex-wrap justify-end gap-2">

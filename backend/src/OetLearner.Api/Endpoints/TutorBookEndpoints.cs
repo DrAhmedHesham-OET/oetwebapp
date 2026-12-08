@@ -33,6 +33,14 @@ public static class TutorBookEndpoints
         v1.MapGet("/audio-scripts", ListLearnerAudioScripts);
         v1.MapGet("/updates", ListLearnerUpdates);
         v1.MapGet("/whatsapp", GetWhatsAppAccess);
+        // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): price, release lock and this learner's reservation.
+        v1.MapGet("/offer", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
+        {
+            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return string.IsNullOrWhiteSpace(userId)
+                ? Results.Forbid()
+                : Results.Ok(await TutorBookDigitalOffer.GetStatusAsync(db, userId, ct));
+        });
 
         var admin = app.MapGroup("/v1/admin/tutor-book").RequireAuthorization("AdminBillingCatalogWrite");
         admin.MapGet("/updates", AdminListUpdates);
@@ -41,6 +49,7 @@ public static class TutorBookEndpoints
         admin.MapGet("/audio-scripts", AdminListAudioScripts);
         admin.MapPost("/audio-scripts", AdminUpsertAudioScript).RequireRateLimiting("PerUserWrite");
         admin.MapDelete("/audio-scripts/{id}", AdminDeleteAudioScript).RequireRateLimiting("PerUserWrite");
+        admin.MapGet("/digital-reservations", AdminListDigitalReservations);
 
         return app;
     }
@@ -51,6 +60,47 @@ public static class TutorBookEndpoints
 
     private sealed record AudioScriptUpsertRequest(string? Id, string Chapter, string Title, string AudioUrl, string? TranscriptUrl, int DisplayOrder, bool IsPublished = true);
     private sealed record TutorBookUpdateUpsertRequest(string? Id, string Title, string BodyMarkdown, string Audience = "all", bool IsPublished = true, DateTimeOffset? PublishedAt = null);
+
+    // ── Admin: Tutor Book digital access reservations (read-only) ─────────
+
+    /// <summary>
+    /// Every locked future digital-access entitlement recorded by the "Digital edition coming soon" offer, newest first, with the
+    /// release state. Read-only: reservations are written only by a paid offer order.
+    /// </summary>
+    private static async Task<IResult> AdminListDigitalReservations(LearnerDbContext db, CancellationToken ct)
+    {
+        var rows = await db.TutorBookDigitalReservations.AsNoTracking()
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(1000)
+            .Select(r => new { r.Id, r.UserId, r.QuoteId, r.SubscriptionId, r.PlanCode, r.AmountPaid, r.Currency, r.Status, r.CreatedAt })
+            .ToListAsync(ct);
+        var userIds = rows.Select(r => r.UserId).Distinct().ToList();
+        var users = await db.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.Email })
+            .ToDictionaryAsync(u => u.Id, ct);
+        var total = await db.TutorBookDigitalReservations.CountAsync(ct);
+        return Results.Ok(new
+        {
+            total,
+            released = OetLearner.Api.Services.TunableConfig.Tunables.TutorBookDigitalReleased.Value,
+            offerOpen = OetLearner.Api.Services.TunableConfig.Tunables.TutorBookDigitalOfferEnabled.Value,
+            items = rows.Select(r => new
+            {
+                r.Id,
+                r.UserId,
+                learnerName = users.TryGetValue(r.UserId, out var u) ? u.DisplayName : null,
+                learnerEmail = users.TryGetValue(r.UserId, out var e) ? e.Email : null,
+                r.QuoteId,
+                r.SubscriptionId,
+                r.PlanCode,
+                r.AmountPaid,
+                r.Currency,
+                r.Status,
+                r.CreatedAt,
+            }),
+        });
+    }
 
     // ── Learner: watermarked PDF download ────────────────────────────────
 

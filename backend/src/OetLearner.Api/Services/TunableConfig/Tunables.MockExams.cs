@@ -87,7 +87,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> MockExamsMentorSpeakingSlaMinutes = Int(
         "mockexams.mentor_speaking_sla_minutes", AreaMockExams, "Real-mentor Speaking deadline",
-        "Deadline for the mentor's Speaking assessment after the session completion is confirmed.",
+        "Deadline for the mentor's Speaking assessment, counted from the END of the booked appointment (owner addendum v1.2: within one hour of the appointment ending).",
         60, 15, 1440, "minutes");
 
     public static readonly Tunable<IReadOnlyList<string>> MockExamsPersonalAssessorEmails = Csv(
@@ -139,6 +139,11 @@ public static partial class Tunables
         "mockexams.brand_name", AreaMockExams, "Brand name on results",
         "Shown on the Mock Statement of Results PDF and e-mail.",
         "OET with Dr Hesham");
+
+    public static readonly Tunable<bool> MockExamsInterimEmails = Bool(
+        "mockexams.interim_result_emails", AreaMockExams, "E-mail each assessed part before the final result",
+        "On: when Dr Ahmed Hesham's Personal Writing or a mentor's Speaking assessment is published before the whole Mock is complete, the candidate gets a short 'your assessment is ready' e-mail with a dashboard link (no score in the e-mail). Off: the score still appears on the dashboard.",
+        true);
 
     public static readonly Tunable<string> MockExamsAppBaseUrl = Text(
         "mockexams.app_base_url", AreaMockExams, "App address in e-mails",

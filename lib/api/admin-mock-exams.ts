@@ -509,8 +509,16 @@ async function saveBlob(path: string, fileName: string): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+/** Admin-click scoring self-check (owner addendum v1.2): mapping checks + read-only audit of published results. */
+export interface MockExamScoringSelfCheck {
+  passed: boolean;
+  ranAt: string;
+  checks: Array<{ check: string; pass: boolean; detail: string }>;
+}
+
 export const adminMockExams = {
   overview: () => apiRequest<MockExamOverview>(`${ADMIN}/overview`),
+  scoringSelfCheck: () => apiRequest<MockExamScoringSelfCheck>(`${ADMIN}/scoring-self-check`, send('POST'), noRetry),
 
   sittings: (state?: string, q?: string) => apiRequest<MockExamSittingRow[]>(`${ADMIN}/sittings${query({ state, q })}`),
   sitting: (id: string) => apiRequest<MockExamSittingDetail>(`${ADMIN}/sittings/${enc(id)}`),

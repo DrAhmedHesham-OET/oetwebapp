@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, Headphones, Megaphone, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Headphones, Laptop, Megaphone, Plus, Trash2 } from 'lucide-react';
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/admin/ui/button';
@@ -20,6 +20,86 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
+import { fetchTutorBookDigitalReservations, type TutorBookDigitalReservations } from '@/lib/api/tutor-book-offer';
+
+/**
+ * Locked future digital-access entitlements recorded by the learner Tutor Book "Digital edition coming soon" offer (owner brief
+ * v1.2, 8 Dec 2026). Read-only: a row is written only when a £45 Tutor Book order placed from the offer is paid, one per learner.
+ */
+function DigitalReservationsSection() {
+  const [data, setData] = useState<TutorBookDigitalReservations | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchTutorBookDigitalReservations()
+      .then((next) => {
+        if (active) setData(next);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'The reservations could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <SettingsSection
+      title={<span className="inline-flex items-center gap-2"><Laptop className="h-4 w-4 text-[var(--admin-info)]" /> Digital edition reservations</span>}
+      description={
+        <>
+          Learners who bought the £45 Tutor Book from the learner Tutor Book page. Their digital access stays locked until the
+          digital edition is released. The headline, the offer switch and the release lock are in{' '}
+          <Link className="underline" href="/admin/settings/tunables">All backend tunables</Link> (area Tutor Book);
+          the price is the Tutor Book package in Billing &gt; Pricing.
+        </>
+      }
+    >
+      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+      {!data && !error ? <Skeleton className="h-24 w-full" /> : null}
+      {data ? (
+        <>
+          <p className="text-sm text-admin-fg-default">
+            <span className="font-semibold">{data.total}</span> reserved · offer {data.offerOpen ? 'open' : 'closed'} · digital edition{' '}
+            {data.released ? 'released' : 'locked (coming soon)'}
+          </p>
+          {data.items.length === 0 ? (
+            <p className="mt-4 text-sm text-admin-fg-muted">No reservations yet.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase text-admin-fg-muted">
+                  <tr>
+                    <th className="py-2 pe-3">Learner</th>
+                    <th className="py-2 pe-3">Paid</th>
+                    <th className="py-2 pe-3">Order</th>
+                    <th className="py-2 pe-3">Status</th>
+                    <th className="py-2">Recorded</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-admin-border">
+                  {data.items.map((row) => (
+                    <tr key={row.id}>
+                      <td className="py-2 pe-3">
+                        <div className="font-semibold text-admin-fg-strong">{row.learnerName ?? row.userId}</div>
+                        {row.learnerEmail ? <div className="text-xs text-admin-fg-muted">{row.learnerEmail}</div> : null}
+                      </td>
+                      <td className="py-2 pe-3 tabular-nums">{row.amountPaid} {row.currency}</td>
+                      <td className="py-2 pe-3 font-mono text-xs">{row.quoteId}</td>
+                      <td className="py-2 pe-3">{row.status}</td>
+                      <td className="py-2 text-xs">{new Date(row.createdAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : null}
+    </SettingsSection>
+  );
+}
 
 type LoadState = 'loading' | 'success' | 'error';
 
@@ -279,6 +359,8 @@ export default function AdminTutorBookPage() {
           </ul>
         )}
       </SettingsSection>
+
+      <DigitalReservationsSection />
     </AdminSettingsLayout>
   );
 }

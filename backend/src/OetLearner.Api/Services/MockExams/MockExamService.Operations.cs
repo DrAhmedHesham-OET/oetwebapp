@@ -157,6 +157,7 @@ public sealed partial class MockExamService
                 var payload = JsonSupport.Deserialize<Dictionary<string, JsonElement>>(message.PayloadJson, new());
                 var body = payload.TryGetValue("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? string.Empty : string.Empty;
                 List<EmailAttachment>? attachments = null;
+                string? html = null;
                 if (payload.TryGetValue("attachStatement", out var attach) && attach.ValueKind == JsonValueKind.True && message.SittingId is not null)
                 {
                     var result = await db.MockExamResults.AsNoTracking().FirstOrDefaultAsync(r => r.SittingId == message.SittingId && r.PublishedAt != null, ct);
@@ -165,12 +166,15 @@ public sealed partial class MockExamService
                     {
                         var name = await db.Users.AsNoTracking().Where(u => u.Id == result.UserId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
                         attachments = [new EmailAttachment($"mock-statement-{result.Reference}.pdf", "application/pdf", RenderStatement(result, name ?? "Candidate", sittingRow.CandidateTimezone))];
+                        // The branded e-mail and its graph come from the same result row as the attached Statement PDF.
+                        html = ResultEmailHtml(result, name ?? "Candidate", AppLink($"/mock-exams/results/{sittingRow.Id}"));
                     }
                 }
                 await sender.SendAsync(new EmailMessage(
                     To: message.ToEmail,
                     Subject: message.Subject,
                     TextBody: body,
+                    HtmlBody: html,
                     Attachments: attachments,
                     Lane: EmailLane.Product,
                     Category: "mock-exam-centre",

@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { type ReactNode, useContext, useMemo, useState } from 'react';
 import { SearchTrigger } from './global-search';
 import { HEADER_CHIP, HEADER_CHIP_HOVER } from './header-chrome';
-import { getWorkspaceSettingsHref, mainNavItems, type NavItem, type ShellUserSummary } from './sidebar';
+import { getWorkspaceSettingsHref, mainNavItems, NavStatusPill, type NavItem, type ShellUserSummary } from './sidebar';
 import { usePathname, useRouter } from 'next/navigation';
 import { NotificationCenter } from './notification-center';
 import { LearnerStreakBadges } from './learner-streak-badges';
@@ -426,6 +426,7 @@ export function TopNav({
                                   >
                                     {item.icon}
                                     {item.sidebarLabel ?? item.label}
+                                    {item.statusLabel ? <NavStatusPill label={item.statusLabel} className="ml-auto" /> : null}
                                   </Link>
                                 </motion.li>
                               );
@@ -482,6 +483,7 @@ export function TopNav({
                             >
                               {item.icon}
                               {item.label}
+                              {item.statusLabel ? <NavStatusPill label={item.statusLabel} className="ml-auto" /> : null}
                             </Link>
                           </motion.li>
                         );

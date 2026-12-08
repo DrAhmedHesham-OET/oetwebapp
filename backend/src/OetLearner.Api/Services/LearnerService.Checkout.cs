@@ -18,6 +18,7 @@ using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TutorBook;
 
 namespace OetLearner.Api.Services;
 
@@ -29,7 +30,27 @@ public partial class LearnerService
         await EnsureUserAsync(userId, cancellationToken);
         var quote = await BuildBillingQuoteRecordingRefusalsAsync(userId, request, cancellationToken, persistQuote: true);
         // Ads funnel (1 Dec 2026): source, attribution and display currency, stored on the order (also when a saved quote is reused).
-        return await ApplyAdsQuoteContextAsync(userId, request, quote, cancellationToken);
+        var response = await ApplyAdsQuoteContextAsync(userId, request, quote, cancellationToken);
+        if (TutorBookDigitalOffer.IsOffer(request.Offer))
+        {
+            await ApplyTutorBookDigitalOfferAsync(userId, response.QuoteId, cancellationToken);
+        }
+        return response;
+    }
+
+    /// <summary>
+    /// Tags an order placed from the learner Tutor Book page with the "Digital edition coming soon" offer (owner brief 8 Dec 2026),
+    /// after the server has checked it: the offer is open, the order contains the £45 Tutor Book package and the learner holds no
+    /// reservation yet. The paid order then records the locked digital access once (<see cref="TutorBookDigitalOffer"/>).
+    /// </summary>
+    private async Task ApplyTutorBookDigitalOfferAsync(string userId, string quoteId, CancellationToken cancellationToken)
+    {
+        var quote = await db.BillingQuotes.FirstOrDefaultAsync(q => q.Id == quoteId && q.UserId == userId, cancellationToken);
+        if (quote is null || quote.Status == BillingQuoteStatus.Completed) return;
+        if (!await TutorBookDigitalOffer.ValidateForQuoteAsync(db, userId, quote, cancellationToken)) return;
+        if (quote.OfferCode == TutorBookDigitalOffer.OfferCode) return;
+        quote.OfferCode = TutorBookDigitalOffer.OfferCode;
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<BillingPaymentStatusResponse> GetBillingPaymentStatusAsync(

@@ -13,7 +13,10 @@ public record BillingQuoteRequest(
     string? Source = null,
     Dictionary<string, string?>? Attribution = null,
     string? DisplayCurrency = null,
-    string? Country = null);
+    string? Country = null,
+    // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): "tutorbook-digital" when the order comes from the
+    // learner Tutor Book page. Validated by the server (offer open, order contains the £45 package, no reservation yet).
+    string? Offer = null);
 
 /// <summary>The price the customer was shown in another currency (ads funnel); the charge stays in the quote currency.</summary>
 public record BillingQuoteDisplay(string Currency, decimal Amount, decimal FxRate);

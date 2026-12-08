@@ -42,6 +42,7 @@ import {
   type MockExamProductInput,
   type MockExamProducts,
   type MockExamProductStatus,
+  type MockExamScoringSelfCheck,
   type MockExamSetAction,
   type MockExamSetDetail,
   type MockExamSetList,
@@ -204,12 +205,48 @@ function OverviewTab() {
           <li>Standard Writing: {sla.standardWritingMinutes} min</li>
           <li>Personal Writing: {sla.personalWritingHours} h</li>
           <li>Live Virtual Patient Speaking: {sla.virtualSpeakingMinutes} min</li>
-          <li>Real Mentor Speaking: {sla.mentorSpeakingMinutes} min after the session</li>
+          <li>Real Mentor Speaking: {sla.mentorSpeakingMinutes} min after the appointment ends</li>
           <li>Reschedules per appointment: {data.sla.rescheduleLimit} (cut-off {data.sla.rescheduleMinNoticeHours} h before)</li>
           <li>No-show handling: {data.sla.noShowPolicy} · policy {data.sla.version}</li>
         </ul>
       </Section>
+      <ScoringSelfCheck />
     </div>
+  );
+}
+
+/** Admin-click check of every 0-500 score/grade mapping and of every published result's single score record. */
+function ScoringSelfCheck() {
+  const [result, setResult] = useState<MockExamScoringSelfCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Section
+      title="Scoring self-check"
+      description="Checks every Listening/Reading raw score, every 0-500 score and its grade against the approved scoring, and that each published Mock shows the same figures on the dashboard, e-mail and Statement PDF. Read-only."
+      actions={
+        <Button size="sm" variant="outline" loading={busy} onClick={async () => {
+          setBusy(true);
+          const r = await run('scoring-self-check', () => adminMockExams.scoringSelfCheck(), 'Scoring self-check finished.');
+          if (r) setResult(r);
+          setBusy(false);
+        }}>
+          Run check
+        </Button>
+      }
+    >
+      {result ? (
+        <ul className="space-y-1 text-sm">
+          {result.checks.map((c) => (
+            <li key={c.check} className="flex items-start gap-2">
+              <Badge variant={c.pass ? 'success' : 'danger'} size="sm">{c.pass ? 'Pass' : 'Fail'}</Badge>
+              <span><span className="font-medium">{c.check}.</span> <span className="text-admin-fg-muted">{c.detail}</span></span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-admin-fg-muted">Not run yet.</p>
+      )}
+    </Section>
   );
 }
 

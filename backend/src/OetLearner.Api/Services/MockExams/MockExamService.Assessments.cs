@@ -388,12 +388,46 @@ public sealed partial class MockExamService
         });
         await db.SaveChangesAsync(ct);
         await SyncSittingAsync(sitting.Id, ct);
+        await QueueInterimAssessmentNoticeAsync(a.Id, ct);
         return await AssessmentDetailAsync(a.Id, viewerId, isAdmin, ct);
+    }
+
+    /// <summary>
+    /// Progressive results: a human assessment published before the whole Mock is final (Personal Writing within 24 hours,
+    /// a mentor's Speaking) tells the candidate it is on the dashboard. No score is written in the e-mail; the final result
+    /// e-mail still follows when all four parts are complete. Sent only when the candidate can already see that score.
+    /// </summary>
+    private async Task QueueInterimAssessmentNoticeAsync(string assessmentId, CancellationToken ct)
+    {
+        if (!Tunables.MockExamsInterimEmails.Value) return;
+        var a = await db.MockExamAssessments.AsNoTracking().FirstAsync(x => x.Id == assessmentId, ct);
+        var sitting = await db.MockExamSittings.AsNoTracking().FirstAsync(s => s.Id == a.SittingId, ct);
+        if (MockExamSittingStates.IsTerminal(sitting.State)) return;
+        var sections = await db.MockExamSections.AsNoTracking().Where(s => s.SittingId == sitting.Id).ToListAsync(ct);
+        var own = sections.FirstOrDefault(s => s.Id == a.SectionId);
+        if (own is null || !MockExamScoreRelease.CandidateMaySee(sitting, own,
+                sections.FirstOrDefault(s => s.Component == MockExamComponents.Speaking), fullyPublished: false))
+            return;
+        var email = await db.Users.AsNoTracking().Where(u => u.Id == sitting.UserId).Select(u => u.Email).FirstOrDefaultAsync(ct);
+        var writing = a.Component == MockExamComponents.Writing;
+        var link = AppLink($"/mock-exams/sittings/{sitting.Id}");
+        var queued = await QueueMessageAsync(sitting.Id, null, "assessment_ready", $"assessment_ready:{a.Id}", sitting.UserId, email,
+            writing ? "Your Mock Writing assessment is ready" : "Your Mock Speaking assessment is ready",
+            (writing
+                ? $"Your Writing Assessment Score for Full Mock {sitting.Reference} is ready, with Dr Ahmed Hesham's written and voice feedback."
+                : $"Your Speaking Assessment Score for Full Mock {sitting.Reference} is ready, with your mentor's feedback.")
+            + $"\n\nView it on your Mock dashboard: {link}\n\nYour full Mock Statement of Results follows when all four parts are complete. "
+            + "This is a practice Mock result, not an official OET result.",
+            null, ct);
+        if (queued) await db.SaveChangesAsync(ct);
     }
 
     public sealed record AssessmentFile(Stream Stream, long Length, string ContentType, string FileName);
 
-    /// <summary>A feedback file: the assessor/admin at any time; the candidate only once the result is visible to them.</summary>
+    /// <summary>
+    /// A feedback file: the assessor/admin at any time; the candidate as soon as that section's score is visible to them
+    /// (progressive results, MockExamScoreRelease), so Personal Writing feedback arrives with its score, not with Speaking.
+    /// </summary>
     public async Task<AssessmentFile> OpenAssessmentFileAsync(string assessmentId, string kind, string viewerId, bool isAdmin, bool asCandidate, CancellationToken ct)
     {
         var a = await db.MockExamAssessments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assessmentId, ct)
@@ -403,8 +437,11 @@ public sealed partial class MockExamService
             if (a.CandidateUserId != viewerId || a.State != MockExamAssessmentStates.Published)
                 throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
             var sitting = await db.MockExamSittings.AsNoTracking().FirstAsync(s => s.Id == a.SittingId, ct);
+            var sections = await db.MockExamSections.AsNoTracking().Where(s => s.SittingId == a.SittingId).ToListAsync(ct);
+            var own = sections.FirstOrDefault(s => s.Id == a.SectionId);
             var published = await db.MockExamResults.AsNoTracking().AnyAsync(r => r.SittingId == a.SittingId && r.PublishedAt != null, ct);
-            if (sitting.State == MockExamSittingStates.Invalidated || !published)
+            if (own is null || !MockExamScoreRelease.CandidateMaySee(sitting, own,
+                    sections.FirstOrDefault(s => s.Component == MockExamComponents.Speaking), published))
                 throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
         }
         else if (!CanAssess(a, viewerId, isAdmin))

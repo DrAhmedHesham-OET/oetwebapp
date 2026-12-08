@@ -508,6 +508,14 @@ public class BillingQuote
     /// both are true (spec: "Activate only when BOTH conditions are met"). Cleared when the held order is activated.
     /// </summary>
     public bool ActivationHeldForSetup { get; set; }
+
+    /// <summary>
+    /// The promotional offer the order was placed from, validated by the server: <c>tutorbook-digital</c> (the Tutor Book
+    /// "Digital edition coming soon" offer, owner brief 8 Dec 2026). A paid order carrying it records the locked future digital
+    /// access (<see cref="TutorBookDigitalReservation"/>). Null for every other order.
+    /// </summary>
+    [MaxLength(64)]
+    public string? OfferCode { get; set; }
 }
 
 /// <summary>Billing event ledger for lifecycle and operational history.</summary>

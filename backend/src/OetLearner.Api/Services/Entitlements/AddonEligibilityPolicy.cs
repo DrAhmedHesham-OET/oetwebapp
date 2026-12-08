@@ -13,7 +13,7 @@ namespace OetLearner.Api.Services.Entitlements;
 /// <item>Double Special and Mega Special</item>
 /// <item>Writing Crash, with or without assessments (<c>writing-crash*</c>)</item>
 /// </list>
-/// Human-tutor Writing assessments (3/5/7/10) and the GBP 32 enrolled-student Tutor Book are open to all of them; private
+/// Human-tutor Writing assessments (3/5/7/10) and the enrolled-student Tutor Book add-on (price set in Admin) are open to all of them; private
 /// human-tutor Speaking (1 or 2 sessions) is open to all of them except Writing Crash.</para>
 ///
 /// <para>A plan outside these families (a standalone skill package, a custom admin-created plan) returns <c>null</c>: the stored

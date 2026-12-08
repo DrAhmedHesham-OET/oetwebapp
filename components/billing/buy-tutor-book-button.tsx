@@ -7,8 +7,10 @@ import { AddonPurchaseModal } from './addon-purchase-modal';
 
 /**
  * Single entry point for buying The Tutor Book from anywhere in the
- * storefront. Eligibility — and therefore £32 vs £45 — is resolved
- * server-side inside AddonPurchaseModal; the candidate never picks a price.
+ * storefront. Eligibility, and therefore the enrolled-student price versus the
+ * £45 package, is resolved server-side inside AddonPurchaseModal. The exact
+ * amount comes from the live package prices at checkout (Admin > Billing >
+ * Pricing), never from a number written here (owner brief 8 Dec 2026).
  */
 export function BuyTutorBookButton({ className, children }: { className?: string; children: React.ReactNode }) {
   const router = useRouter();
@@ -36,7 +38,7 @@ export function BuyTutorBookButton({ className, children }: { className?: string
         open={open}
         addOnCode="tutor-book-addon"
         addOnLabel="The Tutor Book"
-        addOnPriceGbp={32}
+        addOnPriceGbp={null}
         onClose={() => setOpen(false)}
       />
     </>

@@ -579,7 +579,10 @@ public sealed partial class MockExamService
         return cards;
     }
 
-    /// <summary>Mentor confirms the session took place: Speaking becomes a pending assessment due one hour later.</summary>
+    /// <summary>
+    /// Mentor confirms the session took place: Speaking becomes a pending assessment due one hour after the appointment
+    /// ENDS (owner addendum v1.2), not one hour after the click, so a late confirmation can never stretch the promise.
+    /// </summary>
     public async Task<object> MentorConfirmCompletedAsync(string expertUserId, string bookingId, bool isAdmin, CancellationToken ct)
     {
         var (booking, sitting) = await MentorBookingAsync(expertUserId, bookingId, isAdmin, ct);
@@ -592,7 +595,7 @@ public sealed partial class MockExamService
         if (sitting.LrwCompletedAt is null)
             throw ApiException.Conflict("mock_exam_lrw_not_done", "The candidate has not finished Listening, Reading and Writing; contact an admin.");
 
-        var due = now.AddMinutes(Tunables.MockExamsMentorSpeakingSlaMinutes.Value);
+        var due = booking.EndUtc.AddMinutes(Tunables.MockExamsMentorSpeakingSlaMinutes.Value);
         booking.Status = MockExamBookingStatuses.Completed;
         booking.CompletionConfirmedAt = now;
         booking.CompletionConfirmedBy = expertUserId;

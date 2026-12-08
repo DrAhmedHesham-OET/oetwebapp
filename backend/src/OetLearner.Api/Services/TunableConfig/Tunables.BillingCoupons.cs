@@ -10,7 +10,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> BillingTutorBookAddonOnBundles = Bool(
         "billing.tutor_book_addon_on_bundles", AreaBilling, "Tutor Book add-on for courses that already include it",
-        "On: a learner whose course already includes the Tutor Book (Ultimate, the Full Course with Tutor Book, Crash Complete) can still buy the GBP 32 Tutor Book add-on, as the 2 Nov 2026 add-on matrix lists. Off: that purchase is refused as 'already owned'. Buying the add-on twice, or on top of a separately bought Tutor Book, is always refused.",
+        "On: a learner whose course already includes the Tutor Book (Ultimate, the Full Course with Tutor Book, Crash Complete) can still buy the subscriber Tutor Book add-on, as the 2 Nov 2026 add-on matrix lists. Off: that purchase is refused as 'already owned'. Buying the add-on twice, or on top of a separately bought Tutor Book, is always refused.",
         true);
 
     public static readonly Tunable<int> BillingCouponReportMaxRows = Int(

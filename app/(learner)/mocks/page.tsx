@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Award,
   ArrowRight,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -32,6 +32,7 @@ import { analytics } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import type { MockReport } from '@/lib/mock-data';
 import { fetchMocksHome } from '@/lib/api';
+import { fetchMockEntitlementsSummary } from '@/lib/api/mock-attempts';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { LearnerPageHero, LearnerSurfaceCard, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerEmptyState } from '@/components/domain/learner-empty-state';
@@ -972,6 +973,48 @@ function MockCenterInner() {
   );
 }
 
+/**
+ * The legacy Mocks area left every learner menu on 8 Dec 2026 (owner brief v1.2; the Mock Examination Centre is "Mock Exams").
+ * Its old links still work for anyone who has practice mocks here: a learner with practice-mock credits or an unlimited plan
+ * (also used up: their history stays reachable) or any earlier or unfinished practice mock stays on this page. Everyone else is
+ * sent to the ordinary practice they came for (the `?subtest=` skill page) or the Dashboard, never to a locked Coming Soon page.
+ * Nothing is deleted or changed: papers, history, credits, packages and admin controls are untouched. An unreadable state keeps
+ * the page (a paying learner is never redirected by a passing error).
+ */
+function LegacyMocksAccessGate({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [allowed, setAllowed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.allSettled([fetchMocksHome(), fetchMockEntitlementsSummary()]).then(([homeResult, summaryResult]) => {
+      if (!active) return;
+      if (homeResult.status === 'rejected' || summaryResult.status === 'rejected') {
+        setAllowed(true);
+        return;
+      }
+      const home = homeResult.value as MockHomePayload;
+      const hasHistory = (home.reports?.length ?? 0) > 0 || (home.resumableAttempts?.length ?? 0) > 0;
+      const hasCredit = summaryResult.value.items.some((item) => item.granted > 0 || item.remaining > 0);
+      if (hasHistory || hasCredit) {
+        setAllowed(true);
+        return;
+      }
+      const subtest = searchParams.get('subtest');
+      const target = subtest && (VALID_SUBTESTS as readonly string[]).includes(subtest)
+        ? SUBTEST_HUB[subtest as SubtestCode]
+        : '/';
+      router.replace(target);
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, searchParams]);
+
+  return allowed ? <>{children}</> : <LearnerSkeleton variant="dashboard" />;
+}
+
 export default function MockCenter() {
   // `useSearchParams()` triggers a client-side-rendering bailout, so the reader must sit inside a Suspense
   // boundary (mirrors the pattern in app/reading/paper/[paperId]/page.tsx).
@@ -983,7 +1026,9 @@ export default function MockCenter() {
         </>
       }
     >
-      <MockCenterInner />
+      <LegacyMocksAccessGate>
+        <MockCenterInner />
+      </LegacyMocksAccessGate>
     </Suspense>
   );
 }

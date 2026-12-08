@@ -171,6 +171,8 @@ public static class MockExamEndpoints
         var g = app.MapGroup("/v1/admin/mock-exams").RequireAuthorization("AdminOnly").RequireRateLimiting("PerUser");
 
         g.MapGet("/overview", async (MockExamService s, CancellationToken ct) => Results.Ok(await s.AdminOverviewAsync(ct))).WithAdminRead(Read);
+        // Admin-click scoring self-check (owner addendum v1.2): pure mapping checks + read-only audit of published results.
+        g.MapPost("/scoring-self-check", async (MockExamService s, CancellationToken ct) => Results.Ok(await s.ScoringSelfCheckAsync(ct))).WithAdminRead(Read);
         g.MapGet("/sittings", async (string? state, string? q, MockExamService s, CancellationToken ct) => Results.Ok(await s.AdminSittingsAsync(state, q, ct))).WithAdminRead(Read);
         g.MapGet("/sittings/{id}", async (string id, MockExamService s, CancellationToken ct) => Results.Ok(await s.AdminSittingDetailAsync(id, ct))).WithAdminRead(Read);
         g.MapGet("/sittings/{id}/statement.pdf", async (string id, HttpContext http, MockExamService s, CancellationToken ct) =>

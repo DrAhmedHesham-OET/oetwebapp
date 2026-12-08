@@ -133,6 +133,8 @@ function CheckoutReviewContent() {
   const initialGateway = searchParams?.get('gateway') ?? '';
   const initialCoupon = searchParams?.get('couponCode') ?? '';
   const quantity = Number(searchParams?.get('quantity') ?? '1') || 1;
+  // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): only this one code is passed on; the server checks it.
+  const offer = searchParams?.get('offer') === 'tutorbook-digital' ? 'tutorbook-digital' : null;
   // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md): the same checkout, plus the order source, campaign attribution and
   // display currency saved by /go. Every payment route and method below stays exactly as it is.
   const isAdsFunnel = searchParams?.get('funnel') === 'ads';
@@ -305,6 +307,7 @@ function CheckoutReviewContent() {
       addOnCodes,
       parentSubscriptionId,
       beneficiary,
+      offer,
       ads: adsQuoteContext,
     });
     if (mode === 'initial') {
@@ -358,7 +361,7 @@ function CheckoutReviewContent() {
       setLoading(false);
       setCouponBusy(false);
     }
-  }, [addOnCodes, adsQuoteContext, beneficiary, couponCode, parentSubscriptionId, priceId, productType, quantity]);
+  }, [addOnCodes, adsQuoteContext, beneficiary, couponCode, offer, parentSubscriptionId, priceId, productType, quantity]);
 
   // Reloads the quote whenever the cart's shape actually changes — not just on
   // first mount — so a cart edit or browser back/forward that changes the URL
@@ -603,6 +606,7 @@ function CheckoutReviewContent() {
           addOnCodes,
           parentSubscriptionId,
           beneficiary,
+          offer,
           ads: adsQuoteContext,
         });
         if (adsQuoteContext) markAdsQuote(refreshed.quoteId);

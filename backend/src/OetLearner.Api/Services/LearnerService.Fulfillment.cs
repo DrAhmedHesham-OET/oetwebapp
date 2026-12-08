@@ -17,6 +17,7 @@ using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Assessment;
 using OetLearner.Api.Services.Reading;
+using OetLearner.Api.Services.TutorBook;
 
 namespace OetLearner.Api.Services;
 
@@ -315,6 +316,10 @@ public partial class LearnerService : IOfflineOrderFulfilment
                     transaction.LearnerUserId, quote, user, extraSubscription, extra,
                     extra.Code, extra.VersionId, now, isPrimary: false, verified: false, ct);
             }
+
+            // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): a paid £45 Tutor Book order placed from the
+            // offer records ONE locked future digital-access entitlement per learner (idempotent; nothing opens until release).
+            await TutorBookDigitalOffer.RecordForPaidOrderAsync(db, transaction.LearnerUserId, quote, subscription.Id, now, ct);
         }
 
         // Final subscription/payment logic:

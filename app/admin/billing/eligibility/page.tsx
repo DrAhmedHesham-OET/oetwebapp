@@ -265,7 +265,7 @@ export default function AdminEligibilityMatrixPage() {
                         <div className="flex items-center gap-3">
                           <FlagDot short="W" label="Writing add-ons" enabled={row.writingAddonsEnabled} />
                           <FlagDot short="S" label="Speaking add-ons" enabled={row.speakingAddonsEnabled} />
-                          <FlagDot short="TB £32" label="Tutor Book discount" enabled={row.tutorBookDiscountEnabled} />
+                          <FlagDot short="TB add-on" label="Subscriber Tutor Book add-on" enabled={row.tutorBookDiscountEnabled} />
                         </div>
                       </td>
                       <td className="px-4 py-3">

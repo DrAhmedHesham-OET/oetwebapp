@@ -148,6 +148,8 @@ export async function fetchBillingQuote(input: {
   addOnCodes?: string[];
   parentSubscriptionId?: string | null;
   beneficiary?: BillingBeneficiary | null;
+  /** Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): "tutorbook-digital"; the server validates it. */
+  offer?: string | null;
   /** Ads funnel (docs/ADS-FUNNEL-2026-12-01.md contract 7.6): stored on the quote; sent as a POST body, never in a URL. */
   ads?: {
     source: 'ads_page';
@@ -163,6 +165,7 @@ export async function fetchBillingQuote(input: {
   if (input.couponCode) params.set('couponCode', input.couponCode);
   if (input.addOnCodes && input.addOnCodes.length > 0) params.set('addOnCodes', input.addOnCodes.join(','));
   if (input.parentSubscriptionId) params.set('parentSubscriptionId', input.parentSubscriptionId);
+  if (input.offer) params.set('offer', input.offer);
   // An order for another candidate carries that person's name and e-mail: sent as a POST body, never in a URL.
   const quote = input.beneficiary || input.ads
     ? await apiRequest<ApiRecord>('/v1/billing/quote', {
@@ -175,6 +178,7 @@ export async function fetchBillingQuote(input: {
           addOnCodes: input.addOnCodes ?? null,
           parentSubscriptionId: input.parentSubscriptionId ?? null,
           beneficiary: input.beneficiary ?? null,
+          offer: input.offer ?? null,
           ...(input.ads
             ? {
                 source: input.ads.source,

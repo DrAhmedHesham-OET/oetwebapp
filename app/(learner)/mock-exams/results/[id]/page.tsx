@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Award, Download } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
+import { FeedbackBlock, saveFile } from '@/components/mock-exams/candidate-feedback-block';
 import { ROUTE_LABEL, errorText } from '@/components/mock-exams/candidate-mock-ui';
 import { CandidateScoreChart } from '@/components/mock-exams/candidate-score-chart';
 import { InlineAlert } from '@/components/ui/alert';
@@ -15,15 +16,12 @@ import { MarkdownContent } from '@/components/ui/markdown-content';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import {
-  fetchMockExamAssessmentFile,
   fetchMockExamResult,
   fetchMockExamResultPdf,
   fetchMockExamWritingReview,
-  type MockExamFeedback,
   type MockExamResultDetail,
   type MockExamWritingReview,
 } from '@/lib/api/mock-exams';
-import { isNativeDownloadPlatform, saveBlobNative } from '@/lib/mobile/file-download';
 
 const SKILLS = [
   ['listening', 'Listening'],
@@ -37,78 +35,6 @@ const SPEAKING_STATUS: Record<string, string> = {
   not_completed_forfeited: 'Not completed (forfeited)',
   not_completed: 'Not completed',
 };
-
-async function saveFile(blob: Blob, filename: string) {
-  // The phone apps cannot follow a blob: link; they write the file and open the share sheet.
-  if (isNativeDownloadPlatform()) {
-    await saveBlobNative(blob, filename);
-    return;
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
-function FeedbackBlock({ title, feedback }: { title: string; feedback: MockExamFeedback }) {
-  const [voiceUrl, setVoiceUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'voice' | 'document' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => () => {
-    if (voiceUrl) URL.revokeObjectURL(voiceUrl);
-  }, [voiceUrl]);
-
-  const load = async (kind: 'voice' | 'document') => {
-    setBusy(kind);
-    setError(null);
-    try {
-      const blob = await fetchMockExamAssessmentFile(feedback.assessmentId, kind);
-      if (kind === 'voice') setVoiceUrl(URL.createObjectURL(blob));
-      else await saveFile(blob, `mock-feedback-${feedback.assessmentId}.${blob.type === 'application/pdf' ? 'pdf' : 'docx'}`);
-    } catch (err) {
-      setError(errorText(err, 'This feedback file could not be loaded. Please try again.'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const criteria = Object.entries(feedback.criteria ?? {});
-  return (
-    <Card padding="lg" className="space-y-3">
-      <h2 className="text-base font-semibold text-navy">{title}</h2>
-      {feedback.written ? <MarkdownContent markdown={feedback.written} plain className="text-sm text-navy" /> : null}
-      {criteria.length > 0 ? (
-        <ul className="grid gap-1 text-sm text-navy sm:grid-cols-2">
-          {criteria.map(([name, value]) => (
-            <li key={name} className="flex justify-between gap-2">
-              <span>{name}</span>
-              <span className="font-semibold tabular-nums">{value}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        {feedback.hasVoice && !voiceUrl ? (
-          <Button size="sm" variant="outline" loading={busy === 'voice'} disabled={busy !== null} onClick={() => void load('voice')}>
-            Play voice feedback
-          </Button>
-        ) : null}
-        {voiceUrl ? <audio controls autoPlay src={voiceUrl} className="w-full max-w-md" /> : null}
-        {feedback.hasDocument ? (
-          <Button size="sm" variant="outline" loading={busy === 'document'} disabled={busy !== null} onClick={() => void load('document')}>
-            <Download className="me-2 h-4 w-4" aria-hidden /> Download feedback document
-          </Button>
-        ) : null}
-      </div>
-      {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-    </Card>
-  );
-}
 
 /** A published Mock Statement of Results (practice Mock only), its feedback and the comparison with earlier Mocks. */
 export default function MockExamResultPage() {

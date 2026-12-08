@@ -4,6 +4,7 @@ import { packageHighlight } from '@/lib/catalog-benefits';
 import { PackageBenefitList, PackageHighlightBanner, packageHighlightCardClass } from './package-benefits';
 import { AccessText, PackageDescription } from './access-text';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
 import { BuyTutorBookButton } from '@/components/billing/buy-tutor-book-button';
@@ -48,6 +49,7 @@ import { isPlanBlockedForCategory, planProfessionMatchesCategory, type CourseCat
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
 import { useRevalidateOnResume } from '@/hooks/use-revalidate-on-resume';
 import { COMPARISON_PRICE_PACKAGE_CODES, StruckPrice } from './struck-price';
+import { TUTOR_BOOK_OFFER_CHECKOUT_HREF, TUTOR_BOOK_OFFER_CODE, TUTOR_BOOK_PLAN_CODE } from '@/lib/api/tutor-book-offer';
 
 // Live billing values (price is the source of truth for what the learner is charged).
 interface LivePrice {
@@ -135,11 +137,17 @@ function SubscriptionPackageCard({
   owned,
   highlighted,
   domId,
+  tutorBookOffer = false,
 }: {
   pkg: WebsitePackage;
   live: LivePrice;
   owned: boolean;
   highlighted: boolean;
+  /**
+   * Arrived from the Tutor Book "Digital edition coming soon" page (owner brief 8 Dec 2026): the £45 Tutor Book card buys the
+   * PACKAGE directly with the offer, so the order records the locked digital access. Never the subscriber add-on.
+   */
+  tutorBookOffer?: boolean;
   /** `pkg-<code>` on the first copy of a package; a package placed in two sections gets a distinct id on the other. */
   domId: string;
 }) {
@@ -269,6 +277,15 @@ function SubscriptionPackageCard({
             <span className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-success/10 px-4 py-2.5 text-sm font-semibold text-success-strong">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Active on your account
             </span>
+          ) : tutorBookOffer && pkg.code === TUTOR_BOOK_PLAN_CODE ? (
+            <div className="space-y-2">
+              <Link href={TUTOR_BOOK_OFFER_CHECKOUT_HREF} className={buttonClassName({ fullWidth: true, className: 'pressable' })}>
+                <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Buy the Tutor Book - {formatPrice(price, currency)}
+              </Link>
+              <p className="text-center text-xs text-muted">
+                Includes access to the computer-based edition when it launches, at no additional charge for digital access.
+              </p>
+            </div>
           ) : pkg.section === 'tutorbook' ? (
             <BuyTutorBookButton className={buttonClassName({ fullWidth: true, className: 'pressable' })}>
               <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Buy The Tutor Book
@@ -404,8 +421,12 @@ export function SubscriptionsCatalog() {
     [packagesBySection],
   );
 
+  // The Tutor Book "Digital edition coming soon" page sends ?offer=tutorbook-digital with the £45 package selected.
+  const tutorBookOffer = searchParams.get('offer') === TUTOR_BOOK_OFFER_CODE;
+
   // Deep-link: /subscriptions?package=<slug|code> from the website CTAs — scroll to
-  // and briefly highlight the requested package once the catalogue has loaded.
+  // and briefly highlight the requested package once the catalogue has loaded. From the Tutor Book offer the
+  // £45 package stays selected (no timer).
   useEffect(() => {
     if (loading) return;
     const requested = searchParams.get('package');
@@ -417,6 +438,7 @@ export function SubscriptionsCatalog() {
     setHighlightCode(match.code);
     const el = document.getElementById(`pkg-${match.code}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (searchParams.get('offer') === TUTOR_BOOK_OFFER_CODE) return;
     const timer = window.setTimeout(() => setHighlightCode(null), 3200);
     return () => window.clearTimeout(timer);
   }, [loading, searchParams]);
@@ -532,7 +554,10 @@ export function SubscriptionsCatalog() {
                     />
                   ) : (
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                      {packages.map((pkg, index) => {
+                      {packages
+                        // From the Tutor Book offer only the £45 package is offered: never the subscriber add-on or its price.
+                        .filter((pkg) => !(tutorBookOffer && pkg.code === 'tutor-book-addon'))
+                        .map((pkg, index) => {
                         // One product can be listed in two sections: the first copy keeps the deep-link id.
                         const firstCopy = !renderedCodes.has(pkg.code);
                         renderedCodes.add(pkg.code);
@@ -543,6 +568,7 @@ export function SubscriptionsCatalog() {
                               live={priceMap.get(pkg.code)!}
                               owned={canonicalOwnedPlanCode != null && canonicalOwnedPlanCode === pkg.code}
                               highlighted={highlightCode === pkg.code}
+                              tutorBookOffer={tutorBookOffer}
                               domId={firstCopy ? `pkg-${pkg.code}` : `pkg-${pkg.code}--${section.key}`}
                             />
                           </MotionItem>

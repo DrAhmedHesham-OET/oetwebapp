@@ -1137,7 +1137,7 @@ export function PlanCatalogEditor({ canWrite = true }: PlanCatalogEditorProps) {
                 <Checkbox label="W: Writing letter assessment add-ons" checked={form.writingAddonsEnabled} onChange={(e) => setField('writingAddonsEnabled', e.target.checked)} />
                 <Checkbox label="S: Human Tutor Speaking session add-ons" checked={form.speakingAddonsEnabled} onChange={(e) => setField('speakingAddonsEnabled', e.target.checked)} />
                 <Checkbox label="Speaking Practice Card Access" checked={form.speakingPracticeAccessEnabled} onChange={(e) => setField('speakingPracticeAccessEnabled', e.target.checked)} />
-                <Checkbox label="TB £32: Discounted Tutor Book add-on" checked={form.tutorBookDiscountEnabled} onChange={(e) => setField('tutorBookDiscountEnabled', e.target.checked)} />
+                <Checkbox label="TB: Subscriber Tutor Book add-on (price set in Pricing)" checked={form.tutorBookDiscountEnabled} onChange={(e) => setField('tutorBookDiscountEnabled', e.target.checked)} />
               </div>
             </div>
 

@@ -20,7 +20,6 @@ import {
   Mic,
   BookOpen,
   Headphones,
-  FileQuestion,
   TrendingUp,
   Target,
   History,
@@ -71,6 +70,11 @@ export interface NavItem {
   active?: boolean;
   /** Extra words the Ctrl/⌘K palette matches on; never rendered. */
   keywords?: string;
+  /**
+   * Short status pill beside the label (e.g. "Coming Soon"), shown on the desktop rail, the side menu and the mobile
+   * NAVIGATION sheet. The bottom nav stays pill-free. The learner shell drops it once the area is released.
+   */
+  statusLabel?: string;
 }
 
 export interface NavGroup {
@@ -108,7 +112,7 @@ export const mainNavItems: NavItem[] = [
   { href: '/speaking', label: 'Speaking', icon: <Mic className="w-5 h-5" />, matchPrefix: '/speaking' },
   { href: '/reading', label: 'Reading', icon: <BookOpen className="w-5 h-5" />, matchPrefix: '/reading' },
   { href: '/listening', label: 'Listening', icon: <Headphones className="w-5 h-5" />, matchPrefix: '/listening' },
-  { href: '/mocks', label: 'Mocks', icon: <FileQuestion className="w-5 h-5" />, matchPrefix: '/mocks' },
+  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon' },
   { href: '/materials', label: 'Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
   { href: '/readiness', label: 'Readiness', icon: <Target className="w-5 h-5" />, matchPrefix: '/readiness' },
   { href: '/progress', label: 'Progress', icon: <TrendingUp className="w-5 h-5" />, matchPrefix: '/progress' },
@@ -142,10 +146,12 @@ export const learnerMainNavItems: NavItem[] = [
   { href: '/reading', label: 'Reading', mobileLabel: 'Read', sidebarLabel: 'Reading Practice', icon: <BookOpen className="w-5 h-5" />, matchPrefix: '/reading' },
   { href: '/writing', label: 'Writing', mobileLabel: 'Write', sidebarLabel: 'Writing Practice', icon: <FilePenLine className="w-5 h-5" />, matchPrefix: '/writing' },
   { href: '/speaking', label: 'Speaking', mobileLabel: 'Speak', sidebarLabel: 'Speaking Practice', icon: <Mic className="w-5 h-5" />, matchPrefix: '/speaking' },
-  { href: '/mocks', label: 'Mocks', icon: <FileQuestion className="w-5 h-5" />, matchPrefix: '/mocks', moduleKey: 'Mocks' },
-  // Mock Examination Centre (full computer-based Mock Exams); the page itself shows "coming soon" until released.
-  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams' },
+  // Owner addendum v1.2 (8 Dec 2026): the legacy "Mocks" entry is gone from every learner menu (its old links still work, see
+  // app/(learner)/mocks/page.tsx). Mock Exams (the Mock Examination Centre) sits after Speaking Practice and Tutor Book after
+  // Recalls, both marked Coming Soon until released (useLearnerNavComingSoon drops the pill).
+  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon', keywords: 'full mock exam centre' },
   { href: '/recalls', label: 'Recalls', icon: <Brain className="w-5 h-5" />, matchPrefix: '/recalls' },
+  { href: '/tutor-book', label: 'Tutor Book', icon: <BookMarked className="w-5 h-5" />, matchPrefix: '/tutor-book', statusLabel: 'Coming Soon', keywords: 'tutorbook digital edition paper book' },
   { href: '/materials', label: 'Materials', sidebarLabel: 'Course Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
   { href: '/videos', label: 'Videos', icon: <Video className="w-5 h-5" />, matchPrefix: '/videos' },
   // Webinars (owner brief 21 Nov 2026): upcoming and past webinars plus the candidate's own registrations and Join button.
@@ -175,7 +181,7 @@ export const mobileNavItems: NavItem[] = [
   mainNavItems[3], // Speaking
   mainNavItems[4], // Reading
   mainNavItems[5], // Listening
-  mainNavItems[6], // Mocks
+  mainNavItems[6], // Mock Exams
 ];
 
 // Curated 7-item learner bottom-nav (fits grid-cols-7 without overflow).
@@ -196,7 +202,7 @@ export const learnerMobileNavItems: NavItem[] = [
   learnerNavItemByHref('/reading'),
   learnerNavItemByHref('/writing'),
   learnerNavItemByHref('/speaking'),
-  learnerNavItemByHref('/mocks'),
+  learnerNavItemByHref('/mock-exams'),
   learnerNavItemByHref('/videos'),
 ];
 
@@ -217,6 +223,21 @@ function getActiveItemHref(pathname: string | null, items: NavItem[]): string | 
     const secondPrefix = secondItem.matchPrefix ?? secondItem.href;
     return secondPrefix.length - firstPrefix.length;
   })[0].href;
+}
+
+/** The "Coming Soon" style pill of a nav item that is not released yet. */
+export function NavStatusPill({ label, compact = false, className }: { label: string; compact?: boolean; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full bg-primary/10 font-bold uppercase tracking-wide text-primary dark:text-violet-300',
+        compact ? 'px-1.5 py-px text-[8px] leading-tight' : 'px-2 py-0.5 text-3xs',
+        className,
+      )}
+    >
+      {label}
+    </span>
+  );
 }
 
 /**
@@ -267,6 +288,7 @@ function NavRail({
                   "Listening Practice" etc. — sidebarLabel wraps to two lines
                   here; the compact bottom nav keeps the short `label`. */}
               <span className="w-full px-0.5 text-2xs font-medium leading-tight">{item.sidebarLabel ?? item.label}</span>
+              {item.statusLabel ? <NavStatusPill label={item.statusLabel} compact /> : null}
             </Link>
           </li>
         );
@@ -321,6 +343,7 @@ function NavSection({
                   {item.icon}
                 </span>
                 <span className="relative z-10">{item.sidebarLabel ?? item.label}</span>
+                {item.statusLabel ? <NavStatusPill label={item.statusLabel} className="relative z-10 ml-auto" /> : null}
                 {typeof item.badge === 'number' && item.badge > 0 && (
                   <span className="relative z-10 ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-3xs font-bold tabular-nums text-white shadow-sm">
                     {item.badge > 99 ? '99+' : item.badge}

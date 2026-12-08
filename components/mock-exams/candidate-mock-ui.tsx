@@ -98,7 +98,7 @@ export function CandidateRoutePicker({
           {
             value: 'personal',
             label: 'Personal (Dr Ahmed Hesham)',
-            description: `Assessed by Dr Ahmed Hesham within ${duration(policy.sla.personalWritingHours * 60)}, with voice feedback. Uses one Personal Writing upgrade (you hold ${personal}).`,
+            description: `Assessed by Dr Ahmed Hesham within ${duration(policy.sla.personalWritingHours * 60)} of submitting, with written and voice feedback; it does not wait for Speaking. Uses one Personal Writing upgrade (you hold ${personal}).`,
           },
         ]}
       />
@@ -108,11 +108,11 @@ export function CandidateRoutePicker({
         value={speakingRoute}
         onChange={(value) => onSpeakingChange(value as MockExamSpeakingRoute)}
         options={[
-          { value: 'virtual', label: 'Live Virtual Patient', description: `Your Speaking Assessment Score within ${duration(policy.sla.virtualSpeakingMinutes)}.` },
+          { value: 'virtual', label: 'Live Virtual Patient', description: `Straight after the written exam; your Speaking Assessment Score within ${duration(policy.sla.virtualSpeakingMinutes)} of finishing.` },
           {
             value: 'mentor',
             label: 'Real Speaking Mentor',
-            description: `A booked appointment on Zoom; your score within ${duration(policy.sla.mentorSpeakingMinutes)} of the session. Uses one Real Speaking Mentor upgrade (you hold ${mentor}).`,
+            description: `A booked appointment on Zoom; your score within ${duration(policy.sla.mentorSpeakingMinutes)} of the appointment ending. Your Listening and Reading scores appear as soon as the written exam is submitted. Uses one Real Speaking Mentor upgrade (you hold ${mentor}).`,
           },
         ]}
       />

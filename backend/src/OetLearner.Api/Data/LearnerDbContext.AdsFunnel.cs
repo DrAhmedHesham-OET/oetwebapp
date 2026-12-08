@@ -11,4 +11,7 @@ public partial class LearnerDbContext
     public DbSet<GuestCheckoutChallenge> GuestCheckoutChallenges => Set<GuestCheckoutChallenge>();
 
     public DbSet<AdsLandingSettings> AdsLandingSettingsRows => Set<AdsLandingSettings>();
+
+    // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026), migration 20270329090000_TutorBookDigitalOffer.
+    public DbSet<TutorBookDigitalReservation> TutorBookDigitalReservations => Set<TutorBookDigitalReservation>();
 }

@@ -35,6 +35,21 @@ public sealed partial class MockExamService
         }
         if (!sections.All(Resolved)) return;
 
+        // Never publish a fabricated or missing score as a valid result (owner addendum v1.2): a "scored" section without
+        // a real 0-500 score, its matching grade and (Listening/Reading) a raw score holds the result for an admin.
+        var invalid = sections.Where(s => s.State == MockExamSectionStates.Scored && !MockExamScoreRelease.HasValidScore(s)).ToList();
+        if (invalid.Count > 0)
+        {
+            if (!await db.MockExamSittingEvents.AnyAsync(e => e.SittingId == sitting.Id && e.Kind == "result_held_invalid_score", ct))
+            {
+                AddEvent(sitting.Id, "result_held_invalid_score", "error", null, new { components = invalid.Select(s => s.Component).ToArray() });
+                await db.SaveChangesAsync(ct);
+            }
+            logger.LogError("Mock Exam result {SittingId} held: a scored section has no valid score ({Components}).",
+                sitting.Id, string.Join(",", invalid.Select(s => s.Component)));
+            return;
+        }
+
         var bySection = sections.ToDictionary(s => s.Component);
         var listening = bySection[MockExamComponents.Listening];
         var reading = bySection[MockExamComponents.Reading];
@@ -274,6 +289,102 @@ public sealed partial class MockExamService
             });
         });
         return document.GeneratePdf();
+    }
+
+    /// <summary>
+    /// The branded result e-mail with its score graph, drawn at send time from the same canonical result record as the
+    /// dashboard and the Statement PDF (owner addendum v1.2). Plain tables only, so every mail client shows the bars.
+    /// </summary>
+    public static string ResultEmailHtml(MockExamResult r, string candidateName, string link)
+    {
+        var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
+        var brand = string.IsNullOrWhiteSpace(Tunables.MockExamsBrandName.Value) ? "OET with Dr Hesham" : Tunables.MockExamsBrandName.Value.Trim();
+        var complete = r.Status == MockExamResultStatuses.Complete;
+        var rows = new (string Label, int? Scaled, string? Grade, string Note)[]
+        {
+            ("Listening", r.ListeningScaled, r.ListeningGrade, r.ListeningRaw is { } lr ? $"{lr} / 42 correct" : string.Empty),
+            ("Reading", r.ReadingScaled, r.ReadingGrade, r.ReadingRaw is { } rr ? $"{rr} / 42 correct" : string.Empty),
+            ("Writing", r.WritingScaled, r.WritingGrade, r.WritingRoute == MockExamRoutes.WritingPersonal ? "Personal assessment by Dr Ahmed Hesham" : "Standard assessment"),
+            ("Speaking", r.SpeakingScaled, r.SpeakingGrade, r.SpeakingRoute == MockExamRoutes.SpeakingMentor ? "Real Speaking Mentor" : "Live Virtual Patient"),
+        };
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;color:#10233f;max-width:600px;margin:0 auto\">");
+        sb.Append("<div style=\"background:#5b2a86;color:#ffffff;padding:18px 22px;border-radius:10px 10px 0 0\">")
+          .Append("<div style=\"font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.85\">").Append(enc.Encode(brand)).Append("</div>")
+          .Append("<div style=\"font-size:22px;font-weight:bold;margin-top:4px\">").Append(complete ? "Mock Statement of Results" : "Incomplete Mock Summary").Append("</div></div>");
+        sb.Append("<div style=\"border:1px solid #e3e0ec;border-top:0;padding:20px 22px;border-radius:0 0 10px 10px\">");
+        sb.Append("<p style=\"margin:0 0 6px\">Hello ").Append(enc.Encode(candidateName)).Append(",</p>");
+        sb.Append("<p style=\"margin:0 0 14px\">").Append(complete
+            ? $"Your Full Mock {enc.Encode(r.Reference)} has been assessed. Here are your results."
+            : $"Your Full Mock {enc.Encode(r.Reference)} has closed. Speaking was not completed, so this is an incomplete summary with your Listening, Reading and Writing results.").Append("</p>");
+        sb.Append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse\">");
+        foreach (var row in rows)
+        {
+            var pct = row.Scaled is { } s ? Math.Clamp(s, 0, 500) * 100 / 500 : 0;
+            var gradeText = enc.Encode(row.Grade ?? "-");
+            var missing = r.SpeakingStatus == "not_completed_forfeited" && row.Label == "Speaking" ? "Not completed (forfeited)" : "Not completed";
+            sb.Append("<tr><td style=\"padding:8px 0 2px;font-weight:bold;width:90px\">").Append(row.Label).Append("</td>")
+              .Append("<td style=\"padding:8px 0 2px;text-align:right;font-weight:bold\">")
+              .Append(row.Scaled is { } v ? $"{v} / 500 &middot; Grade {gradeText}" : missing)
+              .Append("</td></tr>");
+            sb.Append("<tr><td colspan=\"2\" style=\"padding:0 0 2px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;background:#efeaf6;border-radius:6px\"><tr>");
+            if (pct > 0) sb.Append("<td width=\"").Append(pct).Append("%\" style=\"background:#7a45b0;height:14px;border-radius:6px;font-size:1px;line-height:1px\">&nbsp;</td>");
+            if (pct < 100) sb.Append("<td style=\"height:14px;font-size:1px;line-height:1px\">&nbsp;</td>");
+            sb.Append("</tr></table></td></tr>");
+            if (!string.IsNullOrEmpty(row.Note)) sb.Append("<tr><td colspan=\"2\" style=\"padding:0 0 6px;font-size:12px;color:#5d6b82\">").Append(enc.Encode(row.Note)).Append("</td></tr>");
+        }
+        sb.Append("</table>");
+        sb.Append("<p style=\"margin:18px 0\"><a href=\"").Append(enc.Encode(link)).Append("\" style=\"background:#5b2a86;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold;display:inline-block\">View your Mock result</a></p>");
+        sb.Append("<p style=\"margin:0 0 6px;font-size:13px\">Your Statement of Results is attached as a PDF.</p>");
+        sb.Append("<p style=\"margin:12px 0 0;font-size:11px;color:#8a1c1c\"><strong>Practice Mock Examination - not an official OET result.</strong> ")
+          .Append("It is not issued, endorsed or verified by the OET test owners and cannot be used as evidence of English language proficiency.</p>");
+        sb.Append("</div></div>");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Admin-click scoring self-check (owner addendum v1.2, "test all 0-500 score/grade mappings against approved
+    /// calibration" and "same canonical score record across dashboard, graph, email and PDF"). Pure mapping checks plus a
+    /// read-only audit of every published Mock result against its sections. Writes nothing, calls no provider.
+    /// </summary>
+    public async Task<object> ScoringSelfCheckAsync(CancellationToken ct)
+    {
+        var rows = MockExamScoreRelease.MappingChecks();
+        var results = await db.MockExamResults.AsNoTracking().Where(r => r.PublishedAt != null).ToListAsync(ct);
+        var sittingIds = results.Select(r => r.SittingId).ToList();
+        var invalidated = await db.MockExamSittings.AsNoTracking()
+            .Where(s => sittingIds.Contains(s.Id) && s.State == MockExamSittingStates.Invalidated).Select(s => s.Id).ToListAsync(ct);
+        var sections = await db.MockExamSections.AsNoTracking().Where(s => sittingIds.Contains(s.SittingId)).ToListAsync(ct);
+        var problems = new List<string>();
+        var checkedCount = 0;
+        foreach (var r in results.Where(r => !invalidated.Contains(r.SittingId)))
+        {
+            checkedCount++;
+            var own = sections.Where(s => s.SittingId == r.SittingId).ToDictionary(s => s.Component);
+            void Compare(string component, int? raw, int? scaled, string? grade)
+            {
+                if (!own.TryGetValue(component, out var s)) { problems.Add($"{r.Reference} {component}: section missing"); return; }
+                var shownRaw = component is MockExamComponents.Listening or MockExamComponents.Reading ? s.RawScore : null;
+                var sectionScored = s.State == MockExamSectionStates.Scored;
+                var shown = string.Join("/", new[] { raw?.ToString(), scaled?.ToString(), grade }.Select(x => x ?? "-"));
+                if ((sectionScored ? s.ScaledScore : null) != scaled || (sectionScored ? s.Grade : null) != grade || (sectionScored ? shownRaw : null) != raw)
+                    problems.Add($"{r.Reference} {component}: result {shown} differs from the section");
+                if (scaled is { } v && (v % 10 != 0 || v < 0 || v > 500 || grade != OetScoring.OetGradeLetterFromScaled(v)))
+                    problems.Add($"{r.Reference} {component}: {shown} is not a valid reported score and grade");
+                if (raw is { } rv && scaled is { } sv && OetScoring.OetReportedScaledScore(OetScoring.OetRawToScaled(rv)) != sv)
+                    problems.Add($"{r.Reference} {component}: {rv}/42 shown as {sv}, approved mapping gives {OetScoring.OetReportedScaledScore(OetScoring.OetRawToScaled(rv))}");
+            }
+            Compare(MockExamComponents.Listening, r.ListeningRaw, r.ListeningScaled, r.ListeningGrade);
+            Compare(MockExamComponents.Reading, r.ReadingRaw, r.ReadingScaled, r.ReadingGrade);
+            Compare(MockExamComponents.Writing, null, r.WritingScaled, r.WritingGrade);
+            Compare(MockExamComponents.Speaking, null, r.SpeakingScaled, r.SpeakingGrade);
+            if (r.Status == MockExamResultStatuses.Complete
+                && new[] { r.ListeningScaled, r.ReadingScaled, r.WritingScaled, r.SpeakingScaled }.Any(x => x is null))
+                problems.Add($"{r.Reference}: issued as a full statement with a missing score");
+        }
+        rows.Add(new("Published Mock results use one canonical record", problems.Count == 0,
+            problems.Count == 0 ? $"{checkedCount} published result(s) match their sections, grades and the approved mapping." : string.Join("; ", problems.Take(20))));
+        return new { passed = rows.All(x => x.Pass), ranAt = DateTimeOffset.UtcNow, checks = rows.Select(x => new { check = x.Check, pass = x.Pass, detail = x.Detail }) };
     }
 
     // ── Admin operations ────────────────────────────────────────────────────────────────────────────────────────

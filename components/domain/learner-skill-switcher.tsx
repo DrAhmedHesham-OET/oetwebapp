@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, FilePenLine, FileQuestion, Headphones, Repeat2, Mic } from 'lucide-react';
+import { BookOpen, FilePenLine, Headphones, Repeat2, Mic } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEnabledModules } from '@/hooks/use-enabled-modules';
 
@@ -14,7 +14,7 @@ const learnerSkillModules = [
   { href: '/listening', label: 'Listening', shortLabel: 'Listening', icon: Headphones, description: 'Audio, notes, and review', tone: 'bg-skill-listening/10 text-skill-listening' },
   { href: '/writing', label: 'Writing', shortLabel: 'Writing', icon: FilePenLine, description: 'Letters and case notes', tone: 'bg-skill-writing/10 text-skill-writing' },
   { href: '/speaking', label: 'Speaking', shortLabel: 'Speaking', icon: Mic, description: 'Roleplay and fluency', tone: 'bg-skill-speaking/10 text-skill-speaking' },
-  { href: '/mocks', label: 'Mocks', shortLabel: 'Mocks', icon: FileQuestion, description: 'Timed transfer practice', moduleKey: 'Mocks', tone: 'bg-surface text-muted ring-1 ring-border/70' },
+  // The legacy "Mocks" chip is gone with its menu entry (owner brief v1.2, 8 Dec 2026); its old links still work.
   { href: '/recalls', label: 'Recalls', shortLabel: 'Recalls', icon: Repeat2, description: 'Vocabulary and review', moduleKey: 'Recalls', tone: 'bg-surface text-muted ring-1 ring-border/70' },
 ] as const;
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Gift } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
@@ -12,8 +13,37 @@ import { AppShell, type AppShellProps } from './app-shell';
 import { resolveLearnerChrome } from './learner-dashboard-route-policy';
 import { LearnerWorkspaceContainer } from './learner-workspace-container';
 import { learnerMainNavItems, learnerMobileNavItems, type NavItem } from './sidebar';
+import { AuthContext } from '@/contexts/auth-context';
 import { useFreeTrialStatus } from '@/hooks/use-free-trial-status';
 import { freeTrialHasCentre } from '@/lib/api/free-trial';
+import { fetchMockExamStatus } from '@/lib/api/mock-exams';
+import { fetchTutorBookOffer } from '@/lib/api/tutor-book-offer';
+
+/**
+ * The "Coming Soon" pills of Mock Exams and Tutor Book (owner brief v1.2, 8 Dec 2026): shown until the area is released (Mock
+ * Exams: release mode public; Tutor Book: the digital edition released by the owner). An unreadable state keeps the pill.
+ */
+function useLearnerNavComingSoon(items: NavItem[]): NavItem[] {
+  const auth = useContext(AuthContext);
+  const enabled = Boolean(auth && !auth.loading && auth.isAuthenticated && auth.user?.role === 'learner');
+  const { data } = useQuery({
+    queryKey: ['learner-nav-release', auth?.user?.userId ?? 'current'],
+    queryFn: async () => {
+      const [mocks, tutorBook] = await Promise.allSettled([fetchMockExamStatus(), fetchTutorBookOffer()]);
+      return {
+        '/mock-exams': mocks.status === 'fulfilled' && mocks.value.releaseMode === 'public',
+        '/tutor-book': tutorBook.status === 'fulfilled' && tutorBook.value.released,
+      } as Record<string, boolean>;
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+    enabled,
+  });
+  return useMemo(() => {
+    if (!data) return items;
+    return items.map((item) => (item.statusLabel && data[item.href] ? { ...item, statusLabel: undefined } : item));
+  }, [items, data]);
+}
 
 /**
  * The learner menu with the one-time Free Practice Trial's entry (owner specification 8 Dec 2026): "Free Practice" right after the
@@ -67,11 +97,10 @@ export function LearnerDashboardShell({
   navActions,
   ...shellProps
 }: LearnerDashboardShellProps) {
-  // Learner sidebar: Dashboard | Listening | Reading | Writing | Speaking |
-  // Mocks | Recalls | Progress | Billing. The legacy Learn group
-  // (Grammar/Classes/Lessons/Strategies/Conversation) is not surfaced in the
-  // candidate workspace.
-  const learnerNavItems = useLearnerNavWithFreeTrial(navItems ?? learnerMainNavItems);
+  // Learner sidebar (owner brief v1.2, 8 Dec 2026): learnerMainNavItems in sidebar.tsx is the one order, with Mock Exams and
+  // Tutor Book marked Coming Soon until released. The legacy Learn group (Grammar/Classes/Lessons/Strategies/Conversation) is
+  // not surfaced in the candidate workspace.
+  const learnerNavItems = useLearnerNavComingSoon(useLearnerNavWithFreeTrial(navItems ?? learnerMainNavItems));
   const learnerMobileMenuSections = mobileMenuSections ?? [
     { label: 'Practice', items: learnerNavItems },
   ];

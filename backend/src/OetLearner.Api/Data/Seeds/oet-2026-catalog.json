@@ -1617,7 +1617,7 @@
         "code":  "tutor-book-addon",
         "name":  "TutorBook - Add-on for Enrolled Students",
         "description":  "10 Complete 2026 Recall-Based OET Exams Across All Four Sub-tests\nThe full TutorBook 2026 at a special price for eligible enrolled students. Candidates with an eligible active enrolment receive the same complete book content and private updates as standalone purchasers, with no reduced-edition restrictions.",
-        "price":  32,
+        "price":  25,
         "originalPrice":  60,
         "addonKind":  "tutor_book",
         "eligibilityFlag":  "tutor_book_discount",

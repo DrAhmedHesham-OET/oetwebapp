@@ -13,7 +13,7 @@ namespace OetLearner.Api.Services.Billing;
 /// <list type="bullet">
 ///   <item>Writing letter assessment add-ons require a parent enrolment with <c>WritingAddonsEnabled=true</c>.</item>
 ///   <item>Speaking session add-ons require a parent with <c>SpeakingAddonsEnabled=true</c>.</item>
-///   <item>The £32 Tutor Book add-on requires an active parent course on the
+///   <item>The subscriber Tutor Book add-on (£25 now, £32 later; price set in Admin) requires an active parent course on the
 ///   guidance-list allowlist with <c>TutorBookDiscountEnabled=true</c>, and no
 ///   prior Tutor Book purchase (block double-charge).</item>
 /// </list>

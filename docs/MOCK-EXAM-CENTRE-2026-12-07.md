@@ -2,7 +2,11 @@
 
 Source: owner brief "OET Mock Examination System - Infrastructure Specification" v1.0, 7 Dec 2026.
 Status: **built, shipped dark, NOT live.** The release mode is `coming_soon` and stays so until the owner signs off
-(brief section 15 E and section 17). Nothing here was tested: **not tested - owner QA**.
+(brief section 15 E and section 17). Staff-only harness runs are recorded in section 7; everything else is
+**not tested - owner QA**.
+
+Addendum: owner brief "OET Mock Exams and Tutor Book - Final Implementation" v1.2, 8 Dec 2026 (sections 01-03 are
+answered in sections 10-12 below; sections 04-05, the Tutor Book, in `docs/TUTOR-BOOK-DIGITAL-OFFER-2026-12-08.md`).
 
 ## 1. What it is
 
@@ -104,13 +108,22 @@ handling (`admin_review` default, or `forfeit`) and grace; mentor appointment le
 booking window; default validity and completion window; SLA targets (Standard Writing 15 min, Personal Writing 24 h,
 Virtual Speaking 15 min, Mentor Speaking 1 h after the session); personal assessor e-mails; alert e-mails; reminder
 offsets; worker interval; e-mail retry cap; Writing reading/writing seconds; submit grace; Zoom on/off; brand name; app
-base URL. Products (name, price, currency, units, validity, professions, status) are edited on Admin > Mock Examination
+base URL; **E-mail each assessed part before the final result** (`mockexams.interim_result_emails`, default on: a short
+"your assessment is ready" e-mail with a dashboard link and no score, sent only when that score may be shown). Products (name, price, currency, units, validity, professions, status) are edited on Admin > Mock Examination
 Centre > Products & release; an **active** product must have a price.
 
 ## 7. Acceptance tests (brief section 16) - evidence
 
-None has been run. Every row is **not tested - owner QA**. Suggested method: set `staff_only`, list one test learner,
-create Draft products with a test price, import one set, then walk each case.
+Staff-only harness evidence (owner order 8 Dec 2026; `scripts/qa/mock-exam-full-run.mjs`, phase `mock-exam-full` of the
+manual-dispatch workflow `report-30nov-qa`; disposable accounts, purged afterwards):
+
+- Run 48044456619 (8 Dec 2026): one Personal + Mentor sitting end to end, 41/41 checks.
+- The v1.2 extension (section 12) runs the four routes, failures at three stages, concurrency, booking, reminders, Zoom,
+  overdue alert and e-mail delivery in one dispatch; its result is in `VERIFICATION.md` / the run log once dispatched.
+
+Rows the harness cannot reach (purchases with real prices, lot expiry, DST across a real change, phones, the visual
+layout of the PDF and e-mail) stay **not tested - owner QA**. Suggested method for those: set `staff_only`, list one
+test learner, create Draft products with a test price, import one set, then walk each case.
 
 | # | Case | How to check |
 | --- | --- | --- |
@@ -149,3 +162,58 @@ create Draft products with a test price, import one set, then walk each case.
 9. The existing website practice packages "1 / 3 / 5 Full Mock" (Packages 48-50) keep their names and benefits as
    instructed ("no existing package benefits or prices are to be changed"). Their names are close to the new Centre
    products; decide whether they are renamed, retired or kept beside the Centre before it goes public.
+
+## 10. Navigation and the legacy Mocks page (addendum v1.2 section 01)
+
+- The learner menu order is exactly: Free English Placement Test, My Study Plan, Listening, Reading, Writing, Speaking,
+  **Mock Exams** (Coming Soon pill), Recalls, **Tutor Book** (Coming Soon pill), Course Materials, Videos, Webinars,
+  Progress, History (`components/layout/sidebar.tsx`, `learnerMainNavItems`; Dashboard stays first, Subscriptions and
+  Billing stay last). The same list feeds the desktop rail, the phone sheet and the four apps (one web app).
+- The pill is `NavItem.statusLabel`. `useLearnerNavComingSoon` (`components/layout/learner-dashboard-shell.tsx`) drops it
+  when the Centre's release mode is `public` or the Tutor Book digital edition is released, so going live needs no code.
+- The legacy "Mocks" entry and its skill-switcher chip are removed. Nothing behind it was deleted: practice mocks, history,
+  entitlements, packages and admin controls are unchanged.
+- `/mocks` (owner popup 8 Dec 2026: "Menu + smart redirect"): a learner with practice-mock history, a resumable attempt or
+  any practice-mock entitlement still opens the practice Mock centre; anyone else is sent to that skill's practice hub (or
+  the dashboard). Any lookup failure keeps the page open, so a paid learner is never sent to a Coming Soon page.
+
+## 11. Progressive results (addendum v1.2 section 02)
+
+One rule, `Services/MockExams/MockExamScoreRelease.cs`, decides what a candidate sees before the final result:
+
+| Moment | Shown |
+| --- | --- |
+| During timed Listening, Reading, Writing | nothing |
+| Real Mentor route, straight after the written exam | Listening and Reading raw, scaled score and grade |
+| Virtual route, while the Live Virtual Patient is still to be taken or running | nothing (scores never interrupt it); the sitting page goes straight to "Start Speaking" |
+| Writing assessment ready (Standard about 15 min, Personal within 24 h) | the Writing Assessment Score and feedback (Personal: written + voice), without waiting for Speaking |
+| Speaking assessment ready (virtual about 15 min; mentor within 1 h of the appointment END) | the Speaking Assessment Score |
+| All four complete | the final result: dashboard, branded e-mail with the graph, Statement PDF |
+
+- Answer keys, Model Answers and reviews stay locked until the sitting is final (published, incomplete or closed).
+- A scored section is shown or published only with a valid score (0-500 in steps of 10, the grade that score maps to,
+  raw within its maximum). Anything else holds the result and logs `result_held_invalid_score`; a missing score is never
+  shown as 0.
+- One canonical record: the section scores, then one `MockExamResults` row that feeds the dashboard, history chart,
+  result page, e-mail and PDF.
+- Admin > Mock Examination Centre > **Scoring self-check** (`POST /v1/admin/mock-exams/scoring-self-check`) re-derives
+  every raw 0-42 -> 0-500 mapping and grade band from docs/SCORING.md and compares the platform's `OetScoring`, then
+  checks every published Mock result against its sections. Admin click only, writes nothing, calls no provider.
+
+## 12. Release-check run (addendum v1.2 section 03)
+
+`scripts/qa/mock-exam-full-run.mjs` (staff_only only) runs these flows in parallel on disposable accounts:
+
+| Flow | What it proves |
+| --- | --- |
+| main: Personal + Mentor | Listening answered from the approved key to 30/42 and Reading Part A to 18/42; W4 asserts 350/B and 210/C in the learner view and the canonical record; Writing score + voice feedback before Speaking; booking, confirmation, Zoom meeting, reminders; mentor deadline = appointment end + SLA; overdue alert; final result, PDF, e-mail sent once, result page and dashboard equal |
+| SM: Standard + Mentor | candidate time zone; reschedule once, second refused; Standard Writing score before Speaking; forfeit -> incomplete summary (Speaking "not completed / forfeited") |
+| SV: Standard + Virtual | scores hidden while virtual Speaking waits or runs; launch goes straight to the Speaking exam; closed Speaking -> incomplete summary |
+| PV: Personal + Virtual | a published Writing score stays hidden (and no interim e-mail) while virtual Speaking is pending |
+| INV: failure in Listening, after the written exam, after booking | one fresh Full Mock and both upgrades restored once, audit event, second invalidation refused, appointment cancelled and parties told; a started set is never offered again |
+| CC: concurrency | four simultaneous sitting requests on one unit -> exactly one; cancel returns the unit |
+
+During the run it sets Writing reading time 30 s, reschedule cut-off 0 h, mentor lead 0 min, appointment 20 min and
+mentor Speaking deadline 15 min, and restores them at the end. The two Standard Writing flows make two real Writing
+Assessment grades. Not covered by the run (stays owner QA): purchases and prices, lot expiry, virtual Speaking scoring
+(needs a live voice session), the personal Writing overdue alert (shortest deadline 1 h), PDF/e-mail visual layout.
