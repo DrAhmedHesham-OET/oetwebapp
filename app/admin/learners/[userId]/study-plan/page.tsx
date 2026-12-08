@@ -114,6 +114,28 @@ export default function AdminLearnerStudyPlanPage() {
   const [draft, setDraft] = useState<StudyPlanItemDraft | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [noticeSending, setNoticeSending] = useState(false);
+  const [noticeResult, setNoticeResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const sendNotice = async () => {
+    const message = notice.trim();
+    if (!message || message.length > 600) return;
+    setNoticeSending(true);
+    setNoticeResult(null);
+    try {
+      const res = await apiClient.post<{ sent: boolean }>(`/v1/admin/study-plan/${userId}/notice`, { message });
+      setNoticeResult(res.sent
+        ? { ok: true, text: 'Notice sent. The learner sees it in their in-app notifications.' }
+        : { ok: false, text: 'Not sent: the learner has this notification type switched off.' });
+      if (res.sent) setNotice('');
+    } catch (e: unknown) {
+      const err = e as { userMessage?: string; message?: string };
+      setNoticeResult({ ok: false, text: err.userMessage ?? err.message ?? 'Unable to send the notice.' });
+    } finally {
+      setNoticeSending(false);
+    }
+  };
 
   const load = async () => {
     if (!userId) return;
@@ -256,6 +278,28 @@ export default function AdminLearnerStudyPlanPage() {
           </CardContent>
         </Card>
       )}
+      <Card>
+        <CardContent className="p-3 space-y-2" data-testid="admin-study-plan-notice">
+          <label htmlFor="study-plan-notice" className="text-sm font-medium">Private notice to this learner</label>
+          <Textarea
+            id="study-plan-notice"
+            rows={3}
+            maxLength={600}
+            value={notice}
+            onChange={(e) => setNotice(e.target.value)}
+            placeholder="Shown only to this learner, in their in-app notifications, titled &quot;A message from Support about your Study Plan&quot;. 1 to 600 characters."
+          />
+          <div className="flex items-center gap-3">
+            <Button onClick={sendNotice} disabled={noticeSending || !notice.trim()} loading={noticeSending}>
+              Send notice
+            </Button>
+            <span className="text-xs text-admin-fg-muted">{notice.trim().length}/600 · the send is audited (length only)</span>
+          </div>
+          {noticeResult && (
+            <p role="status" className={`text-sm ${noticeResult.ok ? 'text-admin-success' : 'text-admin-danger'}`}>{noticeResult.text}</p>
+          )}
+        </CardContent>
+      </Card>
       {regenError && (
         <Card surface="tinted-danger">
           <CardContent className="p-3 text-sm text-admin-danger">{regenError}</CardContent>

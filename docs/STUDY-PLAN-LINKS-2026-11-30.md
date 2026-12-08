@@ -40,8 +40,8 @@ Report: "OET App: Study Plan Reading Error Investigation" (Trustpilot, 30 Nov 20
   (`optionalUpgrades` on `GET /v1/study-plan`), never as blocked tasks.
 - **Support reads a plan (decision 2).** Admin > Learner > Study plan shows a diagnostics card (open tasks, stale links,
   tasks the learner's access does not open, learner-chosen tasks, swapped tasks) and per-task badges; each read is audited
-  (`study_plan.admin_read`). `POST /v1/admin/study-plan/{userId}/notice` sends a private in-app notice (audited
-  `study_plan.admin_notice`, length only).
+  (`study_plan.admin_read`). The page's "Private notice to this learner" box (`POST /v1/admin/study-plan/{userId}/notice`) sends a private
+  in-app notice titled "A message from Support about your Study Plan" (audited `study_plan.admin_notice`, length only).
 - **Database checks.** `GET /v1/admin/study-plan/stale-links` (read only, paged) counts the open tasks of every current plan
   whose stored link no longer opens, with the plan page's own rule; the templates are checked with the existing
   `POST /v1/admin/study-plan-templates/{id}/validate`.
