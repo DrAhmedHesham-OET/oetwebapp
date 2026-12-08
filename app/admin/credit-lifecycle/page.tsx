@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Coins, Wallet, AlertOctagon } from 'lucide-react';
 
 import { analytics } from '@/lib/analytics';
@@ -13,6 +14,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { Button } from '@/components/admin/ui/button';
 
 interface CreditPolicy {
   policy: {
@@ -169,6 +171,8 @@ export default function CreditLifecyclePage() {
               </ul>
             </CardContent>
           </Card>
+
+          <BlankPaperAuditCard />
         </>
       ) : (
         <Card>
@@ -202,5 +206,138 @@ function PolicyBadgeStat({ label, yes }: { label: string; yes: boolean }) {
         {label}
       </p>
     </div>
+  );
+}
+
+interface BlankPaperAuditSubtest {
+  subtest: string;
+  blankAttempts: number;
+  learners: number;
+  learnerPaperPairs: number;
+  pairsWithPaidPaperCredit: number;
+  paidCreditLaterUsedForRealAttempt: number;
+  paidCreditUsedOnlyOnBlank: number;
+  blankAttemptsFundedByFreePracticeUnit: number | null;
+}
+
+interface BlankPaperAudit {
+  generatedAt: string;
+  blankPapersCountTowardLimits: boolean;
+  subtests: BlankPaperAuditSubtest[];
+  creditOnlyOnBlank: {
+    subtest: string;
+    userId: string;
+    paperId: string;
+    paperTitle: string;
+    blankAttempts: number;
+    lastBlankAt: string | null;
+  }[];
+  creditOnlyOnBlankTotal: number;
+  notes: string[];
+}
+
+/**
+ * Management review 8 Dec 2026 (Study Plan decision 5): a read-only audit of paper credits behind blank Reading and
+ * Listening papers. Runs on a click because it reads every blank attempt. It changes nothing and refunds nothing.
+ */
+function BlankPaperAuditCard() {
+  const [audit, setAudit] = useState<BlankPaperAudit | null>(null);
+  const [running, setRunning] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  const run = async () => {
+    setRunning(true);
+    setAuditError(null);
+    try {
+      setAudit(await apiRequest<BlankPaperAudit>('/v1/admin/credit-lifecycle/blank-papers'));
+    } catch (e) {
+      setAuditError(e instanceof Error ? e.message : 'Failed to run the blank paper audit');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Blank papers and paper credits</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-admin-fg-muted">
+          Read-only. Shows how many blank Reading and Listening papers used a paid paper credit, and which learners have
+          used that credit only on a blank paper. Nothing is refunded: the paper can be retaken at no new charge.
+        </p>
+        <Button onClick={run} disabled={running} loading={running}>
+          {running ? 'Running…' : audit ? 'Run again' : 'Run audit'}
+        </Button>
+        {auditError && <p className="text-sm text-admin-danger" role="alert">{auditError}</p>}
+        {audit && (
+          <div className="space-y-4" data-testid="blank-paper-audit">
+            <p className="text-xs text-admin-fg-muted">
+              Generated {new Date(audit.generatedAt).toLocaleString()} · blank papers count toward limits:{' '}
+              {audit.blankPapersCountTowardLimits ? 'yes' : 'no'}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wider text-admin-fg-muted">
+                    <th className="py-2 pr-4">Sub-test</th>
+                    <th className="py-2 pr-4 text-right">Blank papers</th>
+                    <th className="py-2 pr-4 text-right">Learners</th>
+                    <th className="py-2 pr-4 text-right">Paid credit on paper</th>
+                    <th className="py-2 pr-4 text-right">Later real attempt</th>
+                    <th className="py-2 pr-4 text-right">Credit used only on blank</th>
+                    <th className="py-2 text-right">Free practice unit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-admin-border tabular-nums">
+                  {audit.subtests.map((s) => (
+                    <tr key={s.subtest}>
+                      <td className="py-2 pr-4 capitalize">{s.subtest}</td>
+                      <td className="py-2 pr-4 text-right">{s.blankAttempts}</td>
+                      <td className="py-2 pr-4 text-right">{s.learners}</td>
+                      <td className="py-2 pr-4 text-right">{s.pairsWithPaidPaperCredit}</td>
+                      <td className="py-2 pr-4 text-right">{s.paidCreditLaterUsedForRealAttempt}</td>
+                      <td className="py-2 pr-4 text-right">{s.paidCreditUsedOnlyOnBlank}</td>
+                      <td className="py-2 text-right">{s.blankAttemptsFundedByFreePracticeUnit ?? 'n/a'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {audit.creditOnlyOnBlank.length > 0 && (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-admin-fg-default">
+                  Credit used only on a blank paper ({audit.creditOnlyOnBlankTotal}
+                  {audit.creditOnlyOnBlankTotal > audit.creditOnlyOnBlank.length
+                    ? `, newest ${audit.creditOnlyOnBlank.length} shown`
+                    : ''}
+                  )
+                </p>
+                <ul className="max-h-80 divide-y divide-admin-border overflow-y-auto text-sm">
+                  {audit.creditOnlyOnBlank.map((row) => (
+                    <li key={`${row.subtest}:${row.userId}:${row.paperId}`} className="flex flex-wrap justify-between gap-2 py-1.5">
+                      <span className="min-w-0">
+                        <span className="capitalize">{row.subtest}</span> · {row.paperTitle}
+                      </span>
+                      <span className="text-admin-fg-muted">
+                        <Link className="underline" href={`/admin/users/${encodeURIComponent(row.userId)}`} prefetch={false}>{row.userId}</Link>
+                        {' · '}
+                        {row.blankAttempts} blank
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <ul className="space-y-1.5">
+              {audit.notes.map((n, i) => (
+                <li key={i} className="text-sm text-admin-fg-muted">• {n}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

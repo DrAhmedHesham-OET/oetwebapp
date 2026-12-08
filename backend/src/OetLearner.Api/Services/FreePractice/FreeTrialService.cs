@@ -337,7 +337,13 @@ public sealed partial class FreeTrialService(
             var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
             if (contentId is not null && !await InCatalogAsync(db, userId, skill, contentId, ct)) return FreeTrialDecision.NotApplicable;
 
-            var (account, transient) = await EnsureAccountAsync(db, userId, CurrentSignals(), recordEvents: false, ct);
+            // Only the learner's own request may create the wallet (it records that request's network and device). A study-plan
+            // view by an admin or a background plan rebuild reads an existing wallet only (management review 8 Dec 2026 fixes).
+            var own = string.Equals(
+                httpContextAccessor.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, userId, StringComparison.Ordinal);
+            var (account, transient) = own
+                ? await EnsureAccountAsync(db, userId, CurrentSignals(), recordEvents: false, ct)
+                : (await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct), (ApiException?)null);
             if (transient is not null) return FreeTrialDecision.Refuse(transient);
             if (account is null) return FreeTrialDecision.NotApplicable;
 

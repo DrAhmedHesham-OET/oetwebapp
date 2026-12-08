@@ -6,8 +6,7 @@ so it is soft at every zoom. The owner approved a verbatim vector retype of the 
 two-page split (page 1 = left half of the original, page 2 = right half), sharp at any zoom.
 
 Wording is transcribed from OET/Materials ( To be Uploaded )/Writing/Nursing/Nursing Case Notes/Adam White.jpg by
-three independent transcribers, reconciled, then proofread twice against the image. Source slips are kept as printed
-(see KEPT_AS_PRINTED), nothing is corrected or reworded. All compute runs in GitHub Actions
+three independent transcribers, reconciled, then proofread twice against the image. Nothing else is reworded. All compute runs in GitHub Actions
 (.github/workflows/sample-pdf.yml), never on a workstation or the VPS.
 
 Usage: adam_white_vector_pdf.py OUTPUT.pdf
@@ -22,11 +21,14 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-# Printed in the source image (kept verbatim, listed so the owner can review them):
-KEPT_AS_PRINTED = [
-    "anaesthetc (Nursing Management bullet: 'not full anaesthetc')",
-    "intc (Writing task: 'Expand the relevant notes intc complete sentences')",
-    "Surgicentre,100 Plain Road (no space after the comma)",
+# Change log of the learner-facing retype. The original scan (Adam White.jpg) and the earlier PDF stay in storage unchanged.
+#   7 Oct 2026: verbatim retype; three printed slips were kept as printed.
+#   8 Dec 2026: the three obvious transcription typos corrected (management review of 8 Dec 2026, item (5); the owner
+#               chose "Correct them"). Nothing else changed.
+CORRECTED = [
+    "anaesthetc -> anaesthetic (Nursing Management bullet: 'not full anaesthetic')",
+    "intc -> into (Writing task: 'Expand the relevant notes into complete sentences')",
+    "Surgicentre,100 -> Surgicentre, 100 (space after the comma)",
 ]
 
 
@@ -166,7 +168,7 @@ def page_two():
         "Pathology &#8211; FBE, U&amp;Es, LFTs (will receive results pre-procedure)",
         "Wt: 80kg, Ht: 190cm",
         "Immediate cessation of smoking and reduction of alcohol intake advised",
-        "Previous anaesthetics &#8211; no issues %s Explained will be heavily sedated, not full anaesthetc" % ARROW,
+        "Previous anaesthetics &#8211; no issues %s Explained will be heavily sedated, not full anaesthetic" % ARROW,
         "NKA. Sensitive to codeine. Alert sticker attached to paperwork<br/>"
         "%s Advised to notify all staff, but unlikely to need that amount of analgesic" % ARROW,
         "Explained procedure &#8211; pre &amp; post expectations to patient",
@@ -192,13 +194,13 @@ def page_two():
     s.append(box("Writing Task:", 84))
     s.append(Spacer(1, 8))
     s.append(p("Using the information given in the case notes, write a letter to the Day Surgery Nurse at "
-               "Surgicentre,100 Plain Road, Lakeside, outlining the patient's relevant history and current "
+               "Surgicentre, 100 Plain Road, Lakeside, outlining the patient's relevant history and current "
                "circumstances, including your pre-procedure assessment and management."))
     s.append(Spacer(1, 10))
     s.append(p("<b>In your answer:</b>"))
     s.append(Spacer(1, 3))
     s.append(plain_table([[bullets([
-        "<b>Expand the relevant notes intc complete sentences</b>",
+        "<b>Expand the relevant notes into complete sentences</b>",
         "<b>Do <u>not</u> use note form</b>",
         "<b>Use letter format</b>",
     ], width=CONTENT_W - 20)]], [CONTENT_W], pad_bottom=2))
@@ -217,7 +219,7 @@ def main():
     )
     story = page_one() + [PageBreak()] + page_two()
     doc.build(story)
-    print("wrote %s (%d bytes); kept as printed: %s" % (out, os.path.getsize(out), "; ".join(KEPT_AS_PRINTED)))
+    print("wrote %s (%d bytes); corrected: %s" % (out, os.path.getsize(out), "; ".join(CORRECTED)))
 
 
 if __name__ == "__main__":

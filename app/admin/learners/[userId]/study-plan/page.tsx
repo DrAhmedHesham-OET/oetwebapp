@@ -34,6 +34,20 @@ interface AdminStudyPlanItem {
   replacedById: string | null;
   contentId: string | null;
   itemType: string;
+  /** What the learner's page opens now (stored links are never trusted). */
+  resolvedRoute?: string;
+  linkDead?: boolean;
+  learnerPlaced?: boolean;
+  /** The learner's current access does not open this paper. */
+  locked?: boolean;
+}
+
+interface AdminStudyPlanDiagnostics {
+  openTasks: number;
+  deadLinks: number;
+  lockedTasks: number;
+  learnerPlacedOpen: number;
+  swappedAway: number;
 }
 
 interface StudyPlanItemDraft {
@@ -59,6 +73,7 @@ interface AdminStudyPlan {
   planWindowEnd: string;
   generatedAt: string;
   items: AdminStudyPlanItem[];
+  diagnostics?: AdminStudyPlanDiagnostics;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -232,6 +247,15 @@ export default function AdminLearnerStudyPlanPage() {
         </KpiStrip>
       ) : undefined}
     >
+      {plan?.diagnostics && (
+        <Card>
+          <CardContent className="p-3 text-sm text-admin-fg-muted" data-testid="admin-study-plan-diagnostics">
+            Open tasks {plan.diagnostics.openTasks} · dead links {plan.diagnostics.deadLinks} · locked by access{' '}
+            {plan.diagnostics.lockedTasks} · learner-chosen open {plan.diagnostics.learnerPlacedOpen} · swapped away{' '}
+            {plan.diagnostics.swappedAway}. The learner&apos;s page replaces dead and locked tasks when it opens.
+          </CardContent>
+        </Card>
+      )}
       {regenError && (
         <Card surface="tinted-danger">
           <CardContent className="p-3 text-sm text-admin-danger">{regenError}</CardContent>
@@ -392,6 +416,15 @@ export default function AdminLearnerStudyPlanPage() {
                         </span>
                         {item.replacedById && (
                           <span className="ml-1 text-xs text-muted-foreground">(replaced)</span>
+                        )}
+                        {item.learnerPlaced && (
+                          <span className="ml-1 text-xs text-muted-foreground">(learner-chosen)</span>
+                        )}
+                        {item.linkDead && (
+                          <span className="ml-1 text-xs text-admin-danger">(dead link)</span>
+                        )}
+                        {item.locked && (
+                          <span className="ml-1 text-xs text-admin-danger">(locked by access)</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{item.dueDate}</td>

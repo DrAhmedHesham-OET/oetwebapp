@@ -10,6 +10,11 @@ public static partial class Tunables
         "Learner ids or sign-in emails, comma separated. Their sign-ups, checkouts, orders and refunds are left out of every Marketing Analytics report and export, and are never sent to Meta or Google. Use them for the pre-launch test purchases.",
         "");
 
+    public static readonly Tunable<IReadOnlyList<string>> MarketingPublicConfigOrigins = Csv(
+        "marketing.public_config_origins", AreaMarketing, "Websites allowed to read the tag IDs",
+        "Exact origins (for example https://oetwithdrhesham.co.uk), comma separated, whose pages may read the GA4, Meta and TikTok IDs from /v1/public/marketing-config in the visitor's browser. The Web App and the ads page (Allowed web origins and Ads page web address) are always allowed. Any other site is refused. Applies within 20 s, no restart.",
+        "https://oetwithdrhesham.co.uk,https://www.oetwithdrhesham.co.uk");
+
     public static readonly Tunable<int> MarketingExportMaxRows = Int(
         "marketing.export_max_rows", AreaMarketing, "Export row limit",
         "Most rows one report export may hold. A report with more rows is cut at this limit and says so in its export information.",

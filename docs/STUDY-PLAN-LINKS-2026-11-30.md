@@ -26,11 +26,40 @@ Report: "OET App: Study Plan Reading Error Investigation" (Trustpilot, 30 Nov 20
 - Admin > Settings > All backend tunables, area "Study plan": `auto_repair` (default on), `repair_cooldown_hours` (24),
   `max_planned_weeks` (16).
 
-## Known limits (unchanged behaviour)
+## Management review of 8 Dec 2026 (decisions 2-5, built 8 Dec 2026)
 
-A full rebuild (goal change, graded attempt, manual) keeps only completed and in-progress tasks: reschedules, swaps and
-tasks added by Sami are replaced. A task can name a paper the learner's package does not include; the paper page then
-shows the locked notice.
+- **Kept tasks (decision 3).** A rebuild keeps completed and in-progress tasks and every task the learner moved, swapped in
+  or added with Sami (`StudyPlanItem.IsLearnerPlaced`) while it still falls inside the new plan. When one cannot be kept
+  (it is dated past the new exam, for example) the learner gets the in-app notice "Your study plan has been refreshed" saying
+  how many were not kept (`StudyPlanGenerator.LearnerTasksNotKeptMessage`; Sami's regenerate tool reports the count too).
+  A swapped-away task is hidden from the plan page and from every count.
+- **Accessible tasks only (decision 4).** The generator and the repair choose a Reading or Listening paper only when the
+  learner may attempt it now (`ContentPicker.MayAttemptAsync`, the same rule as the paper lists' lock badge). Opening the plan
+  replaces a paper the learner's access no longer opens (a package that ended) like a dead link, and tells the learner when it
+  was one of their own tasks. Papers a package would open are listed apart as "Optional: more practice with a package"
+  (`optionalUpgrades` on `GET /v1/study-plan`), never as blocked tasks.
+- **Support reads a plan (decision 2).** Admin > Learner > Study plan shows a diagnostics card (open tasks, stale links,
+  tasks the learner's access does not open, learner-chosen tasks, swapped tasks) and per-task badges; each read is audited
+  (`study_plan.admin_read`). `POST /v1/admin/study-plan/{userId}/notice` sends a private in-app notice (audited
+  `study_plan.admin_notice`, length only).
+- **Database checks.** `GET /v1/admin/study-plan/stale-links` (read only, paged) counts the open tasks of every current plan
+  whose stored link no longer opens, with the plan page's own rule; the templates are checked with the existing
+  `POST /v1/admin/study-plan-templates/{id}/validate`.
+- **Blank papers (decision 5).** A paper submitted with nothing answered no longer uses up the per-paper attempt limit
+  (`Services/Performance/BlankPapers.cs`, same switch `performance.count_blank_papers`). Admin > Billing > Credit lifecycle >
+  "Blank papers and paper credits" audits the credits behind blank papers. A paper is charged once per learner at its first start and
+  every later attempt is free, so no refund is made (it would credit twice; owner decision 8 Dec 2026).
+
+## Known limits
+
+A task can still name a paper the learner's package does not include only between a package ending and the learner's next
+visit to the plan, which repairs it. A locked task that has no accessible replacement falls back to the sub-test hub.
+Only a real access refusal locks a task (`ContentPicker.PaperAccessAsync` = `Denied`): a frozen package or an access check that
+failed is `Unknown`, so the task stays as it is (never rewritten) and the paper page itself explains the freeze; an old Listening
+ContentItem with no ContentPaper row is not gated by the plan. A plan view by an admin, or a background rebuild, never creates the
+learner's one-time free-trial wallet (only the learner's own request does). The Dashboard hides swapped-away tasks like the Study
+Plan does; a task that became locked since the learner last opened the Study Plan can still show on the Dashboard until that visit
+repairs it.
 
 ## Other dead links fixed in the same change
 

@@ -329,6 +329,22 @@ public static class WritingValidatorSelfCheck
                 WhiteLetter.Replace("Street, Lakeside", "Street, Newtown", StringComparison.Ordinal), WhiteNotes)),
         new("SourceGrounding", "QA 30 Nov: a message that calls the address wrong (not absent) keeps its finding", "source_grounding", false,
             () => Removed(WhiteQuote, "The address is wrong: it is not the address in the notes.", WhiteLetter, WhiteNotes)),
+        // Management review 8 Dec 2026 (Writing A): more equivalent abbreviations, an omitted address and an address the
+        // notes genuinely do not contain. Only the equivalent forms may lose their finding.
+        new("SourceGrounding", "Review 8 Dec: 'Rd' in the notes is 'Road' in the letter: the 'no address in the notes' claim is removed", "source_grounding", true,
+            () => Removed(WhiteQuote.Replace("Leonard Street", "Plain Road", StringComparison.Ordinal), WhiteClaim,
+                WhiteLetter.Replace("20 Leonard Street", "20 Plain Road", StringComparison.Ordinal),
+                WhiteNotes.Replace("20 Leonard St", "20 Plain Rd", StringComparison.Ordinal))),
+        new("SourceGrounding", "Review 8 Dec: 'Ave' in the notes is 'Avenue' in the letter: the claim is removed", "source_grounding", true,
+            () => Removed(WhiteQuote.Replace("Leonard Street", "Leonard Avenue", StringComparison.Ordinal), WhiteClaim,
+                WhiteLetter.Replace("20 Leonard Street", "20 Leonard Avenue", StringComparison.Ordinal),
+                WhiteNotes.Replace("20 Leonard St", "20 Leonard Ave", StringComparison.Ordinal))),
+        new("SourceGrounding", "Review 8 Dec: a letter that leaves the address out keeps its 'missing from your letter' finding", "source_grounding", false,
+            () => Removed("Address: 20 Leonard St, Lakeside", "The letter omits the patient's address recorded in the case notes.",
+                WhiteLetter.Replace(", 20 Leonard Street, Lakeside", string.Empty, StringComparison.Ordinal), WhiteNotes)),
+        new("SourceGrounding", "Review 8 Dec: an address the case notes do not contain at all is still reported", "source_grounding", false,
+            () => Removed(WhiteQuote, WhiteClaim, WhiteLetter,
+                WhiteNotes.Replace("Address: 20 Leonard St, Lakeside\n", string.Empty, StringComparison.Ordinal))),
         new("SourceGrounding", "QA 30 Nov: the grader and reviewer rules carry the already-done and own-words-quote rules", "source_grounding", true,
             () =>
             {
@@ -343,6 +359,35 @@ public static class WritingValidatorSelfCheck
                     && rules.Contains("40. Quote only the candidate's own text", StringComparison.Ordinal)
                     && reviewer.Contains("ALREADY DONE", StringComparison.Ordinal);
                 return (ok, ok ? "firewall items 39 and 40 and the reviewer's already-done rule are present" : "a rule is missing");
+            }),
+        // Management review 8 Dec 2026 (Writing C and D): no fixed severity cap for an already-done action, and no
+        // count-based Language band.
+        new("SourceGrounding", "Review 8 Dec: an already-done action takes the severity of its clinical consequence (Critical when it could harm; no 'never Critical' cap)", "source_grounding", true,
+            () =>
+            {
+                var rules = WritingRev8HouseStyle.CandidateGradingRules;
+                var reviewer = WritingReviewPrompt.Build(
+                    new WritingReviewRequest(
+                        Guid.Empty, "self-check", 0, null, "practice", "nursing", "LT-RR", string.Empty, WhiteNotes, WhiteLetter,
+                        new WritingReviewScores(3, 5, 5, 7, 7, 6, 350), "self-check", [], [], [], null,
+                        (_, _) => Task.CompletedTask, WritingReviewMode.Shadow),
+                    new WritingReviewOptions(), enhanced: false, issues: []);
+                var ok = rules.Contains("CRITICAL when acting on it could directly harm the patient", StringComparison.Ordinal)
+                    && rules.Contains("A harmless repetition stays MINOR", StringComparison.Ordinal)
+                    && !rules.Contains("It is never Critical", StringComparison.Ordinal)
+                    && reviewer.Contains("Critical when acting on it could directly harm the patient", StringComparison.Ordinal)
+                    && !reviewer.Contains("Minor, never Critical", StringComparison.Ordinal);
+                return (ok, ok ? "grader and reviewer escalate by consequence; no unconditional cap" : "a fixed cap or the escalation text is wrong");
+            }),
+        new("SourceGrounding", "Review 8 Dec: Language is judged by meaning, frequency, distribution and impact, never from a count of slips", "source_grounding", true,
+            () =>
+            {
+                var d = WritingOetDescriptors.DescriptorEngine;
+                var ok = d.Contains("never award a band from the number of errors", StringComparison.Ordinal)
+                    && d.Contains("FREQUENCY, DISTRIBUTION and IMPACT", StringComparison.Ordinal)
+                    && !d.Contains("one to three", StringComparison.Ordinal)
+                    && d.Contains("INACCURATE content", StringComparison.Ordinal);
+                return (ok, ok ? "descriptor v3 calibration present; no count rule" : "the count rule or the v3 calibration text is wrong");
             }),
         // Owner QA report 30 Nov 2026, Finding B: only the candidate's own text is ever quoted back.
         new("SourceGrounding", "QA 30 Nov: a sentence the candidate never wrote is not letter text and is labelled as an omission", "letter_quote", true,

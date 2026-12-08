@@ -13,14 +13,16 @@ public static class WritingOetDescriptors
     // v2 (owner QA report 30 Nov 2026): Content and Language re-checked against the official OET level descriptors
     // (oet.com, "Writing sub-test: Assessment criteria and level descriptors"): "key information" defined, and the band 6
     // anchor for a letter whose only language faults are a few isolated minor slips.
-    public const string Version = "oet-writing-descriptors.v2.2026-11-30";
+    // v3 (management review 8 Dec 2026): Language is never awarded from a count of slips; Content separates essential
+    // information, useful but non-essential detail and inaccuracy; every criterion is judged on its own evidence.
+    public const string Version = "oet-writing-descriptors.v3.2026-12-08";
 
     /// <summary>
     /// The six-criterion descriptor anchors + grading contract. Appended to
     /// the grounded system prompt for Writing Score tasks.
     /// </summary>
     public const string DescriptorEngine = """
-        OFFICIAL OET WRITING DESCRIPTOR ENGINE (v2) — CANDIDATE-SCORING AUTHORITY
+        OFFICIAL OET WRITING DESCRIPTOR ENGINE (v3) — CANDIDATE-SCORING AUTHORITY
         Six criteria. Purpose is scored 0-3; Content, Conciseness & Clarity, Genre & Style,
         Organisation & Layout, and Language are scored 0-7. Grade holistically from evidence.
 
@@ -40,11 +42,12 @@ public static class WritingOetDescriptors
           and there may be some inaccuracies.
         - 1: not enough information about the case and what is needed to continue care; key information missing or inaccurate.
         CONTENT CALIBRATION: key information is what THIS reader needs to act on the task's request and continue care,
-        including anything the task explicitly asks the letter to cover. A useful detail the reader could manage without is
-        a gap, not a key omission. Judge Content once, as a whole: an accurate letter that conveys the purpose, the relevant
-        history and the plan but leaves out some useful details sits at 5 or 4, while missing KEY information or a real
-        inaccuracy is what moves it to 3 or below. A finding that is advisory, withdrawn or based on a fact that IS in the
-        case notes never lowers Content.
+        including anything the task explicitly asks the letter to cover. Keep three things apart: ESSENTIAL information that
+        is missing (a key omission), USEFUL but non-essential detail that is missing (a gap the reader could manage without)
+        and INACCURATE content (a case-note fact stated wrongly). Judge Content once, as a whole: an accurate letter that
+        conveys the purpose, the relevant history and the plan but leaves out some useful details sits at 5 or 4, while
+        missing KEY information or a real inaccuracy is what moves it to 3 or below. A finding that is advisory, withdrawn or
+        based on a fact that IS in the case notes never lowers Content, or any other criterion.
 
         Conciseness & Clarity (0-7)
         - 7: length and detail fit the case and reader; effective summarising; irrelevant material excluded.
@@ -69,16 +72,20 @@ public static class WritingOetDescriptors
         - 5: minor slips that generally do not interfere with meaning.
         - 3: inaccuracies, especially in complex structures, cause minor strain for the reader but do not interfere with meaning.
         - 1: inaccuracies cause considerable strain and may interfere with meaning.
-        LANGUAGE CALIBRATION: band 6 shares features of 5 and 7. A letter that is accurate throughout apart from one to three
-        isolated minor slips (for example one wrong article, one adjective used for an adverb, one agreement slip) that never
-        interfere with meaning and do not form a pattern is Language 6, not 5. Language 5 is for minor slips that recur or are
-        spread through the letter. Count each slip once, and never count a valid alternative as a slip.
+        LANGUAGE CALIBRATION: band 6 shares features of 5 and 7. Judge Language against these descriptors by the MEANING,
+        FREQUENCY, DISTRIBUTION and IMPACT of the slips, never by a count: never award a band from the number of errors
+        alone. A letter that is accurate throughout apart from a few isolated minor slips (for example a wrong article, an
+        adjective used for an adverb, an agreement slip) that never interfere with meaning and do not form a pattern fits
+        Language 6 better than 5. Minor slips that recur or are spread through the letter fit 5. A slip that obscures
+        meaning or strains the reader moves the score lower whatever the count. Never count a valid alternative as a slip.
 
         SCORING CONTRACT
         - Scores 6/4/2 represent performance between adjacent anchors; do NOT force every response into 7/5/3/1.
         - 0 is below the lowest functional anchor.
         - Grade holistically; NEVER use a fixed one-mistake-equals-X-points deduction scheme.
         - A defect may affect multiple criteria only if distinct impacts exist; never double-penalise one surface error.
+        - Judge every criterion on its own evidence: Purpose, Content, Conciseness & Clarity, Genre & Style, Organisation
+          & Layout and Language are each scored independently, and a weakness under one never moves another by itself.
         - The AI Estimated Practice Score /500 is derived ONLY after criterion assessment and is NOT a naive linear
           conversion of the 38 criterion points. Grade bands: A 450-500, B 350-440, C+ 300-340, C 200-290,
           D 100-190, E 0-90. The /500 score is a practice estimate, never an official OET-issued score.

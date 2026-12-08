@@ -20,13 +20,14 @@ import {
   ChevronDown,
   ChevronUp,
   Target,
+  Sparkles,
 } from 'lucide-react';
 import { Button, Card } from '@/components/ui';
 import { EmptyState } from '@/components/ui/empty-error';
 import { MotionCollapse, MotionItem } from '@/components/ui/motion-primitives';
 import { AsyncStateWrapper } from '@/components/state';
 import { useAnalytics } from '@/hooks/use-analytics';
-import { fetchStudyPlanSnapshot, updateStudyPlanTask, type StudyPlanFinalDay } from '@/lib/api';
+import { fetchStudyPlanSnapshot, updateStudyPlanTask, type StudyPlanFinalDay, type StudyPlanOptionalUpgrade } from '@/lib/api';
 import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
@@ -66,6 +67,7 @@ export default function StudyPlanPage() {
   const { track } = useAnalytics();
   const [tasks, setTasks] = useState<StudyPlanTask[]>([]);
   const [finalDay, setFinalDay] = useState<StudyPlanFinalDay | null>(null);
+  const [optionalUpgrades, setOptionalUpgrades] = useState<StudyPlanOptionalUpgrade[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedRationale, setExpandedRationale] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export default function StudyPlanPage() {
       const snapshot = await fetchStudyPlanSnapshot();
       setTasks(snapshot.tasks);
       setFinalDay(snapshot.finalDay);
+      setOptionalUpgrades(snapshot.optionalUpgrades);
       setBuilding(snapshot.building && snapshot.tasks.length === 0);
     } catch (e: unknown) {
       const err = e as { userMessage?: string; message?: string };
@@ -103,6 +106,7 @@ export default function StudyPlanPage() {
         const snapshot = await fetchStudyPlanSnapshot();
         setTasks(snapshot.tasks);
         setFinalDay(snapshot.finalDay);
+        setOptionalUpgrades(snapshot.optionalUpgrades);
         if (snapshot.tasks.length > 0 || !snapshot.building) {
           setBuilding(false);
           void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard._def });
@@ -387,6 +391,38 @@ export default function StudyPlanPage() {
               </section>
             );
           })}
+
+          {/* Optional upgrades: never a task, never counted. The plan only uses content the learner can open now. */}
+          {optionalUpgrades.length > 0 ? (
+            <section data-testid="study-plan-optional-upgrades">
+              <LearnerSurfaceSectionHeader
+                title="Optional: more practice with a package"
+                description="Not part of your plan. Every task above uses content you can open now."
+                icon={Sparkles}
+                className="mb-4"
+              />
+              <div className="space-y-3">
+                {optionalUpgrades.map((upgrade, index) => (
+                  <Card key={`${upgrade.kind}:${upgrade.subtest}:${index}`} className="border-dashed">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-bold text-navy">{upgrade.title}</h3>
+                        <p className="mt-1 max-w-prose text-sm text-muted">{upgrade.description}</p>
+                      </div>
+                      <Link
+                        href={upgrade.route}
+                        prefetch={false}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-control text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        See packages
+                        <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ) : null}
         </div>
       </AsyncStateWrapper>
     </>

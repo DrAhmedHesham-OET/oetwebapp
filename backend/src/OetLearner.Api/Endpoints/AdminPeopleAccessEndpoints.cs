@@ -81,6 +81,11 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await svc.GetAsync(userId, target, ct)))
             .WithAdminRead("AdminUsersRead");
 
+        // Management review 8 Dec 2026: read-only list of legacy Paper-Based accounts outside Medicine and Nursing, found on the server.
+        admin.MapGet("/exam-format/legacy-paper-accounts", async (ExamFormatChangeService svc, CancellationToken ct)
+            => Results.Ok(await svc.ListLegacyPaperAccountsAsync(ct)))
+            .WithAdminRead("AdminUsersRead");
+
         admin.MapPost("/users/{userId}/access/exam-format", async (string userId, HttpContext http,
             AdminExamFormatChangeRequest request,
             ExamFormatChangeService svc, CancellationToken ct)

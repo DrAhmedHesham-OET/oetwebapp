@@ -42,8 +42,10 @@ public static class StudyPlanTemplateAdminEndpoints
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
 
+        adminPlan.MapGet("/stale-links", StaleLinks).WithAdminRead("AdminContentRead");
         adminPlan.MapGet("/{userId}", GetLearnerPlan).WithAdminRead("AdminContentRead");
         adminPlan.MapPost("/{userId}/regenerate", ForceRegenerate).WithAdminWrite("AdminContentWrite");
+        adminPlan.MapPost("/{userId}/notice", SendNotice).WithAdminWrite("AdminContentWrite");
         adminPlan.MapPost("/{userId}/items/{itemId}/override", OverrideItem).WithAdminWrite("AdminContentWrite");
 
         return app;
@@ -532,9 +534,65 @@ public static class StudyPlanTemplateAdminEndpoints
 
     // ── Learner plan admin ops ─────────────────────────────────────────────
 
+    // Platform-wide stale-link check (management review 8 Dec 2026: "verify the proposed database checks (templates and stale
+    // IDs)"). Read-only: counts the open tasks of every learner's current plan whose stored link no longer opens a page, with the
+    // same rule the learner's page uses (StudyPlanRoutes). Nothing is repaired here: a plan repairs itself when its learner opens
+    // it. Paged (skip/take, at most 500 plans a call) so one call stays short.
+    private static async Task<Ok<object>> StaleLinks(
+        LearnerDbContext db,
+        [FromQuery] int? skip,
+        [FromQuery] int? take,
+        CancellationToken ct)
+    {
+        var size = Math.Clamp(take ?? 300, 1, 500);
+        var from = Math.Max(0, skip ?? 0);
+        var current = (await db.StudyPlans.AsNoTracking()
+                .Where(p => p.IsActive)
+                .Select(p => new { p.Id, p.UserId, p.Version })
+                .ToListAsync(ct))
+            .GroupBy(p => p.UserId, StringComparer.Ordinal)
+            .Select(g => g.OrderByDescending(p => p.Version).First())
+            .OrderBy(p => p.UserId, StringComparer.Ordinal)
+            .ToList();
+        var page = current.Skip(from).Take(size).ToList();
+
+        int openTasks = 0, deadTasks = 0, learnersWithDead = 0;
+        var bySubtest = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var plan in page)
+        {
+            var items = await db.StudyPlanItems.AsNoTracking()
+                .Where(i => i.StudyPlanId == plan.Id && i.ReplacedById == null
+                    && (i.Status == StudyPlanItemStatus.NotStarted || i.Status == StudyPlanItemStatus.Rescheduled))
+                .ToListAsync(ct);
+            if (items.Count == 0) continue;
+            var profession = await OetLearner.Api.Services.LearnerProfessionGuard.GetLearnerProfessionAsync(db, plan.UserId, ct);
+            var links = await StudyPlanRoutes.ResolveAsync(db, items, profession, ct);
+            var dead = items.Where(i => links[i.Id].Dead).ToList();
+            openTasks += items.Count;
+            deadTasks += dead.Count;
+            if (dead.Count > 0) learnersWithDead++;
+            foreach (var i in dead) bySubtest[i.SubtestCode] = bySubtest.GetValueOrDefault(i.SubtestCode) + 1;
+        }
+
+        return TypedResults.Ok((object)new
+        {
+            generatedAt = DateTimeOffset.UtcNow,
+            currentPlans = current.Count,
+            skip = from,
+            checkedPlans = page.Count,
+            nextSkip = from + page.Count < current.Count ? from + page.Count : (int?)null,
+            openTasks,
+            deadTasks,
+            learnersWithDead,
+            deadBySubtest = bySubtest,
+        });
+    }
+
     private static async Task<Results<Ok<object>, NotFound>> GetLearnerPlan(
         string userId,
+        HttpContext http,
         LearnerDbContext db,
+        ContentPicker picker,
         CancellationToken ct)
     {
         var plan = await db.StudyPlans
@@ -551,8 +609,35 @@ public static class StudyPlanTemplateAdminEndpoints
             .ThenBy(i => i.DueDate)
             .ToListAsync(ct);
 
+        // Support diagnostics (management review 8 Dec 2026, Study Plan decision 2): what the learner's page would open now,
+        // whether the stored link is dead, whether the learner chose the task, and whether their access opens it. Read-only,
+        // audited, and no personal data beyond the plan itself.
+        var profession = await OetLearner.Api.Services.LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, ct);
+        var links = await StudyPlanRoutes.ResolveAsync(db, items, profession, ct);
+        var locked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var i in items.Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled && i.ReplacedById == null))
+        {
+            var route = links[i.Id].Route.Split('?', '#')[0];
+            var parts = route.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 3 && parts[1] == "paper" && parts[0] is "reading" or "listening"
+                && await picker.PaperAccessAsync(userId, parts[0], Uri.UnescapeDataString(parts[2]), ct) == PaperAccess.Denied)
+            {
+                locked.Add(i.Id);
+            }
+        }
+        var open = items.Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled && i.ReplacedById == null).ToList();
+        await RecordAuditAsync(db, ResolveAdminId(http), "study_plan.admin_read", userId, ct);
+
         return TypedResults.Ok((object)new
         {
+            diagnostics = new
+            {
+                openTasks = open.Count,
+                deadLinks = open.Count(i => links[i.Id].Dead),
+                lockedTasks = locked.Count,
+                learnerPlacedOpen = open.Count(i => i.IsLearnerPlaced()),
+                swappedAway = items.Count(i => i.ReplacedById != null),
+            },
             plan.Id,
             plan.UserId,
             plan.Version,
@@ -585,7 +670,11 @@ public static class StudyPlanTemplateAdminEndpoints
                 i.ReplacedById,
                 i.PriorityScore,
                 i.CompletedAt,
-                i.FeedbackRating
+                i.FeedbackRating,
+                resolvedRoute = links[i.Id].Route,
+                linkDead = links[i.Id].Dead,
+                learnerPlaced = i.IsLearnerPlaced(),
+                locked = locked.Contains(i.Id),
             }).ToList()
         });
     }
@@ -601,6 +690,40 @@ public static class StudyPlanTemplateAdminEndpoints
         var adminId = ResolveAdminId(http);
         await RecordAuditAsync(db, adminId, "study_plan.admin_force_regen", userId, ct);
         return TypedResults.Ok((object)result);
+    }
+
+    public sealed record StudyPlanNoticeRequest(string Message);
+
+    /// <summary>
+    /// A private in-app notice to one learner about their study plan (management review 8 Dec 2026, Study Plan decision 1: contact the
+    /// affected learner privately, apologise and ask for a fresh test). It lands in the learner's own notification feed only, links to
+    /// the Study Plan page, and is audited. Nothing about the learner is published anywhere.
+    /// </summary>
+    private static async Task<Ok<object>> SendNotice(
+        string userId,
+        HttpContext http,
+        StudyPlanNoticeRequest request,
+        LearnerDbContext db,
+        OetLearner.Api.Services.NotificationService notifications,
+        CancellationToken ct)
+    {
+        var text = (request.Message ?? string.Empty).Trim();
+        if (text.Length is 0 or > 600)
+        {
+            throw OetLearner.Api.Services.ApiException.Validation("study_plan_notice_invalid", "Write a notice of 1 to 600 characters.");
+        }
+
+        var id = await notifications.CreateForLearnerAsync(
+            NotificationEventKey.LearnerStudyPlanRegenerated,
+            userId,
+            "study_plan",
+            $"notice-{Guid.NewGuid():N}",
+            "support",
+            new Dictionary<string, object?> { ["title"] = "A message from Support about your Study Plan", ["message"] = text, ["trigger"] = "support_notice" },
+            ct);
+        await RecordAuditAsync(db, ResolveAdminId(http), "study_plan.admin_notice", userId, ct,
+            JsonSerializer.Serialize(new { sent = id is not null, length = text.Length }));
+        return TypedResults.Ok((object)new { sent = id is not null, notificationId = id });
     }
 
     private static async Task<Results<Ok<object>, NotFound>> OverrideItem(
@@ -680,7 +803,7 @@ public static class StudyPlanTemplateAdminEndpoints
             ActorId = adminId,
             ActorName = adminId,
             Action = action,
-            ResourceType = "study_plan_template",
+            ResourceType = action.StartsWith("study_plan.", StringComparison.Ordinal) ? "study_plan" : "study_plan_template",
             ResourceId = resourceId,
             OccurredAt = DateTimeOffset.UtcNow,
             Details = details ?? "{}"

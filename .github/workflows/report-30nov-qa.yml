@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       submission_ids:
@@ -36,11 +36,28 @@ jobs:
         with:
           node-version: 26
 
+      # Management review 8 Dec 2026, item (5): the corrected learner-facing Adam White case notes, built here (never on a
+      # workstation). The step fails if a printed typo survives; it prints a count only, never the text.
+      - name: Build the corrected Adam White case-notes PDF
+        if: ${{ contains(github.event.inputs.phases, 'review8-typos') }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-liberation fonts-dejavu-core poppler-utils python3-reportlab
+          mkdir -p out
+          python3 scripts/materials/adam_white_vector_pdf.py out/Adam-White-vector.pdf > /dev/null
+          left=$(pdftotext out/Adam-White-vector.pdf - | grep -c -E 'anaesthetc|notes intc|Surgicentre,100' || true)
+          echo "typos left in the built PDF: $left"
+          test "$left" = "0"
+          pdffonts out/Adam-White-vector.pdf | tail -n +3 | wc -l
+
       - name: Production QA of the 30 November reports
         env:
           QA_PHASES: ${{ github.event.inputs.phases }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           QA_NOTE_EDITS: ${{ secrets.QA_NOTE_EDITS }}
+          QA_ADAM_PDF: out/Adam-White-vector.pdf
+          QA_ROLE_DISPOSITIONS: ${{ secrets.QA_ROLE_DISPOSITIONS }}
+          QA_LEARNER_NAME_SHA256: ${{ secrets.QA_LEARNER_NAME_SHA256 }}
           QA_REREVIEW_IDS: ${{ github.event.inputs.submission_ids }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}

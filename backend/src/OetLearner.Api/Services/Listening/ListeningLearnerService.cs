@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.Performance;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -2625,13 +2626,18 @@ public sealed class ListeningLearnerService(
         IReadOnlyList<AttemptEligibilityRow> history;
         if (source.UsesRelationalStructure)
         {
-            history = await db.ListeningAttempts.AsNoTracking()
+            var relational = db.ListeningAttempts.AsNoTracking()
                 .Where(attempt => attempt.UserId == userId
                     && attempt.PaperId == source.Id
                     && attempt.Status != ListeningAttemptStatus.Abandoned
                     && (attempt.Mode == ListeningAttemptMode.Exam
                         || attempt.Mode == ListeningAttemptMode.Home
-                        || attempt.Mode == ListeningAttemptMode.Diagnostic))
+                        || attempt.Mode == ListeningAttemptMode.Diagnostic));
+            // A paper submitted with nothing answered counts as started only (management review 8 Dec 2026), so it
+            // does not use up an exam attempt; the "count blank papers as results" switch puts it back.
+            if (BlankPapers.ExcludedFromLimits)
+                relational = relational.Where(BlankPapers.ListeningNotSubmittedBlank);
+            history = await relational
                 .Select(attempt => new AttemptEligibilityRow(
                     attempt.StartedAt,
                     attempt.SubmittedAt,

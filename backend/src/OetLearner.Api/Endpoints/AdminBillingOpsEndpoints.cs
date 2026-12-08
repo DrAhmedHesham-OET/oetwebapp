@@ -477,6 +477,11 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await service.GetCreditLifecyclePolicyAsync(ct)))
             .WithAdminRead("AdminBillingRead");
 
+        // Management review 8 Dec 2026 (Study Plan decision 5): read-only audit of paper credits behind blank papers. Writes nothing.
+        admin.MapGet("/credit-lifecycle/blank-papers", async (OetLearner.Api.Data.LearnerDbContext db, CancellationToken ct)
+            => Results.Ok(await OetLearner.Api.Services.Performance.BlankPaperCreditAudit.RunAsync(db, ct)))
+            .WithAdminRead("AdminBillingRead");
+
         // ── R4: Subscription Health ─────────────────────
 
         admin.MapGet("/analytics/subscription-health", async (AdminService service, CancellationToken ct)

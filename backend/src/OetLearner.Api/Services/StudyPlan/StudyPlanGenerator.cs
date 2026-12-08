@@ -21,7 +21,8 @@ public class StudyPlanGenerator(
     ReviewItemInjector reviewItemInjector,
     IStudyPlanEntitlementResolver entitlementResolver,
     ILogger<StudyPlanGenerator> logger,
-    IPlanPersonalizer? planPersonalizer = null) : IStudyPlanGenerator
+    IPlanPersonalizer? planPersonalizer = null,
+    NotificationService? notifications = null) : IStudyPlanGenerator
 {
     public async Task<StudyPlanGenerationResult> GenerateAsync(
         string userId,
@@ -108,6 +109,11 @@ public class StudyPlanGenerator(
                 || (i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled
                     && i.IsLearnerPlaced() && i.DueDate >= windowStart && i.DueDate <= windowEnd))
             .ToList();
+        // The learner's own open tasks that cannot be kept (their date has passed or is beyond the new plan): the learner is
+        // told, never left to find them gone (management review 8 Dec 2026, Study Plan decision 3). A swapped-away original is
+        // history, not a task.
+        var learnerTasksNotKept = oldItems.Count(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled
+            && i.IsLearnerPlaced() && i.ReplacedById == null && !preservedItems.Contains(i));
 
         // Mark prior active plan inactive (keeps history).
         if (existingPlan is not null)
@@ -191,11 +197,40 @@ public class StudyPlanGenerator(
 
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Generated study plan {PlanId} v{Version} for user {UserId}: {ItemCount} new items, {Preserved} preserved (trigger={Trigger}, template={Template}).",
-            plan.Id, plan.Version, userId, newItems.Count, preservedItems.Count, trigger, selection.Template.Slug);
+        logger.LogInformation("Generated study plan {PlanId} v{Version} for user {UserId}: {ItemCount} new items, {Preserved} preserved, {NotKept} learner tasks not kept (trigger={Trigger}, template={Template}).",
+            plan.Id, plan.Version, userId, newItems.Count, preservedItems.Count, learnerTasksNotKept, trigger, selection.Template.Slug);
 
-        return new StudyPlanGenerationResult(plan.Id, plan.Version, newItems.Count, preservedItems.Count, inputsHash, false, selection.Template.Id);
+        if (learnerTasksNotKept > 0 && notifications is not null)
+        {
+            try
+            {
+                await notifications.CreateForLearnerAsync(
+                    NotificationEventKey.LearnerStudyPlanRegenerated,
+                    userId,
+                    "study_plan",
+                    plan.Id,
+                    $"v{plan.Version}-learner-tasks",
+                    new Dictionary<string, object?>
+                    {
+                        ["message"] = LearnerTasksNotKeptMessage(learnerTasksNotKept),
+                        ["trigger"] = trigger.ToString(),
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The plan is saved; a failed notice never fails the rebuild.
+                logger.LogWarning(ex, "Could not tell learner {UserId} about {Count} tasks the rebuilt plan did not keep.", userId, learnerTasksNotKept);
+            }
+        }
+
+        return new StudyPlanGenerationResult(plan.Id, plan.Version, newItems.Count, preservedItems.Count, inputsHash, false, selection.Template.Id, learnerTasksNotKept);
     }
+
+    /// <summary>What the learner is told when their rebuilt plan could not keep tasks they moved, swapped in or added.</summary>
+    public static string LearnerTasksNotKeptMessage(int count) => count == 1
+        ? "Your study plan was rebuilt. One task you moved or added was dated outside the new plan, so it was not kept."
+        : $"Your study plan was rebuilt. {count} tasks you moved or added were dated outside the new plan, so they were not kept.";
 
     private async Task<List<StudyPlanItem>> MaterialiseAsync(
         StudyPlan plan,

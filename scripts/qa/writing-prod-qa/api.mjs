@@ -62,11 +62,37 @@ export function createAdminClient({ email, password, readOnly = false, fetchImpl
     if (!r.ok) throw new ApiError(method, path, r.status, errorCode(r.json), errorDetail(r.json));
     return r.json;
   }
+  // Raw bytes, for an upload part (PUT) or a file download (GET).
+  async function bytes(method, path, payload) {
+    if (readOnly && method !== 'GET') throw new Error(`the read-only discover client refused ${method} ${path}`);
+    if (!token) await signIn(null);
+    const go = (bearer) => fetchImpl(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        'X-OET-Client-Platform': 'web',
+        Authorization: `Bearer ${bearer}`,
+        ...(payload === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
+      },
+      ...(payload === undefined ? {} : { body: payload }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const used = token;
+    let res = await go(used);
+    if (res.status === 401) {
+      await signIn(used);
+      res = await go(token);
+    }
+    calls.push({ method, path: path.split('?')[0] });
+    if (!res.ok) throw new ApiError(method, path, res.status, errorCode(await res.json().catch(() => null)));
+    return method === 'GET' ? Buffer.from(await res.arrayBuffer()) : res.json().catch(() => null);
+  }
   return {
     get: (path) => request('GET', path),
     post: (path, body = {}) => request('POST', path, body),
     put: (path, body) => request('PUT', path, body),
     del: (path) => request('DELETE', path),
+    getBytes: (path) => bytes('GET', path),
+    putBytes: (path, payload) => bytes('PUT', path, payload),
     calls,
   };
 }

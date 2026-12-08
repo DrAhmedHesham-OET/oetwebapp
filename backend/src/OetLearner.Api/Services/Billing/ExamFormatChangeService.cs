@@ -166,6 +166,83 @@ public sealed class ExamFormatChangeService(
     }
 
     /// <summary>
+    /// Legacy Paper-Based accounts outside Medicine and Nursing (management review 8 Dec 2026: the owner chose that the agent finds them on the
+    /// server instead of handling the appendix e-mail list). Read-only. <c>eligible</c> rows hold a live PAID package (a trial is not paid) and
+    /// are the ones the audited Change Exam Format may move to Computer-Based; the rest are listed with the reason they are skipped. Nothing here
+    /// changes an account: conversion stays the one audited write path, <see cref="ChangeAsync"/>.
+    /// </summary>
+    public async Task<object> ListLegacyPaperAccountsAsync(CancellationToken ct)
+    {
+        var goals = await db.Goals.AsNoTracking()
+            .Where(g => g.TargetExamMode != null)
+            .Select(g => new { g.UserId, g.TargetExamMode, g.ProfessionId })
+            .ToListAsync(ct);
+        var paperGoals = goals.Where(g => ExamFormatPolicy.IsPaper(g.TargetExamMode)).DistinctBy(g => g.UserId).ToList();
+        var userIds = paperGoals.Select(g => g.UserId).Distinct().ToList();
+
+        var professions = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var chunk in userIds.Chunk(500))
+        {
+            foreach (var u in await db.Users.AsNoTracking().Where(u => chunk.Contains(u.Id)).Select(u => new { u.Id, u.ActiveProfessionId }).ToListAsync(ct))
+            {
+                professions[u.Id] = u.ActiveProfessionId;
+            }
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var subs = new List<(string UserId, SubscriptionStatus Status)>();
+        foreach (var chunk in userIds.Chunk(500))
+        {
+            subs.AddRange((await db.Subscriptions.AsNoTracking()
+                    .Where(s => chunk.Contains(s.UserId)
+                        && s.PlanId != Subscription.StandaloneAddonPlanId
+                        && LiveStatuses.Contains(s.Status)
+                        && (s.ExpiresAt == null || s.ExpiresAt > now))
+                    .Select(s => new { s.UserId, s.Status })
+                    .ToListAsync(ct))
+                .Select(s => (s.UserId, s.Status)));
+        }
+
+        var rows = paperGoals
+            .Where(g => professions.ContainsKey(g.UserId))
+            .Select(g =>
+            {
+                // The registered profession is the one checkout and fulfilment use, as in GetAsync.
+                var professionId = string.IsNullOrWhiteSpace(professions[g.UserId]) ? g.ProfessionId : professions[g.UserId];
+                var live = subs.Where(s => s.UserId == g.UserId).ToList();
+                var paid = live.Count(s => s.Status != SubscriptionStatus.Trial);
+                var reason = ExamFormatPolicy.IsPaperEligible(professionId) ? "paper_allowed_for_profession"
+                    : paid > 0 ? null
+                    : live.Count > 0 ? "trial_only"
+                    : "no_live_package";
+                return new
+                {
+                    userId = g.UserId,
+                    professionId,
+                    livePaidPackages = paid,
+                    eligible = reason is null,
+                    skipReason = reason,
+                };
+            })
+            .Where(r => r.skipReason != "paper_allowed_for_profession")
+            .OrderBy(r => r.professionId).ThenBy(r => r.userId)
+            .ToList();
+
+        return new
+        {
+            generatedAt = now,
+            eligible = rows.Count(r => r.eligible),
+            skipped = rows.Count(r => !r.eligible),
+            byProfession = rows.Where(r => r.eligible)
+                .GroupBy(r => r.professionId ?? "not_set")
+                .Select(g => new { professionId = g.Key, count = g.Count() })
+                .OrderBy(g => g.professionId)
+                .ToList(),
+            rows,
+        };
+    }
+
+    /// <summary>
     /// Change Exam Format on the learner's existing access. Refuses when nothing would change or when Paper-Based is chosen for a profession
     /// other than Medicine and Nursing; moving a legacy Paper-Based learner to Computer-Based is always allowed.
     /// </summary>

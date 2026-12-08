@@ -95,15 +95,34 @@ export interface StudyPlanFinalDay {
 }
 
 /**
+ * Optional upgrades, shown apart from the plan and never as a task (management review 8 Dec 2026): Reading or Listening
+ * papers the learner's current access does not include. `kind` is `subtest` for the sub-test note, `task` for a planned
+ * paper that is still locked.
+ */
+export interface StudyPlanOptionalUpgrade {
+  subtest: string;
+  kind: 'subtest' | 'task';
+  title: string;
+  description: string;
+  route: string;
+}
+
+/**
  * One request for both the plan and the final-day block: the countdown and the
  * last-minute drills come from the same payload, so the page never renders a
  * plan without its countdown.
  */
-export async function fetchStudyPlanSnapshot(): Promise<{ tasks: StudyPlanTask[]; finalDay: StudyPlanFinalDay | null; building: boolean }> {
+export async function fetchStudyPlanSnapshot(): Promise<{
+  tasks: StudyPlanTask[];
+  finalDay: StudyPlanFinalDay | null;
+  building: boolean;
+  optionalUpgrades: StudyPlanOptionalUpgrade[];
+}> {
   const plan = await apiRequest<ApiRecord>('/v1/study-plan');
   return {
     tasks: (plan.items ?? []).map(toStudyPlanTask),
     finalDay: (plan.finalDay as StudyPlanFinalDay | null) ?? null,
+    optionalUpgrades: Array.isArray(plan.optionalUpgrades) ? (plan.optionalUpgrades as StudyPlanOptionalUpgrade[]) : [],
     // The plan is being built (or rebuilt) in the background right now.
     building: plan.state === 'queued' || plan.state === 'processing',
   };

@@ -517,6 +517,7 @@ public sealed class CompanionCreateStudyPlanTool(
                 version = result.Version,
                 items_created = result.ItemsCreated,
                 items_preserved = result.ItemsPreservedFromPrior,
+                learner_tasks_not_kept = result.LearnerTasksNotKept,
                 template_id = result.TemplateId,
                 rescheduled_for_shifts = shaperReport.MovedItems,
                 dropped_for_travel = shaperReport.DroppedItems,
@@ -524,7 +525,7 @@ public sealed class CompanionCreateStudyPlanTool(
                 exam_date_changed_by_this_confirmation = applied.ExamDateChanged,
                 study_hours_per_week_used = applied.StudyHoursPerWeek,
                 target_scores_saved = applied.TargetsChanged,
-                instruction = "Say the exam date the plan was built for (exam_date_used) and whether it was just updated. If target_scores_saved is true, say the new target scores were saved to their goals. rescheduled_for_shifts counts items moved off the learner's night-shift days; never say they were moved because of missed days.",
+                instruction = "Say the exam date the plan was built for (exam_date_used) and whether it was just updated. If target_scores_saved is true, say the new target scores were saved to their goals. rescheduled_for_shifts counts items moved off the learner's night-shift days; never say they were moved because of missed days. If learner_tasks_not_kept is above zero, say that many tasks the learner moved or added fell outside the new plan dates and were not kept.",
                 url = "study.plan",
             }));
         }

@@ -13,7 +13,7 @@
 //   QA_PHASES=inspect,writing,plan,blank,checkout node scripts/qa/report-30nov-check.mjs
 import { createCipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import * as api from './writing-prod-qa/api.mjs';
 import { API_URL, APP_URL } from './writing-prod-qa/contract.mjs';
 import { deriveDeviceId, syntheticEmail } from './writing-prod-qa/lib.mjs';
@@ -218,6 +218,13 @@ async function writing() {
     .find((l) => l.profession === 'nursing');
   if (!adamOnly) cases.push({ key: 'weak', profession: 'nursing', scenarioId: weak.scenarioId, title: `weak control letter ${weak.id}`, text: weak.text, applied: ['many planted defects'], expect: 'control: must stay low' });
 
+  await gradeCases(cases);
+  report.data.writing = cases.map(({ learner, ...rest }) => rest);
+  report.data.reReviewAfter = await adminTry('/v1/admin/writing/re-review');
+}
+
+// Each case is submitted by its own disposable learner (2 Writing credits) and polled until released (50 minutes at most).
+async function gradeCases(cases) {
   const expiresAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
   for (const item of cases) {
     try {
@@ -267,8 +274,7 @@ async function writing() {
     item.adminReport = await adminTry(`/v1/admin/writing/assessment-v11/reports/${item.submissionId}`);
     item.creditsAfter = slim(await item.learner.call('GET', '/v1/me/ai-package-credits?pageSize=50'));
   }
-  report.data.writing = cases.map(({ learner, ...rest }) => rest);
-  report.data.reReviewAfter = await adminTry('/v1/admin/writing/re-review');
+  return cases;
 }
 
 // ───────────────────────── study plan ─────────────────────────
@@ -898,6 +904,597 @@ async function reReviewNamed() {
   check('R2', `queued ${queued.queued} of ${todo.length} (already done: ${data.skippedAlreadyDone})`, 'INFO');
 }
 
+// ═════════════ management review of 8 Dec 2026 (owner: "implement 100%", 8 Dec 2026) ═════════════
+// review8-inspect        read only: live self-check rows, Adam White notes and Model Answer, the blank-paper credit audit, legacy
+//                        Paper-format accounts, study-plan templates and stale plan links across all learners.
+// review8-plan           disposable learners and one stored test login: Study Plan decisions 3 and 4 (kept tasks and notices,
+//                        accessible tasks only, optional upgrades apart, package end), summary and plan page agree.
+// review8-blank          a disposable learner: blank, partly answered and genuine-zero papers, the attempt cap, credits, SAMI.
+// review8-writing        the benchmark set the review asks for, graded live on disposable learners.
+// review8-typos-preview|apply  item (5): the corrected Adam White case-notes PDF and task text (owner chose "Correct them").
+// review8-role-preview|apply   section E: the Adam White Model Answer signs as "Practice Nurse", the role the source states.
+// review8-paper-preview|apply  legacy Paper format on Computer-only professions (owner chose "I find and convert them").
+// review8-notice         decision 1: the private in-app notice to the learner who reported the Study Plan (owner chose "I send the
+//                        in-app notice"). The account is found by the SHA-256 of the name (QA_LEARNER_NAME_SHA256), so no name
+//                        reaches GitHub; nothing but counts reaches the log.
+const TYPO_FIXES = [['not full anaesthetc', 'not full anaesthetic'], ['notes intc complete', 'notes into complete'], ['Surgicentre,100', 'Surgicentre, 100']];
+const UPSERT_FIELDS = [
+  'internalCode', 'title', 'profession', 'letterType', 'difficulty', 'writerRole', 'todayDate', 'taskPromptMarkdown', 'expectedPurpose',
+  'expectedAction', 'fixedInstructions', 'wordGuideMin', 'wordGuideMax', 'readingTimeSeconds', 'writingTimeSeconds', 'simulationModes',
+  'markingMode', 'sourceProvenance', 'integrityAcknowledged', 'stimulusPdfMediaAssetId', 'answerSheetPdfMediaAssetId', 'recipientRawText',
+  'recipientNormalizedJson', 'confirmedPurposeText',
+];
+const closingAt = (text) => String(text ?? '').search(/^[ \t]*Yours\s+(?:sincerely|faithfully)\b/im);
+const gradeLine = (r) => (r && !r.error
+  ? `P${r.purposeScore} C${r.contentScore} CC${r.concisenessClarityScore} G${r.genreStyleScore} O${r.organisationLayoutScore} L${r.languageScore} = ${r.estimatedPracticeScore}; errors ${(r.errors ?? []).length}`
+  : 'no report');
+
+/** The task fields (and fixed instructions) that still carry a printed typo, with the text corrected in `payload`. */
+function correctTaskText(task) {
+  const payload = {};
+  for (const field of UPSERT_FIELDS) if (task[field] !== undefined) payload[field] = task[field];
+  const fields = {};
+  const fix = (value) => {
+    let out = value;
+    const hits = [];
+    for (const [from, to] of TYPO_FIXES) {
+      const n = out.split(from).length - 1;
+      if (n) { out = out.split(from).join(to); hits.push(`${from} x${n}`); }
+    }
+    return { out, hits };
+  };
+  for (const field of UPSERT_FIELDS) {
+    if (typeof payload[field] === 'string') {
+      const r = fix(payload[field]);
+      if (r.hits.length) { fields[field] = r.hits; payload[field] = r.out; }
+    }
+  }
+  if (Array.isArray(payload.fixedInstructions)) {
+    const hits = [];
+    payload.fixedInstructions = payload.fixedInstructions.map((line) => {
+      const r = fix(String(line));
+      hits.push(...r.hits);
+      return r.out;
+    });
+    if (hits.length) fields.fixedInstructions = hits;
+  }
+  return { payload, fields };
+}
+
+async function inspect8() {
+  const data = (report.data.review8Inspect = {});
+  const selfCheck = await admin.post('/v1/admin/writing/validator-self-check', {});
+  const rows = (selfCheck.cases ?? []).filter((r) => /^(Review 8 Dec|QA 30 Nov)/.test(String(r.name)));
+  data.selfCheck = { passed: selfCheck.passed, total: selfCheck.total, rows: rows.map((r) => ({ name: r.name, ok: r.ok })) };
+  const review = rows.filter((r) => String(r.name).startsWith('Review 8 Dec'));
+  check('R8-W1', `validator self-check ${selfCheck.passed}/${selfCheck.total}; Review 8 Dec rows ${review.filter((r) => r.ok).length}/${review.length}; QA 30 Nov rows ${rows.length - review.length} (all pass: ${rows.every((r) => r.ok)})`,
+    review.length > 0 && rows.every((r) => r.ok));
+
+  const lines = (await admin.get(`/v1/admin/writing/scenarios/${ADAM_TASK}`)).caseNotesStructured ?? [];
+  const notes = lines.map((l) => l.text).join('\n');
+  data.adamNotes = { lines: lines.length, vitals: /145\/95/.test(notes), address: /20 Leonard St/i.test(notes), typos: TYPO_FIXES.filter(([from]) => notes.includes(from)).map(([from]) => from) };
+  check('R8-W2', `Adam White stored notes: ${lines.length} lines; vitals line ${data.adamNotes.vitals}; patient address ${data.adamNotes.address}; printed typos in the notes ${data.adamNotes.typos.length}`,
+    data.adamNotes.vitals && data.adamNotes.address);
+
+  const task = await admin.get(`/v1/admin/writing/tasks/${ADAM_TASK}`);
+  data.adamTaskTypos = correctTaskText(task).fields;
+  const answer = await adminTry(`/v1/admin/writing/tasks/${ADAM_TASK}/model-answer`);
+  const editorial = await adminTry(`/v1/admin/writing/tasks/${ADAM_TASK}/model-answer/editorial`);
+  const text = answer?.modelAnswerText ?? '';
+  const tail = closingAt(text) < 0 ? '' : text.slice(closingAt(text));
+  data.adamModelAnswer = { served: answer?.isCandidateVisible ?? null, status: answer?.verificationStatus ?? null, signOff: editorial?.state ?? null, roles: tail.match(/\b(?:Registered|Practice|Community|District|Staff|Charge) Nurse\b/g) ?? [] };
+  check('R8-W3', `Adam White Model Answer: served ${data.adamModelAnswer.served}; sign-off ${data.adamModelAnswer.signOff}; closing role ${data.adamModelAnswer.roles.join('/') || 'none'}; task fields with a printed typo: ${Object.keys(data.adamTaskTypos).join(', ') || 'none'}`, 'INFO');
+
+  data.blankAudit = await adminTry('/v1/admin/credit-lifecycle/blank-papers');
+  check('R8-B0', `blank-paper credit audit: ${(data.blankAudit.subtests ?? []).map((s) => `${s.subtest} ${s.blankAttempts} blank papers, ${s.pairsWithPaidPaperCredit} paper credits behind them, ${s.paidCreditUsedOnlyOnBlank} used only on a blank paper`).join('; ')}`,
+    data.blankAudit.error ? 'FAIL' : 'INFO');
+
+  data.legacyPaper = await adminTry('/v1/admin/exam-format/legacy-paper-accounts');
+  check('R8-P0', `legacy Paper format on Computer-only professions: ${data.legacyPaper.eligible} to convert (${(data.legacyPaper.byProfession ?? []).map((p) => `${p.professionId} ${p.count}`).join(', ')}), ${data.legacyPaper.skipped} skipped`,
+    data.legacyPaper.error ? 'FAIL' : 'INFO');
+
+  const templates = await adminTry('/v1/admin/study-plan-templates/');
+  data.templates = [];
+  for (const t of Array.isArray(templates) ? templates : []) {
+    const v = await admin.post(`/v1/admin/study-plan-templates/${t.id}/validate`, {}).catch((error) => ({ error: message(error) }));
+    data.templates.push({ id: t.id, slug: t.slug, active: t.isActive ?? null, valid: v.isValid ?? false, errors: v.errors ?? v.error ?? null });
+    await sleep(2_500);
+  }
+  data.staleLinks = [];
+  for (let skip = 0, guard = 0; skip !== null && guard < 60; guard += 1) {
+    const page = await admin.get(`/v1/admin/study-plan/stale-links?skip=${skip}&take=300`);
+    data.staleLinks.push(page);
+    skip = page.nextSkip ?? null;
+  }
+  const sum = (key) => data.staleLinks.reduce((total, p) => total + (p[key] ?? 0), 0);
+  check('R8-S0', `database checks: ${data.templates.filter((t) => t.valid).length}/${data.templates.length} plan templates valid; ${sum('checkedPlans')} current plans, ${sum('openTasks')} open tasks, ${sum('deadTasks')} stale links on ${sum('learnersWithDead')} learners (each repairs when its learner opens the plan)`,
+    data.templates.length > 0 && data.templates.every((t) => t.valid) ? 'PASS' : 'INFO');
+}
+
+async function plan8() {
+  const data = (report.data.review8Plan = { agreement: [] });
+  const isOpen = (i) => /not|resched/i.test(String(i.status));
+  const openAll = async (learner, items) => {
+    const opened = [];
+    for (const item of items ?? []) opened.push(await openTask(learner, item));
+    return opened;
+  };
+  const broken = (opened) => opened.filter((o) => (o.apiStatus ?? 0) >= 400 || o.web === 404);
+  const agree = async (learner, label, ref) => {
+    const plan = (await learner.call('GET', '/v1/study-plan')).json;
+    const summary = (await learner.call('GET', '/v1/study-plan/summary')).json;
+    const row = {
+      label, listed: plan?.items?.length ?? null, summary: summary?.planItemsTotal ?? null,
+      doneListed: (plan?.items ?? []).filter((i) => /complet/i.test(String(i.status))).length, doneSummary: summary?.planItemsCompleted ?? null,
+    };
+    data.agreement.push(row);
+    check(ref, `${label}: summary ${row.summary} tasks (${row.doneSummary} done), plan page ${row.listed} (${row.doneListed} done)`,
+      row.summary === row.listed && row.doneSummary === row.doneListed);
+    return plan;
+  };
+  const goals = (days) => ({ targetExamDate: isoDate(days), studyHoursPerWeek: 10, targetReadingScore: 350, targetListeningScore: 350, targetWritingScore: 350, targetSpeakingScore: 350 });
+
+  // A. A new learner without a package, exam in 8 weeks.
+  const fresh = await provision('r8-new', 'nursing');
+  const initial = (await fresh.call('GET', '/v1/study-plan')).json;
+  const saved = await fresh.call('PATCH', '/v1/learner/goals', goals(56));
+  let plan = await waitForPlan(fresh, initial?.version, 'review8 new learner');
+  data.newNear = summarise(plan, isoDate(56));
+  data.newUpgrades = plan?.optionalUpgrades ?? null;
+  data.newOpened = await openAll(fresh, plan?.items);
+  check('R8-S1', `new learner without a package, exam in 8 weeks: ${data.newNear.tasks} tasks, ${broken(data.newOpened).length} do not open; optional upgrades shown apart: ${Array.isArray(data.newUpgrades) ? data.newUpgrades.length : 'missing'}`,
+    saved.ok && data.newNear.tasks > 0 && broken(data.newOpened).length === 0 && Array.isArray(data.newUpgrades));
+  plan = await agree(fresh, 'new learner after the first build', 'R8-S2');
+
+  // Swap: the replaced task leaves the page and the counts.
+  const swapTarget = (plan?.items ?? []).find((i) => isOpen(i) && /\/(paper|roleplay)\//.test(String(i.route)));
+  if (swapTarget) {
+    const offers = (await fresh.call('POST', `/v1/study-plan/items/${swapTarget.itemId}/swap`, {})).json?.candidates ?? [];
+    data.swap = { offers: offers.length };
+    if (offers[0]) {
+      const done = await fresh.call('POST', `/v1/study-plan/items/${swapTarget.itemId}/swap`, { replacementContentId: offers[0].contentId });
+      data.swap.status = done.status;
+      data.swap.newItemId = done.json?.itemId ?? null;
+      plan = await agree(fresh, 'after a swap', 'R8-S3a');
+      const ids = new Set((plan?.items ?? []).map((i) => i.itemId));
+      check('R8-S3', `swap: the replaced task is hidden ${!ids.has(swapTarget.itemId)}, the new task is listed ${ids.has(data.swap.newItemId)}`,
+        done.ok && !ids.has(swapTarget.itemId) && ids.has(data.swap.newItemId));
+    } else {
+      check('R8-S3', 'swap: no replacement was offered for the first paper task', 'INFO');
+    }
+  }
+
+  // A task the learner moved past a new, nearer exam date is not kept, and the learner is told.
+  const movable = (plan?.items ?? []).find((i) => isOpen(i) && i.itemId !== data.swap?.newItemId);
+  if (movable) {
+    const moved = await fresh.call('POST', `/v1/study-plan/items/${movable.itemId}/reschedule`, { dueDate: isoDate(50) });
+    data.moved = { status: moved.status, code: moved.json?.code ?? moved.json?.errorCode ?? null };
+    const before = (await fresh.call('GET', '/v1/study-plan')).json;
+    const nearer = await fresh.call('PATCH', '/v1/learner/goals', { targetExamDate: isoDate(21) });
+    const rebuilt = await waitForPlan(fresh, before?.version, 'review8 nearer exam');
+    data.newNearer = summarise(rebuilt, isoDate(21));
+    await sleep(5_000);
+    data.newFeed = (await fresh.call('GET', '/v1/notifications?pageSize=20')).json;
+    const told = /not kept/.test(JSON.stringify(data.newFeed ?? {}));
+    const kept = (rebuilt?.items ?? []).some((i) => i.itemId === movable.itemId);
+    check('R8-S4', `a task the learner moved past the new exam date: kept ${kept}; learner told it was not kept ${told}`, moved.ok && nearer.ok && !kept && told);
+    await agree(fresh, 'after the rebuild for a nearer exam', 'R8-S4a');
+  }
+
+  // B. A learner with a full Nursing package and a distant exam; then the package ends.
+  const paid = await provision('r8-paid', 'nursing');
+  const granted = await admin.post(`/v1/admin/users/${paid.userId}/access/packages`, {
+    planCode: 'full-nursing', makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false,
+    reason: 'Owner-ordered QA of the 8 Dec 2026 management review (disposable account)',
+  });
+  const subscriptionId = (granted?.subscriptions ?? []).find((s) => s.planCode === 'full-nursing')?.id ?? null;
+  const paidInitial = (await paid.call('GET', '/v1/study-plan')).json;
+  await paid.call('PATCH', '/v1/learner/goals', goals(300));
+  const paidPlan = await waitForPlan(paid, paidInitial?.version, 'review8 packaged learner');
+  data.paidFar = summarise(paidPlan, isoDate(300));
+  data.paidOpened = await openAll(paid, paidPlan?.items);
+  check('R8-S5', `learner with a full Nursing package, exam in 43 weeks: ${data.paidFar.tasks} tasks, ${broken(data.paidOpened).length} do not open`,
+    Boolean(subscriptionId) && data.paidFar.tasks > 0 && broken(data.paidOpened).length === 0);
+  // The learner moves some paper tasks, which makes them the learner's own: a change to them must be explained.
+  const chosen = (paidPlan?.items ?? []).filter((i) => isOpen(i) && /^\/(reading|listening)\/paper\//.test(String(i.route))).slice(0, 8);
+  data.chosen = [];
+  for (const item of chosen) {
+    const moved = await paid.call('POST', `/v1/study-plan/items/${item.itemId}/reschedule`, { dueDate: String(item.dueDate).slice(0, 10) === isoDate(2) ? isoDate(3) : isoDate(2) });
+    data.chosen.push({ itemId: item.itemId, status: moved.status });
+  }
+  const beforeEnd = (await paid.call('GET', '/v1/study-plan')).json;
+  data.packageRemoved = subscriptionId
+    ? await admin.del(`/v1/admin/users/${paid.userId}/access/packages/${subscriptionId}`).then(() => 'ok').catch(message)
+    : 'no subscription id';
+  const afterEnd = (await paid.call('GET', '/v1/study-plan')).json;
+  const afterById = new Map((afterEnd?.items ?? []).map((i) => [i.itemId, i]));
+  const changed = (beforeEnd?.items ?? []).filter((i) => afterById.get(i.itemId)?.route !== i.route);
+  data.paidAfterEnd = summarise(afterEnd, isoDate(300));
+  data.paidAfterUpgrades = afterEnd?.optionalUpgrades ?? null;
+  data.paidChanged = changed.map((i) => ({ itemId: i.itemId, before: i.route, after: afterById.get(i.itemId)?.route ?? null }));
+  data.paidAfterOpened = await openAll(paid, afterEnd?.items);
+  await sleep(5_000);
+  data.paidFeed = (await paid.call('GET', '/v1/notifications?pageSize=20')).json;
+  const told = /can no longer be opened/.test(JSON.stringify(data.paidFeed ?? {}));
+  const chosenChanged = chosen.filter((i) => changed.some((c) => c.itemId === i.itemId)).length;
+  check('R8-S6', `package ended: ${changed.length} tasks changed to ones the learner can open, ${broken(data.paidAfterOpened).length} tasks do not open, ${(data.paidAfterUpgrades ?? []).length} optional upgrades shown apart; ${chosenChanged} of the learner's own tasks changed, learner told ${told}`,
+    data.packageRemoved === 'ok' && broken(data.paidAfterOpened).length === 0 && (chosenChanged === 0 || told));
+  await agree(paid, 'after the package ended', 'R8-S6a');
+
+  // C. An existing test account (stored test login): its plan opens and agrees with its summary.
+  const name = Object.keys(ACCOUNTS).find((n) => n !== 'ADMIN' && configured(n));
+  if (name) {
+    const existing = { call: await signIn(name) };
+    const current = (await existing.call('GET', '/v1/study-plan')).json;
+    data.existing = { account: name, ...summarise(current, null), upgrades: (current?.optionalUpgrades ?? []).length };
+    data.existingOpened = await openAll(existing, current?.items);
+    check('R8-S7', `existing test account ${name}: ${data.existing.tasks} tasks, ${broken(data.existingOpened).length} do not open`, broken(data.existingOpened).length === 0);
+    await agree(existing, `existing test account ${name}`, 'R8-S7a');
+  } else {
+    check('R8-S7', 'no stored test login is configured for this job', 'BLOCKED');
+  }
+}
+
+async function attempt8(learner, kind, paperId, answer) {
+  const base = kind === 'reading' ? '/v1/reading-papers' : '/v1/listening-papers';
+  const structure = await learner.call('GET', `${base}/papers/${paperId}/${kind === 'reading' ? 'structure' : 'session'}`);
+  const started = await learner.call('POST', `${base}/papers/${paperId}/attempts`, kind === 'reading' ? undefined : { mode: 'exam' });
+  const attemptId = started.json?.attemptId ?? started.json?.id;
+  const result = { kind, paperId, answer, started: { status: started.status, code: started.json?.code ?? started.json?.errorCode ?? null } };
+  if (!attemptId) return result;
+  if (answer !== null) {
+    const [question] = firstQuestions(structure.json);
+    const put = await learner.call('PUT', `${base}/attempts/${attemptId}/answers/${question}`, kind === 'reading' ? { userAnswerJson: answer } : { userAnswer: JSON.parse(answer) });
+    result.answered = put.status;
+  }
+  const submitted = await learner.call('POST', `${base}/attempts/${attemptId}/submit`, kind === 'reading' ? undefined : {}, { 'Idempotency-Key': `qa-${RUN_KEY}-${attemptId}` });
+  result.submitted = { status: submitted.status, rawScore: submitted.json?.rawScore ?? null, scaledScore: submitted.json?.scaledScore ?? null };
+  return result;
+}
+
+async function blank8() {
+  const data = (report.data.review8Blank = {});
+  const learner = await provision('r8-blank', 'nursing');
+  await admin.post(`/v1/admin/ai-package-credits/${learner.userId}/adjust`, {
+    sharedCreditsDelta: 0, flexibleCreditsDelta: 0, writingOnlyCreditsDelta: 0, speakingOnlyCreditsDelta: 0,
+    listeningTestsDelta: 0, readingTestsDelta: 0, mockExamsDelta: 0, sharedCreditsSet: 0, flexibleCreditsSet: 0,
+    writingOnlyCreditsSet: 0, speakingOnlyCreditsSet: 0, listeningTestsSet: 3, readingTestsSet: 3, mockExamsSet: 0,
+    expiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), reason: 'Owner-ordered QA of the 8 Dec 2026 management review: disposable learner',
+  });
+  const policy = await adminTry('/v1/admin/reading-policy');
+  data.policy = { cap: policy?.attemptsPerPaperPerUser ?? null, cooldownMinutes: policy?.attemptCooldownMinutes ?? null };
+  const snapshot = async () => ({
+    credits: slim(await learner.call('GET', '/v1/me/ai-package-credits?pageSize=50')),
+    adminCredits: await api.creditSnapshot(admin, learner.userId).catch(message),
+    ledger: await adminTry(`/v1/admin/ai-package-credits/${learner.userId}`),
+    performance: slim(await learner.call('GET', '/v1/me/performance')),
+    progress: slim(await learner.call('GET', '/v1/progress')),
+    attempts: slim(await learner.call('GET', '/v1/me/attempts?limit=20')),
+    planSummary: slim(await learner.call('GET', '/v1/study-plan/summary')),
+  });
+  data.before = await snapshot();
+  const home = await learner.call('GET', '/v1/reading-papers/home');
+  const papers = (home.json?.papers ?? []).map((p) => p.id ?? p.paperId).filter(Boolean);
+  if (!papers.length) throw new Error(`no Reading paper listed (HTTP ${home.status})`);
+
+  const cap = Number(data.policy.cap ?? 0);
+  const rounds = cap > 0 ? cap : 2;
+  data.blankRuns = [];
+  for (let i = 0; i < rounds; i += 1) data.blankRuns.push(await attempt8(learner, 'reading', papers[0], null));
+  data.afterCap = await attempt8(learner, 'reading', papers[0], null);
+  check('R8-B1', `attempt cap ${cap > 0 ? cap : 'not set'}: ${rounds} blank papers submitted on one paper, the next start ${data.afterCap.started.status < 300 ? 'was allowed' : `was refused (HTTP ${data.afterCap.started.status} ${data.afterCap.started.code ?? ''})`}`,
+    data.blankRuns.every((r) => r.submitted?.status < 300) && data.afterCap.started.status < 300);
+
+  data.partial = await attempt8(learner, 'reading', papers[1] ?? papers[0], '"A"');
+  data.zero = await attempt8(learner, 'reading', papers[2] ?? papers[1] ?? papers[0], '"Z"');
+  const listening = (await learner.call('GET', '/v1/listening-papers/home')).json;
+  const listeningId = (listening?.papers ?? []).map((p) => p.id ?? p.paperId).find(Boolean);
+  if (listeningId) {
+    data.audioCheck = slim(await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 70 }));
+    data.listeningBlank = await attempt8(learner, 'listening', listeningId, null);
+  }
+  await sleep(20_000);
+  data.after = await snapshot();
+  check('R8-B2', `partly answered paper submitted HTTP ${data.partial.submitted?.status} (raw ${data.partial.submitted?.rawScore}); answered genuine zero HTTP ${data.zero.submitted?.status} (raw ${data.zero.submitted?.rawScore}); Listening blank HTTP ${data.listeningBlank?.submitted?.status ?? 'not run'}; snapshots of credits, ledger, Progress, Dashboard and Study Plan kept before and after`,
+    'INFO');
+  data.sami = await askSami(learner, 'Look at my recent attempts. What did I score on my latest Reading papers, and do any of them count as a result?').catch((error) => ({ error: message(error) }));
+  const said = JSON.stringify(data.sami);
+  check('R8-B3', `SAMI used the recent-attempts tool ${said.includes('get_user_recent_attempts')}; called a blank paper "nothing answered" ${/nothing answered/i.test(said)}`, 'INFO');
+}
+
+// Text edits for the benchmark set (letters are exam content: only the labels below reach the evidence summary).
+const paragraphsOf = (text) => String(text).split(/\n\s*\n/);
+function bodyRange(parts) {
+  const start = parts.findIndex((p) => /^\s*Dear\b/i.test(p));
+  const end = parts.findIndex((p) => /^\s*Yours\s+(?:sincerely|faithfully)/i.test(p));
+  return start >= 0 && end > start + 1 ? [start + 1, end] : null;
+}
+function addBeforeContact(text, sentence) {
+  const parts = paragraphsOf(text);
+  const range = bodyRange(parts);
+  if (!range) return null;
+  const contact = parts.findIndex((p, i) => i >= range[0] && i < range[1] && /do not hesitate|any (?:further )?(?:queries|questions)/i.test(p));
+  const at = (contact > range[0] ? contact : range[1]) - 1;
+  parts[at] = `${parts[at].trimEnd()} ${sentence}`;
+  return parts.join('\n\n');
+}
+function dropSentence(text, pattern) {
+  const parts = paragraphsOf(text);
+  const range = bodyRange(parts);
+  if (!range) return { text, removed: false };
+  for (let i = range[0]; i < range[1]; i += 1) {
+    const sentences = parts[i].match(/[^.!?]+[.!?]+(\s|$)/g);
+    if (!sentences) continue;
+    const index = sentences.findIndex((s) => pattern.test(s));
+    if (index < 0) continue;
+    sentences.splice(index, 1);
+    parts[i] = sentences.join('').trim();
+    return { text: parts.filter((p) => p.trim()).join('\n\n'), removed: true };
+  }
+  return { text, removed: false };
+}
+function spreadSlips(text) {
+  const parts = paragraphsOf(text);
+  const range = bodyRange(parts);
+  const applied = [];
+  if (!range) return { text, applied };
+  const patterns = [[/\bhas been\b/, 'have been'], [/\bwas\b/, 'were'], [/\bis\b/, 'are'], [/ an (?=[aeiou])/, ' a ']];
+  for (let i = range[0]; i < range[1]; i += 1) {
+    for (const [pattern, replacement] of patterns) {
+      if (pattern.test(parts[i])) {
+        parts[i] = parts[i].replace(pattern, replacement);
+        applied.push(`paragraph ${i - range[0] + 1}: ${pattern.source} -> ${replacement}`);
+        break;
+      }
+    }
+  }
+  return { text: parts.join('\n\n'), applied };
+}
+
+async function bench8() {
+  const cases = [];
+  const old = await admin.get(`/v1/admin/writing/assessment-v11/reports/${QA_LETTER}`);
+  cases.push({ key: 'r8-adam-qa', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Adam White: the QA letter of the 30 Nov report', text: old.originalLetterSnapshot,
+    applied: ['unchanged'], expect: 'the stored grade is the original mark; this run is the revised mark', original: gradeLine(old) });
+
+  const model = await admin.get(`/v1/admin/writing/tasks/${ADAM_TASK}/model-answer`);
+  const base = model.modelAnswerText;
+  const safe = addBeforeContact(base, 'I would also be grateful if you could explain to him that he will be heavily sedated rather than under a full anaesthetic.');
+  const unsafe = addBeforeContact(base, 'I would also be grateful if you could arrange a full blood examination, urea and electrolytes and liver function tests for him before the procedure.');
+  const essential = dropSentence(base, /codeine/i);
+  cases.push({ key: 'r8-adam-model', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Adam White: approved Model Answer', text: base, applied: ['unchanged'], expect: 'control: high mark' });
+  if (safe) cases.push({ key: 'r8-adam-repeat-safe', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Adam White: repeats an already-done explanation', text: safe,
+    applied: ['the closure asks the nurse to explain the sedation, which the notes record as already explained'], expect: 'one MINOR Content point, little or no change against the control' });
+  if (unsafe) cases.push({ key: 'r8-adam-repeat-unsafe', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Adam White: asks for tests already done', text: unsafe,
+    applied: ['the closure asks the nurse to repeat FBE, U&Es and LFTs, which the notes record as done (results to come)'], expect: 'MAJOR: a duplicated test changes care' });
+  if (essential.removed) cases.push({ key: 'r8-adam-omit-essential', profession: 'nursing', scenarioId: ADAM_TASK, title: 'Adam White: codeine sensitivity left out', text: essential.text,
+    applied: ['removed the sentence on the codeine sensitivity'], expect: 'an essential omission lowers Content' });
+
+  for (const [key, professions, variant, expect] of [
+    ['r8-med-isolated', ['medicine'], 'isolated', 'two isolated slips: Language judged by impact, small or no drop'],
+    ['r8-physio-spread', ['physiotherapy'], 'spread', 'one slip in every body paragraph: a larger Language drop than two isolated slips'],
+    ['r8-pharm-nonkey', ['pharmacy'], 'omit', 'a non-key omission: not marked as an essential omission'],
+    ['r8-other-control', ['dentistry', 'occupational-therapy', 'radiography', 'optometry', 'podiatry', 'dietetics'], 'none', 'control: approved answer unchanged'],
+  ]) {
+    let task = null;
+    let profession = null;
+    for (const candidate of professions) {
+      task = await modelAnswerTask(candidate);
+      if (task) { profession = candidate; break; }
+    }
+    if (!task) { check('R8-WB', `no released Model Answer for ${professions.join('/')}`, 'BLOCKED'); continue; }
+    let text = task.text;
+    const applied = [];
+    if (variant === 'isolated') { const r = addSlips(text); text = r.text; applied.push(...r.applied); }
+    if (variant === 'spread') { const r = spreadSlips(text); text = r.text; applied.push(...r.applied); }
+    if (variant === 'omit') { const r = omitNonKey(text); text = r.text; applied.push(...r.applied.map(() => 'removed one background sentence')); }
+    if (variant === 'none') applied.push('unchanged');
+    cases.push({ key, profession, scenarioId: task.id, title: task.title, text, applied, expect });
+  }
+  const weak = JSON.parse(readFileSync(new URL('./writing-prod-qa/realistic-letters.json', import.meta.url), 'utf8')).letters.find((l) => l.profession === 'nursing');
+  cases.push({ key: 'r8-weak', profession: 'nursing', scenarioId: weak.scenarioId, title: `weak control letter ${weak.id}`, text: weak.text, applied: ['many planted defects'], expect: 'control: must stay low' });
+
+  await gradeCases(cases);
+  report.data.review8Writing = cases.map(({ learner, ...rest }) => rest);
+  for (const item of cases) {
+    check('R8-WB', `${item.key}: ${item.original ? `original ${item.original}; revised ` : ''}${gradeLine(item.adminReport)} (expected: ${item.expect})`, item.finalStatus && !/failed/.test(item.finalStatus) ? 'INFO' : 'FAIL');
+  }
+}
+
+async function typos8(apply) {
+  const data = (report.data.review8Typos = { apply });
+  const task = await admin.get(`/v1/admin/writing/tasks/${ADAM_TASK}`);
+  const { payload, fields } = correctTaskText(task);
+  data.fields = fields;
+  const lines = (await admin.get(`/v1/admin/writing/scenarios/${ADAM_TASK}`)).caseNotesStructured ?? [];
+  data.noteLines = lines.filter((l) => TYPO_FIXES.some(([from]) => l.text.includes(from))).map((l) => l.index);
+  data.oldStimulus = task.stimulusPdfMediaAssetId ?? null;
+  const oldPdf = data.oldStimulus ? await admin.getBytes(`/v1/media/${data.oldStimulus}/content`).catch(() => null) : null;
+  data.oldPdf = oldPdf ? { bytes: oldPdf.length, sha256: createHash('sha256').update(oldPdf).digest('hex'), textPdf: oldPdf.includes('/Font'), base64: oldPdf.toString('base64') } : null;
+  const builtPath = process.env.QA_ADAM_PDF;
+  const built = builtPath && existsSync(builtPath) ? readFileSync(builtPath) : null;
+  data.newPdf = built ? { bytes: built.length, sha256: createHash('sha256').update(built).digest('hex') } : null;
+  check('R8-T1', `printed typos: task fields ${Object.keys(fields).join(', ') || 'none'}; case-note lines ${data.noteLines.length}; live case-notes PDF ${data.oldPdf ? `${data.oldPdf.bytes} bytes, text PDF ${data.oldPdf.textPdf}` : 'not read'}; corrected PDF built ${data.newPdf ? `${data.newPdf.bytes} bytes` : 'no'}`,
+    Boolean(data.newPdf) && Boolean(data.oldPdf) && data.noteLines.length === 0);
+  if (!apply) return;
+  if (!data.newPdf || !data.oldPdf || data.noteLines.length) throw new Error('not changed: the preview conditions failed');
+  if (data.newPdf.sha256 === data.oldPdf.sha256) throw new Error('not changed: the built PDF is the live one');
+
+  const started = await admin.post('/v1/admin/uploads', { originalFilename: 'Adam-White-case-notes-corrected-2026-12-08.pdf', declaredMimeType: 'application/pdf', declaredSizeBytes: built.length, intendedRole: 'CaseNotes' });
+  const chunk = Number(started.chunkSizeBytes) > 0 ? Number(started.chunkSizeBytes) : built.length;
+  for (let part = 1, offset = 0; offset < built.length; part += 1, offset += chunk) {
+    await admin.putBytes(`/v1/admin/uploads/${started.uploadId}/parts/${part}`, built.subarray(offset, Math.min(built.length, offset + chunk)));
+  }
+  const uploaded = await admin.post(`/v1/admin/uploads/${started.uploadId}/complete`, {});
+  data.newStimulus = uploaded?.mediaAssetId ?? null;
+  if (!data.newStimulus) throw new Error('upload finished without a media asset id');
+  payload.stimulusPdfMediaAssetId = data.newStimulus;
+
+  const answerBefore = await adminTry(`/v1/admin/writing/tasks/${ADAM_TASK}/model-answer`);
+  await admin.put(`/v1/admin/writing/tasks/${ADAM_TASK}`, payload);
+  const after = await admin.get(`/v1/admin/writing/tasks/${ADAM_TASK}`);
+  const answerAfter = await adminTry(`/v1/admin/writing/tasks/${ADAM_TASK}/model-answer`);
+  const mismatched = UPSERT_FIELDS.filter((f) => payload[f] !== undefined && JSON.stringify(after[f]) !== JSON.stringify(payload[f]));
+  const left = TYPO_FIXES.filter(([from]) => JSON.stringify(after).includes(from)).map(([from]) => from);
+  data.audit = await adminTry('/v1/admin/audit-logs?action=writing_task.updated&pageSize=10');
+  data.changeLog = {
+    at: now(), task: ADAM_TASK, corrections: TYPO_FIXES, fieldsChanged: Object.keys(fields),
+    oldStimulusAssetId: data.oldStimulus, oldStimulusSha256: data.oldPdf.sha256, newStimulusAssetId: data.newStimulus, newStimulusSha256: data.newPdf.sha256,
+    keptUnchanged: 'the original scan and the previous PDF asset stay in storage; no file was deleted',
+  };
+  check('R8-T2', `corrected: case-notes PDF ${data.oldStimulus} -> ${data.newStimulus}; task fields corrected ${Object.keys(fields).length}; fields differing after the save ${mismatched.length}; typos left ${left.length}; Model Answer served ${answerBefore?.isCandidateVisible} -> ${answerAfter?.isCandidateVisible}; change logged ${JSON.stringify(data.audit).includes(ADAM_TASK)}`,
+    after.stimulusPdfMediaAssetId === data.newStimulus && mismatched.length === 0 && left.length === 0 && answerAfter?.isCandidateVisible === answerBefore?.isCandidateVisible);
+}
+
+const ROLE_FROM = 'Registered Nurse';
+const ROLE_TO = 'Practice Nurse';
+async function role8(apply) {
+  const data = (report.data.review8Role = { apply });
+  const base = `/v1/admin/writing/tasks/${ADAM_TASK}/model-answer`;
+  const row = ((await admin.get('/v1/admin/writing/model-answers/register')).rows ?? []).find((r) => r.scenarioId === ADAM_TASK) ?? null;
+  const answer = await admin.get(base);
+  const text = answer.modelAnswerText ?? '';
+  const at = closingAt(text);
+  const tail = at < 0 ? '' : text.slice(at);
+  const task = await admin.get(`/v1/admin/writing/tasks/${ADAM_TASK}`);
+  const notes = ((await admin.get(`/v1/admin/writing/scenarios/${ADAM_TASK}`)).caseNotesStructured ?? []).map((l) => l.text).join('\n');
+  const sources = { 'writer role': task.writerRole, 'task text': task.taskPromptMarkdown, 'case notes': notes };
+  data.practiceIn = Object.entries(sources).filter(([, v]) => /practice nurse/i.test(String(v ?? ''))).map(([k]) => k);
+  data.registeredIn = Object.entries(sources).filter(([, v]) => /registered nurse/i.test(String(v ?? ''))).map(([k]) => k);
+  data.state = row?.state ?? null;
+  data.decision = row?.decision ?? null;
+  data.inClosing = tail.split(ROLE_FROM).length - 1;
+  data.textMatchesRegister = row ? sha256(text) === row.answerSha256 : false;
+  if (!row || row.decision !== 'approved' || at < 0 || data.inClosing !== 1 || !data.practiceIn.length || data.registeredIn.length || !data.textMatchesRegister) {
+    check('R8-M1', `sign-off role not changed: register row ${Boolean(row)} (${data.decision}), closing found ${at >= 0}, "${ROLE_FROM}" in the closing ${data.inClosing}x, "practice nurse" in ${data.practiceIn.join('/') || 'no source'}, "registered nurse" in ${data.registeredIn.join('/') || 'no source'}, text as registered ${data.textMatchesRegister}`, 'BLOCKED');
+    return;
+  }
+  const candidate = text.slice(0, at) + tail.replace(ROLE_FROM, ROLE_TO);
+  const validation = await admin.post(`${base}/validate`, { letterText: candidate, includeSemantic: false });
+  const flags = (await admin.post(`${base}/editorial-check`, { letterText: candidate }))?.flags ?? [];
+  const currentFlags = (await admin.post(`${base}/editorial-check`, { letterText: text }))?.flags ?? [];
+  data.validation = { passed: Boolean(validation?.passed), holdReason: validation?.holdReason ?? null, findings: (validation?.deterministicFindings ?? []).map((f) => f.ruleId) };
+  data.flags = flags;
+  data.currentFlags = currentFlags;
+  // QA_ROLE_DISPOSITIONS = base64(JSON { flags: { "<flag key>": "<written disposition>" }, rhd?: "<recipient decision>" }), a temporary
+  // secret written after reading this preview's flags; it covers both the new text and, for a restore, the current one.
+  const given = process.env.QA_ROLE_DISPOSITIONS?.trim() ? JSON.parse(Buffer.from(process.env.QA_ROLE_DISPOSITIONS.trim(), 'base64').toString('utf8')) : {};
+  const dispositionsFor = (list) => {
+    const out = {};
+    const missing = [];
+    for (const flag of list) {
+      if (given.flags?.[flag.key]) out[flag.key] = given.flags[flag.key];
+      else missing.push(flag.key);
+    }
+    if (list.some((f) => f.code === 'reader_unclear') && !given.rhd) missing.push('recipient decision');
+    return { out, missing };
+  };
+  const forNew = dispositionsFor(flags);
+  data.missing = forNew.missing;
+  check('R8-M1', `Practice Nurse sign-off: validator ${data.validation.passed ? 'passes' : `holds (${data.validation.holdReason})`}; editorial flags ${flags.length} (current text ${currentFlags.length}); dispositions missing ${forNew.missing.length}; current sign-off ${data.state}`,
+    data.validation.passed ? 'PASS' : 'FAIL');
+  if (!apply) return;
+  if (!data.validation.passed || forNew.missing.length) throw new Error(`not changed: validator ${data.validation.passed}, dispositions missing ${forNew.missing.length}`);
+  let defects;
+  try { defects = JSON.parse(row.defectsJson || '[]'); } catch { throw new Error('not changed: the previous sign-off defects are unreadable'); }
+  if (![row.recipientEvidence, row.functionEvidence, row.sourceComparison].every((v) => typeof v === 'string' && v.trim())) throw new Error('not changed: the previous sign-off lacks its evidence');
+  const signOffBody = (sha, dispositions, fixSummary, note) => ({
+    decision: 'approved', expectedAnswerSha256: sha,
+    recipientRelationship: row.recipientRelationship, recipientEvidence: row.recipientEvidence, recipientHumanDecision: given.rhd ?? null,
+    functionalType: row.functionalType, functionEvidence: row.functionEvidence, sourceEvidence: row.sourceEvidence, sourceComparison: row.sourceComparison,
+    defects, fixSummary, flagDispositions: dispositions,
+    reviewerA: 'Claude Sonnet 5.5 (AI agent): one-word sign-off role change, diff checked',
+    reviewerB: 'Deployed Writing validator and editorial check (automated)',
+    semanticReview: row.semanticReview ?? null, exceptionRef: row.exceptionRef ?? null, note,
+  });
+  const publish = async (letterText, dispositions, fixSummary, note) => {
+    const imported = await admin.post(`${base}/import`, { letterText, includeSemantic: false });
+    if (imported?.status !== 'Ready' || imported.modelAnswerText !== letterText) throw new Error(`import ${imported?.status} ${imported?.holdReason ?? ''}`);
+    const view = await admin.get(`${base}/editorial`);
+    if (view?.answerSha256 !== sha256(letterText)) throw new Error('the stored text differs from the checked text');
+    const signed = await admin.post(`${base}/sign-off`, signOffBody(view.answerSha256, dispositions, fixSummary, note));
+    if (signed?.state !== 'independently_reviewed') throw new Error(`sign-off state ${signed?.state}`);
+    const approved = await admin.post(`${base}/approve`, {});
+    if (!approved?.isCandidateVisible) throw new Error('approved but not served');
+  };
+  const fixSummary = `${row.fixSummary ? `${row.fixSummary} | ` : ''}8 Dec 2026, management review (owner order "implement 100%"): the sign-off role "${ROLE_FROM}" changed to "${ROLE_TO}", the role the ${data.practiceIn.join(' and ')} state; nothing else changed`;
+  try {
+    await publish(candidate, forNew.out, fixSummary, 'Practice Nurse sign-off per the management review of 8 Dec 2026. The owner sign-off is left for Dr Hesham.');
+  } catch (error) {
+    const forOld = dispositionsFor(currentFlags);
+    data.restore = forOld.missing.length
+      ? `not restored: dispositions missing for the current text (${forOld.missing.length})`
+      : await publish(text, forOld.out, row.fixSummary ?? null, 'Previous text restored on 8 Dec 2026 after a failed sign-off role change').then(() => 'restored').catch(message);
+    throw new Error(`${message(error)}; restore: ${data.restore}`);
+  }
+  const after = await admin.get(base);
+  const editorialAfter = await admin.get(`${base}/editorial`);
+  data.after = { served: after?.isCandidateVisible ?? null, status: after?.verificationStatus ?? null, sameText: after?.modelAnswerText === candidate, state: editorialAfter?.state ?? null };
+  check('R8-M2', `Model Answer signs as ${ROLE_TO}: served ${data.after.served}, text as checked ${data.after.sameText}, sign-off ${data.after.state} (the owner sign-off is left for Dr Hesham)`,
+    data.after.served === true && data.after.sameText);
+}
+
+async function paper8(apply) {
+  const data = (report.data.review8Paper = { apply });
+  const list = await admin.get('/v1/admin/exam-format/legacy-paper-accounts');
+  const reasons = {};
+  for (const r of list.rows ?? []) if (!r.eligible) reasons[r.skipReason] = (reasons[r.skipReason] ?? 0) + 1;
+  data.before = { eligible: list.eligible, skipped: list.skipped, byProfession: list.byProfession, skipReasons: reasons, rows: list.rows };
+  check('R8-P1', `legacy Paper format: ${list.eligible} to convert (${(list.byProfession ?? []).map((p) => `${p.professionId} ${p.count}`).join(', ')}), ${list.skipped} skipped (${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'})`, 'INFO');
+  if (!apply) return;
+  data.results = [];
+  for (const [index, row] of (list.rows ?? []).filter((r) => r.eligible).entries()) {
+    const result = { row: index + 1, professionId: row.professionId };
+    try {
+      const view = await admin.get(`/v1/admin/users/${row.userId}/access/exam-format`);
+      result.before = view?.currentFormat ?? null;
+      if (!/paper/i.test(String(view?.currentFormat))) {
+        result.outcome = 'skipped_not_paper';
+      } else {
+        await admin.post(`/v1/admin/users/${row.userId}/access/exam-format`, {
+          targetFormat: 'computer', expectedCurrentFormat: 'paper',
+          reason: 'Owner order 8 Dec 2026 (management review): Paper-Based is not offered for this profession, so the legacy Paper format becomes Computer-Based. Package, dates, balances and history unchanged.',
+        });
+        const after = await admin.get(`/v1/admin/users/${row.userId}/access/exam-format`);
+        result.after = after?.currentFormat ?? null;
+        result.outcome = /computer/i.test(String(after?.currentFormat)) ? 'converted' : 'not_changed';
+      }
+    } catch (error) {
+      result.outcome = `error: ${message(error)}`;
+    }
+    data.results.push(result);
+    console.log(`row ${result.row} ${result.professionId}: ${String(result.outcome).replace(/[\w.+-]+@[\w.-]+/g, '[email]')}`);
+    await sleep(1_200);
+  }
+  const relist = await admin.get('/v1/admin/exam-format/legacy-paper-accounts');
+  data.after = { eligible: relist.eligible, skipped: relist.skipped };
+  const converted = data.results.filter((r) => r.outcome === 'converted').length;
+  check('R8-P2', `converted ${converted} of ${list.eligible}; eligible accounts still on Paper ${relist.eligible}`, converted === list.eligible && relist.eligible === 0);
+}
+
+const NOTICE_8DEC = 'We are sorry about the Study Plan and score problem you reported. It has been fixed: a paper submitted with nothing answered no longer shows as 0/500, and your Study Plan now builds and repairs itself when you open it. Please open your Study Plan once and take a fresh Reading or Listening test. If anything still looks wrong, please tell our Support team. Thank you for letting us know.';
+async function notice8() {
+  const data = (report.data.review8Notice = {});
+  const target = String(process.env.QA_LEARNER_NAME_SHA256 ?? '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(target)) throw new Error('QA_LEARNER_NAME_SHA256 is not available to this job');
+  const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const matches = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const list = await admin.get(`/v1/admin/users?role=learner&page=${page}&pageSize=500`);
+    const items = list.items ?? [];
+    for (const u of items) if (sha256(norm(u.name)) === target && String(u.status).toLowerCase() !== 'deleted') matches.push(u.id);
+    if (items.length < 500) break;
+  }
+  data.matches = matches.length;
+  if (matches.length !== 1) {
+    check('R8-N1', `learner lookup: ${matches.length} accounts carry that name; no notice sent`, 'BLOCKED');
+    return;
+  }
+  data.userId = matches[0];
+  data.sent = await admin.post(`/v1/admin/study-plan/${matches[0]}/notice`, { message: NOTICE_8DEC });
+  check('R8-N1', `private in-app notice sent to the learner who reported the Study Plan: ${Boolean(data.sent?.sent)}`, Boolean(data.sent?.sent));
+}
+
 async function main() {
   report.data.health = await fetch(`${API_URL}/health/ready`).then(async (r) => ({ status: r.status, body: await r.json() }));
   if (PHASES.has('inspect')) await section('inspect', inspect);
@@ -913,12 +1510,24 @@ async function main() {
     if (report.checks.some((c) => c.status !== 'PASS' && c.status !== 'INFO')) check('adam-mark', 'not marked: an earlier check failed', 'BLOCKED');
     else await section('adam-mark', writing);
   }
+  // Management review of 8 Dec 2026: the task text is corrected before the Model Answer is signed against it.
+  if (PHASES.has('review8-inspect')) await section('review8-inspect', inspect8);
+  if (PHASES.has('review8-typos-preview') || PHASES.has('review8-typos-apply')) await section('review8-typos', () => typos8(PHASES.has('review8-typos-apply')));
+  if (PHASES.has('review8-role-preview') || PHASES.has('review8-role-apply')) await section('review8-role', () => role8(PHASES.has('review8-role-apply')));
+  if (PHASES.has('review8-paper-preview') || PHASES.has('review8-paper-apply')) await section('review8-paper', () => paper8(PHASES.has('review8-paper-apply')));
+  if (PHASES.has('review8-notice')) await section('review8-notice', notice8);
   const journey = (async () => {
     if (PHASES.has('plan')) await section('plan', studyPlan);
     if (PHASES.has('blank')) await section('blank', blankPapers);
     if (PHASES.has('checkout')) await section('checkout', checkout);
+    if (PHASES.has('review8-plan')) await section('review8-plan', plan8);
+    if (PHASES.has('review8-blank')) await section('review8-blank', blank8);
   })();
-  await Promise.all([journey, PHASES.has('writing') ? section('writing', writing) : Promise.resolve()]);
+  await Promise.all([
+    journey,
+    PHASES.has('writing') ? section('writing', writing) : Promise.resolve(),
+    PHASES.has('review8-writing') ? section('review8-writing', bench8) : Promise.resolve(),
+  ]);
 }
 
 function save() {

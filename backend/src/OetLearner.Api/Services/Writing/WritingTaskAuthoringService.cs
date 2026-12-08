@@ -164,11 +164,61 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
             return null;
         }
 
+        var before = MapToDto(scenario);
         ApplyUpsert(scenario, request);
         scenario.UpdatedAt = DateTimeOffset.UtcNow;
 
+        // Change log (management review 8 Dec 2026: a correction to a task must leave a record). Field names only,
+        // never the text, so the log carries no exam content.
+        var changed = ChangedFields(before, MapToDto(scenario));
+        if (changed.Count > 0)
+        {
+            var actorId = GetUserId(user) ?? "system";
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"audit-{Guid.NewGuid():N}",
+                ActorId = actorId,
+                ActorName = actorId,
+                Action = "writing_task.updated",
+                ResourceType = "writing_task",
+                ResourceId = scenario.Id.ToString(),
+                OccurredAt = scenario.UpdatedAt,
+                Details = JsonSerializer.Serialize(new { internalCode = scenario.InternalCode, changedFields = changed }),
+            });
+        }
+
         await db.SaveChangesAsync(ct);
         return MapToDto(scenario);
+    }
+
+    private static List<string> ChangedFields(WritingTaskDto a, WritingTaskDto b)
+    {
+        var pairs = new (string Name, string? A, string? B)[]
+        {
+            ("title", a.Title, b.Title),
+            ("profession", a.Profession, b.Profession),
+            ("letterType", a.LetterType, b.LetterType),
+            ("difficulty", a.Difficulty.ToString(), b.Difficulty.ToString()),
+            ("internalCode", a.InternalCode, b.InternalCode),
+            ("writerRole", a.WriterRole, b.WriterRole),
+            ("todayDate", a.TodayDate, b.TodayDate),
+            ("taskPromptMarkdown", a.TaskPromptMarkdown, b.TaskPromptMarkdown),
+            ("expectedPurpose", a.ExpectedPurpose, b.ExpectedPurpose),
+            ("expectedAction", a.ExpectedAction, b.ExpectedAction),
+            ("fixedInstructions", string.Join("\n", a.FixedInstructions), string.Join("\n", b.FixedInstructions)),
+            ("wordGuide", $"{a.WordGuideMin}-{a.WordGuideMax}", $"{b.WordGuideMin}-{b.WordGuideMax}"),
+            ("timing", $"{a.ReadingTimeSeconds}/{a.WritingTimeSeconds}", $"{b.ReadingTimeSeconds}/{b.WritingTimeSeconds}"),
+            ("simulationModes", a.SimulationModes, b.SimulationModes),
+            ("markingMode", a.MarkingMode, b.MarkingMode),
+            ("sourceProvenance", a.SourceProvenance, b.SourceProvenance),
+            ("integrityAcknowledged", a.IntegrityAcknowledged.ToString(), b.IntegrityAcknowledged.ToString()),
+            ("stimulusPdfMediaAssetId", a.StimulusPdfMediaAssetId, b.StimulusPdfMediaAssetId),
+            ("answerSheetPdfMediaAssetId", a.AnswerSheetPdfMediaAssetId, b.AnswerSheetPdfMediaAssetId),
+            ("recipientRawText", a.RecipientRawText, b.RecipientRawText),
+            ("recipientNormalizedJson", a.RecipientNormalizedJson, b.RecipientNormalizedJson),
+            ("confirmedPurposeText", a.ConfirmedPurposeText, b.ConfirmedPurposeText),
+        };
+        return pairs.Where(p => !string.Equals(p.A, p.B, StringComparison.Ordinal)).Select(p => p.Name).ToList();
     }
 
     public async Task<WritingTaskValidationResult?> ValidateAsync(Guid id, CancellationToken ct = default)

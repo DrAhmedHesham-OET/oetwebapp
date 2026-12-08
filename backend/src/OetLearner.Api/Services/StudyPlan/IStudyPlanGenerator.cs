@@ -21,7 +21,10 @@ public sealed record StudyPlanGenerationResult(
     int ItemsPreservedFromPrior,
     string InputsHash,
     bool SkippedBecauseUnchanged,
-    string? TemplateId);
+    string? TemplateId,
+    // Tasks the learner moved, swapped in or added with Sami that the rebuilt plan could not keep (their date is past or
+    // beyond the new plan). Management review 8 Dec 2026, Study Plan decision 3: the learner is told when this is not zero.
+    int LearnerTasksNotKept = 0);
 
 /// <summary>
 /// Core engine that materialises a personalised study plan for a learner. Deterministic

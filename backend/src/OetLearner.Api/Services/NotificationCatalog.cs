@@ -132,7 +132,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerReviewRequested => "Your tutor review request has been received",
             NotificationEventKey.LearnerReviewCompleted => $"Your {ReadToken(tokens, "subtest", "review")} tutor review is ready",
             NotificationEventKey.LearnerReviewReworkRequested => "Your tutor reviewer requested follow-up work",
-            NotificationEventKey.LearnerStudyPlanRegenerated => "Your study plan has been refreshed",
+            NotificationEventKey.LearnerStudyPlanRegenerated => ReadToken(tokens, "title", "Your study plan has been refreshed"),
             NotificationEventKey.LearnerStudyPlanDueReminder => $"Study plan reminder: {ReadToken(tokens, "itemTitle", "next task")}",
             NotificationEventKey.LearnerCompanionReminder => $"Reminder: {ReadToken(tokens, "itemTitle", "your reminder")}",
             NotificationEventKey.LearnerCompanionWeeklyProgress => "Your weekly progress",

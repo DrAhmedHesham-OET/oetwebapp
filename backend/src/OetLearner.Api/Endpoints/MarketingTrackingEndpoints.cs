@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Marketing;
@@ -31,7 +33,7 @@ public static class MarketingTrackingEndpoints
                 metaPixelId = Tunables.MarketingMetaPixelId.Value.Trim(),
                 tiktokPixelId = Tunables.MarketingTikTokPixelId.Value.Trim(),
             });
-        }).AllowAnonymous().RequireRateLimiting("PerUser").AllowPublicWebsiteRead(app);
+        }).AllowAnonymous().RequireRateLimiting("PerUser").AllowOwnSitesRead(app);
 
         var learner = app.MapGroup("/v1/marketing").RequireAuthorization("LearnerOnly").RequireRateLimiting("PerUser");
         learner.MapPost("/context", SaveContext);
@@ -45,6 +47,29 @@ public static class MarketingTrackingEndpoints
         admin.MapPost("/send-now", SendNow).WithAdminWrite("AdminSystemAdmin");
         admin.MapPost("/test-events", SendTestEvents).WithAdminWrite("AdminSystemAdmin");
         return app;
+    }
+
+    /// <summary>
+    /// Management review of 8 Dec 2026: the tag IDs are read cross-origin only by our own sites, a narrow allowlist instead of any
+    /// origin. Allowed = the Web App's browser origins (the "Frontend" policy, ads page included) plus the admin list
+    /// <see cref="Tunables.MarketingPublicConfigOrigins"/>, read per request. No credentials, GET only. Applied only when the CORS
+    /// services exist, like <c>AllowPublicWebsiteRead</c>.
+    /// </summary>
+    private static RouteHandlerBuilder AllowOwnSitesRead(this RouteHandlerBuilder route, IEndpointRouteBuilder app)
+    {
+        if (app.ServiceProvider.GetService<ICorsService>() is null) return route;
+        var frontend = app.ServiceProvider.GetService<IOptions<CorsOptions>>()?.Value.GetPolicy("Frontend")?.Origins.ToArray() ?? [];
+        return route.RequireCors(policy => policy
+            .SetIsOriginAllowed(origin => IsOwnSite(origin, frontend))
+            .AllowAnyHeader()
+            .WithMethods("GET"));
+    }
+
+    private static bool IsOwnSite(string origin, string[] frontend)
+    {
+        var o = origin.Trim().TrimEnd('/');
+        return frontend.Any(x => string.Equals(x.TrimEnd('/'), o, StringComparison.OrdinalIgnoreCase))
+            || Tunables.MarketingPublicConfigOrigins.Value.Any(x => string.Equals(x.TrimEnd('/'), o, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? Token(string? value, int max)

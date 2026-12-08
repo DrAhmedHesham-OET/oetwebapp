@@ -1,3 +1,4 @@
+using OetLearner.Api.Services.Performance;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -328,9 +329,14 @@ public sealed class ReadingAttemptService(
         // modes — drills and learning runs do not consume an exam attempt.
         if (policy.AttemptsPerPaperPerUser > 0 && !isPracticeMode)
         {
-            var paperAttempts = await db.ReadingAttempts
+            var paperAttemptsQuery = db.ReadingAttempts
                 .Where(a => a.UserId == userId && a.PaperId == paperId
-                    && a.Status != ReadingAttemptStatus.Abandoned)
+                    && a.Status != ReadingAttemptStatus.Abandoned);
+            // A paper submitted with nothing answered counts as started only (management review 8 Dec 2026), so it
+            // does not use up an exam attempt; the "count blank papers as results" switch puts it back.
+            if (BlankPapers.ExcludedFromLimits)
+                paperAttemptsQuery = paperAttemptsQuery.Where(BlankPapers.ReadingNotSubmittedBlank);
+            var paperAttempts = await paperAttemptsQuery
                 .OrderByDescending(a => a.StartedAt)
                 .Take(policy.AttemptsPerPaperPerUser + 1)
                 .ToListAsync(ct);

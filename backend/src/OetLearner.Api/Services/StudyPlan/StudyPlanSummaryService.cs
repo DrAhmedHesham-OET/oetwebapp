@@ -84,7 +84,7 @@ public sealed class StudyPlanSummaryService(
         if (plan is not null)
         {
             var counts = await db.StudyPlanItems.AsNoTracking()
-                .Where(i => i.StudyPlanId == plan.Id && i.Status != StudyPlanItemStatus.Replaced)
+                .Where(i => i.StudyPlanId == plan.Id && i.Status != StudyPlanItemStatus.Replaced && i.ReplacedById == null) // a swapped-away task is history, as on the plan page
                 .GroupBy(i => i.Status)
                 .Select(g => new { Status = g.Key, Count = g.Count() })
                 .ToListAsync(ct);

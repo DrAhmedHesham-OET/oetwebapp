@@ -31,11 +31,18 @@ public partial class LearnerService
         var plan = await GetActiveStudyPlanEntityAsync(userId, cancellationToken);
         var items = await db.StudyPlanItems.AsNoTracking().Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
         var links = await StudyPlanLinksAsync(userId, items, cancellationToken);
-        if (await RepairStudyPlanAsync(userId, plan, items, links, cancellationToken))
+        var locked = await LockedStudyPlanItemsAsync(userId, items, links, cancellationToken);
+        if (await RepairStudyPlanAsync(userId, plan, items, links, locked, cancellationToken))
         {
             items = await db.StudyPlanItems.AsNoTracking().Where(x => x.StudyPlanId == plan.Id).OrderBy(x => x.DueDate).ToListAsync(cancellationToken);
             links = await StudyPlanLinksAsync(userId, items, cancellationToken);
+            locked = await LockedStudyPlanItemsAsync(userId, items, links, cancellationToken);
         }
+        // A swapped-away task is history: it was shown again with a Start button (management review 8 Dec 2026).
+        // A task still locked after the repair (repair switched off, or nothing open to give) is never a mandatory task:
+        // it is listed apart as an optional upgrade with the sub-test's own upgrade note.
+        var visible = items.Where(i => i.ReplacedById == null && !locked.Contains(i.Id)).ToList();
+        var optionalUpgrades = await StudyPlanOptionalUpgradesAsync(userId, items.Where(i => locked.Contains(i.Id)).ToList(), cancellationToken);
         var latestJob = await GetLatestStudyPlanRegenerationJobAsync(plan.Id, cancellationToken);
         // F-076 (G04) — the final-24-hours mode: countdown to the learner's CONFIRMED
         // exam date plus a last-minute pack drawn from their own evidenced errors. A
@@ -50,7 +57,8 @@ public partial class LearnerService
             state = ToAsyncState(plan.State),
             checkpoint = plan.Checkpoint,
             weakSkillFocus = plan.WeakSkillFocus,
-            items = items.Select(item => StudyPlanItemDto(item, links[item.Id].Route)).ToList(),
+            items = visible.Select(item => StudyPlanItemDto(item, links[item.Id].Route)).ToList(),
+            optionalUpgrades,
             statusReasonCode = latestJob?.StatusReasonCode,
             statusMessage = latestJob?.StatusMessage,
             retryAfterMs = latestJob?.RetryAfterMs,
@@ -188,13 +196,13 @@ public partial class LearnerService
     public async Task<object> SwapStudyPlanItemAsync(string userId, string itemId, StudyPlanSwapRequest request, CancellationToken cancellationToken)
     {
         var item = await GetStudyPlanItemOwnedByUserAsync(userId, itemId, cancellationToken);
-        var picker = studyPlanContentPicker ?? new Planner.ContentPicker(db);
+        var picker = StudyPlanPicker();
         var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken);
 
         // Mode 1: candidates-only — list 3 alternatives without mutating.
         if (string.IsNullOrWhiteSpace(request.ReplacementContentId))
         {
-            var candidates = await picker.ResolveAlternativesAsync(item, profession, count: 3, cancellationToken);
+            var candidates = await picker.ResolveAlternativesAsync(item, profession, count: 3, cancellationToken, userId);
             return new
             {
                 itemId = item.Id,
@@ -211,6 +219,10 @@ public partial class LearnerService
         // Mode 2: apply swap — mark original Replaced, insert new item.
         var replacement = await picker.ResolveReplacementAsync(request.ReplacementContentId, item.SubtestCode, profession, item.DurationMinutes, cancellationToken)
             ?? throw ApiException.Validation("study_plan_replacement_unavailable", "That replacement is not available. Choose another task.");
+        if (!await picker.MayAttemptAsync(userId, item.SubtestCode, replacement.ContentId!, cancellationToken))
+        {
+            throw ApiException.Validation("study_plan_replacement_unavailable", "That replacement is not available. Choose another task.");
+        }
 
         var newItem = new StudyPlanItem
         {
@@ -295,16 +307,21 @@ public partial class LearnerService
         StudyPlan plan,
         IReadOnlyCollection<StudyPlanItem> items,
         IReadOnlyDictionary<string, Planner.StudyPlanLink> links,
+        IReadOnlySet<string> locked,
         CancellationToken cancellationToken)
     {
         if (!Tunables.StudyPlanAutoRepair.Value) return false;
         try
         {
+            // A paper the learner's package no longer includes (or never did) is replaced like a paper that cannot open:
+            // the plan's mandatory tasks are always ones the learner can do (management review 8 Dec 2026, decision 4).
             var dead = items
-                .Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled && links[i.Id].Dead)
+                .Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled
+                    && i.ReplacedById == null
+                    && (links[i.Id].Dead || locked.Contains(i.Id)))
                 .Select(i => i.Id)
                 .ToList();
-            if (dead.Count > 0) await ReplaceDeadStudyPlanTasksAsync(userId, items, dead, cancellationToken);
+            if (dead.Count > 0) await ReplaceDeadStudyPlanTasksAsync(userId, plan, items, dead, cancellationToken);
             await QueueStudyPlanRebuildIfStaleAsync(userId, plan, items.Count, cancellationToken);
             return dead.Count > 0;
         }
@@ -317,9 +334,9 @@ public partial class LearnerService
     }
 
     private async Task ReplaceDeadStudyPlanTasksAsync(
-        string userId, IReadOnlyCollection<StudyPlanItem> items, List<string> deadIds, CancellationToken cancellationToken)
+        string userId, StudyPlan plan, IReadOnlyCollection<StudyPlanItem> items, List<string> deadIds, CancellationToken cancellationToken)
     {
-        var picker = studyPlanContentPicker ?? new Planner.ContentPicker(db);
+        var picker = StudyPlanPicker();
         var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken);
         var taken = new HashSet<string>(items.Select(i => i.ContentId).OfType<string>(), StringComparer.OrdinalIgnoreCase);
         var tracked = await db.StudyPlanItems.Where(i => deadIds.Contains(i.Id)).ToListAsync(cancellationToken);
@@ -344,6 +361,125 @@ public partial class LearnerService
         }
 
         await db.SaveChangesAsync(cancellationToken);
+
+        // A task the learner moved, swapped in or added with Sami had to change: say so (management review 8 Dec 2026,
+        // Study Plan decision 3). Tasks the plan chose itself change silently, as before.
+        var learnerTasks = tracked.Count(i => i.IsLearnerPlaced());
+        if (learnerTasks > 0)
+        {
+            try
+            {
+                await notifications.CreateForLearnerAsync(
+                    NotificationEventKey.LearnerStudyPlanRegenerated,
+                    userId,
+                    "study_plan",
+                    plan.Id,
+                    $"repair-{DateTimeOffset.UtcNow:yyyyMMddHHmm}",
+                    new Dictionary<string, object?>
+                    {
+                        ["message"] = learnerTasks == 1
+                            ? "One task you chose in your study plan can no longer be opened with your current access, so it was replaced with another task."
+                            : $"{learnerTasks} tasks you chose in your study plan can no longer be opened with your current access, so they were replaced with other tasks.",
+                        ["trigger"] = "repair",
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Could not tell learner {UserId} that {Count} chosen plan tasks were replaced.", userId, learnerTasks);
+            }
+        }
+    }
+
+    private Planner.ContentPicker StudyPlanPicker()
+        => studyPlanContentPicker ?? new Planner.ContentPicker(db, serviceProvider?.GetService(typeof(IContentEntitlementService)) as IContentEntitlementService);
+
+    /// <summary>
+    /// Open Reading and Listening paper tasks the learner may not attempt now (same rule as the paper lists' lock badge).
+    /// Computed on every read, never stored: a package bought or expired changes the answer at once.
+    /// </summary>
+    private async Task<IReadOnlySet<string>> LockedStudyPlanItemsAsync(
+        string userId, IReadOnlyCollection<StudyPlanItem> items, IReadOnlyDictionary<string, Planner.StudyPlanLink> links,
+        CancellationToken cancellationToken)
+    {
+        var lockedIds = new HashSet<string>(StringComparer.Ordinal);
+        var picker = StudyPlanPicker();
+        foreach (var item in items.Where(i => i.Status is StudyPlanItemStatus.NotStarted or StudyPlanItemStatus.Rescheduled && i.ReplacedById == null))
+        {
+            var match = StudyPlanPaperLink.Match(links[item.Id].Route.Split('?', '#')[0]);
+            if (!match.Success) continue;
+            var subtest = match.Groups[1].Value;
+            var paperId = Uri.UnescapeDataString(match.Groups[2].Value);
+            // Only a real refusal locks (and so replaces) a task: a frozen package or a failed check leaves it as it is.
+            if (await picker.PaperAccessAsync(userId, subtest, paperId, cancellationToken) == Planner.PaperAccess.Denied) lockedIds.Add(item.Id);
+        }
+
+        return lockedIds;
+    }
+
+    private static readonly Regex StudyPlanPaperLink = new(@"^/(reading|listening)/paper/([^/]+)$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Optional upgrades, shown apart from the plan and never as a task: for Reading and Listening, a note when the learner's
+    /// own profession has papers their current access does not include, plus any task still locked after the repair.
+    /// The first paper that answers settles a sub-test: a tier or sub-test grant opens them all, a refusal means some are locked.
+    /// </summary>
+    private async Task<List<object>> StudyPlanOptionalUpgradesAsync(
+        string userId, IReadOnlyCollection<StudyPlanItem> lockedItems, CancellationToken cancellationToken)
+    {
+        var upgrades = new List<object>();
+        var entitlements = serviceProvider?.GetService(typeof(IContentEntitlementService)) as IContentEntitlementService;
+        if (entitlements is null) return upgrades;
+        try
+        {
+            var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, cancellationToken);
+            foreach (var subtest in new[] { "reading", "listening" })
+            {
+                var papers = await Planner.StudyPlanRoutes.OpenablePapers(db, profession)
+                    .Where(p => p.SubtestCode == subtest)
+                    .OrderByDescending(p => p.Priority).ThenBy(p => p.CreatedAt).ThenBy(p => p.Id)
+                    .Select(p => new ContentPaper { Id = p.Id, SubtestCode = p.SubtestCode, TagsCsv = p.TagsCsv })
+                    .ToListAsync(cancellationToken);
+                var someLocked = false;
+                foreach (var paper in papers)
+                {
+                    var access = await entitlements.AllowAccessAsync(userId, paper, cancellationToken);
+                    if (!ContentEntitlementService.MayAttempt(access)) { someLocked = true; break; }
+                    // Free papers and single-paper grants (a paper grant, a paid mock or a free practice attempt already in
+                    // flight) say nothing about the rest; anything else opens the whole sub-test.
+                    if (access.Reason is not ("free_paper" or "plan_grants_paper" or "mock_attempt_grants" or "free_practice_attempt")) break;
+                }
+
+                if (!someLocked) continue;
+                var label = subtest == "reading" ? "Reading" : "Listening";
+                upgrades.Add(new
+                {
+                    subtest,
+                    kind = "subtest",
+                    title = $"More {label} papers",
+                    description = $"Your current access does not include every {label} paper. Adding a package is optional: your plan only uses papers you can open now.",
+                    route = "/subscriptions",
+                });
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Could not work out optional study plan upgrades for learner {UserId}.", userId);
+        }
+
+        foreach (var item in lockedItems.Where(i => i.ReplacedById == null))
+        {
+            upgrades.Add(new
+            {
+                subtest = item.SubtestCode,
+                kind = "task",
+                title = item.Title,
+                description = "This paper comes with a package. It is optional and not part of your plan until you can open it.",
+                route = "/subscriptions",
+            });
+        }
+
+        return upgrades;
     }
 
     /// <summary>At most once per cooldown, so a plan that cannot be filled never loops.</summary>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Planner;
 
@@ -14,12 +15,18 @@ public sealed record ResolvedSlotContent(
 /// Resolves a template slot into concrete content for a learner, picking unattempted material the learner's pages can
 /// actually open: Reading and Listening from <c>ContentPapers</c>, Speaking from <c>RolePlayCards</c>, Writing from the
 /// task library. Falls back gracefully when no candidate exists (returns a hub prompt rather than failing the plan).
+/// A Reading or Listening paper is planned only when the learner may attempt it (<see cref="ContentEntitlementService.MayAttempt"/>,
+/// the same rule as the paper lists): a locked paper is never a mandatory task (management review 8 Dec 2026, Study Plan
+/// decision 4). Without the entitlement service (tests, tools that build it by hand) every openable paper counts.
 /// </summary>
-public class ContentPicker(LearnerDbContext db)
+public class ContentPicker(LearnerDbContext db, IContentEntitlementService? entitlements = null)
 {
     // A plan asks for the same lists in every slot, so they are read once per instance (one request or job).
     private readonly Dictionary<(string Subtest, string? Profession), List<Candidate>> candidateCache = new();
     private readonly Dictionary<(string UserId, string Subtest), HashSet<string>> attemptedCache = new();
+    private readonly Dictionary<(string UserId, string PaperId), PaperAccess> accessCache = new();
+    // A tier, sub-test or package grant opens every paper of the sub-test, so one answer settles the rest (fewer queries).
+    private readonly HashSet<(string UserId, string Subtest)> openSubtests = new();
 
     /// <summary><paramref name="AltId"/> is the second id the same content is known by (a role card's ContentItem).</summary>
     private sealed record Candidate(string Id, string? AltId, string Title, string Route, int Minutes, IReadOnlyList<string> Tags)
@@ -38,7 +45,7 @@ public class ContentPicker(LearnerDbContext db)
         return slot.Kind switch
         {
             StudyPlanSlotKinds.CustomContent
-                => await ResolveCustomContentAsync(slot, professionId, alreadyPicked, cancellationToken),
+                => await ResolveCustomContentAsync(slot, userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.NextUnattemptedPaper
                 => await ResolveUnattemptedAsync(slot, $"Next {slot.Subtest} paper", userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.DrillByTag
@@ -67,7 +74,8 @@ public class ContentPicker(LearnerDbContext db)
         StudyPlanItem original,
         string? professionId,
         int count,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? userId = null)
     {
         // Never offer what the plan already holds.
         var planned = await db.StudyPlanItems.AsNoTracking()
@@ -81,9 +89,12 @@ public class ContentPicker(LearnerDbContext db)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var open = (await CandidatesAsync(original.SubtestCode, professionId, cancellationToken))
-            .Where(c => !c.IsIn(taken))
-            .ToList();
+        var open = new List<Candidate>();
+        foreach (var c in (await CandidatesAsync(original.SubtestCode, professionId, cancellationToken)).Where(c => !c.IsIn(taken)))
+        {
+            // A swap offers only what the learner can open.
+            if (userId is null || await MayAttemptAsync(userId, original.SubtestCode, c.Id, cancellationToken)) open.Add(c);
+        }
         var similar = open
             .Where(c => c.Minutes >= Math.Max(5, original.DurationMinutes - 10) && c.Minutes <= original.DurationMinutes + 15)
             .ToList();
@@ -114,6 +125,7 @@ public class ContentPicker(LearnerDbContext db)
 
     private async Task<ResolvedSlotContent> ResolveCustomContentAsync(
         StudyPlanTemplateSlot slot,
+        string userId,
         string? professionId,
         ISet<string> alreadyPicked,
         CancellationToken cancellationToken)
@@ -129,6 +141,8 @@ public class ContentPicker(LearnerDbContext db)
             {
                 var match = await ResolveReplacementAsync(slot.ContentId, subtest, professionId, slot.Minutes, cancellationToken);
                 if (match is null) continue;
+                // A pinned paper this learner's package does not include is not a mandatory task: the hub prompt stands in.
+                if (!await MayAttemptAsync(userId, subtest, match.ContentId!, cancellationToken)) break;
                 alreadyPicked.Add(match.ContentId!);
                 return match;
             }
@@ -160,7 +174,13 @@ public class ContentPicker(LearnerDbContext db)
             if (tagged.Count > 0 || slot.Subtest == StudyPlanSubtestCodes.Writing) open = tagged;
         }
 
-        var pick = open.FirstOrDefault();
+        Candidate? pick = null;
+        foreach (var c in open)
+        {
+            if (!await MayAttemptAsync(userId, slot.Subtest, c.Id, cancellationToken)) continue;
+            pick = c;
+            break;
+        }
         if (pick is null)
         {
             return Fallback(slot, fallbackTitle, StudyPlanRoutes.Hub(slot.Subtest));
@@ -168,6 +188,56 @@ public class ContentPicker(LearnerDbContext db)
 
         alreadyPicked.Add(pick.Id);
         return ToContent(pick, slot.Minutes);
+    }
+
+    /// <summary>
+    /// True when the learner may try to start this Reading or Listening paper (paid access, a free sample, a free practice
+    /// attempt or the campaign's own limit answer: the paper lists' lock-badge rule). Other sub-tests are not gated here.
+    /// A failed check counts as locked, so a plan never promises a paper it could not verify.
+    /// </summary>
+    public async Task<bool> MayAttemptAsync(string userId, string subtest, string paperId, CancellationToken ct)
+        => await PaperAccessAsync(userId, subtest, paperId, ct) == PaperAccess.Open;
+
+    /// <summary>
+    /// The plan's view of one paper. <see cref="PaperAccess.Denied"/> only for a real access refusal (no package, expired, the plan
+    /// does not include it): such a task is hidden and replaced. A frozen subscription or a check that failed is
+    /// <see cref="PaperAccess.Unknown"/>: never picked for a new task, but an existing task is left as it is, so it comes back
+    /// unchanged when the freeze ends or the error clears. An id with no ContentPaper row (an old Listening ContentItem the route
+    /// rules still open) is not gated here.
+    /// </summary>
+    public async Task<PaperAccess> PaperAccessAsync(string userId, string subtest, string paperId, CancellationToken ct)
+    {
+        if (entitlements is null) return PaperAccess.Open;
+        if (subtest is not (StudyPlanSubtestCodes.Reading or StudyPlanSubtestCodes.Listening)) return PaperAccess.Open;
+        if (accessCache.TryGetValue((userId, paperId), out var known)) return known;
+        if (openSubtests.Contains((userId, subtest))) return PaperAccess.Open;
+
+        PaperAccess state;
+        try
+        {
+            var paper = await db.ContentPapers.AsNoTracking()
+                .Where(p => p.Id == paperId)
+                .Select(p => new ContentPaper { Id = p.Id, SubtestCode = p.SubtestCode, TagsCsv = p.TagsCsv })
+                .FirstOrDefaultAsync(ct);
+            if (paper is null)
+            {
+                state = PaperAccess.Open;
+            }
+            else
+            {
+                var access = await entitlements.AllowAccessAsync(userId, paper, ct);
+                state = ContentEntitlementService.MayAttempt(access) ? PaperAccess.Open
+                    : access.Reason is "subscription_frozen" ? PaperAccess.Unknown
+                    : PaperAccess.Denied;
+                if (access.Reason is "plan_grants_tier" or "plan_grants_subtest" or "ai_package_grants_subtest") openSubtests.Add((userId, subtest));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            state = PaperAccess.Unknown;
+        }
+
+        return accessCache[(userId, paperId)] = state;
     }
 
     private async Task<List<Candidate>> CandidatesAsync(string subtest, string? professionId, CancellationToken ct)
@@ -256,4 +326,12 @@ public class ContentPicker(LearnerDbContext db)
 
     private static ResolvedSlotContent Fallback(StudyPlanTemplateSlot slot, string title, string route)
         => new(null, title, route, slot.Minutes);
+}
+
+/// <summary>The study plan's view of one Reading or Listening paper (see <see cref="ContentPicker.PaperAccessAsync"/>).</summary>
+public enum PaperAccess
+{
+    Open,
+    Denied,
+    Unknown,
 }

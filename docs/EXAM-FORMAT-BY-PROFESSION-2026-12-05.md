@@ -204,6 +204,14 @@ repository, this document or any workflow file.** Two ways to do it, the owner's
 
 Status at the time of writing: the script is committed, the workflow is not; **the nine accounts are not converted until the owner picks a route and runs it.**
 
+**Update 8 Dec 2026 (management review; the owner chose "I find and convert them").** No list is needed any more: the server finds
+the accounts itself. `GET /v1/admin/exam-format/legacy-paper-accounts` (Admin users read, `ExamFormatChangeService.ListLegacyPaperAccountsAsync`)
+lists every saved Paper-Based goal on a profession that is Computer-Based only, with `eligible` (a live paid package) or a skip reason
+(`trial_only`, `no_live_package`) and a count per profession. Phases `review8-paper-preview` / `review8-paper-apply` of the manual
+workflow `report-30nov-qa` convert the eligible accounts one at a time through the same audited Change Exam Format endpoint
+(`expectedCurrentFormat: paper`), read each back, and print row numbers and counts only; no email or name leaves the server.
+Skipped accounts (trial only, no live package) keep their saved format, as section 4 requires.
+
 ### 7.6 Not done here
 
 The website repo, the four native apps (hosted shells) and the `go.*` page were not touched in this change; section 3 still describes

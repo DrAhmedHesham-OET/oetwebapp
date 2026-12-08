@@ -282,7 +282,7 @@ export {
 export {
   fetchStudyPlan, fetchStudyPlanSnapshot, updateStudyPlanTask, fetchStudyPlanSwapCandidates, applyStudyPlanSwap,
   type StudyPlanTaskUpdate, type StudyPlanSwapCandidate,
-  type StudyPlanFinalDay, type StudyPlanFinalDayDrill,
+  type StudyPlanFinalDay, type StudyPlanFinalDayDrill, type StudyPlanOptionalUpgrade,
 } from './api/study-plan';
 // Writing practice
 export {

@@ -13,11 +13,13 @@ public static class WritingReviewPrompt
     // v5 (owner QA report 30 Nov 2026): the already-done-action severity, addresses in the source-grounding check, and
     // quotes that must be the candidate's own text.
     // v6 (owner final quality audit 1 Dec 2026, WA-05..WA-13): house preferences that are never errors, and no double counting.
-    public const string Version = "writing-review.v6";
+    // v7 (management review 8 Dec 2026): already-done actions take the severity of their clinical consequence (no fixed
+    // cap), and Language is judged by meaning, frequency, distribution and impact, never by a count of slips.
+    public const string Version = "writing-review.v7";
 
     // Both stay under the AiOperation.PromptVersion column (varchar 32).
-    public const string TemplateId = "writing.review.v6";
-    public const string EnhancedTemplateId = "writing.review.enh.v6";
+    public const string TemplateId = "writing.review.v7";
+    public const string EnhancedTemplateId = "writing.review.enh.v7";
 
     private const string ReplySchema = """
         {
@@ -79,7 +81,7 @@ public static class WritingReviewPrompt
         sb.AppendLine("- Never double-count: one problem is ONE finding under ONE criterion. When two findings (or two criteria) report the same problem, keep the stronger one and rule the other duplicate.");
         sb.AppendLine("- Optional personal details (marital status, hobbies, occupation) that this reader does not need are a Conciseness & Clarity point at most, judged against the task and the recipient. They are never a Genre & Style or Language point, and the message must not claim a grammar fault.");
         sb.AppendLine("- Separate an ERROR from a PREFERENCE. An error (wrong, unsupported or misleading content, a meaning-changing language fault, a missing required request) keeps its severity. A preference (a more neutral term, a shorter phrasing, an optional detail) is advisory: rule it advisory, not minor. One finding must be about one problem: when a card bundles a register or language point with a relevance point, rule the weaker half advisory and keep the real point under the criterion it belongs to.");
-        sb.AppendLine("- A request for an action the case notes record as ALREADY DONE (asking the reader to explain, give or arrange something the notes show was already explained, given or arranged) is a Content accuracy point of severity Minor, never Critical, and Major only when acting on it would change the patient's care (a repeated dose, a duplicated test or procedure, a contradictory or unsafe instruction). Its fix states the action as done.");
+        sb.AppendLine("- A request for an action the case notes record as ALREADY DONE (asking the reader to explain, give or arrange something the notes show was already explained, given or arranged) is a Content accuracy point whose severity follows the actual clinical consequence, never a fixed cap: Minor when repeating it is harmless, Major when acting on it would change the patient's care (a repeated dose, a duplicated test or procedure, a contradictory instruction), Critical when acting on it could directly harm the patient (for example a second dose of a high-risk medicine already given). Its fix states the action as done.");
         sb.AppendLine("- A quote is the candidate's own words copied from the letter. An omission is reported with the omitted case-note fact, never with a sentence of your own presented as the candidate's.");
         sb.AppendLine("- Apply the SAME standard to every profession. Never mark a letter harder or softer because it is for Medicine, Pharmacy, Physiotherapy or Nursing: the criteria, the weights, the severity doctrine and these principles are identical, and only the task, the case notes and the reader differ.");
         sb.AppendLine();

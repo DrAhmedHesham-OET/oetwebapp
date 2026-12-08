@@ -141,8 +141,9 @@ public partial class LearnerService
         else
         {
             plan = rows[0].Plan;
+            // A swapped-away task is history, never a task to start (management review 8 Dec 2026: Dashboard and Study Plan agree).
             planItems = rows
-                .Where(x => x.Item is not null)
+                .Where(x => x.Item is not null && x.Item.ReplacedById == null)
                 .Select(x => x.Item!)
                 .ToList();
         }
