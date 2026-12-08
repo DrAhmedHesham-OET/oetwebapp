@@ -417,7 +417,8 @@ public sealed class FreeTrialAdminService(
     {
         // Spreadsheet formula injection: a cell that starts like a formula is quoted with a leading apostrophe.
         var v = value.Length > 0 && "=+-@\t\r".Contains(value[0]) ? "'" + value : value;
-        return v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+        const string quote = "\"";
+        return v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? quote + v.Replace(quote, quote + quote) + quote : v;
     }
 
     // ── Review actions (each audited; none allocates twice; none touches paid access) ─────────────────────────
@@ -560,7 +561,7 @@ public sealed class FreeTrialAdminService(
             }
             account.UpdatedAt = now;
             FreeTrialService.AddLedger(db, account, FreeTrialLedgerKinds.Adjustment, Math.Abs(request.Delta), null,
-                $"adjust:{Guid.NewGuid():N}", $"{(request.Delta > 0 ? "restore" : "remove")}: {reason}", actor, now);
+                $"adjust:{Guid.NewGuid():N}", (request.Delta > 0 ? "restore: " : "remove: ") + reason, actor, now);
             FreeTrialService.AddEvent(db, userId, "adjustment", $"{request.Delta}", null, null, now);
             Audit(actor, "FreeTrialAdjusted", userId, new { userId, delta = request.Delta, reason, balanceAfter = account.Balance });
             await db.SaveChangesAsync(ct);

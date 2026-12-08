@@ -236,7 +236,7 @@ public static class FreeTrialMessages
         var (title, _) = Text(Insufficient, balance);
         var message = options.Count == 0
             ? $"This activity needs {cost} credits and you have {balance} free credits left."
-            : $"This activity needs {cost} credits and you have {balance} free credits left. You can still start: {string.Join(", ", options)}.";
+            : $"This activity needs {cost} credits and you have {balance} free credits left. You can still start: " + string.Join(", ", options) + ".";
         var fields = new List<ApiFieldError>
         {
             new("title", "free_trial_title", title),
