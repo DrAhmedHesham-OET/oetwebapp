@@ -240,17 +240,37 @@ public static class ReadingTutorAdminEndpoints
             // The exact question ids, published revision ids, visibility and stored answer data (key + ordered variants) of
             // Reading papers, with per-revision attempt COUNTS and the stored answer-key snapshots. No learner data. Writes
             // one audit row; changes nothing. ?paperIds=a,b,c (omitted = every Reading paper).
+            // ?format=comparator (default) | rpa_v2 (the input of the package's stage_guarded_plan.py). The POST form takes
+            // { paperIds, questionIds, format } so a long id list (the 807 package questions) fits; it is just as read-only.
             Read(group.MapGet("/revision-export", async (
                 HttpContext http,
                 IReadingRevisionExportService exporter,
                 CancellationToken ct,
-                [FromQuery] string? paperIds = null) =>
+                [FromQuery] string? paperIds = null,
+                [FromQuery] string? format = null) =>
             {
                 var ids = (paperIds ?? string.Empty)
                     .Split(new[] { ',', ';', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 try
                 {
-                    var export = await exporter.ExportAsync(ids, CurrentUserId(http), ct);
+                    var export = await exporter.ExportAsync(ids, null, format, CurrentUserId(http), ct);
+                    return Results.Json(export, RevisionExportJson);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(400, "reading_revision_export_rejected", ApiErrorResult.SafeMessage(ex, "The export request was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
+
+            Read(group.MapPost("/revision-export", async (
+                ReadingRevisionExportRequest body,
+                HttpContext http,
+                IReadingRevisionExportService exporter,
+                CancellationToken ct) =>
+            {
+                try
+                {
+                    var export = await exporter.ExportAsync(body?.PaperIds, body?.QuestionIds, body?.Format, CurrentUserId(http), ct);
                     return Results.Json(export, RevisionExportJson);
                 }
                 catch (InvalidOperationException ex)

@@ -49,6 +49,19 @@ offline comparator expects:
 - `attempt_counts[]`: attempts per paper, pinned revision, status and held flag. **Counts only: no learner, answer, score or
   credit data appears anywhere in the export.**
 
+**V2 shape (package RPA-2026-12-09-v2, input of `stage_guarded_plan.py`):** `?format=rpa_v2`, or
+`POST /v1/admin/reading/revision-export` with `{ "paperIds": [...], "questionIds": [...], "format": "rpa_v2" }` (the POST form
+exists only so the 807 package question ids fit; it is just as read-only). It returns `context` (format
+`RPA_REVISION_AWARE_EXPORT_V2`, `environment`, `read_only: true`, `isolated`, `contains_learner_records: false`, `operator`,
+`captured_at` to the second, `evidence_ref` = the audit event of this export), `papers[]` (`paper_id`, `revision_id`, `status`,
+`visibility`) and `questions[]` (`question_id`, `paper_id`, `question_number`, `revision_id`, `paper_status`, `visibility`,
+`question_status`, `stem`, `type`, `key`, `raw_key_json`, `variants` (ordered array, or null for SQL NULL), `raw_variants_json`,
+integer `points`, verbatim `evidence`). With `questionIds`, only those questions and the papers that hold them are listed (the
+planner rejects out-of-scope rows); `question_ids_not_found` lists any id that is not a Reading question. Save the response bytes
+unchanged: the planner binds its gate to the SHA-256 of the exact export bytes. `environment` is the truth about where it ran:
+the planner accepts only `staging`, so an export taken from production is correctly refused by it, and `isolated` is derived from
+the environment name only (the operator still has to verify the real isolation of the runtime).
+
 It writes one `AuditEvent` (`reading.revision_export`) and nothing else, calls no provider and never runs on a schedule or in CI.
 It is the "targeted authoring export joined by immutable exact question id and authoritative live paper revision" the package asks
 for; the hash-verified pre-apply copy is this response saved unchanged by the person who runs it.

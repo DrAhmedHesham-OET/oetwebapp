@@ -12,18 +12,40 @@ namespace OetLearner.Api.Services.Reading;
 /// papers (owner pre-release brief 9 Dec 2026, gate G3). It answers "what exactly is live, under which revision" without
 /// reading any learner data: no attempt, answer, score or learner id appears in it, only per-revision attempt COUNTS.
 ///
-/// The envelope is the one the offline comparator expects (<c>export_context</c>, <c>questions</c>, <c>paper_revisions</c>),
-/// serialised in snake_case. Variants are the stored ordered JSON array, never split or normalised; the raw stored JSON of the
-/// key and the variants is returned beside the decoded values so nothing is lost to a presentation choice.
+/// Two shapes, both serialised in snake_case:
+/// <list type="bullet">
+/// <item><c>comparator</c> (default): <c>export_context</c>, <c>questions</c>, <c>paper_revisions</c>, <c>attempt_counts</c> (the
+/// envelope of the offline comparator of package RPA-2026-12-09-v1).</item>
+/// <item><c>rpa_v2</c>: <c>context</c> (format <c>RPA_REVISION_AWARE_EXPORT_V2</c>), <c>papers</c>, <c>questions</c> (the input of
+/// <c>stage_guarded_plan.py</c> of package RPA-2026-12-09-v2: exact <c>raw_key_json</c> / <c>raw_variants_json</c>, SQL NULL kept as
+/// null, integer points, verbatim evidence).</item>
+/// </list>
+///
+/// Variants are the stored ordered JSON array, never split or normalised; the raw stored JSON of the key and the variants is
+/// returned beside the decoded values so nothing is lost to a presentation choice. The export states the environment it ran in
+/// (<c>production</c> / <c>staging</c> / <c>synthetic</c>); it never claims to be an isolated staging export when it is not.
 ///
 /// It writes nothing except one <c>AuditEvent</c> (<c>reading.revision_export</c>), calls no provider, never runs on a schedule
 /// and never in CI. It changes no attempt, answer, grade, credit, revision or visibility.
 /// </summary>
 public interface IReadingRevisionExportService
 {
-    /// <param name="paperIds">The papers to export; null or empty exports every Reading paper.</param>
-    Task<ReadingRevisionExport> ExportAsync(IReadOnlyCollection<string>? paperIds, string actorId, CancellationToken ct);
+    /// <param name="paperIds">Papers to export; null or empty exports every Reading paper (or, with <paramref name="questionIds"/>,
+    /// every paper that holds one of those questions).</param>
+    /// <param name="questionIds">When given, only these questions are exported (and only the papers that hold them).</param>
+    /// <param name="format"><c>comparator</c> (default) or <c>rpa_v2</c>.</param>
+    Task<object> ExportAsync(
+        IReadOnlyCollection<string>? paperIds,
+        IReadOnlyCollection<string>? questionIds,
+        string? format,
+        string actorId,
+        CancellationToken ct);
 }
+
+public sealed record ReadingRevisionExportRequest(
+    IReadOnlyList<string>? PaperIds,
+    IReadOnlyList<string>? QuestionIds,
+    string? Format);
 
 public sealed record ReadingRevisionExport(
     ReadingRevisionExportContext ExportContext,
@@ -42,7 +64,8 @@ public sealed record ReadingRevisionExportContext(
     int QuestionCount,
     string RowHashFormula,
     string QuestionsSha256,
-    IReadOnlyList<string> PaperIdsNotFound);
+    IReadOnlyList<string> PaperIdsNotFound,
+    IReadOnlyList<string> QuestionIdsNotFound);
 
 public sealed record ReadingRevisionExportQuestion(
     string QuestionId,
@@ -91,11 +114,57 @@ public sealed record ReadingRevisionExportAttemptCount(
     bool Held,
     int Count);
 
+// ── RPA_REVISION_AWARE_EXPORT_V2 (input of stage_guarded_plan.py, package RPA-2026-12-09-v2) ─────────────────────────
+
+public sealed record RpaExportV2(
+    RpaExportV2Context Context,
+    IReadOnlyList<RpaExportV2Paper> Papers,
+    IReadOnlyList<RpaExportV2Question> Questions);
+
+public sealed record RpaExportV2Context(
+    string Format,
+    string Environment,
+    bool ReadOnly,
+    bool Isolated,
+    bool ContainsLearnerRecords,
+    string Operator,
+    DateTimeOffset CapturedAt,
+    string EvidenceRef,
+    int PaperCount,
+    int QuestionCount,
+    IReadOnlyList<string> QuestionIdsNotFound);
+
+public sealed record RpaExportV2Paper(
+    string PaperId,
+    string? RevisionId,
+    string Status,
+    string Visibility);
+
+public sealed record RpaExportV2Question(
+    string QuestionId,
+    string PaperId,
+    int QuestionNumber,
+    string? RevisionId,
+    string PaperStatus,
+    string Visibility,
+    string QuestionStatus,
+    string Stem,
+    string Type,
+    string Key,
+    string RawKeyJson,
+    IReadOnlyList<string>? Variants,
+    string? RawVariantsJson,
+    int Points,
+    string? Evidence);
+
 public sealed class ReadingRevisionExportService(
     LearnerDbContext db,
     IHostEnvironment environment) : IReadingRevisionExportService
 {
     public const int MaxPapers = 300;
+    public const int MaxQuestions = 3000;
+    public const string FormatComparator = "comparator";
+    public const string FormatRpaV2 = "rpa_v2";
 
     private const string RowHashFormula =
         "SHA-256 (lower-case hex) of the compact JSON array [questionId, partId, displayOrder, type, points, "
@@ -104,23 +173,46 @@ public sealed class ReadingRevisionExportService(
         + "options value is \"[]\", a missing key is the JSON text \"\"); questions_sha256 hashes the row hashes in output "
         + "order joined by a line feed.";
 
-    public async Task<ReadingRevisionExport> ExportAsync(
+    public async Task<object> ExportAsync(
         IReadOnlyCollection<string>? paperIds,
+        IReadOnlyCollection<string>? questionIds,
+        string? format,
         string actorId,
         CancellationToken ct)
     {
-        var requested = (paperIds ?? [])
-            .Select(id => id?.Trim())
-            .Where(id => !string.IsNullOrEmpty(id))
-            .Select(id => id!)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        var shape = string.IsNullOrWhiteSpace(format) ? FormatComparator : format.Trim().ToLowerInvariant();
+        if (shape is not (FormatComparator or FormatRpaV2))
+            throw new InvalidOperationException($"format must be '{FormatComparator}' or '{FormatRpaV2}'.");
+
+        var requested = Clean(paperIds);
         if (requested.Count > MaxPapers)
             throw new InvalidOperationException($"At most {MaxPapers} papers can be exported in one request.");
+        var requestedQuestions = Clean(questionIds);
+        if (requestedQuestions.Count > MaxQuestions)
+            throw new InvalidOperationException($"At most {MaxQuestions} questions can be exported in one request.");
+
+        // The papers in scope: the requested papers, narrowed (or, with none requested, derived) from the requested questions.
+        List<string>? paperScope = requested.Count > 0 ? requested : null;
+        if (requestedQuestions.Count > 0)
+        {
+            var questionPartIds = await db.ReadingQuestions.AsNoTracking()
+                .Where(q => requestedQuestions.Contains(q.Id))
+                .Select(q => q.ReadingPartId)
+                .Distinct()
+                .ToListAsync(ct);
+            var questionPaperIds = await db.ReadingParts.AsNoTracking()
+                .Where(p => questionPartIds.Contains(p.Id))
+                .Select(p => p.PaperId)
+                .Distinct()
+                .ToListAsync(ct);
+            paperScope = paperScope is null
+                ? questionPaperIds
+                : paperScope.Where(id => questionPaperIds.Contains(id)).ToList();
+        }
 
         var papersQuery = db.ContentPapers.AsNoTracking().Where(p => p.SubtestCode == "reading");
-        if (requested.Count > 0)
-            papersQuery = papersQuery.Where(p => requested.Contains(p.Id));
+        if (paperScope is not null)
+            papersQuery = papersQuery.Where(p => paperScope.Contains(p.Id));
         var papers = await papersQuery
             .Select(p => new PaperRow(p.Id, p.Title, p.Status, p.CandidateVisible, p.PublishedRevisionId))
             .ToListAsync(ct);
@@ -129,9 +221,11 @@ public sealed class ReadingRevisionExportService(
             .ThenBy(p => p.Id, StringComparer.Ordinal)
             .ToList();
         var paperById = papers.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        var notFound = requested.Where(id => !paperById.ContainsKey(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
+        var paperIdsNotFound = requested.Where(id => !paperById.ContainsKey(id)).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var paperIdList = paperById.Keys.ToList();
 
+        // Every question of every paper in scope is loaded, so the per-paper digests and the snapshot comparison always cover
+        // the whole paper; only the questions asked for are listed.
         var parts = await db.ReadingParts.AsNoTracking()
             .Where(p => paperIdList.Contains(p.PaperId))
             .Select(p => new PartRow(p.Id, p.PaperId, p.PartCode))
@@ -150,10 +244,12 @@ public sealed class ReadingRevisionExportService(
             .ThenBy(x => x.Question.DisplayOrder)
             .ThenBy(x => x.Question.Id, StringComparer.Ordinal)
             .ToList();
+        var wanted = requestedQuestions.Count > 0
+            ? requestedQuestions.ToHashSet(StringComparer.Ordinal)
+            : null;
 
         var exported = new List<ReadingRevisionExportQuestion>(ordered.Count);
         var rowHashesByPaper = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var currentRowDigests = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (q, part) in ordered)
         {
             var paper = paperById[part.PaperId];
@@ -161,6 +257,11 @@ public sealed class ReadingRevisionExportService(
                 q.Id, q.ReadingPartId, q.DisplayOrder, q.QuestionType.ToString(), q.Points,
                 q.CorrectAnswerJson ?? "\"\"", q.AcceptedSynonymsJson, q.CaseSensitive,
                 q.OptionsJson ?? "[]", q.OptionDistractorsJson);
+            if (!rowHashesByPaper.TryGetValue(paper.Id, out var list))
+                rowHashesByPaper[paper.Id] = list = [];
+            list.Add(rowHash);
+
+            if (wanted is not null && !wanted.Contains(q.Id)) continue;
             exported.Add(new ReadingRevisionExportQuestion(
                 q.Id,
                 paper.Id,
@@ -183,127 +284,183 @@ public sealed class ReadingRevisionExportService(
                 q.AcceptedSynonymsJson,
                 q.CaseSensitive,
                 rowHash));
-            if (!rowHashesByPaper.TryGetValue(paper.Id, out var list))
-                rowHashesByPaper[paper.Id] = list = [];
-            list.Add(rowHash);
         }
-        foreach (var (paperId, hashes) in rowHashesByPaper)
-            currentRowDigests[paperId] = Sha256(string.Join('\n', hashes));
+        var questionIdsNotFound = wanted is null
+            ? new List<string>()
+            : requestedQuestions
+                .Where(id => !exported.Any(e => string.Equals(e.QuestionId, id, StringComparison.Ordinal)))
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToList();
 
-        // Stored answer-key snapshots (ContentRevisions): the current revision's and every retired one.
-        var snapshots = await db.ContentRevisions.AsNoTracking()
-            .Where(r => r.State == ReadingRevisionSnapshot.State && paperIdList.Contains(r.ContentItemId))
-            .Select(r => new SnapshotRow(r.Id, r.ContentItemId, r.SnapshotJson, r.CreatedAt))
-            .ToListAsync(ct);
-        var snapshotsByPaper = snapshots
-            .GroupBy(s => s.PaperId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CreatedAt).ToList(), StringComparer.Ordinal);
+        var now = DateTimeOffset.UtcNow;
+        now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+        var envName = environment.IsProduction() ? "production" : environment.IsStaging() ? "staging" : "synthetic";
+        var auditId = Guid.NewGuid().ToString("N");
+        object payload;
 
-        var revisions = new List<ReadingRevisionExportPaperRevision>();
-        foreach (var paper in papers)
+        if (shape == FormatRpaV2)
         {
-            snapshotsByPaper.TryGetValue(paper.Id, out var paperSnapshots);
-            paperSnapshots ??= [];
-            var currentCount = rowHashesByPaper.TryGetValue(paper.Id, out var currentHashes) ? currentHashes.Count : 0;
-            var currentDigest = currentRowDigests.GetValueOrDefault(paper.Id);
+            payload = new RpaExportV2(
+                new RpaExportV2Context(
+                    Format: "RPA_REVISION_AWARE_EXPORT_V2",
+                    Environment: envName,
+                    ReadOnly: true,
+                    // Derived from the environment name only: the operator still verifies the real isolation of the runtime.
+                    Isolated: !environment.IsProduction(),
+                    ContainsLearnerRecords: false,
+                    Operator: actorId,
+                    CapturedAt: now,
+                    EvidenceRef: $"audit:reading.revision_export:{auditId}",
+                    PaperCount: papers.Count(p => exported.Any(e => e.PaperId == p.Id)),
+                    QuestionCount: exported.Count,
+                    QuestionIdsNotFound: questionIdsNotFound),
+                papers
+                    .Where(p => exported.Any(e => string.Equals(e.PaperId, p.Id, StringComparison.Ordinal)))
+                    .Select(p => new RpaExportV2Paper(
+                        p.Id,
+                        p.PublishedRevisionId,
+                        p.Status.ToString(),
+                        p.CandidateVisible ? "visible" : "hidden"))
+                    .ToList(),
+                exported
+                    .Select(e => new RpaExportV2Question(
+                        e.QuestionId,
+                        e.PaperId,
+                        e.QuestionNumber,
+                        e.PaperRevisionId,
+                        e.PaperStatus,
+                        e.Visibility,
+                        e.QuestionStatus,
+                        e.Stem,
+                        e.Type,
+                        e.Key,
+                        e.KeyRaw,
+                        // SQL NULL stays null; an empty stored array stays [].
+                        e.VariantsRaw is null ? null : e.Variants,
+                        e.VariantsRaw,
+                        e.Points,
+                        e.Evidence))
+                    .ToList());
+        }
+        else
+        {
+            // Stored answer-key snapshots (ContentRevisions): the current revision's and every retired one.
+            var snapshots = await db.ContentRevisions.AsNoTracking()
+                .Where(r => r.State == ReadingRevisionSnapshot.State && paperIdList.Contains(r.ContentItemId))
+                .Select(r => new SnapshotRow(r.Id, r.ContentItemId, r.SnapshotJson, r.CreatedAt))
+                .ToListAsync(ct);
+            var snapshotsByPaper = snapshots
+                .GroupBy(s => s.PaperId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.CreatedAt).ToList(), StringComparer.Ordinal);
 
-            var currentSnapshot = string.IsNullOrWhiteSpace(paper.PublishedRevisionId)
-                ? null
-                : paperSnapshots.FirstOrDefault(s => string.Equals(s.RevisionId, paper.PublishedRevisionId, StringComparison.Ordinal));
-            bool? matches = null;
-            int? snapshotCount = null;
-            if (currentSnapshot is not null)
+            var revisions = new List<ReadingRevisionExportPaperRevision>();
+            foreach (var paper in papers)
             {
-                var keys = await ReadingRevisionSnapshot.ReadAsync(db, paper.Id, currentSnapshot.RevisionId, ct);
-                snapshotCount = keys?.Questions.Count ?? CountQuestions(currentSnapshot.Json);
-                if (keys is not null)
+                snapshotsByPaper.TryGetValue(paper.Id, out var paperSnapshots);
+                paperSnapshots ??= [];
+                rowHashesByPaper.TryGetValue(paper.Id, out var currentHashes);
+                var currentCount = currentHashes?.Count ?? 0;
+                var currentDigest = currentHashes is null ? null : Sha256(string.Join('\n', currentHashes));
+
+                var currentSnapshot = string.IsNullOrWhiteSpace(paper.PublishedRevisionId)
+                    ? null
+                    : paperSnapshots.FirstOrDefault(s => string.Equals(s.RevisionId, paper.PublishedRevisionId, StringComparison.Ordinal));
+                bool? matches = null;
+                int? snapshotCount = null;
+                if (currentSnapshot is not null)
                 {
-                    // Order-independent: the sorted row hashes of the stored keys against those of the current rows. A
-                    // published revision's rows are immutable, so anything but true means the rows changed in place.
-                    var storedHashes = keys.Questions
-                        .Select(e => RowHash(
-                            e.Id, e.PartId, e.DisplayOrder, e.Type, e.Points,
-                            e.CorrectAnswerJson, e.AcceptedSynonymsJson, e.CaseSensitive,
-                            e.OptionsJson, e.OptionDistractorsJson))
-                        .OrderBy(h => h, StringComparer.Ordinal);
-                    var liveHashes = (currentHashes ?? []).OrderBy(h => h, StringComparer.Ordinal);
-                    matches = storedHashes.SequenceEqual(liveHashes, StringComparer.Ordinal);
+                    var keys = await ReadingRevisionSnapshot.ReadAsync(db, paper.Id, currentSnapshot.RevisionId, ct);
+                    snapshotCount = keys?.Questions.Count ?? CountQuestions(currentSnapshot.Json);
+                    if (keys is not null)
+                    {
+                        // Order-independent: the sorted row hashes of the stored keys against those of the current rows. A
+                        // published revision's rows are immutable, so anything but true means the rows changed in place.
+                        var storedHashes = keys.Questions
+                            .Select(e => RowHash(
+                                e.Id, e.PartId, e.DisplayOrder, e.Type, e.Points,
+                                e.CorrectAnswerJson, e.AcceptedSynonymsJson, e.CaseSensitive,
+                                e.OptionsJson, e.OptionDistractorsJson))
+                            .OrderBy(h => h, StringComparer.Ordinal);
+                        var liveHashes = (currentHashes ?? []).OrderBy(h => h, StringComparer.Ordinal);
+                        matches = storedHashes.SequenceEqual(liveHashes, StringComparer.Ordinal);
+                    }
                 }
-            }
 
-            revisions.Add(new ReadingRevisionExportPaperRevision(
-                paper.Id,
-                paper.Title,
-                paper.PublishedRevisionId,
-                IsCurrent: true,
-                paper.Status.ToString(),
-                paper.CandidateVisible ? "visible" : "hidden",
-                SnapshotPresent: currentSnapshot is not null,
-                currentSnapshot is null ? null : Sha256(currentSnapshot.Json),
-                snapshotCount,
-                currentSnapshot?.CreatedAt,
-                matches,
-                currentCount,
-                currentDigest));
-
-            foreach (var retired in paperSnapshots.Where(s =>
-                         !string.Equals(s.RevisionId, paper.PublishedRevisionId, StringComparison.Ordinal)))
-            {
                 revisions.Add(new ReadingRevisionExportPaperRevision(
                     paper.Id,
                     paper.Title,
-                    retired.RevisionId,
-                    IsCurrent: false,
-                    PaperStatus: null,
-                    Visibility: null,
-                    SnapshotPresent: true,
-                    Sha256(retired.Json),
-                    CountQuestions(retired.Json),
-                    retired.CreatedAt,
-                    SnapshotMatchesCurrentRows: null,
-                    CurrentQuestionCount: null,
-                    CurrentRowsSha256: null));
+                    paper.PublishedRevisionId,
+                    IsCurrent: true,
+                    paper.Status.ToString(),
+                    paper.CandidateVisible ? "visible" : "hidden",
+                    SnapshotPresent: currentSnapshot is not null,
+                    currentSnapshot is null ? null : Sha256(currentSnapshot.Json),
+                    snapshotCount,
+                    currentSnapshot?.CreatedAt,
+                    matches,
+                    currentCount,
+                    currentDigest));
+
+                foreach (var retired in paperSnapshots.Where(s =>
+                             !string.Equals(s.RevisionId, paper.PublishedRevisionId, StringComparison.Ordinal)))
+                {
+                    revisions.Add(new ReadingRevisionExportPaperRevision(
+                        paper.Id,
+                        paper.Title,
+                        retired.RevisionId,
+                        IsCurrent: false,
+                        PaperStatus: null,
+                        Visibility: null,
+                        SnapshotPresent: true,
+                        Sha256(retired.Json),
+                        CountQuestions(retired.Json),
+                        retired.CreatedAt,
+                        SnapshotMatchesCurrentRows: null,
+                        CurrentQuestionCount: null,
+                        CurrentRowsSha256: null));
+                }
             }
+
+            // Attempt counts per pinned revision and status (no learner identifier, no answer).
+            var attemptGroups = await db.ReadingAttempts.AsNoTracking()
+                .Where(a => paperIdList.Contains(a.PaperId))
+                .GroupBy(a => new { a.PaperId, a.PaperRevisionId, a.Status, a.RequiresAdminReview })
+                .Select(g => new { g.Key.PaperId, g.Key.PaperRevisionId, g.Key.Status, g.Key.RequiresAdminReview, Count = g.Count() })
+                .ToListAsync(ct);
+            var attemptCounts = attemptGroups
+                .Select(g => new ReadingRevisionExportAttemptCount(
+                    g.PaperId,
+                    g.PaperRevisionId,
+                    paperById.TryGetValue(g.PaperId, out var owner)
+                        && string.Equals(owner.PublishedRevisionId, g.PaperRevisionId, StringComparison.Ordinal),
+                    g.Status.ToString(),
+                    g.RequiresAdminReview,
+                    g.Count))
+                .OrderBy(c => paperOrder.GetValueOrDefault(c.PaperId, int.MaxValue))
+                .ThenBy(c => c.PaperRevisionId, StringComparer.Ordinal)
+                .ThenBy(c => c.Status, StringComparer.Ordinal)
+                .ToList();
+
+            var context = new ReadingRevisionExportContext(
+                Environment: envName,
+                Source: "GET|POST /v1/admin/reading/revision-export (ReadingRevisionExportService; ContentPapers, ReadingParts, "
+                    + "ReadingQuestions, ContentRevisions answer-key snapshots, ReadingAttempts counts)",
+                CapturedAt: now,
+                ReadOnly: true,
+                MultipleBlanksMode: "unverified",
+                MultipleBlanksModeProof: null,
+                PaperCount: papers.Count,
+                QuestionCount: exported.Count,
+                RowHashFormula: RowHashFormula,
+                QuestionsSha256: Sha256(string.Join('\n', exported.Select(e => e.RowSha256))),
+                PaperIdsNotFound: paperIdsNotFound,
+                QuestionIdsNotFound: questionIdsNotFound);
+            payload = new ReadingRevisionExport(context, exported, revisions, attemptCounts);
         }
-
-        // Attempt counts per pinned revision and status (no learner identifier, no answer).
-        var attemptGroups = await db.ReadingAttempts.AsNoTracking()
-            .Where(a => paperIdList.Contains(a.PaperId))
-            .GroupBy(a => new { a.PaperId, a.PaperRevisionId, a.Status, a.RequiresAdminReview })
-            .Select(g => new { g.Key.PaperId, g.Key.PaperRevisionId, g.Key.Status, g.Key.RequiresAdminReview, Count = g.Count() })
-            .ToListAsync(ct);
-        var attemptCounts = attemptGroups
-            .Select(g => new ReadingRevisionExportAttemptCount(
-                g.PaperId,
-                g.PaperRevisionId,
-                paperById.TryGetValue(g.PaperId, out var owner)
-                    && string.Equals(owner.PublishedRevisionId, g.PaperRevisionId, StringComparison.Ordinal),
-                g.Status.ToString(),
-                g.RequiresAdminReview,
-                g.Count))
-            .OrderBy(c => paperOrder.GetValueOrDefault(c.PaperId, int.MaxValue))
-            .ThenBy(c => c.PaperRevisionId, StringComparer.Ordinal)
-            .ThenBy(c => c.Status, StringComparer.Ordinal)
-            .ToList();
-
-        var now = DateTimeOffset.UtcNow;
-        var context = new ReadingRevisionExportContext(
-            Environment: environment.IsProduction() ? "production" : environment.IsStaging() ? "staging" : "synthetic",
-            Source: "GET /v1/admin/reading/revision-export (ReadingRevisionExportService; ContentPapers, ReadingParts, "
-                + "ReadingQuestions, ContentRevisions answer-key snapshots, ReadingAttempts counts)",
-            CapturedAt: now,
-            ReadOnly: true,
-            MultipleBlanksMode: "unverified",
-            MultipleBlanksModeProof: null,
-            PaperCount: papers.Count,
-            QuestionCount: exported.Count,
-            RowHashFormula: RowHashFormula,
-            QuestionsSha256: Sha256(string.Join('\n', exported.Select(e => e.RowSha256))),
-            PaperIdsNotFound: notFound);
 
         db.AuditEvents.Add(new AuditEvent
         {
-            Id = Guid.NewGuid().ToString("N"),
+            Id = auditId,
             OccurredAt = now,
             ActorId = actorId,
             ActorName = actorId,
@@ -312,17 +469,29 @@ public sealed class ReadingRevisionExportService(
             ResourceId = requested.Count == 1 ? requested[0] : "multiple",
             Details = JsonSerializer.Serialize(new
             {
+                format = shape,
+                environment = envName,
                 requestedPapers = requested.Count,
+                requestedQuestions = requestedQuestions.Count,
                 exportedPapers = papers.Count,
                 exportedQuestions = exported.Count,
-                notFound = notFound.Count,
-                questionsSha256 = context.QuestionsSha256,
+                papersNotFound = paperIdsNotFound.Count,
+                questionsNotFound = questionIdsNotFound.Count,
+                questionsSha256 = Sha256(string.Join('\n', exported.Select(e => e.RowSha256))),
             }),
         });
         await db.SaveChangesAsync(ct);
 
-        return new ReadingRevisionExport(context, exported, revisions, attemptCounts);
+        return payload;
     }
+
+    private static List<string> Clean(IReadOnlyCollection<string>? ids)
+        => (ids ?? [])
+            .Select(id => id?.Trim())
+            .Where(id => !string.IsNullOrEmpty(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
     private sealed record PaperRow(string Id, string Title, ContentStatus Status, bool CandidateVisible, string? PublishedRevisionId);
 
