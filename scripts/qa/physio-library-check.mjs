@@ -217,7 +217,9 @@ async function verify(admin) {
   const userIds = [];
   try {
     const collections = await admin.get(`${LIB}/collections`);
-    const medicineWriting = collections.filter((c) => /^writing \/ medicine/i.test(c.title.trim()) && c.status === 'Published');
+    // The Medicine writing library the brief counts: the four copied collections plus Batch 1 Sessions (a crash collection whose
+    // videos carry another scope is not part of the 39).
+    const medicineWriting = collections.filter((c) => (c.inLibrary && c.memberVideos > 0 || c.id === BATCH_1) && c.status === 'Published');
     const medicineVideoIds = new Set();
     for (const c of medicineWriting) for (const v of await videosIn(admin, c.id)) if (v.status === 'Published') medicineVideoIds.add(v.videoId);
     const members = new Set(await libraryVideoIds(admin, 'member'));
@@ -234,7 +236,7 @@ async function verify(admin) {
       const { userId } = await api.createLearner(admin, { email, name: `WQA physio library ${label} ${RUN_KEY}`, professionId: profession, password });
       userIds.push(userId);
       await admin.post(`/v1/admin/users/${userId}/access/packages`, {
-        planCode: plan, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false,
+        planCode: plan, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false, examMode: 'computer',
         reason: 'Owner Physiotherapy library acceptance check (disposable account)',
       });
       const call = await learnerSession(email, password, deriveDeviceId(`${RUN_KEY}:${label}`));
