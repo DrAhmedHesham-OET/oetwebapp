@@ -1,0 +1,48 @@
+name: gateway-label-correct
+
+# Owner order (9 Dec 2026, "Correct the live order's gateway label"): records ONE order on the gateway that confirmed its payment
+# (docs/BILLING.md section 19), through the audited admin endpoint with the stored admin login. The server reads the gateway from the
+# stored verified payment event; nothing here can type one. `preview` writes nothing. Manual dispatch only; never on a schedule, a
+# push or a pull request. The log carries the order id, gateway names and references only (no names, no e-mails).
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'preview = show what would change, writes nothing; apply = correct the order'
+        required: true
+        type: choice
+        options:
+          - preview
+          - apply
+        default: preview
+      quote_id:
+        description: 'Order id (quote-...)'
+        required: true
+        default: 'quote-ec28ed2dfdfb466691644b61a06fc851'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  correct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Gateway of record (${{ github.event.inputs.phase }})
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_QUOTE_ID: ${{ github.event.inputs.quote_id }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/gateway-label-correct.mjs

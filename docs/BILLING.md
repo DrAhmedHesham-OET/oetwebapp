@@ -586,5 +586,10 @@ system receipt and admin alert all read "Fawaterak".
   Orders panel label and the "Payment confirmed" admin alert add "started on Fawaterak, not paid" when the buyer started elsewhere.
 - **Checks:** the Checkout self-check (Admin > Billing > Payments > Gateways) runs the real rule over the incident scenarios (`gateway-of-record`); `checkoutRouteFailures`
   (`pnpm run pipeline:check`) fails the build if the rule, the gateway comparison or the void is removed. Not tested - owner QA.
-- **Not changed:** the already-affected live order (`quote-ec28ed2dfdfb466691644b61a06fc851`, TutorBook £45) keeps its stored Fawaterak label; correcting a stored
-  production row needs the owner's approval. A refund or dispute from the real gateway on an order that was mislabelled before this fix fails closed (admin handles it).
+- **Correcting an order recorded before the fix:** `POST /v1/admin/billing/orders/{quoteId}/correct-gateway` (`LearnerService.CorrectGatewayOfRecordAsync`, policy
+  `AdminBillingRefundWrite`; preview by default, `?apply=true` writes). The gateway is read from the stored verified completed payment event of the other gateway,
+  never typed; it refuses unless the order has exactly one completed transaction, one other gateway confirmed it and the recorded gateway has no payment event of its
+  own (possible double payment). It relabels exactly as the live rule does (abandoned reference kept in the metadata), updates the system receipt, writes one
+  `billing.gateway_of_record_corrected` audit event and changes no amount, access or fulfilment. Run through the manual-dispatch workflow `gateway-label-correct`.
+  The owner ordered it for `quote-ec28ed2dfdfb466691644b61a06fc851` (TutorBook £45) on 9 Dec 2026. The admin alert already e-mailed stays as sent.
+- A refund or dispute from the real gateway on an order that was mislabelled before this fix (and not corrected) fails closed (admin handles it).

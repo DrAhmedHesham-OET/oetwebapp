@@ -70,6 +70,15 @@ public static class AdminBillingEndpoints
             => Results.Ok(await selfCheck.RunAsync(ct))).WithAdminWrite("AdminBillingCatalogWrite");
         // apply=false (default) is a read-only audit; apply=true PATCHes GBP plans only.
         billing.MapPost("/payment-gateways/whop/adaptive-pricing", DisableWhopAdaptivePricing).WithAdminWrite("AdminBillingCatalogWrite");
+        // Owner order 9 Dec 2026 (docs/BILLING.md section 19): corrects ONE order that a gateway other than the recorded one confirmed.
+        // The gateway comes from the stored verified payment event, never from the caller. apply=false (default) writes nothing.
+        billing.MapPost("/orders/{quoteId}/correct-gateway", async (string quoteId, bool? apply, ClaimsPrincipal user, LearnerService service, CancellationToken ct)
+            => Results.Ok(await service.CorrectGatewayOfRecordAsync(
+                quoteId,
+                apply == true,
+                user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("Authenticated admin id is required."),
+                user.FindFirstValue(ClaimTypes.Name) ?? "Admin",
+                ct))).WithAdminWrite("AdminBillingRefundWrite");
 
         return app;
     }

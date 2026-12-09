@@ -6,6 +6,17 @@ using OetLearner.Api.Services.Billing;
 
 namespace OetLearner.Api.Services;
 
+/// <summary>Outcome of <see cref="LearnerService.CorrectGatewayOfRecordAsync"/>: corrected | would_correct | already_correct | refused.</summary>
+public sealed record GatewayOfRecordCorrection(
+    string QuoteId,
+    string Outcome,
+    bool Applied,
+    string Detail,
+    string? FromGateway,
+    string? ToGateway,
+    string? ToReference,
+    int ReceiptsUpdated);
+
 public partial class LearnerService
 {
     // ── Gateway of record (owner bug report 9 Dec 2026, docs/BILLING.md section 19) ──
@@ -103,7 +114,8 @@ public partial class LearnerService
         PaymentWebhookEvent webhookEvent,
         string? gatewayObjectId,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool restatePayable = true)
     {
         var startedGateway = transaction.Gateway;
         var startedReference = transaction.GatewayTransactionId;
@@ -122,7 +134,10 @@ public partial class LearnerService
         transaction.Gateway = confirmedGateway;
         transaction.GatewayTransactionId = reference;
         transaction.UpdatedAt = now;
-        await RestampPayableForConfirmingGatewayAsync(transaction, ct);
+        if (restatePayable)
+        {
+            await RestampPayableForConfirmingGatewayAsync(transaction, ct);
+        }
 
         await AddBillingEventIfMissingAsync(new BillingEvent
         {
@@ -250,6 +265,140 @@ public partial class LearnerService
             reference,
             transaction.Gateway);
     }
+
+    /// <summary>
+    /// Admin correction of ONE order recorded before the gateway-of-record rule existed (docs/BILLING.md section 19; owner order
+    /// 9 Dec 2026 for quote-ec28ed2d...). The gateway is never typed by the caller: it is read from the stored, verified, completed
+    /// payment event of another gateway that names this order. Refuses unless the order has exactly one completed transaction, that
+    /// event is the only other gateway's, and the recorded gateway has no payment event of its own for the order (a possible double
+    /// payment needs a person). Preview by default; apply relabels the transaction exactly as the live rule does (abandoned reference
+    /// kept in the metadata), updates the system receipt, and writes one audit event. Idempotent. No provider is called and no amount,
+    /// access or fulfilment is touched.
+    /// </summary>
+    public async Task<GatewayOfRecordCorrection> CorrectGatewayOfRecordAsync(
+        string quoteId,
+        bool apply,
+        string adminId,
+        string adminName,
+        CancellationToken ct)
+    {
+        GatewayOfRecordCorrection Refused(string detail) => new(quoteId, "refused", false, detail, null, null, null, 0);
+
+        if (string.IsNullOrWhiteSpace(quoteId))
+        {
+            return Refused("An order id is required.");
+        }
+
+        var completed = await db.PaymentTransactions
+            .Where(x => x.QuoteId == quoteId && x.Status == "completed")
+            .ToListAsync(ct);
+        if (completed.Count != 1)
+        {
+            return Refused($"Expected exactly one completed payment transaction for this order, found {completed.Count}.");
+        }
+
+        var transaction = completed[0];
+        if (PaymentGatewayOfRecord.StartedOn(transaction.MetadataJson) is { } handedOver)
+        {
+            return new(quoteId, "already_correct", false,
+                $"Already recorded on {PaymentGatewayOfRecord.Label(transaction.Gateway)} (started on {PaymentGatewayOfRecord.Label(handedOver.Gateway)}, not paid).",
+                handedOver.Gateway, transaction.Gateway, transaction.GatewayTransactionId, 0);
+        }
+
+        var evidence = await db.PaymentWebhookEvents.AsNoTracking()
+            .Where(e => e.GatewayTransactionId == quoteId
+                && e.Gateway != transaction.Gateway
+                && e.VerificationStatus == "verified"
+                && e.NormalizedStatus == "completed"
+                && e.ProcessingStatus == "completed")
+            .OrderBy(e => e.ReceivedAt)
+            .ToListAsync(ct);
+        if (evidence.Count == 0)
+        {
+            return Refused($"No verified completed payment event from a gateway other than {PaymentGatewayOfRecord.Label(transaction.Gateway)} names this order: nothing to correct.");
+        }
+
+        if (evidence.Select(e => e.Gateway.ToLowerInvariant()).Distinct().Count() != 1)
+        {
+            return Refused("Payment events from more than one other gateway name this order: needs a manual review.");
+        }
+
+        var recordedGatewayAlsoPaid = await db.PaymentWebhookEvents.AsNoTracking().AnyAsync(e =>
+            e.Gateway == transaction.Gateway
+            && e.NormalizedStatus == "completed"
+            && (e.GatewayTransactionId == transaction.GatewayTransactionId || e.GatewayTransactionId == quoteId), ct);
+        if (recordedGatewayAlsoPaid)
+        {
+            return Refused($"{PaymentGatewayOfRecord.Label(transaction.Gateway)} also confirmed a payment for this order (possible double payment): needs a manual review.");
+        }
+
+        var confirming = evidence[0];
+        var fromGateway = transaction.Gateway;
+        if (!apply)
+        {
+            return new(quoteId, "would_correct", false,
+                $"Would record this payment on {PaymentGatewayOfRecord.Label(confirming.Gateway)} (reference {confirming.GatewayEventId}), keeping 'started on {PaymentGatewayOfRecord.Label(fromGateway)}, not paid'.",
+                fromGateway, confirming.Gateway, confirming.GatewayEventId, 0);
+        }
+
+        await using var dbTransaction = await BeginTransactionIfNeededAsync(ct);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await RelabelToConfirmingGatewayAsync(transaction, confirming, confirming.GatewayEventId, now, ct, restatePayable: false);
+
+            var receipts = await db.ManualPaymentRequests
+                .Where(r => r.PaymentTransactionId == transaction.Id && r.Kind == PaymentProofKinds.GatewayReceipt)
+                .ToListAsync(ct);
+            foreach (var receipt in receipts)
+            {
+                receipt.Gateway = ClipForColumn(transaction.Gateway, 32);
+                receipt.Method = ClipForColumn(transaction.Gateway, 32);
+                receipt.Reference = ClipForColumn(transaction.GatewayTransactionId, 128);
+                receipt.UpdatedAt = now;
+            }
+
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = adminId,
+                ActorName = adminName,
+                Action = "billing.gateway_of_record_corrected",
+                ResourceType = "PaymentTransaction",
+                ResourceId = transaction.Id.ToString("N"),
+                Details = JsonSupport.Serialize(new
+                {
+                    quoteId,
+                    fromGateway,
+                    toGateway = transaction.Gateway,
+                    toReference = transaction.GatewayTransactionId,
+                    evidenceEventId = confirming.Id,
+                    receiptsUpdated = receipts.Count,
+                }),
+            });
+
+            await db.SaveChangesAsync(ct);
+            await CommitIfOwnedAsync(dbTransaction, ct);
+
+            return new(quoteId, "corrected", true,
+                $"Recorded on {PaymentGatewayOfRecord.Label(transaction.Gateway)} (reference {transaction.GatewayTransactionId}); 'started on {PaymentGatewayOfRecord.Label(fromGateway)}, not paid' kept; {receipts.Count} receipt(s) updated.",
+                fromGateway, transaction.Gateway, transaction.GatewayTransactionId, receipts.Count);
+        }
+        catch
+        {
+            if (dbTransaction is not null)
+            {
+                await dbTransaction.RollbackAsync(ct);
+            }
+
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private static string ClipForColumn(string? value, int max)
+        => string.IsNullOrEmpty(value) || value.Length <= max ? value ?? string.Empty : value[..max];
 
     /// <summary>
     /// Once an order is paid, every other checkout attempt still open on it is voided so a late payment on it can never fulfil or
