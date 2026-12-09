@@ -1482,8 +1482,58 @@ async function bulkRetry() {
   }
 }
 
+// ───────────────────────── audit-inventory (free, read-only; final acceptance audit of 8 Dec 2026) ─────────────────────────
+/** Every version of an asset with its full content, review runs and findings, into the ENCRYPTED evidence only (the content is letter text). */
+async function assetDossier(assetId) {
+  const asset = await admin.get(`${AICC}/assets/${assetId}`);
+  const versions = [];
+  for (const v of [...(asset.versions ?? [])].sort((a, b) => a.versionNumber - b.versionNumber)) {
+    const detail = await adminTry(`${AICC}/versions/${v.id}`);
+    const reviews = await adminTry(`${AICC}/versions/${v.id}/reviews`);
+    versions.push({ id: v.id, versionNumber: v.versionNumber, status: v.status, parentVersionId: v.parentVersionId, createdAt: v.createdAt,
+      contentJson: detail?.contentJson ?? null, runs: reviews?.runs ?? [], findings: reviews?.findings ?? [] });
+    const open = (reviews?.findings ?? []).filter((f) => f.status === 'open');
+    const runs = (reviews?.runs ?? []).map((r) => `${r.profile}:${r.status}/${r.result ?? '-'}`).join(', ') || 'no review';
+    say(`    v${v.versionNumber} ${v.id} ${v.status}; reviews ${runs}; open ${open.length}`);
+    printFindings(open, '      open');
+  }
+  return { asset: asset.asset ?? null, versions };
+}
+
+async function auditInventory() {
+  report.data.audit = { dossiers: {}, packs: [] };
+  await section('AI1 writing assets', async () => {
+    const list = await admin.get(`${AICC}/assets?skill=writing&take=200`);
+    const items = Array.isArray(list) ? list : list?.items ?? [];
+    report.data.audit.writingAssets = items;
+    check('AI1', `${items.length} Command Centre Writing asset(s)`, 'INFO');
+    const ankle = await admin.get(`${AICC}/versions/${ANKLE_V2}`);
+    const ankleAsset = ankle?.version?.assetId ?? ankle?.assetId;
+    const vet = items.filter((a) => /veterin/i.test(`${a.profession ?? ''}`));
+    const radio = items.filter((a) => /radiograph/i.test(`${a.profession ?? ''}`));
+    const targets = [['ankle', ankleAsset], ['inhaler', INHALER_ASSET], ...vet.map((a) => [`vet ${a.id}`, a.id]), ...radio.map((a) => [`radiography ${a.id}`, a.id])];
+    for (const [label, id] of targets) {
+      if (!id) { check('AI1', `${label}: asset id unknown`, 'BLOCKED'); continue; }
+      say(`  ${label} asset ${id}`);
+      await section(`AI1 ${label}`, async () => { report.data.audit.dossiers[label] = await assetDossier(id); });
+    }
+  });
+  await section('AI2 packs', async () => {
+    const packs = await admin.get(PACKS);
+    const rows = (Array.isArray(packs) ? packs : []).map((p) => ({ id: p.id, profession: p.profession, letterType: p.letterType, versionKey: p.versionKey, status: p.status, candidateFacing: p.candidateFacing, approvedAt: p.approvedAt }));
+    report.data.audit.packs = rows;
+    const live = rows.filter(isLive);
+    check('AI2', `${rows.length} assessment pack(s), ${live.length} approved and candidate-facing`, 'INFO');
+    const byProfession = {};
+    for (const p of live) (byProfession[p.profession] ??= []).push(p.letterType);
+    for (const [p, types] of Object.entries(byProfession).sort()) say(`    ${p}: ${[...new Set(types)].sort().join(', ')}`);
+  });
+  await section('AI3 speaking', speakingLiveTests);
+}
+
 const PHASES = {
   inventory,
+  'audit-inventory': auditInventory,
   bulk,
   'bulk-convert': bulkConvert,
   'bulk-retry': bulkRetry,

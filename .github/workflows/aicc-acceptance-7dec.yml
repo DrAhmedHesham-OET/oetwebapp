@@ -16,6 +16,7 @@ on:
         default: inventory
         options:
           - inventory
+          - audit-inventory
           - fix-inhaler
           - review
           - assess-full
