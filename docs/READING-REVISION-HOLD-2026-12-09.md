@@ -29,6 +29,41 @@ Unchanged on purpose: an attempt that **already has a result** is never re-marke
 re-grade (accepted-answer recalculation, subset re-grade): that stays the controlled re-mark (governed key correction), and a
 key-correction re-mark of a moved revision behaves as before.
 
+## Read-only revision / answer-data export (pre-release package RPA-2026-12-09-v1, gate G3)
+
+`GET /v1/admin/reading/revision-export?paperIds=a,b,c` (omit `paperIds` for every Reading paper; at most 300 per request;
+permission `AdminAssessmentResultsRead`; `Services/Reading/ReadingRevisionExportService.cs`). Snake_case JSON in the envelope the
+offline comparator expects:
+
+- `export_context`: environment (`production` / `staging` / `synthetic`), source, `captured_at`, `read_only: true`,
+  `multiple_blanks_mode: "unverified"` (the export never claims a mode it did not prove), counts, the row-hash formula,
+  `questions_sha256`, and `paper_ids_not_found`.
+- `questions[]`: the exact `question_id`, `paper_id`, `question_number`, `paper_revision_id` (the live
+  `ContentPaper.PublishedRevisionId`), `paper_status`, `visibility` (`visible` / `hidden` from `CandidateVisible`), `stem`,
+  `type`, `key` (decoded) and `key_raw` (stored JSON), `variants` (the stored ORDERED array, never split or normalised) and
+  `variants_raw`, `points`, `evidence`, `question_status`, plus `part`, `part_id`, `section_id`, `options_json`,
+  `case_sensitive` and `row_sha256`.
+- `paper_revisions[]`: the current revision and every retired revision that has a stored answer-key snapshot: snapshot present,
+  `snapshot_sha256`, question count, captured time, and for the current one `snapshot_matches_current_rows` (anything but `true`
+  on a published paper means its rows changed in place) and `current_rows_sha256`.
+- `attempt_counts[]`: attempts per paper, pinned revision, status and held flag. **Counts only: no learner, answer, score or
+  credit data appears anywhere in the export.**
+
+It writes one `AuditEvent` (`reading.revision_export`) and nothing else, calls no provider and never runs on a schedule or in CI.
+It is the "targeted authoring export joined by immutable exact question id and authoritative live paper revision" the package asks
+for; the hash-verified pre-apply copy is this response saved unchanged by the person who runs it.
+
+## Status against the 9 Dec 2026 pre-release package (G1-G4)
+
+- **G3:** the export above exists (after the deploy that ships it).
+- **G2 (partly built):** attempts are marked from the answer keys, points, types, options and accepted answers of the revision they
+  started on (snapshot), an attempt with no usable snapshot is held and never marked from newer keys, and a held attempt keeps its
+  answers, time and credits. **Not built:** the learner player, resume, autosave membership checks and the post-submit review still
+  read the CURRENT paper rows, so they are not pinned to the original revision, and there is no isolated staging environment to run
+  the package's 14-test regression matrix on. See the open decisions in the hand-off.
+- **G1:** unchanged (no re-mark is triggered by any of this; `reading.authored_variant_remark_enabled` is untouched).
+- **G4:** nothing is authorised by this work; no historical grade is changed and no academic correction is published.
+
 ## Recovering attempts held before this fix
 
 Attempts that were stranded before the fix have **no snapshot** (the revision was retired before snapshots existed), so they

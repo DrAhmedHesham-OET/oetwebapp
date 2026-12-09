@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using OetLearner.Api.Services.Reading;
@@ -19,6 +20,13 @@ namespace OetLearner.Api.Endpoints;
 /// </summary>
 public static class ReadingTutorAdminEndpoints
 {
+    /// <summary>The revision export is serialised in snake_case: the envelope the offline comparator reads
+    /// (<c>export_context</c>, <c>questions</c>, <c>paper_revisions</c>).</summary>
+    private static readonly JsonSerializerOptions RevisionExportJson = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
     public static IEndpointRouteBuilder MapReadingTutorAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/v1/admin/reading")
@@ -225,6 +233,29 @@ public static class ReadingTutorAdminEndpoints
                 catch (InvalidOperationException ex)
                 {
                     return new ApiErrorResult(400, "reading_revision_release_rejected", ApiErrorResult.SafeMessage(ex, "The release was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
+
+            // ── Read-only revision / answer-data export (pre-release gate G3, 9 Dec 2026) ─────────────────────
+            // The exact question ids, published revision ids, visibility and stored answer data (key + ordered variants) of
+            // Reading papers, with per-revision attempt COUNTS and the stored answer-key snapshots. No learner data. Writes
+            // one audit row; changes nothing. ?paperIds=a,b,c (omitted = every Reading paper).
+            Read(group.MapGet("/revision-export", async (
+                HttpContext http,
+                IReadingRevisionExportService exporter,
+                CancellationToken ct,
+                [FromQuery] string? paperIds = null) =>
+            {
+                var ids = (paperIds ?? string.Empty)
+                    .Split(new[] { ',', ';', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                try
+                {
+                    var export = await exporter.ExportAsync(ids, CurrentUserId(http), ct);
+                    return Results.Json(export, RevisionExportJson);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(400, "reading_revision_export_rejected", ApiErrorResult.SafeMessage(ex, "The export request was rejected.")) { Exception = ex };
                 }
             }), isAdmin);
 

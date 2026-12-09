@@ -2333,6 +2333,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingAttemptServic
     OetLearner.Api.Services.Reading.ReadingAttemptService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingTutorService,
     OetLearner.Api.Services.Reading.ReadingTutorService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingRevisionExportService,
+    OetLearner.Api.Services.Reading.ReadingRevisionExportService>();
 // Reading Pathway subsystem (Reading Module Pathway Plan).
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.IReadingLearnerPathwayService, OetLearner.Api.Services.Reading.ReadingLearnerPathwayService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Reading.ISkillScoringService, OetLearner.Api.Services.Reading.SkillScoringService>();
