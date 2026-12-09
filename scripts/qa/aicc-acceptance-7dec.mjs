@@ -1052,7 +1052,9 @@ async function rereviewReconcile() {
       id, outcome: last ? last.action.replace('writing.rereview.', '') : 'no_terminal_outcome', at: last?.timestamp ?? null,
       terminalEvents: terminal.length, otherEvents: events.length - terminal.length,
       rawBefore: summary?.rawBefore ?? null, rawAfter: summary?.rawAfter ?? null, scaledBefore: summary?.scaledBefore ?? null, scaledAfter: summary?.scaledAfter ?? null,
-      criteria: report ? [report.purposeScore, report.contentScore, report.concisenessClarityScore, report.genreStyleScore, report.organisationLayoutScore, report.languageScore] : null,
+      criteria: !report ? null
+        : report.purposeScore != null ? [report.purposeScore, report.contentScore, report.concisenessClarityScore, report.genreStyleScore, report.organisationLayoutScore, report.languageScore]
+        : (report.criteria ?? []).length ? report.criteria.map((c) => `${c.criterionCode}:${c.score}/${c.maximumScore}`) : null,
       score: report?.estimatedPracticeScore ?? null, status: report?.status ?? null,
       rulePack: report?.rulePackVersion ?? null, model: report?.modelVersion ?? null, calibration: report?.calibrationSetVersion ?? null,
     };
