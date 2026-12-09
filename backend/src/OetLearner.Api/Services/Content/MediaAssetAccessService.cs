@@ -391,18 +391,32 @@ public sealed class MediaAssetAccessService(
             })
             .ToListAsync(ct);
 
+        if (relatedVideos.Count == 0) return false;
+
+        // Physiotherapy library (9 Dec 2026): a video added to a library this learner holds skips the profession tag, and a
+        // video native to the physiotherapy library is never reachable (not even its thumbnail) without that library.
+        var videoContext = await videoEntitlements.ResolveContextAsync(userId, isAdmin: false, ct);
+        bool IsLibraryMember(LibraryVideo video)
+            => videoContext.LibraryVideoIds is { Count: > 0 } && videoContext.LibraryVideoIds.Contains(video.Id);
+        bool HoldsNativeLibrary(LibraryVideo video)
+            => !VideoVisibilityScopes.IsPhysiotherapy(video.VisibilityScope)
+                || videoContext.PackageScopes?.Contains(VideoVisibilityScopes.FullPhysiotherapy) == true;
+
         if (relatedVideos.Any(candidate =>
             candidate.IsThumbnail
-            && OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService.IsProfessionVisible(
-                candidate.Video.ProfessionIdsJson,
-                normalizedProfession)))
+            && HoldsNativeLibrary(candidate.Video)
+            && (IsLibraryMember(candidate.Video)
+                || OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService.IsProfessionVisible(
+                    candidate.Video.ProfessionIdsJson,
+                    normalizedProfession))))
         {
             return true;
         }
 
         foreach (var candidate in relatedVideos.Where(candidate => candidate.RequiresEntitlement))
         {
-            if (!OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService.IsProfessionVisible(
+            if (!IsLibraryMember(candidate.Video)
+                && !OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService.IsProfessionVisible(
                     candidate.Video.ProfessionIdsJson, normalizedProfession))
             {
                 continue;

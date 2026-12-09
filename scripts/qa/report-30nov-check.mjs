@@ -49,6 +49,14 @@ if (PHASES.has('tutor-book-closeout')) {
   try { await tutorBook.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
   process.exit(process.exitCode ?? 0);
 }
+// Owner brief 9 Dec 2026 (Physiotherapy as an independent video library): phases `physio-inspect`, `physio-publish-extras` and
+// `physio-verify` read the library, publish the physio extras through the normal gates and run the brief's acceptance test on
+// disposable learners (scripts/qa/physio-library-check.mjs).
+if ([...PHASES].some((phase) => phase.startsWith('physio-'))) {
+  const physio = await import('./physio-library-check.mjs');
+  try { await physio.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
+  process.exit(process.exitCode ?? 0);
+}
 const QA_LETTER = '949ce6a7-dfb6-42a2-9852-3ade6a9d3de4';
 const ADAM_TASK = '9c380c72-5037-46e5-8b48-3b6ff95ca928';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

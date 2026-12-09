@@ -74,7 +74,8 @@ public static class PackageScopePolicy
         {
             "nursing" => VideoVisibilityScopes.FullNursing,
             "pharmacy" => VideoVisibilityScopes.FullPharmacy,
-            _ => VideoVisibilityScopes.FullMedicine, // medicine/physio/allied/all/empty/unknown (OQ-3)
+            "physiotherapy" => VideoVisibilityScopes.FullPhysiotherapy, // own library since 9 Dec 2026
+            _ => VideoVisibilityScopes.FullMedicine, // medicine/allied/all/empty/unknown (OQ-3)
         };
     }
 

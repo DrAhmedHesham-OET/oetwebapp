@@ -179,6 +179,8 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/content/videos/new': [AdminPermission.ContentWrite],
   '/admin/content/videos/categories': [AdminPermission.ContentRead],
   '/admin/content/videos/analytics': [AdminPermission.ContentRead],
+  // Independent libraries (Physiotherapy): copies and edits which videos / materials a library holds.
+  '/admin/content/videos/libraries': [AdminPermission.ContentWrite],
   '/admin/content/videos/:param/details': [AdminPermission.ContentWrite],
   '/admin/content/videos/:param/video': [AdminPermission.ContentWrite],
   '/admin/content/videos/:param/extras': [AdminPermission.ContentWrite],

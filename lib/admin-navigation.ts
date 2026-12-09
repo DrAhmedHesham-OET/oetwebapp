@@ -75,6 +75,7 @@ const adminPageTitleRules: AdminPageTitleRule[] = [
   { prefix: '/admin/content/listening', title: 'Listening' },
   { prefix: '/admin/content/mocks', title: 'Mocks' },
   // Video Library — most-specific first so categories/analytics win the prefix scan.
+  { prefix: '/admin/content/videos/libraries', title: 'Video Libraries' },
   { prefix: '/admin/content/videos/categories', title: 'Video Categories' },
   { prefix: '/admin/content/videos/analytics', title: 'Video Analytics' },
   { prefix: '/admin/content/videos', title: 'Video Library' },

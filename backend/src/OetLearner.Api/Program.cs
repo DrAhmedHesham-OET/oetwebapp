@@ -1552,6 +1552,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.IVideoPlaybackSe
 builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.VideoProtectionEventService>();
 builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.VideoLibraryLearnerService>();
 builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.VideoLibraryAdminService>();
+builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.LibraryAdminService>();
 builder.Services.AddScoped<OetLearner.Api.Services.VideoLibrary.BunnyCollectionAdminService>();
 // Device attestation (Play Integrity / App Attest) — advisory risk signal only.
 builder.Services.AddHttpClient<OetLearner.Api.Services.DeviceIntegrity.PlayIntegrityVerifier>(
@@ -3582,6 +3583,7 @@ app.MapBrevoWebhookEndpoints();
 app.MapVideoLibraryEndpoints();
 app.MapVideoProtectionEndpoints();
 app.MapVideoLibraryAdminEndpoints();
+app.MapLibraryAdminEndpoints();
 app.MapVideoLibraryWebhookEndpoints();
 // Wave B4 — finance/ops admin surface (revenue/MRR/churn/LTV/refunds + product
 // & coupon CRUD + Stripe Tax registrations). Each route requires a specific

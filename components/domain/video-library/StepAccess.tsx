@@ -28,6 +28,7 @@ const WS_SCOPE_OPTIONS = [
   { value: 'FULL_NURSING', label: 'Nursing — Full Course', description: 'Visible to Nursing Full Course only (G8).' },
   { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch', description: 'Visible to the New Nursing Course - G9 only. File it in a Nursing G9 folder.' },
   { value: 'FULL_PHARMACY', label: 'Pharmacy — Full Course', description: 'Visible to Pharmacy Full Course only.' },
+  { value: 'FULL_PHYSIOTHERAPY', label: 'Physiotherapy — own library', description: 'Visible to Physiotherapy learners only. Medicine videos reach Physiotherapy through Admin → Video library → Libraries, not through this choice.' },
   { value: 'CRASH', label: 'Crash / Fast-Track', description: 'Visible to Crash / Fast-Track packages only.' },
 ];
 
@@ -94,13 +95,16 @@ export function StepAccess() {
       throw new Error('invalid');
     }
     if (isWritingSpeaking && !WS_SCOPE_OPTIONS.some((o) => o.value === visibilityScope)) {
-      setError('Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, or Crash) for this Writing/Speaking video.');
+      setError('Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, or Crash) for this Writing/Speaking video.');
       throw new Error('invalid');
     }
-    // A G9 Writing/Speaking video is a Nursing video even when it is not an Arabic, profession-picked one.
-    const targetProfessionIds = isArabicProfessionSpecific
-      ? arabicTargets
-      : isWritingSpeaking && visibilityScope === 'FULL_NURSING_G9' ? ['nursing'] : [];
+    // A G9 Writing/Speaking video is a Nursing video, and a Physiotherapy-library one a Physiotherapy video, even when it is
+    // not an Arabic, profession-picked one.
+    const targetProfessionIds = isWritingSpeaking && visibilityScope === 'FULL_PHYSIOTHERAPY'
+      ? ['physiotherapy']
+      : isArabicProfessionSpecific
+        ? arabicTargets
+        : isWritingSpeaking && visibilityScope === 'FULL_NURSING_G9' ? ['nursing'] : [];
     await adminPatchVideo(video.videoId, {
       accessTier,
       language,

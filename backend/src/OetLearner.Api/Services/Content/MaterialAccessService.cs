@@ -46,6 +46,98 @@ public sealed class MaterialAccessService(
         List<MaterialFile> VisibleFiles,
         HashSet<string> VisibleFolderIds);
 
+    /// <summary>
+    /// Materials another library has added to a library the learner holds (LibraryMemberships, physiotherapy 9 Dec 2026).
+    /// <see cref="ContentFolderIds"/> = copied folders and everything beneath them; <see cref="FileIds"/> = single copied files;
+    /// <see cref="NavFolderIds"/> = the folders that must stay navigable to reach them. Library items skip the audience and the
+    /// name/profession gate (the library IS their grant); the subtest, course-family, per-user and subscription gates still apply.
+    /// </summary>
+    private sealed record LibraryMaterials(
+        HashSet<string> ContentFolderIds,
+        HashSet<string> NavFolderIds,
+        HashSet<string> FileIds)
+    {
+        public static readonly LibraryMaterials None = new(new HashSet<string>(), new HashSet<string>(), new HashSet<string>());
+
+        public bool Any => ContentFolderIds.Count > 0 || FileIds.Count > 0;
+    }
+
+    private async Task<LibraryMaterials> LoadLibraryMaterialsAsync(
+        IReadOnlySet<string>? packageScopes, Dictionary<string, MaterialFolder> folderDict, CancellationToken ct)
+    {
+        var folderSeeds = await OetLearner.Api.Services.VideoLibrary.LibraryMembershipLoader.LoadItemIdsAsync(
+            db, packageScopes, LibraryMembership.KindMaterialFolder, ct);
+        var fileIds = await OetLearner.Api.Services.VideoLibrary.LibraryMembershipLoader.LoadItemIdsAsync(
+            db, packageScopes, LibraryMembership.KindMaterialFile, ct);
+        if (folderSeeds.Count == 0 && fileIds.Count == 0) return LibraryMaterials.None;
+
+        var children = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var folder in folderDict.Values)
+        {
+            if (folder.ParentFolderId is null) continue;
+            if (!children.TryGetValue(folder.ParentFolderId, out var list))
+            {
+                list = [];
+                children[folder.ParentFolderId] = list;
+            }
+            list.Add(folder.Id);
+        }
+
+        var content = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(folderSeeds.Where(folderDict.ContainsKey));
+        foreach (var id in queue) content.Add(id);
+        while (queue.Count > 0)
+        {
+            var id = queue.Dequeue();
+            if (!children.TryGetValue(id, out var kids)) continue;
+            foreach (var kid in kids)
+            {
+                if (content.Add(kid)) queue.Enqueue(kid);
+            }
+        }
+
+        var fileIdList = fileIds.ToList();
+        var fileFolderIds = fileIdList.Count == 0
+            ? new List<string>()
+            : (await db.MaterialFiles.AsNoTracking()
+                .Where(f => fileIdList.Contains(f.Id) && f.FolderId != null)
+                .Select(f => f.FolderId!)
+                .ToListAsync(ct)).Distinct(StringComparer.Ordinal).ToList();
+
+        var nav = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in fileFolderIds) nav.Add(id);
+        foreach (var id in content.Concat(fileFolderIds).ToList())
+        {
+            var guard = 0;
+            var currentId = id;
+            while (guard++ < 64 && folderDict.TryGetValue(currentId, out var folder) && folder.ParentFolderId is not null)
+            {
+                nav.Add(folder.ParentFolderId);
+                currentId = folder.ParentFolderId;
+            }
+        }
+
+        return new LibraryMaterials(content, nav, fileIds.ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>The folder and every ancestor are published (the folder dictionary holds published folders only).</summary>
+    private static bool AncestorsPublished(MaterialFolder folder, Dictionary<string, MaterialFolder> allFolders)
+    {
+        if (folder.Status != ContentStatus.Published) return false;
+        var current = folder;
+        var guard = 0;
+        while (current.ParentFolderId != null && guard++ < 64)
+        {
+            if (!allFolders.TryGetValue(current.ParentFolderId, out var parent)
+                || parent.Status != ContentStatus.Published)
+            {
+                return false;
+            }
+            current = parent;
+        }
+        return true;
+    }
+
     /// <summary>One visible file, with the storage facts a download needs.</summary>
     public sealed record VisibleMaterialFile(
         string FileId,
@@ -243,12 +335,35 @@ public sealed class MaterialAccessService(
             ? BasicEnglishScope.Unfiltered
             : ResolveBasicEnglishScope(entitlement);
 
+        // Physiotherapy library (9 Dec 2026): folders/files an admin added to a library this learner holds.
+        var library = IsAdmin(principal)
+            ? LibraryMaterials.None
+            : await LoadLibraryMaterialsAsync(entitlement.PackageScopes, folderDict, ct);
+        var noDiscipline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var contentVisibleFolderIds = new HashSet<string>();
+
         foreach (var folder in allFolders)
         {
-            if (IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
+            var allowedByUserScope = navigableFolderScope is null || navigableFolderScope.Contains(folder.Id);
+            var ordinary = IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
                 && IsContentScopeVisible(folder, folderDict, scopeEntitlement, disciplineUniverse, learnerDisciplines, basicEnglishScope)
-                && (navigableFolderScope is null || navigableFolderScope.Contains(folder.Id)))
+                && allowedByUserScope;
+            if (ordinary)
+            {
                 visibleFolderIds.Add(folder.Id);
+                contentVisibleFolderIds.Add(folder.Id);
+                continue;
+            }
+
+            var inLibraryContent = library.ContentFolderIds.Contains(folder.Id);
+            if ((inLibraryContent || library.NavFolderIds.Contains(folder.Id))
+                && allowedByUserScope
+                && AncestorsPublished(folder, folderDict)
+                && IsContentScopeVisible(folder, folderDict, scopeEntitlement, noDiscipline, noDiscipline, basicEnglishScope))
+            {
+                visibleFolderIds.Add(folder.Id);
+                if (inLibraryContent) contentVisibleFolderIds.Add(folder.Id);
+            }
         }
 
         // Root-level files (FolderId == null) carry no folder, hence no audience and no
@@ -256,10 +371,13 @@ public sealed class MaterialAccessService(
         // neutral, and the subscription + module gate at the top of this method has already run.
         // They are hidden when a per-user folder allow-list restriction is active, since they sit
         // under no granted folder. A file's own SubtestCode still has to be in the plan's scope.
+        // A folder that is visible only to reach a copied item shows just that item (its own files stay hidden).
         var visibleFiles = allFiles
-            .Where(f => contentFolderScope is null
-                ? (f.FolderId == null || visibleFolderIds.Contains(f.FolderId))
-                : (f.FolderId != null && visibleFolderIds.Contains(f.FolderId) && contentFolderScope.Contains(f.FolderId)))
+            .Where(f => f.FolderId == null
+                ? contentFolderScope is null
+                : visibleFolderIds.Contains(f.FolderId)
+                    && (contentVisibleFolderIds.Contains(f.FolderId) || library.FileIds.Contains(f.Id))
+                    && (contentFolderScope is null || contentFolderScope.Contains(f.FolderId)))
             .Where(f => IsMaterialFileSubtestInScope(f, folderDict, scopeEntitlement))
             .ToList();
 
@@ -363,12 +481,21 @@ public sealed class MaterialAccessService(
             (_, contentFolderScope) = ComputeUserFolderScope(allowedFolderIds, folderDict);
         }
 
+        // Physiotherapy library (9 Dec 2026): the same copied folders/files the tree shows.
+        var library = isAdmin
+            ? LibraryMaterials.None
+            : await LoadLibraryMaterialsAsync(entitlement.PackageScopes, folderDict, ct);
+        var noDiscipline = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         // Evaluated per FILE (not per folder) so the file's own SubtestCode is checked against the
         // same folder that grants it.
         return files.Any(file =>
             folderDict.TryGetValue(file.FolderId!, out var folder)
-            && IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
-            && IsContentScopeVisible(folder, folderDict, scopeEntitlement, disciplineUniverse, learnerDisciplines, basicEnglishScope)
+            && ((IsFolderVisible(folder, folderDict, planId, planCode, planDatabaseId, cohortIds, sponsorIds, includedPlanKeys)
+                    && IsContentScopeVisible(folder, folderDict, scopeEntitlement, disciplineUniverse, learnerDisciplines, basicEnglishScope))
+                || ((library.ContentFolderIds.Contains(folder.Id) || library.FileIds.Contains(file.Id))
+                    && AncestorsPublished(folder, folderDict)
+                    && IsContentScopeVisible(folder, folderDict, scopeEntitlement, noDiscipline, noDiscipline, basicEnglishScope)))
             && IsMaterialFileSubtestInScope(file, folderDict, scopeEntitlement)
             && (contentFolderScope is null || contentFolderScope.Contains(folder.Id)));
     }

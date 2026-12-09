@@ -14,4 +14,7 @@ public partial class LearnerDbContext
 
     // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026), migration 20270329090000_TutorBookDigitalOffer.
     public DbSet<TutorBookDigitalReservation> TutorBookDigitalReservations => Set<TutorBookDigitalReservation>();
+
+    // Physiotherapy as an independent library (owner brief 9 Dec 2026), migration 20270331090000_PhysiotherapyVideoLibrary.
+    public DbSet<LibraryMembership> LibraryMemberships => Set<LibraryMembership>();
 }

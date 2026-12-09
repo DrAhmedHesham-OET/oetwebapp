@@ -107,7 +107,7 @@ export interface AdminVideoDetail {
   accessTier: VideoAccessTier;
   targetProfessionIds: string[];
   language: VideoLanguage | null;
-  /** Visibility scope: SHARED | FULL_MEDICINE | FULL_NURSING | FULL_NURSING_G9 | FULL_PHARMACY | CRASH; null/undefined = legacy pre-backfill row. */
+  /** Visibility scope: SHARED | FULL_MEDICINE | FULL_NURSING | FULL_NURSING_G9 | FULL_PHARMACY | FULL_PHYSIOTHERAPY | CRASH; null/undefined = legacy pre-backfill row. */
   visibilityScope?: string | null;
   bunnyVideoId: string | null;
   bunnyCollectionId: string | null;
@@ -154,7 +154,7 @@ export interface AdminVideoPatch {
   bunnyCollectionId?: string | null;
   /** Writing/Speaking operational folder. */
   courseFolder?: 'sessions' | 'workshops' | '' | null;
-  /** Visibility scope. Omitted = unchanged; for W/S must be FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|FULL_PHARMACY|CRASH ('' = clear); L/R SHARED|FULL_NURSING_G9. */
+  /** Visibility scope. Omitted = unchanged; for W/S must be FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|FULL_PHARMACY|FULL_PHYSIOTHERAPY|CRASH ('' = clear); L/R SHARED|FULL_NURSING_G9. */
   visibilityScope?: string;
 }
 
@@ -692,4 +692,189 @@ export function adminBunnyDeleteCollectionVideo(bunnyVideoId: string): Promise<{
     `${BASE}/collections/videos/${encodeURIComponent(bunnyVideoId)}/bunny-delete`,
     { force: true },
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Independent libraries (owner brief 9 Dec 2026 — Physiotherapy as its own video library).
+// A library holds its own items plus items copied or added from another library, by id, so a
+// video's id never changes. docs/PHYSIOTHERAPY-VIDEO-LIBRARY-2026-12-09.md
+// ─────────────────────────────────────────────────────────────────────────────
+
+const LIBRARIES = `${BASE}/libraries`;
+
+export type LibraryItemKind = 'video' | 'collection' | 'materialFolder' | 'materialFile';
+
+export interface LibraryCounts {
+  collections: number;
+  videos: number;
+  materialFolders: number;
+  materialFiles: number;
+  nativeVideosPublished: number;
+  nativeVideosNotPublished: number;
+}
+
+export interface LibrarySummary {
+  scope: string;
+  label: string;
+  professionId: string;
+  counts: LibraryCounts;
+}
+
+export interface LibraryCollection {
+  id: string;
+  title: string;
+  status: string;
+  videos: number;
+  publishedVideos: number;
+  nativeVideos: number;
+  memberVideos: number;
+  inLibrary: boolean;
+}
+
+export interface LibraryVideo {
+  id: string;
+  title: string;
+  status: string;
+  subtestCode: string | null;
+  visibilityScope: string | null;
+  professions: string[];
+  /** Belongs to this library by its own scope (cannot be removed here). */
+  native: boolean;
+  /** Added from another library (can be removed here). */
+  member: boolean;
+  collections: string[];
+}
+
+export interface LibraryVideoPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: LibraryVideo[];
+}
+
+export interface LibraryMaterialFolder {
+  id: string;
+  name: string;
+  status: string;
+  scopeKind: string | null;
+  professionId: string | null;
+  native: boolean;
+  member: boolean;
+  viaParent: boolean;
+  childFolders: number;
+  files: number;
+}
+
+export interface LibraryMaterialFile {
+  id: string;
+  title: string;
+  status: string;
+  subtestCode: string | null;
+  kind: string;
+  member: boolean;
+  viaFolder: boolean;
+}
+
+export interface LibraryMaterials {
+  path: Array<{ id: string; name: string }>;
+  folders: LibraryMaterialFolder[];
+  files: LibraryMaterialFile[];
+}
+
+export interface LibraryCopyRequest {
+  /** Defaults to FULL_MEDICINE. */
+  sourceScope?: string;
+  /** Optional subtest filter, e.g. 'writing'. */
+  subtest?: string;
+  collectionIds?: string[];
+  /** An excluded collection wins: its videos are never copied. */
+  excludeCollectionIds?: string[];
+  materialFolderIds?: string[];
+  /** Omitted = true (preview, writes nothing). */
+  dryRun?: boolean;
+}
+
+export interface LibraryCopyResult {
+  dryRun: boolean;
+  libraryScope: string;
+  sourceScope: string;
+  collectionsSelected: number;
+  collectionsAdded: number;
+  collectionsAlreadyIn: number;
+  videosSelected: number;
+  videosAdded: number;
+  videosAlreadyIn: number;
+  videosExcluded: number;
+  materialFoldersAdded: number;
+  materialFoldersAlreadyIn: number;
+  collections: Array<{ id: string; title: string; videos: number; action: string }>;
+  excludedCollectionTitles: string[];
+}
+
+export interface LibraryItemResult {
+  kind: string;
+  itemId: string;
+  included: boolean;
+  changed: boolean;
+  videosAffected: number;
+}
+
+export function adminListLibraries(): Promise<LibrarySummary[]> {
+  return apiClient.get<LibrarySummary[]>(LIBRARIES);
+}
+
+export function adminGetLibrary(scope: string): Promise<LibrarySummary> {
+  return apiClient.get<LibrarySummary>(`${LIBRARIES}/${encodeURIComponent(scope)}`);
+}
+
+export function adminListLibraryCollections(scope: string): Promise<LibraryCollection[]> {
+  return apiClient.get<LibraryCollection[]>(`${LIBRARIES}/${encodeURIComponent(scope)}/collections`);
+}
+
+export function adminListLibraryVideos(
+  scope: string,
+  params: {
+    q?: string;
+    subtest?: string;
+    collectionId?: string;
+    /** member | native | in | out */
+    filter?: string;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): Promise<LibraryVideoPage> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value) !== '') query.set(key, String(value));
+  }
+  const suffix = query.toString();
+  return apiClient.get<LibraryVideoPage>(
+    `${LIBRARIES}/${encodeURIComponent(scope)}/videos${suffix ? `?${suffix}` : ''}`,
+  );
+}
+
+export function adminBrowseLibraryMaterials(scope: string, folderId?: string | null): Promise<LibraryMaterials> {
+  const suffix = folderId ? `?folderId=${encodeURIComponent(folderId)}` : '';
+  return apiClient.get<LibraryMaterials>(`${LIBRARIES}/${encodeURIComponent(scope)}/materials${suffix}`);
+}
+
+/** Preview by default; pass `dryRun: false` to write. Idempotent. */
+export function adminCopyToLibrary(scope: string, request: LibraryCopyRequest): Promise<LibraryCopyResult> {
+  return apiClient.post<LibraryCopyResult>(`${LIBRARIES}/${encodeURIComponent(scope)}/copy`, request);
+}
+
+export function adminAddLibraryItem(
+  scope: string,
+  input: { kind: LibraryItemKind; itemId: string },
+): Promise<LibraryItemResult> {
+  return apiClient.post<LibraryItemResult>(`${LIBRARIES}/${encodeURIComponent(scope)}/items`, input);
+}
+
+export function adminRemoveLibraryItem(
+  scope: string,
+  input: { kind: LibraryItemKind; itemId: string; includeContents?: boolean },
+): Promise<LibraryItemResult> {
+  const query = new URLSearchParams({ kind: input.kind, itemId: input.itemId });
+  if (input.includeContents !== undefined) query.set('includeContents', String(input.includeContents));
+  return apiClient.delete<LibraryItemResult>(`${LIBRARIES}/${encodeURIComponent(scope)}/items?${query.toString()}`);
 }

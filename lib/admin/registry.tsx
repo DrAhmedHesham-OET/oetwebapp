@@ -182,6 +182,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('content', '/admin/content/videos/analytics', 'Video analytics'),
   page('content', '/admin/content/videos/categories', 'Video categories'),
   page('content', '/admin/content/videos/collections', 'Video collections'),
+  page('content', '/admin/content/videos/libraries', 'Independent video libraries', 'physiotherapy library copy medicine videos materials folders full_physiotherapy scope add remove'),
   page('content', '/admin/content/videos/new', 'New video'),
   page('content', '/admin/content/vocabulary/new', 'New vocabulary'),
   page('content', '/admin/content/vocabulary/recall-set-tags', 'Recall set tags'),

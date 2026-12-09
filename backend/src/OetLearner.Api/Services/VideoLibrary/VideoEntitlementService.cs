@@ -126,7 +126,10 @@ public sealed record VideoAccessContext(
     // 31 Aug 2026), unioned across the learner's effective packages. When it Applies it is
     // AUTHORITATIVE for the four families it covers and REPLACES the VisibilityScope /
     // CourseFamily engine; otherwise (the default) nothing changes for any other package.
-    MedicineVideoAccess? MedicinePackageAccess = null);
+    MedicineVideoAccess? MedicinePackageAccess = null,
+    // Videos another library has added to a library this learner holds (LibraryMemberships; physiotherapy, 9 Dec 2026). A member
+    // clears the profession tag and the scope column exactly like a native video of that library. Null/empty = none.
+    IReadOnlySet<string>? LibraryVideoIds = null);
 
 /// <summary>Strongly-typed projection of the plan EntitlementsJson video_library node.</summary>
 public sealed record VideoLibraryBundle(bool HasNode, string Tier, IReadOnlyList<string> Subtests)
@@ -229,7 +232,9 @@ public sealed class VideoEntitlementService(
                 UserVideoAccess: userVideoAccess,
                 CourseFamilies: entitlement.CourseFamilies,
                 PackageScopes: entitlement.PackageScopes,
-                MedicinePackageAccess: entitlement.MedicineVideoAccess);
+                MedicinePackageAccess: entitlement.MedicineVideoAccess,
+                LibraryVideoIds: await LibraryMembershipLoader.LoadItemIdsAsync(
+                    db, entitlement.PackageScopes, LibraryMembership.KindVideo, ct));
         }
 
         var planJson = await ResolvePlanEntitlementsJsonAsync(entitlement, ct);
@@ -290,7 +295,9 @@ public sealed class VideoEntitlementService(
             ExclusivelyBasicEnglish: basicEnglish.ExclusivelyBasicEnglish,
             CourseFamilies: entitlement.CourseFamilies,
             PackageScopes: entitlement.PackageScopes,
-            MedicinePackageAccess: entitlement.MedicineVideoAccess);
+            MedicinePackageAccess: entitlement.MedicineVideoAccess,
+            LibraryVideoIds: await LibraryMembershipLoader.LoadItemIdsAsync(
+                db, entitlement.PackageScopes, LibraryMembership.KindVideo, ct));
     }
 
     public VideoEntitlementResult Evaluate(VideoAccessContext context, LibraryVideo video)
@@ -330,6 +337,9 @@ public sealed class VideoEntitlementService(
         // over the module/subscription gates below, which every path still has to clear.
         var explicitlyIncluded = context.VideoIncludes is { Count: > 0 }
             && context.VideoIncludes.Contains(video.Id);
+        // Physiotherapy library (9 Dec 2026): a video an admin added to a library this learner holds is as visible as a native one.
+        var libraryMember = context.LibraryVideoIds is { Count: > 0 }
+            && context.LibraryVideoIds.Contains(video.Id);
         if (!explicitlyIncluded)
         {
             if (context.VideoExcludes is { Count: > 0 } && context.VideoExcludes.Contains(video.Id))
@@ -340,7 +350,8 @@ public sealed class VideoEntitlementService(
             {
                 return new VideoEntitlementResult(false, "plan_excludes_video_tag", context.CurrentTier);
             }
-            if (!VideoLibraryLearnerService.IsProfessionVisible(video.ProfessionIdsJson, context.ProfessionId))
+            if (!libraryMember
+                && !VideoLibraryLearnerService.IsProfessionVisible(video.ProfessionIdsJson, context.ProfessionId))
             {
                 return new VideoEntitlementResult(false, "profession_mismatch", context.CurrentTier);
             }
@@ -352,6 +363,16 @@ public sealed class VideoEntitlementService(
             && VideoVisibilityScopes.IsNursingG9(video.VisibilityScope)
             && context.PackageScopes is not null
             && !context.PackageScopes.Contains(VideoVisibilityScopes.FullNursingG9))
+        {
+            return new VideoEntitlementResult(false, "visibility_scope_mismatch", context.CurrentTier);
+        }
+
+        // Likewise a video native to the physiotherapy library belongs to physiotherapy learners alone, even when it is also
+        // tagged for another profession and even on a package family that skips the scope column below (Medicine crash).
+        if (!explicitlyIncluded
+            && VideoVisibilityScopes.IsPhysiotherapy(video.VisibilityScope)
+            && context.PackageScopes is not null
+            && !context.PackageScopes.Contains(VideoVisibilityScopes.FullPhysiotherapy))
         {
             return new VideoEntitlementResult(false, "visibility_scope_mismatch", context.CurrentTier);
         }
@@ -393,6 +414,7 @@ public sealed class VideoEntitlementService(
                 // exact video.
                 var family = CourseFamilyPolicy.ClassifyVideo(video, extraLabels);
                 if (!explicitlyIncluded
+                    && !libraryMember
                     && (family == CourseFamily.None
                         || (context.CourseFamilies is { } families
                             && families.IsRestricted
@@ -402,6 +424,7 @@ public sealed class VideoEntitlementService(
                 }
             }
             else if (!explicitlyIncluded
+                && !libraryMember
                 && !string.Equals(scope, VideoVisibilityScopes.Shared, StringComparison.OrdinalIgnoreCase)
                 && (context.PackageScopes is not null && !context.PackageScopes.Contains(scope)))
             {

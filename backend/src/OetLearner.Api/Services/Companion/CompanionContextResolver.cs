@@ -134,7 +134,7 @@ public sealed class CompanionContextResolver(
             TargetCountry = goal?.TargetCountry,
             Tier = snapshot.Tier,
             EntitlementScopes = BuildScopes(snapshot),
-            PackageScopes = snapshot.PackageScopes,
+            PackageScopes = WithSamiScopes(snapshot.PackageScopes),
             HasEligibleSubscription = snapshot.HasEligibleSubscription,
             AiCreditsRemaining = creditBalance,
             Locale = NormaliseLocale(user?.Locale),
@@ -163,7 +163,7 @@ public sealed class CompanionContextResolver(
 
         if (!string.IsNullOrWhiteSpace(snapshot.PlanCode)) scopes.Add(snapshot.PlanCode!);
         scopes.AddRange(snapshot.ActiveAddOnCodes);
-        scopes.AddRange(snapshot.PackageScopes);
+        scopes.AddRange(WithSamiScopes(snapshot.PackageScopes));
         scopes.AddRange(snapshot.EnabledModules);
 
         if (snapshot.TutorBookUnlocked) scopes.Add("tutor-book");
@@ -174,6 +174,21 @@ public sealed class CompanionContextResolver(
             .Select(s => s.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// Sami's knowledge sources are tagged FULL_MEDICINE for the medicine-family courses, and a physiotherapy learner read them
+    /// while the physiotherapy plans resolved to FULL_MEDICINE. The Video/Materials libraries now have their own
+    /// FULL_PHYSIOTHERAPY scope (9 Dec 2026); Sami keeps what it served before, so the scope is widened here only.
+    /// </summary>
+    private static IReadOnlySet<string> WithSamiScopes(IReadOnlySet<string> scopes)
+    {
+        if (!scopes.Contains(VideoVisibilityScopes.FullPhysiotherapy)
+            || scopes.Contains(VideoVisibilityScopes.FullMedicine))
+        {
+            return scopes;
+        }
+        return new HashSet<string>(scopes, StringComparer.OrdinalIgnoreCase) { VideoVisibilityScopes.FullMedicine };
     }
 
     private async Task<int> ResolveCreditBalanceAsync(

@@ -330,14 +330,14 @@ public sealed class VideoLibraryLearnerService(
         if (video is null) return null;
 
         var profession = await ResolveProfessionAsync(userId, ct);
-        if (!IsCourseProfessionVisible(video, profession)) return null;
+        var context = await entitlements.ResolveContextAsync(userId, isAdmin: false, ct);
+        if (!IsLibraryMember(context, video) && !IsCourseProfessionVisible(video, profession)) return null;
 
         // Per-user video allocation: explicit ids are retained, while videos first published
         // after the initial scope are automatically included for the growing library.
         var userVideoAccess = await UserVideoAccessScope.LoadAsync(db, userId, ct);
         if (!userVideoAccess.Allows(video)) return null;
 
-        var context = await entitlements.ResolveContextAsync(userId, isAdmin: false, ct);
         if (!CourseContentMatrix.IsVisibleInBasicEnglishScope(
                 video, context.BasicEnglishEntitled, context.ExclusivelyBasicEnglish))
         {
@@ -375,7 +375,7 @@ public sealed class VideoLibraryLearnerService(
         // Entitlement gate: non-entitled premium content must be invisible, not
         // Premium/locked. Free-tier preview handling stays inside Evaluate.
         return published
-            .Where(v => IsCourseProfessionVisible(v, profession))
+            .Where(v => IsLibraryMember(context, v) || IsCourseProfessionVisible(v, profession))
             .Where(userVideoAccess.Allows)
             .Where(v => CourseContentMatrix.IsVisibleInBasicEnglishScope(
                 v, context.BasicEnglishEntitled, context.ExclusivelyBasicEnglish))
@@ -458,6 +458,10 @@ public sealed class VideoLibraryLearnerService(
             return false; // targeting we cannot evaluate is a lock, not a pass
         }
     }
+
+    /// <summary>A video an admin added to a library this learner holds (physiotherapy, 9 Dec 2026): it skips the profession tag.</summary>
+    private static bool IsLibraryMember(VideoAccessContext context, LibraryVideo video)
+        => context.LibraryVideoIds is { Count: > 0 } && context.LibraryVideoIds.Contains(video.Id);
 
     private static bool IsCourseProfessionVisible(LibraryVideo video, string? normalizedProfession)
     {
@@ -569,7 +573,7 @@ public sealed class VideoLibraryLearnerService(
         var siblingAccess = await UserVideoAccessScope.LoadAsync(db, userId, ct);
         var siblingLabels = await LoadCollectionTitlesAsync(siblingIds, ct);
         var visibleIds = visibleSiblings
-            .Where(v => IsCourseProfessionVisible(v, profession))
+            .Where(v => IsLibraryMember(siblingContext, v) || IsCourseProfessionVisible(v, profession))
             .Where(siblingAccess.Allows)
             .Where(v => CourseContentMatrix.IsVisibleInBasicEnglishScope(
                 v, siblingContext.BasicEnglishEntitled, siblingContext.ExclusivelyBasicEnglish))
