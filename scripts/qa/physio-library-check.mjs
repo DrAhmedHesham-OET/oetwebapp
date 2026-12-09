@@ -70,6 +70,23 @@ async function findFolder(admin, name) {
   return null;
 }
 
+/** A folder and everything beneath it: { folders: [{id,status}], files: [{id,status}] } (library browse endpoint, ids and statuses only). */
+async function folderTree(admin, rootId, rootStatus) {
+  const folders = [{ id: rootId, status: rootStatus }];
+  const files = [];
+  const queue = [rootId];
+  while (queue.length) {
+    const id = queue.shift();
+    const view = await admin.get(`${LIB}/materials?folderId=${encodeURIComponent(id)}`);
+    files.push(...view.files.map((f) => ({ id: f.id, status: f.status })));
+    for (const child of view.folders) {
+      folders.push({ id: child.id, status: child.status });
+      queue.push(child.id);
+    }
+  }
+  return { folders, files };
+}
+
 // ── physio-inspect ───────────────────────────────────────────────────────────────────────────────────────────────
 async function inspect(admin) {
   const summary = await admin.get(LIB);
@@ -121,10 +138,11 @@ async function inspect(admin) {
   console.log(`  draft material files by folder: ${JSON.stringify([...byFolder.entries()])}`);
   const folder = await findFolder(admin, EXTRAS_FOLDER);
   if (folder) {
-    const view = await admin.get(`${LIB}/materials?folderId=${encodeURIComponent(folder.id)}`);
-    report.data.extraFolder = { id: folder.id, status: folder.status, native: folder.native, files: view.files.map((f) => ({ id: f.id, status: f.status })) };
-    console.log(`  extra materials folder ${JSON.stringify({ id: folder.id, status: folder.status, native: folder.native, files: view.files.length })}`);
-    check('I7', 'the extra-materials folder holds eight files', view.files.length === 8, `${view.files.length}`);
+    const tree = await folderTree(admin, folder.id, folder.status);
+    report.data.extraFolder = { id: folder.id, status: folder.status, native: folder.native, folders: tree.folders, files: tree.files };
+    const draftFiles = tree.files.filter((f) => f.status !== 'Published').length;
+    console.log(`  extra materials tree ${JSON.stringify({ id: folder.id, status: folder.status, native: folder.native, folders: tree.folders.length, files: tree.files.length, notPublished: draftFiles })}`);
+    check('I7', 'the extra-materials folder (with its sub-folders) holds eight files', tree.files.length === 8, `${tree.files.length}`);
     check('I8', 'the extra-materials folder resolves to the physiotherapy profession', folder.native === true);
   } else {
     check('I7', 'the extra-materials folder exists', false);
@@ -159,14 +177,16 @@ async function publishExtras(admin) {
   const folder = await findFolder(admin, EXTRAS_FOLDER);
   if (!folder) { check('E2', 'the extra-materials folder exists', false); return; }
   if (!folder.native) { check('E2', 'the extra-materials folder is a Physiotherapy folder (not guessed)', false); return; }
-  await admin.put(`/v1/admin/materials/folders/${folder.id}`, { status: 'Published' });
-  const view = await admin.get(`${LIB}/materials?folderId=${encodeURIComponent(folder.id)}`);
-  let published = 0;
-  for (const file of view.files) {
-    if (file.status !== 'Published') await admin.put(`/v1/admin/materials/files/${file.id}`, { status: 'Published' });
-    published += 1;
+  const tree = await folderTree(admin, folder.id, folder.status);
+  for (const f of tree.folders) {
+    if (f.status !== 'Published') await admin.put(`/v1/admin/materials/folders/${f.id}`, { status: 'Published' });
   }
-  check('E2', 'extra-materials folder and its files are published', published === view.files.length && view.files.length > 0, `${published} files`);
+  for (const file of tree.files) {
+    if (file.status !== 'Published') await admin.put(`/v1/admin/materials/files/${file.id}`, { status: 'Published' });
+  }
+  const after = await folderTree(admin, folder.id, 'Published');
+  const allPublished = after.files.length > 0 && after.files.every((f) => f.status === 'Published') && after.folders.slice(1).every((f) => f.status === 'Published');
+  check('E2', 'extra-materials folder, its sub-folders and files are published', allPublished, `${after.files.length} files in ${after.folders.length} folders`);
 }
 
 // ── physio-verify ────────────────────────────────────────────────────────────────────────────────────────────────
