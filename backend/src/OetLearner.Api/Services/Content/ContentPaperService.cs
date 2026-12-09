@@ -765,6 +765,14 @@ public sealed class ContentPaperService(
             throw new InvalidOperationException("Cannot unpublish an archived paper. Restore it first.");
         paper.Status = ContentStatus.Draft;
         if (paper.SubtestCode.Equals("reading", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(paper.PublishedRevisionId))
+        {
+            // The rows are still the retiring revision's rows (published Reading content is immutable) and become editable
+            // from here on: keep its answer keys first if none were stored (a revision published before snapshots existed),
+            // so an attempt still open on it can be marked after the republish (incident 8 Dec 2026).
+            await ReadingRevisionSnapshot.AddAsync(db, paper.Id, paper.PublishedRevisionId, adminId, DateTimeOffset.UtcNow, ct);
+        }
+        if (paper.SubtestCode.Equals("reading", StringComparison.OrdinalIgnoreCase)
             || paper.SubtestCode.Equals("listening", StringComparison.OrdinalIgnoreCase))
         {
             paper.PublishedRevisionId = null;
@@ -891,6 +899,13 @@ public sealed class ContentPaperService(
             // bounded for the varchar(64) column and issue a new one after an
             // Unpublish -> Publish cycle.
             paper.PublishedRevisionId = CreatePublishedRevisionId(paper.Id);
+            if (paper.SubtestCode.Equals("reading", StringComparison.OrdinalIgnoreCase))
+            {
+                // Keep the answer keys of the revision just minted, in this same save, so an attempt that starts on it can
+                // still be marked after the paper is republished (incident 8 Dec 2026). Fail-closed: if the snapshot cannot be
+                // written the publish fails, never a revision whose attempts could be stranded.
+                await ReadingRevisionSnapshot.AddAsync(db, paper.Id, paper.PublishedRevisionId, adminId, now, ct);
+            }
         }
         if (string.Equals(paper.SubtestCode, "speaking", StringComparison.OrdinalIgnoreCase))
         {

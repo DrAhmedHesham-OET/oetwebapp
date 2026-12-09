@@ -43,6 +43,79 @@ public interface IReadingGradingService
         string questionRevisionId,
         string newKeySnapshotJson,
         CancellationToken ct);
+
+    /// <summary>
+    /// Administrator view of an unmarked attempt whose paper was republished after it started: the revision ids, whether the
+    /// stored answer keys of the revision it started on can mark it, and a one-to-one mapping of every answered question to the
+    /// current paper. Null when the attempt does not exist. Read-only.
+    /// </summary>
+    Task<ReadingRevisionHoldView?> GetRevisionHoldAsync(string attemptId, CancellationToken ct);
+
+    /// <summary>
+    /// Marks an unmarked attempt that is held because its paper was republished and no answer-key snapshot exists for the
+    /// revision it started on, against an answer key an administrator reviewed for EVERY answered question. Refuses while any
+    /// answered question lacks a reviewed key or is missing from the current paper. Never changes the attempt's revision, its
+    /// answers, its time or any credit.
+    /// </summary>
+    Task<ReadingGradingResult> ReleaseRevisionHoldAsync(
+        string attemptId,
+        ReadingRevisionHoldReleaseRequest request,
+        string actorId,
+        CancellationToken ct);
+}
+
+/// <summary>One answer key an administrator reviewed against the question the learner actually answered.</summary>
+public sealed record ReadingReviewedKey(
+    string QuestionId,
+    string CorrectAnswerJson,
+    string? AcceptedSynonymsJson,
+    bool Reviewed);
+
+public sealed record ReadingRevisionHoldReleaseRequest(
+    string Reason,
+    IReadOnlyList<ReadingReviewedKey>? Keys);
+
+/// <summary>One answered question of a held attempt, mapped to the current paper (the same question id).</summary>
+public sealed record ReadingRevisionHoldQuestion(
+    string QuestionId,
+    bool InCurrentPaper,
+    string? Part,
+    int? DisplayOrder,
+    string? Type,
+    string? Stem,
+    string? OptionsJson,
+    string LearnerAnswerJson,
+    string? CurrentCorrectAnswerJson,
+    string? CurrentAcceptedSynonymsJson,
+    string? StoredCorrectAnswerJson,
+    string? StoredAcceptedSynonymsJson);
+
+public sealed record ReadingRevisionHoldView(
+    string AttemptId,
+    string PaperId,
+    string Status,
+    bool Marked,
+    string? PinnedRevisionId,
+    string? CurrentRevisionId,
+    bool RevisionChanged,
+    bool Held,
+    string? HoldReason,
+    bool SnapshotAvailable,
+    bool SnapshotUsable,
+    string? SnapshotProblem,
+    bool CanRelease,
+    bool OneToOne,
+    int AnsweredCount,
+    int MissingFromCurrentPaperCount,
+    int CurrentQuestionCount,
+    string NextStep,
+    IReadOnlyList<ReadingRevisionHoldQuestion> Questions);
+
+/// <summary>A refused revision-hold request. <see cref="Status"/> is the HTTP status the endpoint answers with.</summary>
+public sealed class ReadingRevisionHoldException(int status, string code, string message) : InvalidOperationException(message)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
 }
 
 public sealed record ReadingGradingResult(
@@ -77,6 +150,15 @@ public sealed class ReadingGradingService(
 {
     public const string MultipleSelectionReviewReason = "multiple_selection_review_required";
     public const string QuestionIntegrityReviewReason = "question_integrity_review_required";
+
+    /// <summary>The paper was republished after the attempt started and no answer-key snapshot of its revision exists.</summary>
+    public const string RevisionNoSnapshotReason = "paper_revision_changed_no_snapshot";
+
+    /// <summary>A snapshot exists but the paper's questions no longer map one-to-one onto it.</summary>
+    public const string RevisionSnapshotUnusableReason = "paper_revision_changed_snapshot_unusable";
+
+    private const string PinnedSnapshotSource = "snapshot";
+    private const string ReviewedKeysSource = "reviewed_keys";
 
     public static bool IsIntegrityReviewReason(string? reason)
         => reason is MultipleSelectionReviewReason or QuestionIntegrityReviewReason;
@@ -143,23 +225,420 @@ public sealed class ReadingGradingService(
             new KeyCorrection(questionRevisionId.Trim(), newKeySnapshotJson));
     }
 
+    // ── Revision hold (incident 8 Dec 2026) ─────────────────────────────────────
+
+    public async Task<ReadingRevisionHoldView?> GetRevisionHoldAsync(string attemptId, CancellationToken ct)
+    {
+        var attempt = await db.ReadingAttempts.AsNoTracking()
+            .Include(a => a.Answers)
+            .FirstOrDefaultAsync(a => a.Id == attemptId, ct);
+        if (attempt is null) return null;
+
+        var currentRevision = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == attempt.PaperId)
+            .Select(p => p.PublishedRevisionId)
+            .SingleOrDefaultAsync(ct);
+        var revisionChanged = attempt.PaperRevisionId is not null
+            && !string.Equals(attempt.PaperRevisionId, currentRevision, StringComparison.Ordinal);
+        var marked = attempt.RawScore is not null || attempt.Status == ReadingAttemptStatus.Submitted;
+
+        var (questions, partCodeByPartId) = await LoadPaperQuestionsAsync(attempt.PaperId, ct);
+        var questionById = questions.ToDictionary(q => q.Id, StringComparer.Ordinal);
+        var isSubset = IsSubsetPracticeMode(attempt.Mode);
+        var scopeIds = ParseScopeQuestionIds(attempt);
+        var graded = isSubset
+            ? questions.Where(q => scopeIds?.Contains(q.Id) == true).ToList()
+            : questions;
+
+        ReadingRevisionSnapshot.Keys? snapshot = null;
+        (string Reason, string Detail)? problem = null;
+        if (revisionChanged)
+        {
+            snapshot = await ReadingRevisionSnapshot.ReadAsync(db, attempt.PaperId, attempt.PaperRevisionId!, ct);
+            problem = DescribeSnapshotProblem(snapshot, attempt, questions, graded, isSubset);
+        }
+
+        var storedById = snapshot?.Questions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var rows = new List<(int PartOrder, int Order, ReadingRevisionHoldQuestion Row)>();
+        foreach (var answer in attempt.Answers)
+        {
+            ReadingRevisionSnapshot.Entry? stored = null;
+            storedById?.TryGetValue(answer.ReadingQuestionId, out stored);
+            var inCurrent = questionById.TryGetValue(answer.ReadingQuestionId, out var current);
+            ReadingPartCode? partCode = inCurrent
+                ? partCodeByPartId.GetValueOrDefault(current!.ReadingPartId, ReadingPartCode.A)
+                : null;
+            rows.Add((
+                partCode is null ? int.MaxValue : (int)partCode.Value,
+                inCurrent ? current!.DisplayOrder : int.MaxValue,
+                new ReadingRevisionHoldQuestion(
+                    answer.ReadingQuestionId,
+                    inCurrent,
+                    partCode?.ToString(),
+                    inCurrent ? (int?)current!.DisplayOrder : null,
+                    inCurrent ? current!.QuestionType.ToString() : stored?.Type,
+                    inCurrent ? current!.Stem : null,
+                    inCurrent ? current!.OptionsJson : stored?.OptionsJson,
+                    answer.UserAnswerJson,
+                    inCurrent ? current!.CorrectAnswerJson : null,
+                    inCurrent ? current!.AcceptedSynonymsJson : null,
+                    stored?.CorrectAnswerJson,
+                    stored?.AcceptedSynonymsJson)));
+        }
+
+        var ordered = rows
+            .OrderBy(r => r.PartOrder)
+            .ThenBy(r => r.Order)
+            .ThenBy(r => r.Row.QuestionId, StringComparer.Ordinal)
+            .Select(r => r.Row)
+            .ToList();
+        var missing = ordered.Count(r => !r.InCurrentPaper);
+        var snapshotUsable = revisionChanged && problem is null;
+        var flaggedForRevision = attempt.RequiresAdminReview
+            && attempt.AdminReviewReason?.StartsWith("paper_revision_changed", StringComparison.Ordinal) == true;
+        var canRelease = !marked
+            && revisionChanged
+            && attempt.Status != ReadingAttemptStatus.Abandoned
+            && !snapshotUsable
+            && missing == 0;
+
+        string nextStep;
+        if (marked)
+            nextStep = "This attempt already has a result; there is nothing to release.";
+        else if (!revisionChanged)
+            nextStep = "The paper has not changed since this attempt started; it is marked normally when the learner submits.";
+        else if (attempt.Status == ReadingAttemptStatus.Abandoned)
+            nextStep = "This attempt was abandoned; it cannot be marked.";
+        else if (snapshotUsable)
+            nextStep = "The stored answer keys of the revision this attempt started on can mark it; the learner submits again and it is marked from them. No release is needed.";
+        else if (missing > 0)
+            nextStep = $"{missing} answered question(s) are not in the current paper; this attempt cannot be released.";
+        else
+            nextStep = "Review the answer key of each answered question against the question the learner saw, then POST "
+                + "/v1/admin/reading/attempts/{id}/revision-hold/release with a reviewed key for every answered question.";
+
+        return new ReadingRevisionHoldView(
+            attempt.Id,
+            attempt.PaperId,
+            attempt.Status.ToString(),
+            marked,
+            attempt.PaperRevisionId,
+            currentRevision,
+            revisionChanged,
+            flaggedForRevision,
+            flaggedForRevision ? attempt.AdminReviewReason : null,
+            snapshot is not null,
+            snapshotUsable,
+            problem?.Detail,
+            canRelease,
+            missing == 0,
+            ordered.Count,
+            missing,
+            questions.Count,
+            nextStep,
+            ordered);
+    }
+
+    public async Task<ReadingGradingResult> ReleaseRevisionHoldAsync(
+        string attemptId,
+        ReadingRevisionHoldReleaseRequest request,
+        string actorId,
+        CancellationToken ct)
+    {
+        var reason = request?.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ReadingRevisionHoldException(400, "reading_revision_release_reason_required", "A reason for releasing this attempt is required.");
+
+        var attempt = await db.ReadingAttempts
+            .Include(a => a.Answers)
+            .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
+            ?? throw new ReadingRevisionHoldException(404, "reading_attempt_not_found", "Reading attempt not found.");
+        if (attempt.RawScore is not null || attempt.Status == ReadingAttemptStatus.Submitted)
+            throw new ReadingRevisionHoldException(409, "reading_attempt_already_marked", "This attempt already has a result; there is nothing to release.");
+        if (attempt.Status == ReadingAttemptStatus.Abandoned)
+            throw new ReadingRevisionHoldException(409, "reading_attempt_abandoned", "This attempt was abandoned; it cannot be marked.");
+
+        var currentRevision = await db.ContentPapers.AsNoTracking()
+            .Where(p => p.Id == attempt.PaperId)
+            .Select(p => p.PublishedRevisionId)
+            .SingleOrDefaultAsync(ct);
+        if (attempt.PaperRevisionId is null
+            || string.Equals(attempt.PaperRevisionId, currentRevision, StringComparison.Ordinal))
+        {
+            throw new ReadingRevisionHoldException(409, "reading_revision_not_changed",
+                "The paper has not changed since this attempt started; it is marked normally when the learner submits.");
+        }
+
+        var (questions, _) = await LoadPaperQuestionsAsync(attempt.PaperId, ct);
+        var questionById = questions.ToDictionary(q => q.Id, StringComparer.Ordinal);
+        var isSubset = IsSubsetPracticeMode(attempt.Mode);
+        var scopeIds = ParseScopeQuestionIds(attempt);
+        var graded = isSubset
+            ? questions.Where(q => scopeIds?.Contains(q.Id) == true).ToList()
+            : questions;
+
+        // A usable stored snapshot marks the attempt from the keys it was answered against: no administrator key is needed
+        // and none is ever preferred to it.
+        var snapshot = await ReadingRevisionSnapshot.ReadAsync(db, attempt.PaperId, attempt.PaperRevisionId, ct);
+        if (DescribeSnapshotProblem(snapshot, attempt, questions, graded, isSubset) is null)
+        {
+            throw new ReadingRevisionHoldException(409, "reading_revision_snapshot_available",
+                "The stored answer keys of the revision this attempt started on can mark it; the learner submits again. No release is needed.");
+        }
+
+        var missing = attempt.Answers
+            .Select(a => a.ReadingQuestionId)
+            .Where(id => !questionById.ContainsKey(id))
+            .ToList();
+        if (missing.Count > 0)
+        {
+            throw new ReadingRevisionHoldException(409, "reading_revision_answer_missing_from_paper",
+                $"{missing.Count} answered question(s) are not in the current paper ({string.Join(", ", missing.Take(10))}); this attempt cannot be released.");
+        }
+
+        var supplied = new Dictionary<string, ReadingReviewedKey>(StringComparer.Ordinal);
+        foreach (var key in request!.Keys ?? [])
+        {
+            var questionId = key?.QuestionId?.Trim();
+            if (key is null || string.IsNullOrWhiteSpace(questionId))
+                throw new ReadingRevisionHoldException(400, "reading_revision_key_invalid", "Every reviewed key needs a question id.");
+            if (!supplied.TryAdd(questionId, key))
+                throw new ReadingRevisionHoldException(400, "reading_revision_key_duplicate", $"More than one key was given for question {questionId}.");
+        }
+
+        var answeredIds = attempt.Answers.Select(a => a.ReadingQuestionId).ToHashSet(StringComparer.Ordinal);
+        var notAnswered = supplied.Keys.Where(id => !answeredIds.Contains(id)).ToList();
+        if (notAnswered.Count > 0)
+        {
+            throw new ReadingRevisionHoldException(400, "reading_revision_key_not_for_answered_question",
+                $"Keys were given for question(s) the learner did not answer: {string.Join(", ", notAnswered.Take(10))}.");
+        }
+
+        var unreviewed = answeredIds
+            .Where(id => !supplied.TryGetValue(id, out var given) || !given.Reviewed)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+        if (unreviewed.Count > 0)
+        {
+            throw new ReadingRevisionHoldException(400, "reading_revision_reviewed_key_required",
+                $"A reviewed key is required for every answered question. Missing or not marked reviewed: {string.Join(", ", unreviewed.Take(10))}"
+                + (unreviewed.Count > 10 ? $" and {unreviewed.Count - 10} more." : "."));
+        }
+
+        var keyed = new Dictionary<string, ReadingQuestion>(StringComparer.Ordinal);
+        foreach (var (questionId, key) in supplied)
+        {
+            if (string.IsNullOrWhiteSpace(key.CorrectAnswerJson))
+                throw new ReadingRevisionHoldException(400, "reading_revision_key_invalid", $"The reviewed key for question {questionId} has no correct answer.");
+
+            ReadingQuestion corrected;
+            try
+            {
+                corrected = ApplyKeyCorrection(
+                    questionById[questionId],
+                    JsonSerializer.Serialize(new
+                    {
+                        correctAnswerJson = key.CorrectAnswerJson,
+                        acceptedSynonymsJson = key.AcceptedSynonymsJson,
+                    }));
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                throw new ReadingRevisionHoldException(400, "reading_revision_key_invalid", $"The reviewed key for question {questionId} could not be read.");
+            }
+
+            var invalid = GetQuestionIntegrityReason(corrected);
+            if (invalid is not null)
+            {
+                throw new ReadingRevisionHoldException(400, "reading_revision_reviewed_key_invalid",
+                    $"The reviewed key for question {questionId} is not a valid key for that question ({invalid}). The key is the stored JSON, for example \"B\" including the quotes.");
+            }
+
+            keyed[questionId] = corrected;
+        }
+
+        // The hold the grader raised is lifted by the release itself; any other review flag stays and is recomputed below.
+        if (attempt.RequiresAdminReview
+            && attempt.AdminReviewReason?.StartsWith("paper_revision_changed", StringComparison.Ordinal) == true)
+        {
+            attempt.RequiresAdminReview = false;
+            attempt.AdminReviewReason = null;
+            attempt.AdminReviewFlaggedAt = null;
+        }
+
+        // The learner pressed submit around their last activity; a release days later must not stretch the attempt's time.
+        attempt.SubmittedAt ??= attempt.LastActivityAt;
+
+        return await GradeAndPersistAsync(
+            attempt,
+            auditAction: null,
+            ct,
+            keyCorrection: null,
+            new PinnedKeys(ReviewedKeysSource, keyed, actorId, reason));
+    }
+
+    private async Task<(List<ReadingQuestion> Questions, Dictionary<string, ReadingPartCode> PartCodes)> LoadPaperQuestionsAsync(
+        string paperId,
+        CancellationToken ct)
+    {
+        var partCodeByPartId = await db.ReadingParts.AsNoTracking()
+            .Where(p => p.PaperId == paperId)
+            .ToDictionaryAsync(p => p.Id, p => p.PartCode, ct);
+        var partIds = partCodeByPartId.Keys.ToList();
+        var questions = await db.ReadingQuestions.AsNoTracking()
+            .Where(q => partIds.Contains(q.ReadingPartId))
+            .ToListAsync(ct);
+        return (questions, partCodeByPartId);
+    }
+
+    /// <summary>
+    /// Why the stored snapshot cannot mark this attempt, or null when it can: no snapshot, or the paper's questions changed so
+    /// much that the stored keys no longer map one-to-one onto it (a question added, removed, replaced or moved to another
+    /// part, or an answered question that left the paper). Either way the attempt is held, never marked from the current keys.
+    /// </summary>
+    private static (string Reason, string Detail)? DescribeSnapshotProblem(
+        ReadingRevisionSnapshot.Keys? snapshot,
+        ReadingAttempt attempt,
+        IReadOnlyList<ReadingQuestion> questions,
+        IReadOnlyList<ReadingQuestion> gradedQuestions,
+        bool isSubsetPracticeMode)
+    {
+        if (snapshot is null)
+        {
+            return (RevisionNoSnapshotReason,
+                "No answer-key snapshot was stored for the revision this attempt started on.");
+        }
+
+        var stored = snapshot.Questions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var currentIds = questions.Select(q => q.Id).ToHashSet(StringComparer.Ordinal);
+        if (!isSubsetPracticeMode
+            && (stored.Count != currentIds.Count || currentIds.Any(id => !stored.ContainsKey(id))))
+        {
+            return (RevisionSnapshotUnusableReason,
+                "The paper's questions changed since the stored revision (a question was added, removed or replaced).");
+        }
+
+        foreach (var q in gradedQuestions)
+        {
+            if (!stored.TryGetValue(q.Id, out var entry))
+            {
+                return (RevisionSnapshotUnusableReason,
+                    $"Question {q.Id} is not in the stored revision.");
+            }
+
+            if (!string.Equals(entry.PartId, q.ReadingPartId, StringComparison.Ordinal))
+            {
+                return (RevisionSnapshotUnusableReason,
+                    $"Question {q.Id} moved to a different part since the stored revision.");
+            }
+        }
+
+        if (attempt.Answers.Any(a => !currentIds.Contains(a.ReadingQuestionId)))
+        {
+            return (RevisionSnapshotUnusableReason,
+                "An answered question is no longer in the paper.");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Flags an UNMARKED attempt that cannot be marked because its paper was republished (reason code on
+    /// <see cref="ReadingAttempt.AdminReviewReason"/>) and records the one-to-one mapping of its answered questions to the
+    /// current paper in one audit row. It writes no mark and changes no answer, time or credit. An attempt that already has a
+    /// result is only refused, never flagged.
+    /// </summary>
+    private async Task HoldAttemptAsync(
+        ReadingAttempt attempt,
+        (string Reason, string Detail) problem,
+        string? currentRevision,
+        IReadOnlyList<ReadingQuestion> questions,
+        IReadOnlyDictionary<string, ReadingPartCode> partCodeByPartId,
+        CancellationToken ct)
+    {
+        if (attempt.RawScore is not null || attempt.Status == ReadingAttemptStatus.Submitted) return;
+        // Already held (for this or another reason): the earlier flag and its audit row stand.
+        if (attempt.RequiresAdminReview) return;
+
+        var now = DateTimeOffset.UtcNow;
+        attempt.RequiresAdminReview = true;
+        attempt.AdminReviewReason = problem.Reason;
+        attempt.AdminReviewFlaggedAt = now;
+
+        var questionById = questions.ToDictionary(q => q.Id, StringComparer.Ordinal);
+        var mapping = attempt.Answers
+            .Select(a =>
+            {
+                var present = questionById.TryGetValue(a.ReadingQuestionId, out var current);
+                return new
+                {
+                    questionId = a.ReadingQuestionId,
+                    inCurrentPaper = present,
+                    part = present
+                        ? partCodeByPartId.GetValueOrDefault(current!.ReadingPartId, ReadingPartCode.A).ToString()
+                        : null,
+                    displayOrder = present ? (int?)current!.DisplayOrder : null,
+                    type = present ? current!.QuestionType.ToString() : null,
+                };
+            })
+            .OrderBy(m => m.part, StringComparer.Ordinal)
+            .ThenBy(m => m.displayOrder)
+            .ToList();
+        var missingCount = mapping.Count(m => !m.inCurrentPaper);
+
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now,
+            ActorId = attempt.UserId,
+            ActorName = "ReadingGradingService",
+            Action = "reading.marking.revision_hold",
+            ResourceType = "ReadingAttempt",
+            ResourceId = attempt.Id,
+            Details = JsonSerializer.Serialize(new
+            {
+                attemptId = attempt.Id,
+                paperId = attempt.PaperId,
+                reason = problem.Reason,
+                detail = problem.Detail,
+                pinnedRevisionId = attempt.PaperRevisionId,
+                currentRevisionId = currentRevision,
+                mode = attempt.Mode.ToString(),
+                answered = mapping.Count,
+                currentQuestionCount = questions.Count,
+                oneToOne = missingCount == 0,
+                missingFromCurrentPaper = missingCount,
+                mapping,
+            }),
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent autosave touched the attempt. The flag is written again on the learner's next submit.
+            db.ChangeTracker.Clear();
+            logger.LogInformation(
+                "Reading attempt {AttemptId} revision-hold flag lost a concurrency race; it is recorded on the next submit.",
+                attempt.Id);
+        }
+    }
+
     private async Task<ReadingGradingResult> GradeAndPersistAsync(
         ReadingAttempt attempt,
         string? auditAction,
         CancellationToken ct,
-        KeyCorrection? keyCorrection)
+        KeyCorrection? keyCorrection,
+        PinnedKeys? reviewedKeys = null)
     {
         var currentPaperRevision = await db.ContentPapers.AsNoTracking()
             .Where(p => p.Id == attempt.PaperId)
             .Select(p => p.PublishedRevisionId)
             .SingleOrDefaultAsync(ct);
-        if (keyCorrection is null
-            && attempt.PaperRevisionId is not null
-            && !string.Equals(attempt.PaperRevisionId, currentPaperRevision, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "The published Reading question revision changed after this attempt started. The attempt is held for controlled re-marking.");
-        }
+        var revisionMoved = attempt.PaperRevisionId is not null
+            && !string.Equals(attempt.PaperRevisionId, currentPaperRevision, StringComparison.Ordinal);
 
         // Load all questions for the paper (single round-trip)
         var partIds = await db.ReadingParts
@@ -187,6 +666,45 @@ public sealed class ReadingGradingService(
             ? questions.Where(q => scopeQuestionIds?.Contains(q.Id) == true).ToList()
             : questions;
 
+        // The paper was republished after this attempt started (incident 8 Dec 2026). The attempt is marked against the answer
+        // keys of the revision it started on, from the snapshot stored when that revision was published; it is NEVER marked
+        // against the current keys. With no usable snapshot the attempt is held (flagged, no mark written) until an
+        // administrator releases it against reviewed keys. A governed single-key correction (keyCorrection) and an
+        // administrator release (reviewedKeys) carry their own authority and skip this.
+        var pinned = reviewedKeys;
+        if (pinned is null && keyCorrection is null && revisionMoved)
+        {
+            // An attempt that already has a result is never re-marked here against the current keys (accepted-answer
+            // recalculation, subset re-grade): that stays a controlled re-mark (a governed key correction), exactly as before.
+            if (attempt.RawScore is not null)
+            {
+                throw new ReadingAttemptException(
+                    "reading_attempt_revision_held",
+                    "The published Reading question revision changed after this attempt started. The attempt is held for controlled re-marking.");
+            }
+
+            var snapshot = await ReadingRevisionSnapshot.ReadAsync(db, attempt.PaperId, attempt.PaperRevisionId!, ct);
+            var problem = DescribeSnapshotProblem(snapshot, attempt, questions, gradedQuestions, isSubsetPracticeMode);
+            if (problem is { } blocked)
+            {
+                await HoldAttemptAsync(attempt, blocked, currentPaperRevision, questions, partCodeByPartId, ct);
+                throw new ReadingAttemptException(
+                    "reading_attempt_revision_held",
+                    "This Reading paper was updated after you started, so your result cannot be calculated automatically. "
+                        + "Your answers are saved and your attempt is held for review.");
+            }
+
+            var storedByQuestion = snapshot!.Questions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+            pinned = new PinnedKeys(
+                PinnedSnapshotSource,
+                gradedQuestions.ToDictionary(
+                    q => q.Id,
+                    q => ReadingRevisionSnapshot.ToGradingQuestion(q, storedByQuestion[q.Id]),
+                    StringComparer.Ordinal),
+                ActorId: null,
+                Reason: null);
+        }
+
         var policy = await ResolvePolicyForAttemptAsync(attempt, ct);
         var details = new List<ReadingAnswerResult>(gradedQuestions.Count);
         var multipleSelectionIssues = new List<MultipleSelectionIntegrityIssue>();
@@ -196,11 +714,15 @@ public sealed class ReadingGradingService(
         long maxRawTotal = 0;
         foreach (var q in gradedQuestions)
         {
-            maxRawTotal += q.Points;
             ReadingAnswer? answer = answersByQuestionId.GetValueOrDefault(q.Id);
+            // The question as it is marked: the governed single-key correction, the stored / reviewed key of the revision the
+            // attempt started on, or the current row. Points and type come from the same source as the key.
             var gradingQuestion = keyCorrection?.QuestionRevisionId == q.Id
                 ? ApplyKeyCorrection(q, keyCorrection.NewKeySnapshotJson)
-                : q;
+                : pinned is not null && pinned.Questions.TryGetValue(q.Id, out var pinnedQuestion)
+                    ? pinnedQuestion
+                    : q;
+            maxRawTotal += gradingQuestion.Points;
             var questionIntegrityReason = GetQuestionIntegrityReason(gradingQuestion);
             if (questionIntegrityReason is not null)
             {
@@ -219,10 +741,10 @@ public sealed class ReadingGradingService(
                 invalidCount++;
                 details.Add(new(
                     q.Id,
-                    q.QuestionType.ToString(),
+                    gradingQuestion.QuestionType.ToString(),
                     false,
                     0,
-                    q.Points,
+                    gradingQuestion.Points,
                     QuestionIntegrityReviewReason,
                     IsInvalid: true));
                 continue;
@@ -231,7 +753,7 @@ public sealed class ReadingGradingService(
             if (answer is null)
             {
                 unanswered++;
-                details.Add(new(q.Id, q.QuestionType.ToString(), false, 0, q.Points));
+                details.Add(new(q.Id, gradingQuestion.QuestionType.ToString(), false, 0, gradingQuestion.Points));
                 continue;
             }
 
@@ -256,10 +778,10 @@ public sealed class ReadingGradingService(
                 invalidCount++;
                 details.Add(new(
                     q.Id,
-                    q.QuestionType.ToString(),
+                    gradingQuestion.QuestionType.ToString(),
                     false,
                     0,
-                    q.Points,
+                    gradingQuestion.Points,
                     answer.MissReason,
                     IsInvalid: true));
                 continue;
@@ -295,14 +817,14 @@ public sealed class ReadingGradingService(
                         questionNumber = q.DisplayOrder,
                         acceptedVariant,
                         policyNormalisation = policy.ShortAnswerNormalisation,
-                        caseSensitive = EffectiveCaseSensitive(q, policy),
+                        caseSensitive = EffectiveCaseSensitive(gradingQuestion, policy),
                         policyVersionId = attempt.MarkingPolicyVersionId,
                     }),
                 });
             }
             raw += pts;
             if (isCorrect) correctCount++; else incorrectCount++;
-            details.Add(new(q.Id, q.QuestionType.ToString(), isCorrect, pts, q.Points, answer.MissReason));
+            details.Add(new(q.Id, gradingQuestion.QuestionType.ToString(), isCorrect, pts, gradingQuestion.Points, answer.MissReason));
         }
 
         var maxRaw = maxRawTotal > int.MaxValue
@@ -403,6 +925,40 @@ public sealed class ReadingGradingService(
                     reason = QuestionIntegrityReviewReason,
                     attemptId = attempt.Id,
                     issues = questionIntegrityIssues,
+                }),
+            });
+        }
+
+        if (pinned is not null)
+        {
+            // The mark came from the keys of the revision the attempt started on, not from the current paper. One audit row
+            // names the source so the result can always be traced (reading.marking.pinned_revision_used for the stored
+            // snapshot, reading.marking.revision_hold_released for an administrator's reviewed keys).
+            var released = pinned.Source == ReviewedKeysSource;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorId = pinned.ActorId ?? attempt.UserId,
+                ActorName = pinned.ActorId ?? "ReadingGradingService",
+                Action = released
+                    ? "reading.marking.revision_hold_released"
+                    : "reading.marking.pinned_revision_used",
+                ResourceType = "ReadingAttempt",
+                ResourceId = attempt.Id,
+                Details = JsonSerializer.Serialize(new
+                {
+                    attemptId = attempt.Id,
+                    paperId = attempt.PaperId,
+                    pinnedRevisionId = attempt.PaperRevisionId,
+                    currentRevisionId = currentPaperRevision,
+                    source = pinned.Source,
+                    reason = pinned.Reason,
+                    questionsMarkedFromKeys = pinned.Questions.Count,
+                    rawScore = raw,
+                    maxRawScore = attempt.MaxRawScore,
+                    scaledScore = attempt.ScaledScore,
+                    mode = attempt.Mode.ToString(),
                 }),
             });
         }
@@ -1606,6 +2162,17 @@ public sealed class ReadingGradingService(
     }
 
     private sealed record KeyCorrection(string QuestionRevisionId, string NewKeySnapshotJson);
+
+    /// <summary>
+    /// The questions as they are marked when the paper was republished after the attempt started: the stored snapshot of the
+    /// revision the attempt started on (<see cref="PinnedSnapshotSource"/>) or the keys an administrator reviewed
+    /// (<see cref="ReviewedKeysSource"/>). Keyed by question id.
+    /// </summary>
+    private sealed record PinnedKeys(
+        string Source,
+        IReadOnlyDictionary<string, ReadingQuestion> Questions,
+        string? ActorId,
+        string? Reason);
 
     private sealed record MultipleSelectionIntegrityIssue(
         string QuestionId,

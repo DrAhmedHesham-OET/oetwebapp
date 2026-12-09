@@ -180,6 +180,54 @@ public static class ReadingTutorAdminEndpoints
         // ── Assignment workflow ──────────────────────────────────────────
         if (isAdmin)
         {
+            // ── Revision hold (incident 8 Dec 2026) ──────────────────────
+            // An attempt whose paper was republished after it started and that has no stored answer-key snapshot is held
+            // (no mark, answers / time / credits untouched). GET shows the revision ids and a one-to-one mapping of every
+            // answered question to the current paper; POST releases it against a reviewed key for EVERY answered question.
+            Read(group.MapGet("/attempts/{attemptId}/revision-hold", async (
+                string attemptId, IReadingGradingService grading, CancellationToken ct) =>
+            {
+                var view = await grading.GetRevisionHoldAsync(attemptId, ct);
+                return view is null ? Results.NotFound() : Results.Ok(view);
+            }), isAdmin);
+
+            Write(group.MapPost("/attempts/{attemptId}/revision-hold/release", async (
+                string attemptId,
+                ReadingRevisionHoldReleaseRequest body,
+                HttpContext http,
+                IReadingGradingService grading,
+                CancellationToken ct) =>
+            {
+                if (body is null || string.IsNullOrWhiteSpace(body.Reason))
+                    return new ApiErrorResult(400, "reading_revision_release_reason_required", "reason is required.");
+
+                try
+                {
+                    var graded = await grading.ReleaseRevisionHoldAsync(attemptId, body, CurrentUserId(http), ct);
+                    return Results.Ok(new
+                    {
+                        attemptId,
+                        rawScore = graded.RawScore,
+                        maxRawScore = graded.MaxRawScore,
+                        scaledScore = graded.ScaledScore,
+                        grade = graded.GradeLetter,
+                        correctCount = graded.CorrectCount,
+                        incorrectCount = graded.IncorrectCount,
+                        unansweredCount = graded.UnansweredCount,
+                        invalidCount = graded.InvalidCount,
+                        scoreConversionErrorCode = graded.ScoreConversionErrorCode,
+                    });
+                }
+                catch (ReadingRevisionHoldException ex)
+                {
+                    return new ApiErrorResult(ex.Status, ex.Code, ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(400, "reading_revision_release_rejected", ApiErrorResult.SafeMessage(ex, "The release was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
+
             Write(group.MapPost("/assignments", async (
                 ReadingAssignmentCreateRequest body,
                 HttpContext http,
