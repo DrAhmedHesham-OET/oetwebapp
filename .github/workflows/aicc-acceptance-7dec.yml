@@ -28,6 +28,8 @@ on:
           - vet-grade
           - packs-release
           - radiography-grade
+          - rereview-reconcile
+          - repeatability
           - export-check
           - bulk
           - bulk-convert
@@ -95,6 +97,7 @@ jobs:
           QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
+          QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
           QA_PAPER_SETS: ${{ github.event.inputs.paper_sets }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}

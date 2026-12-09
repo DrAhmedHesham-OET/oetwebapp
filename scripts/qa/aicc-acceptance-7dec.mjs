@@ -12,6 +12,8 @@
 //   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
 //   packs-release  creates and approves the owner-approved (9 Dec 2026) Veterinary and Radiography transfer packs, only with QA_CONFIRM_VET_APPROVE=yes
 //   radiography-grade  one paid full assessment of an invented Radiography transfer letter
+//   repeatability  paid: the Veterinary letter graded 3x and a non-key omission graded 3x (budget QA_MAX_USD, default 3)
+//   rereview-reconcile  read only: the 38 re-reviewed letters (QA_REREVIEW_IDS) joined to their terminal outcome and stored criteria
 //   vet-grade      paid: a full assessment of a synthetic Veterinary routine-referral letter
 //   export-check   free: the candidate case-notes PDF (item 2): the layout gate on every Writing version, a clean export of a draft
 //                  must be refused, and REVIEW copies (marked as drafts) measured for pages, last-page fill and the task box
@@ -51,7 +53,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'bulk', 'bulk-convert', 'bulk-retry']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'bulk', 'bulk-convert', 'bulk-retry']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1028,6 +1030,42 @@ async function vetGrade() {
   }
 }
 
+// ───────────────────────── rereview-reconcile (free, read-only; final acceptance audit 8 Dec 2026) ─────────────────────────
+// Joins each of the 38 letters the owner had re-reviewed (1 Dec 2026) to its terminal audit outcome and to the stored
+// six-criterion result with the rule-pack, model and calibration versions frozen on it. Ids come from the temporary secret
+// QA_REREVIEW_IDS. It queues nothing and changes no grade. Ids, actions and integers only; no letter or finding text.
+async function rereviewReconcile() {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const ids = [...new Set((process.env.QA_REREVIEW_IDS || '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => uuid.test(s)))];
+  check('RR0', `letters named: ${ids.length}`, ids.length > 0 ? 'INFO' : 'BLOCKED');
+  const rows = [];
+  for (const id of ids) {
+    const audit = await admin.get(`/v1/admin/audit-logs?search=${id}&pageSize=100`).catch(() => null);
+    const events = (audit?.items ?? []).filter((e) => String(e.action).startsWith('writing.rereview.') && String(e.resource).toLowerCase() === id);
+    const terminal = events.filter((e) => /\.(applied|kept_existing|refused)$/.test(e.action)).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+    const last = terminal[0];
+    let summary = null;
+    try { summary = JSON.parse(last?.details ?? '{}').summary ?? null; } catch { /* unreadable details: action and time still count */ }
+    const r = await adminTry(`/v1/admin/writing/assessment-v11/reports/${id}`);
+    const report = r && !r.error ? r : null;
+    const row = {
+      id, outcome: last ? last.action.replace('writing.rereview.', '') : 'no_terminal_outcome', at: last?.timestamp ?? null,
+      terminalEvents: terminal.length, otherEvents: events.length - terminal.length,
+      rawBefore: summary?.rawBefore ?? null, rawAfter: summary?.rawAfter ?? null, scaledBefore: summary?.scaledBefore ?? null, scaledAfter: summary?.scaledAfter ?? null,
+      criteria: report ? [report.purposeScore, report.contentScore, report.concisenessClarityScore, report.genreStyleScore, report.organisationLayoutScore, report.languageScore] : null,
+      score: report?.estimatedPracticeScore ?? null, status: report?.status ?? null,
+      rulePack: report?.rulePackVersion ?? null, model: report?.modelVersion ?? null, calibration: report?.calibrationSetVersion ?? null,
+    };
+    rows.push(row);
+    say(`    ${id}: ${row.outcome} ${row.at ?? ''} raw ${row.rawBefore ?? '-'}->${row.rawAfter ?? '-'} scaled ${row.scaledBefore ?? '-'}->${row.scaledAfter ?? '-'}; stored [${row.criteria?.join(',') ?? 'no report'}] = ${row.score ?? '-'} (${row.status ?? '-'}); versions ${row.rulePack ?? '-'} | ${row.model ?? '-'} | ${row.calibration ?? '-'}`);
+  }
+  report.data.rereviewReconcile = rows;
+  const by = (o) => rows.filter((r) => r.outcome === o).length;
+  const lowered = rows.filter((r) => r.scaledAfter != null && r.scaledBefore != null && r.scaledAfter < r.scaledBefore).length;
+  check('RR1', `applied ${by('applied')}, kept existing ${by('kept_existing')}, refused ${by('refused')}, no terminal outcome ${by('no_terminal_outcome')}; lowered ${lowered}; with a stored six-criterion result ${rows.filter((r) => r.criteria).length}`,
+    by('no_terminal_outcome') === 0 && lowered === 0 ? 'PASS' : 'INFO');
+}
+
 // Invented Radiography transfer (9 Dec 2026): no real patient or clinician. Run after packs-release approves the transfer pack.
 const RADIO_TASK = "Using the information in the case notes, write a letter to Ms Helen Ward, Superintendent Radiographer, Radiology Department, Eastbrook General Hospital, 14 Mill Lane, Eastbrook, transferring Mr Peter Lang's ongoing imaging care. In your answer: expand the relevant notes into complete sentences; do not use note form; use letter format. The body of the letter should be approximately 180-200 words.";
 const RADIO_NOTES = [
@@ -1069,6 +1107,46 @@ async function radiographyGrade() {
     report.data.radiographyGrade.refusal = { code: error?.code ?? null, status: error?.status ?? null, detail: error?.detail ?? message(error) };
     check('G2', `refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}): ${error?.detail ?? message(error)}`, 'BLOCKED');
   }
+}
+
+// ───────────────────────── repeatability (paid; final acceptance audit 8 Dec 2026) ─────────────────────────
+// The same invented Veterinary letter graded QA_REPEATS times (default 3), and the same letter with ONE non-key detail removed
+// (the 3 kg weight gain over the past year) graded as often, to show (a) how far repeated grades of one letter move and
+// (b) that a non-key omission does not move Content more than run-to-run noise. Needs the Veterinary pack (packs-release).
+// Refuses when the summed estimate passes QA_MAX_USD (default 3); stops starting runs once actual spend passes it.
+const VET_LETTER_OMITTED = VET_LETTER.replace('She has gained 3 kg over the past year and now weighs 34 kg.', 'She now weighs 34 kg.');
+
+async function repeatability() {
+  const n = Math.min(Math.max(Number(process.env.QA_REPEATS || 3), 1), 5);
+  const budget = Number(process.env.QA_MAX_USD || 3);
+  const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
+  const each = Number(estimates?.full?.usd ?? 0);
+  const profession = (estimates?.professions ?? []).find((p) => /veterinary/i.test(String(p))) ?? 'Veterinary';
+  check('RP0', `${n} x original + ${n} x omission; estimate ${usd(each)} each, ${usd(each * 2 * n)} in all; budget ${usd(budget)}; omission changes the letter: ${VET_LETTER_OMITTED !== VET_LETTER}`,
+    VET_LETTER_OMITTED !== VET_LETTER && each * 2 * n <= budget ? 'INFO' : 'BLOCKED');
+  if (VET_LETTER_OMITTED === VET_LETTER || each * 2 * n > budget) return;
+  const runs = [];
+  let spent = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (spent > budget) { check('RP0', `stopped after ${runs.length} runs: actual spend ${usd(spent)} passed the budget`, 'INFO'); break; }
+    // One original and one omission at the same time, so both meet the same provider state.
+    const pair = await Promise.allSettled([['original', VET_LETTER], ['omission', VET_LETTER_OMITTED]].map(([variant, letterText], k) =>
+      assess(`RP${i + 1}${k ? 'b' : 'a'}`, { profession, letterType: 'LT-RR', taskText: VET_TASK, caseNotes: VET_NOTES, letterText, label: `QA 9 Dec repeatability ${variant} ${i + 1} ${RUN_KEY}` })
+        .then((run) => ({ variant, run }))));
+    for (const p of pair) {
+      if (p.status !== 'fulfilled') { check('RP', `run refused: ${p.reason?.code ?? message(p.reason)}`, 'FAIL'); continue; }
+      const r = p.value.run.view?.result;
+      spent += Number(p.value.run.view?.cost?.actualUsd ?? each);
+      runs.push({ variant: p.value.variant, id: p.value.run.id, score: r?.estimatedScaledScore ?? null, raw: r?.rawTotal ?? null,
+        criteria: (r?.criteria ?? []).map((c) => `${c.code}:${c.score}`), cost: p.value.run.view?.cost?.actualUsd ?? null });
+    }
+  }
+  report.data.repeatability = { runs, spentUsd: spent };
+  say('  repeatability summary (variant: scaled, raw, criteria):');
+  for (const r of runs) say(`    ${r.variant} ${r.id}: ${r.score}/500 raw ${r.raw} [${r.criteria.join(' ')}] cost ${usd(r.cost)}`);
+  const spread = (v) => { const s = runs.filter((r) => r.variant === v && r.score != null).map((r) => r.score); return s.length ? Math.max(...s) - Math.min(...s) : null; };
+  const content = (v) => runs.filter((r) => r.variant === v).map((r) => Number((r.criteria.find((c) => /^(c|content)$/i.test(c.split(':')[0])) ?? ':NaN').split(':')[1]));
+  check('RP9', `scaled spread: original ${spread('original')}, omission ${spread('omission')}; Content original [${content('original').join(',')}] omission [${content('omission').join(',')}]; spent ${usd(spent)}`, 'INFO');
 }
 
 // ───────────────────────── export-check (free; item 2: the candidate case-notes sheet) ─────────────────────────
@@ -1703,6 +1781,8 @@ const PHASES = {
   'vet-grade': vetGrade,
   'packs-release': packsRelease,
   'radiography-grade': radiographyGrade,
+  'rereview-reconcile': rereviewReconcile,
+  repeatability,
   'export-check': exportCheck,
 };
 
