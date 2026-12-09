@@ -146,7 +146,7 @@ export function FreeTrialCostPanel() {
           <div>
             <p className="text-sm font-semibold text-admin-fg-default">Recent cap alerts</p>
             {data.alerts.length === 0 ? (
-              <p className="text-xs text-admin-fg-muted">None recorded. Alerts appear when a period's counted cost passes a configured percentage of its cap.</p>
+              <p className="text-xs text-admin-fg-muted">None recorded. Alerts appear when a period&apos;s counted cost passes a configured percentage of its cap.</p>
             ) : (
               <ul className="mt-1 space-y-1 text-xs text-admin-fg-muted">
                 {data.alerts.map((alert) => (
