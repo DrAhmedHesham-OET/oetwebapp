@@ -54,6 +54,14 @@ on:
         description: 'paper-learner: which synthetic sets to run (1-page, 2-page or both)'
         required: false
         default: '1-page,2-page'
+      repeats:
+        description: 'repeatability: grades per variant (1-5)'
+        required: false
+        default: '3'
+      max_usd:
+        description: 'repeatability: spend ceiling in USD'
+        required: false
+        default: '3'
       evidence_public_key:
         description: 'Base64 of the PEM public key the evidence file is encrypted for'
         required: true
@@ -98,6 +106,8 @@ jobs:
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
+          QA_REPEATS: ${{ github.event.inputs.repeats }}
+          QA_MAX_USD: ${{ github.event.inputs.max_usd }}
           QA_PAPER_SETS: ${{ github.event.inputs.paper_sets }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
