@@ -461,12 +461,22 @@ function setVisibility(visibility) {
   return result.status === 0;
 }
 
+// A run still "queued" after this long is a stale ghost (e.g. run 47900454958: queued since 7 Dec, no jobs, cannot be
+// cancelled or deleted) and must not hold the repo public forever. Real runs start or finish well inside it.
+const STALE_RUN_MS = 24 * 60 * 60 * 1000;
+
 function activeRuns() {
-  const queued = requireActiveRunList(ghJson(['run', 'list', '--status', 'queued', '--limit', '20', '--json', 'databaseId']));
-  const running = requireActiveRunList(ghJson(['run', 'list', '--status', 'in_progress', '--limit', '20', '--json', 'databaseId']));
+  const list = (status) => requireActiveRunList(ghJson(['run', 'list', '--status', status, '--limit', '20', '--json', 'databaseId,createdAt']));
+  const queued = list('queued');
+  const running = list('in_progress');
   // A rollout waiting for its concurrency group is "pending" and still needs public.
-  const pending = requireActiveRunList(ghJson(['run', 'list', '--status', 'pending', '--limit', '20', '--json', 'databaseId']));
-  return [...queued, ...running, ...pending];
+  const pending = list('pending');
+  const now = Date.now();
+  return [...queued, ...running, ...pending].filter((run) => {
+    const created = Date.parse(run.createdAt);
+    // An unreadable date keeps the run (fail closed); only a verifiably old run is ignored.
+    return !Number.isFinite(created) || now - created < STALE_RUN_MS;
+  });
 }
 
 // ------------------------------------------------------------------- ship
