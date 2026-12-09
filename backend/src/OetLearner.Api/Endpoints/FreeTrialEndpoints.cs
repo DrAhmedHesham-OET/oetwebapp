@@ -10,8 +10,8 @@ namespace OetLearner.Api.Endpoints;
 /// <summary>
 /// One-time 600-credit Free Practice Trial (owner specification of 8 Dec 2026, docs/FREE-TRIAL-600-CREDITS-2026-12-08.md).
 /// Learner: the wallet, the claim, the curated Free Practice Centre and the upgrade click. Public: the offer banner for the website and the ads
-/// landing page (no account data). Admin (Marketing > Free practice campaign > One-time trial): mode switch, review queue and its audited
-/// actions, the curated catalogue, analytics, legacy reconciliation and the export. The server decides every credit; pages only carry choices.
+/// landing page (no account data). Admin (Marketing > Free practice campaign > One-time trial): the master switch and schedule, the eligibility
+/// policy, overrides, accounts and their audited actions, bulk audience actions, the curated catalogue, analytics, the audit trail and the export. The server decides every credit; pages only carry choices.
 /// </summary>
 public static class FreeTrialEndpoints
 {
@@ -36,7 +36,8 @@ public static class FreeTrialEndpoints
                 var signals = new FreeTrialSignals(
                     http.Connection.RemoteIpAddress?.ToString(),
                     string.IsNullOrEmpty(device) ? null : device[..Math.Min(device.Length, 200)],
-                    string.IsNullOrEmpty(fingerprint) ? null : fingerprint[..Math.Min(fingerprint.Length, 200)]);
+                    string.IsNullOrEmpty(fingerprint) ? null : fingerprint[..Math.Min(fingerprint.Length, 200)],
+                    FreeTrialService.ServerDeviceId(http));
                 return Results.Ok(await service.GetStatusAsync(UserId(http), signals, claim: true, ct));
             })
             .RequireRateLimiting("PerUserWrite");
@@ -88,21 +89,91 @@ public static class FreeTrialEndpoints
                 => Results.Ok(await service.ApplyReconciliationAsync(request, Actor(http), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        admin.MapPut("/mode", async (HttpContext http, FreeTrialModeRequest request, FreeTrialAdminService service, CancellationToken ct)
-                => Results.Ok(await service.SetModeAsync(request, Actor(http), ct)))
+        // Master switch, mode (off / weekly / one-time), dates and allocation: one audited control. Starting the trial needs readiness and a typed confirmation.
+        admin.MapPut("/control", async (HttpContext http, FreeTrialControlRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.SetControlAsync(request, Actor(http), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        admin.MapGet("/accounts", async (string? status, string? reason, string? search, int? skip, int? take, FreeTrialAdminService service, CancellationToken ct)
-                => Results.Ok(await service.ListAccountsAsync(status, reason, search, skip ?? 0, take ?? 50, ct)))
+        admin.MapGet("/readiness", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetReadinessAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        // On-demand proof (admin click only, never CI or a schedule): invented learners through the real rules, then read-only audits of the live tables.
+        admin.MapPost("/self-check", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.RunSelfCheckAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/device-protection", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetDeviceProtectionAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        // Eligibility policy: read, preview the counts (writes nothing), save as a new version.
+        admin.MapGet("/policy", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetPolicyAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/policy/preview", async (FreeTrialPolicyPreviewRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.PreviewPolicyAsync(request.Policy, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPut("/policy", async (HttpContext http, FreeTrialPolicySaveRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.SavePolicyAsync(request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Individual email overrides (deny wins; an allow never bypasses the protections).
+        admin.MapGet("/overrides", async (string? action, string? search, int? skip, int? take, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ListOverridesAsync(action, search, skip ?? 0, take ?? 50, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/overrides/preview", async (FreeTrialOverrideBulkRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.PreviewOverridesAsync(request.Emails, request.Action, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/overrides/apply", async (HttpContext http, FreeTrialOverrideBulkRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ApplyOverridesAsync(request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        admin.MapDelete("/overrides/{id}", async (HttpContext http, string id, string? reason, FreeTrialAdminService service, CancellationToken ct) =>
+            {
+                await service.RemoveOverrideAsync(id, reason, Actor(http), ct);
+                return Results.Ok(new { removed = id });
+            })
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Bulk audience actions: preview first (counts only), then apply the same audience.
+        admin.MapPost("/bulk/preview", async (FreeTrialBulkRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.PreviewBulkAsync(request, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapPost("/bulk/apply", async (HttpContext http, FreeTrialBulkRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ApplyBulkAsync(request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Who changed what and when (control, policy, overrides, grants, adjustments, bulk actions, tunables).
+        admin.MapGet("/audit", async (string? search, string? action, int? skip, int? take, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ListAuditAsync(search, action, skip ?? 0, take ?? 50, ct)))
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/audit/export", async (string? search, string? action, FreeTrialAdminService service, CancellationToken ct) =>
+            {
+                var csv = await service.ExportAuditCsvAsync(search, action, ct);
+                var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
+                return Results.Ok(new
+                {
+                    fileName = $"free-trial-audit-{stamp}.csv",
+                    mime = "text/csv;charset=utf-8",
+                    contentBase64 = Convert.ToBase64String(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray()),
+                });
+            })
+            .WithAdminRead("AdminBillingRead");
+
+        admin.MapGet("/accounts", async (string? status, string? reason, string? search, string? grantSource, int? skip, int? take, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ListAccountsAsync(status, reason, search, grantSource, skip ?? 0, take ?? 50, ct)))
             .WithAdminRead("AdminBillingRead");
 
         // CSV or Excel (format=xlsx), returned as JSON (base64) so the admin page downloads it with its own session.
-        admin.MapGet("/accounts/export", async (string? status, string? reason, string? search, string? format, FreeTrialAdminService service, CancellationToken ct) =>
+        admin.MapGet("/accounts/export", async (string? status, string? reason, string? search, string? grantSource, string? format, FreeTrialAdminService service, CancellationToken ct) =>
             {
                 var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
                 if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
                 {
-                    var workbook = await service.ExportXlsxAsync(status, reason, search, ct);
+                    var workbook = await service.ExportXlsxAsync(status, reason, search, grantSource, ct);
                     return Results.Ok(new
                     {
                         fileName = $"free-trial-accounts-{stamp}.xlsx",
@@ -110,7 +181,7 @@ public static class FreeTrialEndpoints
                         contentBase64 = Convert.ToBase64String(workbook),
                     });
                 }
-                var csv = await service.ExportCsvAsync(status, reason, search, ct);
+                var csv = await service.ExportCsvAsync(status, reason, search, grantSource, ct);
                 return Results.Ok(new
                 {
                     fileName = $"free-trial-accounts-{stamp}.csv",
@@ -126,6 +197,19 @@ public static class FreeTrialEndpoints
 
         admin.MapPost("/accounts/{userId}/approve", async (HttpContext http, string userId, FreeTrialReviewAction request, FreeTrialAdminService service, CancellationToken ct)
                 => Results.Ok(await service.ApproveAsync(userId, request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Enable (allow), disable (deny) or clear one account's override; grant the first allocation now; clear a false device match.
+        admin.MapPost("/accounts/{userId}/override", async (HttpContext http, string userId, FreeTrialAccountActionRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.SetAccountOverrideAsync(userId, request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        admin.MapPost("/accounts/{userId}/grant", async (HttpContext http, string userId, FreeTrialReviewAction request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.GrantAccountAsync(userId, request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        admin.MapPost("/accounts/{userId}/clear-device", async (HttpContext http, string userId, FreeTrialReviewAction request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.ClearDeviceMatchAsync(userId, request, Actor(http), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         admin.MapPost("/accounts/{userId}/deny", async (HttpContext http, string userId, FreeTrialReviewAction request, FreeTrialAdminService service, CancellationToken ct)

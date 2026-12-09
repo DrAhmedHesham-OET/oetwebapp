@@ -61,19 +61,65 @@ public static class FreeTrialEmail
 
 public sealed partial class FreeTrialService
 {
+    /// <summary>How an account came to be evaluated: the learner's own claim, a single administrator action, or a bulk audience action.</summary>
+    internal sealed record EnsureOptions(string Source, FreePracticeActor? Actor, bool CheckVpn, bool RecordEvents, bool Force = false);
+
+    /// <summary>The hashed device identifiers of one request: the server-issued cookie and the app's device id are confirmed devices; the browser fingerprint is evidence only.</summary>
+    internal sealed record Devices(string? Server, string? Client, string? Print);
+
+    private sealed record Verdict(string Status, List<string> Reasons, Dictionary<string, object?> Evidence)
+    {
+        public bool Grant => Status == FreeTrialStatuses.Granted;
+    }
+
+    private static readonly string[] CommercialReasons =
+        [FreeTrialReasons.PaidActive, FreeTrialReasons.PaidPast, FreeTrialReasons.WeeklyUsed, FreeTrialReasons.WeeklyNeverUsed, FreeTrialReasons.SampleUser];
+
+    internal Devices DevicesOf(FreeTrialSignals signals)
+        => new(HashIdentifier(signals.ServerDeviceId), HashIdentifier(signals.DeviceId), HashIdentifier(signals.Fingerprint));
+
     /// <summary>
     /// The learner's trial wallet, created once. Returns the stored row, or a transient refusal that is NOT stored (unverified email, a
-    /// temporary address, a VPN or proxy): fixing it lets the learner claim later. A stored decision (granted, under review, denied,
-    /// redeemed, not offered) never changes by itself, and the allocation ledger row has a unique key, so there is never a second allocation.
+    /// temporary address, a VPN or proxy, no usable content yet): fixing it lets the learner claim later. A granted wallet never changes by
+    /// itself and its allocation ledger row has a unique key, so there is never a second allocation. An account the saved policy excluded
+    /// (not offered, redeemed, or denied by an override) is re-judged when the policy version changes or after a few minutes, so a package that
+    /// expired or an override that was removed takes effect without any manual step.
     /// </summary>
-    internal async Task<(FreeTrialAccount? Account, ApiException? Transient)> EnsureAccountAsync(
+    internal Task<(FreeTrialAccount? Account, ApiException? Transient)> EnsureAccountAsync(
         LearnerDbContext db, string userId, FreeTrialSignals signals, bool recordEvents, CancellationToken ct)
-    {
-        var existing = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
-        if (existing is not null) return (existing, null);
+        => EnsureCoreAsync(db, userId, signals, new EnsureOptions(FreeTrialGrantSources.Auto, null, CheckVpn: true, recordEvents), ct);
 
+    internal static bool IsReevaluable(FreeTrialAccount account)
+        => account.Allocated == 0
+           && (account.Status is FreeTrialStatuses.NotOffered or FreeTrialStatuses.Redeemed
+               || (account.Status == FreeTrialStatuses.Denied
+                   && (account.ReasonCodes ?? string.Empty).Contains(FreeTrialReasons.OverrideDeny, StringComparison.Ordinal)));
+
+    private async Task<bool> NeedsReevaluationAsync(LearnerDbContext db, FreeTrialAccount account, DateTimeOffset now, bool force, CancellationToken ct)
+    {
+        if (!IsReevaluable(account)) return false;
+        if (force) return true;
+        var version = await db.FreeTrialPolicyVersions.AsNoTracking().MaxAsync(v => (int?)v.Version, ct) ?? 0;
+        return account.PolicyVersion != version || account.UpdatedAt <= now.AddMinutes(-Tunables.FreeTrialReevaluateMinutes.Value);
+    }
+
+    private async Task<(ApiException? Transient, string? Kind)> TransientAsync(
+        LearnerDbContext db, string userId, string? email, bool verified, EnsureOptions options, CancellationToken ct)
+    {
+        if (Tunables.FreeTrialRequireVerifiedEmail.Value && !verified) return (FreeTrialMessages.Create(FreeTrialMessages.EmailUnverified), "blocked_unverified");
+        if (Tunables.FreeTrialBlockDisposableEmail.Value && FreeTrialEmail.IsDisposable(email)) return (FreeTrialMessages.Create(FreeTrialMessages.DisposableEmail), "blocked_disposable");
+        if (options.CheckVpn && await VpnRefusalAsync(db, userId, options.RecordEvents, ct) is { } vpn) return (vpn, null);
+        return (null, null);
+    }
+
+    internal async Task<(FreeTrialAccount? Account, ApiException? Transient)> EnsureCoreAsync(
+        LearnerDbContext db, string userId, FreeTrialSignals signals, EnsureOptions options, CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
-        if (!FreeTrialMode.IsOneTime(now)) return (null, null);
+        var oneTime = FreeTrialMode.IsOneTime(now);
+        var existing = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
+        if (existing is not null && (!oneTime || !await NeedsReevaluationAsync(db, existing, now, options.Force, ct))) return (existing, null);
+        if (existing is null && !oneTime) return (null, null);
 
         var user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
@@ -88,199 +134,331 @@ public sealed partial class FreeTrialService
                 .Select(a => new { a.Email, a.EmailVerifiedAt })
                 .FirstOrDefaultAsync(ct);
         var email = auth?.Email ?? user.Email;
+        var verified = auth?.EmailVerifiedAt is not null;
         var ipHash = HashIdentifier(signals.IpAddress);
-        var deviceHash = HashIdentifier(signals.DeviceId);
-
-        ApiException? transient = null;
-        string? transientKind = null;
-        if (Tunables.FreeTrialRequireVerifiedEmail.Value && auth?.EmailVerifiedAt is null)
-        {
-            transient = FreeTrialMessages.Create(FreeTrialMessages.EmailUnverified);
-            transientKind = "blocked_unverified";
-        }
-        else if (Tunables.FreeTrialBlockDisposableEmail.Value && FreeTrialEmail.IsDisposable(email))
-        {
-            transient = FreeTrialMessages.Create(FreeTrialMessages.DisposableEmail);
-            transientKind = "blocked_disposable";
-        }
-        else if (await VpnRefusalAsync(db, userId, recordEvents, ct) is { } vpn)
-        {
-            transient = vpn;
-        }
-
-        if (transient is not null)
-        {
-            if (recordEvents)
-            {
-                if (transientKind is not null) AddEvent(db, userId, transientKind, null, ipHash, deviceHash, now);
-                await db.SaveChangesAsync(ct);
-            }
-            return (null, transient);
-        }
-
-        await using var transaction = await BeginLockedAsync(db, userId, ct);
-        var raced = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
-        if (raced is not null) return (raced, null);
-
+        var devices = DevicesOf(signals);
         var emailHash = HashIdentifier(FreeTrialEmail.Canonical(email));
-        var printHash = HashIdentifier(signals.Fingerprint);
-        var reasons = new List<string>();
-        var evidence = new Dictionary<string, object?>();
-        string status;
+        var policyState = await FreeTrialPolicyStore.GetCurrentAsync(db, ct);
 
-        if (await HasPaidHistoryAsync(db, userId, now, ct))
+        // Order of evaluation (owner specification): mode and dates (above) > verified account and VPN > duplicates and devices > explicit denial >
+        // allowance rules > the one-time grant. An account the policy still excludes never meets a verification or VPN message.
+        var transient = (Transient: (ApiException?)null, Kind: (string?)null);
+        if (existing is not null)
         {
-            status = FreeTrialStatuses.NotOffered;
-            reasons.Add("paid_access");
-        }
-        else if (await HasUsedWeeklyFreePracticeAsync(db, userId, ct))
-        {
-            status = FreeTrialStatuses.Redeemed;
-            reasons.Add("free_practice_used");
+            var pre = await DecideAsync(db, userId, email, emailHash, signals, devices, existing.DeviceCleared, user.AuthAccountId, ipHash, now, policyState, locked: false, ct);
+            if (pre.Grant) transient = await TransientAsync(db, userId, email, verified, options, ct);
         }
         else
         {
-            status = FreeTrialStatuses.Granted;
-
-            // Strong links: the same mailbox, or an account an administrator linked, that already had the trial, free practice or paid access.
-            List<string> sameMailbox = emailHash is null
-                ? []
-                : await db.FreeTrialAccounts.AsNoTracking()
-                    .Where(a => a.EmailHash == emailHash && a.UserId != userId)
-                    .Select(a => a.UserId).Take(10).ToListAsync(ct);
-            if (sameMailbox.Count > 0)
-            {
-                status = FreeTrialStatuses.Denied;
-                reasons.Add("same_mailbox");
-                evidence["sameMailboxAccounts"] = sameMailbox;
-            }
-
-            var linked = await LinkedUserIdsAsync(db, userId, ct);
-            var linkedWithHistory = new List<string>();
-            foreach (var other in linked)
-            {
-                if (await db.FreeTrialAccounts.AnyAsync(a => a.UserId == other, ct)
-                    || await HasUsedWeeklyFreePracticeAsync(db, other, ct)
-                    || await HasPaidHistoryAsync(db, other, now, ct))
-                {
-                    linkedWithHistory.Add(other);
-                }
-            }
-            if (linkedWithHistory.Count > 0)
-            {
-                status = FreeTrialStatuses.Denied;
-                reasons.Add("linked_account");
-                evidence["linkedAccounts"] = linkedWithHistory;
-            }
-
-            if (status == FreeTrialStatuses.Granted)
-            {
-                // Soft signals never refuse on their own: a shared network, device or browser is held for an administrator.
-                if (ipHash is not null)
-                {
-                    var since = now.AddDays(-Tunables.FreeTrialIpWindowDays.Value);
-                    var sameNetwork = (await db.FreeTrialAccounts.AsNoTracking()
-                            .Where(a => a.IpHash == ipHash && a.UserId != userId
-                                && (a.Status == FreeTrialStatuses.Granted || a.Status == FreeTrialStatuses.PendingReview))
-                            .Select(a => new { a.UserId, a.CreatedAt })
-                            .Take(200)
-                            .ToListAsync(ct))
-                        .Where(a => a.CreatedAt >= since)
-                        .Select(a => a.UserId)
-                        .ToList();
-                    evidence["sameNetworkTrials"] = sameNetwork.Count;
-                    if (sameNetwork.Count >= Tunables.FreeTrialIpRegistrationsBeforeReview.Value)
-                    {
-                        reasons.Add("shared_network");
-                        evidence["sameNetworkAccounts"] = sameNetwork.Take(20).ToList();
-                    }
-                }
-
-                if (Tunables.FreeTrialDeviceReview.Value)
-                {
-                    var sharedDevice = new HashSet<string>(StringComparer.Ordinal);
-                    if (deviceHash is not null)
-                    {
-                        sharedDevice.UnionWith(await db.FreeTrialAccounts.AsNoTracking()
-                            .Where(a => a.DeviceHash == deviceHash && a.UserId != userId)
-                            .Select(a => a.UserId).Take(20).ToListAsync(ct));
-
-                        // The same app install signed in to another account that already used the trial or free practice.
-                        var authIds = await db.RefreshTokenRecords.AsNoTracking()
-                            .Where(t => t.DeviceId == signals.DeviceId && t.ApplicationUserAccountId != user.AuthAccountId)
-                            .Select(t => t.ApplicationUserAccountId).Distinct().Take(20).ToListAsync(ct);
-                        if (authIds.Count > 0)
-                        {
-                            var learners = await db.Users.AsNoTracking()
-                                .Where(u => u.AuthAccountId != null && authIds.Contains(u.AuthAccountId))
-                                .Select(u => u.Id).Take(20).ToListAsync(ct);
-                            foreach (var other in learners)
-                            {
-                                if (await db.FreeTrialAccounts.AnyAsync(a => a.UserId == other && a.Allocated > 0, ct)
-                                    || await HasUsedWeeklyFreePracticeAsync(db, other, ct))
-                                {
-                                    sharedDevice.Add(other);
-                                }
-                            }
-                        }
-                    }
-                    if (sharedDevice.Count > 0)
-                    {
-                        reasons.Add("shared_device");
-                        evidence["sharedDeviceAccounts"] = sharedDevice.Take(20).ToList();
-                    }
-
-                    if (printHash is not null)
-                    {
-                        var samePrint = await db.FreeTrialAccounts.AsNoTracking()
-                            .Where(a => a.FingerprintHash == printHash && a.UserId != userId)
-                            .Select(a => a.UserId).Take(20).ToListAsync(ct);
-                        if (samePrint.Count > 0)
-                        {
-                            reasons.Add("shared_browser");
-                            evidence["sharedBrowserAccounts"] = samePrint;
-                        }
-                    }
-                }
-
-                if (reasons.Count > 0) status = FreeTrialStatuses.PendingReview;
-            }
+            transient = await TransientAsync(db, userId, email, verified, options, ct);
         }
 
-        var account = new FreeTrialAccount
+        if (transient.Transient is not null)
         {
-            Id = NewId("fta"),
-            UserId = userId,
-            Status = status,
-            ReasonCodes = reasons.Count == 0 ? null : Fit(string.Join(",", reasons), 400),
-            EmailHash = emailHash,
-            DeviceHash = deviceHash,
-            FingerprintHash = printHash,
-            IpHash = ipHash,
-            EvidenceJson = evidence.Count == 0 ? null : JsonSerializer.Serialize(evidence, Json),
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.FreeTrialAccounts.Add(account);
-        if (status == FreeTrialStatuses.Granted) Allocate(db, account, now, null);
-        AddEvent(db, userId, $"claim_{status}", account.ReasonCodes, ipHash, deviceHash, now);
+            if (options.RecordEvents)
+            {
+                if (transient.Kind is not null) AddEvent(db, userId, transient.Kind, null, ipHash, devices.Client, now);
+                await db.SaveChangesAsync(ct);
+            }
+            return (null, transient.Transient);
+        }
+
+        await using var transaction = await BeginLockedAsync(db, userId, ct);
+        var row = await db.FreeTrialAccounts.FirstOrDefaultAsync(a => a.UserId == userId, ct);
+        if (row is not null && !IsReevaluable(row))
+        {
+            db.Entry(row).State = EntityState.Detached;
+            return (row, null);
+        }
+
+        var verdict = await DecideAsync(db, userId, email, emailHash, signals, devices, row?.DeviceCleared ?? false, user.AuthAccountId, ipHash, now, policyState, locked: true, ct);
+
+        // Never grant an empty or unusable trial: a learner whose profession has no approved, published item yet is simply not granted (not stored).
+        if (verdict.Grant && !await HasUsableContentAsync(db, userId, ct))
+        {
+            if (options.RecordEvents)
+            {
+                AddEvent(db, userId, "blocked_no_content", null, ipHash, devices.Client, now);
+                await db.SaveChangesAsync(ct);
+                if (transaction is not null) await transaction.CommitAsync(ct);
+            }
+            return (null, FreeTrialMessages.Create(FreeTrialMessages.NoContent));
+        }
+
+        var isNew = row is null;
+        var wasGrantable = verdict.Grant;
+        if (row is null)
+        {
+            row = new FreeTrialAccount { Id = NewId("fta"), UserId = userId, CreatedAt = now };
+            db.FreeTrialAccounts.Add(row);
+        }
+
+        row.Status = verdict.Status;
+        row.ReasonCodes = verdict.Reasons.Count == 0 ? null : Fit(string.Join(",", verdict.Reasons), 400);
+        row.EmailHash = emailHash ?? row.EmailHash;
+        row.DeviceHash = devices.Client ?? row.DeviceHash;
+        row.FingerprintHash = devices.Print ?? row.FingerprintHash;
+        row.IpHash = ipHash ?? row.IpHash;
+        row.EvidenceJson = verdict.Evidence.Count == 0 ? null : JsonSerializer.Serialize(verdict.Evidence, Json);
+        row.PolicyVersion = policyState.Version;
+        row.UpdatedAt = now;
+        if (wasGrantable) Allocate(db, row, now, options.Actor, options.Source);
+
+        // A claim records the devices that were present (a confirmed claim device is what later accounts are compared with), in the same
+        // transaction as the grant, so two accounts claiming from one device at the same moment can never both be granted.
+        await UpsertDeviceLinksAsync(db, userId, devices, claim: wasGrantable, now, ct);
+        if (isNew || wasGrantable) AddEvent(db, userId, $"claim_{row.Status}", row.ReasonCodes, ipHash, devices.Client, now);
 
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        db.Entry(account).State = EntityState.Detached;
-        return (account, null);
+        db.Entry(row).State = EntityState.Detached;
+        return (row, null);
+    }
+
+    /// <summary>Judges one learner with every protection and rule, in the specified order. Read-only; <paramref name="locked"/> takes the device locks of the current transaction.</summary>
+    private async Task<Verdict> DecideAsync(
+        LearnerDbContext db, string userId, string? email, string? emailHash, FreeTrialSignals signals, Devices devices, bool deviceCleared,
+        string? authAccountId, string? ipHash, DateTimeOffset now, FreeTrialPolicyState policyState, bool locked, CancellationToken ct)
+    {
+        var reasons = new List<string>();
+        var evidence = new Dictionary<string, object?>();
+
+        // 1. Protections that need no judgement: the same mailbox, an administrator's link, a confirmed same device.
+        if (emailHash is not null)
+        {
+            var sameMailbox = await db.FreeTrialAccounts.AsNoTracking()
+                .Where(a => a.EmailHash == emailHash && a.UserId != userId && a.Allocated > 0)
+                .Select(a => a.UserId).Take(10).ToListAsync(ct);
+            if (sameMailbox.Count > 0)
+            {
+                reasons.Add(FreeTrialReasons.SameMailbox);
+                evidence["sameMailboxAccounts"] = sameMailbox;
+            }
+        }
+
+        var linked = await LinkedWithHistoryAsync(db, userId, policyState.Policy, now, ct);
+        if (linked.Count > 0)
+        {
+            reasons.Add(FreeTrialReasons.LinkedAccount);
+            evidence["linkedAccounts"] = linked;
+        }
+
+        if (locked) await LockDevicesAsync(db, devices, ct);
+        var sharedDevice = await SharedDeviceAccountsAsync(db, userId, devices, signals.DeviceId, authAccountId, ct);
+        if (sharedDevice.Count > 0)
+        {
+            evidence["sharedDeviceAccounts"] = sharedDevice;
+            if (Tunables.FreeTrialDeviceReview.Value && !deviceCleared) reasons.Add(FreeTrialReasons.SharedDevice);
+        }
+
+        // Evidence only, never a refusal: a shared network address or a weak browser fingerprint is not proof of the same person.
+        if (ipHash is not null)
+        {
+            var since = now.AddDays(-Tunables.FreeTrialIpWindowDays.Value);
+            var sameNetwork = (await db.FreeTrialAccounts.AsNoTracking()
+                    .Where(a => a.IpHash == ipHash && a.UserId != userId && a.Allocated > 0)
+                    .Select(a => a.CreatedAt).Take(200).ToListAsync(ct))
+                .Count(at => at >= since);
+            if (sameNetwork > 0) evidence["sameNetworkTrials"] = sameNetwork;
+        }
+        if (devices.Print is not null)
+        {
+            var samePrint = await db.FreeTrialAccounts.AsNoTracking()
+                .Where(a => a.FingerprintHash == devices.Print && a.UserId != userId && a.Allocated > 0)
+                .Select(a => a.UserId).Take(20).ToListAsync(ct);
+            if (samePrint.Count > 0) evidence["sharedBrowserAccounts"] = samePrint;
+        }
+
+        if (reasons.Count > 0) return new Verdict(FreeTrialStatuses.Denied, reasons, evidence);
+
+        // 2. An explicit override: a denial always wins; an allow lifts only the commercial and date rules below (never the protections above).
+        var action = await OverrideActionAsync(db, userId, email, ct);
+        if (action == FreeTrialOverride.Deny) return new Verdict(FreeTrialStatuses.Denied, [FreeTrialReasons.OverrideDeny], evidence);
+        if (action == FreeTrialOverride.Allow) return new Verdict(FreeTrialStatuses.Granted, [FreeTrialReasons.OverrideAllow], evidence);
+
+        // 3. The saved policy (or the built-in strict default until one is saved).
+        var facts = (await FreeTrialFactsLoader.LoadAsync(db, now, [userId], ct)).GetValueOrDefault(userId);
+        if (facts is null) return new Verdict(FreeTrialStatuses.NotOffered, [], evidence);
+        var boundary = FreeTrialPolicyRules.NewAccountsBoundary(policyState.Policy, FreeTrialPolicyStore.ActivatedAt());
+        var eligibility = FreeTrialPolicyRules.Evaluate(policyState.Policy, facts, now, boundary);
+        return eligibility.Eligible
+            ? new Verdict(FreeTrialStatuses.Granted, [], evidence)
+            : new Verdict(FreeTrialReasons.StatusFor(eligibility.Reasons), eligibility.Reasons.ToList(), evidence);
+    }
+
+    /// <summary>Accounts an administrator linked that already hold the trial, or that the saved policy excludes for a commercial reason (paid access, weekly use, a sample).</summary>
+    private static async Task<List<string>> LinkedWithHistoryAsync(LearnerDbContext db, string userId, FreeTrialPolicy policy, DateTimeOffset now, CancellationToken ct)
+    {
+        var linked = await LinkedUserIdsAsync(db, userId, ct);
+        if (linked.Count == 0) return [];
+        var holders = (await db.FreeTrialAccounts.AsNoTracking()
+            .Where(a => linked.Contains(a.UserId) && a.Allocated > 0).Select(a => a.UserId).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        var facts = await FreeTrialFactsLoader.LoadAsync(db, now, linked, ct);
+        var result = new List<string>();
+        foreach (var other in linked)
+        {
+            if (holders.Contains(other)) { result.Add(other); continue; }
+            if (facts.TryGetValue(other, out var f)
+                && FreeTrialPolicyRules.Evaluate(policy, f, now, null).Reasons.Any(r => CommercialReasons.Contains(r, StringComparer.Ordinal)))
+            {
+                result.Add(other);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>The explicit override that applies to the account: by account id, or by its email address. A denial wins over an allow.</summary>
+    internal static async Task<string?> OverrideActionAsync(LearnerDbContext db, string userId, string? email, CancellationToken ct)
+    {
+        var key = FreeTrialPolicyStore.EmailKey(email);
+        var actions = await db.FreeTrialOverrides.AsNoTracking()
+            .Where(o => o.UserId == userId || (key != string.Empty && o.EmailKey == key))
+            .Select(o => o.Action).ToListAsync(ct);
+        if (actions.Contains(FreeTrialOverride.Deny)) return FreeTrialOverride.Deny;
+        return actions.Contains(FreeTrialOverride.Allow) ? FreeTrialOverride.Allow : null;
+    }
+
+    // ── Durable device links ────────────────────────────────────────────────────────────────────────────────
+
+    private static async Task LockDevicesAsync(LearnerDbContext db, Devices devices, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql() || db.Database.CurrentTransaction is null) return;
+        // Sorted, so two claims that share more than one device always lock in the same order and can never deadlock.
+        foreach (var key in new[] { devices.Server is null ? null : $"free-trial-dev:server:{devices.Server}", devices.Client is null ? null : $"free-trial-dev:client:{devices.Client}" }
+                     .Where(k => k is not null).OrderBy(k => k, StringComparer.Ordinal))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0));", ct);
+        }
+    }
+
+    /// <summary>
+    /// The other accounts that already claimed the trial from the same CONFIRMED device (the server-issued cookie or the app's persistent device
+    /// id), plus accounts that signed in with the same app install and hold a trial. A shared IP address or browser fingerprint is never a match.
+    /// </summary>
+    private async Task<List<string>> SharedDeviceAccountsAsync(
+        LearnerDbContext db, string userId, Devices devices, string? rawClientId, string? authAccountId, CancellationToken ct)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (devices.Server is not null)
+        {
+            ids.UnionWith(await db.FreeTrialDeviceLinks.AsNoTracking()
+                .Where(l => l.Claim && l.Kind == FreeTrialDeviceLink.KindServer && l.Hash == devices.Server && l.UserId != userId)
+                .Select(l => l.UserId).Take(20).ToListAsync(ct));
+        }
+        if (devices.Client is not null)
+        {
+            ids.UnionWith(await db.FreeTrialDeviceLinks.AsNoTracking()
+                .Where(l => l.Claim && l.Kind == FreeTrialDeviceLink.KindClient && l.Hash == devices.Client && l.UserId != userId)
+                .Select(l => l.UserId).Take(20).ToListAsync(ct));
+        }
+        if (!string.IsNullOrWhiteSpace(rawClientId))
+        {
+            // The same app install signed in to another account that holds a trial (a wallet granted without a recorded claim device).
+            var authIds = await db.RefreshTokenRecords.AsNoTracking()
+                .Where(t => t.DeviceId == rawClientId && t.ApplicationUserAccountId != authAccountId)
+                .Select(t => t.ApplicationUserAccountId).Distinct().Take(20).ToListAsync(ct);
+            if (authIds.Count > 0)
+            {
+                var holders = await (from u in db.Users.AsNoTracking()
+                                     join a in db.FreeTrialAccounts.AsNoTracking() on u.Id equals a.UserId
+                                     where u.AuthAccountId != null && authIds.Contains(u.AuthAccountId) && a.Allocated > 0 && u.Id != userId
+                                     select u.Id).Take(20).ToListAsync(ct);
+                ids.UnionWith(holders);
+            }
+        }
+        return ids.ToList();
+    }
+
+    /// <summary>Writes or refreshes the account's device links. Server and client devices count as claim devices only when <paramref name="claim"/>; the fingerprint is evidence only.</summary>
+    internal static async Task UpsertDeviceLinksAsync(LearnerDbContext db, string userId, Devices devices, bool claim, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (var (kind, hash) in new[] { (FreeTrialDeviceLink.KindServer, devices.Server), (FreeTrialDeviceLink.KindClient, devices.Client), (FreeTrialDeviceLink.KindPrint, devices.Print) })
+        {
+            if (hash is null) continue;
+            var isClaim = claim && kind != FreeTrialDeviceLink.KindPrint;
+            var link = await db.FreeTrialDeviceLinks.FirstOrDefaultAsync(l => l.UserId == userId && l.Kind == kind && l.Hash == hash, ct);
+            if (link is null)
+            {
+                db.FreeTrialDeviceLinks.Add(new FreeTrialDeviceLink
+                {
+                    Id = NewId("ftd"), UserId = userId, Kind = kind, Hash = hash, Claim = isClaim, FirstSeenAt = now, LastSeenAt = now, SeenCount = 1,
+                });
+            }
+            else
+            {
+                if (isClaim) link.Claim = true;
+                // A write at most once an hour per device, so ordinary use never turns into a stream of updates.
+                if (isClaim || link.LastSeenAt <= now.AddHours(-1))
+                {
+                    link.LastSeenAt = now;
+                    link.SeenCount++;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Consumption-time device check: a granted account that is used on a confirmed device another account claimed its trial from is refused on
+    /// that device only (the original account keeps its wallet). Skipped when support cleared a false match.
+    /// </summary>
+    private async Task<bool> SharedDeviceBlocksAsync(LearnerDbContext db, FreeTrialAccount account, FreeTrialSignals signals, CancellationToken ct)
+    {
+        if (!Tunables.FreeTrialDeviceReview.Value || account.DeviceCleared) return false;
+        var devices = DevicesOf(signals);
+        if (devices.Server is null && devices.Client is null) return false;
+        var shared = await SharedDeviceAccountsAsync(db, account.UserId, devices, null, null, ct);
+        return shared.Count > 0;
+    }
+
+    /// <summary>True when the learner's profession has at least one approved, published, active item: an empty or unusable trial is never granted.</summary>
+    internal static async Task<bool> HasUsableContentAsync(LearnerDbContext db, string userId, CancellationToken ct)
+    {
+        var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, ct);
+        var rows = await db.FreeTrialContentItems.AsNoTracking()
+            .Where(i => i.Active && i.QualityApproved && (i.ProfessionId == "all" || (profession != null && i.ProfessionId == profession)))
+            .ToListAsync(ct);
+        return (await FilterPublishedAsync(db, rows, ct)).Count > 0;
     }
 
     /// <summary>The one allocation of a wallet. Its ledger key is unique per account, so a race or a second approval can never allocate twice.</summary>
-    internal static void Allocate(LearnerDbContext db, FreeTrialAccount account, DateTimeOffset now, FreePracticeActor? actor)
+    internal static void Allocate(LearnerDbContext db, FreeTrialAccount account, DateTimeOffset now, FreePracticeActor? actor, string source = FreeTrialGrantSources.Auto)
     {
         var allocation = Tunables.FreeTrialAllocation.Value;
         account.Status = FreeTrialStatuses.Granted;
         account.Allocated = allocation;
         account.Balance = allocation;
         account.GrantedAt = now;
+        account.GrantSource = source;
         account.UpdatedAt = now;
         AddLedger(db, account, FreeTrialLedgerKinds.Allocation, allocation, null, $"allocation:{account.UserId}", "trial_granted", actor, now);
+    }
+
+    /// <summary>Grants the welcome allocation to one learner from an administrator's action (single or bulk) through the same engine the learner's own claim uses.</summary>
+    public async Task<FreeTrialGrantResult> GrantAsync(LearnerDbContext db, string userId, FreeTrialGrantRequest request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (!FreeTrialMode.IsOneTime(now)) return new FreeTrialGrantResult(false, "trial_off", []);
+        var before = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
+        if (before is { Allocated: > 0 }) return new FreeTrialGrantResult(false, "already_granted", []);
+
+        var (account, transient) = await EnsureCoreAsync(
+            db, userId, new FreeTrialSignals(null, null, null),
+            new EnsureOptions(request.Source, request.Actor, CheckVpn: false, RecordEvents: false, Force: true), ct);
+        if (transient is not null)
+        {
+            return new FreeTrialGrantResult(false, transient.ErrorCode switch
+            {
+                FreeTrialMessages.EmailUnverified => "email_unverified",
+                FreeTrialMessages.DisposableEmail => "disposable_email",
+                FreeTrialMessages.NoContent => "no_content",
+                _ => "refused",
+            }, []);
+        }
+        if (account is null) return new FreeTrialGrantResult(false, "not_learner", []);
+        var reasons = (account.ReasonCodes ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return account is { Status: FreeTrialStatuses.Granted, Allocated: > 0 }
+            ? new FreeTrialGrantResult(true, "granted", reasons)
+            : new FreeTrialGrantResult(false, account.Status, reasons);
     }
 
     /// <summary>Current or previous paid access: a paid or admin-allocated package (any status but a trial or an unpaid pending order), live paid training, or a completed payment.</summary>
@@ -315,8 +493,8 @@ public sealed partial class FreeTrialService
         LearnerDbContext db, string userId, FreeTrialSignals? signals, bool claim, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var live = FreeTrialMode.IsOneTime(now);
-        var mode = live ? FreeTrialMode.OneTime : FreeTrialMode.Weekly;
+        var mode = FreeTrialMode.Effective(now);
+        var live = string.Equals(mode, FreeTrialMode.OneTime, StringComparison.Ordinal);
         var promo = FreeTrialMode.LivePromo(now) is { } p ? new FreeTrialPromoView(p.Title, p.Text, p.EndsAt) : null;
         var threshold = Tunables.FreeTrialLowBalanceThreshold.Value;
 
@@ -352,6 +530,7 @@ public sealed partial class FreeTrialService
                 {
                     FreeTrialMessages.EmailUnverified => "email_unverified",
                     FreeTrialMessages.VpnDetected => "vpn_detected",
+                    FreeTrialMessages.NoContent => "no_content",
                     _ => "disposable_email",
                 };
                 return Build(state, null, null, transient.ErrorCode);
@@ -365,13 +544,21 @@ public sealed partial class FreeTrialService
 
         if (account is null) return Build("unclaimed", null, null, null);
 
+        var reasons = account.ReasonCodes ?? string.Empty;
         switch (account.Status)
         {
             case FreeTrialStatuses.PendingReview: return Build("pending_review", account, null, FreeTrialMessages.UnderReview);
+            case FreeTrialStatuses.Denied when reasons.Contains(FreeTrialReasons.SharedDevice, StringComparison.Ordinal):
+                return Build("shared_device", account, null, FreeTrialMessages.SharedDevice);
+            case FreeTrialStatuses.Denied when reasons.Contains(FreeTrialReasons.OverrideDeny, StringComparison.Ordinal):
+                return Build("disabled", account, null, FreeTrialMessages.Disabled);
             case FreeTrialStatuses.Denied: return Build("denied", account, null, FreeTrialMessages.Redeemed);
             case FreeTrialStatuses.Redeemed: return Build("redeemed", account, null, FreeTrialMessages.Redeemed);
             case FreeTrialStatuses.NotOffered: return Build("not_offered", account, null, null);
         }
+
+        // An administrator disabled this account after it was granted: its balance and history are kept, nothing new can start.
+        if (await OverrideActionAsync(db, userId, null, ct) == FreeTrialOverride.Deny) return Build("disabled", account, null, FreeTrialMessages.Disabled);
 
         var open = await OpenReservationsAsync(db, userId, ct);
         var blocking = await FirstBlockingAsync(db, open, null, now, ct);

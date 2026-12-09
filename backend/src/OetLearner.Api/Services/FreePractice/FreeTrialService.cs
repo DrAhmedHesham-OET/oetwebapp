@@ -13,22 +13,51 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.FreePractice;
 
-/// <summary>Which free practice runs now. The two modes are mutually exclusive (owner specification of 8 Dec 2026).</summary>
+/// <summary>
+/// Which free practice runs now: off, the legacy weekly campaign, or the one-time trial. They are mutually exclusive (owner specifications of
+/// 8 Dec 2026): the master switch (<c>free_trial.master_enabled</c>, OFF by default) gates everything, and the selected mode runs only while the
+/// master switch is ON and, for the one-time trial, inside its optional start and stop dates and with a positive allocation.
+/// </summary>
 public static class FreeTrialMode
 {
+    public const string Off = "off";
     public const string Weekly = "weekly";
     public const string OneTime = "one_time";
 
-    /// <summary>True when the one-time trial is live: the mode is <c>one_time</c> and its optional start time has passed. An unreadable start time keeps the weekly mode.</summary>
-    public static bool IsOneTime(DateTimeOffset now)
+    /// <summary>Credits move in steps of this size: the welcome allocation, an individual adjustment and a bulk adjustment are all multiples of it (owner specification, 8 Dec 2026).</summary>
+    public const int CreditStep = 100;
+
+    /// <summary>The free practice mode that is in force at <paramref name="now"/>: <c>off</c>, <c>weekly</c> or <c>one_time</c>. An unreadable date never switches a mode on.</summary>
+    public static string Effective(DateTimeOffset now)
     {
-        if (!string.Equals(Tunables.FreeTrialMode.Value, OneTime, StringComparison.Ordinal)) return false;
-        var raw = Tunables.FreeTrialStartsAt.Value?.Trim();
-        if (string.IsNullOrEmpty(raw)) return true;
-        return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && at <= now;
+        if (!Tunables.FreeTrialMaster.Value) return Off;
+        var mode = Tunables.FreeTrialMode.Value;
+        if (string.Equals(mode, Weekly, StringComparison.Ordinal)) return Weekly;
+        if (!string.Equals(mode, OneTime, StringComparison.Ordinal)) return Off;
+        return Tunables.FreeTrialAllocation.Value > 0 && InWindow(now) ? OneTime : Off;
     }
 
+    /// <summary>True from the start date (if any) up to, not including, the stop date (if any). An unreadable date means "not inside".</summary>
+    public static bool InWindow(DateTimeOffset now)
+    {
+        var starts = Tunables.FreeTrialStartsAt.Value?.Trim();
+        if (!string.IsNullOrEmpty(starts)
+            && !(DateTimeOffset.TryParse(starts, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var from) && from <= now)) return false;
+        var ends = Tunables.FreeTrialEndsAt.Value?.Trim();
+        if (!string.IsNullOrEmpty(ends)
+            && !(DateTimeOffset.TryParse(ends, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) && now < until)) return false;
+        return true;
+    }
+
+    /// <summary>True when the one-time trial is live: master ON, mode <c>one_time</c>, inside its dates, allocation above 0.</summary>
+    public static bool IsOneTime(DateTimeOffset now) => string.Equals(Effective(now), OneTime, StringComparison.Ordinal);
+
+    /// <summary>True when the legacy weekly campaign is allowed to grant: master ON and mode <c>weekly</c> (an explicit owner choice).</summary>
+    public static bool IsWeekly(DateTimeOffset now) => string.Equals(Effective(now), Weekly, StringComparison.Ordinal);
+
     public static bool IsOneTimeNow => IsOneTime(DateTimeOffset.UtcNow);
+
+    public static bool IsWeeklyNow => IsWeekly(DateTimeOffset.UtcNow);
 
     /// <summary>The credits one activity costs. Listening and Reading are full tests; Writing is one letter; Speaking is one Live Virtual Patient card.</summary>
     public static int CostOf(string skill) => skill switch
@@ -111,7 +140,14 @@ public sealed record FreeTrialDecision(bool Applies, bool Covered, ApiException?
 }
 
 /// <summary>Device and network signals of the request that claims or spends the trial. Raw values never leave this object: they are hashed before storage.</summary>
-public sealed record FreeTrialSignals(string? IpAddress, string? DeviceId, string? Fingerprint);
+/// <param name="ServerDeviceId">The server-issued device cookie (<c>oet_ftd</c>): a confirmed device, like the app's persistent device id. The fingerprint is evidence only.</param>
+public sealed record FreeTrialSignals(string? IpAddress, string? DeviceId, string? Fingerprint, string? ServerDeviceId = null);
+
+/// <summary>An administrator's request to grant the welcome allocation to one learner (single or bulk). The same eligibility engine as the learner's own claim decides.</summary>
+public sealed record FreeTrialGrantRequest(string Source, FreePracticeActor Actor);
+
+/// <param name="Outcome">granted, already_granted, trial_off, not_learner, email_unverified, disposable_email, no_content, refused, or the stored status (not_offered, redeemed, denied, pending_review).</param>
+public sealed record FreeTrialGrantResult(bool Granted, string Outcome, IReadOnlyList<string> Reasons);
 
 public interface IFreeTrialService
 {
@@ -140,7 +176,10 @@ public interface IFreeTrialService
 
     Task RecordUpgradeClickAsync(string userId, string? source, CancellationToken ct);
 
-    /// <summary>Settles finished and expired attempts and deletes expired events. Returns the number of rows changed.</summary>
+    /// <summary>Grants the welcome allocation to one learner from an administrator's action through the same eligibility engine as the learner's own claim.</summary>
+    Task<FreeTrialGrantResult> GrantAsync(LearnerDbContext db, string userId, FreeTrialGrantRequest request, CancellationToken ct);
+
+    /// <summary>Settles finished and expired attempts and deletes expired events and old device links. Returns the number of rows changed.</summary>
     Task<int> SweepAsync(CancellationToken ct);
 }
 
@@ -150,7 +189,7 @@ public sealed record FreeTrialPromoView(string Title, string Text, DateTimeOffse
 
 public sealed record FreeTrialActiveAttemptView(string Skill, string? ContentId, string? ResumeUrl, DateTimeOffset StartedAt, DateTimeOffset ActiveUntil);
 
-/// <param name="State">unavailable (weekly mode), not_learner, unclaimed, granted, exhausted, pending_review, redeemed, denied, not_offered, email_unverified, vpn_detected, disposable_email.</param>
+/// <param name="State">unavailable (trial not live), not_learner, unclaimed, granted, exhausted, pending_review, redeemed, denied, disabled, shared_device, not_offered, no_content, email_unverified, vpn_detected, disposable_email.</param>
 public sealed record FreeTrialStatusResponse(
     string Mode,
     bool Live,
@@ -186,6 +225,9 @@ public static class FreeTrialMessages
     public const string Insufficient = "free_trial_insufficient";
     public const string ActiveAttempt = "free_trial_active_attempt";
     public const string DisposableEmail = "free_trial_disposable_email";
+    public const string NoContent = "free_trial_no_content";
+    public const string Disabled = "free_trial_disabled";
+    public const string SharedDevice = "free_trial_shared_device";
 
     public const string ExhaustedTitle = "Ready to Take Your OET Preparation Further?";
 
@@ -203,6 +245,12 @@ public static class FreeTrialMessages
             "You have used all your free practice credits. Your Free Practice Centre stays open so you can see what is included. Choose a subscription or package to keep practising."),
         DisposableEmail => ("Use a permanent email address",
             "Free practice credits are not available for temporary email addresses. Change your account email to a permanent address and verify it to unlock your free credits."),
+        NoContent => ("Your free practice is being prepared",
+            "Your free practice activities for your profession are not ready yet. They will appear here as soon as they are available. Your account and any paid access are not affected."),
+        Disabled => ("Free practice is not available on this account",
+            "Free practice credits are not available on this account at the moment. Your paid access, if you have any, is not affected. If you think this is a mistake, please contact our support team."),
+        SharedDevice => ("Free Trial Already Used on This Device",
+            "A free practice trial has already been used on this device with another account, so this account cannot use free credits here. Your account and any paid access are not affected. If you think this is a mistake, please contact our support team."),
         ActiveAttempt => ("Finish your current free activity first",
             "You can have one free practice activity in progress at a time. Finish or submit your current activity, then start the next one."),
         _ => ("Not enough free credits for this activity", $"You have {balance} free credits left."),
@@ -216,7 +264,7 @@ public static class FreeTrialMessages
             new("title", "free_trial_title", title),
             new("upgradeUrl", "free_trial_upgrade_url", Tunables.FreeTrialUpgradeUrl.Value),
         };
-        if (code == UnderReview) fields.Add(new("supportUrl", "free_trial_support_url", Tunables.FreeTrialSupportUrl.Value));
+        if (code is UnderReview or Disabled or SharedDevice) fields.Add(new("supportUrl", "free_trial_support_url", Tunables.FreeTrialSupportUrl.Value));
         if (code is Exhausted or Insufficient or Redeemed && FreeTrialMode.LivePromo(DateTimeOffset.UtcNow) is { } promo)
         {
             fields.Add(new("promoTitle", "free_trial_promo_title", promo.Title));
@@ -283,6 +331,9 @@ public sealed partial class FreeTrialService(
         return Convert.ToHexString(HMACSHA256.HashData(HashKey, Encoding.UTF8.GetBytes(value.Trim().ToLowerInvariant()))).ToLowerInvariant();
     }
 
+    /// <summary>The server-issued device cookie: a random id the browser sends back on every request (never derived from the learner), so a second account on the same browser is recognised without a fingerprint guess.</summary>
+    internal const string DeviceCookie = "oet_ftd";
+
     private FreeTrialSignals CurrentSignals(string? fingerprint = null)
     {
         var http = httpContextAccessor.HttpContext;
@@ -292,7 +343,28 @@ public sealed partial class FreeTrialService(
         return new FreeTrialSignals(
             http.Connection.RemoteIpAddress?.ToString(),
             string.IsNullOrEmpty(device) ? null : Fit(device, 200),
-            string.IsNullOrEmpty(print) ? null : Fit(print, 200));
+            string.IsNullOrEmpty(print) ? null : Fit(print, 200),
+            ServerDeviceId(http));
+    }
+
+    /// <summary>The request's server-issued device id: the cookie it sent, or a new one issued on this response (null when the response already started).</summary>
+    internal static string? ServerDeviceId(HttpContext http)
+    {
+        var server = http.Request.Cookies[DeviceCookie]?.Trim();
+        if (!string.IsNullOrEmpty(server) && server.Length is >= 16 and <= 64) return server;
+        if (http.Response.HasStarted) return null;
+        var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        http.Response.Cookies.Append(DeviceCookie, id, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = http.Request.IsHttps,
+            // None so the apps (a different origin) send it back too; browsers require Secure with None, so plain http (local development) uses Lax.
+            SameSite = http.Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Expires = DateTimeOffset.UtcNow.AddYears(2),
+            IsEssential = true,
+            Path = "/",
+        });
+        return id;
     }
 
     // ── Locking ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -341,16 +413,18 @@ public sealed partial class FreeTrialService(
             // view by an admin or a background plan rebuild reads an existing wallet only (management review 8 Dec 2026 fixes).
             var own = string.Equals(
                 httpContextAccessor.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, userId, StringComparison.Ordinal);
+            var signals = own ? CurrentSignals() : null;
             var (account, transient) = own
-                ? await EnsureAccountAsync(db, userId, CurrentSignals(), recordEvents: false, ct)
+                ? await EnsureAccountAsync(db, userId, signals!, recordEvents: false, ct)
                 : (await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct), (ApiException?)null);
             if (transient is not null) return FreeTrialDecision.Refuse(transient);
             if (account is null) return FreeTrialDecision.NotApplicable;
 
-            var gate = AccountGate(account);
+            var gate = await GateAsync(db, account, signals, ct);
             if (gate is not null) return gate;
 
-            if (await VpnRefusalAsync(db, userId, recordEvent: false, ct) is { } vpn) return FreeTrialDecision.Refuse(vpn);
+            // The network address belongs to the learner's own request only (never an administrator viewing a plan).
+            if (own && await VpnRefusalAsync(db, userId, recordEvent: false, ct) is { } vpn) return FreeTrialDecision.Refuse(vpn);
 
             var open = await OpenReservationsAsync(db, userId, ct);
             var blocking = await FirstBlockingAsync(db, open, null, now, ct);
@@ -387,14 +461,18 @@ public sealed partial class FreeTrialService(
             if (string.IsNullOrWhiteSpace(contentId) || !await InCatalogAsync(db, userId, skill, contentId, ct)) return FreeTrialDecision.NotApplicable;
             var normalizedContent = NormalizeContentId(skill, contentId);
 
-            var (_, transient) = await EnsureAccountAsync(db, userId, CurrentSignals(), recordEvents: true, ct);
+            var signals = CurrentSignals();
+            var (_, transient) = await EnsureAccountAsync(db, userId, signals, recordEvents: true, ct);
             if (transient is not null) return FreeTrialDecision.Refuse(transient);
 
             await using var transaction = await BeginLockedAsync(db, userId, ct);
             var account = await db.FreeTrialAccounts.FirstOrDefaultAsync(a => a.UserId == userId, ct);
             if (account is null) return FreeTrialDecision.NotApplicable;
 
-            var gate = AccountGate(account);
+            // The device locks make "first use claims the device" atomic for a wallet an administrator granted without a recorded device.
+            var devices = DevicesOf(signals);
+            await LockDevicesAsync(db, devices, ct);
+            var gate = await GateAsync(db, account, signals, ct);
             if (gate is not null) return gate;
 
             if (await VpnRefusalAsync(db, userId, recordEvent: true, ct) is { } vpn)
@@ -403,6 +481,9 @@ public sealed partial class FreeTrialService(
                 if (transaction is not null) await transaction.CommitAsync(ct);
                 return FreeTrialDecision.Refuse(vpn);
             }
+
+            // Devices seen at use are kept as evidence; the first device of a wallet granted without one becomes its claim device.
+            await UpsertDeviceLinksAsync(db, userId, devices, claim: !await db.FreeTrialDeviceLinks.AnyAsync(l => l.UserId == userId && l.Claim, ct), now, ct);
 
             // One active free attempt per wallet: finished or expired Listening/Reading holds are settled here, under the lock.
             var open = await db.FreeTrialReservations
@@ -474,14 +555,34 @@ public sealed partial class FreeTrialService(
         }
     }
 
-    private static FreeTrialDecision? AccountGate(FreeTrialAccount account) => account.Status switch
+    private static FreeTrialDecision? AccountGate(FreeTrialAccount account)
     {
-        FreeTrialStatuses.Granted => null,
-        FreeTrialStatuses.PendingReview => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.UnderReview)),
-        FreeTrialStatuses.Denied or FreeTrialStatuses.Redeemed => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.Redeemed)),
-        // Paid access now or before: the trial is not offered and the account's own paid path decides.
-        _ => FreeTrialDecision.NotApplicable,
-    };
+        var reasons = account.ReasonCodes ?? string.Empty;
+        return account.Status switch
+        {
+            FreeTrialStatuses.Granted => null,
+            FreeTrialStatuses.PendingReview => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.UnderReview)),
+            FreeTrialStatuses.Denied when reasons.Contains(FreeTrialReasons.SharedDevice, StringComparison.Ordinal)
+                => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.SharedDevice)),
+            FreeTrialStatuses.Denied when reasons.Contains(FreeTrialReasons.OverrideDeny, StringComparison.Ordinal)
+                => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.Disabled)),
+            FreeTrialStatuses.Denied or FreeTrialStatuses.Redeemed => FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.Redeemed)),
+            // Paid access now or before (or excluded by the saved policy): the trial is not offered and the account's own paid path decides.
+            _ => FreeTrialDecision.NotApplicable,
+        };
+    }
+
+    /// <summary>The wallet's gate at every start: its status, an administrator's disabling override, and (for the learner's own request) a confirmed device another account claimed.</summary>
+    private async Task<FreeTrialDecision?> GateAsync(LearnerDbContext db, FreeTrialAccount account, FreeTrialSignals? signals, CancellationToken ct)
+    {
+        var gate = AccountGate(account);
+        if (gate is not null) return gate;
+        if (await OverrideActionAsync(db, account.UserId, null, ct) == FreeTrialOverride.Deny)
+            return FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.Disabled));
+        if (signals is not null && await SharedDeviceBlocksAsync(db, account, signals, ct))
+            return FreeTrialDecision.Refuse(FreeTrialMessages.Create(FreeTrialMessages.SharedDevice));
+        return null;
+    }
 
     private static ApiException BalanceRefusal(FreeTrialAccount account, int cost)
         // Never "exhausted" while usable credits remain: a smaller activity may still fit, or a hold may still be refunded.
@@ -759,6 +860,9 @@ public sealed partial class FreeTrialService(
         if (db.Database.IsNpgsql())
         {
             changed += await db.FreeTrialEvents.Where(e => e.CreatedAt < retention).ExecuteDeleteAsync(ct);
+            // A device association not seen for the retention period no longer counts (the wallet itself is untouched).
+            var linkCutoff = now.AddDays(-Tunables.FreeTrialDeviceLinkRetentionDays.Value);
+            changed += await db.FreeTrialDeviceLinks.Where(l => l.LastSeenAt < linkCutoff).ExecuteDeleteAsync(ct);
         }
 
         return changed;

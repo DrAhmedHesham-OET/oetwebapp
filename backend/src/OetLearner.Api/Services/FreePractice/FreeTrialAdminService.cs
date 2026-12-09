@@ -8,7 +8,8 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.FreePractice;
 
-public sealed record FreeTrialModeRequest(string Mode, string? StartsAt, string? Reason, bool Confirm);
+public sealed record FreeTrialControlRequest(
+    bool? Master, string? Mode, string? StartsAt, string? EndsAt, int? Allocation, string? Reason, bool Confirm, string? ConfirmText);
 public sealed record FreeTrialReviewAction(string? Reason, bool Confirm);
 public sealed record FreeTrialLinkRequest(string Other, string? Note);
 public sealed record FreeTrialAdjustRequest(int Delta, string Reason, bool Confirm);
@@ -17,28 +18,43 @@ public sealed record FreeTrialContentEdit(int? SortOrder, bool? Active, bool? Qu
 
 public sealed record FreeTrialAdminAccountRow(
     string UserId, string DisplayName, string MaskedEmail, string Status, string? ReasonCodes, int Allocated, int Balance,
-    int Reserved, int Spent, DateTimeOffset CreatedAt, DateTimeOffset? GrantedAt, DateTimeOffset? ReviewedAt, string? ReviewedByName);
+    int Reserved, int Spent, DateTimeOffset CreatedAt, DateTimeOffset? GrantedAt, DateTimeOffset? ReviewedAt, string? ReviewedByName,
+    string? GrantSource, bool DeviceCleared, string? OverrideAction);
 
 public sealed record FreeTrialAdminLinkedAccount(string UserId, string DisplayName, string MaskedEmail, string Source, string? TrialStatus, bool UsedWeeklyFreePractice, bool PaidAccess);
 
+/// <summary>A device association of the account: counts and dates only. The identifier itself is never shown (it is stored hashed).</summary>
+public sealed record FreeTrialAdminDevice(string Kind, bool ClaimDevice, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, int SeenCount, int OtherAccounts);
+
+/// <summary>What the saved policy and any override say about the account today (the protections - verified email, VPN, device - are separate).</summary>
+public sealed record FreeTrialAdminEligibility(
+    bool Eligible, IReadOnlyList<string> Reasons, IReadOnlyList<string> ReasonLabels,
+    IReadOnlyList<string> ActivePaid, IReadOnlyList<string> PastPaid, bool WeeklyUsed, bool WeeklyEnrolled, bool SampleUser,
+    string? OverrideAction, int PolicyVersion);
+
 public sealed record FreeTrialAdminAccountDetail(
-    FreeTrialAdminAccountRow Account,
+    string UserId, string DisplayName, string MaskedEmail, DateTimeOffset RegisteredAt, bool EmailVerified,
+    FreeTrialAdminAccountRow? Account,
+    FreeTrialAdminEligibility Eligibility,
     JsonElement? Evidence,
     string? ReviewNote,
     IReadOnlyList<FreeTrialAdminLinkedAccount> Linked,
+    IReadOnlyList<FreeTrialAdminDevice> Devices,
     IReadOnlyList<FreeTrialLedgerEntry> Ledger,
     IReadOnlyList<FreeTrialReservation> Reservations,
     IReadOnlyList<FreeTrialEvent> Events);
 
 /// <summary>
-/// Admin side of the one-time trial (Admin > Marketing > Free practice campaign > One-time trial): the mode switch, the review queue and its
-/// actions, the curated catalogue, analytics, the legacy reconciliation and the export. Every write is audited with actor, reason and time,
+/// Admin side of the one-time trial (Admin > Marketing > Free practice campaign > One-time trial): the master switch and schedule, the
+/// eligibility policy, overrides, accounts, bulk actions, the curated catalogue, analytics, the legacy reconciliation, the audit and the export. Every write is audited with actor, reason and time,
 /// none ever allocates a wallet twice, and none reads or writes a paid balance or entitlement.
 /// </summary>
-public sealed class FreeTrialAdminService(
+public sealed partial class FreeTrialAdminService(
     LearnerDbContext db,
     ITunableStore tunableStore,
     IFreePracticeService freePractice,
+    IFreeTrialService trial,
+    ILogger<FreeTrialAdminService> logger,
     TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -95,14 +111,21 @@ public sealed class FreeTrialAdminService(
             .Select(g => new { g.Key.Skill, g.Key.ProfessionId, Count = g.Count() })
             .ToListAsync(ct);
 
+        var policy = await FreeTrialPolicyStore.GetCurrentAsync(db, ct);
         return new
         {
+            master = Tunables.FreeTrialMaster.Value,
             mode = Tunables.FreeTrialMode.Value,
+            effectiveMode = FreeTrialMode.Effective(now),
             live = FreeTrialMode.IsOneTime(now),
             startsAt = Tunables.FreeTrialStartsAt.Value,
+            endsAt = Tunables.FreeTrialEndsAt.Value,
+            activatedAt = Tunables.FreeTrialActivatedAt.Value,
+            policy = new { policy.Version, policy.Saved, policy.Preset, policy.SavedAt },
             config = new
             {
                 allocation = Tunables.FreeTrialAllocation.Value,
+                creditStep = FreeTrialMode.CreditStep,
                 costs = FreeTrialMode.Skills.ToDictionary(s => s, FreeTrialMode.CostOf),
                 lowBalanceThreshold = Tunables.FreeTrialLowBalanceThreshold.Value,
                 catalogMax = FreeTrialMode.Skills.ToDictionary(s => s, FreeTrialMode.CatalogMax),
@@ -111,10 +134,12 @@ public sealed class FreeTrialAdminService(
                 retryLimit = Tunables.FreeTrialRetryLimit.Value,
                 requireVerifiedEmail = Tunables.FreeTrialRequireVerifiedEmail.Value,
                 blockDisposableEmail = Tunables.FreeTrialBlockDisposableEmail.Value,
-                ipRegistrationsBeforeReview = Tunables.FreeTrialIpRegistrationsBeforeReview.Value,
                 ipWindowDays = Tunables.FreeTrialIpWindowDays.Value,
                 deviceReview = Tunables.FreeTrialDeviceReview.Value,
                 vpnRestriction = Tunables.FreeTrialVpnRestriction.Value,
+                bulkMax = Tunables.FreeTrialBulkMax.Value,
+                reevaluateMinutes = Tunables.FreeTrialReevaluateMinutes.Value,
+                deviceLinkRetentionDays = Tunables.FreeTrialDeviceLinkRetentionDays.Value,
                 upgradeUrl = Tunables.FreeTrialUpgradeUrl.Value,
                 supportUrl = Tunables.FreeTrialSupportUrl.Value,
                 promoTitle = Tunables.FreeTrialPromoTitle.Value,
@@ -164,47 +189,6 @@ public sealed class FreeTrialAdminService(
             Details = JsonSerializer.Serialize(new { key, previous, value }, Json),
             OccurredAt = now,
         });
-    }
-
-    /// <summary>
-    /// The mutually exclusive mode switch. Switching to one_time pauses an active weekly campaign (its history, cohort and ledger are kept and
-    /// attempts it already paid for still resume); switching back to weekly leaves every trial wallet exactly as it is (they simply stop being offered or spent).
-    /// </summary>
-    public async Task<object> SetModeAsync(FreeTrialModeRequest request, FreePracticeActor actor, CancellationToken ct)
-    {
-        RequireConfirm(request.Confirm);
-        var reason = RequireReason(request.Reason);
-        var mode = (request.Mode ?? string.Empty).Trim().ToLowerInvariant();
-        if (mode is not (FreeTrialMode.Weekly or FreeTrialMode.OneTime))
-            throw ApiException.Validation("free_trial_mode_invalid", "The mode is 'weekly' or 'one_time'.");
-        var startsAt = request.StartsAt?.Trim();
-        if (!string.IsNullOrEmpty(startsAt)
-            && !DateTimeOffset.TryParse(startsAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _))
-            throw ApiException.Validation("free_trial_start_invalid", "The start time is an ISO date-time in UTC, for example 2027-01-01T00:00:00Z.");
-
-        var now = clock.GetUtcNow();
-        var previous = Tunables.FreeTrialMode.Value;
-        await SetTunableAsync("free_trial.mode", mode == FreeTrialMode.Weekly ? null : mode, actor, now, ct);
-        await SetTunableAsync("free_trial.one_time_starts_at", mode == FreeTrialMode.OneTime ? startsAt : null, actor, now, ct);
-        Audit(actor, "FreeTrialModeChanged", "mode", new { previous, mode, startsAt, reason });
-        FreeTrialService.AddEvent(db, null, "mode_changed", $"{previous}->{mode}", null, null, now);
-        await db.SaveChangesAsync(ct);
-        await tunableStore.RefreshAsync(ct);
-
-        string? pausedCampaign = null;
-        if (mode == FreeTrialMode.OneTime)
-        {
-            var active = (await db.FreePracticeCampaigns.AsNoTracking()
-                    .Where(c => c.State == FreePracticeStates.Active || c.Enabled).ToListAsync(ct))
-                .FirstOrDefault(FreePracticeService.IsEffectivelyActive);
-            if (active is not null)
-            {
-                await freePractice.PauseAsync(active.Id, true, actor, ct);
-                pausedCampaign = active.Id;
-            }
-        }
-
-        return new { mode, startsAt, pausedCampaign };
     }
 
     // ── Legacy reconciliation ────────────────────────────────────────────────────────────────────────────────
@@ -264,10 +248,11 @@ public sealed class FreeTrialAdminService(
 
     // ── Review queue ─────────────────────────────────────────────────────────────────────────────────────────
 
-    private IQueryable<FreeTrialAccount> Filter(string? status, string? search, List<string>? matchedUserIds)
+    private IQueryable<FreeTrialAccount> Filter(string? status, string? search, List<string>? matchedUserIds, string? grantSource = null)
     {
         var query = db.FreeTrialAccounts.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(status) && status != "all") query = query.Where(a => a.Status == status);
+        if (!string.IsNullOrWhiteSpace(grantSource) && grantSource != "all") query = query.Where(a => a.GrantSource == grantSource);
         if (matchedUserIds is not null) query = query.Where(a => matchedUserIds.Contains(a.UserId));
         return query;
     }
@@ -282,11 +267,11 @@ public sealed class FreeTrialAdminService(
             .Select(u => u.Id).Take(500).ToListAsync(ct);
     }
 
-    public async Task<object> ListAccountsAsync(string? status, string? reason, string? search, int skip, int take, CancellationToken ct)
+    public async Task<object> ListAccountsAsync(string? status, string? reason, string? search, string? grantSource, int skip, int take, CancellationToken ct)
     {
         take = Math.Clamp(take <= 0 ? 50 : take, 1, 200);
         skip = Math.Max(0, skip);
-        var query = Filter(status, search, await MatchUsersAsync(search, ct));
+        var query = Filter(status, search, await MatchUsersAsync(search, ct), grantSource);
         if (!string.IsNullOrWhiteSpace(reason)) query = query.Where(a => a.ReasonCodes != null && a.ReasonCodes.Contains(reason.Trim()));
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(a => a.CreatedAt).Skip(skip).Take(take).ToListAsync(ct);
@@ -298,11 +283,16 @@ public sealed class FreeTrialAdminService(
         var ids = rows.Select(r => r.UserId).ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
             .Select(u => new { u.Id, u.DisplayName, u.Email }).ToDictionaryAsync(u => u.Id, StringComparer.Ordinal, ct);
+        var overrides = (await db.FreeTrialOverrides.AsNoTracking().Where(o => o.UserId != null && ids.Contains(o.UserId))
+                .Select(o => new { o.UserId, o.Action }).ToListAsync(ct))
+            .GroupBy(o => o.UserId!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Any(o => o.Action == FreeTrialOverride.Deny) ? FreeTrialOverride.Deny : g.First().Action, StringComparer.Ordinal);
         return rows.Select(r =>
         {
             users.TryGetValue(r.UserId, out var u);
             return new FreeTrialAdminAccountRow(r.UserId, u?.DisplayName ?? "(deleted)", MaskEmail(u?.Email), r.Status, r.ReasonCodes,
-                r.Allocated, r.Balance, r.Reserved, r.Spent, r.CreatedAt, r.GrantedAt, r.ReviewedAt, r.ReviewedByName);
+                r.Allocated, r.Balance, r.Reserved, r.Spent, r.CreatedAt, r.GrantedAt, r.ReviewedAt, r.ReviewedByName,
+                r.GrantSource, r.DeviceCleared, overrides.GetValueOrDefault(r.UserId));
         }).ToList();
     }
 
@@ -320,16 +310,19 @@ public sealed class FreeTrialAdminService(
     public async Task<FreeTrialAdminAccountDetail> GetAccountAsync(string userIdOrEmail, CancellationToken ct)
     {
         var userId = await ResolveUserIdAsync(userIdOrEmail, ct);
-        var account = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct)
-            ?? throw ApiException.NotFound("free_trial_not_claimed", "This account has no free trial record yet (it has not opened the trial).");
-        var row = (await ToRowsAsync([account], ct))[0];
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => new { u.DisplayName, u.Email, u.CreatedAt, u.AuthAccountId }).FirstAsync(ct);
+        var verified = user.AuthAccountId != null
+            && await db.ApplicationUserAccounts.AsNoTracking().AnyAsync(a => a.Id == user.AuthAccountId && a.EmailVerifiedAt != null, ct);
+        var account = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
+        var row = account is null ? null : (await ToRowsAsync([account], ct))[0];
 
         var linkedIds = new HashSet<string>(await FreeTrialService.LinkedUserIdsAsync(db, userId, ct), StringComparer.Ordinal);
         var sources = linkedIds.ToDictionary(id => id, _ => "admin_link", StringComparer.Ordinal);
         JsonElement? evidence = null;
-        if (!string.IsNullOrWhiteSpace(account.EvidenceJson))
+        if (!string.IsNullOrWhiteSpace(account?.EvidenceJson))
         {
-            using var doc = JsonDocument.Parse(account.EvidenceJson);
+            using var doc = JsonDocument.Parse(account!.EvidenceJson);
             evidence = doc.RootElement.Clone();
             foreach (var prop in doc.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Array))
             {
@@ -345,41 +338,53 @@ public sealed class FreeTrialAdminService(
         var linked = new List<FreeTrialAdminLinkedAccount>();
         foreach (var other in linkedIds.Take(50))
         {
-            var user = await db.Users.AsNoTracking().Where(u => u.Id == other).Select(u => new { u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
-            var trial = await db.FreeTrialAccounts.AsNoTracking().Where(a => a.UserId == other).Select(a => a.Status).FirstOrDefaultAsync(ct);
-            linked.Add(new FreeTrialAdminLinkedAccount(other, user?.DisplayName ?? "(deleted)", MaskEmail(user?.Email), sources[other], trial,
+            var otherUser = await db.Users.AsNoTracking().Where(u => u.Id == other).Select(u => new { u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+            var trialStatus = await db.FreeTrialAccounts.AsNoTracking().Where(a => a.UserId == other).Select(a => a.Status).FirstOrDefaultAsync(ct);
+            linked.Add(new FreeTrialAdminLinkedAccount(other, otherUser?.DisplayName ?? "(deleted)", MaskEmail(otherUser?.Email), sources[other], trialStatus,
                 await FreeTrialService.HasUsedWeeklyFreePracticeAsync(db, other, ct),
                 await FreeTrialService.HasPaidHistoryAsync(db, other, now, ct)));
         }
 
+        var links = await db.FreeTrialDeviceLinks.AsNoTracking().Where(l => l.UserId == userId).OrderByDescending(l => l.LastSeenAt).Take(50).ToListAsync(ct);
+        var devices = new List<FreeTrialAdminDevice>();
+        foreach (var link in links)
+        {
+            var others = await db.FreeTrialDeviceLinks.AsNoTracking().CountAsync(x => x.Kind == link.Kind && x.Hash == link.Hash && x.UserId != userId, ct);
+            devices.Add(new FreeTrialAdminDevice(link.Kind, link.Claim, link.FirstSeenAt, link.LastSeenAt, link.SeenCount, others));
+        }
+
+        var eligibility = await EligibilityOfAsync(userId, user.Email, now, ct);
         var ledger = await db.FreeTrialLedgerEntries.AsNoTracking().Where(e => e.UserId == userId).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync(ct);
         var holds = await db.FreeTrialReservations.AsNoTracking().Where(r => r.UserId == userId).OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync(ct);
         var events = await db.FreeTrialEvents.AsNoTracking().Where(e => e.UserId == userId).OrderByDescending(e => e.CreatedAt).Take(50).ToListAsync(ct);
-        return new FreeTrialAdminAccountDetail(row, evidence, account.ReviewNote, linked, ledger, holds, events);
+        return new FreeTrialAdminAccountDetail(
+            userId, user.DisplayName, MaskEmail(user.Email), user.CreatedAt, verified, row, eligibility, evidence, account?.ReviewNote,
+            linked, devices, ledger, holds, events);
     }
 
     private static readonly string[] ExportHeaders =
     [
         "user_id", "display_name", "masked_email", "status", "reason_codes", "allocated", "balance", "reserved", "spent",
-        "created_at_utc", "granted_at_utc", "reviewed_at_utc", "reviewed_by",
+        "created_at_utc", "granted_at_utc", "reviewed_at_utc", "reviewed_by", "grant_source", "override",
     ];
 
-    private async Task<List<FreeTrialAdminAccountRow>> ExportRowsAsync(string? status, string? reason, string? search, CancellationToken ct)
+    private async Task<List<FreeTrialAdminAccountRow>> ExportRowsAsync(string? status, string? reason, string? search, string? grantSource, CancellationToken ct)
     {
-        var query = Filter(status, search, await MatchUsersAsync(search, ct));
+        var query = Filter(status, search, await MatchUsersAsync(search, ct), grantSource);
         if (!string.IsNullOrWhiteSpace(reason)) query = query.Where(a => a.ReasonCodes != null && a.ReasonCodes.Contains(reason.Trim()));
         return await ToRowsAsync(await query.OrderByDescending(a => a.CreatedAt).Take(20_000).ToListAsync(ct), ct);
     }
 
     /// <summary>The review-queue export as an Excel workbook (masked emails only, same columns as the CSV), with an "Export info" sheet.</summary>
-    public async Task<byte[]> ExportXlsxAsync(string? status, string? reason, string? search, CancellationToken ct)
+    public async Task<byte[]> ExportXlsxAsync(string? status, string? reason, string? search, string? grantSource, CancellationToken ct)
     {
-        var rows = await ExportRowsAsync(status, reason, search, ct);
+        var rows = await ExportRowsAsync(status, reason, search, grantSource, ct);
         var data = rows.Select(r => new object?[]
         {
             r.UserId, r.DisplayName, r.MaskedEmail, r.Status, r.ReasonCodes ?? string.Empty, r.Allocated, r.Balance, r.Reserved, r.Spent,
             r.CreatedAt.UtcDateTime.ToString("O"), r.GrantedAt?.UtcDateTime.ToString("O") ?? string.Empty,
             r.ReviewedAt?.UtcDateTime.ToString("O") ?? string.Empty, r.ReviewedByName ?? string.Empty,
+            r.GrantSource ?? string.Empty, r.OverrideAction ?? string.Empty,
         });
         var info = new List<object?[]>
         {
@@ -387,6 +392,7 @@ public sealed class FreeTrialAdminService(
             new object?[] { "generated_at_utc", clock.GetUtcNow().UtcDateTime.ToString("O") },
             new object?[] { "status_filter", status ?? "all" },
             new object?[] { "reason_filter", reason ?? "all" },
+            new object?[] { "grant_source_filter", grantSource ?? "all" },
             new object?[] { "search", search ?? string.Empty },
             new object?[] { "rows", rows.Count },
             new object?[] { "privacy", "Emails are masked. Raw network addresses, device ids and fingerprints are never stored." },
@@ -394,9 +400,9 @@ public sealed class FreeTrialAdminService(
         return OetLearner.Api.Services.Marketing.MarketingExportWriter.XlsxRows(ExportHeaders, data, info);
     }
 
-    public async Task<string> ExportCsvAsync(string? status, string? reason, string? search, CancellationToken ct)
+    public async Task<string> ExportCsvAsync(string? status, string? reason, string? search, string? grantSource, CancellationToken ct)
     {
-        var rows = await ExportRowsAsync(status, reason, search, ct);
+        var rows = await ExportRowsAsync(status, reason, search, grantSource, ct);
         var csv = new StringBuilder();
         csv.AppendLine(string.Join(",", ExportHeaders));
         foreach (var r in rows)
@@ -408,6 +414,7 @@ public sealed class FreeTrialAdminService(
                 r.Reserved.ToString(CultureInfo.InvariantCulture), r.Spent.ToString(CultureInfo.InvariantCulture),
                 r.CreatedAt.UtcDateTime.ToString("O"), r.GrantedAt?.UtcDateTime.ToString("O") ?? string.Empty,
                 r.ReviewedAt?.UtcDateTime.ToString("O") ?? string.Empty, r.ReviewedByName ?? string.Empty,
+                r.GrantSource ?? string.Empty, r.OverrideAction ?? string.Empty,
             }.Select(Csv)));
         }
         return csv.ToString();
@@ -426,8 +433,12 @@ public sealed class FreeTrialAdminService(
     private async Task<(FreeTrialAccount Account, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? Tx)> LockAccountAsync(string userId, CancellationToken ct)
     {
         var tx = await FreeTrialService.BeginLockedAsync(db, userId, ct);
-        var account = await db.FreeTrialAccounts.FirstOrDefaultAsync(a => a.UserId == userId, ct)
-            ?? throw ApiException.NotFound("free_trial_not_claimed", "This account has no free trial record yet.");
+        var account = await db.FreeTrialAccounts.FirstOrDefaultAsync(a => a.UserId == userId, ct);
+        if (account is null)
+        {
+            if (tx is not null) await tx.DisposeAsync();
+            throw ApiException.NotFound("free_trial_not_claimed", "This account has no free trial record yet.");
+        }
         return (account, tx);
     }
 
@@ -442,9 +453,15 @@ public sealed class FreeTrialAdminService(
             if (account.Status is not (FreeTrialStatuses.PendingReview or FreeTrialStatuses.Denied))
                 throw ApiException.Conflict("free_trial_not_reviewable", $"Only a trial under review or denied can be approved (this one is {account.Status}).");
             var previous = account.Status;
+            var reasons = account.ReasonCodes ?? string.Empty;
+            if (reasons.Contains(FreeTrialReasons.OverrideDeny, StringComparison.Ordinal))
+                throw ApiException.Conflict("free_trial_override_deny", "This account is disabled by a deny override. Remove the override first (Overrides tab or the account's Enable button).");
+            // A device match support finds to be false: the account is exempt from the same-device checks from now on (audited).
+            var deviceCleared = reasons.Contains(FreeTrialReasons.SharedDevice, StringComparison.Ordinal);
+            if (deviceCleared) account.DeviceCleared = true;
             if (account.Allocated == 0)
             {
-                FreeTrialService.Allocate(db, account, now, actor);
+                FreeTrialService.Allocate(db, account, now, actor, FreeTrialGrantSources.Admin);
             }
             else
             {
@@ -457,7 +474,8 @@ public sealed class FreeTrialAdminService(
             account.ReviewedByName = FreeTrialService.Fit(actor.Name, 128);
             account.ReviewNote = reason;
             FreeTrialService.AddEvent(db, userId, "review_approved", reason, null, null, now);
-            Audit(actor, "FreeTrialApproved", userId, new { userId, previous, reason, allocated = account.Allocated });
+            if (deviceCleared) FreeTrialService.AddEvent(db, userId, "device_cleared", reason, null, null, now);
+            Audit(actor, "FreeTrialApproved", userId, new { userId, previous, reason, allocated = account.Allocated, deviceCleared });
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);
         }
@@ -531,38 +549,45 @@ public sealed class FreeTrialAdminService(
         return await GetAccountAsync(userId, ct);
     }
 
+    /// <summary>The rules of one wallet adjustment, shared by the single and the bulk action. Null when it is allowed.</summary>
+    internal static string? CheckAdjustment(FreeTrialAccount account, int delta)
+    {
+        if (delta == 0 || delta % FreeTrialMode.CreditStep != 0)
+            return $"Enter credits in steps of {FreeTrialMode.CreditStep} (for example {FreeTrialMode.CreditStep} to add or -{FreeTrialMode.CreditStep} to remove).";
+        if (Math.Abs(delta) > 10_000) return "At most 10000 credits can be changed in one adjustment.";
+        if (account.Allocated <= 0) return "Only a wallet that was granted can be adjusted.";
+        if (delta < 0 && -delta > account.Balance) return $"At most {account.Balance} spendable credits can be removed.";
+        // A wallet never drops to nothing allocated: that would look like "never granted" and break the one-grant record. Disable the account instead.
+        if (delta < 0 && account.Allocated + delta <= 0) return "That would remove every credit the account was ever given. Disable the account instead (its balance is then kept but cannot be used).";
+        return null;
+    }
+
+    internal static void ApplyAdjustment(LearnerDbContext db, FreeTrialAccount account, int delta, string reason, FreePracticeActor actor, DateTimeOffset now)
+    {
+        // The welcome allocation itself is never reset or repeated: an adjustment is its own ledger row and moves the balance and the total together.
+        account.Balance += delta;
+        account.Allocated += delta;
+        account.UpdatedAt = now;
+        FreeTrialService.AddLedger(db, account, FreeTrialLedgerKinds.Adjustment, Math.Abs(delta), null,
+            $"adjust:{Guid.NewGuid():N}", (delta > 0 ? "add: " : "remove: ") + reason, actor, now);
+        FreeTrialService.AddEvent(db, account.UserId, "adjustment", $"{delta}", null, null, now);
+    }
+
     /// <summary>
-    /// A correction of a granted wallet. A positive delta restores credits that were used (it can never exceed what was spent), a negative
-    /// delta removes spendable credits (never below 0). The total can never rise above the one allocation, so a correction is never a second allocation.
+    /// An explicit adjustment of one granted wallet, in steps of 100 credits. A positive delta adds credits, a negative delta removes spendable
+    /// credits (never below 0, never more than the spendable balance). It is its own audited ledger entry and never touches the welcome allocation.
     /// </summary>
     public async Task<FreeTrialAdminAccountDetail> AdjustAsync(string userId, FreeTrialAdjustRequest request, FreePracticeActor actor, CancellationToken ct)
     {
         RequireConfirm(request.Confirm);
         var reason = RequireReason(request.Reason);
-        if (request.Delta == 0) throw ApiException.Validation("free_trial_adjust_zero", "Enter a number of credits to restore (positive) or remove (negative).");
         var now = clock.GetUtcNow();
         var (account, tx) = await LockAccountAsync(userId, ct);
         await using (tx)
         {
-            if (account.Allocated <= 0) throw ApiException.Conflict("free_trial_not_granted", "Only a wallet that was granted can be corrected.");
-            if (request.Delta > 0 && request.Delta > account.Spent)
-                throw ApiException.Validation("free_trial_adjust_too_high", $"At most {account.Spent} used credits can be restored.");
-            if (request.Delta < 0 && -request.Delta > account.Balance)
-                throw ApiException.Validation("free_trial_adjust_too_low", $"At most {account.Balance} spendable credits can be removed.");
-
-            if (request.Delta > 0)
-            {
-                account.Spent -= request.Delta;
-                account.Balance += request.Delta;
-            }
-            else
-            {
-                account.Balance += request.Delta;
-            }
-            account.UpdatedAt = now;
-            FreeTrialService.AddLedger(db, account, FreeTrialLedgerKinds.Adjustment, Math.Abs(request.Delta), null,
-                $"adjust:{Guid.NewGuid():N}", (request.Delta > 0 ? "restore: " : "remove: ") + reason, actor, now);
-            FreeTrialService.AddEvent(db, userId, "adjustment", $"{request.Delta}", null, null, now);
+            var problem = CheckAdjustment(account, request.Delta);
+            if (problem is not null) throw ApiException.Validation("free_trial_adjust_invalid", problem);
+            ApplyAdjustment(db, account, request.Delta, reason, actor, now);
             Audit(actor, "FreeTrialAdjusted", userId, new { userId, delta = request.Delta, reason, balanceAfter = account.Balance });
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);

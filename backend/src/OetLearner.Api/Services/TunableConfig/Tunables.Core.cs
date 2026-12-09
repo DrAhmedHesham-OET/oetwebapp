@@ -29,7 +29,8 @@ public sealed record TunableDefinition(
     IReadOnlyList<string>? Choices = null,
     bool RestartRequired = false,
     string? ConfigKey = null,
-    double ConfigScale = 1)
+    double ConfigScale = 1,
+    int Step = 1)
 {
     public const int MaxTextLength = 4000;
 
@@ -41,7 +42,10 @@ public sealed record TunableDefinition(
         {
             case TunableKind.Int:
                 if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return "Enter a whole number.";
-                return Range(i);
+                var rangeProblem = Range(i);
+                if (rangeProblem is not null) return rangeProblem;
+                // A step above 1 (for example free practice credits in hundreds) is enforced here, so the admin page and every API agree.
+                return Step > 1 && i % Step != 0 ? $"Must be a multiple of {Step}." : null;
             case TunableKind.Decimal:
                 if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return "Enter a number.";
                 return Range(d);
@@ -266,8 +270,8 @@ public static partial class Tunables
 
     private static string Inv(double value) => value.ToString(CultureInfo.InvariantCulture);
 
-    public static Tunable<int> Int(string key, string area, string label, string hint, int @default, int min, int max, string? unit = null, bool restartRequired = false, string? configKey = null, double configScale = 1)
-        => new(Register(new(key, area, label, hint, TunableKind.Int, @default.ToString(CultureInfo.InvariantCulture), min, max, unit, null, restartRequired, configKey, configScale)),
+    public static Tunable<int> Int(string key, string area, string label, string hint, int @default, int min, int max, string? unit = null, bool restartRequired = false, string? configKey = null, double configScale = 1, int step = 1)
+        => new(Register(new(key, area, label, hint, TunableKind.Int, @default.ToString(CultureInfo.InvariantCulture), min, max, unit, null, restartRequired, configKey, configScale, step)),
             raw => int.Parse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture));
 
     public static Tunable<double> Decimal(string key, string area, string label, string hint, double @default, double min, double max, string? unit = null, bool restartRequired = false, string? configKey = null, double configScale = 1)

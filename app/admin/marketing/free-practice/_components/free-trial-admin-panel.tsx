@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Gift, RefreshCw, Scale, Settings2, ToggleRight } from 'lucide-react';
+import { BarChart3, Gift, RefreshCw, Scale, Settings2 } from 'lucide-react';
 
-import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
@@ -17,13 +16,13 @@ import {
   fetchFreeTrialAdminAnalytics,
   fetchFreeTrialAdminOverview,
   fetchFreeTrialReconciliation,
-  setFreeTrialMode,
   type FreeTrialAdminAnalytics,
   type FreeTrialAdminOverview,
   type FreeTrialLegacyReconciliation,
-  type FreeTrialMode,
 } from '@/lib/api/admin-free-practice';
 import { ConfirmDialog } from './campaign-dialogs';
+import { DeviceProtectionPanel, FreeTrialAuditPanel, FreeTrialControlCard, FreeTrialSelfCheckPanel } from './free-trial-control-panels';
+import { FreeTrialBulkPanel, FreeTrialOverridesPanel, FreeTrialPolicyPanel } from './free-trial-policy-panels';
 import { FreeTrialCataloguePanel, FreeTrialReviewQueuePanel } from './free-trial-review-panels';
 import { errorMessage, formatBoth, SKILL_LABELS } from './format';
 
@@ -38,10 +37,11 @@ const STATUS_LABELS: Record<string, string> = {
 const panelClass = 'rounded-admin-lg border border-admin-border bg-admin-bg-surface p-5';
 
 /**
- * Admin > Marketing > Free practice > One-time trial (owner specification of 8 Dec 2026). The mode switch (weekly campaigns or the
- * one-time 600-credit trial, never both), every trial setting, the review queue with its audited actions, the curated catalogue per
- * profession, analytics and the legacy reconciliation. No action here ever gives an account a second allocation or touches a paid
- * balance or entitlement.
+ * Admin > Marketing > Free practice > One-time trial (owner specification of 8 Dec 2026, full admin control handover). One workspace to
+ * start, stop, target, adjust and monitor the trial without a deploy: the master switch, mode, dates and allocation, the eligibility
+ * policy, individual overrides, bulk audience actions, accounts with their audited actions, the curated catalogue, every trial setting,
+ * analytics, the device protection report, the audit trail and the legacy reconciliation. No action here ever gives an account a second
+ * allocation or touches a paid balance or entitlement.
  */
 export default function FreeTrialAdminPanel() {
   const { user } = useAuth();
@@ -75,7 +75,7 @@ export default function FreeTrialAdminPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-3xl text-sm text-admin-fg-muted">
           One-time free trial: one wallet of free credits per eligible account, granted once, spent across the four skills at fixed costs and
-          never refilled. It replaces the weekly campaigns while it is on; their history is kept.
+          never refilled. It replaces the weekly campaigns while it is on; their history is kept. Everything here is server-side and audited.
         </p>
         <Button variant="outline" startIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />} onClick={() => void refresh()} loading={loading}>
           Refresh
@@ -87,7 +87,7 @@ export default function FreeTrialAdminPanel() {
 
       {overview ? (
         <>
-          <ModeCard overview={overview} canWrite={canWrite} onChanged={(message) => { setNotice(message); void refresh(); }} />
+          <FreeTrialControlCard overview={overview} canWrite={canWrite} onChanged={(message) => { setNotice(message); void refresh(); }} />
           <section className={panelClass} aria-labelledby="free-trial-counts">
             <h2 id="free-trial-counts" className="flex items-center gap-2 text-lg font-semibold text-admin-fg-default">
               <Gift className="h-5 w-5 text-admin-primary" aria-hidden="true" />
@@ -99,112 +99,20 @@ export default function FreeTrialAdminPanel() {
               ))}
             </div>
           </section>
-          <FreeTrialReviewQueuePanel canWrite={canWrite} onChanged={() => void refresh()} />
+          <FreeTrialPolicyPanel canWrite={canWrite} onSaved={() => void refresh()} />
+          <FreeTrialOverridesPanel canWrite={canWrite} />
+          <FreeTrialBulkPanel canWrite={canWrite} step={overview.config.creditStep} onChanged={() => void refresh()} />
+          <FreeTrialReviewQueuePanel canWrite={canWrite} step={overview.config.creditStep} onChanged={() => void refresh()} />
           <FreeTrialCataloguePanel canWrite={canWrite} />
           <SettingsPanel canWrite={canWrite} onSaved={() => void refresh()} />
           <AnalyticsPanel />
+          <DeviceProtectionPanel />
+          <FreeTrialSelfCheckPanel />
+          <FreeTrialAuditPanel />
           <ReconciliationPanel canWrite={canWrite} onApplied={(message) => { setNotice(message); void refresh(); }} />
         </>
       ) : null}
     </div>
-  );
-}
-
-function ModeCard({ overview, canWrite, onChanged }: { overview: FreeTrialAdminOverview; canWrite: boolean; onChanged: (message: string) => void }) {
-  const [target, setTarget] = useState<FreeTrialMode>(overview.mode === 'one_time' ? 'weekly' : 'one_time');
-  const [startsAt, setStartsAt] = useState('');
-  const [reason, setReason] = useState('');
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => setTarget(overview.mode === 'one_time' ? 'weekly' : 'one_time'), [overview.mode]);
-
-  const run = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const iso = startsAt ? new Date(startsAt).toISOString() : null;
-      const result = await setFreeTrialMode(target, target === 'one_time' ? iso : null, reason.trim());
-      setConfirming(false);
-      setReason('');
-      onChanged(result.mode === 'one_time'
-        ? `One-time trial mode is ${iso ? `scheduled from ${formatBoth(iso)}` : 'on'}.${result.pausedCampaign ? ' The active weekly campaign was paused (its history is kept).' : ''}`
-        : 'Weekly campaign mode is on again. The one-time trial wallets are kept but nothing new is spent from them.');
-    } catch (err) {
-      setError(errorMessage(err, 'The mode could not be changed.'));
-      setConfirming(false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className={panelClass} aria-labelledby="free-trial-mode">
-      <div className="flex flex-wrap items-center gap-2">
-        <ToggleRight className="h-5 w-5 text-admin-primary" aria-hidden="true" />
-        <h2 id="free-trial-mode" className="text-lg font-semibold text-admin-fg-default">Free practice mode</h2>
-        <Badge variant={overview.live ? 'success' : 'muted'}>
-          {overview.mode === 'one_time' ? (overview.live ? 'One-time trial: live' : 'One-time trial: scheduled') : 'Weekly campaigns'}
-        </Badge>
-      </div>
-      <dl className="mt-3 grid grid-cols-1 gap-x-8 gap-y-1 text-xs text-admin-fg-muted sm:grid-cols-2">
-        <div>Mode: <span className="text-admin-fg-default">{overview.mode === 'one_time' ? 'One-time trial' : 'Weekly campaigns'}</span></div>
-        <div>One-time start: <span className="text-admin-fg-default">{overview.startsAt ? formatBoth(overview.startsAt) : 'immediately when switched on'}</span></div>
-        <div>Free credits per account: <span className="text-admin-fg-default">{overview.config.allocation}</span></div>
-        <div>
-          Costs:{' '}
-          <span className="text-admin-fg-default">
-            {Object.entries(overview.config.costs).map(([skill, cost]) => `${SKILL_LABELS[skill] ?? skill} ${cost}`).join(' · ')}
-          </span>
-        </div>
-        <div>
-          Active weekly campaign:{' '}
-          <span className="text-admin-fg-default">{overview.weeklyCampaign ? `${overview.weeklyCampaign.name} (${overview.weeklyCampaign.state})` : 'none'}</span>
-        </div>
-      </dl>
-
-      {canWrite ? (
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <NativeSelect
-            label="Switch to"
-            value={target}
-            onChange={(event) => setTarget(event.target.value as FreeTrialMode)}
-            options={[
-              { value: 'one_time', label: 'One-time trial (600 credits)' },
-              { value: 'weekly', label: 'Weekly campaigns' },
-            ]}
-          />
-          {target === 'one_time' ? (
-            <Input
-              label="Start (optional, your local time)"
-              type="datetime-local"
-              value={startsAt}
-              onChange={(event) => setStartsAt(event.target.value)}
-              hint="Blank starts it at once."
-            />
-          ) : <div />}
-          <Input label="Reason (required)" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why the mode changes" />
-          <div className="md:col-span-3">
-            <Button onClick={() => setConfirming(true)} disabled={busy || reason.trim().length < 3 || (target === overview.mode && !startsAt)}>
-              Switch mode
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      {error ? <InlineAlert variant="error" className="mt-3">{error}</InlineAlert> : null}
-      <ConfirmDialog
-        open={confirming}
-        title={target === 'one_time' ? 'Switch to the one-time free trial?' : 'Switch back to weekly campaigns?'}
-        body={target === 'one_time'
-          ? 'Weekly grants stop and the active weekly campaign is paused (its history is kept). Each eligible account gets its free credits once. Paid credits and entitlements are never touched. The change is audited with your reason.'
-          : 'The one-time trial stops granting and spending. Wallets and their history are kept. You can then activate a weekly campaign again. The change is audited with your reason.'}
-        actionLabel="Switch mode"
-        busy={busy}
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => void run()}
-      />
-    </section>
   );
 }
 
@@ -223,8 +131,15 @@ interface TunableItem {
   updatedAt: string | null;
 }
 
-/** Keys the mode card owns: changing them must go through the audited mode switch, which also pauses the weekly campaign. */
-const MODE_KEYS = new Set(['free_trial.mode', 'free_trial.one_time_starts_at']);
+/** Keys the control card owns: changing them must go through the audited control, which checks launch readiness and pauses the weekly campaign. */
+const MODE_KEYS = new Set([
+  'free_trial.master_enabled',
+  'free_trial.mode',
+  'free_trial.one_time_starts_at',
+  'free_trial.one_time_ends_at',
+  'free_trial.one_time_activated_at',
+  'free_trial.allocation',
+]);
 
 function SettingsPanel({ canWrite, onSaved }: { canWrite: boolean; onSaved: () => void }) {
   const [items, setItems] = useState<TunableItem[] | null>(null);
@@ -250,9 +165,9 @@ function SettingsPanel({ canWrite, onSaved }: { canWrite: boolean; onSaved: () =
         Trial settings
       </h2>
       <p className="mt-1 text-xs text-admin-fg-muted">
-        Free credits, costs, the low-balance alert, the catalogue size, attempt time limits, protection checks, the offer and the links.
-        Each value is checked against its range, applies within about 20 seconds and is audited. A changed allocation applies to wallets
-        granted from then on; a wallet already granted is never topped up or reduced by it.
+        Costs, the low-balance alert, the catalogue size, attempt time limits, protection checks, the bulk limit, the offer and the links.
+        Each value is checked against its range, applies within about 20 seconds and is audited. The switch, mode, dates and allocation
+        are on the control card above. A changed cost applies to new attempts only.
       </p>
       {error ? <InlineAlert variant="error" className="mt-3">{error}</InlineAlert> : null}
       {items ? (

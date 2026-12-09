@@ -9,20 +9,50 @@ public static partial class Tunables
 {
     private const string AreaFreeTrial = "Free practice trial (one-time 600 credits)";
 
+    public static readonly Tunable<bool> FreeTrialMaster = Bool(
+        "free_trial.master_enabled", AreaFreeTrial, "Free practice master switch",
+        "OFF (default): no free practice of any kind is granted or started anywhere (web, apps, API): no trial grants, no new free attempts and no weekly renewal. Balances, history and paid access are untouched, and attempts already started finish on the credits they hold. ON: only the selected mode below runs, for the eligible audience. Change it with the switch on the One-time trial tab, which checks launch readiness first and records an audit entry.",
+        false);
+
     public static readonly Tunable<string> FreeTrialMode = Choice(
         "free_trial.mode", AreaFreeTrial, "Free practice mode",
-        "'weekly': the recurring Free Practice Campaign (allowance per day, week or month) works as before. 'one_time': every eligible learner gets ONE free trial wallet (default 600 credits) that never refills; the weekly campaign grants nothing while this is on (attempts it already paid for still resume) and its history is kept. The two modes are mutually exclusive. Change it with the mode switch on the One-time trial tab, which also pauses an active weekly campaign and records an audit entry.",
-        "weekly", ["weekly", "one_time"]);
+        "'one_time' (default): every eligible learner gets ONE free trial wallet (default 600 credits) that never refills. 'weekly': the legacy recurring Free Practice Campaign (allowance per day, week or month); its configuration and history are kept and it runs only when you select it here and the master switch is ON. The two modes are mutually exclusive: while one runs, the other grants nothing (attempts it already paid for still resume). Change it with the mode switch on the One-time trial tab, which records an audit entry.",
+        "one_time", ["off", "weekly", "one_time"]);
 
     public static readonly Tunable<string> FreeTrialStartsAt = Text(
         "free_trial.one_time_starts_at", AreaFreeTrial, "One-time trial start (UTC, optional)",
-        "Optional ISO date-time in UTC (for example 2027-01-01T00:00:00Z). While the mode is 'one_time' and this time is still in the future, the weekly campaign keeps working and the trial is not yet offered. Blank: the trial starts as soon as the mode is 'one_time'.",
+        "Optional ISO date-time in UTC (for example 2027-01-01T00:00:00Z). While the mode is 'one_time' and this time is still in the future, nothing is offered. Blank: the trial starts as soon as the master switch is ON.",
+        "");
+
+    public static readonly Tunable<string> FreeTrialEndsAt = Text(
+        "free_trial.one_time_ends_at", AreaFreeTrial, "One-time trial stop (UTC, optional)",
+        "Optional ISO date-time in UTC. From this time no new trial is granted and no new free attempt starts (wallets, balances and attempts already started are kept). Blank: no stop date.",
+        "");
+
+    public static readonly Tunable<string> FreeTrialActivatedAt = Text(
+        "free_trial.one_time_activated_at", AreaFreeTrial, "One-time trial activated at (set automatically)",
+        "The moment the one-time trial was FIRST switched on. Set once by the master switch (later switches never move it); it is the default boundary between 'existing' and 'new' accounts in the eligibility policy. Leave blank unless you need to correct it.",
         "");
 
     public static readonly Tunable<int> FreeTrialAllocation = Int(
-        "free_trial.allocation", AreaFreeTrial, "Free trial credits",
-        "Credits granted ONCE to an eligible learner (default 600). A change applies to trials granted after it; a wallet already granted is never topped up or reduced by it.",
-        600, 100, 5000, "credits");
+        "free_trial.allocation", AreaFreeTrial, "Welcome allocation (free trial credits)",
+        "Credits granted ONCE to an eligible learner: any positive multiple of 100 (default 600; for example 300, 400, 800, 1000). 0 behaves like the master switch OFF. A change applies to trials granted after it; a wallet already granted is never topped up or reduced by it (use the explicit wallet adjustment for that).",
+        600, 0, 10000, "credits", step: 100);
+
+    public static readonly Tunable<int> FreeTrialBulkMax = Int(
+        "free_trial.bulk_max_accounts", AreaFreeTrial, "Most accounts one bulk action may change",
+        "A bulk grant, deny or wallet adjustment refuses an audience larger than this (narrow the filter or run it in parts). Default 2000.",
+        2000, 1, 100000, "accounts");
+
+    public static readonly Tunable<int> FreeTrialReevaluateMinutes = Int(
+        "free_trial.reevaluate_minutes", AreaFreeTrial, "Re-check excluded accounts every",
+        "An account the policy excluded (for example a learner with a paid package) is judged again at most this often when they next open a free practice start, and always straight after the policy or an override changes, so a package that has ended makes the learner eligible without any manual step. Default 10 minutes.",
+        10, 1, 1440, "minutes");
+
+    public static readonly Tunable<int> FreeTrialDeviceLinkRetentionDays = Int(
+        "free_trial.device_link_retention_days", AreaFreeTrial, "Keep device links for",
+        "Days a hashed device association (used to deny a second account on the same device) is kept after it was last seen (default 730). The wallet itself is not affected.",
+        730, 30, 3650, "days");
 
     public static readonly Tunable<int> FreeTrialCostListening = Int(
         "free_trial.cost_listening", AreaFreeTrial, "Cost of a full Listening test",
@@ -60,18 +90,14 @@ public static partial class Tunables
         "Comma-separated domains to treat as disposable in addition to the built-in list (for example tempmail.example).",
         "");
 
-    public static readonly Tunable<int> FreeTrialIpRegistrationsBeforeReview = Int(
-        "free_trial.ip_registrations_before_review", AreaFreeTrial, "Trials per network before review",
-        "How many free trials may be granted automatically from one network address within the window below (default 2). The next one is held for admin review, never refused outright: a shared network alone is not proof of a duplicate.",
-        2, 1, 100, "trials");
-
     public static readonly Tunable<int> FreeTrialIpWindowDays = Int(
-        "free_trial.ip_window_days", AreaFreeTrial, "Network window",
-        "The period in which trials from one network address are counted (default 30 days).", 30, 1, 365, "days");
+        "free_trial.ip_window_days", AreaFreeTrial, "Shared-network evidence window",
+        "How far back the evidence panel counts other trials from the same network address (default 30 days). A shared network address is shown as evidence only: it never denies or holds a trial on its own.",
+        30, 1, 365, "days");
 
     public static readonly Tunable<bool> FreeTrialDeviceReview = Bool(
-        "free_trial.device_review", AreaFreeTrial, "Review a device shared with another trial",
-        "On (default): when the app device ID or browser fingerprint was already used by another account that holds or used a free trial, the new claim is held for admin review (never refused automatically).",
+        "free_trial.device_review", AreaFreeTrial, "Automatically deny a second account on the same device",
+        "On (default): when a confirmed device (the server-issued device cookie or the app's persistent device ID) was already used to claim a free trial by another account, the second account gets no free trial and no free attempts, with no manual review; the original account keeps its wallet. Off: device matches are recorded as evidence only. A shared network address or a weak browser fingerprint is never treated as a match.",
         true);
 
     public static readonly Tunable<bool> FreeTrialVpnRestriction = Bool(

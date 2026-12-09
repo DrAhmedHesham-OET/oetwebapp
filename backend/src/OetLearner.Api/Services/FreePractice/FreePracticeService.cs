@@ -185,6 +185,9 @@ public sealed partial class FreePracticeService(
     /// <summary>The one-time trial is the free practice mode now (the weekly campaign grants nothing while it is).</summary>
     private bool TrialMode => freeTrial is not null && FreeTrialMode.IsOneTime(clock.GetUtcNow());
 
+    /// <summary>The legacy weekly campaign grants only while the master switch is ON and the owner selected the weekly mode (it stays stopped otherwise; 8 Dec 2026).</summary>
+    private bool WeeklyMode => FreeTrialMode.IsWeekly(clock.GetUtcNow());
+
     private static FreePracticeAvailability FromTrial(FreeTrialDecision decision)
         => !decision.Applies
             ? FreePracticeAvailability.None
@@ -308,6 +311,13 @@ public sealed partial class FreePracticeService(
                 var trial = FromTrial(await freeTrial!.CheckAsync(userId, skill, mode, contentId, ct));
                 memo[memoKey] = trial;
                 return trial;
+            }
+
+            // Master switch OFF (or the owner chose a mode that does not include the weekly pool): nothing is free, the paid path decides alone.
+            if (!WeeklyMode)
+            {
+                memo[memoKey] = FreePracticeAvailability.None;
+                return FreePracticeAvailability.None;
             }
 
             return await ComputeAvailabilityAsync(userId, skill, mode, ct);
@@ -447,6 +457,14 @@ public sealed partial class FreePracticeService(
                     ForgetUser(userId);
                     return grant;
                 }
+            }
+
+            if (!WeeklyMode)
+            {
+                // Master switch OFF: no new free attempt anywhere. An attempt a campaign already paid for still resumes on its own funding.
+                await using var offScope = scopeFactory.CreateAsyncScope();
+                var offDb = offScope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+                return await IsFundedAsync(offDb, Fit(attemptKey, 200), ct) ? new FreePracticeGrant(true, true, null) : FreePracticeGrant.NotEligible;
             }
 
             return await ReserveCoreAsync(userId, NormalizeSkill(skill), mode.Trim().ToLowerInvariant(), Fit(attemptKey, 200), ct);

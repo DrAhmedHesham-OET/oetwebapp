@@ -24,8 +24,26 @@ public partial class LearnerDbContext
     public DbSet<FreeTrialAccountLink> FreeTrialAccountLinks => Set<FreeTrialAccountLink>();
     public DbSet<FreeTrialEvent> FreeTrialEvents => Set<FreeTrialEvent>();
 
+    // Admin control of the trial (9 Dec 2026), migration 20270330090000_FreeTrialAdminControl.
+    public DbSet<FreeTrialPolicyVersion> FreeTrialPolicyVersions => Set<FreeTrialPolicyVersion>();
+    public DbSet<FreeTrialOverride> FreeTrialOverrides => Set<FreeTrialOverride>();
+    public DbSet<FreeTrialDeviceLink> FreeTrialDeviceLinks => Set<FreeTrialDeviceLink>();
+
     partial void OnModelCreatingFreePractice(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<FreeTrialPolicyVersion>().HasIndex(x => x.Version).IsUnique();
+        modelBuilder.Entity<FreeTrialOverride>(entity =>
+        {
+            entity.HasIndex(x => x.EmailKey).IsUnique();
+            entity.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<FreeTrialDeviceLink>(entity =>
+        {
+            entity.HasIndex(x => new { x.UserId, x.Kind, x.Hash }).IsUnique();
+            entity.HasIndex(x => new { x.Kind, x.Hash });
+            entity.HasIndex(x => x.LastSeenAt);
+        });
+
         // One-time trial: one wallet per account (grant once), never negative, one ledger row per idempotency key, one hold per attempt.
         modelBuilder.Entity<FreeTrialAccount>(entity =>
         {

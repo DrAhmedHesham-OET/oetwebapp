@@ -18,7 +18,10 @@ export type FreeTrialState =
   | 'not_offered'
   | 'email_unverified'
   | 'vpn_detected'
-  | 'disposable_email';
+  | 'disposable_email'
+  | 'no_content'
+  | 'disabled'
+  | 'shared_device';
 
 export type FreeTrialSkill = 'listening' | 'reading' | 'writing' | 'speaking';
 

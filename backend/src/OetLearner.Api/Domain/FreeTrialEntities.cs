@@ -26,6 +26,19 @@ public static class FreeTrialStatuses
     public static readonly string[] All = [Granted, PendingReview, Denied, NotOffered, Redeemed];
 }
 
+/// <summary>How a wallet came to exist (<see cref="FreeTrialAccount.GrantSource"/>).</summary>
+public static class FreeTrialGrantSources
+{
+    /// <summary>The learner's own claim under the saved policy.</summary>
+    public const string Auto = "auto";
+
+    /// <summary>One account, by an administrator (enable, grant, support correction).</summary>
+    public const string Admin = "admin";
+
+    /// <summary>A bulk audience action by an administrator.</summary>
+    public const string Bulk = "bulk";
+}
+
 public static class FreeTrialLedgerKinds
 {
     public const string Allocation = "allocation";
@@ -109,9 +122,127 @@ public class FreeTrialAccount
     [MaxLength(400)]
     public string? ReviewNote { get; set; }
 
+    /// <summary>How the wallet came to exist: <c>auto</c> (the learner's own claim under the policy), <c>admin</c> (one account) or <c>bulk</c> (a bulk audience grant). Null until granted.</summary>
+    [MaxLength(24)]
+    public string? GrantSource { get; set; }
+
+    /// <summary>The eligibility policy version this decision was last made under (0 = before any saved policy). A saved policy makes excluded accounts re-evaluate on their next touch.</summary>
+    public int PolicyVersion { get; set; }
+
+    /// <summary>True when support confirmed a device match on this account was a false one: the account is then exempt from the same-device checks (audited).</summary>
+    public bool DeviceCleared { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// One saved version of the owner-managed eligibility policy (who may receive the one-time trial). Versions are append-only: a save writes a
+/// new row, the highest version is in force, and an older version can be re-saved as a new one (a rollback is a new audited version).
+/// Hand-authored migration 20270330090000_FreeTrialAdminControl.
+/// </summary>
+public class FreeTrialPolicyVersion
+{
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    /// <summary>1, 2, 3 ... unique. Version 0 is the built-in strict default that applies until the owner saves a policy.</summary>
+    public int Version { get; set; }
+
+    /// <summary>The policy as JSON (see FreeTrialPolicy).</summary>
+    public string PolicyJson { get; set; } = "{}";
+
+    /// <summary>The preset the policy started from (<c>strict</c>, <c>proposal</c>, <c>open</c>) or <c>custom</c>.</summary>
+    [MaxLength(24)]
+    public string Preset { get; set; } = "custom";
+
+    /// <summary>Eligibility counts by reason at the moment of the save (JSON), kept so the owner can compare what each version would have granted.</summary>
+    public string? CountsJson { get; set; }
+
+    [MaxLength(400)]
+    public string Reason { get; set; } = string.Empty;
+
+    [MaxLength(64)]
+    public string CreatedBy { get; set; } = default!;
+
+    [MaxLength(128)]
+    public string CreatedByName { get; set; } = default!;
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// An explicit allow or deny for one verified account (matched by email, and by account id once the address belongs to an account). Deny always
+/// wins. An allow lifts only the ordinary commercial and date rules: it never bypasses the verified-email, VPN, device or one-time-grant protections.
+/// </summary>
+public class FreeTrialOverride
+{
+    public const string Allow = "allow";
+    public const string Deny = "deny";
+
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    /// <summary>The account's email address, lower case. Unique: one override per address.</summary>
+    [MaxLength(320)]
+    public string EmailKey { get; set; } = default!;
+
+    /// <summary>The account this address belonged to when the override was written (null for an address with no account yet).</summary>
+    [MaxLength(64)]
+    public string? UserId { get; set; }
+
+    [MaxLength(8)]
+    public string Action { get; set; } = Allow;
+
+    [MaxLength(400)]
+    public string? Note { get; set; }
+
+    [MaxLength(64)]
+    public string CreatedBy { get; set; } = default!;
+
+    [MaxLength(128)]
+    public string CreatedByName { get; set; } = default!;
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A hashed device association of an account, written when the account claims the trial (<see cref="Claim"/> true) and when a new device is seen
+/// later. A confirmed device (the server-issued device cookie or the app's persistent device id) that already claimed a trial for another account
+/// automatically denies the second account; the browser fingerprint is kept as evidence only. Raw identifiers are never stored.
+/// </summary>
+public class FreeTrialDeviceLink
+{
+    public const string KindServer = "server";
+    public const string KindClient = "client";
+    public const string KindPrint = "print";
+
+    [Key]
+    [MaxLength(64)]
+    public string Id { get; set; } = default!;
+
+    [MaxLength(64)]
+    public string UserId { get; set; } = default!;
+
+    /// <summary><c>server</c> (server-issued cookie), <c>client</c> (the app's device id) or <c>print</c> (browser fingerprint, evidence only).</summary>
+    [MaxLength(8)]
+    public string Kind { get; set; } = default!;
+
+    /// <summary>Keyed hash of the identifier.</summary>
+    [MaxLength(64)]
+    public string Hash { get; set; } = default!;
+
+    /// <summary>True when this device was present at this account's claim (the association the same-device rule compares). False after a support correction.</summary>
+    public bool Claim { get; set; }
+
+    public DateTimeOffset FirstSeenAt { get; set; }
+
+    public DateTimeOffset LastSeenAt { get; set; }
+
+    public int SeenCount { get; set; }
 }
 
 /// <summary>Immutable ledger of the wallet. Every row has its own transaction id and a unique idempotency key, so a retry never writes twice.</summary>

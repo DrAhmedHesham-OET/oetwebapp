@@ -488,11 +488,12 @@ public sealed partial class FreePracticeService
             throw ApiException.Validation("free_practice_confirmation_required", "Confirm the reviewed activation before it is applied.");
         }
 
-        // The weekly campaign and the one-time trial are mutually exclusive (owner specification of 8 Dec 2026).
-        if (string.Equals(Tunables.FreeTrialMode.Value, FreeTrialMode.OneTime, StringComparison.Ordinal))
+        // The weekly campaign and the one-time trial are mutually exclusive (owner specification of 8 Dec 2026), and the weekly one runs only
+        // after an explicit owner action: the master switch ON with the mode set to Weekly (legacy).
+        if (!FreeTrialMode.IsWeeklyNow)
         {
-            throw ApiException.Conflict("free_trial_mode_one_time",
-                "The one-time free trial is the current free practice mode. Switch the mode back to weekly before activating a weekly campaign.");
+            throw ApiException.Conflict("free_trial_mode_not_weekly",
+                "The weekly campaign is stopped. Switch the master free practice switch ON with the mode set to 'Weekly (legacy)' on the One-time trial tab before activating a weekly campaign.");
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -715,10 +716,10 @@ public sealed partial class FreePracticeService
             throw ApiException.Validation("free_practice_confirmation_required", "Confirm the change before the campaign is changed.");
         }
 
-        if (action == "resume" && string.Equals(Tunables.FreeTrialMode.Value, FreeTrialMode.OneTime, StringComparison.Ordinal))
+        if (action == "resume" && !FreeTrialMode.IsWeeklyNow)
         {
-            throw ApiException.Conflict("free_trial_mode_one_time",
-                "The one-time free trial is the current free practice mode. Switch the mode back to weekly before resuming a weekly campaign.");
+            throw ApiException.Conflict("free_trial_mode_not_weekly",
+                "The weekly campaign is stopped. Switch the master free practice switch ON with the mode set to 'Weekly (legacy)' on the One-time trial tab before resuming a weekly campaign.");
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();

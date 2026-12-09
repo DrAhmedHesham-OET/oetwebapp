@@ -468,10 +468,11 @@ export const runFreePracticeSelfCheck = () =>
   apiRequest<FreePracticeSelfCheckReport>(`${BASE}/self-check`, { method: 'POST' }, WRITE);
 
 // ── One-time Free Practice Trial (owner specification of 8 Dec 2026) ────────────────────────────────────────────
-// Routes under /v1/admin/free-practice/trial (FreeTrialEndpoints.cs, FreeTrialAdminService.cs). The mode switch, the review queue
-// and its actions, the curated catalogue, analytics and the legacy reconciliation. Every write needs a reason and is audited.
+// Routes under /v1/admin/free-practice/trial (FreeTrialEndpoints.cs, FreeTrialAdminService*.cs). The master switch, the eligibility
+// policy, overrides, accounts and their actions, bulk audience actions, the curated catalogue, analytics, the audit trail and the
+// legacy reconciliation. Every write needs a reason and is audited.
 
-export type FreeTrialMode = 'weekly' | 'one_time';
+export type FreeTrialMode = 'off' | 'weekly' | 'one_time';
 export type FreeTrialAccountStatus = 'granted' | 'pending_review' | 'denied' | 'not_offered' | 'redeemed';
 export type FreeTrialSkillCode = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -485,7 +486,6 @@ export interface FreeTrialAdminConfig {
   retryLimit: number;
   requireVerifiedEmail: boolean;
   blockDisposableEmail: boolean;
-  ipRegistrationsBeforeReview: number;
   ipWindowDays: number;
   deviceReview: boolean;
   vpnRestriction: boolean;
@@ -498,12 +498,21 @@ export interface FreeTrialAdminConfig {
   promoLive: boolean;
   publicBanner: boolean;
   eventRetentionDays: number;
+  creditStep: number;
+  bulkMax: number;
+  reevaluateMinutes: number;
+  deviceLinkRetentionDays: number;
 }
 
 export interface FreeTrialAdminOverview {
+  master: boolean;
   mode: FreeTrialMode;
+  effectiveMode: FreeTrialMode;
   live: boolean;
   startsAt: string;
+  endsAt: string;
+  activatedAt: string;
+  policy: { version: number; saved: boolean; preset: string; savedAt: string | null };
   config: FreeTrialAdminConfig;
   counts: Record<FreeTrialAccountStatus, number>;
   weeklyCampaign: { id: string; name: string; state: string } | null;
@@ -524,6 +533,9 @@ export interface FreeTrialAdminAccountRow {
   grantedAt: string | null;
   reviewedAt: string | null;
   reviewedByName: string | null;
+  grantSource: string | null;
+  deviceCleared: boolean;
+  overrideAction: 'allow' | 'deny' | null;
 }
 
 export interface FreeTrialAdminLinkedAccount {
@@ -570,11 +582,43 @@ export interface FreeTrialAdminEvent {
   createdAt: string;
 }
 
+/** A device association: counts and dates only (the identifier is stored hashed and never shown). */
+export interface FreeTrialAdminDevice {
+  kind: string;
+  claimDevice: boolean;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  seenCount: number;
+  otherAccounts: number;
+}
+
+/** What the saved policy and any override say about the account today (verified email, VPN and device protections are separate). */
+export interface FreeTrialAdminEligibility {
+  eligible: boolean;
+  reasons: string[];
+  reasonLabels: string[];
+  activePaid: string[];
+  pastPaid: string[];
+  weeklyUsed: boolean;
+  weeklyEnrolled: boolean;
+  sampleUser: boolean;
+  overrideAction: 'allow' | 'deny' | null;
+  policyVersion: number;
+}
+
 export interface FreeTrialAdminAccountDetail {
-  account: FreeTrialAdminAccountRow;
+  userId: string;
+  displayName: string;
+  maskedEmail: string;
+  registeredAt: string;
+  emailVerified: boolean;
+  /** Null: the account has no trial record yet (never opened free practice and never granted). */
+  account: FreeTrialAdminAccountRow | null;
+  eligibility: FreeTrialAdminEligibility;
   evidence: Record<string, unknown> | null;
   reviewNote: string | null;
   linked: FreeTrialAdminLinkedAccount[];
+  devices: FreeTrialAdminDevice[];
   ledger: FreeTrialAdminLedgerEntry[];
   reservations: FreeTrialAdminReservation[];
   events: FreeTrialAdminEvent[];
@@ -656,12 +700,56 @@ export const fetchFreeTrialReconciliation = () => apiRequest<FreeTrialLegacyReco
 export const applyFreeTrialReconciliation = (reason: string) =>
   send<{ pausedCampaign: string | null }>(`${TRIAL}/reconciliation/apply`, 'POST', { reason, confirm: true });
 
-/** Switches between the weekly campaigns and the one-time trial (mutually exclusive). Switching to one-time pauses the active weekly campaign. */
-export const setFreeTrialMode = (mode: FreeTrialMode, startsAt: string | null, reason: string) =>
-  send<{ mode: FreeTrialMode; startsAt: string | null; pausedCampaign: string | null }>(`${TRIAL}/mode`, 'PUT', { mode, startsAt, reason, confirm: true });
+export interface FreeTrialControlRequest {
+  master?: boolean;
+  mode?: FreeTrialMode;
+  /** UTC ISO instants; an empty string clears the date; undefined leaves it. */
+  startsAt?: string;
+  endsAt?: string;
+  allocation?: number;
+  reason: string;
+  /** Required to start the one-time trial ("TURN ON FREE TRIAL") or to resume the legacy weekly mode ("RESUME WEEKLY"). */
+  confirmText?: string;
+}
 
-export const fetchFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; skip: number; take: number }) => {
+/**
+ * The one control: master switch, mode (off / weekly / one-time, never both), start and stop dates and the welcome allocation
+ * (a multiple of 100; 0 behaves like the master switch OFF). Switching the one-time trial on pauses the active weekly campaign.
+ */
+export const setFreeTrialControl = (body: FreeTrialControlRequest) =>
+  send<{ master: boolean; mode: FreeTrialMode; effectiveMode: FreeTrialMode; startsAt: string; endsAt: string; allocation: number; pausedCampaign: string | null }>(
+    `${TRIAL}/control`, 'PUT', { ...body, confirm: true });
+
+export interface FreeTrialReadinessCheck {
+  key: string;
+  label: string;
+  status: 'pass' | 'warn' | 'block' | 'info';
+  detail: string;
+}
+
+export interface FreeTrialReadiness {
+  canActivate: boolean;
+  checks: FreeTrialReadinessCheck[];
+  generatedAt: string;
+}
+
+export const fetchFreeTrialReadiness = () => apiRequest<FreeTrialReadiness>(`${TRIAL}/readiness`);
+
+export interface FreeTrialDeviceProtection {
+  enabled: boolean;
+  claimDevices: number;
+  deniedAtClaim: number;
+  deniedAtClaimRecent: number;
+  correctedBySupport: number;
+  correctionRatePercent: number;
+  limitations: string[];
+}
+
+export const fetchFreeTrialDeviceProtection = () => apiRequest<FreeTrialDeviceProtection>(`${TRIAL}/device-protection`);
+
+export const fetchFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; grantSource?: string; skip: number; take: number }) => {
   const q = new URLSearchParams();
+  if (params.grantSource) q.set('grantSource', params.grantSource);
   if (params.status) q.set('status', params.status);
   if (params.reason) q.set('reason', params.reason);
   if (params.search) q.set('search', params.search);
@@ -670,8 +758,9 @@ export const fetchFreeTrialAccounts = (params: { status?: string; reason?: strin
   return apiRequest<{ total: number; skip: number; take: number; items: FreeTrialAdminAccountRow[] }>(`${TRIAL}/accounts?${q.toString()}`);
 };
 
-export const exportFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; format: 'csv' | 'xlsx' }) => {
+export const exportFreeTrialAccounts = (params: { status?: string; reason?: string; search?: string; grantSource?: string; format: 'csv' | 'xlsx' }) => {
   const q = new URLSearchParams();
+  if (params.grantSource) q.set('grantSource', params.grantSource);
   if (params.status) q.set('status', params.status);
   if (params.reason) q.set('reason', params.reason);
   if (params.search) q.set('search', params.search);
@@ -697,7 +786,7 @@ export const unlinkFreeTrialAccounts = (userId: string, otherUserId: string, rea
     'DELETE',
   );
 
-/** Corrects a wallet: a positive delta restores credits (never above what was spent), a negative one removes unused credits. */
+/** Corrects one granted wallet in steps of 100: a positive delta adds credits, a negative one removes spendable credits (never below 0). */
 export const adjustFreeTrialAccount = (userId: string, delta: number, reason: string) =>
   send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/adjust`, 'POST', { delta, reason, confirm: true });
 
@@ -721,3 +810,230 @@ export const updateFreeTrialContent = (id: string, body: { sortOrder?: number; a
   send<FreeTrialContentRow>(`${TRIAL}/content/${encodeURIComponent(id)}`, 'PATCH', body);
 
 export const removeFreeTrialContent = (id: string) => send<void>(`${TRIAL}/content/${encodeURIComponent(id)}`, 'DELETE');
+
+// ── Eligibility policy, overrides, individual and bulk actions, audit ────────────────────────────────────────────
+
+export type FreeTrialPolicyChoice = 'allow' | 'exclude';
+export type FreeTrialRegistrationMode = 'all' | 'from' | 'before' | 'range' | 'last_days';
+
+/** Mirrors FreeTrialPolicy.cs. Decides ordinary commercial and date eligibility only; the protections and a denial sit around it. */
+export interface FreeTrialPolicy {
+  paidActive: FreeTrialPolicyChoice;
+  paidPast: FreeTrialPolicyChoice;
+  paidProducts: 'all' | 'selected';
+  paidProductCodes: string[];
+  paidExceptionCodes: string[];
+  weeklyUsed: FreeTrialPolicyChoice;
+  weeklyNeverUsed: FreeTrialPolicyChoice;
+  sampleUsers: FreeTrialPolicyChoice;
+  registrationMode: FreeTrialRegistrationMode;
+  registrationFrom: string | null;
+  registrationTo: string | null;
+  registrationLastDays: number;
+  inclusiveBoundary: boolean;
+  timeZone: string;
+  allowExisting: boolean;
+  allowNew: boolean;
+  newAccountsFrom: string | null;
+}
+
+export interface FreeTrialPreviewCounts {
+  totalLearners: number;
+  alreadyGranted: number;
+  eligible: number;
+  eligibleExisting: number;
+  eligibleNew: number;
+  eligibleUnverifiedEmail: number;
+  excluded: number;
+  deniedByOverride: number;
+  allowedByOverride: number;
+  deniedByProtection: number;
+  livePaid: number;
+  pastPaidOnly: number;
+  neverPaid: number;
+  weeklyUsed: number;
+  weeklyEnrolledNeverUsed: number;
+  sampleOnly: number;
+  reasonCounts: Record<string, number>;
+}
+
+export interface FreeTrialPolicyPreset {
+  key: 'strict' | 'proposal' | 'open';
+  label: string;
+  description: string;
+  policy: FreeTrialPolicy;
+}
+
+export interface FreeTrialProductOption {
+  code: string;
+  name: string;
+  kind: 'plan' | 'addon';
+  category: string | null;
+}
+
+export interface FreeTrialPolicyState {
+  saved: boolean;
+  version: number;
+  preset: string;
+  savedAt: string | null;
+  policy: FreeTrialPolicy;
+  describe: string[];
+  history: Array<{ version: number; preset: string; reason: string | null; createdByName: string | null; createdAt: string; counts: FreeTrialPreviewCounts | null }>;
+  products: FreeTrialProductOption[];
+  nursingFullCodes: string[];
+  presets: FreeTrialPolicyPreset[];
+  activatedAt: string;
+  note: string | null;
+}
+
+export interface FreeTrialPolicyPreview {
+  policy: FreeTrialPolicy;
+  counts: FreeTrialPreviewCounts;
+  describe: string[];
+  warnings: string[];
+  timeZone: string;
+}
+
+export const fetchFreeTrialPolicy = () => apiRequest<FreeTrialPolicyState>(`${TRIAL}/policy`);
+
+export const previewFreeTrialPolicy = (policy: FreeTrialPolicy) =>
+  apiRequest<FreeTrialPolicyPreview>(`${TRIAL}/policy/preview`, { method: 'POST', body: JSON.stringify({ policy }) }, WRITE);
+
+export const saveFreeTrialPolicy = (policy: FreeTrialPolicy, preset: string, reason: string) =>
+  send<FreeTrialPolicyState>(`${TRIAL}/policy`, 'PUT', { policy, preset, reason, confirm: true });
+
+export interface FreeTrialOverrideRow {
+  id: string;
+  email: string;
+  userId: string | null;
+  action: 'allow' | 'deny';
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+  walletStatus: string | null;
+  walletBalance: number | null;
+}
+
+export const fetchFreeTrialOverrides = (params: { action?: string; search?: string; skip: number; take: number }) => {
+  const q = new URLSearchParams();
+  if (params.action) q.set('action', params.action);
+  if (params.search) q.set('search', params.search);
+  q.set('skip', String(params.skip));
+  q.set('take', String(params.take));
+  return apiRequest<{ total: number; skip: number; take: number; items: FreeTrialOverrideRow[] }>(`${TRIAL}/overrides?${q.toString()}`);
+};
+
+export interface FreeTrialOverridePreview {
+  action: 'allow' | 'deny';
+  total: number;
+  matched: number;
+  unknown: number;
+  conflicts: number;
+  alreadySet: number;
+  invalid: string[];
+  rows: Array<{
+    email: string;
+    key: string;
+    userId: string | null;
+    displayName: string | null;
+    state: 'matched' | 'unknown' | 'conflict' | 'already_set';
+    existing: string | null;
+    walletStatus: string | null;
+    walletBalance: number | null;
+  }>;
+  rowsTruncated: boolean;
+}
+
+export const previewFreeTrialOverrides = (emails: string, action: 'allow' | 'deny') =>
+  apiRequest<FreeTrialOverridePreview>(`${TRIAL}/overrides/preview`, { method: 'POST', body: JSON.stringify({ emails, action }) }, WRITE);
+
+export const applyFreeTrialOverrides = (body: { emails: string; action: 'allow' | 'deny'; includeUnknown: boolean; replaceConflicts: boolean; grantNow: boolean; note?: string; reason: string }) =>
+  send<{ action: string; requested: number; applied: number; unchanged: number; conflicts: number; unknownSkipped: number; invalid: number; granted: number; grantSkipped: number }>(
+    `${TRIAL}/overrides/apply`, 'POST', { ...body, confirm: true });
+
+export const removeFreeTrialOverride = (id: string, reason: string) =>
+  send<{ removed: string }>(`${TRIAL}/overrides/${encodeURIComponent(id)}?reason=${encodeURIComponent(reason)}`, 'DELETE');
+
+/** Enable (allow, optionally granting now), disable (deny) or clear one account's override. */
+export const setFreeTrialAccountOverride = (userId: string, action: 'allow' | 'deny' | 'clear', reason: string, grantNow = false) =>
+  send<{ grant: { granted: boolean; outcome: string; reasons: string[] } | null; detail: FreeTrialAdminAccountDetail }>(
+    `${TRIAL}/accounts/${encodeURIComponent(userId)}/override`, 'POST', { action, reason, grantNow, confirm: true });
+
+/** Grants the welcome allocation now through the same engine as the learner's own claim (every protection and the saved policy apply). */
+export const grantFreeTrialAccount = (userId: string, reason: string) =>
+  send<{ grant: { granted: boolean; outcome: string; reasons: string[] }; detail: FreeTrialAdminAccountDetail }>(
+    `${TRIAL}/accounts/${encodeURIComponent(userId)}/grant`, 'POST', { reason, confirm: true });
+
+/** Support's correction of a demonstrated false device match on a wallet that was already granted. */
+export const clearFreeTrialDeviceMatch = (userId: string, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/clear-device`, 'POST', { reason, confirm: true });
+
+export interface FreeTrialAudience {
+  currentAccess: 'any' | 'holds' | 'none';
+  previousAccess: 'any' | 'had' | 'never';
+  productCodes: string[];
+  registrationMode: FreeTrialRegistrationMode;
+  registrationFrom: string | null;
+  registrationTo: string | null;
+  registrationLastDays: number;
+  inclusiveBoundary: boolean;
+  timeZone: string;
+  wallet: 'any' | 'none' | 'granted' | 'exhausted';
+}
+
+export type FreeTrialBulkAction = 'grant' | 'allow' | 'deny' | 'clear' | 'adjust';
+
+export interface FreeTrialBulkPreview {
+  action: FreeTrialBulkAction;
+  matched: number;
+  withWallet: number;
+  withoutWallet: number;
+  eligibleForGrant: number;
+  allowedByOverride: number;
+  deniedByOverride: number;
+  excludedByPolicy: number;
+  reasons: Record<string, number>;
+  adjustable: number;
+  adjustSkipped: number;
+  bulkMax: number;
+  tooLarge: boolean;
+  sample: Array<{ userId: string; email: string; registeredAt: string; hasWallet: boolean }>;
+  note: string;
+}
+
+export const previewFreeTrialBulk = (audience: FreeTrialAudience, action: FreeTrialBulkAction, delta: number) =>
+  apiRequest<FreeTrialBulkPreview>(`${TRIAL}/bulk/preview`, { method: 'POST', body: JSON.stringify({ audience, action, delta }) }, WRITE);
+
+export const applyFreeTrialBulk = (audience: FreeTrialAudience, action: FreeTrialBulkAction, delta: number, reason: string, expectedMatched: number) =>
+  send<{ run: string; action: string; matched: number; counts: Record<string, number> }>(
+    `${TRIAL}/bulk/apply`, 'POST', { audience, action, delta, reason, confirm: true, expectedMatched });
+
+export interface FreeTrialAuditRow {
+  id: string;
+  occurredAt: string;
+  actorName: string;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  details: unknown;
+}
+
+export const fetchFreeTrialAudit = (params: { search?: string; action?: string; skip: number; take: number }) => {
+  const q = new URLSearchParams();
+  if (params.search) q.set('search', params.search);
+  if (params.action) q.set('action', params.action);
+  q.set('skip', String(params.skip));
+  q.set('take', String(params.take));
+  return apiRequest<{ total: number; skip: number; take: number; actions: string[]; items: FreeTrialAuditRow[] }>(`${TRIAL}/audit?${q.toString()}`);
+};
+
+export const exportFreeTrialAudit = (params: { search?: string; action?: string }) => {
+  const q = new URLSearchParams();
+  if (params.search) q.set('search', params.search);
+  if (params.action) q.set('action', params.action);
+  return apiRequest<{ fileName: string; mime: string; contentBase64: string }>(`${TRIAL}/audit/export?${q.toString()}`);
+};
+
+/** Admin click only: invented learners through the real trial rules, then read-only audits of the live tables. Writes nothing. */
+export const runFreeTrialSelfCheck = () =>
+  apiRequest<FreePracticeSelfCheckReport>(`${TRIAL}/self-check`, { method: 'POST' }, WRITE);

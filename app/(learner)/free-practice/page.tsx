@@ -28,7 +28,7 @@ const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
   speaking: Mic,
 };
 
-const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied']);
+const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'no_content', 'disabled', 'shared_device']);
 
 function formatLocal(value: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

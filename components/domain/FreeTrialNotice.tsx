@@ -28,7 +28,10 @@ export type FreeTrialCode =
   | 'free_trial_exhausted'
   | 'free_trial_insufficient'
   | 'free_trial_active_attempt'
-  | 'free_trial_disposable_email';
+  | 'free_trial_disposable_email'
+  | 'free_trial_no_content'
+  | 'free_trial_disabled'
+  | 'free_trial_shared_device';
 
 const TITLE_BY_CODE: Record<FreeTrialCode, string> = {
   free_trial_email_unverified: 'Verify your email to unlock your free credits',
@@ -39,6 +42,9 @@ const TITLE_BY_CODE: Record<FreeTrialCode, string> = {
   free_trial_insufficient: 'Not enough free credits for this activity',
   free_trial_active_attempt: 'Finish your current free activity first',
   free_trial_disposable_email: 'Use a permanent email address',
+  free_trial_no_content: 'Your free practice is being prepared',
+  free_trial_disabled: 'Free practice is not available on this account',
+  free_trial_shared_device: 'Free Trial Already Used on This Device',
 };
 
 /** The refusal details the server sends as field errors. */
@@ -165,7 +171,10 @@ function iconFor(code: FreeTrialCode) {
     case 'free_trial_vpn_detected':
       return ShieldAlert;
     case 'free_trial_under_review':
+    case 'free_trial_no_content':
       return Hourglass;
+    case 'free_trial_shared_device':
+      return ShieldAlert;
     case 'free_trial_active_attempt':
       return PlayCircle;
     case 'free_trial_insufficient':
@@ -257,7 +266,7 @@ export function FreeTrialMessageCard({
   };
 
   const showUpgrade = refusal.code !== 'free_trial_vpn_detected' && refusal.code !== 'free_trial_email_unverified'
-    && refusal.code !== 'free_trial_active_attempt';
+    && refusal.code !== 'free_trial_active_attempt' && refusal.code !== 'free_trial_no_content';
   const onCentre = pathname === FREE_TRIAL_CENTRE_HREF;
   const activeUntil = formatLocal(refusal.activeUntil);
 
@@ -327,7 +336,7 @@ export function FreeTrialMessageCard({
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
           </Button>
         ) : null}
-        {refusal.code === 'free_trial_under_review' ? (
+        {refusal.code === 'free_trial_under_review' || refusal.code === 'free_trial_disabled' || refusal.code === 'free_trial_shared_device' ? (
           <Link
             href={refusal.supportUrl && refusal.supportUrl.startsWith('/') ? refusal.supportUrl : '/support'}
             prefetch={false}

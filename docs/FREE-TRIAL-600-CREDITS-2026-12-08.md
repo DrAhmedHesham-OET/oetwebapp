@@ -13,11 +13,8 @@ practice while it is on. The weekly campaign manager, its windows, ledger and hi
   - Prior free-practice use, including the weekly campaigns, gives **"Free Trial Already Redeemed"**.
   - Current or past paid access gives **no trial**. The account's paid access is unchanged.
   - An account with the same mailbox, or one linked by an administrator, gives **zero credits** (denied).
-  - Suspicious signals send the account to **admin review**:
-    - several new accounts from one network (`free_trial.ip_registrations_before_review`, default 2, within `ip_window_days`);
-    - a device already used by another account;
-    - a browser fingerprint already used by another account.
-  - A shared network or device alone never denies the trial.
+  - A **confirmed same device** (section 7) denies the second account automatically. There is no routine review queue.
+  - A shared network address or a browser fingerprint alone is evidence only and never denies the trial.
 - **Dashboard card** (`components/domain/dashboard/free-trial-welcome-card.tsx`): large balance, the cost per skill, **Start My Free Practice**.
 - **Menu entry** "Free Practice" with the balance (`learner-dashboard-shell.tsx`).
 - **Free Practice Centre** (`/free-practice`)
@@ -28,7 +25,10 @@ practice while it is on. The weekly campaign manager, its windows, ledger and hi
 - **Messages** (`FreeTrialMessages` on the server, `components/domain/FreeTrialNotice.tsx` on the client). Every start point shows them:
   - VPN or Proxy Detected (Check Connection Again)
   - Free Trial Already Redeemed
-  - Your Free Trial Is Under Review (Contact Support)
+  - Your Free Trial Is Under Review (Contact Support; legacy)
+  - Free Trial Already Used on This Device (Contact Support)
+  - Free practice is not available on this account (disabled by an administrator)
+  - Your free practice is being prepared (the profession has no usable catalogue item yet; nothing is granted)
   - Ready to Take Your OET Preparation Further? (with the New Year offer while live)
   - Verify your email (resend)
   - Use a permanent email address
@@ -73,7 +73,7 @@ practice while it is on. The weekly campaign manager, its windows, ledger and hi
 - **Linked accounts:**
   - the same canonical mailbox (`+tag` stripped, Gmail dots removed);
   - administrator links;
-  - device and refresh-token device ids shared with another trial or weekly user.
+  - a confirmed same device (section 7).
 - **Rate limits:** the existing `PerUser` and `PerUserWrite` limits.
 - **Retention:** protection events are deleted after `event_retention_days` (default 365). Account deletion erases every trial row, because the hard-delete purges every `UserId` column.
 
@@ -81,9 +81,9 @@ practice while it is on. The weekly campaign manager, its windows, ledger and hi
 
 Admin > People & Billing > More > Marketing: Free practice (`/admin/marketing/free-practice`), a hub with two tabs.
 
-- **One-time trial (600 credits)**
-  - **Mode switch.** Weekly or one-time, never both, with an optional start time.
-    - Switching to one-time pauses the active weekly campaign. A weekly campaign cannot be activated or resumed while one-time mode is set.
+- **One-time trial** (full control, section 7)
+  - **Control.** Master switch, mode (off / weekly / one-time, never both), start and stop dates and the allocation, in one audited control.
+    - Switching to one-time pauses the active weekly campaign. A weekly campaign cannot be activated or resumed unless the mode is weekly.
   - **Accounts by status.**
   - **Review queue.**
     - Search and filter by status, reason, name, email or id. Emails are masked.
@@ -115,7 +115,79 @@ Admin > People & Billing > More > Marketing: Free practice (`/admin/marketing/fr
 
 - **No CAPTCHA (Turnstile).** It needs Cloudflare site and secret keys. The equivalents in place are the verified email code, the device id, the fingerprint, the network check and the rate limits.
 - **Public website banner: not added.** The website's homepage is owner-frozen and its header and footer are owner-approved. The offer API is ready; the banner needs the owner's choice of pages and placement.
-- **The trial starts OFF** (`free_trial.mode = weekly`). The owner switches it on, or schedules it, on the admin tab. Before that, the owner:
+- **The trial starts OFF** (`free_trial.master_enabled = false`, which also stops the legacy weekly mode). The owner switches it on, or schedules it, on the admin tab. Before that, the owner:
   - assigns and approves catalogue items for each profession;
   - sets the New Year offer text and dates.
 - Not tested - owner QA.
+
+## 7. Full admin control (owner handover of 8 Dec 2026, built 9 Dec 2026)
+
+Source: `OET_Free_Credits_Urgent_Engineering_Handoff_Revised.pdf`. It extends the trial above; nothing in sections 1 to 6 that it does not name has changed.
+
+### 7.1 Control and states
+
+- **Master switch** `free_trial.master_enabled`, default **OFF**. OFF blocks every new grant and every new free attempt on every surface and stops the legacy weekly renewal. Balances, history and attempts already started are kept; an attempt in flight finishes with no extra charge.
+- **Mode** `free_trial.mode`: `off`, `weekly` (legacy) or `one_time`. Never both. `FreeTrialMode.Effective(now)` combines the master switch, the mode, the optional start and stop dates and the allocation (0 behaves like OFF).
+- **One control**, `PUT /v1/admin/free-practice/trial/control` (Super Admin): sets all of the above together, with a reason. Switching the one-time trial ON needs launch readiness and the typed text `TURN ON FREE TRIAL`; resuming the weekly mode needs `RESUME WEEKLY`. It pauses an active weekly campaign (history, cohort and ledger are kept). The first activation is stamped in `free_trial.one_time_activated_at` (the default boundary between "existing" and "new" accounts).
+- **Launch readiness** (`GET .../trial/readiness`): blockers are a bad allocation, no saved policy and a skill with no usable catalogue item; warnings are per-profession coverage below 6 / 6 / 4 / 4, verified email off, VPN off, device protection off. CAPTCHA is shown as a note (not built).
+- **Allocation:** any positive multiple of 100. A change applies to **future grants only**. An existing wallet changes only by an explicit adjustment (7.4).
+- The previously active Black Friday weekly campaign **stops** when this ships, because the master switch defaults OFF (the handover: "weekly mode stopped"). The owner re-enables it from the control with `RESUME WEEKLY`.
+
+### 7.2 Eligibility policy (`FreeTrialPolicyVersions`, `FreeTrialPolicy.cs`)
+
+Owner-selected and saved as numbered versions with the counts they gave; nothing is hard-coded.
+
+- Live paid access and ended paid access: allow or exclude. Products counting as paid access: every product, or only a selection. Product **exceptions** (for example the Nursing Full plans) never count.
+- Weekly users who spent credits, weekly enrolled who never used one, and users who only used an old public sample: allow or exclude each. A sample is not free-credit use and sample access itself is never changed. A weekly user who is allowed gets one new allocation; old and new balances are never combined.
+- Registration date: any / from / before / between / last N days, read in a stated IANA time zone, with an inclusive or exclusive boundary.
+- Existing vs new accounts (new = registered at or after the boundary), each switchable.
+- Presets that only fill the form: **Strict** (no paid access, no previous free use), **Proposal** (selected packages excluded, Nursing Full exception, weekly users allowed; the four packages are not named in the repository, so none is pre-selected) and **Open**. The product picker shows names and codes. Preview counts first, then save.
+- **Individual overrides by email** (`FreeTrialOverrides`): allow or deny, bulk paste with a preview of matched, unknown, conflicting and invalid addresses. **Deny wins.** An allow never bypasses the protections or the one-grant rule. Removing an override returns the account to the policy.
+- A policy edit re-judges excluded accounts that have no wallet on their next start (`free_trial.reevaluate_minutes`); a wallet that exists is never taken away.
+
+### 7.3 Evaluation order (rechecked on every start)
+
+1. Master switch, mode, dates and allocation.
+2. Verified email, disposable-mail block, VPN / proxy / Tor, same mailbox, linked accounts and a confirmed same device.
+3. An explicit denial (override).
+4. The policy and the allowance rules.
+5. The one-time grant check (one wallet per account, ledger key `allocation:{userId}`).
+
+### 7.4 Credits, bulk and individual actions
+
+- **One account** (Accounts > open any learner by email or id): enable (allow, optionally grant now), disable (deny), clear an override, grant now, approve / deny, link / unlink, clear a false device match, and adjust the wallet in steps of 100 (positive adds, negative removes spendable credits, never below 0, never an empty allocation, never a second welcome grant). Reason, eligibility, balance, usage and linked devices are shown; device identifiers never are.
+- **Bulk audience** (`POST .../trial/bulk/preview` then `.../bulk/apply`): current paid access and previous paid access are separate filters, with package groups, registration dates and the wallet state. Actions: grant, allow then grant, deny, clear overrides, adjust wallets. The apply refuses if the audience changed since the preview (`expectedMatched`) and is capped by `free_trial.bulk_max_accounts` (default 2000). One summary audit event.
+- **Audit and export** (`GET .../trial/audit`, CSV): who, what, when, before / after, counts and reason for the control, policy, overrides, grants, adjustments, bulk runs and every trial tunable. The accounts export follows the filters and adds the grant source and override. Writes are Super Admin only; reads need billing read.
+
+### 7.5 Same-device protection
+
+- A **confirmed device** is the server-issued cookie `oet_ftd` (HttpOnly, two years) or the app's `X-OET-Device-Id`. It is stored only as an HMAC hash in `FreeTrialDeviceLinks`, written at the claim and at every spend, under sorted advisory locks, and deleted after `free_trial.device_link_retention_days`.
+- A second account on a confirmed device is denied automatically (claim) or refused at the start (grant already given); the original keeps its wallet. A shared IP or a fingerprint alone is evidence only.
+- Support corrects a demonstrated false match with Approve (denied at claim) or Clear device match (granted wallet): `DeviceCleared`, audited.
+- Limits: clearing cookies, a private window, another browser or another device is not recognised; family members sharing one browser are. The false-positive rate cannot be measured directly: the report gives the corrections made by support, a **lower bound**.
+- VPN / proxy / Tor is a hard gate at the claim and at every free attempt, with no AI call and no deduction on a blocked start. Check Connection Again re-runs it.
+
+### 7.6 Learner surfaces
+
+Unchanged in layout. New refusal states: `free_trial_no_content` ("Your free practice is being prepared"; nothing is granted until the profession has a usable item), `free_trial_disabled` and `free_trial_shared_device` (both with Contact Support).
+
+### 7.7 The 15 mandatory acceptance tests
+
+The handover's table groups them as 01-03 State and audience, 04-06 Admin controls, 07-09 Abuse, 10-12 Wallet and content, 13-15 Release evidence. What is built, and what only a person on production can show:
+
+| Group | Pass condition | Built | Evidence still owed (owner / Faisal / QA) |
+| --- | --- | --- | --- |
+| 01-03 | Both modes initially off; legacy retained; new / old, paid / expired, selected package exceptions, prior used / unused, sample-only follow the owner-selected rules | Master switch OFF by default; policy with every dimension; preview counts; self-check ST-01..ST-08 | Production states and eligibility counts by reason (Faisal), after the owner saves a policy |
+| 04-06 | Change allocation (600 to 800 and back), date cutoff, bulk switches, individual email access; preview, audit, rollback, existing-wallet adjustment without changing paid balances | Control, allocation, dates, policy versions (history), bulk preview / apply, overrides, audited adjustments, self-check CR-01, CR-02, LV-01..LV-03 | A run on production with test accounts (QA) |
+| 07-09 | Same-device second account denied, original retained; VPN blocked then recheck works; shared IP alone is not a duplicate | Device links + cookie, automatic denial, support correction, VPN gate, evidence-only IP | Two real browsers / devices and a real VPN (QA): this cannot be shown by a pure check |
+| 10-12 | 600 mixed-skill spend = 0; 6/6/4/4 curated choices; concurrent / retried starts, refunds, premium endpoint restrictions | Wallet engine (shipped 8 Dec), readiness coverage check, self-check LV-01..LV-05 | Catalogue approval (owner) then a real spend run; concurrency and direct-endpoint tests (QA) |
+| 13-15 | Admin and candidate screenshots, cross-platform, mode / legacy reconciliation, role protection; no duplicate grant, no unexpected AI cost, no paid regression | Reconciliation panel, Super Admin-only writes, self-check LV-06 | Screenshots, web and app checks (QA); owner approval before activation or paid AI tests |
+
+### 7.8 Owner decisions and open items
+
+- Choose and save the launch policy (Strict or Proposal) and name the four packages for Proposal. The packages are not in the repository.
+- Approve catalogue items (the catalogue was reported empty; readiness blocks the start until each skill has a usable item).
+- CAPTCHA / Turnstile: not built. Confirm provider, privacy, retention and cost first. Until then the verified email, disposable-mail block, rate limits, VPN gate and device protection apply.
+- Approve the activation and any paid AI test. Nothing here was switched on.
+- Disclose the `oet_ftd` device cookie in the privacy notice (it is strictly a fraud-prevention cookie).
+- Not tested - owner QA. Run the **Self-check** on the trial tab before activation.
