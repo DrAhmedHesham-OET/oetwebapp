@@ -559,3 +559,32 @@ Full record, admin steps and owner QA checklist: `docs/PACKAGE-PLACEMENT-LR-PRO-
 - **Access badge**: `AccessText` renders inside one `<span>` so the space in "6 months from purchase" survives the inline-flex chip.
 - **Ads landing page** has its own list model: the bundle is last in Individual Skills (Computer-Based lists only); the list cap is now 7; migration
   `20270325090000_MoveLrProToIndividualSkillsAds` moves it in a saved config. The marketing website pricing page is static and is edited in the Website repo.
+
+## 19. Gateway of record (owner bug report 9 Dec 2026, "Checkout labels a Whop payment as Fawaterak")
+
+A payment is recorded against the gateway that **confirmed the money**, never the one the buyer clicked first. Incident: a TutorBook £45 order was started on
+Fawaterak, abandoned, and paid through Whop; the Whop webhook matched the Fawaterak transaction by the order's quote id, nothing compared gateways, and the order,
+system receipt and admin alert all read "Fawaterak".
+
+- **One pure rule** (`PaymentGatewayOfRecord.Decide`, `Services/Billing/PaymentGatewayOfRecord.cs`), applied by `LearnerService.ApplyGatewayOfRecordAsync`
+  (`LearnerService.GatewayOfRecord.cs`) before the order binding of every verified webhook event:
+  - same gateway -> `Proceed` (a genuine Fawaterak payment on a Fawaterak intent, or Whop on Whop, is unchanged);
+  - a completed payment that names the **site's quote id** on a `pending` / `failed` transaction of another gateway -> `Relabel`: the transaction becomes the confirming
+    gateway's (gateway, reference, locked payable amount restated for that gateway); the abandoned attempt stays in `MetadataJson`
+    (`startedOnGateway`, `startedOnReference`, `gatewayHandoverAt`) and as the billing event `checkout_gateway_confirmed_elsewhere`;
+  - a completed payment on an order that is already paid, or on a `voided` attempt -> `DuplicatePayment`: nothing is fulfilled again; the event is parked `ignored`
+    with an admin message ("Refund it at <gateway>") and one `duplicate_gateway_payment_ignored` billing event;
+  - a non-money event (failed, pending) from another gateway -> `IgnoreEvent`;
+  - anything else that crosses gateways (a refund or dispute, a provider id that is not the quote id) -> `FailClosed` (`payment_gateway_mismatch`, like an amount mismatch).
+    A provider's numeric invoice or order id can collide across gateways, so only the quote id ever relabels.
+- `EnsureWebhookMatchesAuthoritativeOrder` also compares gateways (`payment_gateway_mismatch`), so a path that skips the rule still fails closed.
+- The transaction a webhook belongs to is found by `FindWebhookPaymentTransactionAsync`: the event's own gateway first, then an exact provider-id match, then the most recent.
+- **Void on completion:** `ApplyCheckoutCompletionAsync` voids every other `pending` attempt of the paid order (`voided`, `voidedByGateway`, `voidedByReference`,
+  billing event `checkout_intent_voided`). The provider-side session is not cancelled (`IPaymentGateway` has no cancel call); the void is on our side, and a later
+  payment on it is parked as a duplicate. Voiding never bumps `UpdatedAt`, so the paid transaction stays the newest one of the order.
+- **Visibility:** the system receipt (`Method`, `Gateway`, `Reference`) is created from the relabelled transaction, so it names the confirming gateway; the admin
+  Orders panel label and the "Payment confirmed" admin alert add "started on Fawaterak, not paid" when the buyer started elsewhere.
+- **Checks:** the Checkout self-check (Admin > Billing > Payments > Gateways) runs the real rule over the incident scenarios (`gateway-of-record`); `checkoutRouteFailures`
+  (`pnpm run pipeline:check`) fails the build if the rule, the gateway comparison or the void is removed. Not tested - owner QA.
+- **Not changed:** the already-affected live order (`quote-ec28ed2dfdfb466691644b61a06fc851`, TutorBook £45) keeps its stored Fawaterak label; correcting a stored
+  production row needs the owner's approval. A refund or dispute from the real gateway on an order that was mislabelled before this fix fails closed (admin handles it).

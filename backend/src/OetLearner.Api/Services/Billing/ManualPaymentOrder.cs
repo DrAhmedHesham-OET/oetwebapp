@@ -420,6 +420,29 @@ public sealed class ManualPaymentPresenter : IManualPaymentPresenter
             ? await ReadSupportAsync(ct)
             : (FallbackSupportNumber, (string?)null);
 
+        // A system receipt names the gateway that CONFIRMED the payment; when the buyer started on another one, that abandoned attempt
+        // stays visible as "started on X, not paid" (docs/BILLING.md section 19).
+        var receiptTransactionIds = rows
+            .Where(r => r.Kind == PaymentProofKinds.GatewayReceipt && r.PaymentTransactionId.HasValue)
+            .Select(r => r.PaymentTransactionId!.Value)
+            .Distinct()
+            .ToList();
+        var startedOnNotes = new Dictionary<Guid, string>();
+        if (receiptTransactionIds.Count > 0)
+        {
+            var handedOver = await _db.PaymentTransactions.AsNoTracking()
+                .Where(t => receiptTransactionIds.Contains(t.Id) && t.MetadataJson != null && t.MetadataJson.Contains("startedOnGateway"))
+                .Select(t => new { t.Id, t.MetadataJson })
+                .ToListAsync(ct);
+            foreach (var handover in handedOver)
+            {
+                if (PaymentGatewayOfRecord.StartedOnNote(handover.MetadataJson) is { } note)
+                {
+                    startedOnNotes[handover.Id] = note;
+                }
+            }
+        }
+
         foreach (var row in rows)
         {
             var order = row.QuoteId is { Length: > 0 } quoteId
@@ -430,6 +453,11 @@ public sealed class ManualPaymentPresenter : IManualPaymentPresenter
 
             methods.TryGetValue(row.Method ?? string.Empty, out var method);
             var label = method?.Label ?? Humanize(row.Method);
+            if (row.PaymentTransactionId is { } receiptTransactionId && startedOnNotes.TryGetValue(receiptTransactionId, out var startedOn))
+            {
+                label = $"{label} ({startedOn})";
+            }
+
             var account = method is null ? null : Describe(method);
 
             string? message = null;

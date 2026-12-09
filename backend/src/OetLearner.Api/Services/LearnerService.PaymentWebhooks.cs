@@ -471,14 +471,7 @@ public partial class LearnerService
                 return MapWebhookRetryResult(webhookEvent);
             }
 
-            var paymentTransaction = await db.PaymentTransactions
-                .FirstOrDefaultAsync(x => x.GatewayTransactionId == gatewayTransactionId
-                    || (x.MetadataJson != null && x.MetadataJson.Contains(gatewayTransactionId)), ct);
-
-            paymentTransaction ??= await db.PaymentTransactions
-                .Where(x => x.QuoteId == gatewayTransactionId)
-                .OrderByDescending(x => x.UpdatedAt)
-                .FirstOrDefaultAsync(ct);
+            var paymentTransaction = await FindWebhookPaymentTransactionAsync(webhookEvent.Gateway, gatewayTransactionId, ct);
 
             if (paymentTransaction is null)
             {
@@ -493,6 +486,15 @@ public partial class LearnerService
             var targetStatus = string.IsNullOrWhiteSpace(normalizedStatus)
                 ? paymentTransaction.Status
                 : normalizedStatus.Trim().ToLowerInvariant();
+
+            // Gateway of record (docs/BILLING.md section 19): the gateway that confirmed the money is the one recorded.
+            if (await ApplyGatewayOfRecordAsync(
+                    webhookEvent, paymentTransaction, gatewayTransactionId, targetStatus, eventCategory, gatewayObjectId, now, ct))
+            {
+                await db.SaveChangesAsync(ct);
+                await CommitIfOwnedAsync(tx, ct);
+                return MapWebhookRetryResult(webhookEvent);
+            }
 
             if (RequiresWebhookOrderBinding(targetStatus, eventCategory))
             {

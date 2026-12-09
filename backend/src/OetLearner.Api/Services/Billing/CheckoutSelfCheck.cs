@@ -48,6 +48,7 @@ public sealed class CheckoutSelfCheck(
         DisablingMainPromotesNotRemoves(checks);
         UnconfiguredGatewayDropsOnlyItself(checks);
         AiPackageOrderRules(checks);
+        GatewayOfRecordRules(checks);
         checks.Add(services.GetService<IOfflineOrderFulfilment>() is null
             ? Item("offline-fulfilment", "Offline payment fulfilment is wired", Fail,
                 "IOfflineOrderFulfilment is not registered: an approved InstaPay / Vodafone Cash / bank / UK transfer for a package would grant nothing.")
@@ -156,6 +157,45 @@ public sealed class CheckoutSelfCheck(
                 "An add-on-only package, a plan + package cart and a plain plan are told apart, so an offline payment for a package is fulfilled on approval.")
             : Item("ai-package-orders", "AI package orders are recognised for every route", Fail,
                 "AiPackageOrderPolicy misclassified a synthetic order; an offline package payment could be approved without granting access."));
+    }
+
+    /// <summary>
+    /// The gateway of record rule (owner bug report 9 Dec 2026, docs/BILLING.md section 19) over the report's own scenarios: the real
+    /// <see cref="PaymentGatewayOfRecord.Decide"/> and metadata helpers, no database and no provider.
+    /// </summary>
+    private static void GatewayOfRecordRules(List<CheckoutSelfCheckItem> checks)
+    {
+        const string quote = "quote-0123456789abcdef";
+        var whopPaysFawaterakIntent = PaymentGatewayOfRecord.Decide("fawaterak", "pending", quote, "whop", quote, completedPayment: true, refundOrDispute: false);
+        var whopPaysOnOwnIntent = PaymentGatewayOfRecord.Decide("whop", "pending", quote, "whop", quote, completedPayment: true, refundOrDispute: false);
+        var fawaterakPaysOnOwnIntent = PaymentGatewayOfRecord.Decide("fawaterak", "pending", quote, "fawaterak", "12345", completedPayment: true, refundOrDispute: false);
+        var laterFawaterakAfterRelabel = PaymentGatewayOfRecord.Decide("whop", "completed", quote, "fawaterak", quote, completedPayment: true, refundOrDispute: false);
+        var fawaterakOnVoidedIntent = PaymentGatewayOfRecord.Decide("fawaterak", "voided", quote, "fawaterak", "12345", completedPayment: true, refundOrDispute: false);
+        var foreignIdNeverRelabels = PaymentGatewayOfRecord.Decide("fawaterak", "pending", quote, "whop", "12345", completedPayment: true, refundOrDispute: false);
+        var foreignRefundFailsClosed = PaymentGatewayOfRecord.Decide("whop", "completed", quote, "fawaterak", quote, completedPayment: false, refundOrDispute: true);
+        var foreignFailedIgnored = PaymentGatewayOfRecord.Decide("whop", "completed", quote, "fawaterak", quote, completedPayment: false, refundOrDispute: false);
+
+        var handover = PaymentGatewayOfRecord.RecordHandover(null, "fawaterak", "12345", DateTimeOffset.UnixEpoch);
+        var voided = PaymentGatewayOfRecord.RecordVoided(null, "whop", "pay_abc", DateTimeOffset.UnixEpoch);
+        var metadataOk = PaymentGatewayOfRecord.StartedOnNote(handover) == "started on Fawaterak, not paid"
+            && PaymentGatewayOfRecord.StartedOn(handover) is { Gateway: "fawaterak", Reference: "12345" }
+            && PaymentGatewayOfRecord.VoidedBy(voided) is { Gateway: "whop", Reference: "pay_abc" }
+            && PaymentGatewayOfRecord.StartedOnNote(null) is null;
+
+        var ok = whopPaysFawaterakIntent == GatewayOfRecordVerdict.Relabel
+            && whopPaysOnOwnIntent == GatewayOfRecordVerdict.Proceed
+            && fawaterakPaysOnOwnIntent == GatewayOfRecordVerdict.Proceed
+            && laterFawaterakAfterRelabel == GatewayOfRecordVerdict.DuplicatePayment
+            && fawaterakOnVoidedIntent == GatewayOfRecordVerdict.DuplicatePayment
+            && foreignIdNeverRelabels == GatewayOfRecordVerdict.FailClosed
+            && foreignRefundFailsClosed == GatewayOfRecordVerdict.FailClosed
+            && foreignFailedIgnored == GatewayOfRecordVerdict.IgnoreEvent
+            && metadataOk;
+        checks.Add(ok
+            ? Item("gateway-of-record", "A payment is recorded on the gateway that confirmed it", Pass,
+                "Whop paying a checkout started on Fawaterak relabels it to Whop and keeps 'started on Fawaterak, not paid'; a genuine payment on its own gateway is unchanged; a later payment on the abandoned gateway is parked as a duplicate and never fulfils again; an id that is not the order's quote id, a refund or a dispute from another gateway fails closed.")
+            : Item("gateway-of-record", "A payment is recorded on the gateway that confirmed it", Fail,
+                $"Relabel={whopPaysFawaterakIntent}, Whop-own={whopPaysOnOwnIntent}, Fawaterak-own={fawaterakPaysOnOwnIntent}, late-Fawaterak={laterFawaterakAfterRelabel}, voided={fawaterakOnVoidedIntent}, foreign-id={foreignIdNeverRelabels}, foreign-refund={foreignRefundFailsClosed}, foreign-failed={foreignFailedIgnored}, metadata={metadataOk}. A payment could be recorded on the wrong gateway or fulfilled twice."));
     }
 
     private async Task LiveGatewaysAsync(List<CheckoutSelfCheckItem> checks, CancellationToken ct)

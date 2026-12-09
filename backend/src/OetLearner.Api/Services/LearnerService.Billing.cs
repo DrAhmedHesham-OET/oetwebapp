@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Domain.Billing;
+using OetLearner.Api.Services.Billing;
 
 namespace OetLearner.Api.Services;
 
@@ -470,6 +471,15 @@ public partial class LearnerService
         if (webhookEvent is null)
         {
             return;
+        }
+
+        // The gateway that sent the event must be the gateway the transaction is recorded on: a cross-gateway payment is relabelled or
+        // parked by ApplyGatewayOfRecordAsync before it gets here, so this only fails closed on what that rule let through.
+        if (!string.Equals(webhookEvent.Gateway, transaction.Gateway, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ApiException.Conflict(
+                "payment_gateway_mismatch",
+                PaymentGatewayOfRecord.MismatchMessage(transaction.Gateway, webhookEvent.Gateway));
         }
 
         // A gateway that converted the order (an ads order paid through Whop in GBP, owner 2 Dec 2026) reports what it really charged:

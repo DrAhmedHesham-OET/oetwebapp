@@ -235,6 +235,10 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         EnsureWebhookMatchesAuthoritativeOrder(webhookEvent, quote, transaction);
 
+        // The order is paid: any other checkout attempt still open on it (the gateway the buyer abandoned) is void and can never
+        // fulfil anything; a late payment on it is parked as a duplicate (docs/BILLING.md section 19).
+        await VoidSupersededIntentsAsync(transaction, DateTimeOffset.UtcNow, ct);
+
         var user = await EnsureUserAsync(transaction.LearnerUserId, ct);
         var subscription = !string.IsNullOrWhiteSpace(quote.SubscriptionId)
             ? await db.Subscriptions.FirstOrDefaultAsync(x => x.UserId == transaction.LearnerUserId && x.Id == quote.SubscriptionId, ct)

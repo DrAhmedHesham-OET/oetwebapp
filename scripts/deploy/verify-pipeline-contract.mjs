@@ -743,6 +743,31 @@ export function checkoutRouteFailures(repoRoot = root) {
     failures.push('Program.cs: IOfflineOrderFulfilment must be registered');
   }
 
+  // Gateway of record (owner bug report 9 Dec 2026, docs/BILLING.md section 19): a payment is recorded on the gateway that
+  // CONFIRMED the money. The webhook path must apply the one pure rule, look the transaction up by the event's own gateway first,
+  // fail closed on a gateway mismatch, and void the abandoned attempt once the order is paid.
+  const services = 'backend/src/OetLearner.Api/Services/';
+  const gatewayOfRecord = read(`${services}Billing/PaymentGatewayOfRecord.cs`);
+  const webhooks = read(`${services}LearnerService.PaymentWebhooks.cs`);
+  const billingPartial = read(`${services}LearnerService.Billing.cs`);
+  const fulfilmentPartial = read(`${services}LearnerService.Fulfillment.cs`);
+  if (gatewayOfRecord === null) failures.push('PaymentGatewayOfRecord.cs: the gateway-of-record rule is missing');
+  if (webhooks !== null) {
+    if (!webhooks.includes('ApplyGatewayOfRecordAsync(')) {
+      failures.push('LearnerService.PaymentWebhooks.cs: ApplyVerifiedPaymentWebhookEventAsync must apply the gateway-of-record rule (a Whop payment was recorded as Fawaterak, 9 Dec 2026)');
+    }
+    if (!webhooks.includes('FindWebhookPaymentTransactionAsync(')
+      || /FirstOrDefaultAsync\(\s*x\s*=>\s*x\.GatewayTransactionId\s*==\s*gatewayTransactionId/.test(webhooks)) {
+      failures.push('LearnerService.PaymentWebhooks.cs: the transaction of a webhook event must be found by FindWebhookPaymentTransactionAsync (the event\'s own gateway first), never an unordered first match');
+    }
+  }
+  if (billingPartial !== null && !billingPartial.includes('payment_gateway_mismatch')) {
+    failures.push('LearnerService.Billing.cs: EnsureWebhookMatchesAuthoritativeOrder must fail closed (payment_gateway_mismatch) when the event gateway is not the transaction gateway');
+  }
+  if (fulfilmentPartial !== null && !fulfilmentPartial.includes('VoidSupersededIntentsAsync(')) {
+    failures.push('LearnerService.Fulfillment.cs: ApplyCheckoutCompletionAsync must void the other open checkout attempts of a paid order');
+  }
+
   const sw = read('public/sw.js');
   if (sw !== null && !/CHECKOUT_CONFIG_API\s*=\s*\/[^\n]*payment-gateways/.test(sw)) {
     failures.push('public/sw.js: the payment gateway lists must never be cached (a stale list decides which routes a learner sees)');

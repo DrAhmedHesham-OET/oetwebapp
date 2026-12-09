@@ -649,7 +649,9 @@ public class PaymentTransaction
 
     [MaxLength(32)]
     public string Status { get; set; } = "pending";
-    // pending | completed | failed | refunded | disputed
+    // pending | completed | failed | refunded | disputed | voided
+    // voided = a checkout attempt that was still open when the order was paid through another gateway (docs/BILLING.md section 19);
+    // it never fulfils anything and a late payment on it is parked as a duplicate.
 
     public decimal Amount { get; set; }
 

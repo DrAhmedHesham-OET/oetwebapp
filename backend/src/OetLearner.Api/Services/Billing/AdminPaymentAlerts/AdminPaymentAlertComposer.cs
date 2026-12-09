@@ -176,7 +176,9 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
             tx.PayableAmount,
             tx.PayableCurrency,
             tx.FxRate,
-            Humanize(tx.Gateway) + " (online)",
+            // The gateway that confirmed the money; an abandoned attempt on another gateway stays visible (docs/BILLING.md section 19).
+            Humanize(tx.Gateway) + " (online)"
+                + (PaymentGatewayOfRecord.StartedOnNote(tx.MetadataJson) is { } startedOn ? $" - {startedOn}" : string.Empty),
             source,
             campaign,
             "Payment confirmed",
