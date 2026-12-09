@@ -10,6 +10,8 @@
 //   paper-learner  paid: one Paper-Based attempt on ONE disposable synthetic learner, always purged
 //   vet-status     free: the Veterinary assessment pack, what blocks it and what its approval needs
 //   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
+//   packs-release  creates and approves the owner-approved (9 Dec 2026) Veterinary and Radiography transfer packs, only with QA_CONFIRM_VET_APPROVE=yes
+//   radiography-grade  one paid full assessment of an invented Radiography transfer letter
 //   vet-grade      paid: a full assessment of a synthetic Veterinary routine-referral letter
 //   export-check   free: the candidate case-notes PDF (item 2): the layout gate on every Writing version, a clean export of a draft
 //                  must be refused, and REVIEW copies (marked as drafts) measured for pages, last-page fill and the task box
@@ -49,7 +51,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'bulk', 'bulk-convert', 'bulk-retry']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'bulk', 'bulk-convert', 'bulk-retry']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -437,12 +439,15 @@ async function selfCheck() {
 async function speakingLiveTests() {
   let matches = [];
   for (const search of ['lower-leg dressing', 'discharge home']) {
-    const list = await admin.get(`${AICC}/assets?skill=speaking&search=${encodeURIComponent(search)}&take=50`);
-    matches = (Array.isArray(list) ? list : list?.items ?? []).filter((a) => /lower-leg dressing/i.test(`${a.title} ${a.topic ?? ''}`));
-    if (matches.length) break;
+    const list = await admin.get(`${AICC}/assets?skill=speaking&search=${encodeURIComponent(search)}&take=200`);
+    for (const a of (Array.isArray(list) ? list : list?.items ?? []).filter((x) => /lower-leg dressing/i.test(`${x.title} ${x.topic ?? ''}`))) {
+      if (!matches.some((m) => m.id === a.id)) matches.push(a);
+    }
   }
   if (!matches.length) { check('I4', `no Speaking asset titled "${SPEAKING_TITLE}" was found`, 'BLOCKED'); return; }
-  const asset = matches.find((a) => /nurs/i.test(String(a.profession ?? ''))) ?? matches[0];
+  // Test copies made by the bulk harness are archived; the real card is the newest non-archived Nursing one.
+  const current = matches.filter((a) => !a.isArchived && !/^BULK TEST/i.test(String(a.title ?? '')));
+  const asset = current.find((a) => /nurs/i.test(String(a.profession ?? ''))) ?? current[0] ?? matches[0];
   const detail = await admin.get(`${AICC}/assets/${asset.id}`);
   const latest = (detail.versions ?? []).reduce((best, v) => (!best || v.versionNumber > best.versionNumber ? v : best), null);
   if (!latest) { check('I4', `${asset.title}: the asset has no versions`, 'BLOCKED'); return; }
@@ -501,6 +506,7 @@ async function validateAndReport(versionId, status) {
   const reviews = await admin.get(`${AICC}/versions/${versionId}/reviews`);
   const open = (reviews.findings ?? []).filter((f) => f.status === 'open');
   report.data.validation = { versionId, outcome, status: detail.version?.status, open };
+  (report.data.validations ??= {})[versionId] = report.data.validation;
   check('F3', `${versionId}: status ${detail.version?.status}; ${open.length} open finding(s)`, detail.version?.status === 'code_validated');
   printFindings(open, '    open');
 }
@@ -899,6 +905,70 @@ async function vetApprove() {
   await vetStatus();
 }
 
+// ───────────────────────── packs-release (owner approval in chat, 9 Dec 2026) ─────────────────────────
+// The 8 Dec 2026 final acceptance audit found Veterinary (no pack at all) and Radiography transfer (no own pack) blocked.
+// The owner approved exactly these packs in chat on 9 Dec 2026 ("i am approving them --- ok"). Each is created as a
+// draft through the normal governance endpoint with that approval stored as its evidence, then approved by the normal
+// approval call. RulesJson is the same small manifest the 20260907090000 migration uses, naming the released registry.
+const PACK_RELEASE_VERSION = 'final-audit-v1.6-2026-12-09';
+const PACK_RELEASE = [
+  ['veterinary', 'routine_referral'], ['veterinary', 'urgent_referral'], ['veterinary', 'discharge'],
+  ['veterinary', 'non_medical_referral'], ['veterinary', 'other'], ['radiography', 'transfer'],
+];
+const REGISTRY = { release: 'v1.6-final-audit', sha256: '1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32', pack: '2.7.0-final-audit' };
+
+async function packsRelease() {
+  if (!VET_APPROVE) { check('PR', 'refused: packs-release needs confirm_vet_approve=yes; nothing was created or approved', 'BLOCKED'); return; }
+  const results = [];
+  for (const [profession, letterType] of PACK_RELEASE) {
+    const label = `${profession} ${letterType}`;
+    const existing = (await admin.get(`${PACKS}?profession=${profession}`) ?? [])
+      .filter((p) => p.letterType === letterType);
+    if (existing.some(isLive)) { check('PR', `${label}: already approved and candidate-facing; nothing changed`, 'INFO'); results.push({ profession, letterType, state: 'already_live' }); continue; }
+    let pack = existing.find((p) => p.versionKey === PACK_RELEASE_VERSION);
+    try {
+      if (!pack) {
+        pack = await admin.post(PACKS, {
+          profession, letterType, versionKey: PACK_RELEASE_VERSION,
+          rulesJson: JSON.stringify({
+            registryVersion: REGISTRY.release, registrySha256: REGISTRY.sha256, rulebookVersion: REGISTRY.pack,
+            source: 'OET_AI_Rules_Master.jsonl', rulebook: `rulebooks/writing/${profession}/rulebook.v1.json`, profession, packLetterType: letterType,
+          }),
+          approvalEvidenceJson: JSON.stringify({
+            approvedBy: 'Dr Ahmed Hesham', approvalDate: '2026-12-09', channel: 'owner chat with the coding agent',
+            ownerWords: 'i am approving them --- ok',
+            basis: 'Owner approval in chat, 9 Dec 2026, of the Veterinary routine referral, urgent referral, discharge, non-medical referral and other packs and the Radiography transfer pack, after the 8 Dec 2026 Writing and Speaking Factory final acceptance audit found them blocked (profession_pack_not_approved / letter_type_pack_not_approved).',
+            evidence: `Canonical registry ${REGISTRY.release} (sha256 ${REGISTRY.sha256}); rulebooks/writing/${profession}/rulebook.v1.json version ${REGISTRY.pack}.`,
+            recordedBy: 'scripts/qa/aicc-acceptance-7dec.mjs phase packs-release',
+          }),
+        });
+      }
+      const approved = await admin.post(`${PACKS}/${pack.id}/approve`, {});
+      const ok = approved?.status === 'Approved' && approved?.candidateFacing === true;
+      check('PR', `${label}: pack ${approved?.id} ${approved?.versionKey} ${approved?.status}, candidate-facing ${approved?.candidateFacing}`, ok);
+      results.push({ profession, letterType, id: approved?.id, state: ok ? 'approved' : 'not_approved' });
+    } catch (error) {
+      check('PR', `${label}: refused ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}) ${error?.detail ?? message(error)}`, 'FAIL');
+      results.push({ profession, letterType, state: 'refused', code: error?.code ?? null });
+    }
+  }
+  report.data.packsRelease = results;
+  // Coverage matrix after the release: every profession x letter type and whether an approved pack (own or fallback) covers it.
+  const all = await admin.get(PACKS) ?? [];
+  const live = all.filter(isLive);
+  const types = ['routine_referral', 'urgent_referral', 'discharge', 'transfer', 'non_medical_referral', 'referral_to_gp', 'other'];
+  const professions = [...new Set(live.map((p) => p.profession))].sort();
+  const matrix = professions.map((profession) => {
+    const own = new Set(live.filter((p) => p.profession === profession).map((p) => p.letterType));
+    const row = { profession };
+    for (const t of types) row[t] = own.has(t) ? 'own' : OWN_PACK_TYPES.has(t) ? 'BLOCKED' : (own.has('other') || own.has('routine_referral')) ? 'fallback' : 'BLOCKED';
+    return row;
+  });
+  report.data.packCoverage = matrix;
+  say(`  coverage (${live.length} approved packs): own = its own pack, fallback = the other/routine_referral pack, BLOCKED = refused`);
+  for (const row of matrix) say(`    ${row.profession}: ${types.map((t) => `${t}=${row[t]}`).join(', ')}`);
+}
+
 // Invented case notes, task and letter (7 Dec 2026): no real animal, owner or clinician.
 const VET_TASK = "Using the information in the case notes, write a letter of referral to Dr Alan Pierce, Veterinary Orthopaedic Surgeon, Northfield Referral Hospital, 22 Park Road, Northfield, requesting assessment and management of Bella's left hind limb lameness. In your answer: expand the relevant notes into complete sentences; do not use note form; use letter format. The body of the letter should be approximately 180-200 words.";
 const VET_NOTES = [
@@ -955,6 +1025,49 @@ async function vetGrade() {
   } catch (error) {
     report.data.vetGrade.refusal = { code: error?.code ?? null, status: error?.status ?? null, detail: error?.detail ?? message(error) };
     check('G1', `refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}): ${error?.detail ?? message(error)}`, 'BLOCKED');
+  }
+}
+
+// Invented Radiography transfer (9 Dec 2026): no real patient or clinician. Run after packs-release approves the transfer pack.
+const RADIO_TASK = "Using the information in the case notes, write a letter to Ms Helen Ward, Superintendent Radiographer, Radiology Department, Eastbrook General Hospital, 14 Mill Lane, Eastbrook, transferring Mr Peter Lang's ongoing imaging care. In your answer: expand the relevant notes into complete sentences; do not use note form; use letter format. The body of the letter should be approximately 180-200 words.";
+const RADIO_NOTES = [
+  'Patient: Mr Peter Lang, DOB 12 March 1961',
+  'Date: 9 December 2026',
+  'Setting: Radiology Department, Westfield Hospital; patient moving to Eastbrook area on 15 December 2026',
+  'History: right lower lobe lung nodule, 9 mm, found on chest radiograph 2 September 2026',
+  'CT chest (16 September 2026): solid nodule 9 mm right lower lobe, no lymphadenopathy',
+  'CT chest (2 December 2026): nodule unchanged at 9 mm',
+  'Plan from respiratory team: repeat CT chest in 3 months (March 2027) per surveillance protocol',
+  'Contrast: previous mild urticaria after iodinated contrast (16 September 2026), treated with oral antihistamine; non-contrast CT preferred',
+  'Renal function: eGFR 58 mL/min/1.73 m2 (1 December 2026)',
+  'Other: claustrophobia, managed with verbal reassurance; images on PACS, transfer by image exchange portal',
+].join('\n');
+const RADIO_LETTER = [
+  'Ms Helen Ward', 'Superintendent Radiographer', 'Radiology Department', 'Eastbrook General Hospital', '14 Mill Lane', 'Eastbrook', '',
+  '9 December 2026', '', 'Dear Ms Ward,', '', 'Re: Mr Peter Lang, DOB 12 March 1961', '',
+  'I am writing to transfer the ongoing imaging care of Mr Lang, who is moving to the Eastbrook area on 15 December 2026, so that his lung nodule surveillance can continue at your department.',
+  '',
+  'Mr Lang has a solid 9 mm nodule in the right lower lobe, which was first identified on a chest radiograph on 2 September 2026. A CT scan of the chest on 16 September 2026 confirmed the nodule, with no lymphadenopathy. A repeat CT scan on 2 December 2026 showed that the nodule was unchanged in size.',
+  '',
+  'Of note, Mr Lang developed mild urticaria after iodinated contrast on 16 September 2026, which was treated with an oral antihistamine. Therefore, a non-contrast CT scan is preferred. His eGFR was 58 mL/min/1.73 m² on 1 December 2026. In addition, he has claustrophobia, which has been managed with verbal reassurance.',
+  '',
+  'I would be grateful if you could arrange a repeat CT scan of the chest in March 2027, as planned by the respiratory team. His previous images will be sent through the image exchange portal.',
+  '',
+  'Should there be any queries, kindly do not hesitate to contact me.', '', 'Yours sincerely,', '', 'Radiographer',
+].join('\n');
+
+async function radiographyGrade() {
+  const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
+  const profession = (estimates?.professions ?? []).find((p) => /radiograph/i.test(String(p))) ?? 'Radiography';
+  report.data.radiographyGrade = { profession };
+  say(`  synthetic Radiography transfer: ${RADIO_NOTES.split('\n').length} invented case-note lines, letter ${words(RADIO_LETTER)} words; profession ${profession}, letter type LT-TR; estimate ${usd(estimates?.full?.usd)}`);
+  try {
+    report.data.radiographyGrade.run = await assess('G2', {
+      profession, letterType: 'LT-TR', taskText: RADIO_TASK, caseNotes: RADIO_NOTES, letterText: RADIO_LETTER, label: `QA 9 Dec radiography-transfer ${RUN_KEY}`,
+    });
+  } catch (error) {
+    report.data.radiographyGrade.refusal = { code: error?.code ?? null, status: error?.status ?? null, detail: error?.detail ?? message(error) };
+    check('G2', `refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}): ${error?.detail ?? message(error)}`, 'BLOCKED');
   }
 }
 
@@ -1500,6 +1613,48 @@ async function assetDossier(assetId) {
   return { asset: asset.asset ?? null, versions };
 }
 
+/** fix-pharmacy (free; owner "Yes, correct both", 9 Dec 2026): the studio's own direct edit of each letter named in the temporary secret
+ * QA_VERSION_EDITS ({ assetId: { base: versionId, sentences: [{ id, paragraphRole, paragraph, sourceRefs, text }] } }): the stored content with
+ * only its Model Answer sentences replaced, saved as a new draft version, then the free code validation. No model is called, nothing is approved. */
+async function fixPharmacy() {
+  let edits = null;
+  try { edits = JSON.parse(process.env.QA_VERSION_EDITS || 'null'); } catch { edits = null; }
+  if (!edits || typeof edits !== 'object' || !Object.keys(edits).length) throw new Error('fix-pharmacy needs the temporary secret QA_VERSION_EDITS');
+  report.data.fixPharmacy = {};
+  for (const [assetId, edit] of Object.entries(edits)) {
+    await section(`FP ${assetId}`, async () => {
+      const ok = Array.isArray(edit?.sentences) && edit.sentences.length > 0
+        && edit.sentences.every((s) => typeof s?.id === 'string' && typeof s?.text === 'string' && s.text.trim() && Array.isArray(s.sourceRefs));
+      if (!ok || typeof edit.base !== 'string') { check('FP0', `${assetId}: the edit is malformed; nothing was changed`, 'BLOCKED'); return; }
+      const asset = await admin.get(`${AICC}/assets/${assetId}`);
+      const newest = [...(asset.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber)[0];
+      const stored = await admin.get(`${AICC}/versions/${newest.id}`);
+      const content = JSON.parse(stored.contentJson);
+      const target = edit.sentences.map((s) => norm(s.text)).join(' ');
+      const current = (content?.modelAnswer?.sentences ?? []).map((s) => norm(s.text)).join(' ');
+      const entry = { newest: { id: newest.id, number: newest.versionNumber, status: newest.status }, before: content.modelAnswer?.sentences ?? [] };
+      report.data.fixPharmacy[assetId] = entry;
+      if (!sameId(newest.id, edit.base)) {
+        if (current === target) {
+          check('FP1', `${assetId}: v${newest.versionNumber} ${newest.id} already carries the correction; no new version was made`, 'INFO');
+          await validateAndReport(newest.id, newest.status);
+        } else {
+          check('FP1', `${assetId}: the newest version is v${newest.versionNumber} ${newest.id}, not the reviewed base ${edit.base}; nothing was changed`, 'BLOCKED');
+        }
+        return;
+      }
+      const byId = new Map((content.modelAnswer?.sentences ?? []).map((s) => [s.id, s]));
+      content.modelAnswer.sentences = edit.sentences.map((s) => ({ ...(byId.get(s.id) ?? {}), id: s.id, paragraphRole: s.paragraphRole, paragraph: s.paragraph, sourceRefs: s.sourceRefs, text: s.text.trim() }));
+      entry.after = content.modelAnswer.sentences;
+      say(`  ${assetId}: ${words(current)} body words before, ${words(target)} after (plain count; text in the evidence)`);
+      const added = await admin.post(`${AICC}/assets/${assetId}/versions`, { contentJson: JSON.stringify(content) });
+      entry.newVersion = added;
+      check('FP2', `${assetId}: new draft v${added.versionNumber} ${added.id} saved through the studio's direct edit (parent ${added.parentVersionId ?? '-'}); no model was called`, 'INFO');
+      await validateAndReport(added.id, added.status);
+    });
+  }
+}
+
 async function auditInventory() {
   report.data.audit = { dossiers: {}, packs: [] };
   await section('AI1 writing assets', async () => {
@@ -1534,6 +1689,7 @@ async function auditInventory() {
 const PHASES = {
   inventory,
   'audit-inventory': auditInventory,
+  'fix-pharmacy': fixPharmacy,
   bulk,
   'bulk-convert': bulkConvert,
   'bulk-retry': bulkRetry,
@@ -1545,6 +1701,8 @@ const PHASES = {
   'vet-status': vetStatus,
   'vet-approve': vetApprove,
   'vet-grade': vetGrade,
+  'packs-release': packsRelease,
+  'radiography-grade': radiographyGrade,
   'export-check': exportCheck,
 };
 

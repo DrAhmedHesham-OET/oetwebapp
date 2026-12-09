@@ -223,7 +223,10 @@ public sealed class LiveVoiceService(
             liveVoice.OpenAiModel,
             providerSessionId,
             context.ContentReadiness,
-            ct);
+            ct,
+            liveVoice.OpenAiBaseUrl,
+            LiveVoicePatientIdentityResolver.VoiceFor(
+                LiveVoicePatientIdentityResolver.Resolve(context.Card), LiveVoiceProviders.OpenAi, liveVoice));
         await NoteSessionCreatedAsync(LiveVoiceProviders.OpenAi, ct);
 
         return new LiveVoiceOpenAiOfferResponse(
@@ -304,7 +307,10 @@ public sealed class LiveVoiceService(
             liveVoice.GeminiModel,
             tokenName,
             context.ContentReadiness,
-            ct);
+            ct,
+            liveVoice.GeminiWebSocketBaseUrl,
+            LiveVoicePatientIdentityResolver.VoiceFor(
+                LiveVoicePatientIdentityResolver.Resolve(context.Card), LiveVoiceProviders.Gemini, liveVoice));
         await NoteSessionCreatedAsync(LiveVoiceProviders.Gemini, ct);
 
         var separator = liveVoice.GeminiWebSocketBaseUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
@@ -445,6 +451,12 @@ public sealed class LiveVoiceService(
             responses = Math.Clamp(request.Responses ?? 0, 0, 100_000),
             // GPT-Live's own billed audio seconds (session.closed usage.seconds), the figure the provider charges by.
             billedSeconds = request.BilledSeconds is > 0 and < 86_400 ? Math.Round(request.BilledSeconds.Value, 3) : 0d,
+            // What the provider itself said in its session.created / session.updated event (forwarded by the browser, which
+            // is the only side that sees the realtime channel), next to what this server asked for.
+            requestedModel = model,
+            providerModel = ProviderEcho(request.ProviderModel),
+            providerVoice = ProviderEcho(request.ProviderVoice),
+            providerEvent = ProviderEcho(request.ProviderEvent),
             reportedAt = clock.GetUtcNow(),
         };
         // ClientTurnId is varchar(64): "live-voice-usage:" plus the whole 64-character hash never fitted, so every report was refused (7 Dec 2026).
@@ -459,6 +471,19 @@ public sealed class LiveVoiceService(
     }
 
     private static long ClampTokenCount(long? value) => value is > 0 ? Math.Min(value.Value, 200_000_000L) : 0L;
+
+    /// <summary>Scheme, host and path of a provider endpoint; never its query string (a Gemini socket URL can carry a token there).</summary>
+    internal static string? EndpointHost(string? endpoint)
+        => Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ? $"{uri.Scheme}://{uri.Host}{uri.AbsolutePath}" : null;
+
+    /// <summary>A model or voice name as the provider echoed it to the browser: letters, digits and . _ : / - only, at most 80
+    /// characters, so a report can never carry free text.</summary>
+    internal static string? ProviderEcho(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var clean = new string(value.Trim().Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '/' or '-').ToArray());
+        return clean.Length == 0 ? null : clean[..Math.Min(clean.Length, 80)];
+    }
 
     public async Task<LiveVoiceTranscriptResponse> PersistTranscriptAsync(
         string userId,
@@ -983,12 +1008,18 @@ public sealed class LiveVoiceService(
         string model,
         string providerSessionId,
         LiveVoiceContentReadiness readiness,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? endpoint = null,
+        string? requestedVoice = null)
     {
         var audit = new
         {
             provider,
             model,
+            // Provider evidence (final acceptance audit, 8 Dec 2026): which endpoint was called (scheme and host only, never a
+            // query string or token) and which voice the server asked for. The provider's own echo arrives with the usage report.
+            endpointHost = EndpointHost(endpoint),
+            requestedVoice = string.IsNullOrWhiteSpace(requestedVoice) ? null : requestedVoice.Trim(),
             providerSessionIdHash = HashProviderSession(providerSessionId),
             // The raw OpenAI id is what POST .../{id}/hangup needs to end the session from the
             // server at the hard stop. It is already in the browser and is wiped with the rest of

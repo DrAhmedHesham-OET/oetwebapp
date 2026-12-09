@@ -896,6 +896,9 @@ export function useSpeakingRealtimeVoice(
   const usageFinalRef = useRef<UsageTotals>(emptyUsage());
   const usageResponsesRef = useRef(0);
   const billedSecondsRef = useRef(0);
+  // Provider evidence (final acceptance audit, 8 Dec 2026): the model and voice GPT-Live itself echoed in session.created /
+  // session.updated, reported with the usage so an admin can compare them with what the server asked for.
+  const providerEchoRef = useRef<{ model?: string; voice?: string; event?: string }>({});
   const assignedBurstStartRef = useRef(-1);
   // One clock for the whole role-play (see markSessionLive): performance.now() when the FIRST provider session went live,
   // the same instant as Date.now() (a reload rebuilds the clock from it), and how long after the origin the CURRENT
@@ -1408,6 +1411,13 @@ export function useSpeakingRealtimeVoice(
     const type = providerEventType(value).toLowerCase();
     if (type && openAiEventTypesRef.current.size < 50) openAiEventTypesRef.current.add(type);
     // Usage for cost reporting: each response's usage adds up; the session's closing total is kept separately.
+    if (type === 'session.created' || type === 'session.updated') {
+      const session = usageRecord(value.session);
+      const model = session?.model;
+      const voice = usageRecord(usageRecord(session?.audio)?.output)?.voice ?? session?.voice;
+      if (typeof model === 'string' && model) providerEchoRef.current = { ...providerEchoRef.current, model, event: type };
+      if (typeof voice === 'string' && voice) providerEchoRef.current = { ...providerEchoRef.current, voice };
+    }
     if (type === 'response.done') {
       const reported = readOpenAiUsage(usageRecord(value.response)?.usage ?? value.usage);
       if (reported) {
@@ -2176,9 +2186,15 @@ export function useSpeakingRealtimeVoice(
       // from being saved.
       if (finalSegments.length > 0 && current()) {
         const usage = snapshotUsage(usageSumRef.current, usageFinalRef.current, usageResponsesRef.current, billedSecondsRef.current);
-        if (usage) {
+        const echo = providerEchoRef.current;
+        if (usage || echo.model) {
+          const reported = usage ?? {
+            inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, inputAudioTokens: 0, outputAudioTokens: 0, basis: 'sum' as const, responses: 0,
+          };
           await Promise.race([
-            persistLiveVoiceUsage(sessionId, { providerSessionId, ...usage }).catch(() => undefined),
+            persistLiveVoiceUsage(sessionId, {
+              providerSessionId, ...reported, providerModel: echo.model, providerVoice: echo.voice, providerEvent: echo.event,
+            }).catch(() => undefined),
             delay(2_500),
           ]);
         }
@@ -2267,6 +2283,7 @@ export function useSpeakingRealtimeVoice(
     usageFinalRef.current = emptyUsage();
     usageResponsesRef.current = 0;
     billedSecondsRef.current = 0;
+    providerEchoRef.current = {};
     // A departing card's uploads keep running on their own; the next card's must not queue behind them.
     clipUploadChainRef.current = Promise.resolve();
     patientAudioPlaybackRef.current = false;

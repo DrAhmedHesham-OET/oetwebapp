@@ -17,6 +17,7 @@ on:
         options:
           - inventory
           - audit-inventory
+          - fix-pharmacy
           - fix-inhaler
           - review
           - assess-full
@@ -25,6 +26,8 @@ on:
           - vet-status
           - vet-approve
           - vet-grade
+          - packs-release
+          - radiography-grade
           - export-check
           - bulk
           - bulk-convert
@@ -40,7 +43,7 @@ on:
         default: 'no'
         options: ['no', 'yes']
       confirm_vet_approve:
-        description: 'yes = approve the Veterinary assessment pack (phase vet-approve only)'
+        description: 'yes = approve Writing assessment packs (phases vet-approve and packs-release only)'
         required: true
         type: choice
         default: 'no'
@@ -91,6 +94,7 @@ jobs:
           QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
           QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
+          QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_PAPER_SETS: ${{ github.event.inputs.paper_sets }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}

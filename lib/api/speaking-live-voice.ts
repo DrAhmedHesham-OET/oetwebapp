@@ -148,6 +148,10 @@ export interface LiveVoiceUsageInput {
   responses: number;
   /** GPT-Live's own billed audio seconds (session.closed usage.seconds); absent when the provider sent none. */
   billedSeconds?: number;
+  /** The model, voice and event name GPT-Live echoed in session.created / session.updated (provider evidence). */
+  providerModel?: string;
+  providerVoice?: string;
+  providerEvent?: string;
 }
 
 export function persistLiveVoiceUsage(

@@ -1328,9 +1328,13 @@ public sealed partial class WritingRuleEngine
     // split into short sentences. The middle segment may contain decimal
     // points (values like 14.0x10^9/L) but never a sentence-ending ". ";
     // scoped to clause-final was/were on both sides so article/telegraphic
-    // results lists never false-fire.
+    // results lists never false-fire. The middle segment stops at the FIRST
+    // comma (a thousands separator such as 1,200 is allowed): otherwise a
+    // correct ", and" join followed by a list ("Radiographs were unremarkable,
+    // and meloxicam, gabapentin and lead rest were started.") was flagged on
+    // the list's comma (Veterinary draft, final acceptance audit 8 Dec 2026).
     private static readonly Regex ResultsCommaSpliceRe = new(
-        @"\b(?:was|were)\s+(?:(?!\.\s)[^;\n]){1,60}?,\s*(?:the\s+)?(?!which\b|that\b|who\b|whom\b|whose\b|because\b|although\b|though\b|since\b|while\b|when\b|if\b|unless\b|until\b|but\b|and\b|or\b|with\b|despite\b|as\b)[A-Za-z][A-Za-z\- ]{1,38}?\s+(?:was|were)\b",
+        @"\b(?:was|were)\s+(?:(?!\.\s)(?:,(?=\d)|[^;,\n])){1,60}?,\s*(?:the\s+)?(?!which\b|that\b|who\b|whom\b|whose\b|because\b|although\b|though\b|since\b|while\b|when\b|if\b|unless\b|until\b|but\b|and\b|or\b|with\b|despite\b|as\b)[A-Za-z][A-Za-z\- ]{1,38}?\s+(?:was|were)\b",
         RegexOptions.IgnoreCase);
 
     private static IEnumerable<LintFinding> DetectResultsCommaSplice(OetRule rule, WritingLintInput input, LetterStructure s)
