@@ -57,6 +57,13 @@ if ([...PHASES].some((phase) => phase.startsWith('physio-'))) {
   try { await physio.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
   process.exit(process.exitCode ?? 0);
 }
+// Owner brief 9 Dec 2026 (One-Time Free Trial final launch): phase `free-trial-inspect` (read-only readiness evidence and the server
+// self-check) and phase `free-trial-policy` (saves the Strict policy as a new version; the trial stays off) (scripts/qa/free-trial-launch.mjs).
+if ([...PHASES].some((phase) => phase.startsWith('free-trial-'))) {
+  const freeTrial = await import('./free-trial-launch.mjs');
+  try { await freeTrial.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
+  process.exit(process.exitCode ?? 0);
+}
 const QA_LETTER = '949ce6a7-dfb6-42a2-9852-3ade6a9d3de4';
 const ADAM_TASK = '9c380c72-5037-46e5-8b48-3b6ff95ca928';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
