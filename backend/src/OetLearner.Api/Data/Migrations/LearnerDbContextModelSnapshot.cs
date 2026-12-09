@@ -13808,6 +13808,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("EvidenceJson")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("FingerprintHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -14253,6 +14256,9 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<DateTimeOffset>("ActiveUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("ActualCostUsd")
+                        .HasColumnType("numeric");
+
                     b.Property<string>("AttemptKey")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -14262,8 +14268,17 @@ namespace OetLearner.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("CostReconciledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("CountedCostUsd")
+                        .HasColumnType("numeric");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("EstimatedCostUsd")
+                        .HasColumnType("numeric");
 
                     b.Property<string>("Mode")
                         .IsRequired()

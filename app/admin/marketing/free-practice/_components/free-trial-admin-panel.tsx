@@ -22,6 +22,7 @@ import {
 } from '@/lib/api/admin-free-practice';
 import { ConfirmDialog } from './campaign-dialogs';
 import { DeviceProtectionPanel, FreeTrialAuditPanel, FreeTrialControlCard, FreeTrialSelfCheckPanel } from './free-trial-control-panels';
+import { FreeTrialCostPanel } from './free-trial-cost-panel';
 import { FreeTrialBulkPanel, FreeTrialOverridesPanel, FreeTrialPolicyPanel } from './free-trial-policy-panels';
 import { FreeTrialCataloguePanel, FreeTrialReviewQueuePanel } from './free-trial-review-panels';
 import { errorMessage, formatBoth, SKILL_LABELS } from './format';
@@ -105,6 +106,7 @@ export default function FreeTrialAdminPanel() {
           <FreeTrialReviewQueuePanel canWrite={canWrite} step={overview.config.creditStep} onChanged={() => void refresh()} />
           <FreeTrialCataloguePanel canWrite={canWrite} />
           <SettingsPanel canWrite={canWrite} onSaved={() => void refresh()} />
+          <FreeTrialCostPanel />
           <AnalyticsPanel />
           <DeviceProtectionPanel />
           <FreeTrialSelfCheckPanel />
@@ -141,6 +143,40 @@ const MODE_KEYS = new Set([
   'free_trial.allocation',
 ]);
 
+/** Settings are shown in the owner's control-matrix order (9 Dec 2026): the first section whose test matches a key owns it. */
+const SETTING_SECTIONS: Array<{ title: string; hint: string; owns: (key: string) => boolean }> = [
+  {
+    title: 'Switches: new grants, redemption and skills',
+    hint: 'Pause new wallets, all free practice, or one skill. A pause only blocks a free start with a clear message: credits are never deducted and paid access is never touched.',
+    owns: (key) => key === 'free_trial.grants_enabled' || key === 'free_trial.redemption_enabled' || key.startsWith('free_trial.skill_enabled_'),
+  },
+  {
+    title: 'Usage limits (optional, default OFF)',
+    hint: 'Daily and monthly limits on wallets granted and free starts, overall and per skill. 0 means no limit. A reached limit defers a start until the next period (Cairo midnight by default).',
+    owns: (key) => key.startsWith('free_trial.usage_limits_') || key.startsWith('free_trial.limit_'),
+  },
+  {
+    title: 'Spend caps and cost estimates (optional, default OFF)',
+    hint: 'Daily and monthly USD caps, overall and per skill, with alert levels and the per-attempt cost estimates. 0 means no cap. A cap only defers a start; alerts never block anything.',
+    owns: (key) => key.startsWith('free_trial.cap_') || key.startsWith('free_trial.est_cost_') || key === 'free_trial.cost_reconcile_minutes',
+  },
+  {
+    title: 'Credits, costs and attempts',
+    hint: 'Credit cost per skill, the low-balance alert, optional attempt maximums (0 = only the wallet balance limits a learner), optional wallet validity, catalogue size and attempt time limits.',
+    owns: (key) => /^free_trial\.(cost_(listening|reading|writing|speaking)|low_balance_threshold|max_attempts_|validity_days|catalog_max_|active_minutes_|settle_abandoned_hours|retry_limit)/.test(key),
+  },
+  {
+    title: 'Security and eligibility checks',
+    hint: 'Verified email, disposable-mail rejection, shared network and device checks, VPN and proxy restriction (needs the IP intelligence key), and how long device links are kept.',
+    owns: (key) => /^free_trial\.(require_verified_email|block_disposable_email|disposable_domains_extra|ip_window_days|device_review|vpn_restriction|device_link_retention_days|reevaluate_minutes)$/.test(key),
+  },
+  {
+    title: 'Offer, links and housekeeping',
+    hint: 'The upgrade and support links, the optional promotion, the public banner, bulk limits and how long events are kept.',
+    owns: () => true,
+  },
+];
+
 function SettingsPanel({ canWrite, onSaved }: { canWrite: boolean; onSaved: () => void }) {
   const [items, setItems] = useState<TunableItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -165,25 +201,37 @@ function SettingsPanel({ canWrite, onSaved }: { canWrite: boolean; onSaved: () =
         Trial settings
       </h2>
       <p className="mt-1 text-xs text-admin-fg-muted">
-        Costs, the low-balance alert, the catalogue size, attempt time limits, protection checks, the bulk limit, the offer and the links.
-        Each value is checked against its range, applies within about 20 seconds and is audited. The switch, mode, dates and allocation
-        are on the control card above. A changed cost applies to new attempts only.
+        Every trial setting, grouped. Each value is checked against its range, applies within about 20 seconds and is audited, and
+        &quot;Reset&quot; returns it to the built-in default. The switch, mode, dates and allocation are on the control card above. A changed
+        cost applies to new attempts only; a changed allocation applies to future grants only.
       </p>
       {error ? <InlineAlert variant="error" className="mt-3">{error}</InlineAlert> : null}
       {items ? (
-        <ul className="mt-3 divide-y divide-admin-border">
-          {items.map((item) => (
-            <SettingRow
-              key={item.key}
-              item={item}
-              canWrite={canWrite}
-              onSaved={(next) => {
-                setItems((current) => current?.map((row) => (row.key === next.key ? next : row)) ?? null);
-                onSaved();
-              }}
-            />
-          ))}
-        </ul>
+        <div className="mt-3 space-y-6">
+          {SETTING_SECTIONS.map((section, index) => {
+            const rows = items.filter((item) => SETTING_SECTIONS.findIndex((candidate) => candidate.owns(item.key)) === index);
+            if (rows.length === 0) return null;
+            return (
+              <div key={section.title}>
+                <h3 className="text-sm font-semibold text-admin-fg-default">{section.title}</h3>
+                <p className="text-xs text-admin-fg-muted">{section.hint}</p>
+                <ul className="mt-1 divide-y divide-admin-border">
+                  {rows.map((item) => (
+                    <SettingRow
+                      key={item.key}
+                      item={item}
+                      canWrite={canWrite}
+                      onSaved={(next) => {
+                        setItems((current) => current?.map((row) => (row.key === next.key ? next : row)) ?? null);
+                        onSaved();
+                      }}
+                    />
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
       ) : null}
     </section>
   );

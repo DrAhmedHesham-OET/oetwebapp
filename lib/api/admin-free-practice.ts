@@ -536,6 +536,8 @@ export interface FreeTrialAdminAccountRow {
   grantSource: string | null;
   deviceCleared: boolean;
   overrideAction: 'allow' | 'deny' | null;
+  /** When the wallet's validity ends (null = no expiry). */
+  expiresAt?: string | null;
 }
 
 export interface FreeTrialAdminLinkedAccount {
@@ -696,6 +698,72 @@ export const fetchFreeTrialAdminOverview = () => apiRequest<FreeTrialAdminOvervi
 export const fetchFreeTrialAdminAnalytics = (days: number) => apiRequest<FreeTrialAdminAnalytics>(`${TRIAL}/analytics?days=${days}`);
 
 export const fetchFreeTrialReconciliation = () => apiRequest<FreeTrialLegacyReconciliation>(`${TRIAL}/reconciliation`);
+
+/** Cost and spend-cap monitoring (owner directive 9 Dec 2026): what the caps count, by day and month, and the recorded alerts. */
+export interface FreeTrialCostSkill {
+  skill: FreeTrialSkillCode;
+  attempts: number;
+  countedUsd: number;
+  estimatedUsd: number;
+  actualUsd: number;
+  reconciled: number;
+  /** Per-skill cap for the period (0 = none). */
+  capUsd: number;
+  /** Per-skill start limit for the period (0 = none). */
+  startsLimit: number;
+}
+
+export interface FreeTrialCostPeriod {
+  scope: 'daily' | 'monthly';
+  key: string;
+  start: string;
+  resetsAt: string;
+  usageLimitsEnabled: boolean;
+  capEnabled: boolean;
+  capUsd: number;
+  startsLimit: number;
+  claimsLimit: number;
+  claims: number;
+  attempts: number;
+  countedUsd: number;
+  percentOfCap: number | null;
+  bySkill: FreeTrialCostSkill[];
+}
+
+export interface FreeTrialCosts {
+  generatedAt: string;
+  timeZone: string;
+  timeZoneLabel: string;
+  alertPercents: string[];
+  estimates: Record<FreeTrialSkillCode, number>;
+  switches: {
+    grants: boolean;
+    redemption: boolean;
+    skills: Record<FreeTrialSkillCode, boolean>;
+    validityDays: number;
+    maxAttemptsPerUser: number;
+  };
+  periods: FreeTrialCostPeriod[];
+  outstanding: { reservations: number; countedUsd: number };
+  last30Days: {
+    attempts: number;
+    refunded: number;
+    refundRatePercent: number;
+    estimatedUsd: number;
+    actualUsd: number;
+    countedUsd: number;
+    reconciledAttempts: number;
+  };
+  grants: { total: number; thisMonth: number; byAuto: number; byAdmin: number; byBulk: number };
+  alerts: Array<{ createdAt: string; detail: string | null }>;
+  note: string;
+}
+
+export const fetchFreeTrialCosts = () => apiRequest<FreeTrialCosts>(`${TRIAL}/costs`);
+
+/** Sets (ISO date-time) or clears (null) one granted wallet's expiry; audited, reason required. */
+export const setFreeTrialExpiry = (userId: string, expiresAt: string | null, reason: string) =>
+  send<FreeTrialAdminAccountDetail>(`${TRIAL}/accounts/${encodeURIComponent(userId)}/expiry`, 'POST', { expiresAt, reason, confirm: true });
 
 export const applyFreeTrialReconciliation = (reason: string) =>
   send<{ pausedCampaign: string | null }>(`${TRIAL}/reconciliation/apply`, 'POST', { reason, confirm: true });

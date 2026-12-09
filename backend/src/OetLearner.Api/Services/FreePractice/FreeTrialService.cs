@@ -183,13 +183,16 @@ public interface IFreeTrialService
     Task<int> SweepAsync(CancellationToken ct);
 }
 
-public sealed record FreeTrialSkillCost(string Skill, string Label, int Cost, bool Affordable);
+/// <param name="Paused">True when an administrator switched this activity off (the learner's balance is untouched; the Centre says it is paused).</param>
+public sealed record FreeTrialSkillCost(string Skill, string Label, int Cost, bool Affordable, bool Paused = false);
 
 public sealed record FreeTrialPromoView(string Title, string Text, DateTimeOffset EndsAt);
 
 public sealed record FreeTrialActiveAttemptView(string Skill, string? ContentId, string? ResumeUrl, DateTimeOffset StartedAt, DateTimeOffset ActiveUntil);
 
-/// <param name="State">unavailable (trial not live), not_learner, unclaimed, granted, exhausted, pending_review, redeemed, denied, disabled, shared_device, not_offered, no_content, email_unverified, vpn_detected, disposable_email.</param>
+/// <param name="State">unavailable (trial not live), not_learner, unclaimed, granted, exhausted, expired, pending_review, redeemed, denied, disabled, shared_device, not_offered, no_content, email_unverified, vpn_detected, disposable_email, grants_paused, deferred.</param>
+/// <param name="ExpiresAt">When the wallet stops being usable (null = no expiry, the default).</param>
+/// <param name="RedemptionPaused">True when new free attempts are switched off for everyone (credits kept, attempts already started finish).</param>
 public sealed record FreeTrialStatusResponse(
     string Mode,
     bool Live,
@@ -206,7 +209,9 @@ public sealed record FreeTrialStatusResponse(
     FreeTrialPromoView? Promo,
     FreeTrialActiveAttemptView? Active,
     string? Title,
-    string? Message);
+    string? Message,
+    DateTimeOffset? ExpiresAt = null,
+    bool RedemptionPaused = false);
 
 public sealed record FreeTrialCatalogItem(string Id, string ContentId, string Title, string Url, int Cost, bool Affordable);
 
@@ -228,6 +233,15 @@ public static class FreeTrialMessages
     public const string NoContent = "free_trial_no_content";
     public const string Disabled = "free_trial_disabled";
     public const string SharedDevice = "free_trial_shared_device";
+
+    // Owner directive of 9 Dec 2026 (switches, usage limits, spend caps, expiry): every one is a temporary or configured pause. None deducts credits,
+    // none mentions a budget, and none touches paid access.
+    public const string Paused = "free_trial_paused";
+    public const string SkillPaused = "free_trial_skill_paused";
+    public const string GrantsPaused = "free_trial_grants_paused";
+    public const string Expired = "free_trial_expired";
+    public const string AttemptLimit = "free_trial_attempt_limit";
+    public const string Deferred = "free_trial_deferred";
 
     public const string ExhaustedTitle = "Ready to Take Your OET Preparation Further?";
 
@@ -253,8 +267,39 @@ public static class FreeTrialMessages
             "A free practice trial has already been used on this device with another account, so this account cannot use free credits here. Your account and any paid access are not affected. If you think this is a mistake, please contact our support team."),
         ActiveAttempt => ("Finish your current free activity first",
             "You can have one free practice activity in progress at a time. Finish or submit your current activity, then start the next one."),
+        Paused => ("Free practice is paused for now",
+            "Free practice activities are temporarily paused. Your free credits are safe and unchanged. Please check back soon, or choose a subscription or package to keep practising now."),
+        SkillPaused => ("This free activity is paused for now",
+            "This type of free practice is temporarily paused. Your free credits are unchanged: you can choose another activity or check back soon."),
+        GrantsPaused => ("Free credits are not being issued right now",
+            "New free practice credits are paused at the moment. Nothing is lost: please check back soon, or choose a subscription or package to start practising now."),
+        Expired => ("Your free practice credits have expired",
+            "Your free practice credits are no longer valid. Choose a subscription or package to keep practising."),
+        AttemptLimit => ("You have used the free attempts for this activity",
+            "You have used all the free attempts available for this activity. Your remaining free credits are unchanged: choose another activity, or choose a subscription or package to keep practising."),
+        Deferred => ("Free practice will reopen soon",
+            "Free practice for this activity has reached its limit for the moment. Your free credits are safe and unchanged. Please try again after the reset time, or choose a subscription or package to keep practising now."),
         _ => ("Not enough free credits for this activity", $"You have {balance} free credits left."),
     };
+
+    /// <summary>
+    /// A temporary pause (a usage limit or spend cap): the message and a <c>resetsAt</c> field state when free practice for this activity opens
+    /// again. Never says why in terms of money, never mentions a limit amount, and never changes the learner's credits.
+    /// </summary>
+    internal static ApiException DeferredUntil(DateTimeOffset resetsAt)
+    {
+        var zone = FreeTrialLimits.Zone();
+        var when = TimeZoneInfo.ConvertTime(resetsAt, zone).ToString("ddd d MMM, HH:mm", CultureInfo.InvariantCulture);
+        var (title, _) = Text(Deferred);
+        var message = $"Free practice for this activity has reached its limit for the moment. Your free credits are safe and unchanged. Please try again after {when} ({FreeTrialLimits.ZoneLabel(zone)}), or choose a subscription or package to keep practising now.";
+        var fields = new List<ApiFieldError>
+        {
+            new("title", "free_trial_title", title),
+            new("upgradeUrl", "free_trial_upgrade_url", Tunables.FreeTrialUpgradeUrl.Value),
+            new("resetsAt", "free_trial_resets_at", resetsAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+        };
+        return ApiException.PaymentRequired(Deferred, $"{title}. {message}", fields);
+    }
 
     internal static ApiException Create(string code, IEnumerable<ApiFieldError>? extra = null, int balance = 0)
     {
@@ -265,7 +310,7 @@ public static class FreeTrialMessages
             new("upgradeUrl", "free_trial_upgrade_url", Tunables.FreeTrialUpgradeUrl.Value),
         };
         if (code is UnderReview or Disabled or SharedDevice) fields.Add(new("supportUrl", "free_trial_support_url", Tunables.FreeTrialSupportUrl.Value));
-        if (code is Exhausted or Insufficient or Redeemed && FreeTrialMode.LivePromo(DateTimeOffset.UtcNow) is { } promo)
+        if (code is Exhausted or Insufficient or Redeemed or Expired && FreeTrialMode.LivePromo(DateTimeOffset.UtcNow) is { } promo)
         {
             fields.Add(new("promoTitle", "free_trial_promo_title", promo.Title));
             fields.Add(new("promoText", "free_trial_promo_text", promo.Text));
@@ -430,6 +475,10 @@ public sealed partial class FreeTrialService(
             var blocking = await FirstBlockingAsync(db, open, null, now, ct);
             if (blocking is not null) return FreeTrialDecision.Refuse(ActiveRefusal(blocking));
 
+            // Switches, wallet expiry, attempt maxima, usage limits and spend caps. Advisory here (no lock): the reservation decides again atomically.
+            if (await FreeTrialLimits.StartRestrictionAsync(db, account, skill, now, locked: false, ct) is { } restriction)
+                return FreeTrialDecision.Refuse(restriction);
+
             var cost = FreeTrialMode.CostOf(skill);
             return account.Balance >= cost ? FreeTrialDecision.Funded : FreeTrialDecision.Refuse(BalanceRefusal(account, cost));
         }
@@ -505,6 +554,16 @@ public sealed partial class FreeTrialService(
                 return FreeTrialDecision.Refuse(ActiveRefusal(blocking));
             }
 
+            // The authoritative decision on the switches, expiry, attempt maxima, usage limits and spend caps. The cap check reads the counted spend
+            // under the global budget lock and the reservation below is committed in the same transaction, so two requests can never both pass a cap.
+            var restriction = await FreeTrialLimits.StartRestrictionAsync(db, account, skill, now, locked: true, ct);
+            if (restriction is not null)
+            {
+                await db.SaveChangesAsync(ct);
+                if (transaction is not null) await transaction.CommitAsync(ct);
+                return FreeTrialDecision.Refuse(restriction);
+            }
+
             var cost = FreeTrialMode.CostOf(skill);
             if (account.Balance < cost)
             {
@@ -537,6 +596,11 @@ public sealed partial class FreeTrialService(
             reservation.SettledAt = null;
             reservation.RefundedAt = null;
             reservation.OutcomeReason = null;
+            // The cost estimate of this attempt is fixed now and counted by the spend caps and the cost dashboard until real usage is reconciled.
+            reservation.EstimatedCostUsd = FreeTrialLimits.Estimate(skill);
+            reservation.CountedCostUsd = reservation.EstimatedCostUsd;
+            reservation.ActualCostUsd = null;
+            reservation.CostReconciledAt = null;
 
             account.Balance -= cost;
             account.Reserved += cost;
@@ -544,6 +608,8 @@ public sealed partial class FreeTrialService(
             AddLedger(db, account, FreeTrialLedgerKinds.Reservation, cost, reservation, $"reserve:{reservation.Id}:{sequence}", null, null, now);
 
             await db.SaveChangesAsync(ct);
+            // Alerts at the configured percentages of an enabled cap (Super Admin panel). They never impose a limit.
+            await FreeTrialLimits.RecordCapAlertsAsync(db, now, ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
             return FreeTrialDecision.Funded;
         }
@@ -855,6 +921,9 @@ public sealed partial class FreeTrialService(
             db.ChangeTracker.Clear();
             changed++;
         }
+
+        // Real provider usage of finished Writing and Speaking attempts is added up after the late work (review, retries) has landed.
+        changed += await FreeTrialLimits.ReconcileCostsAsync(db, now, ct);
 
         var retention = now.AddDays(-Tunables.FreeTrialEventRetentionDays.Value);
         if (db.Database.IsNpgsql())

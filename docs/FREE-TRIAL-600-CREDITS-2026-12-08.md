@@ -191,3 +191,46 @@ The handover's table groups them as 01-03 State and audience, 04-06 Admin contro
 - Approve the activation and any paid AI test. Nothing here was switched on.
 - Disclose the `oet_ftd` device cookie in the privacy notice (it is strictly a fraud-prevention cookie).
 - Not tested - owner QA. Run the **Self-check** on the trial tab before activation.
+
+## 8. Final implementation and launch (owner brief of 9 Dec 2026, built 9 Dec 2026)
+
+Brief: "One-Time Free Trial: Final implementation and immediate launch instructions". Nothing here switches the trial on: only the owner does, from the control card (typed text "TURN ON FREE TRIAL").
+
+### 8.1 Super Admin control matrix (all Admin > Marketing > Free practice > One-time trial, all `free_trial.*` tunables, audited, applied within 20 s)
+
+| Control | Tunable(s) | Default |
+| --- | --- | --- |
+| New grants on/off (separate from redemption) | `grants_enabled` | on |
+| Redemption on/off (all four skills) | `redemption_enabled` | on |
+| One skill on/off | `skill_enabled_listening|reading|writing|speaking` | on |
+| Attempt maxima per learner / per skill (0 = only the wallet balance limits) | `max_attempts_per_user`, `max_attempts_{skill}` | 0 |
+| Wallet validity in days from grant (0 = none) and a per-wallet expiry set or cleared on the account page | `validity_days`, `POST .../accounts/{id}/expiry` | none |
+| Usage limits (daily / monthly): wallets granted, free starts, per skill | `usage_limits_daily_enabled`, `usage_limits_monthly_enabled`, `limit_claims_*`, `limit_starts_*`, `limit_{skill}_*` | OFF, 0 |
+| Spend caps in USD (daily / monthly, overall and per skill), alert levels, time zone | `cap_daily_enabled`, `cap_monthly_enabled`, `cap_*_usd`, `cap_alert_percents`, `cap_timezone` | OFF, 0, `50,75,90,100`, Africa/Cairo |
+| Per-attempt cost estimates (USD) and the reconcile delay | `est_cost_listening|reading|writing|speaking_usd`, `cost_reconcile_minutes` | 0.01 / 0.01 / 0.69 / 0.42, 30 min |
+
+Allocation, costs, low-balance threshold, catalogue size, eligibility policy, overrides, bulk actions, wallet adjustment, catalogue approval and ordering, security settings were already built (section 7).
+
+### 8.2 Cap behaviour (hard rules)
+
+- A limit or cap only **defers a free start**: HTTP 402 `free_trial_deferred`, "Free practice will reopen soon", with the reset time on the learner's own clock and "Your free credits are unchanged". It never deducts credits, never touches a paid user, and ends at the next reset (Cairo midnight; the first of the month Cairo time). It never permanently denies an eligible learner. A refused new claim is not stored, so the learner can claim after the reset.
+- The decision is server-side and atomic: inside the reservation transaction, under the per-account advisory lock then the global `free-trial-budget` advisory lock (always in that order), counted spend + the attempt's estimate is compared with the cap (the exact amount is allowed), and the reservation that consumes the budget commits in the same transaction. Two simultaneous starts cannot both pass a cap.
+- Counted cost = the estimate at reservation, then the larger of the estimate and the provider usage recorded for the attempt (`AiUsageRecords` of that learner, feature family `writing` / `speaking`, from the attempt's start to the reconcile delay after it settled, never past the learner's next attempt). Listening and Reading stay at their estimate. Refunded attempts are not counted. Live voice billed outside the usage ledger is covered by the estimate. Reconciliation runs in the sweep.
+- Alerts (`cap_alert` events, once per cap, period and level) are recorded for the dashboard and never block anything. Default OFF = no cap, no limit, nothing changes for learners.
+- Not a token quota: this is a USD budget on the trial's own reservations (`FreeTrialReservations`), ordered by the owner's 9 Dec 2026 brief and OFF by default. It never touches `AiQuotaCounter`, a token cap or a learner's paid credits, and it never blocks a paid learner ("No AI token quotas" stays in force).
+
+### 8.3 Dashboard (Admin > One-time trial > Cost and spend caps; `GET /v1/admin/free-practice/trial/costs`)
+
+Daily and monthly counted cost with percent of cap, attempts, wallets granted, per-skill estimated / actual / counted, outstanding reservations, last-30-day attempts, refunds and refund rate, grants by source, and the last 50 alerts. Upgrade clicks and paid conversion are in Analytics.
+
+### 8.4 Honest readiness
+
+The readiness "VPN" check reads the IP intelligence setting: with the switch on but **no key** it reports a warning that no VPN, proxy or Tor check is happening, and the protection must not be described as active. A new "switches" check and a "limits" check show what is paused and which limits or caps are on. CAPTCHA / Turnstile is still not built (needs the owner's provider, privacy, retention and cost decision).
+
+### 8.5 Self-check additions
+
+LM-01 (Cairo day and month boundaries), LM-02 (limit and cap decision: OFF checks nothing, usage limits and caps act independently, spend plus estimate, exact amount allowed, per skill), LV-07 (every counted attempt carries at least its estimate), LV-08 (finished Writing and Speaking attempts are reconciled within hours), INFO-03 (switch, limit and cap state).
+
+### 8.6 What is not done by this change
+
+Production configuration (Strict policy version, catalogue approval, IP key, CAPTCHA, website banner), the production wallet / concurrency / cap tests and the platform tests (web, Android, iOS, Windows, macOS) are owner or harness steps listed in the handover, not part of the code. Not tested - owner QA.

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.FreePractice;
@@ -19,7 +20,7 @@ public sealed record FreeTrialContentEdit(int? SortOrder, bool? Active, bool? Qu
 public sealed record FreeTrialAdminAccountRow(
     string UserId, string DisplayName, string MaskedEmail, string Status, string? ReasonCodes, int Allocated, int Balance,
     int Reserved, int Spent, DateTimeOffset CreatedAt, DateTimeOffset? GrantedAt, DateTimeOffset? ReviewedAt, string? ReviewedByName,
-    string? GrantSource, bool DeviceCleared, string? OverrideAction);
+    string? GrantSource, bool DeviceCleared, string? OverrideAction, DateTimeOffset? ExpiresAt = null);
 
 public sealed record FreeTrialAdminLinkedAccount(string UserId, string DisplayName, string MaskedEmail, string Source, string? TrialStatus, bool UsedWeeklyFreePractice, bool PaidAccess);
 
@@ -54,6 +55,7 @@ public sealed partial class FreeTrialAdminService(
     ITunableStore tunableStore,
     IFreePracticeService freePractice,
     IFreeTrialService trial,
+    IRuntimeSettingsProvider runtimeSettings,
     ILogger<FreeTrialAdminService> logger,
     TimeProvider clock)
 {
@@ -292,7 +294,7 @@ public sealed partial class FreeTrialAdminService(
             users.TryGetValue(r.UserId, out var u);
             return new FreeTrialAdminAccountRow(r.UserId, u?.DisplayName ?? "(deleted)", MaskEmail(u?.Email), r.Status, r.ReasonCodes,
                 r.Allocated, r.Balance, r.Reserved, r.Spent, r.CreatedAt, r.GrantedAt, r.ReviewedAt, r.ReviewedByName,
-                r.GrantSource, r.DeviceCleared, overrides.GetValueOrDefault(r.UserId));
+                r.GrantSource, r.DeviceCleared, overrides.GetValueOrDefault(r.UserId), r.ExpiresAt);
         }).ToList();
     }
 

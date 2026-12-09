@@ -28,7 +28,7 @@ const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
   speaking: Mic,
 };
 
-const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'no_content', 'disabled', 'shared_device']);
+const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'no_content', 'disabled', 'shared_device', 'grants_paused', 'deferred', 'expired']);
 
 function formatLocal(value: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -153,6 +153,8 @@ function CentreBody({
   }
 
   const exhausted = status.state === 'exhausted';
+  const pausedSkills = new Set(status.costs.filter((cost) => cost.paused).map((cost) => cost.skill));
+  const expiresAt = status.expiresAt ? formatLocal(status.expiresAt) : null;
   const percentLeft = status.allocation > 0 ? Math.max(0, Math.min(100, Math.round((status.balance / status.allocation) * 100))) : 0;
 
   return (
@@ -184,8 +186,15 @@ function CentreBody({
         </div>
         <p className="mt-3 text-xs text-muted">
           Free credits are separate from any paid credits or packages, are given once per account and do not refill.
+          {expiresAt ? ` They stay valid until ${expiresAt}.` : ''}
         </p>
       </section>
+
+      {status.redemptionPaused ? (
+        <InlineAlert variant="info">
+          Free practice is paused for the moment. Your free credits are safe and unchanged: please check back soon.
+        </InlineAlert>
+      ) : null}
 
       {status.active ? (
         <InlineAlert
@@ -223,7 +232,7 @@ function CentreBody({
                 <Icon className="h-6 w-6 shrink-0 text-primary" aria-hidden />
                 <div>
                   <p className="text-sm font-semibold text-navy">{cost.label}</p>
-                  <p className="text-xs text-muted">{cost.cost} credits</p>
+                  <p className="text-xs text-muted">{cost.cost} credits{cost.paused ? ' · paused for now' : ''}</p>
                 </div>
               </div>
             );
@@ -246,7 +255,8 @@ function CentreBody({
               <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {skill.items.map((item) => {
                   const resume = status.active !== null && status.active.contentId === item.contentId;
-                  const locked = !resume && (exhausted || !item.affordable || status.active !== null);
+                  const paused = !resume && (status.redemptionPaused === true || pausedSkills.has(skill.skill));
+                  const locked = !resume && (paused || exhausted || !item.affordable || status.active !== null);
                   return (
                     <li
                       key={item.id}
@@ -259,7 +269,9 @@ function CentreBody({
                       {locked ? (
                         <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
                           <Lock className="h-4 w-4" aria-hidden />
-                          {exhausted
+                          {paused
+                            ? 'Paused for now: your credits are unchanged'
+                            : exhausted
                             ? 'Preview only: free credits used'
                             : status.active !== null
                               ? 'Finish your current activity first'

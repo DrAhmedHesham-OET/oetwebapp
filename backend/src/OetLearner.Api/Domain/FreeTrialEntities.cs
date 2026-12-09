@@ -132,6 +132,12 @@ public class FreeTrialAccount
     /// <summary>True when support confirmed a device match on this account was a false one: the account is then exempt from the same-device checks (audited).</summary>
     public bool DeviceCleared { get; set; }
 
+    /// <summary>
+    /// Optional end of validity (owner brief 9 Dec 2026, "optional validity and expiry controls"). Null = no expiry (the default). Stamped at grant from
+    /// <c>free_trial.validity_days</c>; after it the unspent balance cannot start new free attempts (the ledger and balance are kept, never zeroed).
+    /// </summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -330,6 +336,20 @@ public class FreeTrialReservation
 
     [MaxLength(200)]
     public string? OutcomeReason { get; set; }
+
+    /// <summary>The planning estimate of this attempt's provider cost in USD, fixed when the credits were reserved (migration 20270401090000).</summary>
+    public decimal EstimatedCostUsd { get; set; }
+
+    /// <summary>
+    /// What the spend caps and the cost dashboard count for this attempt: the estimate at reservation, then the larger of the estimate and the
+    /// reconciled provider usage once it is known. A refunded attempt is excluded by its status, never by editing this value.
+    /// </summary>
+    public decimal CountedCostUsd { get; set; }
+
+    /// <summary>The provider usage recorded for this attempt (the learner's AI usage rows of the skill family inside the attempt window). Null until reconciled.</summary>
+    public decimal? ActualCostUsd { get; set; }
+
+    public DateTimeOffset? CostReconciledAt { get; set; }
 }
 
 /// <summary>The curated Free Practice Centre catalogue: content an administrator selected and quality-approved, per skill and profession.</summary>

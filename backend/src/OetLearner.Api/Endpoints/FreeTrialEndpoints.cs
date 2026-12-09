@@ -81,6 +81,10 @@ public static class FreeTrialEndpoints
                 => Results.Ok(await service.GetAnalyticsAsync(days ?? 30, ct)))
             .WithAdminRead("AdminBillingRead");
 
+        // Cost and spend-cap monitoring: counted spend by day and month, outstanding reservations, grants, per-skill consumption, refund rate and cap alerts.
+        admin.MapGet("/costs", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetCostsAsync(ct)))
+            .WithAdminRead("AdminBillingRead");
+
         admin.MapGet("/reconciliation", async (FreeTrialAdminService service, CancellationToken ct)
                 => Results.Ok(await service.GetLegacyReconciliationAsync(ct)))
             .WithAdminRead("AdminBillingRead");
@@ -227,6 +231,11 @@ public static class FreeTrialEndpoints
 
         admin.MapPost("/accounts/{userId}/adjust", async (HttpContext http, string userId, FreeTrialAdjustRequest request, FreeTrialAdminService service, CancellationToken ct)
                 => Results.Ok(await service.AdjustAsync(userId, request, Actor(http), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Sets or clears one granted wallet's expiry (audited, reason required); the balance and ledger are never touched.
+        admin.MapPost("/accounts/{userId}/expiry", async (HttpContext http, string userId, FreeTrialExpiryRequest request, FreeTrialAdminService service, CancellationToken ct)
+                => Results.Ok(await service.SetExpiryAsync(userId, request, Actor(http), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         admin.MapGet("/content", async (string? skill, string? professionId, FreeTrialAdminService service, CancellationToken ct)

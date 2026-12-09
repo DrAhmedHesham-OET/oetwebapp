@@ -21,7 +21,10 @@ export type FreeTrialState =
   | 'disposable_email'
   | 'no_content'
   | 'disabled'
-  | 'shared_device';
+  | 'shared_device'
+  | 'expired'
+  | 'grants_paused'
+  | 'deferred';
 
 export type FreeTrialSkill = 'listening' | 'reading' | 'writing' | 'speaking';
 
@@ -30,6 +33,8 @@ export interface FreeTrialSkillCost {
   label: string;
   cost: number;
   affordable: boolean;
+  /** An administrator has paused this skill's free practice for now (credits are unchanged). */
+  paused?: boolean;
 }
 
 export interface FreeTrialPromo {
@@ -63,6 +68,10 @@ export interface FreeTrialStatus {
   active: FreeTrialActiveAttempt | null;
   title: string | null;
   message: string | null;
+  /** When the wallet's validity ends, if an administrator set one (the credits are kept; nothing new starts after it). */
+  expiresAt?: string | null;
+  /** Free practice is paused for every skill for now (an administrator's switch); credits are unchanged. */
+  redemptionPaused?: boolean;
 }
 
 export interface FreeTrialCatalogItem {

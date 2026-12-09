@@ -23,6 +23,7 @@ import {
   removeFreeTrialContent,
   searchFreeTrialContent,
   setFreeTrialAccountOverride,
+  setFreeTrialExpiry,
   unlinkFreeTrialAccounts,
   updateFreeTrialContent,
   type FreeTrialAdminAccountDetail,
@@ -281,7 +282,8 @@ type AccountAction =
   | { kind: 'clear_device' }
   | { kind: 'link'; other: string }
   | { kind: 'unlink'; otherUserId: string; label: string }
-  | { kind: 'adjust'; delta: number };
+  | { kind: 'adjust'; delta: number }
+  | { kind: 'expiry'; expiresAt: string | null };
 
 function actionCopy(action: AccountAction): { title: string; body: string; label: string; destructive: boolean } {
   switch (action.kind) {
@@ -348,6 +350,15 @@ function actionCopy(action: AccountAction): { title: string; body: string; label
         label: 'Unlink',
         destructive: false,
       };
+    case 'expiry':
+      return {
+        title: action.expiresAt ? `Set this wallet to expire on ${action.expiresAt}?` : 'Remove the expiry of this wallet?',
+        body: action.expiresAt
+          ? 'After that moment nothing new can start from this wallet; the unspent balance and the history are kept, an attempt already started finishes, and paid access is untouched. Audited with your reason.'
+          : 'The wallet no longer expires. The balance, history and paid access are unchanged. Audited with your reason.',
+        label: action.expiresAt ? 'Set expiry' : 'Remove expiry',
+        destructive: false,
+      };
     default:
       return {
         title: action.delta > 0 ? `Add ${action.delta} free credits?` : `Remove ${Math.abs(action.delta)} free credits?`,
@@ -367,6 +378,7 @@ function AccountDetail({ userId, canWrite, step, onClose, onChanged }: { userId:
   const [reason, setReason] = useState('');
   const [other, setOther] = useState('');
   const [delta, setDelta] = useState('');
+  const [expiry, setExpiry] = useState('');
   const [action, setAction] = useState<AccountAction | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -423,6 +435,10 @@ function AccountDetail({ userId, canWrite, step, onClose, onChanged }: { userId:
         case 'unlink':
           next = await unlinkFreeTrialAccounts(id, action.otherUserId, why);
           break;
+        case 'expiry':
+          next = await setFreeTrialExpiry(id, action.expiresAt, why);
+          setExpiry('');
+          break;
         default:
           next = await adjustFreeTrialAccount(id, action.delta, why);
           setDelta('');
@@ -473,6 +489,7 @@ function AccountDetail({ userId, canWrite, step, onClose, onChanged }: { userId:
               <>
                 <div>Wallet: <span className="text-admin-fg-default">{account.balance} left, {account.reserved} held, {account.spent} spent of {account.allocated}</span></div>
                 <div>Granted: <span className="text-admin-fg-default">{account.grantedAt ? `${formatBoth(account.grantedAt)} (${SOURCE_LABELS[account.grantSource ?? ''] ?? account.grantSource ?? '-'})` : '-'}</span></div>
+                {account.expiresAt ? <div>Valid until: <span className="text-admin-fg-default">{formatBoth(account.expiresAt)}</span></div> : null}
                 <div>Reasons: <span className="text-admin-fg-default">{reasonText(account.reasonCodes)}</span></div>
                 {account.deviceCleared ? <div>Device match: <span className="text-admin-fg-default">cleared by support</span></div> : null}
                 {account.reviewedAt ? <div>Last decision: <span className="text-admin-fg-default">{formatBoth(account.reviewedAt)} by {account.reviewedByName ?? '-'}</span></div> : null}
@@ -588,6 +605,27 @@ function AccountDetail({ userId, canWrite, step, onClose, onChanged }: { userId:
                   />
                   <Button size="sm" variant="outline" disabled={!hasReason || busy || !deltaOk} onClick={() => setAction({ kind: 'adjust', delta: deltaValue })}>
                     Apply adjustment
+                  </Button>
+                </div>
+              ) : null}
+              {hasWallet ? (
+                <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
+                  <Input
+                    label="Wallet expiry (UTC date-time, for example 2027-01-31T21:59:00Z)"
+                    value={expiry}
+                    onChange={(event) => setExpiry(event.target.value)}
+                    error={expiry.trim() && Number.isNaN(Date.parse(expiry.trim())) ? 'Enter a valid date-time.' : undefined}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!hasReason || busy || !expiry.trim() || Number.isNaN(Date.parse(expiry.trim()))}
+                    onClick={() => setAction({ kind: 'expiry', expiresAt: new Date(Date.parse(expiry.trim())).toISOString() })}
+                  >
+                    Set expiry
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={!hasReason || busy || !account?.expiresAt} onClick={() => setAction({ kind: 'expiry', expiresAt: null })}>
+                    Remove expiry
                   </Button>
                 </div>
               ) : null}

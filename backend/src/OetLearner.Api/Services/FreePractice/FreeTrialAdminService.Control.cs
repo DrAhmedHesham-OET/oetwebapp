@@ -192,14 +192,35 @@ public sealed partial class FreeTrialAdminService
             Tunables.FreeTrialRequireVerifiedEmail.Value ? "On." : "Off: an unverified account can receive credits. Switch it on under Settings.");
         Add("disposable_email", "Disposable email blocked", Tunables.FreeTrialBlockDisposableEmail.Value ? "pass" : "warn",
             Tunables.FreeTrialBlockDisposableEmail.Value ? "On." : "Off: temporary email addresses can receive credits.");
-        Add("vpn", "VPN, proxy and Tor restriction", Tunables.FreeTrialVpnRestriction.Value ? "pass" : "warn",
-            Tunables.FreeTrialVpnRestriction.Value
-                ? "On at the claim and at every free attempt. It needs the IP intelligence key; without it nothing is restricted."
-                : "Off: a VPN does not stop a free start.");
+        // Honest about the key (owner directive 9 Dec 2026): the switch alone proves nothing; with no IP intelligence key no lookup happens and no VPN is stopped.
+        var ipKey = false;
+        try { ipKey = (await runtimeSettings.GetAsync(ct)).IpIntelligence.IsConfigured; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The IP intelligence setting could not be read for the free trial readiness check."); }
+        Add("vpn", "VPN, proxy and Tor restriction", Tunables.FreeTrialVpnRestriction.Value && ipKey ? "pass" : "warn",
+            !Tunables.FreeTrialVpnRestriction.Value
+                ? "Off: a VPN does not stop a free start."
+                : ipKey
+                    ? "On at the claim and at every free attempt, and the IP intelligence key is configured. A lookup that fails never blocks a learner."
+                    : "The switch is on but the IP intelligence key is MISSING, so no VPN, proxy or Tor check is happening. Do not describe this protection as active until the key is saved (Admin > Settings > Runtime).");
         Add("device", "Same-device protection", Tunables.FreeTrialDeviceReview.Value ? "pass" : "warn",
             Tunables.FreeTrialDeviceReview.Value
                 ? "On: a second account on a confirmed device is denied automatically; the original keeps its wallet."
                 : "Off: device matches are recorded as evidence only.");
+
+        // Switches, usage limits and spend caps (launch defaults: every switch on, no limit, no cap).
+        var paused = new List<string>();
+        if (!Tunables.FreeTrialGrantsEnabled.Value) paused.Add("new grants");
+        if (!Tunables.FreeTrialRedemptionEnabled.Value) paused.Add("redemption");
+        foreach (var skill in FreeTrialMode.Skills.Where(s => !FreeTrialLimits.SkillEnabled(s))) paused.Add(FreeTrialMode.Label(skill));
+        Add("switches", "Grant, redemption and skill switches", paused.Count == 0 ? "pass" : "warn",
+            paused.Count == 0 ? "New grants, redemption and all four skills are on." : "Paused: " + string.Join(", ", paused) + ". Learners would see a pause message.");
+        var zone = FreeTrialLimits.Zone();
+        var limitsOn = new[] { FreeTrialLimits.Scope.Daily, FreeTrialLimits.Scope.Monthly }.Where(FreeTrialLimits.UsageLimitsOn).Select(s => s.ToString().ToLowerInvariant()).ToList();
+        var capsOn = new[] { FreeTrialLimits.Scope.Daily, FreeTrialLimits.Scope.Monthly }.Where(FreeTrialLimits.CapOn).Select(s => s.ToString().ToLowerInvariant()).ToList();
+        Add("limits", "Usage limits and spend caps", "info",
+            $"Usage limits: {(limitsOn.Count == 0 ? "OFF" : "ON (" + string.Join(", ", limitsOn) + ")")}. Spend caps: {(capsOn.Count == 0 ? "OFF (no budget limit)" : "ON (" + string.Join(", ", capsOn) + ")")}. Periods and resets follow {zone.Id}. A limit or cap only defers a free start; it never deducts credits or touches paid access.");
+        if (!string.Equals(zone.Id, Tunables.FreeTrialCapTimeZone.Value?.Trim(), StringComparison.Ordinal))
+            Add("limits_zone", "Limit time zone", "warn", $"'{Tunables.FreeTrialCapTimeZone.Value}' is not available on this server, so limits run on {zone.Id}. Fix the time zone under Trial settings.");
 
         var weekly = (await db.FreePracticeCampaigns.AsNoTracking().Where(c => c.State == FreePracticeStates.Active || c.Enabled).ToListAsync(ct))
             .FirstOrDefault(FreePracticeService.IsEffectivelyActive);

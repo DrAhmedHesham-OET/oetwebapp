@@ -173,6 +173,14 @@ public sealed partial class FreeTrialService
 
         var verdict = await DecideAsync(db, userId, email, emailHash, signals, devices, row?.DeviceCleared ?? false, user.AuthAccountId, ipHash, now, policyState, locked: true, ct);
 
+        // A learner's own claim waits while new grants are paused or a daily/monthly claim limit is reached. Never stored: the learner claims
+        // normally after the reset, so nobody is permanently denied by a limit (owner directive 9 Dec 2026). An administrator's grant is never limited.
+        if (verdict.Grant && options.Source == FreeTrialGrantSources.Auto
+            && await FreeTrialLimits.ClaimRestrictionAsync(db, now, locked: true, ct) is { } claimRestriction)
+        {
+            return (null, claimRestriction);
+        }
+
         // Never grant an empty or unusable trial: a learner whose profession has no approved, published item yet is simply not granted (not stored).
         if (verdict.Grant && !await HasUsableContentAsync(db, userId, ct))
         {
@@ -429,6 +437,9 @@ public sealed partial class FreeTrialService
         account.Balance = allocation;
         account.GrantedAt = now;
         account.GrantSource = source;
+        // Optional validity (default none): stamped once at the grant. A later change of the setting never shortens an existing wallet.
+        var validityDays = Tunables.FreeTrialValidityDays.Value;
+        account.ExpiresAt = validityDays > 0 ? now.AddDays(validityDays) : null;
         account.UpdatedAt = now;
         AddLedger(db, account, FreeTrialLedgerKinds.Allocation, allocation, null, $"allocation:{account.UserId}", "trial_granted", actor, now);
     }
@@ -497,6 +508,7 @@ public sealed partial class FreeTrialService
         var live = string.Equals(mode, FreeTrialMode.OneTime, StringComparison.Ordinal);
         var promo = FreeTrialMode.LivePromo(now) is { } p ? new FreeTrialPromoView(p.Title, p.Text, p.EndsAt) : null;
         var threshold = Tunables.FreeTrialLowBalanceThreshold.Value;
+        var redemptionOn = Tunables.FreeTrialRedemptionEnabled.Value;
 
         FreeTrialStatusResponse Build(string state, FreeTrialAccount? account, FreeTrialActiveAttemptView? active, string? code)
         {
@@ -507,12 +519,15 @@ public sealed partial class FreeTrialService
                 account is { Allocated: > 0 } ? account.Allocated : Tunables.FreeTrialAllocation.Value,
                 balance, account?.Reserved ?? 0, account?.Spent ?? 0,
                 FreeTrialMode.Skills.Select(s => new FreeTrialSkillCost(s, FreeTrialMode.Label(s), FreeTrialMode.CostOf(s),
-                    state == "granted" && balance >= FreeTrialMode.CostOf(s))).ToList(),
+                    state == "granted" && balance >= FreeTrialMode.CostOf(s) && redemptionOn && FreeTrialLimits.SkillEnabled(s),
+                    Paused: !FreeTrialLimits.SkillEnabled(s))).ToList(),
                 threshold,
                 state == "granted" && balance > 0 && balance <= threshold,
                 Tunables.FreeTrialUpgradeUrl.Value,
                 Tunables.FreeTrialSupportUrl.Value,
-                promo, active, title, message);
+                promo, active, title, message,
+                account?.ExpiresAt,
+                !redemptionOn);
         }
 
         if (!live) return Build("unavailable", null, null, null);
@@ -531,6 +546,8 @@ public sealed partial class FreeTrialService
                     FreeTrialMessages.EmailUnverified => "email_unverified",
                     FreeTrialMessages.VpnDetected => "vpn_detected",
                     FreeTrialMessages.NoContent => "no_content",
+                    FreeTrialMessages.GrantsPaused => "grants_paused",
+                    FreeTrialMessages.Deferred => "deferred",
                     _ => "disposable_email",
                 };
                 return Build(state, null, null, transient.ErrorCode);
@@ -569,9 +586,11 @@ public sealed partial class FreeTrialService
                 blocking.CreatedAt, blocking.ActiveUntil);
 
         // Never "exhausted" while credits are held: a held attempt may still be refunded.
-        return account.Balance <= 0 && account.Reserved <= 0
-            ? Build("exhausted", account, activeView, FreeTrialMessages.Exhausted)
-            : Build("granted", account, activeView, null);
+        var exhausted = account.Balance <= 0 && account.Reserved <= 0;
+        if (exhausted) return Build("exhausted", account, activeView, FreeTrialMessages.Exhausted);
+        // Optional expiry: the unspent balance and history are kept; nothing new can start. An attempt already started finishes on its held credits.
+        if (account.ExpiresAt is { } expires && now >= expires) return Build("expired", account, activeView, FreeTrialMessages.Expired);
+        return Build("granted", account, activeView, null);
     }
 
     public async Task<FreeTrialCatalogResponse> GetCatalogAsync(string userId, CancellationToken ct)
@@ -595,7 +614,7 @@ public sealed partial class FreeTrialService
                 .GroupBy(r => r.ContentId).Select(g => g.OrderBy(r => r.ProfessionId == "all" ? 1 : 0).First())
                 .Take(FreeTrialMode.CatalogMax(skill))
                 .Select(r => new FreeTrialCatalogItem(r.Id, r.ContentId, r.Title, FreeTrialMode.LearnerUrl(skill, r.ContentId), cost,
-                    status.State == "granted" && status.Balance >= cost))
+                    status.Costs.FirstOrDefault(c => c.Skill == skill)?.Affordable ?? false))
                 .ToList();
             return new FreeTrialCatalogSkill(skill, FreeTrialMode.Label(skill), cost, items);
         }).ToList();

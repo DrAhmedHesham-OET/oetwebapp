@@ -153,7 +153,55 @@ internal static class FreeTrialSelfCheck
         rows.Add(Row("OV-01", "Override emails are matched trimmed and lower-case",
             FreeTrialPolicyStore.EmailKey("  Student@Example.COM ") == "student@example.com", "Student@Example.COM -> student@example.com"));
 
+        // LM-01: the daily and monthly periods follow Africa/Cairo midnight (UTC+2 in December: a day starts at 22:00 UTC the day before).
+        var cairoZone = FindZone("Africa/Cairo");
+        if (cairoZone is null)
+        {
+            rows.Add(Row("LM-01", "Usage and spend periods follow Cairo midnight", false,
+                "the time zone Africa/Cairo is not installed on this server, so limits and caps would run on UTC"));
+        }
+        else
+        {
+            var day = FreeTrialLimits.Period(Now, FreeTrialLimits.Scope.Daily, cairoZone);
+            var month = FreeTrialLimits.Period(Now, FreeTrialLimits.Scope.Monthly, cairoZone);
+            var periodsOk = day.Start == new DateTimeOffset(2026, 12, 8, 22, 0, 0, TimeSpan.Zero)
+                            && day.End == new DateTimeOffset(2026, 12, 9, 22, 0, 0, TimeSpan.Zero)
+                            && month.Start == new DateTimeOffset(2026, 11, 30, 22, 0, 0, TimeSpan.Zero)
+                            && month.End == new DateTimeOffset(2026, 12, 31, 22, 0, 0, TimeSpan.Zero);
+            rows.Add(Row("LM-01", "Usage and spend periods follow Cairo midnight (a day and a month reset at local midnight)", periodsOk,
+                $"day {day.Start:u} to {day.End:u}; month {month.Start:u} to {month.End:u}"));
+        }
+
+        // LM-02: the cap and limit decision. Off means no check at all; a cap is judged on spend PLUS the new attempt's estimate; the exact amount is allowed.
+        var use = new Dictionary<string, FreeTrialLimits.SkillUse>
+        {
+            [FreePracticeSkills.Writing] = new(1, 0.69m),
+            [FreePracticeSkills.Speaking] = new(1, 0.42m),
+        };
+        string? Breach(bool usageOn, bool capOn, string skill, decimal estimate, FreeTrialLimits.LimitConfig config)
+            => FreeTrialLimits.Breach(usageOn, capOn, skill, estimate, use, config);
+        var offIgnoresLimits = Breach(false, false, FreePracticeSkills.Writing, 0.69m, new(1, 1, 0.01m, 0.01m)) is null;
+        var startsStop = Breach(true, false, FreePracticeSkills.Listening, 0.01m, new(2, 0, 0m, 0m)) == "starts"
+                         && Breach(true, false, FreePracticeSkills.Listening, 0.01m, new(3, 0, 0m, 0m)) is null;
+        var skillStartsStop = Breach(true, false, FreePracticeSkills.Writing, 0.69m, new(0, 1, 0m, 0m)) == "skill_starts"
+                              && Breach(true, false, FreePracticeSkills.Listening, 0.01m, new(0, 1, 0m, 0m)) is null;
+        var capStops = Breach(false, true, FreePracticeSkills.Writing, 0.69m, new(0, 0, 1.50m, 0m)) == "cap"
+                       && Breach(false, true, FreePracticeSkills.Writing, 0.69m, new(0, 0, 1.80m, 0m)) is null;
+        var skillCapStops = Breach(false, true, FreePracticeSkills.Writing, 0.69m, new(0, 0, 0m, 1.00m)) == "skill_cap"
+                            && Breach(false, true, FreePracticeSkills.Listening, 0.01m, new(0, 0, 0m, 1.00m)) is null;
+        var independent = Breach(false, true, FreePracticeSkills.Writing, 0.69m, new(1, 1, 0m, 0m)) is null
+                          && Breach(true, false, FreePracticeSkills.Writing, 0.69m, new(0, 0, 0.01m, 0.01m)) is null;
+        rows.Add(Row("LM-02", "Limits and caps: OFF checks nothing; usage limits and caps act independently; a cap counts spend plus the new estimate (exact amount allowed)",
+            offIgnoresLimits && startsStop && skillStartsStop && capStops && skillCapStops && independent,
+            $"off: {offIgnoresLimits}; starts: {startsStop}; per-skill starts: {skillStartsStop}; cap: {capStops}; per-skill cap: {skillCapStops}; independent: {independent}"));
+
         return rows;
+    }
+
+    private static TimeZoneInfo? FindZone(string id)
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { return null; }
     }
 }
 
@@ -190,10 +238,27 @@ public sealed partial class FreeTrialAdminService
         Add("LV-06", "The weekly campaigns and the one-time trial are never live together", !(oneTimeLive && weekly > 0),
             $"one-time trial live: {oneTimeLive}; active weekly campaigns: {weekly}");
 
+        // A deferral never deducts: every attempt that still counts carries at least its own estimate, and a refunded one is out of the totals by status.
+        var undercounted = await db.FreeTrialReservations.AsNoTracking()
+            .CountAsync(r => r.Status != FreeTrialReservationStatuses.Refunded && r.CountedCostUsd < r.EstimatedCostUsd, ct);
+        Add("LV-07", "Every counted attempt carries at least its estimated cost", undercounted == 0, $"{undercounted} attempt(s)");
+
+        var overdue = await db.FreeTrialReservations.AsNoTracking()
+            .CountAsync(r => r.Status == FreeTrialReservationStatuses.Settled && r.CostReconciledAt == null
+                             && (r.Skill == FreePracticeSkills.Writing || r.Skill == FreePracticeSkills.Speaking)
+                             && r.SettledAt != null && r.SettledAt < now.AddHours(-6), ct);
+        Add("LV-08", "Finished Writing and Speaking attempts are cost-reconciled within hours of settling", overdue == 0, $"{overdue} attempt(s) waiting more than 6 hours");
+
         // Information rows (always pass): the state the owner is about to switch on.
         var state = await FreeTrialPolicyStore.GetCurrentAsync(db, ct);
         Add("INFO-01", "Current switch state", true,
             $"master {(Tunables.FreeTrialMaster.Value ? "ON" : "OFF")}, mode {Tunables.FreeTrialMode.Value}, effective {FreeTrialMode.Effective(now)}, allocation {Tunables.FreeTrialAllocation.Value}, policy {(state.Saved ? $"version {state.Version} ({state.Preset})" : "not saved")}");
+
+        Add("INFO-03", "Switches, usage limits and spend caps", true,
+            $"grants {(Tunables.FreeTrialGrantsEnabled.Value ? "on" : "PAUSED")}, redemption {(Tunables.FreeTrialRedemptionEnabled.Value ? "on" : "PAUSED")}, "
+            + string.Join(", ", FreeTrialMode.Skills.Select(s => $"{s} {(FreeTrialLimits.SkillEnabled(s) ? "on" : "PAUSED")}"))
+            + $"; usage limits daily {(FreeTrialLimits.UsageLimitsOn(FreeTrialLimits.Scope.Daily) ? "ON" : "OFF")}, monthly {(FreeTrialLimits.UsageLimitsOn(FreeTrialLimits.Scope.Monthly) ? "ON" : "OFF")}"
+            + $"; spend caps daily {(FreeTrialLimits.CapOn(FreeTrialLimits.Scope.Daily) ? "ON" : "OFF")}, monthly {(FreeTrialLimits.CapOn(FreeTrialLimits.Scope.Monthly) ? "ON" : "OFF")}; zone {FreeTrialLimits.Zone().Id}");
 
         var readiness = await GetReadinessAsync(ct);
         Add("INFO-02", "Launch readiness", true,

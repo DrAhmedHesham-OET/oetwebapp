@@ -31,7 +31,13 @@ export type FreeTrialCode =
   | 'free_trial_disposable_email'
   | 'free_trial_no_content'
   | 'free_trial_disabled'
-  | 'free_trial_shared_device';
+  | 'free_trial_shared_device'
+  | 'free_trial_paused'
+  | 'free_trial_skill_paused'
+  | 'free_trial_grants_paused'
+  | 'free_trial_expired'
+  | 'free_trial_attempt_limit'
+  | 'free_trial_deferred';
 
 const TITLE_BY_CODE: Record<FreeTrialCode, string> = {
   free_trial_email_unverified: 'Verify your email to unlock your free credits',
@@ -45,6 +51,13 @@ const TITLE_BY_CODE: Record<FreeTrialCode, string> = {
   free_trial_no_content: 'Your free practice is being prepared',
   free_trial_disabled: 'Free practice is not available on this account',
   free_trial_shared_device: 'Free Trial Already Used on This Device',
+  // Switches, limits and expiry (owner directive 9 Dec 2026): temporary or configured pauses. Credits are never deducted by any of them.
+  free_trial_paused: 'Free practice is paused for now',
+  free_trial_skill_paused: 'This free activity is paused for now',
+  free_trial_grants_paused: 'Free credits are not being issued right now',
+  free_trial_expired: 'Your free practice credits have expired',
+  free_trial_attempt_limit: 'You have used the free attempts for this activity',
+  free_trial_deferred: 'Free practice will reopen soon',
 };
 
 /** The refusal details the server sends as field errors. */
@@ -60,6 +73,8 @@ interface FreeTrialRefusal {
   options: string[];
   resumeUrl: string | null;
   activeUntil: string | null;
+  /** When free practice for the activity opens again (a usage limit or spend cap reset). */
+  resetsAt: string | null;
   promo: { title: string; text: string; endsAt: string | null } | null;
 }
 
@@ -114,6 +129,7 @@ export function recordFreeTrialRefusal(err: unknown): void {
     options: (find('options') ?? '').split('|').map((option) => option.trim()).filter(Boolean),
     resumeUrl: find('resumeUrl'),
     activeUntil: find('activeUntil'),
+    resetsAt: find('resetsAt'),
     promo: promoTitle || promoText ? { title: promoTitle ?? '', text: promoText ?? '', endsAt: find('promoEndsAt') } : null,
   };
 }
@@ -144,6 +160,7 @@ function refusalFor(message: string): FreeTrialRefusal {
     options: [],
     resumeUrl: null,
     activeUntil: null,
+    resetsAt: null,
     promo: null,
   };
 }
@@ -172,7 +189,13 @@ function iconFor(code: FreeTrialCode) {
       return ShieldAlert;
     case 'free_trial_under_review':
     case 'free_trial_no_content':
+    case 'free_trial_paused':
+    case 'free_trial_skill_paused':
+    case 'free_trial_grants_paused':
+    case 'free_trial_deferred':
       return Hourglass;
+    case 'free_trial_expired':
+      return Clock;
     case 'free_trial_shared_device':
       return ShieldAlert;
     case 'free_trial_active_attempt':
@@ -269,6 +292,7 @@ export function FreeTrialMessageCard({
     && refusal.code !== 'free_trial_active_attempt' && refusal.code !== 'free_trial_no_content';
   const onCentre = pathname === FREE_TRIAL_CENTRE_HREF;
   const activeUntil = formatLocal(refusal.activeUntil);
+  const resetsAt = formatLocal(refusal.resetsAt);
 
   return (
     <section
@@ -317,6 +341,13 @@ export function FreeTrialMessageCard({
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-navy">
           <Clock className="h-4 w-4 text-primary" aria-hidden />
           Your current activity stays open until {activeUntil}.
+        </p>
+      ) : null}
+
+      {refusal.code === 'free_trial_deferred' && resetsAt ? (
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-navy">
+          <Clock className="h-4 w-4 text-primary" aria-hidden />
+          Free practice reopens {resetsAt} (your time). Your free credits are unchanged.
         </p>
       ) : null}
 
