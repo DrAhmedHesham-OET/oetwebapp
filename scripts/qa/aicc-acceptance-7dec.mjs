@@ -57,7 +57,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'bulk', 'bulk-convert', 'bulk-retry']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1916,9 +1916,104 @@ async function ownerReviewCheck() {
   if (started?.id) { await admin.post(`${AICC}/speaking/card-tests/${started.id}/abandon`, {}); check('OR5', 'the test was abandoned straight away (kept and audited, never a pass or fail)', 'INFO'); }
 }
 
+// ───────────────────────── coverage-sweep (paid; owner order 10 Dec 2026, cap USD 20) ─────────────────────────
+// One full assessment of an INVENTED letter for every profession x letter type that has its own approved pack but no earlier full-score
+// evidence: urgent referral (LT-UR), discharge (LT-DG), transfer (LT-TR). referral_to_gp is a pack/catalogue route with no assessment letter
+// code, so it cannot be graded here. The letters are template-built from invented facts (no real patient or clinician), so the score is
+// evidence that the pack resolves and scoring completes, not a judgement of letter quality. QA_MAX_USD is the spend ceiling (default 15).
+const SWEEP_PROF = {
+  medicine: { re: /^medicine$/i, role: 'General Practitioner', rd: ['Dr Priya Nair', 'Consultant Physician'], p: ['Mr', 'Harris', 'Daniel Harris', '4 June 1958', 'he', 'him', 'his'],
+    hx: 'He has type 2 diabetes with poor glycaemic control and recent fatigue.', fd: 'His HbA1c was 78 mmol/mol on 2 December 2026 and his blood pressure was 148/92 mmHg.', tx: 'Metformin 1 g twice daily was continued and dietary advice was given.', bg: 'He also has ischaemic heart disease and takes aspirin 75 mg once daily.', ask: 'review his diabetes management' },
+  nursing: { re: /^nursing$/i, role: 'Registered Nurse', rd: ['Ms Helen Cross', 'Community Nurse Manager'], p: ['Mrs', 'Doyle', 'Margaret Doyle', '17 March 1949', 'she', 'her', 'her'],
+    hx: 'She has a venous leg ulcer on her left lower leg that has been present for eight weeks.', fd: 'The ulcer measured 3 cm by 2 cm on 8 December 2026, with a clean wound bed and no signs of infection.', tx: 'Compression bandaging was applied weekly and she was advised to elevate her legs.', bg: 'She has mild heart failure and takes furosemide 40 mg once daily.', ask: 'continue her wound care' },
+  pharmacy: { re: /^pharmacy$/i, role: 'Pharmacist', rd: ['Dr Samuel Reid', 'General Practitioner'], p: ['Mr', 'Barnes', 'Peter Barnes', '22 August 1962', 'he', 'him', 'his'],
+    hx: 'He has had poorly controlled asthma for three months.', fd: 'He collected a salbutamol inhaler every two weeks and reported night-time wheeze on 7 December 2026.', tx: 'Inhaler technique was reviewed and a spacer was supplied.', bg: 'He is also allergic to penicillin, which caused a rash.', ask: 'review his asthma treatment' },
+  physiotherapy: { re: /^physio/i, role: 'Physiotherapist', rd: ['Ms Anna Webb', 'Senior Physiotherapist'], p: ['Mrs', 'Lowe', 'Janet Lowe', '9 January 1955', 'she', 'her', 'her'],
+    hx: 'She had a right total knee replacement on 20 October 2026.', fd: 'Her knee flexion was 85 degrees on 8 December 2026 and she walks with a single crutch.', tx: 'Strengthening exercises and gait re-education were provided twice weekly.', bg: 'She has osteoarthritis of her left hip.', ask: 'continue her rehabilitation' },
+  dentistry: { re: /^dentist/i, role: 'Dentist', rd: ['Dr Marcus Hale', 'Oral Surgeon'], p: ['Ms', 'Quinn', 'Laura Quinn', '30 May 1990', 'she', 'her', 'her'],
+    hx: 'She has had pain from her lower right wisdom tooth for three weeks.', fd: 'An X-ray on 8 December 2026 showed a mesio-angular impaction with a radiolucency distal to the second molar.', tx: 'Chlorhexidine mouthwash and amoxicillin 500 mg three times daily for five days were prescribed.', bg: 'She is a non-smoker and has no allergies.', ask: 'assess and manage the impacted tooth' },
+  radiography: { re: /^radiograph/i, role: 'Radiographer', rd: ['Ms Helen Ward', 'Superintendent Radiographer'], p: ['Mr', 'Lang', 'Peter Lang', '12 March 1961', 'he', 'him', 'his'],
+    hx: 'He has a 9 mm solid nodule in the right lower lobe.', fd: 'A CT scan of his chest on 2 December 2026 showed that the nodule was unchanged.', tx: 'The respiratory team planned a repeat CT scan in three months.', bg: 'He had mild urticaria after iodinated contrast and has claustrophobia.', ask: 'arrange his follow-up imaging' },
+  dietetics: { re: /^dietet/i, role: 'Dietitian', rd: ['Ms Karen Doyle', 'Senior Dietitian'], p: ['Mr', 'Ellis', 'Thomas Ellis', '14 July 1970', 'he', 'him', 'his'],
+    hx: 'He has had unintentional weight loss of 8 kg over three months.', fd: 'His weight was 62 kg on 7 December 2026 and his body mass index was 19.', tx: 'Oral nutritional supplements twice daily and a high-energy diet were started.', bg: 'He has Crohn disease, which has been stable for two years.', ask: 'continue his nutritional support' },
+  'occupational-therapy': { re: /^occupational/i, role: 'Occupational Therapist', rd: ['Ms Rachel Moss', 'Senior Occupational Therapist'], p: ['Mrs', 'Hart', 'Eileen Hart', '3 November 1944', 'she', 'her', 'her'],
+    hx: 'She has had reduced hand function since a left wrist fracture on 1 October 2026.', fd: 'Her grip strength on the left was 6 kg on 8 December 2026 and she needs help with dressing.', tx: 'Splinting, hand exercises and adapted cutlery were provided.', bg: 'She lives alone in a first-floor flat.', ask: 'continue her therapy' },
+  optometry: { re: /^optom/i, role: 'Optometrist', rd: ['Mr Adam Frost', 'Consultant Ophthalmologist'], p: ['Mrs', 'Ward', 'Susan Ward', '25 February 1957', 'she', 'her', 'her'],
+    hx: 'She has noticed blurred vision in her right eye for two weeks.', fd: 'Her visual acuity was 6/18 on the right and 6/6 on the left on 8 December 2026, with an intraocular pressure of 26 mmHg on the right.', tx: 'A glaucoma assessment was carried out and she was advised to attend promptly.', bg: 'Her mother had glaucoma.', ask: 'assess her right eye' },
+  podiatry: { re: /^podiatr/i, role: 'Podiatrist', rd: ['Dr Neil Grant', 'Consultant Diabetologist'], p: ['Mr', 'Boyd', 'Alan Boyd', '11 April 1953', 'he', 'him', 'his'],
+    hx: 'He has a neuropathic ulcer under his right great toe.', fd: 'The ulcer measured 1.5 cm by 1 cm on 8 December 2026 with surrounding erythema.', tx: 'The wound was debrided and offloading footwear was provided.', bg: 'He has type 2 diabetes with peripheral neuropathy.', ask: 'review the ulcer' },
+  'speech-pathology': { re: /^speech/i, role: 'Speech Pathologist', rd: ['Ms Fiona Lane', 'Senior Speech Pathologist'], p: ['Mr', 'Cole', 'Graham Cole', '19 September 1948', 'he', 'him', 'his'],
+    hx: 'He has had difficulty swallowing since a stroke on 5 November 2026.', fd: 'A swallowing assessment on 8 December 2026 showed coughing with thin fluids.', tx: 'Thickened fluids and a soft diet were recommended.', bg: 'He has mild right-sided weakness.', ask: 'continue his swallowing therapy' },
+  veterinary: { re: /^veterin/i, role: 'Veterinary Surgeon', rd: ['Dr Alan Pierce', 'Veterinary Orthopaedic Surgeon'], p: ['', 'Bella', 'Bella, a 7-year-old female spayed Labrador Retriever owned by Mrs Karen Hollis', '', 'she', 'her', 'her'],
+    hx: 'She has had left hind limb lameness for six weeks.', fd: 'A drawer sign was positive in the left stifle on 8 December 2026.', tx: 'Meloxicam 1.5 mg once daily was given for 14 days and exercise was restricted.', bg: 'She has hypothyroidism and takes levothyroxine 0.6 mg twice daily.', ask: 'assess her left stifle' },
+};
+const short = (n) => { const w = n.split(' '); return `${w[0]} ${w[w.length - 1]}`; };
+const SWEEP_TYPES = {
+  'urgent_referral': { code: 'LT-UR', purpose: (P) => `requesting urgent assessment of ${P.p[2]}`,
+    intro: (P, n) => `I am writing to request urgent assessment of ${n}, whose condition has worsened.`, close: (P) => `I would be grateful if you could see ${P.p[5]} within 48 hours to ${P.ask}.` },
+  'discharge': { code: 'LT-DG', purpose: (P) => `informing ${short(P.rd[0])} of the discharge of ${P.p[2]}`,
+    intro: (P, n) => `I am writing to inform you that ${n} was discharged from our service today.`, close: (P) => `I would be grateful if you could ${P.ask} after discharge.` },
+  'transfer': { code: 'LT-TR', purpose: (P) => `transferring the care of ${P.p[2]}`,
+    intro: (P, n) => `I am writing to transfer the care of ${n}, who is moving to your area on 15 December 2026.`, close: (P) => `I would be grateful if you could ${P.ask} on arrival.` },
+};
+function sweepCase(profKey, typeKey) {
+  const P = SWEEP_PROF[profKey]; const T = SWEEP_TYPES[typeKey];
+  const [title, surname, full, dob] = P.p;
+  const animal = !title; const name = animal ? full : `${title} ${surname}`;
+  const [dr, role] = P.rd; const dear = `Dear ${short(dr)},`;
+  const org = 'Northfield Health Centre', addr = '18 Station Road', town = 'Northfield';
+  const reLine = animal ? `Re: ${full}` : `Re: ${full}, DOB ${dob}`;
+  const notes = [
+    animal ? `Patient: ${full}` : `Patient: ${full}, DOB ${dob}`, 'Date: 10 December 2026', `Letter type: ${typeKey.replace('_', ' ')}`,
+    `History: ${P.hx}`, `Findings: ${P.fd}`, `Treatment: ${P.tx}`, `Background: ${P.bg}`, `Request: ${P.ask}`,
+    ...(typeKey === 'transfer' ? ['Moving to the area of the recipient on 15 December 2026'] : []),
+    ...(typeKey === 'urgent_referral' ? ['Condition has worsened; urgent review requested within 48 hours'] : []),
+    ...(typeKey === 'discharge' ? ['Discharged from the service on 10 December 2026'] : []),
+  ].join('\n');
+  const task = `Using the information in the case notes, write a letter to ${dr}, ${role}, ${org}, ${addr}, ${town}, ${T.purpose(P)}. In your answer: expand the relevant notes into complete sentences; do not use note form; use letter format. The body of the letter should be approximately 180-200 words.`;
+  const letter = [dr, role, org, addr, town, '', '10 December 2026', '', dear, '', reLine, '',
+    T.intro(P, animal ? full : `${name}`), '', `${P.hx} ${P.fd}`, '', `${P.tx} ${P.bg}`, '', T.close(P), '',
+    'Should there be any queries, kindly do not hesitate to contact me.', '', 'Yours sincerely,', '', P.role ?? role].join('\n').replace('P.role', '');
+  return { task, notes, letter: letter.replace(/\n[^\n]*$/, `\n${P.role}`), code: T.code };
+}
+// Pairings with their own approved pack and no full-score evidence on 10 Dec 2026 (Medicine routine etc. and the 9 Dec Veterinary and Radiography runs are excluded).
+const SWEEP_PAIRS = [
+  ...['dietetics', 'medicine', 'nursing', 'optometry', 'physiotherapy', 'radiography'].map((p) => [p, 'urgent_referral']),
+  ...['dietetics', 'medicine', 'nursing', 'optometry', 'pharmacy', 'physiotherapy', 'podiatry'].map((p) => [p, 'discharge']),
+  ...['dentistry', 'dietetics', 'medicine', 'nursing', 'optometry', 'pharmacy', 'physiotherapy', 'podiatry', 'veterinary'].map((p) => [p, 'transfer']),
+];
+async function coverageSweep() {
+  const budget = Number(process.env.QA_MAX_USD || 15);
+  const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
+  const each = Number(estimates?.full?.usd ?? 0);
+  const names = estimates?.professions ?? [];
+  const plan = SWEEP_PAIRS.filter(([p]) => names.some((n) => SWEEP_PROF[p].re.test(String(n))));
+  check('CS0', `${plan.length} pairings; estimate ${usd(each)} each, ${usd(each * plan.length)} in all; ceiling ${usd(budget)}`, each * plan.length <= budget ? 'INFO' : 'BLOCKED');
+  if (!(each > 0) || each * plan.length > budget) return;
+  const results = []; let spent = 0;
+  for (let i = 0; i < plan.length; i += 3) {
+    if (spent > budget) { check('CS', `stopped before ${plan.slice(i).length} pairings: actual spend ${usd(spent)} passed the ceiling`, 'INFO'); break; }
+    const batch = await Promise.allSettled(plan.slice(i, i + 3).map(([p, t]) => {
+      const c = sweepCase(p, t); const profession = names.find((n) => SWEEP_PROF[p].re.test(String(n)));
+      return assess(`CS-${p}-${t}`, { profession, letterType: c.code, taskText: c.task, caseNotes: c.notes, letterText: c.letter, label: `QA 10 Dec coverage ${p} ${t} ${RUN_KEY}` }).then((run) => ({ p, t, run }));
+    }));
+    batch.forEach((b, k) => {
+      const [p, t] = plan[i + k];
+      if (b.status !== 'fulfilled') { results.push({ profession: p, type: t, state: 'refused', code: b.reason?.code ?? message(b.reason) }); check('CS', `${p} ${t}: refused ${b.reason?.code ?? message(b.reason)}`, 'FAIL'); return; }
+      const v = b.value.run.view; const r = v?.result; spent += Number(v?.cost?.actualUsd ?? each);
+      results.push({ profession: p, type: t, state: v?.status, id: b.value.run.id, score: r?.estimatedScaledScore ?? null, raw: r?.rawTotal ?? null, review: r?.reviewStatus ?? null, cost: v?.cost?.actualUsd ?? null });
+    });
+  }
+  report.data.coverageSweep = { results, spentUsd: spent };
+  const ok = results.filter((r) => r.state === 'completed').length;
+  check('CS9', `${ok}/${results.length} completed; spend ${usd(spent)}`, ok === results.length ? 'PASS' : 'INFO');
+  for (const r of results) say(`    ${r.profession} ${r.type}: ${r.state} ${r.score ?? '-'}/500 raw ${r.raw ?? '-'} review ${r.review ?? '-'} ${r.cost != null ? usd(Number(r.cost)) : ''}`);
+}
+
 const PHASES = {
   inventory,
   'owner-review-check': ownerReviewCheck,
+  'coverage-sweep': coverageSweep,
   'audit-inventory': auditInventory,
   'fix-pharmacy': fixPharmacy,
   bulk,

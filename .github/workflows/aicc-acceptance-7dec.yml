@@ -33,6 +33,7 @@ on:
           - radiography-grade
           - rereview-reconcile
           - repeatability
+          - coverage-sweep
           - export-check
           - bulk
           - bulk-convert
