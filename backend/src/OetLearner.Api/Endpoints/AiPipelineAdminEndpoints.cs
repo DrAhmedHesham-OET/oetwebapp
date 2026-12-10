@@ -251,6 +251,11 @@ public static class AiPipelineAdminEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
+        // Credit scenario self-check (owner decision register 10 Dec 2026, section B): invented grants and usage through the
+        // real pricing, guard and alert code. Admin click only; reads four tunables, writes nothing, calls no provider.
+        group.MapPost("/credit-self-check", async () => Results.Ok(await AiCreditScenarioSelfCheck.RunAsync()))
+            .RequireRateLimiting("PerUserWrite");
+
         // On-demand production evidence (owner-confirmed carve-out, 2026-10-09): never part of CI. Costs nothing unless
         // live=true, which runs the cheap connection probe once per enabled step (the same probe as the provider Test button).
         group.MapPost("/self-check", async (
@@ -909,6 +914,55 @@ public static class AiPipelineAdminEndpoints
             return Results.Ok(new { grant.Id, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef });
         }).RequireRateLimiting("PerUserWrite");
 
+        // Corrects a grant's exact issue/expiry instants (owner decision A3, 10 Dec 2026): a grant window is a timestamp, never a
+        // date, so a date-only entry (midnight) is replaced by the Console's real instants. Audited with before/after and a
+        // reason; never touches the amount, the usage ledger, routing or the saved pipeline order.
+        group.MapPut("/credit-grants/{id}/window", async (
+            string id,
+            GrantWindowDto dto,
+            LearnerDbContext db,
+            HttpContext http,
+            IAiPipelineOverviewService overview,
+            ICostBreakdownService costBreakdown,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.Reason))
+                return new ApiErrorResult(400, "ai_credit_window_reason_required", "Say why the window is being corrected.");
+            if (dto.ExpiresAt is { } expiry && expiry <= dto.StartsAt)
+                return new ApiErrorResult(400, "ai_credit_expiry_invalid", "The expiry must be after the start.");
+            var grant = await db.AiCreditGrants.FirstOrDefaultAsync(g => g.Id == id, ct);
+            if (grant is null) return Results.NotFound();
+            if (grant.ConsoleBalanceAt is { } readAt && readAt < dto.StartsAt)
+                return new ApiErrorResult(400, "ai_credit_window_before_console_reading", "The Console reading on this grant predates the new start; record the reading again after correcting the window.");
+            var now = DateTimeOffset.UtcNow;
+            var actor = Actor(http);
+            var before = new { grant.StartsAt, grant.ExpiresAt };
+            grant.StartsAt = dto.StartsAt;
+            grant.ExpiresAt = dto.ExpiresAt;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = now,
+                ActorId = actor.Id,
+                ActorName = actor.Name,
+                Action = "AiCreditGrantWindowCorrected",
+                ResourceType = "AiConfig",
+                ResourceId = grant.Id,
+                Details = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    provider = grant.ProviderCode,
+                    before,
+                    after = new { grant.StartsAt, grant.ExpiresAt },
+                    reason = Clip(dto.Reason, 256),
+                }, AiPipelineJson.Options),
+            });
+            await db.SaveChangesAsync(ct);
+            overview.InvalidateCache();
+            costBreakdown.InvalidateCache();
+            AiCreditGuard.InvalidateCache();
+            return Results.Ok(new { grant.Id, grant.ProviderCode, grant.StartsAt, grant.ExpiresAt });
+        }).RequireRateLimiting("PerUserWrite");
+
         group.MapDelete("/credit-grants/{id}", async (
             string id,
             LearnerDbContext db,
@@ -1074,6 +1128,9 @@ public static class AiPipelineAdminEndpoints
         string? Organization,
         string? Project,
         string? GrantRef);
+
+    /// <summary>The exact instants of a grant window (UTC), and why they are being corrected.</summary>
+    public sealed record GrantWindowDto(DateTimeOffset StartsAt, DateTimeOffset? ExpiresAt, string? Reason);
 
     public sealed record DrainAccountDto(string ProviderCode, bool Drain, string? Reason);
 

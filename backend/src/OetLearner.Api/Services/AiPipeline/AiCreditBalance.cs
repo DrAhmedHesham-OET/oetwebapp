@@ -129,13 +129,24 @@ public static class AiCreditCalculator
         return latest is null ? null : await PriceAsync(db, latest, asOf, true, ct);
     }
 
-    private static async Task<AiCreditBalance> PriceAsync(
+    private static Task<AiCreditBalance> PriceAsync(
         LearnerDbContext db, AiCreditWindow w, DateTimeOffset asOf, bool consumedByUsage, CancellationToken ct)
+        => PriceCoreAsync(w, asOf, consumedByUsage,
+            (since, until) => AiUsageLedger.SpendUsdAsync(db, w.Grant.ProviderCode, since, until, ct));
+
+    /// <summary>
+    /// The one pricing arithmetic. <paramref name="spendBetween"/> answers "what did the platform spend between these two instants"
+    /// (null = open end): production passes the usage ledger, the credit scenario self-check passes fixture rows, so a scenario is
+    /// proven through exactly the code that prices real grants.
+    /// </summary>
+    internal static async Task<AiCreditBalance> PriceCoreAsync(
+        AiCreditWindow w, DateTimeOffset asOf, bool consumedByUsage,
+        Func<DateTimeOffset?, DateTimeOffset?, Task<decimal>> spendBetween)
     {
         var g = w.Grant;
         var started = w.Start <= asOf;
         var spent = consumedByUsage && started
-            ? await AiUsageLedger.SpendUsdAsync(db, g.ProviderCode, w.Start, w.End, ct)
+            ? await spendBetween(w.Start, w.End)
             : 0m;
         var covered = Math.Min(spent, g.GrantUsd);
         var uncovered = Math.Max(0m, spent - g.GrantUsd);
@@ -148,11 +159,11 @@ public static class AiCreditCalculator
         if (anchorUsable && consumedByUsage)
         {
             // Anchor on the provider-confirmed reading and take only the usage recorded since it.
-            var since = await AiUsageLedger.SpendUsdAsync(db, g.ProviderCode, g.ConsoleBalanceAt, w.End, ct);
+            var since = await spendBetween(g.ConsoleBalanceAt, w.End);
             remaining = Math.Max(0m, g.ConsoleBalanceUsd!.Value - since);
             basis = AiCreditBasis.ConsoleAnchored;
             // How far the ledger-only figure sits from the Console reading, measured at the reading's own instant.
-            var spentAtReading = await AiUsageLedger.SpendUsdAsync(db, g.ProviderCode, w.Start, g.ConsoleBalanceAt, ct);
+            var spentAtReading = await spendBetween(w.Start, g.ConsoleBalanceAt);
             consoleDelta = Math.Round(Math.Max(0m, g.GrantUsd - spentAtReading) - g.ConsoleBalanceUsd.Value, 4);
         }
 

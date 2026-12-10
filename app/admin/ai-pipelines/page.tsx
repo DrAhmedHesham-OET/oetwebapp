@@ -143,6 +143,11 @@ function statusBadge(status: string) {
   return <Badge variant="warning">{status.replace(/^[^:]+:\s*/, '')}</Badge>;
 }
 
+/** Exact instant to the minute in UTC: a grant's window is a timestamp, never a date (owner decision A3, 10 Dec 2026). */
+function fmtUtc(iso: string): string {
+  return `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
 function fmtUsd(n: number): string {
   const abs = Math.abs(n);
   const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4;
@@ -423,7 +428,7 @@ export default function AiPipelinesPage() {
       };
       if (grantForm.note.trim()) input.note = grantForm.note.trim();
       if (grantForm.startsAt) input.startsAt = new Date(`${grantForm.startsAt}:00Z`).toISOString();
-      if (grantForm.expiresAt) input.expiresAt = new Date(`${grantForm.expiresAt}T00:00:00Z`).toISOString();
+      if (grantForm.expiresAt) input.expiresAt = new Date(`${grantForm.expiresAt}:00Z`).toISOString();
       if (renewalMonths !== undefined) input.renewalMonths = renewalMonths;
       await createCreditGrant(input);
       toast.success('Credit grant recorded. Remaining updates as grading spend accrues.');
@@ -1213,8 +1218,8 @@ export default function AiPipelinesPage() {
               onChange={(e) => setGrantForm((f) => ({ ...f, startsAt: e.target.value }))}
             />
             <Input
-              label="Expires (optional)"
-              type="date"
+              label="Expires (UTC, optional)"
+              type="datetime-local"
               value={grantForm.expiresAt}
               onChange={(e) => setGrantForm((f) => ({ ...f, expiresAt: e.target.value }))}
             />
@@ -1311,12 +1316,12 @@ export default function AiPipelinesPage() {
                         ) : null}
                       </td>
                       <td className="px-3 py-2">
-                        Since {new Date(c.startsAt).toLocaleDateString()}
+                        Since {fmtUtc(c.startsAt)}
                         <span className="block text-2xs text-admin-fg-muted">
                           {c.expiresAt
-                            ? `Expires ${new Date(c.expiresAt).toLocaleDateString()}${c.renewalMonths ? ` · renews every ${c.renewalMonths} mo` : ''}`
+                            ? `Expires ${fmtUtc(c.expiresAt)}${c.renewalMonths ? ` · renewal (every ${c.renewalMonths} mo) not confirmed until a new grant is recorded` : ''}`
                             : c.renewalMonths
-                              ? `Renews every ${c.renewalMonths} mo`
+                              ? `Renewal (every ${c.renewalMonths} mo) not confirmed until a new grant is recorded`
                               : 'No expiry'}
                         </span>
                       </td>

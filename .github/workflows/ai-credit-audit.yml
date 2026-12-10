@@ -1,0 +1,71 @@
+name: ai-credit-audit
+
+# Owner-ordered (10 Dec 2026, "Final Admin Decisions and QA Authorisation", sections A and B) Anthropic credit accounting and routing
+# audit against production, one phase per run, through the audited admin API with the stored admin login (AGENTS.md "AI credit audit"
+# carve-out). Manual dispatch only: never add a push, pull_request or schedule trigger. It buys nothing and tops nothing up. The two
+# writing phases (set-thresholds, fix-window) run only with confirm_apply yes. The evidence file is encrypted for the dispatcher
+# (evidence_public_key); the log carries ids, statuses, counts and dollar figures only, never a key, token, e-mail address,
+# organisation or project name.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'One phase per run'
+        required: true
+        type: choice
+        default: inspect
+        options:
+          - inspect
+          - reconcile
+          - scenarios
+          - set-thresholds
+          - fix-window
+      confirm_apply:
+        description: 'yes = allow the audited writes of set-thresholds (reserve 5, floor 3) and fix-window (grant instants)'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+      provider_usd:
+        description: 'inspect: the provider-billed USD for the same period from the Console usage export (optional, for the gap)'
+        required: false
+        default: ''
+      evidence_public_key:
+        description: 'Base64 of the PEM public key the evidence file is encrypted for'
+        required: true
+
+permissions:
+  contents: read
+
+# One admin session at a time: a second admin sign-in revokes the first.
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: PDF text tools (reconcile only)
+        if: ${{ github.event.inputs.phase == 'reconcile' }}
+        run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
+      - name: Anthropic credit audit (10 Dec 2026)
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_CONFIRM_APPLY: ${{ github.event.inputs.confirm_apply }}
+          QA_PROVIDER_USD: ${{ github.event.inputs.provider_usd }}
+          QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/ai-credit-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: ai-credit-audit-evidence
+          path: ai-credit-audit-evidence.enc.json
+          retention-days: 3

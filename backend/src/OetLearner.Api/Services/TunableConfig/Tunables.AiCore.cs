@@ -258,13 +258,13 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiCreditGuardReserveUsd = Decimal(
         "ai.credit_guard_reserve_usd", AreaAiCore, "Credit reserve",
-        "Remaining API credit at or below which the paid API hop is demoted behind Claude Max for grading runs.",
-        20.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:ReserveUsd");
+        "Remaining API credit at or below which the paid API hop is demoted behind Claude Max for grading runs. Default $5 (owner decision A1, 10 Dec 2026).",
+        5.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:ReserveUsd");
 
     public static readonly Tunable<double> AiCreditGuardFloorUsd = Decimal(
         "ai.credit_guard_floor_usd", AreaAiCore, "Credit floor",
-        "Remaining API credit at or below which the paid API hop is left out of grading runs entirely.",
-        5.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:FloorUsd");
+        "Remaining API credit at or below which the paid API hop is left out of grading runs entirely. Default $3 (owner decision A1, 10 Dec 2026).",
+        3.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:FloorUsd");
 
     public static readonly Tunable<double> AiCreditGuardAlertEarlyUsd = Decimal(
         "ai.credit_guard_alert_early_usd", AreaAiCore, "Early credit alert",

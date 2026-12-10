@@ -87,8 +87,8 @@ public sealed class AiPipelineCreditGuardOptions
     /// <summary>Subscription hop the API hop is demoted behind (the Claude Max group's primary).</summary>
     public string PromoteProviderCode => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardPromoteProviderCode.Value;
 
-    /// <summary>Remaining USD at or below which the API hop is demoted behind Max. Default keeps the
-    /// last ~$20 of promo credits unspent by grading (a ledger-estimate safety margin).</summary>
+    /// <summary>Remaining USD at or below which the API hop is demoted behind Max. Default $5 (owner decision A1,
+    /// 10 Dec 2026; it was $20) keeps the last few dollars of promo credit unspent by grading.</summary>
     public decimal ReserveUsd => (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value;
 
     /// <summary>Remaining USD at or below which the API hop is left out of the plan entirely.</summary>
@@ -134,6 +134,27 @@ public sealed class AiCreditGuard(
            : remainingUsd <= reserveUsd ? AiCreditGuardMode.Demoted
            : AiCreditGuardMode.None;
 
+    /// <summary>
+    /// The guard's decision for one priced grant window: the remaining credit it acts on and the resulting mode. An expired grant
+    /// is exhausted whatever the ledger says; a Console-anchored balance is the reading minus usage since it; otherwise the grant
+    /// minus the usage counted inside its own window. Shared by the runtime guard and the credit scenario self-check.
+    /// </summary>
+    internal static (decimal Remaining, AiCreditGuardMode Mode) Decide(AiCreditBalance balance, decimal reserveUsd, decimal floorUsd)
+    {
+        if (balance.Window.Expired) return (0m, AiCreditGuardMode.Skipped);
+        var remaining = balance.Basis == AiCreditBasis.ConsoleAnchored
+            ? balance.RemainingUsd
+            : balance.Grant.GrantUsd - balance.SpentUsd;
+        return (remaining, ResolveMode(remaining, reserveUsd, floorUsd));
+    }
+
+    /// <summary>The remaining-dollar alert levels (early / urgent) a balance has reached, highest level first. A level of 0 is off.</summary>
+    internal static IReadOnlyList<(decimal Usd, string Label)> AlertLevelsReached(decimal remaining, decimal earlyUsd, decimal urgentUsd)
+        => new[] { (Usd: earlyUsd, Label: "EARLY WARNING"), (Usd: urgentUsd, Label: "URGENT") }
+            .Where(l => l.Usd > 0m && remaining <= l.Usd)
+            .OrderByDescending(l => l.Usd)
+            .ToList();
+
     public async Task<AiCreditGuardState> GetStateAsync(CancellationToken ct)
     {
         var ttl = TimeSpan.FromSeconds(Math.Max(5, Options.CacheSeconds));
@@ -177,12 +198,8 @@ public sealed class AiCreditGuard(
         // the admin balance and the daily report always show the same figure.
         var grant = balance.Grant;
         var spent = balance.SpentUsd;
-        var remaining = balance.Window.Expired ? 0m : balance.Basis == AiCreditBasis.ConsoleAnchored
-            ? balance.RemainingUsd
-            : grant.GrantUsd - spent;
-        // An expired grant is exhausted, whatever the ledger says.
+        var (remaining, mode) = Decide(balance, o.ReserveUsd, o.FloorUsd);
         var expired = balance.Window.Expired;
-        var mode = expired ? AiCreditGuardMode.Skipped : ResolveMode(remaining, o.ReserveUsd, o.FloorUsd);
 
         if (!expired) await EvaluateAlertsAsync(grant, spent, remaining, ct);
         return new AiCreditGuardState(mode != AiCreditGuardMode.None, mode, o.ProviderCode,
@@ -243,14 +260,10 @@ public sealed class AiCreditGuard(
     {
         try
         {
-            var levels = new[]
+            var early = (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertEarlyUsd.Value;
+            var urgent = (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertUrgentUsd.Value;
+            foreach (var (usd, label) in AlertLevelsReached(remaining, early, urgent))
             {
-                (Usd: (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertEarlyUsd.Value, Label: "EARLY WARNING"),
-                (Usd: (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertUrgentUsd.Value, Label: "URGENT"),
-            };
-            foreach (var (usd, label) in levels.Where(l => l.Usd > 0m).OrderByDescending(l => l.Usd))
-            {
-                if (remaining > usd) continue;
                 var cents = (int)Math.Round(usd * 100m, MidpointRounding.AwayFromZero);
                 if (!await InsertAlertIfNewAsync(RemainingAlertScope, grant.Id, cents, ct)) continue;
                 var message = $"{label}: the Anthropic API credit has ${remaining:0.00} left (alert level ${usd:0.##}). "
@@ -320,9 +333,18 @@ public sealed class AiCreditGuard(
     {
         if (!AiPipelineStageKeys.IsGrading(plan.StageKey)) return plan;
         var state = await GetStateAsync(ct);
+        return Transform(plan, state, Options.ProviderCode, Options.PromoteProviderCode, runLogger);
+    }
+
+    /// <summary>The pure plan transformation behind <see cref="ApplyAsync"/>: what one run's hop order becomes under a guard state.
+    /// Shared by the runtime guard and the credit scenario self-check, so a scenario is proven through the code that runs.</summary>
+    internal static AiPipelinePlan Transform(
+        AiPipelinePlan plan, AiCreditGuardState state, string apiProviderCode, string promoteProviderCode, ILogger runLogger)
+    {
+        if (!AiPipelineStageKeys.IsGrading(plan.StageKey)) return plan;
         if (state.Mode == AiCreditGuardMode.None) return plan;
 
-        var o = Options;
+        var o = (ProviderCode: apiProviderCode, PromoteProviderCode: promoteProviderCode);
         // The permanent order (owner directive 2026-10-15) is the paid Anthropic API FIRST, then the Claude Max pool,
         // then Gemini — so this guard ACTS on the grading stages by design: it demotes the API hop behind Max and
         // finally drops it once the monthly credit runs low, so an exhausted credit can never cause unexpected paid

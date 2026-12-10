@@ -16,15 +16,20 @@ public sealed record AiCreditAuditOverlap(
 
 public sealed record AiCreditAuditDay(string Day, string Workflow, string ActorType, long Calls, long Failures, long Retries, decimal Usd);
 
+/// <summary><paramref name="UsageIds"/> are the first 25 usage-row ids of the job (the rest are counted in <c>Calls</c>).</summary>
 public sealed record AiCreditAuditJob(
     string JobKey, string Workflow, string ActorType, long Calls, long Failures, long Retries,
-    DateTimeOffset FirstAt, DateTimeOffset LastAt, decimal Usd, bool RepeatedPrompt);
+    DateTimeOffset FirstAt, DateTimeOffset LastAt, decimal Usd, bool RepeatedPrompt, IReadOnlyList<string> UsageIds);
+
+/// <summary>Totals per model and credential source (platform key, BYOK, none): the "model / key totals" the audit asks for.</summary>
+public sealed record AiCreditAuditModelTotal(string Model, string KeySource, long Calls, long Failures, long Retries, decimal Usd);
 
 public sealed record AiCreditAuditReport(
     DateTimeOffset AsOf, string ProviderCode, DateTimeOffset From, DateTimeOffset To, string KeyFingerprint,
     IReadOnlyList<AiCreditAuditWindow> Windows, IReadOnlyList<AiCreditAuditOverlap> Overlap,
     IReadOnlyList<AiCreditAuditDay> DailyMatrix, IReadOnlyList<AiCreditAuditJob> TopJobs,
-    decimal PeriodStoredEstimateUsd, long PeriodCalls, long TruncatedAt, IReadOnlyList<string> Notes);
+    decimal PeriodStoredEstimateUsd, long PeriodCalls, long TruncatedAt,
+    IReadOnlyList<AiCreditAuditModelTotal> ByModelAndKey, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// Read-only evidence for the Anthropic credit audit (10 Dec 2026): the canonical grant windows, how much the previous
@@ -80,6 +85,7 @@ public static class AiCreditAudit
             .Select(r => new
             {
                 r.Id, r.UserId, r.FeatureCode, r.OperationId, r.UserPromptHash, r.CreatedAt, r.Outcome, r.RetryCount,
+                r.Model, r.KeySource,
                 Usd = r.CalculatedCostUsd ?? r.CostEstimateUsd,
             })
             .Take(RowCap + 1)
@@ -90,6 +96,8 @@ public static class AiCreditAudit
         var classified = rows.Select(r => new
         {
             r.Id, r.FeatureCode, r.OperationId, r.UserPromptHash, r.CreatedAt, r.RetryCount, r.Usd,
+            Model = r.Model ?? "(none)",
+            Key = r.KeySource.ToString(),
             Failed = r.Outcome != AiCallOutcome.Success,
             Workflow = AiUsageStageBuckets.For(r.FeatureCode),
             Actor = ActorType(r.UserId, r.FeatureCode),
@@ -114,13 +122,20 @@ public static class AiCreditAudit
                 var repeated = first.UserPromptHash is { } ph && promptCounts.GetValueOrDefault(ph) > 1;
                 return new AiCreditAuditJob(g.Key, first.Workflow, first.Actor, g.Count(), g.Count(x => x.Failed),
                     g.Sum(x => (long)x.RetryCount), g.Min(x => x.CreatedAt), g.Max(x => x.CreatedAt),
-                    Math.Round(g.Sum(x => x.Usd), 4), repeated);
+                    Math.Round(g.Sum(x => x.Usd), 4), repeated, g.Take(25).Select(x => x.Id.ToString()).ToList());
             })
             .OrderByDescending(j => j.Usd).Take(20).ToList();
 
+        var byModel = classified
+            .GroupBy(r => (r.Model, r.Key))
+            .Select(g => new AiCreditAuditModelTotal(g.Key.Model, g.Key.Key, g.Count(), g.Count(x => x.Failed),
+                g.Sum(x => (long)x.RetryCount), Math.Round(g.Sum(x => x.Usd), 4)))
+            .OrderByDescending(m => m.Usd)
+            .ToList();
+
         var fingerprint = await AiCreditCalculator.KeyFingerprintAsync(registry, providerCode, ct) ?? "Unknown";
         return new AiCreditAuditReport(asOf, providerCode, from, to, fingerprint, windows, overlap, daily, jobs,
-            Math.Round(classified.Sum(r => r.Usd), 4), classified.Count, truncated,
+            Math.Round(classified.Sum(r => r.Usd), 4), classified.Count, truncated, byModel,
             [
                 "Built only from the platform's own usage rows (stored per-call estimates). It is not a provider invoice and cannot see another API key, project or organization.",
                 "Actor type is derived from the feature code and whether a user id is present: 'system_or_worker' = no user, 'admin_feature' = an admin/Command Centre feature code, 'user_request' = a request made for a user (candidate or staff are not distinguishable from usage rows). Do not label a charge beyond what the job key and feature code prove.",

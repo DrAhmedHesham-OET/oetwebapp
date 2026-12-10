@@ -30,8 +30,13 @@ the Admin credit table and buckets, the daily email / PDF / CSV, the cost breakd
 
 `ai.credit_guard_alert_early_usd` (default 7) and `ai.credit_guard_alert_urgent_usd` (default 5), Admin > Settings > All backend
 tunables. Fired once per grant and level from the live, reconciled grant only, as an admin notification (scope
-`ai_credit_remaining_usd`, threshold stored in cents). They notify only. The existing owner-approved reserve ($20, demote behind
-Max) and floor ($5, drop the API hop) fallback is unchanged; any other switch to the subscription is the owner's decision.
+`ai_credit_remaining_usd`, threshold stored in cents; the unique index `UX_AiBudgetAlerts_Scope_PeriodKey_ThresholdPct` makes a
+second alert for the same grant and level impossible). They notify only. The reserve (demote behind Max) and the floor (drop the
+API hop) are now **$5 and $3** (owner decision A1, 10 Dec 2026; was $20 / $5): `ai.credit_guard_reserve_usd` and
+`ai.credit_guard_floor_usd`. A stored admin value or a deployment value (`AiPipeline:CreditGuard:ReserveUsd|FloorUsd`) wins over the
+code default, so the workflow `ai-credit-audit` phase `set-thresholds` writes 5 and 3 through the audited tunable endpoint and
+reads them back. At the grant's expiry instant the API hop is dropped whatever the ledger says; any other switch to the
+subscription is the owner's decision.
 
 ## Evidence endpoint (read-only)
 
@@ -49,5 +54,17 @@ no learner, prompt or key is returned. It cannot see another API key, project or
 3. Review the grants list: if two api_credit grants for `anthropic` exist, the older is now "Replaced by a newer grant".
    Nothing was deleted; history is kept.
 
-Not tested - owner QA. Isolated scenario tests (overlap, expiry, January rollover, no grant, failed provider, $7/$5) are not
-run: there is no test code or CI QA by owner directive 2026-10-06.
+## Owner decisions of 10 Dec 2026 (A1-A5, B) and what was built
+
+| Decision | State |
+| --- | --- |
+| A1 reserve $5 / floor $3, alerts $7 / $5 once per grant and level | Code defaults changed (`Tunables.AiCore.cs`); production value set by `ai-credit-audit` `set-thresholds`. |
+| A2 API first, then Max, then Gemini; OpenAI GPT Live preserved | Unchanged in code (`AiPipelineDefaults`); `inspect` reads the saved order of the five stages and checks it. |
+| A3 issue/expiry as instants, not dates; renewal unconfirmed | Admin form takes a UTC date-time; the email, PDF, CSV and Admin show `yyyy-MM-dd HH:mm UTC`; `PUT /credit-grants/{id}/window` (audited `AiCreditGrantWindowCorrected`) corrects a stored window; `fix-window` applies 27 Nov 10:12 to 27 Dec 10:12 UTC. No renewal worker exists: a renewal is a new grant someone records, and a new grant restores API-first by itself (mode None, caches dropped on the write). |
+| A4 least-privilege evidence | `credit-audit` shows organisation, project and the masked key fingerprint; if not recorded the check is BLOCKED and names the owner step. No token, credential or bypass is used. |
+| A5 no new credit, auto-reload or subscription | Nothing here buys or tops up. `inspect` screens the audit for abnormal spend (repeated prompt, over a quarter of the period, mostly retries); the Console auto-reload setting is an owner check. |
+| B credit audit and reconciliation | `credit-audit` now also returns usage ids per job and totals per model and key source; `reconcile` compares Admin, the runtime guard, the cost dashboard, the Command Centre, the stored report, its CSV and its PDF. |
+| B scenario QA | `POST /v1/admin/ai/pipelines/credit-self-check` (`AiCreditScenarioSelfCheck`): funded API, the $5 and $3 boundaries, no grant, overlap, expiry, rollover, confirmed renewal, duplicate grant events, Console anchor, uncovered spend, the $7/$5 alert levels and the guard's stand-down. Failed or revoked provider, timeout, rate limit, unavailable subscription and the balance cache are listed as NOT COVERED (they need provider fault injection in an isolated environment). |
+
+Nothing above has been compiled or run until `Build images` and a dispatched `ai-credit-audit` run say so; the evidence of a run is
+encrypted for the dispatcher.

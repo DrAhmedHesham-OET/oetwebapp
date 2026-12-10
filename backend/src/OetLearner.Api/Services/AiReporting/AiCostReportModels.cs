@@ -124,7 +124,9 @@ public sealed record AiCostReportEntitlementLine(
     decimal CoveredUsd = 0m,
     decimal UncoveredUsd = 0m,
     decimal ForfeitedUsd = 0m,
-    int OverlappingGrants = 0);
+    int OverlappingGrants = 0,
+    // The live grant's exact issue instant (owner decision A3, 10 Dec 2026: timestamps, never date-only).
+    DateTimeOffset? GrantStartsAt = null);
 
 /// <summary>The money block: gross, credits, payable. Never conflates an estimate with a verified invoice.</summary>
 public sealed record AiCostReportMoney(

@@ -517,7 +517,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               <p><strong>Discard</strong> abandons edits you have not saved yet.</p>
             </Callout>
             <Callout title="Automatic protection while the API credit runs low" tone="warn">
-              <p>The permanent order spends the paid Anthropic API first. When the remaining monthly credit falls to the reserve (default $20) the Claude API step is run <em>after</em> Claude Max for new runs; at the floor (default $5) it is left out. Your saved order is not changed, and a banner under Credits &amp; grants says so.</p>
+              <p>The permanent order spends the paid Anthropic API first. When the remaining monthly credit falls to the reserve (default $5) the Claude API step is run <em>after</em> Claude Max for new runs; at the floor (default $3) it is left out. Your saved order is not changed, and a banner under Credits &amp; grants says so.</p>
             </Callout>
           </Section>
 

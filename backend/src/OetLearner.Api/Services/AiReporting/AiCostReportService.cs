@@ -418,11 +418,16 @@ public sealed class AiCostReportService(
                 CoveredUsd: Math.Round(live.Sum(b => b.CoveredUsd), 4),
                 UncoveredUsd: Math.Round(live.Sum(b => b.UncoveredUsd), 4),
                 ForfeitedUsd: Math.Round(balances.Where(b => !b.Window.Current || b.Window.Expired).Sum(b => b.ForfeitedUsd), 4),
-                OverlappingGrants: balances.Count(b => b.Window.Superseded)));
+                OverlappingGrants: balances.Count(b => b.Window.Superseded),
+                GrantStartsAt: headline?.Grant.StartsAt));
         }
 
         return lines;
     }
+
+    /// <summary>A grant instant to the minute in UTC. Never a bare date: a grant window is a timestamp (owner decision A3).</summary>
+    private static string UtcInstant(DateTimeOffset? value, string fallback)
+        => value is { } v ? v.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : fallback;
 
     private async Task<List<AiCostReportEntitlementLine>> EntitlementLinesAsync(
         IReadOnlyList<AiCostReportEntitlementLine> credits, CancellationToken ct)
@@ -869,7 +874,7 @@ public sealed class AiCostReportService(
             report.Entitlements.Select(e => new[]
             {
                 e.Label, e.AllocatedUsd.ToString("0.00", CultureInfo.InvariantCulture), e.ConsumedUsd.ToString("0.0000", CultureInfo.InvariantCulture),
-                e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown", e.VerificationNote,
+                e.RemainingUsd?.ToString("0.0000") ?? "Unknown", UtcInstant(e.NextRenewalOrExpiryAt, "Unknown"), e.VerificationNote,
             }).ToList()));
         if (GrantAccounting(report) is { } grantTable) AppendEmailTable(sb, grantTable);
         sb.Append(Table(
@@ -909,7 +914,9 @@ public sealed class AiCostReportService(
             new[] { "Organization / project", $"{e.Organization ?? "Not recorded"} / {e.Project ?? "Not recorded"}" },
             new[] { "Production key (masked)", e.KeyFingerprint ?? "Unknown" },
             new[] { "Grant ID / Console ref", $"{e.GrantId} / {e.ConsoleGrantRef ?? "Not recorded"}" },
-            new[] { "Issue / expiry", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "No expiry recorded" },
+            new[] { "Issue (UTC)", UtcInstant(e.GrantStartsAt, "Unknown") },
+            new[] { "Expiry (UTC)", UtcInstant(e.NextRenewalOrExpiryAt, "No expiry recorded") },
+            new[] { "Renewal", e.RenewalMonths is { } months ? $"Expected every {months} month(s); NOT CONFIRMED until a new grant is recorded" : "None recorded" },
             new[] { "Grant starting amount (USD)", Usd(e.AllocatedUsd) },
             new[] { "Unique covered spend (USD)", Usd(e.CoveredUsd) },
             new[] { "Remaining (USD)", e.RemainingUsd is { } r ? Usd(r) : "Unknown" },
@@ -1001,7 +1008,7 @@ public sealed class AiCostReportService(
             Row("C", $"liveVoice:{l.Provider}", $"{l.Sessions} sessions; {l.Minutes:0.#} min; basis={l.Basis}", l.CostUsd.ToString(CultureInfo.InvariantCulture));
 
         foreach (var e in report.Entitlements)
-            Row("D", $"credit:{e.Label}", $"allocated={e.AllocatedUsd}; consumed={e.ConsumedUsd}; remaining={(e.RemainingUsd?.ToString("0.0000") ?? "Unknown")}; next={(e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown")}; {e.VerificationNote}", "");
+            Row("D", $"credit:{e.Label}", $"allocated={e.AllocatedUsd}; consumed={e.ConsumedUsd}; remaining={(e.RemainingUsd?.ToString("0.0000") ?? "Unknown")}; next={UtcInstant(e.NextRenewalOrExpiryAt, "Unknown")}; {e.VerificationNote}", "");
         if (GrantAccounting(report) is { } grantTable)
             foreach (var g in grantTable.Rows) Row("D", $"grant:{g[0]}", g[1], "");
         foreach (var c in report.Comparisons)
@@ -1107,7 +1114,7 @@ public sealed class AiCostReportService(
                         report.Entitlements.Select(e => new[]
                         {
                             e.Label, e.AllocatedUsd.ToString("0.00"), e.ConsumedUsd.ToString("0.0000"),
-                            e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown",
+                            e.RemainingUsd?.ToString("0.0000") ?? "Unknown", UtcInstant(e.NextRenewalOrExpiryAt, "Unknown"),
                         }).ToList());
 
                     if (GrantAccounting(report) is { } grantTable) PdfTable(col, grantTable);
