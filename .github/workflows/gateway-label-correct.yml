@@ -9,10 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'preview = show what would change, writes nothing; apply = correct the order'
+        description: 'scan = list every order another gateway confirmed, writes nothing; preview = one order, writes nothing; apply = correct one order'
         required: true
         type: choice
         options:
+          - scan
           - preview
           - apply
         default: preview

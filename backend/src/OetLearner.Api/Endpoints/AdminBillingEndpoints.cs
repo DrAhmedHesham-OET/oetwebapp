@@ -80,6 +80,10 @@ public static class AdminBillingEndpoints
                 user.FindFirstValue(ClaimTypes.Name) ?? "Admin",
                 ct))).WithAdminWrite("AdminBillingRefundWrite");
 
+        // Read-only audit behind the same rule: which completed orders a different gateway confirmed. Writes nothing.
+        billing.MapGet("/orders/gateway-scan", async (LearnerService service, CancellationToken ct)
+            => Results.Ok(await service.ScanGatewayOfRecordAsync(ct)));
+
         return app;
     }
 

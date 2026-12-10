@@ -27,6 +27,13 @@ const show = (label, result) => console.log(`${label}: ${result.outcome} | ${res
 
 async function main() {
   const phase = process.env.QA_PHASE || 'preview';
+  if (phase === 'scan') {
+    // Read-only audit of every completed order (owner request 10 Dec 2026): order ids and gateway names only.
+    const scan = await patiently(() => admin.get('/v1/admin/billing/orders/gateway-scan'));
+    console.log(`scan: ${scan.completedChecked} completed payments checked | correctable ${scan.correctable} | needs review ${scan.needsReview}`);
+    for (const r of scan.rows) console.log(`${r.verdict} | ${r.quoteId} | ${r.recordedGateway} -> ${r.confirmingGateway} (${r.reference}) | ${r.detail}`);
+    return;
+  }
   const quoteId = (process.env.QA_QUOTE_ID ?? '').trim();
   if (!/^quote-[0-9a-f]{32}$/.test(quoteId)) throw new Error('QA_QUOTE_ID must be an order id (quote-...): nothing was changed');
   if (!['preview', 'apply'].includes(phase)) throw new Error('QA_PHASE must be preview or apply: nothing was changed');

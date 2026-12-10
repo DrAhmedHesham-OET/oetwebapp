@@ -6,6 +6,10 @@ using OetLearner.Api.Services.Billing;
 
 namespace OetLearner.Api.Services;
 
+public sealed record GatewayOfRecordScanRow(string QuoteId, string RecordedGateway, string? ConfirmingGateway, string? Reference, string Verdict, string Detail);
+
+public sealed record GatewayOfRecordScan(int CompletedChecked, int Correctable, int NeedsReview, IReadOnlyList<GatewayOfRecordScanRow> Rows);
+
 /// <summary>Outcome of <see cref="LearnerService.CorrectGatewayOfRecordAsync"/>: corrected | would_correct | already_correct | refused.</summary>
 public sealed record GatewayOfRecordCorrection(
     string QuoteId,
@@ -395,6 +399,56 @@ public partial class LearnerService
             db.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Read-only audit of every completed payment: lists the ones a verified completed event of ANOTHER gateway names (the incident
+    /// pattern). `correctable` passes the same tests as <see cref="CorrectGatewayOfRecordAsync"/>; `needs_review` does not (several
+    /// completed transactions, several confirming gateways, or the recorded gateway also paid). Writes nothing, calls no provider, and
+    /// returns order ids, gateway names and references only.
+    /// </summary>
+    public async Task<GatewayOfRecordScan> ScanGatewayOfRecordAsync(CancellationToken ct)
+    {
+        var transactions = await db.PaymentTransactions.AsNoTracking()
+            .Where(x => x.Status == "completed")
+            .Select(x => new { x.QuoteId, x.Gateway, x.GatewayTransactionId, x.MetadataJson })
+            .ToListAsync(ct);
+        var events = await db.PaymentWebhookEvents.AsNoTracking()
+            .Where(e => e.VerificationStatus == "verified" && e.NormalizedStatus == "completed")
+            .Select(e => new { e.Gateway, e.GatewayTransactionId, e.GatewayEventId, e.ProcessingStatus })
+            .ToListAsync(ct);
+        var eventsById = events.ToLookup(e => e.GatewayTransactionId, StringComparer.Ordinal);
+        var completedPerQuote = transactions.GroupBy(x => x.QuoteId).ToDictionary(g => g.Key ?? string.Empty, g => g.Count());
+
+        var rows = new List<GatewayOfRecordScanRow>();
+        foreach (var tx in transactions)
+        {
+            if (PaymentGatewayOfRecord.StartedOn(tx.MetadataJson) is not null)
+            {
+                continue; // already corrected or relabelled live
+            }
+
+            var named = eventsById[tx.QuoteId ?? string.Empty].Concat(eventsById[tx.GatewayTransactionId ?? string.Empty]).ToList();
+            var other = named.Where(e => !string.Equals(e.Gateway, tx.Gateway, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (other.Count == 0)
+            {
+                continue;
+            }
+
+            var otherGateways = other.Select(e => e.Gateway.ToLowerInvariant()).Distinct().ToList();
+            var ownAlsoPaid = named.Any(e => string.Equals(e.Gateway, tx.Gateway, StringComparison.OrdinalIgnoreCase));
+            var single = completedPerQuote.GetValueOrDefault(tx.QuoteId ?? string.Empty) == 1;
+            var processed = other.Any(e => e.ProcessingStatus == "completed");
+            var correctable = single && otherGateways.Count == 1 && !ownAlsoPaid && processed;
+            var detail = correctable ? "Passes the correction rule."
+                : !single ? "More than one completed transaction on the order."
+                : otherGateways.Count != 1 ? "Several other gateways name this order."
+                : ownAlsoPaid ? "The recorded gateway also confirmed a payment (possible double payment)."
+                : "The other gateway's event was never processed.";
+            rows.Add(new(tx.QuoteId ?? "-", tx.Gateway, otherGateways[0], other[0].GatewayEventId, correctable ? "correctable" : "needs_review", detail));
+        }
+
+        return new(transactions.Count, rows.Count(r => r.Verdict == "correctable"), rows.Count(r => r.Verdict == "needs_review"), rows);
     }
 
     private static string ClipForColumn(string? value, int max)
