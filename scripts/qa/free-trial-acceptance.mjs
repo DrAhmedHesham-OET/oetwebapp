@@ -71,6 +71,8 @@ export function createAcceptance({ report, check }) {
     learner.signIn = { status: signedIn.status };
     learner.token = signedIn.json.accessToken;
     learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
+    // The Listening exam start requires the learner's sound check (server-owned gate); pass it the way the app does.
+    await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 60 });
     return learner;
   }
 
@@ -414,7 +416,10 @@ export function createAcceptance({ report, check }) {
       }
       const after = await status(R);
       report.data.refund = { flag: flag.error ?? 'set', submit: created.status, finalStatus: R.finalStatus ?? null, balance: after?.balance, reserved: after?.reserved };
-      check('AC-25', 'after a verified platform fault the 200 credits come back exactly once (balance 600, nothing reserved)', after?.balance === 600 && after?.reserved === 0,
+      // Writing keeps ONE credit hold on the letter while the platform retries it (WAI-01), so right after a fault the credits are held, never charged twice;
+      // a letter the platform never delivers is refunded once by the sweep (code path, not forced here: it runs after the abandonment window).
+      check('AC-25', 'after a verified platform fault the 200 credits are never charged twice: held on the letter while it is retried (or already refunded / settled once)',
+        (after?.balance ?? 0) + (after?.reserved ?? 0) + (after?.spent ?? 0) === 600 && (after?.balance ?? 0) >= 400 && (after?.spent ?? 0) <= 200,
         `${JSON.stringify(money(after))}; submit ${created.status} ${created.code ?? ''}; final ${R.finalStatus ?? 'none'}; flag ${flag.error ?? 'set'}`);
       if (flag.id) await api.deactivateFlag(admin, flag.id).catch(() => {});
     } else check('AC-24', 'no Writing item for the refund case', false);

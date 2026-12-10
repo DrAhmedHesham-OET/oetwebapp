@@ -847,6 +847,22 @@ public sealed partial class FreeTrialService(
         return state is SpeakingSessionState.Prep or SpeakingSessionState.Active or SpeakingSessionState.WarmUp or SpeakingSessionState.Expired;
     }
 
+    /// <summary>
+    /// True when a submitted letter under this hold is still not graded because the platform failed to deliver (queued, grading, or failed for a platform
+    /// reason). A letter the learner made invalid (too long) or one held for a person is not a platform fault and is settled as before.
+    /// </summary>
+    private static async Task<bool> IsWritingPlatformFailureAsync(LearnerDbContext db, FreeTrialReservation hold, CancellationToken ct)
+    {
+        var letter = await db.WritingSubmissions.AsNoTracking()
+            .Where(s => s.CreditReference == hold.AttemptKey)
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new { s.Status, s.FailureCode })
+            .FirstOrDefaultAsync(ct);
+        if (letter is null || letter.Status == WritingSubmissionStatuses.Graded) return false;
+        return letter.FailureCode is not (OetLearner.Api.Services.Writing.WritingGradeFailureCodes.LetterInvalid
+            or OetLearner.Api.Services.Writing.WritingGradeFailureCodes.ManualReview);
+    }
+
     private void ApplySettle(LearnerDbContext db, FreeTrialAccount account, FreeTrialReservation hold, DateTimeOffset now, string reason)
     {
         hold.Status = FreeTrialReservationStatuses.Settled;
@@ -929,7 +945,16 @@ public sealed partial class FreeTrialService(
             var row = await db.FreeTrialReservations.FirstOrDefaultAsync(r => r.Id == hold.Id, ct);
             var account = await db.FreeTrialAccounts.FirstOrDefaultAsync(a => a.UserId == hold.UserId, ct);
             if (row is null || account is null || row.Status != FreeTrialReservationStatuses.Reserved) continue;
-            ApplySettle(db, account, row, now, objective ? (row.ActiveUntil <= now ? "time_elapsed" : "attempt_finished") : "abandoned_no_result");
+            // A Writing letter the learner DID submit that the platform could not grade within the window (it keeps its credit hold and is retried
+            // meanwhile) is a platform failure, not abandonment: the credits come back once (owner confirmation 10 Dec 2026, refund after verified faults).
+            if (!objective && row.Skill == FreePracticeSkills.Writing && await IsWritingPlatformFailureAsync(db, row, ct))
+            {
+                ApplyRefund(db, account, row, now, "platform_failure_no_result", countTowardsLimit: false);
+            }
+            else
+            {
+                ApplySettle(db, account, row, now, objective ? (row.ActiveUntil <= now ? "time_elapsed" : "attempt_finished") : "abandoned_no_result");
+            }
             await db.SaveChangesAsync(ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
             db.ChangeTracker.Clear();
