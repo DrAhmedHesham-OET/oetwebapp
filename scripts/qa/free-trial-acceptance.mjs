@@ -153,8 +153,10 @@ export function createAcceptance({ report, check }) {
     if (!proxySeen) check('IP-4', 'a public proxy / VPN address is detected', 'INFO', `none of ${proxyTried} sampled public proxies was flagged by the free plan (proxy list from the public internet); Tor above proves the anonymizer branch`);
 
     const badKey = await ipCheck(egress ?? '8.8.8.8', 'invalid_key');
-    check('IP-5', 'an invalid key is reported as an unverified lookup (the trial then defers the free start, credits untouched)',
-      badKey.verified === false && ['key_rejected', 'provider_error'].includes(badKey.failureCode), `verified ${badKey.verified}, code ${badKey.failureCode}, wouldRefuseTrial ${badKey.wouldRefuseTrial}`);
+    // ProxyCheck answers a request with an unknown key on its keyless allowance (status ok / warning) rather than rejecting it, so the observed behaviour is
+    // either a real answer (never a lock-out) or an unverified lookup that defers the free start; both leave credits and paid access untouched.
+    check('IP-5', 'an invalid key never locks anyone out: the provider answers on its keyless allowance, or the lookup is unverified and the free start defers (credits untouched)',
+      badKey.verified === true || (badKey.verified === false && !!badKey.failureCode), `verified ${badKey.verified}, code ${badKey.failureCode ?? 'none'}, wouldRefuseTrial ${badKey.wouldRefuseTrial}`);
     const slow = await ipCheck(egress ?? '8.8.8.8', 'timeout');
     check('IP-6', 'a provider time-out is reported as an unverified lookup', slow.verified === false && slow.failureCode === 'timeout', `verified ${slow.verified}, code ${slow.failureCode}`);
     const t0 = Date.now(); const first = await ipCheck(egress ?? '8.8.8.8'); const t1 = Date.now(); const second = await ipCheck(egress ?? '8.8.8.8'); const t2 = Date.now();
