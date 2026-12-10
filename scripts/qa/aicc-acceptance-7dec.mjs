@@ -1022,7 +1022,13 @@ const PACK_RELEASE_VERSION = 'final-audit-v1.6-2026-12-09';
 const PACK_RELEASE = [
   ['veterinary', 'routine_referral'], ['veterinary', 'urgent_referral'], ['veterinary', 'discharge'],
   ['veterinary', 'non_medical_referral'], ['veterinary', 'other'], ['radiography', 'transfer'],
+  // Owner popup answer "Approve all missing" (10 Dec 2026): the transfer packs still missing and referral_to_gp for the 12 professions.
+  ['dentistry', 'transfer'], ['pharmacy', 'transfer'], ['veterinary', 'transfer'],
+  ...['medicine', 'nursing', 'pharmacy', 'physiotherapy', 'dentistry', 'radiography', 'dietetics', 'occupational-therapy', 'optometry', 'speech-pathology', 'podiatry', 'veterinary']
+    .map((p) => [p, 'referral_to_gp']),
 ];
+const PACK_RELEASE_BATCH2 = new Set(['dentistry transfer', 'pharmacy transfer', 'veterinary transfer',
+  ...['medicine', 'nursing', 'pharmacy', 'physiotherapy', 'dentistry', 'radiography', 'dietetics', 'occupational-therapy', 'optometry', 'speech-pathology', 'podiatry', 'veterinary'].map((p) => `${p} referral_to_gp`)]);
 const REGISTRY = { release: 'v1.6-final-audit', sha256: '1653ad92ec9867294fb27b01da751ca43fe19c77a2b1935fdad5bf566f4f9e32', pack: '2.7.0-final-audit' };
 
 async function packsRelease() {
@@ -1043,9 +1049,12 @@ async function packsRelease() {
             source: 'OET_AI_Rules_Master.jsonl', rulebook: `rulebooks/writing/${profession}/rulebook.v1.json`, profession, packLetterType: letterType,
           }),
           approvalEvidenceJson: JSON.stringify({
-            approvedBy: 'Dr Ahmed Hesham', approvalDate: '2026-12-09', channel: 'owner chat with the coding agent',
-            ownerWords: 'i am approving them --- ok',
-            basis: 'Owner approval in chat, 9 Dec 2026, of the Veterinary routine referral, urgent referral, discharge, non-medical referral and other packs and the Radiography transfer pack, after the 8 Dec 2026 Writing and Speaking Factory final acceptance audit found them blocked (profession_pack_not_approved / letter_type_pack_not_approved).',
+            approvedBy: 'Dr Ahmed Hesham', channel: 'owner chat with the coding agent',
+            ...(PACK_RELEASE_BATCH2.has(label)
+              ? { approvalDate: '2026-12-10', ownerWords: 'Approve all missing (answer to the pack-approval question, 10 Dec 2026)',
+                  basis: 'Owner approval in chat, 10 Dec 2026, of every Writing pack still missing after the 9 Dec 2026 close-out: Transfer for Dentistry, Pharmacy and Veterinary and referral_to_gp for the 12 professions.' }
+              : { approvalDate: '2026-12-09', ownerWords: 'i am approving them --- ok',
+                  basis: 'Owner approval in chat, 9 Dec 2026, of the Veterinary routine referral, urgent referral, discharge, non-medical referral and other packs and the Radiography transfer pack, after the 8 Dec 2026 Writing and Speaking Factory final acceptance audit found them blocked (profession_pack_not_approved / letter_type_pack_not_approved).' }),
             evidence: `Canonical registry ${REGISTRY.release} (sha256 ${REGISTRY.sha256}); rulebooks/writing/${profession}/rulebook.v1.json version ${REGISTRY.pack}.`,
             recordedBy: 'scripts/qa/aicc-acceptance-7dec.mjs phase packs-release',
           }),
