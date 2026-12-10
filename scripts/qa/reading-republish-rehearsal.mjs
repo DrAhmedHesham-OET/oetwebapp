@@ -133,7 +133,19 @@ export async function main() {
         reason: 'Owner-ordered Reading republish rehearsal (disposable account)',
       }));
       check('L1', `${lane.key}: plan granted`, grant.ok, grant.err);
-      const call = await learnerSession(email, password, deriveDeviceId(`${RUN_KEY}:rrh-${lane.key}`));
+      const deviceId = deriveDeviceId(`${RUN_KEY}:rrh-${lane.key}`);
+      let call;
+      try {
+        call = await learnerSession(email, password, deviceId);
+      } catch (e) {
+        if (!/device_verification_required/.test(String(e.message))) throw e;
+        // A fresh disposable learner met the device gate (the same thing the free-trial and mock-exam harness runs meet). Exempt THIS
+        // run's own synthetic account through the audited admin action they use; the purge below removes the account with it. No real
+        // account and no security setting is changed.
+        const exempt = await adm(() => admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true }));
+        check('L1b', `${lane.key}: disposable learner exempted from the device gate (audited admin action)`, exempt.ok, exempt.err);
+        call = await learnerSession(email, password, deviceId);
+      }
       Object.assign(lane, { userId, call });
 
       const credits = async () => (await call('GET', '/v1/me/ai-package-credits')).json;
