@@ -595,7 +595,7 @@ public partial class LearnerService
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class ReleaseLockHandle(LearnerDbContext context, long key) : IAsyncDisposable
+    private sealed class ReleaseLockHandle(DbContext context, long key) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
