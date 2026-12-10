@@ -910,7 +910,10 @@ public sealed class LandingOrderLedgerService(
             findings.Add("registered_but_not_activated");
             if (apply)
             {
+                var before = actions.Count;
                 await TryActionAsync("order_activated", async () => await learner.ActivateHeldOrdersAsync(quote.UserId, ct) > 0, actions, errors);
+                // Not activated and no exception here: the release itself failed or was skipped (see the audit event ads_checkout.activation_failed).
+                if (actions.Count == before && errors.Count == 0) errors.Add("order_activated_not_completed");
             }
         }
 

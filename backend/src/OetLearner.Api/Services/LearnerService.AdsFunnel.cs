@@ -518,6 +518,32 @@ public partial class LearnerService
                 // The order stays held (and visible as held to admins); the next completion attempt or an admin finishes it.
                 logger?.LogError(ex, "Held ads-checkout order {QuoteId} could not be activated for {UserId}.", quote.Id, userId);
                 db.ChangeTracker.Clear();
+                // Visible to admins (Orders ledger history, reconcile report): a silent failure here left a registered customer unactivated.
+                try
+                {
+                    db.AuditEvents.Add(new AuditEvent
+                    {
+                        Id = $"AUD-{Guid.NewGuid():N}",
+                        OccurredAt = DateTimeOffset.UtcNow,
+                        ActorId = userId,
+                        ActorName = "system:billing:release",
+                        Action = "ads_checkout.activation_failed",
+                        ResourceType = "BillingQuote",
+                        ResourceId = quoteId,
+                        Details = JsonSupport.Serialize(new
+                        {
+                            quoteId,
+                            error = ex.GetType().Name,
+                            message = ex.Message.Length > 300 ? ex.Message[..300] : ex.Message,
+                        }),
+                    });
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+                catch (Exception auditEx)
+                {
+                    logger?.LogError(auditEx, "Could not record the activation failure of held order {QuoteId}.", quoteId);
+                    db.ChangeTracker.Clear();
+                }
             }
         }
 
