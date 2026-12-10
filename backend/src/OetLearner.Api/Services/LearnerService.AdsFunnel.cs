@@ -449,8 +449,7 @@ public partial class LearnerService
     {
         // One release per learner at a time (registration completion, the retry sweep, two API processes): a parallel release of
         // the same online order could otherwise run the completion twice before either marks the quote Completed.
-        await using var releaseLock = await EmbeddingMaintenanceLock.TryAcquireAsync(
-            db, HeldOrderLockKey(userId), (ILogger?)logger ?? NullLogger.Instance, ct);
+        await using var releaseLock = await TryAcquireReleaseLockAsync(userId, ct);
         if (releaseLock is null)
         {
             // Another process holds this learner's release (or the lock state cannot be read): say so on the held orders.
@@ -560,6 +559,59 @@ public partial class LearnerService
         }
 
         return activated;
+    }
+
+    /// <summary>
+    /// The per-learner release lock, taken on THIS context's own connection (held open until the lock is disposed). The earlier helper
+    /// opened a second connection from the context's connection string, which no longer carries the password once the context has
+    /// connected, so the lock was never obtained and no held order was ever released (9 Dec 2026 incident).
+    /// </summary>
+    private async Task<IAsyncDisposable?> TryAcquireReleaseLockAsync(string userId, CancellationToken ct)
+    {
+        if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal)) return new NoReleaseLock();
+        var key = HeldOrderLockKey(userId);
+        var opened = false;
+        try
+        {
+            await db.Database.OpenConnectionAsync(ct);
+            opened = true;
+            var got = await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock({key}) AS \"Value\"").SingleAsync(ct);
+            if (got) return new ReleaseLockHandle(db, key);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogError(ex, "Held-order release lock could not be taken for {UserId}.", userId);
+        }
+
+        if (opened)
+        {
+            try { await db.Database.CloseConnectionAsync(); } catch { /* the connection is released with the context */ }
+        }
+        return null;
+    }
+
+    private sealed class NoReleaseLock : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ReleaseLockHandle(LearnerDbContext context, long key) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await context.Database.SqlQuery<bool>($"SELECT pg_advisory_unlock({key}) AS \"Value\"").SingleAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // The session lock ends with the connection.
+            }
+            finally
+            {
+                try { await context.Database.CloseConnectionAsync(); } catch { /* released with the context */ }
+            }
+        }
     }
 
     /// <summary>Audit trail for a release that did not complete without throwing (shown in the Orders ledger history).</summary>
