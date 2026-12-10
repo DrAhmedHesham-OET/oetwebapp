@@ -1055,7 +1055,7 @@ public sealed class ReadingAttemptService(
         // Expired? OnExpirySubmitPolicy decides.
         var resolved = JsonSerializer.Deserialize<ReadingResolvedPolicy>(attempt.PolicySnapshotJson);
         var expired = attempt.DeadlineAt is DateTimeOffset dl && DateTimeOffset.UtcNow >= dl;
-        if (expired && resolved?.OnExpirySubmitPolicy == "auto_submit_abandoned")
+        if (expired && !attempt.RequiresAdminReview && resolved?.OnExpirySubmitPolicy == "auto_submit_abandoned")
         {
             attempt.Status = ReadingAttemptStatus.Abandoned;
             attempt.SubmittedAt = DateTimeOffset.UtcNow;
@@ -1563,7 +1563,10 @@ public sealed class ReadingAttemptService(
         var now = DateTimeOffset.UtcNow;
         var inactivityCutoff = now.AddMinutes(-policy.AutoExpireAfterMinutes);
         var candidates = await db.ReadingAttempts
-            .Where(a => a.Status == ReadingAttemptStatus.InProgress)
+            .Where(a => a.Status == ReadingAttemptStatus.InProgress
+                // A held attempt (paper_revision_changed_no_snapshot) is never abandoned or expired by the sweep: an
+                // administrator must release it with reviewed keys (incident 8 Dec 2026).
+                && !a.RequiresAdminReview)
             .ToListAsync(ct);
         var stale = candidates
             .Where(a => a.DeadlineAt <= now || a.LastActivityAt <= inactivityCutoff)
