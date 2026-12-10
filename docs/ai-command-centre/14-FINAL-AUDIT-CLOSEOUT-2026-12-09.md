@@ -32,13 +32,13 @@ Total paid spend: about USD 5.50 of the owner's USD 6 (Pharmacy reviews 3.17, Ra
 | Bulk review estimate | USD 0.40 estimate vs 1.20 actual | Estimates now come from the same factory: USD 0.55 estimated vs 0.58 / 0.28 / 0.25 to 0.31 actual for these reviews | review runs above |
 | Bulk restart recovery | evidence asked after the fix | Not re-shown in this session (no review overlapped a deploy). The 8 Dec live bulk test is the only evidence (requeue on shutdown, resume with the reviewers that already answered) | `13-BULK-UPLOAD-E2E-2026-12-08.md` |
 | Live-voice provider proof | NOT VERIFIED | Code shipped: every new session records the endpoint, requested model and voice, and the model, voice and event GPT-Live echoes, with the billed seconds. **Needs one real session** to produce the first record | commit 4e3b0f6f9 |
-| Approval → learner, clean PDF, publication | BLOCKED | Unchanged: they need the owner's approval of the two Pharmacy letters. AT-W8 (staging marking) stays not built (D-02) | - |
+| Approval → learner, clean PDF, publication | **DONE for both Pharmacy letters (10 Dec 2026)** | Owner in chat: "approve both pharmacy letters", then "Yes, publish both". Clean Super Admin approval, no override (run 48466523954). Publish card steps (run 48516735694): learner tasks `19aa95ee-dca7-4898-aad9-271def6a0b6e` (inhaler, reader known_treating_doctor) and `ae488054-757e-4805-8737-f51a4d769c15` (ankle, reader new_doctor), function referral, website sign-off state independently_reviewed, staged, published, Model Answer candidate-visible. No owner sign-off was recorded. AT-W8 (staging marking) stays not built (D-02) | 48466523954, 48516735694 |
 
 
 ## What only the owner (or a person) can do
 
 - **Nursing v4 short and long microphone tests (Speaking).** A person must speak; synthetic or text-to-speech audio is not human evidence and was not used.
 - **Real pen handwriting.** A photo of a letter written by hand on paper, with its original case notes and task, run through Paper-Based Writing.
-- **Approve the two corrected Pharmacy letters**, the clean approved PDF export and publication: AICC approval and sign-off are the owner's.
+- ~~Approve and publish the two corrected Pharmacy letters~~: done 10 Dec 2026 on the owner's word (see the table). A learner-side look at the two new tasks stays owner QA.
 - **Blinded two-marker comparison and the agreed tolerances** for repeatability.
 - **Live voice rate**: the rate tunable is USD 0.12/min against OpenAI's published USD 0.05/min (owner decision 5 is still open).
