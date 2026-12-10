@@ -9,6 +9,7 @@ import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
+import { takePasswordResetReturn } from '@/lib/auth/password-reset-otp';
 import { readErrorMessage } from '@/lib/read-error-message';
 
 const errorCopy: Record<string, string> = {
@@ -53,7 +54,7 @@ export function ResetPasswordPageContent() {
       });
 
       const params = new URLSearchParams({ email: normalizedEmail });
-      const nextPath = normalizeAuthNextPath(searchParams?.get('next'));
+      const nextPath = normalizeAuthNextPath(searchParams?.get('next')) ?? takePasswordResetReturn();
       if (nextPath) {
         params.set('next', nextPath);
       }

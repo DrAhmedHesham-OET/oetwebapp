@@ -249,7 +249,51 @@ function applyAffiliateCookie(request: NextRequest, response: NextResponse): Nex
   return response;
 }
 
-export function proxy(request: NextRequest) {
+/**
+ * Unknown webinar addresses must answer a genuine 404 (10 Dec 2026 SEO audit, T2). The page itself cannot: app/loading.tsx makes
+ * Next stream the response with 200 before the page's own lookup finishes, so a missing webinar showed as an indexable 200.
+ * The check therefore runs here, before anything streams. It asks the public webinar API (the same endpoint the page reads) and
+ * only a definite 404 counts as "unknown": a timeout, an error, a rate limit or an unreadable setting lets the page load as before.
+ * Answers are kept briefly in memory so a popular webinar costs one lookup per half minute, not one per visit.
+ */
+const WEBINAR_SLUG_PATH = /^\/webinars\/([^/]+)$/;
+const WEBINAR_SLUG_RULE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/; // backend/.../WebinarRules.cs SlugPattern
+const WEBINAR_LOOKUP_TTL_MS = 30_000;
+const WEBINAR_LOOKUP_TIMEOUT_MS = 3_000;
+const WEBINAR_LOOKUP_CACHE_MAX = 500;
+const webinarLookups = new Map<string, { unknown: boolean; until: number }>();
+
+async function isUnknownWebinar(slug: string): Promise<boolean> {
+  // A slug the backend could never have issued is unknown without asking.
+  if (slug.length < 3 || slug.length > 120 || !WEBINAR_SLUG_RULE.test(slug)) return true;
+
+  const now = Date.now();
+  const cached = webinarLookups.get(slug);
+  if (cached && cached.until > now) return cached.unknown;
+
+  try {
+    // Runtime internal address first; the build-time public API origin is the fallback if a runtime variable is not visible here.
+    const base = (process.env.API_PROXY_TARGET_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:5198').trim().replace(/\/$/, '');
+    if (!/^https?:\/\//.test(base)) return false;
+    const response = await fetch(`${base}/v1/public/webinars/${slug}`, {
+      cache: 'no-store',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(WEBINAR_LOOKUP_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    if (response.status !== 404 && response.status !== 200) return false; // rate limit / server error: fail open, not cached
+    if (webinarLookups.size >= WEBINAR_LOOKUP_CACHE_MAX) webinarLookups.clear();
+    webinarLookups.set(slug, { unknown: response.status === 404, until: now + WEBINAR_LOOKUP_TTL_MS });
+    return response.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+/** Not a route: Next answers it with the app's not-found page and a real 404 status. */
+const NOT_FOUND_REWRITE_PATH = '/not-found-404';
+
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isDev = process.env.NODE_ENV !== 'production';
 
@@ -293,6 +337,16 @@ export function proxy(request: NextRequest) {
     return withCsp(NextResponse.redirect(new URL('/support', request.url)));
   }
 
+  if (request.method === 'GET' && !adsHost) {
+    const webinarMatch = WEBINAR_SLUG_PATH.exec(pathname);
+    if (webinarMatch && (await isUnknownWebinar(webinarMatch[1]))) {
+      const url = request.nextUrl.clone();
+      url.pathname = NOT_FOUND_REWRITE_PATH;
+      url.search = '';
+      return withCsp(NextResponse.rewrite(url, { request: { headers: requestHeaders } }));
+    }
+  }
+
   // A signed-in visitor on a public webinar page still gets the CSRF cookie (issued below), so registering from it works.
   if (isPublicPath(pathname) && !(isWebinarsPath(pathname) && request.cookies.get(AUTH_COOKIE))) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
@@ -320,7 +374,10 @@ export function proxy(request: NextRequest) {
     const signInUrl = new URL('/sign-in', request.url);
     signInUrl.searchParams.set('next', nextPath);
     carryCampaignParams(request.nextUrl.searchParams, signInUrl);
-    return withCsp(NextResponse.redirect(signInUrl));
+    // A protected page's address must never be indexed as a copy of the sign-in page (10 Dec 2026 SEO audit, T2).
+    const gated = NextResponse.redirect(signInUrl);
+    gated.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return withCsp(gated);
   }
 
   // ── CSRF double-submit cookie pattern ──

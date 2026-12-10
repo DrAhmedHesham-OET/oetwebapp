@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import type { UserRole } from '@/lib/types/auth';
 import { useAuth } from '@/contexts/auth-context';
 import { defaultRouteForRole, roleSatisfiesRequired } from '@/lib/auth-routes';
+import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { useExamDateGate, useWelcomeGate } from '@/hooks/use-exam-date-gate';
 import { useAccountSetupPending } from '@/lib/ads-funnel/use-account-setup-pending';
 import { LearnerDashboardLoadingCard } from '@/components/domain/learner-dashboard-loading';
@@ -173,13 +174,18 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       return;
     }
 
+    // `pathname` drops the query string, so a package chosen on the pricing page (`/subscriptions?package=<slug>`) was lost
+    // on the way through the Welcome and goals gates. The destination keeps its query; normalising it flattens any nested
+    // `next` and refuses an unsafe value, falling back to the bare path.
+    const returnPath = normalizeAuthNextPath(`${nextPath}${window.location.search}`) ?? nextPath;
+
     if (pendingMfaChallenge) {
-      router.replace(`/mfa/challenge?next=${encodeURIComponent(nextPath)}`);
+      router.replace(`/mfa/challenge?next=${encodeURIComponent(returnPath)}`);
       return;
     }
 
     if (pendingDeviceChallenge) {
-      router.replace(`/device/verify?next=${encodeURIComponent(nextPath)}`);
+      router.replace(`/device/verify?next=${encodeURIComponent(returnPath)}`);
       return;
     }
 
@@ -192,7 +198,7 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
       const placementNext = typeof window === 'undefined' ? nextPath : `${nextPath}${window.location.search}`;
       const registerHref = isPlacementEntry
         ? `/register?purpose=placement&next=${encodeURIComponent(placementNext)}`
-        : `/sign-in?next=${encodeURIComponent(nextPath)}`;
+        : `/sign-in?next=${encodeURIComponent(returnPath)}`;
       router.replace(registerHref);
       return;
     }
@@ -209,13 +215,13 @@ export function AuthGuard({ children, requiredRole }: AuthGuardProps) {
 
     // Shown once, only to an account from the one-page signup. The server says so; a legacy member can never reach this.
     if (examDateGateEnabled && welcomeRequired) {
-      router.replace(`/welcome?next=${encodeURIComponent(nextPath)}`);
+      router.replace(`/welcome?next=${encodeURIComponent(returnPath)}`);
       return;
     }
 
     if (examDateGateEnabled && examDateRequired) {
       // Keep the page the learner was heading to; /goals returns there after saving.
-      router.replace(`/goals?required=examDate&next=${encodeURIComponent(nextPath)}`);
+      router.replace(`/goals?required=examDate&next=${encodeURIComponent(returnPath)}`);
     }
   }, [isAuthenticated, isAuthRoute, loading, nextPath, pendingMfaChallenge, pendingDeviceChallenge, requiredRole, role, router, examDateGateEnabled, examDateRequired, welcomeRequired, accountSetupRedirect]);
 

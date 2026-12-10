@@ -16,6 +16,7 @@ import { useSignupCatalog } from '@/lib/hooks/use-signup-catalog';
 import { resolveAuthenticatedDestination } from '@/lib/auth-routes';
 import { appendAuthNextParam, AUTH_ROUTES, getAuthFlowLinks } from '@/lib/auth/routes';
 import { authNextQuery, normalizeAuthNextPath } from '@/lib/auth/next-path';
+import { rememberPasswordResetReturn } from '@/lib/auth/password-reset-otp';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { trackMarketing } from '@/lib/marketing/tags';
 
@@ -90,7 +91,8 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
   const { externalAuthProviders = [] } = useSignupCatalog();
   const flowLinks = getAuthFlowLinks('signIn');
   const signUpHref = appendAuthNextParam(flowLinks.primary, nextHref);
-  const forgotPasswordHref = appendAuthNextParam(flowLinks.secondary, nextHref);
+  // One stable recovery address: the destination is kept in session state (see rememberPasswordResetReturn), not in the URL.
+  const forgotPasswordHref = flowLinks.secondary;
   const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -282,7 +284,7 @@ export function SignInForm({ nextHref, initialEmail, externalError, reason }: Si
             <span>Remember Me</span>
           </label>
 
-          <Link className={styles.link} href={forgotPasswordHref}>
+          <Link className={styles.link} href={forgotPasswordHref} onClick={() => rememberPasswordResetReturn(nextHref)}>
             Forgot Password?
           </Link>
         </div>

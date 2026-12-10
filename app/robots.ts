@@ -27,7 +27,6 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/account-deletion',
           '/support',
           '/get-app',
-          '/exam-guide',
           '/webinars',
         ],
         disallow: [
