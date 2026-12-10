@@ -279,6 +279,26 @@ public static class ReadingTutorAdminEndpoints
                 }
             }), isAdmin);
 
+            // ── Guarded DRY RUN of the Part A correction package (owner hold, 9 Dec 2026) ───────────────────────
+            // Posts the package proposal rows, compares them with the live stored data and reports what a guarded apply WOULD
+            // do or why it is blocked. No apply path exists; it changes nothing (two audit rows only).
+            Read(group.MapPost("/correction-dry-run", async (
+                ReadingCorrectionDryRunRequest body,
+                HttpContext http,
+                IReadingCorrectionDryRunService dryRun,
+                CancellationToken ct) =>
+            {
+                try
+                {
+                    var result = await dryRun.RunAsync(body, CurrentUserId(http), ct);
+                    return Results.Json(result, RevisionExportJson);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(400, "reading_correction_dry_run_rejected", ApiErrorResult.SafeMessage(ex, "The dry-run request was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
+
             Write(group.MapPost("/assignments", async (
                 ReadingAssignmentCreateRequest body,
                 HttpContext http,

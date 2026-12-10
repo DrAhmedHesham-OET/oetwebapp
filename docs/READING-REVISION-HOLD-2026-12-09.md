@@ -100,3 +100,17 @@ the key of each answered question against the question the learner saw, then `PO
    it: it must mark (check `reading.marking.pinned_revision_used` in the audit log) with no answers lost and no credit charged.
 2. A pre-fix stranded attempt must still be refused with `reading_attempt_requires_admin_review` until released through the
    endpoint above.
+
+## Guarded dry run of the V2 corrections (10 Dec 2026)
+
+`POST /v1/admin/reading/correction-dry-run` (`ReadingCorrectionDryRunService`, admin only, snake_case) takes `{ "rows": [...] }`, the
+rows of `APPROVED_BASE_PROPOSALS.jsonl` verbatim (the 21 `precondition` rows are reported `held`, the 20 `hidden` rows are only
+checked hidden and unpublished). It reads the live data through the exact-id revision-aware export and, per question, returns
+`would_change` (with the changed fields, the exact current revision and the raw key / variants text for rollback), `already_at_target`,
+or `blocked` with the reason (`revision_moved`, `old_value_differs: <field>`, status or visibility mismatch, question not found, id
+and ordinal mismatch). It mirrors the guards of the package's `stage_guarded_plan.py` (no silent rebase, SQL NULL variants equal to `[]`).
+
+It has no apply path: every result says `apply_allowed: false`, `applied_writes: 0`, and the result names the environment it ran in.
+It writes only the export audit row and one `reading.correction_dry_run` row. It does not satisfy the package's isolated-staging, G2 or
+owner-approval gates, and a clean dry run is not permission to apply. Not tested - owner QA.
+
