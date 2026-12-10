@@ -1,0 +1,32 @@
+name: reading-correction-dryrun
+
+# Owner-ordered (10 Dec 2026) READ-ONLY dry run of the Reading Part A correction package RPA-2026-12-09-v2 against production
+# (AGENTS.md "Reading attempts on a republished paper"). Manual dispatch only: never add a push, pull_request or schedule
+# trigger. It changes nothing: the endpoint has no apply path. Rows come from the temporary secrets QA_RPA_ROWS_1..3.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Reading correction dry run
+        env:
+          QA_RPA_ROWS_1: ${{ secrets.QA_RPA_ROWS_1 }}
+          QA_RPA_ROWS_2: ${{ secrets.QA_RPA_ROWS_2 }}
+          QA_RPA_ROWS_3: ${{ secrets.QA_RPA_ROWS_3 }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/reading-correction-dryrun.mjs
