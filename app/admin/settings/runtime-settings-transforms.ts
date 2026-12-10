@@ -130,6 +130,8 @@ export function sanitizeSecretFields(data: RuntimeSettingsResponse): RuntimeSett
     security: {
       ...data.security,
       ipinfoToken: maskUnexpectedSecret(data.security.ipinfoToken),
+      proxycheckApiKey: maskUnexpectedSecret(data.security.proxycheckApiKey),
+      turnstileSecretKey: maskUnexpectedSecret(data.security.turnstileSecretKey),
     },
     paymob: {
       ...data.paymob,

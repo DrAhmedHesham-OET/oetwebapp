@@ -121,6 +121,7 @@ public sealed record EffectiveSettings(
     public BunnyStreamSettings BunnyStream { get; init; } = BunnyStreamSettings.Unconfigured;
     public VideoAttestationSettings VideoAttestation { get; init; } = VideoAttestationSettings.Unconfigured;
     public IpIntelligenceSettings IpIntelligence { get; init; } = IpIntelligenceSettings.Unconfigured;
+    public TurnstileSettings Turnstile { get; init; } = TurnstileSettings.Unconfigured;
 
     // EasyKash (Egypt hosted Direct-Pay). Init-only property (like BunnyStream)
     // so the existing EffectiveSettings construction sites keep compiling; the
@@ -229,20 +230,35 @@ public sealed record VideoAttestationSettings(
 /// </summary>
 public sealed record IpIntelligenceSettings(
     string Provider,
-    string? IpinfoToken)
+    string? IpinfoToken,
+    string? ProxycheckApiKey = null)
 {
     public bool IsConfigured =>
-        string.Equals(Provider, IpIntelligenceProviders.Ipinfo, StringComparison.Ordinal)
-        && !string.IsNullOrWhiteSpace(IpinfoToken);
+        (string.Equals(Provider, IpIntelligenceProviders.Ipinfo, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(IpinfoToken))
+        || (string.Equals(Provider, IpIntelligenceProviders.Proxycheck, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(ProxycheckApiKey));
 
     public static IpIntelligenceSettings Unconfigured { get; } =
         new(IpIntelligenceProviders.Off, null);
+}
+
+/// <summary>Cloudflare Turnstile. The site key is public; the secret key is decrypted only inside the provider and never returned to a client.</summary>
+public sealed record TurnstileSettings(string? SiteKey, string? SecretKey)
+{
+    /// <summary>Public site key of the company Turnstile widget (Managed; oetwithdrhesham.co.uk and app.oetwithdrhesham.co.uk). Not a secret.</summary>
+    public const string DefaultSiteKey = "0x4AAAAAAGphWND51I7Spau8";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(SiteKey) && !string.IsNullOrWhiteSpace(SecretKey);
+
+    public static TurnstileSettings Unconfigured { get; } = new(null, null);
 }
 
 public static class IpIntelligenceProviders
 {
     public const string Off = "off";
     public const string Ipinfo = "ipinfo";
+    public const string Proxycheck = "proxycheck";
 }
 
 public sealed record EmailSettings(

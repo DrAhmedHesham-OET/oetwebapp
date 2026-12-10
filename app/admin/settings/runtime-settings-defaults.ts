@@ -498,7 +498,11 @@ export function emptyResponse(): RuntimeSettingsResponse {
       deviceVerificationExemptEmails: '',
       ipIntelligenceProvider: 'off',
       ipinfoToken: '',
+      proxycheckApiKey: '',
+      turnstileSiteKey: '',
+      turnstileSecretKey: '',
       ipIntelligenceConfigured: false,
+      turnstileConfigured: false,
     },
     videoProtection: {
       revokeOnCaptureDetected: null,

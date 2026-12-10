@@ -297,7 +297,22 @@ builder.Services.AddHttpClient(IpinfoIpIntelligenceService.HttpClientName, clien
     client.BaseAddress = new Uri("https://api.ipinfo.io/");
     client.Timeout = TimeSpan.FromSeconds(3);
 });
-builder.Services.AddScoped<IIpIntelligenceService, IpinfoIpIntelligenceService>();
+// Owner brief 10 Dec 2026: ProxyCheck.io (free tier) is the provider for the one-time Free Trial. Its key travels in the query string, so
+// the named client has every logger removed (no request URL ever reaches a log line). The routing service picks off/ipinfo/proxycheck per call.
+builder.Services.AddHttpClient(ProxycheckIpIntelligenceService.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri("https://proxycheck.io/");
+    client.Timeout = TimeSpan.FromSeconds(4);
+}).RemoveAllLoggers();
+builder.Services.AddHttpClient(TurnstileVerifier.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri("https://challenges.cloudflare.com/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).RemoveAllLoggers();
+builder.Services.AddScoped<ITurnstileVerifier, TurnstileVerifier>();
+builder.Services.AddScoped<IpinfoIpIntelligenceService>();
+builder.Services.AddScoped<ProxycheckIpIntelligenceService>();
+builder.Services.AddScoped<IIpIntelligenceService, RoutingIpIntelligenceService>();
 // Spec §4.2 learner verified-email gate (toggle-backed, see EmailVerifiedGate.cs).
 builder.Services.AddScoped<IAuthorizationHandler, EmailVerifiedRequirementHandler>();
 // Owner Agent Console: unlock-related 403s get a { code, message } body; everything

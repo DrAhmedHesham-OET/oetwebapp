@@ -251,6 +251,10 @@ public static partial class AdminRuntimeSettingsEndpoints
                 ipIntelligenceProvider = settings.IpIntelligence.Provider,
                 ipinfoToken = MaskPlainSecret(settings.IpIntelligence.IpinfoToken),
                 ipIntelligenceConfigured = settings.IpIntelligence.IsConfigured,
+                proxycheckApiKey = MaskPlainSecret(settings.IpIntelligence.ProxycheckApiKey),
+                turnstileSiteKey = settings.Turnstile.SiteKey,
+                turnstileSecretKey = MaskPlainSecret(settings.Turnstile.SecretKey),
+                turnstileConfigured = settings.Turnstile.IsConfigured,
             },
             paymob = new
             {

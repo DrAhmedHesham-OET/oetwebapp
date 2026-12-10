@@ -67,6 +67,8 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     'https://www.google.com/recaptcha',
     'https://apis.google.com',
     'https://*.firebaseapp.com',
+    // Cloudflare Turnstile (owner brief 10 Dec 2026): api.js loads from, and the challenge iframe is served by, challenges.cloudflare.com.
+    'https://challenges.cloudflare.com',
   ];
   // Whop Elements checkout: SDK from cdn.whop.com, element iframes/API on *.whop.com.
   // The SDK loads Google Pay (pay.google.com) and Apple Pay (applepay.cdn-apple.com)

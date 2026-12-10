@@ -10,9 +10,28 @@ namespace OetLearner.Api.Security;
 /// <summary>
 /// What an external IP-intelligence feed knows about a sign-in address.
 /// </summary>
-public sealed record IpIntelligence(bool IsAnonymizer, bool IsDatacenter, string? Provider)
+public sealed record IpIntelligence(
+    bool IsAnonymizer,
+    bool IsDatacenter,
+    string? Provider,
+    bool IsTor = false,
+    bool IsVpn = false,
+    bool IsProxy = false,
+    int? Risk = null,
+    int? Confidence = null)
 {
     public bool IsHighRiskNetwork => IsAnonymizer || IsDatacenter;
+}
+
+/// <summary>
+/// A lookup that says whether it actually produced a verdict. <see cref="Verified"/> is false when the provider is off or
+/// unconfigured, timed out, was denied, ran out of quota or returned something unparseable; <see cref="FailureCode"/> says which.
+/// Callers that must fail closed (the one-time Free Trial) use this; sign-in risk keeps using the fail-open <c>LookupAsync</c>.
+/// </summary>
+public sealed record IpLookupOutcome(bool Verified, IpIntelligence? Intel, string? FailureCode)
+{
+    public static IpLookupOutcome Ok(IpIntelligence intel) => new(true, intel, null);
+    public static IpLookupOutcome Fail(string code) => new(false, null, code);
 }
 
 public interface IIpIntelligenceService
@@ -20,6 +39,13 @@ public interface IIpIntelligenceService
     /// <summary>Null when nothing is known (no provider configured, lookup
     /// failed, or private address). Never throws.</summary>
     Task<IpIntelligence?> LookupAsync(string? ipAddress, CancellationToken ct);
+
+    /// <summary>Same lookup, but a failure is reported instead of looking like "nothing known". Never throws.</summary>
+    async Task<IpLookupOutcome> CheckAsync(string? ipAddress, CancellationToken ct)
+    {
+        var intel = await LookupAsync(ipAddress, ct);
+        return intel is null ? IpLookupOutcome.Fail("unavailable") : IpLookupOutcome.Ok(intel);
+    }
 }
 
 /// <summary>
@@ -125,7 +151,7 @@ public sealed class IpinfoIpIntelligenceService(
         }
     }
 
-    private static bool TryNormalizePublicIp(string? value, out string normalized)
+    internal static bool TryNormalizePublicIp(string? value, out string normalized)
     {
         normalized = string.Empty;
         if (!IPAddress.TryParse(value, out var address))

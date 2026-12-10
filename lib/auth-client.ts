@@ -11,6 +11,7 @@ import {
   saveStoredSession,
   updateStoredUser,
 } from './auth-storage';
+import { acquireTurnstileToken, TURNSTILE_HEADER, TurnstileUnavailableError, type TurnstileAction } from './turnstile';
 import { env } from './env';
 import { getDeviceIdForRequest } from './device-id';
 import type {
@@ -196,8 +197,27 @@ function isAbortError(error: unknown): boolean {
     : error instanceof Error && error.name === 'AbortError';
 }
 
+// Owner brief 10 Dec 2026: Cloudflare Turnstile on sign-up and sign-in. The token is fetched right before the request (single-use) and the
+// server verifies it; when the server has Turnstile off, acquireTurnstileToken resolves null and nothing is sent.
+const TURNSTILE_ACTIONS: Record<string, TurnstileAction> = {
+  '/v1/auth/register': 'register',
+  '/v1/auth/sign-in': 'sign-in',
+};
+
 async function postJson<TResponse>(path: string, body: unknown, accessToken?: string | null): Promise<TResponse> {
   const headers = await buildHeaders('application/json', accessToken);
+  const turnstileAction = TURNSTILE_ACTIONS[path];
+  if (turnstileAction) {
+    try {
+      const token = await acquireTurnstileToken(turnstileAction);
+      if (token) headers.set(TURNSTILE_HEADER, token);
+    } catch (error) {
+      if (error instanceof TurnstileUnavailableError) {
+        throw new AuthClientError(503, 'turnstile_unavailable', error.message, true);
+      }
+      throw error;
+    }
+  }
   try {
     const response = await fetchWithTimeout(resolveUrl(path), {
       method: 'POST',

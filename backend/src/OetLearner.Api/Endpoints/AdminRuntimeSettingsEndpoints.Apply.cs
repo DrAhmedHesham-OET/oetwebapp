@@ -494,10 +494,10 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (d.IpIntelligenceProvider is not null)
         {
             var normalized = d.IpIntelligenceProvider.Trim().ToLowerInvariant();
-            if (normalized is not (IpIntelligenceProviders.Off or IpIntelligenceProviders.Ipinfo))
+            if (normalized is not (IpIntelligenceProviders.Off or IpIntelligenceProviders.Ipinfo or IpIntelligenceProviders.Proxycheck))
             {
                 throw new RuntimeSettingsValidationException(
-                    "security.ipIntelligenceProvider must be one of: off, ipinfo.");
+                    "security.ipIntelligenceProvider must be one of: off, ipinfo, proxycheck.");
             }
             row.SecurityIpIntelligenceProvider = normalized;
             changed.Add("security.ipIntelligenceProvider");
@@ -507,6 +507,28 @@ public static partial class AdminRuntimeSettingsEndpoints
                 p,
                 v => row.SecurityIpinfoTokenEncrypted = v,
                 "security.ipinfoToken",
+                changed)) { }
+        if (TrySetSecret(
+                d.ProxycheckApiKey,
+                p,
+                v => row.SecurityProxycheckApiKeyEncrypted = v,
+                "security.proxycheckApiKey",
+                changed)) { }
+        if (d.TurnstileSiteKey is not null)
+        {
+            var key = d.TurnstileSiteKey.Trim();
+            if (key.Length > 128 || key.Any(char.IsWhiteSpace))
+            {
+                throw new RuntimeSettingsValidationException("security.turnstileSiteKey is not a valid Turnstile site key.");
+            }
+            row.SecurityTurnstileSiteKey = key.Length > 0 ? key : null;
+            changed.Add("security.turnstileSiteKey");
+        }
+        if (TrySetSecret(
+                d.TurnstileSecretKey,
+                p,
+                v => row.SecurityTurnstileSecretKeyEncrypted = v,
+                "security.turnstileSecretKey",
                 changed)) { }
     }
 

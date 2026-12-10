@@ -102,8 +102,18 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> FreeTrialVpnRestriction = Bool(
         "free_trial.vpn_restriction", AreaFreeTrial, "Restrict trial use over VPN, proxy or Tor",
-        "On (default): when the network lookup says with high confidence that the learner is behind a VPN, proxy, relay or Tor, the trial cannot be claimed or spent until they reconnect without it ('VPN or Proxy Detected'). Sign-in, paid access and everything else are unaffected. Needs the IP intelligence key; without it nothing is restricted.",
+        "On (default): when the network lookup says with high confidence that the learner is behind a VPN, proxy, relay or Tor, the trial cannot be claimed or spent until they reconnect without it ('VPN or Proxy Detected'). Sign-in, paid access and everything else are unaffected. Needs the IP intelligence key. If the check cannot run (no key, time-out, quota used up, invalid answer) a new claim or start is held back for a short while, never refused for good, and the learner's credits are untouched (see 'Hold the trial when the network check cannot run').",
         true);
+
+    public static readonly Tunable<bool> FreeTrialVpnFailClosed = Bool(
+        "free_trial.vpn_fail_closed", AreaFreeTrial, "Hold the trial when the network check cannot run",
+        "On (default, owner brief 10 Dec 2026): when the VPN/proxy/Tor check cannot give an answer (no key, time-out, free quota used up, invalid answer) a free claim or start is deferred with a 'try again shortly' message; credits are untouched and paid access is never affected. Off: such a start is allowed (the old fail-open behaviour).",
+        true);
+
+    public static readonly Tunable<int> FreeTrialVpnMinConfidence = Int(
+        "free_trial.vpn_min_confidence", AreaFreeTrial, "Network check confidence needed to block",
+        "ProxyCheck reports how confident it is (0-100) that an address is a VPN, proxy or Tor exit. A detection below this value is only a review signal and does not block the learner (default 50). Hosting or a shared address alone never blocks.",
+        50, 0, 100, "percent");
 
     public static readonly Tunable<int> FreeTrialActiveMinutesListening = Int(
         "free_trial.active_minutes_listening", AreaFreeTrial, "Listening attempt time limit",
@@ -137,19 +147,19 @@ public static partial class Tunables
 
     public static readonly Tunable<int> FreeTrialMaxListening = Int(
         "free_trial.catalog_max_listening", AreaFreeTrial, "Listening items per profession",
-        "Most Listening tests the Free Practice Centre lists per profession (default 6).", 6, 1, 30, "items");
+        "Most Listening tests the Free Practice Centre lists per profession (default 3, owner brief 10 Dec 2026: the first three approved tests).", 3, 1, 30, "items");
 
     public static readonly Tunable<int> FreeTrialMaxReading = Int(
         "free_trial.catalog_max_reading", AreaFreeTrial, "Reading items per profession",
-        "Most Reading tests the Free Practice Centre lists per profession (default 6).", 6, 1, 30, "items");
+        "Most Reading tests the Free Practice Centre lists per profession (default 3, owner brief 10 Dec 2026: the first three approved Atlas tests).", 3, 1, 30, "items");
 
     public static readonly Tunable<int> FreeTrialMaxWriting = Int(
         "free_trial.catalog_max_writing", AreaFreeTrial, "Writing items per profession",
-        "Most Writing tasks the Free Practice Centre lists per profession (default 4).", 4, 1, 30, "items");
+        "Most Writing tasks the Free Practice Centre lists per profession (default 3, owner brief 10 Dec 2026).", 3, 1, 30, "items");
 
     public static readonly Tunable<int> FreeTrialMaxSpeaking = Int(
         "free_trial.catalog_max_speaking", AreaFreeTrial, "Speaking items per profession",
-        "Most Live Virtual Patient cards the Free Practice Centre lists per profession (default 4).", 4, 1, 30, "items");
+        "Most Live Virtual Patient cards the Free Practice Centre lists per profession (default 3, owner brief 10 Dec 2026).", 3, 1, 30, "items");
 
     public static readonly Tunable<string> FreeTrialUpgradeUrl = Text(
         "free_trial.upgrade_url", AreaFreeTrial, "Upgrade destination",

@@ -28486,6 +28486,16 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("SecurityIpinfoTokenEncrypted")
                         .HasColumnType("text");
 
+                    b.Property<string>("SecurityProxycheckApiKeyEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SecurityTurnstileSecretKeyEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SecurityTurnstileSiteKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<bool?>("SecurityRequireVerifiedEmailForLearners")
                         .HasColumnType("boolean");
 

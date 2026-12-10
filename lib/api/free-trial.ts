@@ -1,3 +1,4 @@
+import { acquireTurnstileToken, TURNSTILE_HEADER } from '../turnstile';
 import { apiRequest } from './client';
 
 /**
@@ -134,14 +135,28 @@ export async function fetchFreeTrialStatus(): Promise<FreeTrialStatus> {
   return apiRequest<FreeTrialStatus>('/v1/free-trial');
 }
 
-/** Claims the trial once (safe to repeat) and re-checks a temporary refusal ("Check Connection Again", email now verified). */
+/**
+ * Claims the trial once (safe to repeat) and re-checks a temporary refusal ("Check Connection Again", email now verified).
+ * A returning learner whose wallet is already granted is never challenged; a NEW claim is first tried without a token and, when the
+ * server asks for one (owner brief 10 Dec 2026: Turnstile on the claim), runs the Cloudflare check once and retries with the fresh token.
+ */
 export async function claimFreeTrial(): Promise<FreeTrialStatus> {
   const fingerprint = await browserFingerprint();
-  return apiRequest<FreeTrialStatus>('/v1/free-trial/claim', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fingerprint }),
-  });
+  const send = (token?: string | null) =>
+    apiRequest<FreeTrialStatus>('/v1/free-trial/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { [TURNSTILE_HEADER]: token } : {}) },
+      body: JSON.stringify({ fingerprint }),
+    });
+  try {
+    return await send();
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code !== 'turnstile_required' && code !== 'turnstile_expired' && code !== 'turnstile_failed') throw error;
+    const token = await acquireTurnstileToken('trial-claim');
+    if (!token) throw error;
+    return send(token);
+  }
 }
 
 export async function fetchFreeTrialCatalog(): Promise<FreeTrialCatalog> {

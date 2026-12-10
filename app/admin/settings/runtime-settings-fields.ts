@@ -158,9 +158,27 @@ export const SECURITY_FIELDS: FieldDef<SecuritySettings>[] = [
     type: 'select',
     options: [
       { value: 'off', label: 'Off — account-history risk signals only' },
-      { value: 'ipinfo', label: 'IPinfo — VPN, proxy, Tor and hosting detection' },
+      { value: 'proxycheck', label: 'ProxyCheck.io — VPN, proxy and Tor detection (free tier, used by the free trial)' },
+      { value: 'ipinfo', label: 'IPinfo — VPN, proxy, Tor and hosting detection (paid)' },
     ],
-    tip: 'Needs IPinfo Core or better. Provider errors fail open, so sign-in stays available.',
+    tip: 'Sign-in risk keeps failing open when the provider errors. The one-time free trial fails closed: when the check cannot run, a free claim or start is held back and credits are untouched.',
+  },
+  {
+    key: 'proxycheckApiKey',
+    label: 'ProxyCheck.io API Key',
+    secret: true,
+    hint: 'Server-side only; saved encrypted and never shown again. Free tier is about 1,000 lookups a day.',
+  },
+  {
+    key: 'turnstileSiteKey',
+    label: 'Cloudflare Turnstile Site Key',
+    hint: 'Public key shown to the browser (Managed widget for oetwithdrhesham.co.uk and app.oetwithdrhesham.co.uk).',
+  },
+  {
+    key: 'turnstileSecretKey',
+    label: 'Cloudflare Turnstile Secret Key',
+    secret: true,
+    hint: 'Server-side only; saved encrypted. Sign-up, sign-in and the free-trial claim are verified on the server once both Turnstile keys are saved.',
   },
   {
     key: 'ipinfoToken',

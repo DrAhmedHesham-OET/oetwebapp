@@ -17,6 +17,24 @@ public static class AuthEndpoints
         auth.MapPost("/register", async (RegisterRequest request, AuthService service, CancellationToken ct)
                 => Results.Ok(await service.RegisterLearnerAsync(request, ct)))
             .AllowAnonymous()
+            .RequireRateLimiting("AuthBruteforce")
+            .RequireTurnstile(TurnstileSurfaces.SignUp, "register");
+
+        // Public, secret-free: the browser needs to know whether (and with which site key) to show the Turnstile widget.
+        auth.MapGet("/turnstile-config", async (ITurnstileVerifier turnstile, Services.Settings.IRuntimeSettingsProvider settings, CancellationToken ct) =>
+            {
+                var cfg = (await settings.GetAsync(ct)).Turnstile;
+                var configured = cfg.IsConfigured;
+                return Results.Ok(new
+                {
+                    enabled = configured && Services.TunableConfig.Tunables.TurnstileEnforced.Value,
+                    siteKey = configured ? cfg.SiteKey : null,
+                    signUp = await turnstile.IsEnforcedAsync(TurnstileSurfaces.SignUp, ct),
+                    signIn = await turnstile.IsEnforcedAsync(TurnstileSurfaces.SignIn, ct),
+                    trialClaim = await turnstile.IsEnforcedAsync(TurnstileSurfaces.TrialClaim, ct),
+                });
+            })
+            .AllowAnonymous()
             .RequireRateLimiting("AuthBruteforce");
 
         auth.MapGet("/catalog/signup", async (AuthService service, ExternalAuthService external, CancellationToken ct)
@@ -38,7 +56,9 @@ public static class AuthEndpoints
                 }
             })
             .AllowAnonymous()
-            .RequireRateLimiting("AuthBruteforce");
+            .RequireRateLimiting("AuthBruteforce")
+            // If Cloudflare itself cannot be reached, sign-in stays open so a paid learner is never locked out; a missing or invalid token is always refused.
+            .RequireTurnstile(TurnstileSurfaces.SignIn, "sign-in", failOpenWhenProviderDown: true);
 
         // codeChallenge: PKCE S256 challenge, required when platform is "desktop" or "mobile" (the native apps).
         auth.MapGet("/external/{provider}/start", async (string provider, string? next, string? platform, string? codeChallenge, ExternalAuthService service, CancellationToken ct)

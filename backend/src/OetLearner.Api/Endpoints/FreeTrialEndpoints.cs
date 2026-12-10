@@ -1,6 +1,10 @@
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Security;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.TunableConfig;
@@ -29,8 +33,18 @@ public static class FreeTrialEndpoints
             .RequireRateLimiting("PerUser");
 
         // Claims the trial once (idempotent) and re-checks a transient refusal (email now verified, VPN turned off: "Check Connection Again").
-        learner.MapPost("/claim", async (HttpContext http, ClaimRequest? request, IFreeTrialService service, CancellationToken ct) =>
+        learner.MapPost("/claim", async (HttpContext http, ClaimRequest? request, IFreeTrialService service, ITurnstileVerifier turnstile, LearnerDbContext db, CancellationToken ct) =>
             {
+                // Owner brief 10 Dec 2026: a NEW claim needs a verified Turnstile token (checked here on the server, never trusted from the page).
+                // A wallet that is already granted is only re-read, so a returning learner is never challenged again; no credits are granted
+                // when the check cannot be made.
+                var claimant = UserId(http);
+                if (!await db.FreeTrialAccounts.AsNoTracking().AnyAsync(a => a.UserId == claimant && a.Status == FreeTrialStatuses.Granted, ct))
+                {
+                    var check = await turnstile.VerifyAsync(TurnstileSurfaces.TrialClaim, http.Request.Headers[TurnstileEndpointFilter.HeaderName].ToString(),
+                        "trial-claim", http.Connection.RemoteIpAddress?.ToString(), ct);
+                    if (!check.Passed) throw TurnstileEndpointFilter.Refusal(check.Code);
+                }
                 var device = http.Request.Headers["X-OET-Device-Id"].ToString().Trim();
                 var fingerprint = request?.Fingerprint?.Trim();
                 var signals = new FreeTrialSignals(

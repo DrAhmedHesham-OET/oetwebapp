@@ -192,16 +192,20 @@ public sealed partial class FreeTrialAdminService
             Tunables.FreeTrialRequireVerifiedEmail.Value ? "On." : "Off: an unverified account can receive credits. Switch it on under Settings.");
         Add("disposable_email", "Disposable email blocked", Tunables.FreeTrialBlockDisposableEmail.Value ? "pass" : "warn",
             Tunables.FreeTrialBlockDisposableEmail.Value ? "On." : "Off: temporary email addresses can receive credits.");
-        // Honest about the key (owner directive 9 Dec 2026): the switch alone proves nothing; with no IP intelligence key no lookup happens and no VPN is stopped.
-        var ipKey = false;
-        try { ipKey = (await runtimeSettings.GetAsync(ct)).IpIntelligence.IsConfigured; }
+        // Honest about the key (owner directives 9 and 10 Dec 2026): the switch alone proves nothing; with no IP intelligence key no lookup happens and,
+        // because the check now fails closed, nobody could claim. So a missing key blocks the switch-on instead of looking protected.
+        var ipKey = false; var provider = "off";
+        try { var ipSettings = (await runtimeSettings.GetAsync(ct)).IpIntelligence; ipKey = ipSettings.IsConfigured; provider = ipSettings.Provider; }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The IP intelligence setting could not be read for the free trial readiness check."); }
-        Add("vpn", "VPN, proxy and Tor restriction", Tunables.FreeTrialVpnRestriction.Value && ipKey ? "pass" : "warn",
+        var failClosed = Tunables.FreeTrialVpnFailClosed.Value;
+        Add("vpn", "VPN, proxy and Tor restriction", !Tunables.FreeTrialVpnRestriction.Value ? "warn" : ipKey ? "pass" : failClosed ? "block" : "warn",
             !Tunables.FreeTrialVpnRestriction.Value
                 ? "Off: a VPN does not stop a free start."
                 : ipKey
-                    ? "On at the claim and at every free attempt, and the IP intelligence key is configured. A lookup that fails never blocks a learner."
-                    : "The switch is on but the IP intelligence key is MISSING, so no VPN, proxy or Tor check is happening. Do not describe this protection as active until the key is saved (Admin > Settings > Runtime).");
+                    ? $"On at the claim and at every free attempt ({provider} key configured). If the lookup cannot run (time-out, quota used up, invalid answer) the start is held back for a retry, never granted unchecked."
+                    : failClosed
+                        ? "The restriction is on but no IP intelligence key is saved, so every free claim or start would be held back. Save the ProxyCheck key (Admin > Settings > Security) and set the provider to ProxyCheck first."
+                        : "The switch is on but the IP intelligence key is MISSING, so no VPN, proxy or Tor check is happening. Do not describe this protection as active until the key is saved (Admin > Settings > Runtime).");
         Add("device", "Same-device protection", Tunables.FreeTrialDeviceReview.Value ? "pass" : "warn",
             Tunables.FreeTrialDeviceReview.Value
                 ? "On: a second account on a confirmed device is denied automatically; the original keeps its wallet."
@@ -226,8 +230,16 @@ public sealed partial class FreeTrialAdminService
             .FirstOrDefault(FreePracticeService.IsEffectivelyActive);
         Add("weekly", "Weekly free practice", "info",
             weekly is null ? "No weekly campaign is active." : $"'{weekly.Name}' is active. It is stopped while the master switch is off and is paused when the one-time trial is switched on.");
-        Add("captcha", "CAPTCHA / Turnstile", "info",
-            "Not configured. It needs the owner to confirm the provider, privacy, retention and cost first; until then verified email, disposable-mail blocking, rate limits, the VPN gate and device protection apply.");
+        var turnstile = false;
+        try { turnstile = (await runtimeSettings.GetAsync(ct)).Turnstile.IsConfigured; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The Turnstile setting could not be read for the free trial readiness check."); }
+        var enforced = Tunables.TurnstileEnforced.Value;
+        Add("captcha", "CAPTCHA / Turnstile", turnstile && enforced ? "pass" : "block",
+            turnstile && enforced
+                ? "Cloudflare Turnstile is configured and verified on the server for sign-up, sign-in, contact and the free-trial claim (a missing, invalid, expired or replayed token is refused)."
+                : !turnstile
+                    ? "Cloudflare Turnstile keys are not saved. Save the site key and secret key (Admin > Settings > Security) before switching the trial on."
+                    : "Turnstile keys are saved but server enforcement is switched off (Security > Turnstile enforcement). Switch it on before launch.");
 
         return new Readiness(!checks.Any(c => c.Status == "block"), checks, now);
     }

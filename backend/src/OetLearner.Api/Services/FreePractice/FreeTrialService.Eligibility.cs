@@ -548,6 +548,7 @@ public sealed partial class FreeTrialService
                     FreeTrialMessages.NoContent => "no_content",
                     FreeTrialMessages.GrantsPaused => "grants_paused",
                     FreeTrialMessages.Deferred => "deferred",
+                    FreeTrialMessages.VpnCheckUnavailable => "deferred",
                     _ => "disposable_email",
                 };
                 return Build(state, null, null, transient.ErrorCode);

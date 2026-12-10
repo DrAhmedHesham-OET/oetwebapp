@@ -215,6 +215,30 @@ async function populateCatalogue(admin) {
   for (const c of readiness.checks.filter((x) => String(x.key).startsWith('content_'))) check(`RD-${c.key}`, c.label, c.status === 'pass' ? 'PASS' : c.status === 'block' ? 'FAIL' : c.status.toUpperCase(), c.detail);
 }
 
+// Owner brief 10 Dec 2026 (3 / 3 / 3 / 3). READ-ONLY report of what the catalogue holds per skill and profession plus the first published papers of
+// the library (by the order the admin search returns them), so the first three Listening tests and first three Atlas Reading tests can be chosen
+// from real library order. Prints ids, sort orders and paper titles only.
+async function catalogueReport(admin) {
+  const listed = await admin.get(`${BASE}/content`);
+  const items = listed.items ?? [];
+  console.log(`INFO  CR1 catalogue limits ${JSON.stringify(listed.limits)}; ${items.length} rows`);
+  for (const skill of ['listening', 'reading']) {
+    const rows = items.filter((i) => i.skill === skill).sort((a, b) => a.sortOrder - b.sortOrder);
+    console.log(`INFO  CR2 ${skill} catalogue rows (sort, active, approved, published, id, title): ` + rows.map((r) => `[${r.sortOrder}|${r.active ? 'A' : 'x'}${r.qualityApproved ? 'Q' : '-'}${r.published ? 'P' : '-'}|${String(r.id).slice(0, 10)}|${r.title}]`).join(' '));
+    const found = await admin.get(`${BASE}/content/search?skill=${skill}&professionId=all`);
+    const list = (found.items ?? found ?? []).slice?.(0, 14) ?? [];
+    console.log(`INFO  CR3 ${skill} library (first 14 returned): ` + list.map((p) => `[${String(p.contentId ?? p.id).slice(0, 10)}|${p.title}|${p.alreadyAdded ? 'in' : 'out'}]`).join(' '));
+  }
+  for (const skill of ['writing', 'speaking']) {
+    const rows = items.filter((i) => i.skill === skill && i.active && i.qualityApproved);
+    const by = {};
+    for (const r of rows) (by[r.professionId] ??= []).push(`${r.sortOrder}:${String(r.id).slice(0, 8)}`);
+    console.log(`INFO  CR4 ${skill} per profession: ` + Object.entries(by).map(([p, v]) => `${p}=${v.length}(${v.join(',')})`).join(' '));
+  }
+  const professions = await admin.get('/v1/professions').catch(() => null);
+  if (professions) console.log('INFO  CR5 professions: ' + JSON.stringify((professions.items ?? professions).map?.((p) => p.id ?? p.code) ?? professions).slice(0, 600));
+}
+
 export async function main() {
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
   try {
@@ -222,6 +246,7 @@ export async function main() {
     if (PHASES.has('free-trial-policy')) await savePolicy(admin);
     if (PHASES.has('free-trial-shortlist')) await shortlist(admin);
     if (PHASES.has('free-trial-catalogue')) await populateCatalogue(admin);
+    if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
   } catch (error) {
     check('ABORT', 'the run could not finish', false, safe(error));
   } finally {

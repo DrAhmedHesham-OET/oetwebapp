@@ -256,6 +256,11 @@ ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityRiskMode"" ch
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityIpIntelligenceProvider"" character varying(32);
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityIpinfoTokenEncrypted"" text;
 
+-- Owner brief 10 Dec 2026 (ProxyCheck + Turnstile) -- sync with migration 20270403090000_ProxycheckAndTurnstileSettings
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityProxycheckApiKeyEncrypted"" text;
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityTurnstileSiteKey"" character varying(128);
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityTurnstileSecretKeyEncrypted"" text;
+
 -- Security spec §3.2 trusted devices -- sync with migration 20260816090000_AddTrustedDevices
 ALTER TABLE ""RefreshTokenRecords"" ADD COLUMN IF NOT EXISTS ""DeviceId"" character varying(128);
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""SecurityTrustedDeviceRequired"" boolean;

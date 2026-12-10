@@ -530,6 +530,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             BunnyStream = bunnyStream,
             VideoAttestation = videoAttestation,
             IpIntelligence = ResolveIpIntelligence(r),
+            Turnstile = ResolveTurnstile(r),
             EasyKash = easyKash,
             Whop = whop,
             Fawaterak = fawaterak,
@@ -627,7 +628,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             .Trim()
             .ToLowerInvariant();
 
-        if (provider is not (IpIntelligenceProviders.Off or IpIntelligenceProviders.Ipinfo))
+        if (provider is not (IpIntelligenceProviders.Off or IpIntelligenceProviders.Ipinfo or IpIntelligenceProviders.Proxycheck))
         {
             provider = IpIntelligenceProviders.Off;
         }
@@ -635,8 +636,15 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         return new IpIntelligenceSettings(
             Provider: provider,
             IpinfoToken: Unprotect(r.SecurityIpinfoTokenEncrypted)
-                ?? NullIfEmpty(_config["IpIntelligence:IpinfoToken"]));
+                ?? NullIfEmpty(_config["IpIntelligence:IpinfoToken"]),
+            ProxycheckApiKey: Unprotect(r.SecurityProxycheckApiKeyEncrypted));
     }
+
+    private TurnstileSettings ResolveTurnstile(RuntimeSettingsRow r)
+        => new(
+            // The public site key of the company widget (owner brief 10 Dec 2026) is the built-in default; an admin value always wins.
+            SiteKey: NullIfEmpty(r.SecurityTurnstileSiteKey) ?? TurnstileSettings.DefaultSiteKey,
+            SecretKey: Unprotect(r.SecurityTurnstileSecretKeyEncrypted));
 
     // ── Payment gateways + Soketi (DB-over-env, null DB field → env value) ──
     private CheckoutComSettings ResolveCheckoutCom(RuntimeSettingsRow r, CheckoutComOptions env)

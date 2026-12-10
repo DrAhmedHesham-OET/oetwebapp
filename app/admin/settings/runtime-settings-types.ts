@@ -109,7 +109,11 @@ export interface SecuritySettings {
   deviceVerificationExemptEmails: string | null;
   ipIntelligenceProvider: string;
   ipinfoToken: string;
+  proxycheckApiKey: string;
+  turnstileSiteKey: string;
+  turnstileSecretKey: string;
   ipIntelligenceConfigured?: boolean | null;
+  turnstileConfigured?: boolean | null;
 }
 
 /** Course Platform Security Requirements §2.4 — video capture-protection response. */

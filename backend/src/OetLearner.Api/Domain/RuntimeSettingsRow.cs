@@ -623,6 +623,16 @@ public class RuntimeSettingsRow
     /// does not include the privacy/network flags used by the risk engine.</summary>
     public string? SecurityIpinfoTokenEncrypted { get; set; }
 
+    /// <summary>Encrypted ProxyCheck.io API key (owner brief 10 Dec 2026: VPN/proxy/Tor check for the one-time Free Trial; free tier).</summary>
+    public string? SecurityProxycheckApiKeyEncrypted { get; set; }
+
+    /// <summary>Public Cloudflare Turnstile site key (shown in the browser). Null falls back to the tunable default.</summary>
+    [MaxLength(128)]
+    public string? SecurityTurnstileSiteKey { get; set; }
+
+    /// <summary>Encrypted Cloudflare Turnstile secret key. Server-only; never returned to a client.</summary>
+    public string? SecurityTurnstileSecretKeyEncrypted { get; set; }
+
     // ── Support (WhatsApp proof channel) ───────────────────────────
     // Public support number offered next to every package ("send your proof on
     // WhatsApp"). Not a secret — it is printed in the learner UI. Null falls back

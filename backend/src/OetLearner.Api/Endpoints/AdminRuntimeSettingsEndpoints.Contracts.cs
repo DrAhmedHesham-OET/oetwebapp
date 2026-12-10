@@ -280,6 +280,12 @@ public sealed class RuntimeSettingsSecurityUpdate
     public string? IpIntelligenceProvider { get; set; }
     /// <summary>Write-only IPinfo API token. "********" keeps the existing value.</summary>
     public string? IpinfoToken { get; set; }
+    /// <summary>Write-only ProxyCheck.io API key. "********" keeps the existing value.</summary>
+    public string? ProxycheckApiKey { get; set; }
+    /// <summary>Public Cloudflare Turnstile site key.</summary>
+    public string? TurnstileSiteKey { get; set; }
+    /// <summary>Write-only Cloudflare Turnstile secret key. "********" keeps the existing value.</summary>
+    public string? TurnstileSecretKey { get; set; }
 }
 
 /// <summary>Paymob payment gateway overrides.</summary>

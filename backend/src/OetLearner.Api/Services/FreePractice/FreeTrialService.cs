@@ -224,6 +224,7 @@ public static class FreeTrialMessages
 {
     public const string EmailUnverified = "free_trial_email_unverified";
     public const string VpnDetected = "free_trial_vpn_detected";
+    public const string VpnCheckUnavailable = "free_trial_vpn_check_unavailable";
     public const string Redeemed = "free_trial_redeemed";
     public const string UnderReview = "free_trial_under_review";
     public const string Exhausted = "free_trial_exhausted";
@@ -251,6 +252,8 @@ public static class FreeTrialMessages
             "Please verify your email address to unlock your free practice credits. Check your inbox for the verification code, or resend it."),
         VpnDetected => ("VPN or Proxy Detected",
             "For the fairness and security of the free trial, please turn off your VPN, proxy or Tor connection and select Check Connection Again. Your account and any paid access are not affected."),
+        VpnCheckUnavailable => ("We could not check your connection yet",
+            "We could not confirm your connection just now, so your free practice is on hold for a moment. Your free credits are safe and unchanged, and nothing is lost. Please try again shortly. Your account and any paid access are not affected."),
         Redeemed => ("Free Trial Already Redeemed",
             "This account has already used its free practice trial. Continue your preparation with one of our subscriptions or packages."),
         UnderReview => ("Your Free Trial Is Under Review",
@@ -670,7 +673,16 @@ public sealed partial class FreeTrialService(
         if (!Tunables.FreeTrialVpnRestriction.Value) return null;
         var ip = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
         if (string.IsNullOrWhiteSpace(ip)) return null;
-        var intel = await ipIntelligence.LookupAsync(ip, ct);
+        var outcome = await ipIntelligence.CheckAsync(ip, ct);
+        if (!outcome.Verified)
+        {
+            // Owner brief 10 Dec 2026: when the check cannot run (no key, time-out, quota used up, invalid answer) a free claim or start
+            // is deferred, never granted unchecked and never refused for good: credits stay untouched and the learner can retry.
+            if (!Tunables.FreeTrialVpnFailClosed.Value) return null;
+            if (recordEvent) AddEvent(db, userId, "vpn_check_unavailable", outcome.FailureCode, null, null, clock.GetUtcNow());
+            return FreeTrialMessages.Create(FreeTrialMessages.VpnCheckUnavailable);
+        }
+        var intel = outcome.Intel;
         if (intel is null || !intel.IsAnonymizer) return null;
         if (recordEvent) AddEvent(db, userId, "vpn_detected", intel.Provider, HashIdentifier(ip), null, clock.GetUtcNow());
         return FreeTrialMessages.Create(FreeTrialMessages.VpnDetected);

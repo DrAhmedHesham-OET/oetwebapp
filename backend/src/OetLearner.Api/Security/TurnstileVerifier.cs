@@ -1,0 +1,189 @@
+using System.Text.Json;
+using OetLearner.Api.Services;
+using OetLearner.Api.Services.Settings;
+using OetLearner.Api.Services.TunableConfig;
+
+namespace OetLearner.Api.Security;
+
+/// <summary>The result of one Cloudflare Turnstile verification. <see cref="Code"/> is never a token or a secret.</summary>
+public sealed record TurnstileResult(bool Passed, bool Enforced, string? Code)
+{
+    public static TurnstileResult NotEnforced { get; } = new(true, false, null);
+    public static TurnstileResult Pass { get; } = new(true, true, null);
+    public static TurnstileResult Fail(string code) => new(false, true, code);
+}
+
+public interface ITurnstileVerifier
+{
+    /// <summary>Whether Turnstile is both configured and switched on for this surface. When false nothing is checked.</summary>
+    Task<bool> IsEnforcedAsync(string surface, CancellationToken ct);
+
+    /// <summary>Verifies one token on the server (the widget alone is not security). Never throws, never logs the token.</summary>
+    Task<TurnstileResult> VerifyAsync(string surface, string? token, string expectedAction, string? remoteIp, CancellationToken ct);
+}
+
+public static class TurnstileSurfaces
+{
+    public const string SignUp = "signup";
+    public const string SignIn = "signin";
+    public const string TrialClaim = "trial_claim";
+
+    public static bool SurfaceOn(string surface) => surface switch
+    {
+        SignUp => Tunables.TurnstileOnSignUp.Value,
+        SignIn => Tunables.TurnstileOnSignIn.Value,
+        TrialClaim => Tunables.TurnstileOnTrialClaim.Value,
+        _ => false,
+    };
+}
+
+/// <summary>
+/// Cloudflare Turnstile server-side verification (owner brief 10 Dec 2026). POSTs the token to siteverify with the secret key, then
+/// checks success, the website hostname against the admin allow-list, and the action the page asked for. A token is single-use:
+/// Cloudflare itself refuses a second siteverify for the same token ("timeout-or-duplicate"), which is reported as expired_or_replayed.
+/// The secret and the token are never logged; the secret lives only in the encrypted runtime settings.
+/// </summary>
+public sealed class TurnstileVerifier(
+    IHttpClientFactory httpClientFactory,
+    IRuntimeSettingsProvider settingsProvider,
+    ILogger<TurnstileVerifier> logger) : ITurnstileVerifier
+{
+    public const string HttpClientName = "CloudflareTurnstile";
+    private const int MaxTokenLength = 2048;
+
+    public async Task<bool> IsEnforcedAsync(string surface, CancellationToken ct)
+    {
+        if (!Tunables.TurnstileEnforced.Value || !TurnstileSurfaces.SurfaceOn(surface)) return false;
+        try { return (await settingsProvider.GetAsync(ct)).Turnstile.IsConfigured; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Settings unreadable: the keys cannot be used, so nothing can be enforced (the readiness check reports it separately).
+            logger.LogWarning(ex, "Turnstile settings could not be read; the check is skipped for this request.");
+            return false;
+        }
+    }
+
+    public async Task<TurnstileResult> VerifyAsync(string surface, string? token, string expectedAction, string? remoteIp, CancellationToken ct)
+    {
+        if (!await IsEnforcedAsync(surface, ct)) return TurnstileResult.NotEnforced;
+        if (string.IsNullOrWhiteSpace(token)) return TurnstileResult.Fail("missing_token");
+        token = token.Trim();
+        if (token.Length > MaxTokenLength) return TurnstileResult.Fail("invalid_token");
+
+        var secret = (await settingsProvider.GetAsync(ct)).Turnstile.SecretKey;
+        if (string.IsNullOrWhiteSpace(secret)) return TurnstileResult.NotEnforced;
+
+        var form = new List<KeyValuePair<string, string>>
+        {
+            new("secret", secret),
+            new("response", token),
+            // A fresh idempotency key per verification; a retry of the same HTTP call is not a replay of the token.
+            new("idempotency_key", Guid.NewGuid().ToString("N")),
+        };
+        if (!string.IsNullOrWhiteSpace(remoteIp)) form.Add(new("remoteip", remoteIp));
+
+        try
+        {
+            using var response = await httpClientFactory.CreateClient(HttpClientName)
+                .PostAsync("turnstile/v0/siteverify", new FormUrlEncodedContent(form), ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Turnstile siteverify answered http {Http}.", (int)response.StatusCode);
+                return TurnstileResult.Fail("provider_unavailable");
+            }
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = doc.RootElement;
+            var success = root.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
+            if (!success)
+            {
+                var codes = root.TryGetProperty("error-codes", out var ec) && ec.ValueKind == JsonValueKind.Array
+                    ? ec.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray()
+                    : [];
+                if (codes.Contains("timeout-or-duplicate")) return TurnstileResult.Fail("expired_or_replayed");
+                if (codes.Any(c => c is "invalid-input-secret" or "missing-input-secret"))
+                {
+                    logger.LogError("Turnstile rejected the configured secret key; sign-up and claim checks cannot pass until it is corrected.");
+                    return TurnstileResult.Fail("provider_unavailable");
+                }
+                if (codes.Any(c => c is "internal-error")) return TurnstileResult.Fail("provider_unavailable");
+                return TurnstileResult.Fail("invalid_token");
+            }
+
+            var hostname = root.TryGetProperty("hostname", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
+            if (!HostnameAllowed(hostname)) return TurnstileResult.Fail("hostname_mismatch");
+
+            var action = root.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+            if (!string.Equals(action, expectedAction, StringComparison.Ordinal)) return TurnstileResult.Fail("action_mismatch");
+
+            return TurnstileResult.Pass;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Turnstile siteverify timed out.");
+            return TurnstileResult.Fail("provider_unavailable");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            logger.LogWarning(ex, "Turnstile siteverify could not be completed.");
+            return TurnstileResult.Fail("provider_unavailable");
+        }
+    }
+
+    private static bool HostnameAllowed(string? hostname)
+    {
+        if (string.IsNullOrWhiteSpace(hostname)) return false;
+        var host = hostname.Trim().ToLowerInvariant();
+        foreach (var allowed in Tunables.TurnstileAllowedHostnames.Value)
+        {
+            var a = allowed.Trim().ToLowerInvariant();
+            if (a.Length == 0) continue;
+            if (host == a || host.EndsWith("." + a, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>
+/// Endpoint filter: refuses the request unless a valid Turnstile token came with it in the <c>X-Turnstile-Token</c> header. Applied to
+/// the endpoint itself, so a direct API call without the widget is refused exactly like a browser one. When Turnstile is not
+/// configured or is switched off for the surface it does nothing.
+/// </summary>
+public sealed class TurnstileEndpointFilter(string surface, string action, bool failOpenWhenProviderDown) : IEndpointFilter
+{
+    public const string HeaderName = "X-Turnstile-Token";
+
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        var verifier = http.RequestServices.GetRequiredService<ITurnstileVerifier>();
+        if (!await verifier.IsEnforcedAsync(surface, http.RequestAborted)) return await next(context);
+
+        var token = http.Request.Headers[HeaderName].ToString();
+        var result = await verifier.VerifyAsync(surface, token, action, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted);
+        if (result.Passed) return await next(context);
+
+        if (result.Code == "provider_unavailable" && failOpenWhenProviderDown) return await next(context);
+
+        throw Refusal(result.Code);
+    }
+
+    /// <summary>The candidate-facing refusal for a failed check. Messages never name the provider, a token or a secret.</summary>
+    public static ApiException Refusal(string? code) => code switch
+    {
+        "provider_unavailable" => ApiException.ServiceUnavailable("turnstile_unavailable",
+            "We could not complete the security check just now. Please try again in a moment."),
+        "expired_or_replayed" => ApiException.Validation("turnstile_expired",
+            "The security check expired. Please complete it again and retry."),
+        "missing_token" => ApiException.Validation("turnstile_required",
+            "Please complete the security check and try again."),
+        _ => ApiException.Validation("turnstile_failed",
+            "The security check could not be verified. Please complete it again and retry."),
+    };
+}
+
+public static class TurnstileEndpointExtensions
+{
+    public static RouteHandlerBuilder RequireTurnstile(this RouteHandlerBuilder builder, string surface, string action, bool failOpenWhenProviderDown = false)
+        => builder.AddEndpointFilter(new TurnstileEndpointFilter(surface, action, failOpenWhenProviderDown));
+}

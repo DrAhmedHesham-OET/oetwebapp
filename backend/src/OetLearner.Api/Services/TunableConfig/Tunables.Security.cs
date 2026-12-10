@@ -249,6 +249,29 @@ public static partial class Tunables
         "How long an IP address lookup result (VPN/proxy/datacenter) is reused before the provider is asked again.",
         60, 1, 1440, "minutes");
 
+    // ── Cloudflare Turnstile (owner brief 10 Dec 2026) ─────────────────────────────────────────────────────────
+    public static readonly Tunable<bool> TurnstileEnforced = Bool(
+        "security.turnstile_enforced", AreaSecurity, "Turnstile enforcement",
+        "On (default): once the Turnstile site key and secret key are saved, the server refuses a sign-up, sign-in or free-trial claim whose Turnstile token is missing, invalid, expired or already used. Off: no Turnstile check is made anywhere. Until both keys are saved nothing is enforced, whatever this says.",
+        true);
+
+    public static readonly Tunable<bool> TurnstileOnSignUp = Bool(
+        "security.turnstile_signup", AreaSecurity, "Turnstile on sign-up",
+        "Require a Turnstile token to create an account (default on).", true);
+
+    public static readonly Tunable<bool> TurnstileOnSignIn = Bool(
+        "security.turnstile_signin", AreaSecurity, "Turnstile on sign-in",
+        "Require a Turnstile token to sign in with a password (default on). If Cloudflare itself cannot be reached, sign-in is allowed so paid learners are never locked out; a missing or invalid token is always refused.", true);
+
+    public static readonly Tunable<bool> TurnstileOnTrialClaim = Bool(
+        "security.turnstile_trial_claim", AreaSecurity, "Turnstile on the free-trial claim",
+        "Require a Turnstile token to claim the one-time free trial (default on). No credits are granted when the check cannot be made.", true);
+
+    public static readonly Tunable<IReadOnlyList<string>> TurnstileAllowedHostnames = Csv(
+        "security.turnstile_allowed_hostnames", AreaSecurity, "Turnstile allowed hostnames",
+        "Cloudflare reports the website that showed the widget. A token from any other website is refused. A name here also allows its sub-domains.",
+        "oetwithdrhesham.co.uk");
+
     public static readonly Tunable<int> SecurityDefaultMaxDevices = Int(
         "security.default_max_devices", AreaSecurity, "Trusted devices per account (default)",
         "How many approved devices an account keeps by default. A per-account override set by support still wins. Candidate help text may still quote 2.",
