@@ -1894,7 +1894,7 @@ async function ownerReviewCheck() {
     const d = await adminTry(`${AICC}/assets/${a.id}`);
     for (const v of (d?.versions ?? []).slice(0, 3)) {
       const o = await adminTry(`${AICC}/speaking/versions/${v.id}/owner-review`);
-      rows.push({ asset: a.id, version: v.id, status: v.status, marked: o?.marked ?? null, canMark: o?.canMark ?? null, reason: o?.reason ?? o?.error ?? null });
+      rows.push({ asset: a.id, title: String(a.title ?? ''), version: v.id, status: v.status, marked: o?.marked ?? null, canMark: o?.canMark ?? null, reason: o?.reason ?? o?.error ?? null });
     }
   }
   const clean = rows.filter((r) => r.status === 'code_validated' && r.canMark);
@@ -1907,8 +1907,12 @@ async function ownerReviewCheck() {
     try { await admin.post(`${AICC}/speaking/versions/${blockedRow.version}/owner-review`, {}); } catch (error) { code = error?.status ?? null; }
     check('OR2', `a ${blockedRow.status} version cannot be marked: HTTP ${code ?? 'none (it was accepted)'}`, code === 409 ? 'PASS' : 'FAIL');
   } else check('OR2', 'no version that has not passed the automatic checks was found to try', 'INFO');
-  const target = (process.env.QA_MARK_VERSION_ID || '').trim();
+  // 'first' = the first clean draft listed (owner: "Mark the first clean draft and test it", 10 Dec 2026).
+  const asked = (process.env.QA_MARK_VERSION_ID || '').trim();
+  const pick = asked === 'first' ? clean[0] : null;
+  const target = pick ? pick.version : asked;
   if (!target) return;
+  if (pick) say(`  first clean draft: "${pick.title}" asset ${pick.asset} version ${pick.version} (${pick.status})`);
   const marked = await admin.post(`${AICC}/speaking/versions/${target}/owner-review`, {});
   check('OR3', `version ${target} marked: ${marked?.marked} by ${marked?.markedBy ?? '?'} at ${marked?.markedAt ?? '?'}`, marked?.marked === true);
   const started = await admin.post(`${AICC}/speaking/versions/${target}/card-tests`, {});
