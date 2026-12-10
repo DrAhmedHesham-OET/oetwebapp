@@ -57,7 +57,7 @@ export function createAcceptance({ report, check }) {
     }
     const deviceId = deriveDeviceId(`${RUN_KEY}:${key}`);
     const signedIn = await http('POST', '/v1/auth/sign-in', { body: { email, password, rememberMe: false }, headers: { 'X-OET-Device-Id': deviceId } });
-    if (!signedIn.ok || !signedIn.json?.accessToken) throw new Error(`learner sign-in HTTP ${signedIn.status} ${signedIn.code ?? ''}`);
+    if (!signedIn.ok || !signedIn.json?.accessToken) throw new Error(`learner sign-in HTTP ${signedIn.status} ${signedIn.code ?? ''} mode=${signedIn.json?.mode ?? '-'} devices=${signedIn.json?.activeDeviceCount ?? '-'}/${signedIn.json?.maxDevices ?? '-'} secs=${signedIn.json?.secondsRemaining ?? '-'}`);
     learner.signIn = { status: signedIn.status };
     learner.token = signedIn.json.accessToken;
     learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
