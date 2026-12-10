@@ -49,6 +49,11 @@ export function createAcceptance({ report, check }) {
     const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} free trial check ${RUN_KEY}`, professionId, password });
     const learner = { key, userId, professionId, email };
     learners.push(learner);
+    // Production now scores the GitHub runner's datacenter address as a high-risk network and challenges every first sign-in with an e-mail code, which a
+    // harness cannot read. The audited per-user device exemption (the same admin control support uses) is applied to THIS disposable synthetic account only
+    // and withdrawn again before the account is purged.
+    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
+    learner.exempt = true;
     if (plan) {
       await admin.post(`/v1/admin/users/${userId}/access/packages`, {
         planCode: plan, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false,
@@ -71,6 +76,7 @@ export function createAcceptance({ report, check }) {
 
   async function purge() {
     for (const l of learners) {
+      if (l.exempt) await admin.post(`/v1/admin/users/${l.userId}/security/device-exemption`, { exempt: false }).then(() => { l.exempt = false; }).catch((e) => report.cleanup.push(`exemption NOT withdrawn for ${l.key}: ${safe(e)}`));
       await admin.post(`/v1/admin/users/${l.userId}/delete`, { reason: `Free trial acceptance ${RUN_KEY} cleanup` })
         .then(() => report.cleanup.push(`purged ${l.key}`))
         .catch((e) => report.cleanup.push(`NOT PURGED ${l.key} ${l.userId}: ${safe(e)}`));
