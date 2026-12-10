@@ -451,7 +451,15 @@ public partial class LearnerService
         // the same online order could otherwise run the completion twice before either marks the quote Completed.
         await using var releaseLock = await EmbeddingMaintenanceLock.TryAcquireAsync(
             db, HeldOrderLockKey(userId), (ILogger?)logger ?? NullLogger.Instance, ct);
-        if (releaseLock is null) return 0;
+        if (releaseLock is null)
+        {
+            // Another process holds this learner's release (or the lock state cannot be read): say so on the held orders.
+            var busyIds = await db.BillingQuotes.AsNoTracking()
+                .Where(q => q.UserId == userId && q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed)
+                .Select(q => q.Id).Take(5).ToListAsync(ct);
+            foreach (var busyId in busyIds) await RecordReleaseSkipAsync(userId, busyId, "release_lock_busy_or_unreadable");
+            return 0;
+        }
 
         var heldIds = await db.BillingQuotes.AsNoTracking()
             .Where(q => q.UserId == userId && q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed)
