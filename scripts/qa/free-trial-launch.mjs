@@ -239,6 +239,74 @@ async function catalogueReport(admin) {
   if (professions) console.log('INFO  CR5 professions: ' + JSON.stringify((professions.items ?? professions).map?.((p) => p.id ?? p.code) ?? professions).slice(0, 600));
 }
 
+// Owner brief 10 Dec 2026, section 3 (3 / 3 / 3 / 3): the first three Listening tests, the first three Atlas Reading tests, and three Writing and three
+// Speaking items per OET profession. Applies through the audited admin content endpoints; deactivates (never deletes) the rows it leaves out so
+// history stays; never switches the trial on. Reads the library order from the admin search, keeps the chosen rows in sort order 1, 2, 3.
+async function catalogue3333(admin) {
+  const before = await admin.get(BASE);
+  check('C3-0', 'the trial is OFF before the catalogue is trimmed', before.live === false && before.master === false);
+  let listed = await admin.get(`${BASE}/content`);
+  let items = listed.items ?? [];
+  const patch = (id, body) => admin.patch(`${BASE}/content/${encodeURIComponent(id)}`, body);
+  const failed = [];
+
+  // Listening: Atlas "Listening Sample Test 1, 2, 3".
+  const keepL = (i) => /Listening Sample Test (1|2|3)$/i.test(i.title);
+  // Reading: "Atlas Practice Series 1 / 02 / 03" (add Atlas 03 from the library if it is not in the catalogue yet).
+  const atlasNo = (t) => { const m = /Atlas Practice Series 0?(\d+)\b/i.exec(t); return m ? Number(m[1]) : null; };
+  const readingKept = items.filter((i) => i.skill === 'reading' && [1, 2, 3].includes(atlasNo(i.title)));
+  const have = new Set(readingKept.map((i) => atlasNo(i.title)));
+  for (const n of [1, 2, 3].filter((x) => !have.has(x))) {
+    const found = await admin.get(`${BASE}/content/search?skill=reading&professionId=all&q=${encodeURIComponent(`Atlas Practice Series ${String(n).padStart(2, '0')}`)}`);
+    const hit = (found.items ?? found ?? []).find((p) => atlasNo(p.title) === n);
+    if (!hit) { failed.push(`atlas ${n} not found in the library`); continue; }
+    try { await admin.post(`${BASE}/content`, { skill: 'reading', professionId: 'all', contentId: hit.contentId, approve: true }); }
+    catch (error) { failed.push(`add atlas ${n}: ${safe(error)}`); }
+  }
+  listed = await admin.get(`${BASE}/content`); items = listed.items ?? [];
+
+  const plan = []; // [row, active, sortOrder]
+  for (const skill of ['listening', 'reading']) {
+    const rows = items.filter((i) => i.skill === skill);
+    const kept = rows.filter((i) => (skill === 'listening' ? keepL(i) : [1, 2, 3].includes(atlasNo(i.title))))
+      .sort((a, b) => (skill === 'reading' ? atlasNo(a.title) - atlasNo(b.title) : a.title.localeCompare(b.title, 'en', { numeric: true })));
+    kept.forEach((r, k) => plan.push([r, true, k + 1]));
+    rows.filter((r) => !kept.includes(r)).forEach((r) => plan.push([r, false, r.sortOrder]));
+  }
+  for (const skill of ['writing', 'speaking']) {
+    const byProfession = {};
+    for (const r of items.filter((i) => i.skill === skill)) (byProfession[r.professionId] ??= []).push(r);
+    for (const rows of Object.values(byProfession)) {
+      rows.sort((a, b) => a.sortOrder - b.sortOrder);
+      const act = rows.filter((r) => r.active && r.qualityApproved);
+      act.forEach((r, k) => plan.push([r, k < 3, k < 3 ? k + 1 : r.sortOrder]));
+    }
+  }
+  let changed = 0;
+  for (const [row, active, sortOrder] of plan) {
+    if (row.active === active && row.sortOrder === sortOrder && (active ? row.qualityApproved : true)) continue;
+    try { await patch(row.id, { active, sortOrder, ...(active ? { qualityApproved: true } : {}) }); changed += 1; }
+    catch (error) { failed.push(`${row.skill}/${row.professionId}/${String(row.id).slice(0, 10)}: ${safe(error)}`); }
+  }
+  check('C3-1', 'every change was applied', failed.length === 0, `changed ${changed} row(s); failed ${failed.length}${failed.length ? ` (${failed.slice(0, 6).join('; ')})` : ''}`);
+
+  listed = await admin.get(`${BASE}/content`); items = listed.items ?? [];
+  const usable = items.filter((i) => i.active && i.qualityApproved && i.published);
+  const perGroup = {};
+  for (const i of usable) { const k = `${i.skill}/${i.professionId}`; perGroup[k] = (perGroup[k] ?? 0) + 1; }
+  check('C3-2', 'Listening has exactly 3 and Reading exactly 3 usable items (profession "all")', perGroup['listening/all'] === 3 && perGroup['reading/all'] === 3, `listening ${perGroup['listening/all']}, reading ${perGroup['reading/all']}`);
+  const over = Object.entries(perGroup).filter(([, n]) => n > 3);
+  check('C3-3', 'no skill and profession holds more than 3', over.length === 0, over.map(([k, n]) => `${k}=${n}`).join(', '));
+  const profs = ['medicine', 'nursing', 'dentistry', 'pharmacy', 'physiotherapy', 'veterinary', 'dietetics', 'occupational-therapy', 'optometry', 'podiatry', 'radiography', 'speech-pathology'];
+  for (const skill of ['writing', 'speaking']) {
+    const gaps = profs.filter((p) => (perGroup[`${skill}/${p}`] ?? 0) < 3);
+    check(`C3-${skill}`, `${skill}: every one of the 12 OET professions has 3 usable items`, gaps.length === 0, gaps.length ? `gaps: ${gaps.map((g) => `${g}=${perGroup[`${skill}/${g}`] ?? 0}`).join(', ')}` : '12 of 12');
+  }
+  console.log('INFO  C3-4 chosen Listening/Reading: ' + usable.filter((i) => ['listening', 'reading'].includes(i.skill)).sort((a, b) => a.skill.localeCompare(b.skill) || a.sortOrder - b.sortOrder).map((i) => `[${i.skill} ${i.sortOrder} ${String(i.contentId).slice(0, 10)} ${i.title}]`).join(' '));
+  const after = await admin.get(BASE);
+  check('C3-5', 'trimming the catalogue left the trial OFF', after.live === false && after.master === false);
+}
+
 export async function main() {
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
   try {
@@ -247,6 +315,7 @@ export async function main() {
     if (PHASES.has('free-trial-shortlist')) await shortlist(admin);
     if (PHASES.has('free-trial-catalogue')) await populateCatalogue(admin);
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
+    if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
   } catch (error) {
     check('ABORT', 'the run could not finish', false, safe(error));
   } finally {
