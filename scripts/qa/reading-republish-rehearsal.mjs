@@ -55,6 +55,20 @@ async function learnerSession(email, password, deviceId) {
   };
 }
 
+// A cloned paper starts every question in Draft; publishing needs each one at Published (the normal review chain, no override).
+const REVIEW_CHAIN = [1, 2, 3, 4, 5]; // AcademicReview, MedicalReview, LanguageReview, Pilot, Published
+async function advanceToPublished(admin, paperId, questions) {
+  for (const q of questions) {
+    for (const toState of REVIEW_CHAIN) {
+      const r = await adm(() => admin.post(`/v1/admin/papers/${paperId}/reading/questions/${q.id}/review-transition`, {
+        toState, note: 'Owner-ordered Reading republish rehearsal (test copy)', isAdminOverride: false,
+      }));
+      if (!r.ok && !/already in|Cannot transition/i.test(r.err ?? '')) { return `question ${q.displayOrder ?? ''}: ${r.err}`; }
+    }
+  }
+  return null;
+}
+
 const code = (r) => `HTTP ${r.status} ${r.json?.code ?? ''}`.trim();
 const diffKeys = (a, b) => [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])]
   .filter((k) => JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k]));
@@ -78,6 +92,10 @@ export async function main() {
     testPaper = clone.json.paperId;
     report.info.testPaperId = testPaper;
 
+    const structure = await adm(() => admin.get(`/v1/admin/papers/${testPaper}/reading/structure`));
+    const allQuestions = (structure.json?.parts ?? []).flatMap((p) => p.questions ?? []);
+    const advanceError = await advanceToPublished(admin, testPaper, allQuestions);
+    check('S1b', 'every copied question advanced to Published through the normal review chain', !advanceError, advanceError ?? `${allQuestions.length} questions`);
     const pub1 = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/publish`));
     if (!check('S2', 'test copy published', pub1.ok, pub1.err)) return;
     const vis = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/candidate-visible?visible=true`));
@@ -89,7 +107,6 @@ export async function main() {
     const snap1 = exp1.json?.paper_revisions?.find((r) => r.paper_id === testPaper && r.is_current);
     check('S5', 'publish stored the answer-key snapshot of revision 1', snap1?.snapshot_present === true, `snapshot_present=${snap1?.snapshot_present}`);
 
-    const structure = await adm(() => admin.get(`/v1/admin/papers/${testPaper}/reading/structure`));
     const parts = Object.fromEntries((structure.json?.parts ?? []).map((p) => [p.partCode, p]));
     const qA = parts.A?.questions ?? [];
     const qB = parts.B?.questions ?? [];
@@ -164,6 +181,8 @@ export async function main() {
       ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify('rrh changed key'),
     }));
     check('R2', 'one Part A answer key changed on the unpublished copy', upsert.ok, upsert.err);
+    // An edited question may drop back to Draft; take it through the same review chain again before the republish.
+    await advanceToPublished(admin, testPaper, [{ id: changed.id, displayOrder: 'changed' }]);
     const pub2 = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/publish`));
     check('R3', 'copy republished', pub2.ok, pub2.err);
     const exp2 = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper] }));
