@@ -21,6 +21,20 @@
 // learners; the personal assessments are marked by the admin. No payment is made. At the end it retires the set, purges
 // every disposable account, deactivates the mentors and restores every setting it changed. Prints ids, states, scores
 // and counts only.
+//
+// Completion flows (owner's development closeout brief of 10 Dec 2026, section 08 M1: "complete Standard + Virtual,
+// Standard + Mentor, Personal + Virtual and Personal + Mentor integrations from entitlement to report ... use approved
+// fixtures ... no fresh Speaking QA"). They run ONLY when named, with the environment variable MEC_FLOWS (comma list, e.g.
+// MEC_FLOWS=smf,svf,pvf; unset = the nine flows above, exactly as before):
+//   SMF   Standard Writing + Real Mentor taken to the FULL four-score result: mentor appointment, completion, published
+//         Speaking assessment, final result, PDF, e-mail once, dashboard equal.
+//   SVF   Standard Writing + Virtual Speaking taken to the full four-score result: the virtual session is started and then
+//         completed with the staff test fixture POST /v1/admin/mock-exams/sittings/{id}/test-fixture/virtual-speaking
+//         (admin-only, MEC-TEST sets only, refused while the Centre is public; it writes only what a finished session
+//         writes and runs the real sync, so the score release, result record, PDF, e-mail and dashboard are the real ones).
+//   PVF   Personal Writing + Virtual Speaking taken to the full four-score result the same way.
+// SMF and SVF make two real Writing Assessment grades (the normal pipeline); PVF is marked by the admin. No live-voice
+// session and no Speaking provider call is made.
 //   node scripts/qa/mock-exam-full-run.mjs
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -141,7 +155,16 @@ async function waitFor(what, fn, { tries = 40, every = 15_000 } = {}) {
 }
 const settle = (promise) => promise.catch(() => null);
 
+const DEFAULT_FLOWS = ['main', 'sm', 'sv', 'pv', 'inv1', 'inv2', 'inv3', 'cc', 'tb'];
+const COMPLETION_FLOWS = ['smf', 'svf', 'pvf'];
+
 export async function main() {
+  const requested = (process.env.MEC_FLOWS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const unknownFlows = requested.filter((f) => ![...DEFAULT_FLOWS, ...COMPLETION_FLOWS].includes(f));
+  if (unknownFlows.length) throw new Error(`unknown MEC_FLOWS entries: ${unknownFlows.join(', ')}`);
+  const active = requested.length ? [...new Set(requested)] : DEFAULT_FLOWS;
+  const runs = (name) => active.includes(name);
+  report.info.flows = active;
   const admin = await session(process.env.OET_ADMIN_EMAIL, process.env.OET_ADMIN_PASSWORD, deriveDeviceId(`${RUN_KEY}:mec-admin`));
   const ciLearner = (process.env.OET_CI_LEARNER_EMAIL || '').trim();
   const users = [];
@@ -233,7 +256,7 @@ export async function main() {
       return { key, id: u.id, email, password };
     };
     const L = {};
-    for (const key of ['full', 'sm', 'sv', 'pv', 'inv1', 'inv2', 'inv3', 'cc', 'tb']) L[key] = await newLearner(key);
+    for (const key of active.map((f) => (f === 'main' ? 'full' : f))) L[key] = await newLearner(key);
 
     const defaults = {
       'mockexams.staff_emails': ciLearner,
@@ -281,6 +304,7 @@ export async function main() {
     const mentorB = await newMentor('b');
     const mentorC = await newMentor('c');
     check('M1', 'three disposable mentors with availability', Boolean(mentorA && mentorB && mentorC));
+    const mentorD = runs('smf') ? await newMentor('d') : null;
 
     const grant = async (learner, kinds) => {
       for (const kind of kinds) {
@@ -305,7 +329,7 @@ export async function main() {
     };
     const messagesOf = async (sid, kind) => ((await detailOf(sid)).messages || []).filter((m) => m.kind === kind);
     // The policy endpoint sits behind the release gate, so a staff-listed learner reads it (an admin is not staff-listed).
-    const policy = await must(await (await signIn(L.full))('GET', '/v1/mock-exams/policy'), 'policy');
+    const policy = await must(await (await signIn(Object.values(L)[0]))('GET', '/v1/mock-exams/policy'), 'policy');
     const policyVersion = policy.version ?? policy.policyVersion;
 
     // ── Answer keys of the test papers (admin structure; the learner never sees them) ──
@@ -852,11 +876,164 @@ export async function main() {
       report.notCovered.push('Tutor Book digital reservation on a PAID order: needs a real payment (recorded in the same transaction as the order)');
     };
 
-    const flows = { main: flowMain, sm: flowSM, sv: flowSV, pv: flowPV, inv1: flowInv1, inv2: flowInv2, inv3: flowInv3, cc: flowCC, tb: flowTB };
-    const outcomes = await Promise.allSettled(Object.values(flows).map((fn) => fn()));
-    Object.keys(flows).forEach((name, i) => {
+    // ── 3h. Completion flows (closeout brief of 10 Dec 2026, M1): each Writing/Speaking route pair taken to the FULL four-score result ──
+    const applyFixture = (sid, scaled, reason) => admin('POST', `/v1/admin/mock-exams/sittings/${sid}/test-fixture/virtual-speaking`, { combinedScaled: scaled, reason });
+    /**
+     * Waits for the published four-score result of a completed Mock and checks it, end to end, against the figures every earlier
+     * step showed: the two assessors' scores, the Listening/Reading figures after the written exam, the dashboard, the Statement
+     * PDF (candidate and admin), the result e-mail (once) and the unit balances.
+     */
+    const assertFullResult = async (p, me, sid, run, lr, want) => {
+      const final = await waitFor('published result', async () => { const v = await sitting(me, sid); return v.result ? v : null; }, { tries: 24, every: 10_000 });
+      const res = final.result;
+      (report.info.results ??= {})[p.replace(/-$/, '')] = { state: final.state, status: res.status, listening: res.listening, reading: res.reading, writing: res.writing, speaking: res.speaking };
+      check(`${p}P1`, 'whole Mock published with all four scores (a complete statement)', final.state === 'published' && res.status === 'complete' && res.isFullStatement !== false
+        && [res.listening, res.reading, res.writing, res.speaking].every((x) => Number.isFinite(x?.scaled)), `${final.state}/${res.status}`);
+      check(`${p}P2`, 'Writing and Speaking results equal the scores shown when each was released', res.writing?.scaled === want.writingScaled && res.writing?.grade === gradeOf(want.writingScaled)
+        && res.speaking?.scaled === want.speakingScaled && res.speaking?.grade === gradeOf(want.speakingScaled),
+        `W ${res.writing?.scaled} ${res.writing?.grade} (want ${want.writingScaled}); S ${res.speaking?.scaled} ${res.speaking?.grade} (want ${want.speakingScaled})`);
+      check(`${p}P2b`, 'final Listening/Reading equal the figures shown after the written exam (30/42 and 18/42 against the approved mapping)', res.listening?.raw === lr.eL.raw && res.listening?.scaled === lr.eL.scaled && res.listening?.grade === lr.eL.grade
+        && res.reading?.raw === lr.eR.raw && res.reading?.scaled === lr.eR.scaled && res.reading?.grade === lr.eR.grade);
+      if (want.writingFeedback) {
+        const fb = section(final, 'writing').feedback;
+        check(`${p}P3`, 'candidate sees written + voice Writing feedback', Boolean(fb?.written) && fb?.hasVoice === true);
+      }
+      const lOpen = await me('GET', `/v1/listening-papers/attempts/${run.lAttemptId}/review`);
+      check(`${p}P4`, 'Listening review opens once the Mock is complete', lOpen.ok, brief(lOpen));
+      const pdf = await pdfOf(me, sid);
+      check(`${p}P5`, 'Statement PDF downloads', pdf.ok, pdf.detail);
+      const adminPdf = await admin.raw('GET', `/v1/admin/mock-exams/sittings/${sid}/statement.pdf`, {});
+      check(`${p}P6`, 'admin statement PDF downloads', adminPdf.ok, `HTTP ${adminPdf.status}`);
+      const dash = await must(await me('GET', '/v1/mock-exams/dashboard'), 'dashboard');
+      const fullMock = (dash.balances || []).find((b) => b.kind === 'full_mock');
+      check(`${p}P7`, 'the Full Mock unit is spent (one sitting, one unit)', (fullMock?.available ?? -1) === 0 && (fullMock?.inUse ?? 0) === 1 && (fullMock?.granted ?? 0) === 1, JSON.stringify(fullMock ?? {}));
+      if (want.mentorUnit) {
+        const unit = (dash.balances || []).find((b) => b.kind === 'speaking_mentor');
+        check(`${p}P7b`, 'the Real Speaking Mentor unit is spent (not returned)', (unit?.available ?? -1) === 0, JSON.stringify(unit ?? {}));
+      }
+      const sent = await resultEmailSent(sid);
+      check(`${p}P8`, 'result e-mail delivered once (status sent)', sent?.length === 1, sent ? `${sent.length} ${sent.map((m) => m.status).join(',')}` : JSON.stringify((await messagesOf(sid, 'result_ready')).map((m) => m.status)));
+      const direct = await must(await me('GET', `/v1/mock-exams/sittings/${sid}/result`), 'result');
+      check(`${p}P9`, 'the result page record equals the sitting result', sameResult(direct.result, res));
+      const histRow = (dash.history || []).find((h) => h.sittingId === sid);
+      check(`${p}P10`, 'the dashboard history (and its chart) shows the same scores', sameResult(histRow, res));
+      check(`${p}P11`, 'the result carries the practice disclaimer', /not an official OET result/i.test(res.label || ''), res.label);
+    };
+
+    // Standard Writing + Real Mentor, to the full result.
+    const flowSMF = async () => {
+      const p = 'SMF-';
+      const learner = L.smf;
+      await grant(learner, ['full_mock', 'speaking_mentor']);
+      const me = await signIn(learner);
+      await must(await me('POST', '/v1/mock-exams/acknowledge-computer-based'), 'acknowledge');
+      const sid = (await must(await me('POST', '/v1/mock-exams/sittings', { writingRoute: 'standard', speakingRoute: 'mentor', timezone: 'UTC' }), 'create sitting')).id;
+      const run = await lrw(p, me, sid, { listenTarget: 30, readTarget: 18 });
+      const lr = expectLR(run.afterW, run);
+      check(`${p}W4`, 'learner view shows the exact Listening and Reading raw, scaled score and grade straight after the written exam', lr.ok && run.lKey.raw === 30 && run.rKey.raw === 18, lr.detail);
+      const slots = await slotsFor(me, sid, mentorD);
+      check(`${p}S1`, 'mentor slots offered after the written exam', slots.length > 0, `${slots.length} slots`);
+      const booked = await bookSlot(me, sid, mentorD, slots[0]);
+      const bookingId = booked.booking?.id;
+      check(`${p}S2`, 'Speaking appointment booked', Boolean(bookingId) && booked.booking?.status === 'confirmed', booked.booking?.startUtc);
+
+      const scored = await standardWritingScored(me, sid);
+      const sw = section(scored, 'writing');
+      check(`${p}W6`, 'Standard Writing score shown when ready, before Speaking; no final result', Number.isFinite(sw.scaledScore) && sw.scaledScore % 10 === 0 && sw.grade === gradeOf(sw.scaledScore)
+        && !scored.result && section(scored, 'speaking').scaledScore == null, `${sw.scaledScore} ${sw.grade}`);
+
+      const waitMs = Date.parse(booked.booking.startUtc) + 10.5 * 60_000 - Date.now();
+      console.log(`${p}waiting ${Math.max(0, Math.round(waitMs / 60_000))} min for the Speaking appointment to pass`);
+      if (waitMs > 0) await sleep(waitMs);
+      const done = await admin('POST', `/v1/admin/mock-exams/bookings/${bookingId}/complete`);
+      check(`${p}S3`, 'mentor session confirmed as completed', done.ok, brief(done));
+      const sq = await must(await admin('GET', '/v1/admin/mock-exams/assessments?component=speaking'), 'speaking queue');
+      const sa = (sq.items || []).find((a) => a.reference === run.reference);
+      check(`${p}S4`, 'Speaking assessment queued for the mentor', Boolean(sa));
+      if (!sa) throw new Error('speaking assessment missing');
+      await must(await admin('PUT', `/v1/admin/mock-exams/assessments/${sa.id}/draft`, {
+        criteria: { intelligibility: 4, fluency: 4, appropriateness: 4, grammar_expression: 4, relationship_building: 2, patient_perspective: 2, structure: 2, information_gathering: 2, information_giving: 2 },
+        writtenFeedback: 'Staff test feedback: clear speech and good structure; explore the patient\'s concerns earlier and check understanding before closing.',
+      }), 'speaking draft');
+      const sPub = await admin('POST', `/v1/admin/mock-exams/assessments/${sa.id}/publish`);
+      check(`${p}S5`, 'Speaking assessment published (scaled score derived from the criteria)', sPub.ok && Number.isFinite(sPub.json?.scaledScore), brief(sPub) + ` scaled ${sPub.json?.scaledScore ?? ''}`);
+      await assertFullResult(p, me, sid, run, lr, { writingScaled: sw.scaledScore, speakingScaled: sPub.json?.scaledScore, mentorUnit: true });
+    };
+
+    // Standard Writing + Virtual Speaking, to the full result (virtual session completed by the staff test fixture).
+    const flowSVF = async () => {
+      const p = 'SVF-';
+      const learner = L.svf;
+      await grant(learner, ['full_mock']);
+      const me = await signIn(learner);
+      await must(await me('POST', '/v1/mock-exams/acknowledge-computer-based'), 'acknowledge');
+      const sid = (await must(await me('POST', '/v1/mock-exams/sittings', { writingRoute: 'standard', speakingRoute: 'virtual', timezone: 'UTC' }), 'create sitting')).id;
+      const run = await lrw(p, me, sid, { listenTarget: 30, readTarget: 18 });
+      check(`${p}V1`, 'straight to virtual Speaking: no score shown before it', run.afterW.state === 'awaiting_speaking' && ['listening', 'reading', 'writing'].every((c) => hidden(section(run.afterW, c))), run.afterW.state);
+      const notRunning = await applyFixture(sid, 350, 'fixture before the virtual session started');
+      check(`${p}X0`, 'the fixture is refused before the virtual session has started', !notRunning.ok && code(notRunning) === 'mock_exam_fixture_not_running', brief(notRunning));
+      const start = await me('POST', `/v1/mock-exams/sittings/${sid}/speaking/virtual/start`);
+      const route = start.json?.launchRoute ?? '';
+      check(`${p}V2`, 'virtual Speaking opens the exam-centre Speaking exam directly', start.ok && route.startsWith('/speaking/exam/') && route.includes(`sittingId=${sid}`), brief(start));
+      const running = await sitting(me, sid);
+      check(`${p}V3`, 'scores stay hidden while virtual Speaking runs', section(running, 'speaking').state === 'in_progress' && ['listening', 'reading', 'writing'].every((c) => hidden(section(running, c))), section(running, 'speaking').state);
+
+      const byLearner = await me('POST', `/v1/admin/mock-exams/sittings/${sid}/test-fixture/virtual-speaking`, { combinedScaled: 350, reason: 'a candidate must not be able to do this' });
+      check(`${p}X1`, 'a candidate cannot call the fixture', !byLearner.ok && byLearner.status >= 400 && byLearner.status < 500, brief(byLearner));
+      const noReason = await applyFixture(sid, 350, '');
+      check(`${p}X2`, 'the fixture is refused without a reason', !noReason.ok && code(noReason) === 'mock_exam_reason_required', brief(noReason));
+      const badScore = await applyFixture(sid, 355, 'invalid figure');
+      check(`${p}X3`, 'the fixture is refused for a score that is not 0-500 in steps of 10', !badScore.ok && code(badScore) === 'mock_exam_fixture_score', brief(badScore));
+      const applied = await applyFixture(sid, 350, `Mock Exam Centre completion run ${RUN_KEY}: staff test fixture, no live-voice session`);
+      check(`${p}X4`, 'staff test fixture completes the running virtual Speaking session (350)', applied.ok && applied.json?.fixture === true, brief(applied));
+      const twice = await applyFixture(sid, 350, 'second application');
+      check(`${p}X5`, 'a second application is refused (the session is finished)', !twice.ok && code(twice) === 'mock_exam_fixture_not_running', brief(twice));
+      const det = await detailOf(sid);
+      check(`${p}X6`, 'the fixture is recorded in the sitting audit trail', (det.events || []).some((e) => e.kind === 'speaking_virtual_fixture'));
+
+      const afterS = await waitFor('virtual Speaking scored', async () => { const v = await sitting(me, sid); return section(v, 'speaking').state === 'scored' ? v : null; }, { tries: 12, every: 5_000 });
+      check(`${p}V4`, 'Speaking scored at 350 (grade B) straight from the finished session', section(afterS, 'speaking').scaledScore === 350 && section(afterS, 'speaking').grade === 'B', `${section(afterS, 'speaking').scaledScore} ${section(afterS, 'speaking').grade}`);
+      const lr = expectLR(afterS, run);
+      check(`${p}V5`, 'Listening and Reading appear once virtual Speaking is no longer pending, with the exact figures', lr.ok && run.lKey.raw === 30 && run.rKey.raw === 18, lr.detail);
+      const scored = await standardWritingScored(me, sid);
+      const sw = section(scored, 'writing');
+      check(`${p}V6`, 'Standard Writing score shown once ready', Number.isFinite(sw.scaledScore) && sw.scaledScore % 10 === 0 && sw.grade === gradeOf(sw.scaledScore), `${sw.scaledScore} ${sw.grade}`);
+      await assertFullResult(p, me, sid, run, lr, { writingScaled: sw.scaledScore, speakingScaled: 350 });
+    };
+
+    // Personal Writing + Virtual Speaking, to the full result (virtual session completed by the staff test fixture).
+    const flowPVF = async () => {
+      const p = 'PVF-';
+      const learner = L.pvf;
+      await grant(learner, ['full_mock', 'writing_personal']);
+      const me = await signIn(learner);
+      await must(await me('POST', '/v1/mock-exams/acknowledge-computer-based'), 'acknowledge');
+      const sid = (await must(await me('POST', '/v1/mock-exams/sittings', { writingRoute: 'personal', speakingRoute: 'virtual', timezone: 'UTC' }), 'create sitting')).id;
+      const run = await lrw(p, me, sid, { listenTarget: 30, readTarget: 18 });
+      check(`${p}V1`, 'straight to virtual Speaking: no score shown before it', run.afterW.state === 'awaiting_speaking' && ['listening', 'reading'].every((c) => hidden(section(run.afterW, c))), run.afterW.state);
+      await markPersonalWriting(p, run.reference, 300);
+      const waiting = await sitting(me, sid);
+      check(`${p}V2`, 'a published Writing score stays hidden while virtual Speaking is still to be taken', ['listening', 'reading', 'writing'].every((c) => hidden(section(waiting, c))), JSON.stringify(section(waiting, 'writing').scaledScore));
+      const start = await me('POST', `/v1/mock-exams/sittings/${sid}/speaking/virtual/start`);
+      check(`${p}V3`, 'virtual Speaking started', start.ok && String(start.json?.launchRoute ?? '').startsWith('/speaking/exam/'), brief(start));
+      const applied = await applyFixture(sid, 350, `Mock Exam Centre completion run ${RUN_KEY}: staff test fixture, no live-voice session`);
+      check(`${p}X1`, 'staff test fixture completes the running virtual Speaking session (350)', applied.ok && applied.json?.fixture === true, brief(applied));
+      const afterS = await waitFor('virtual Speaking scored', async () => { const v = await sitting(me, sid); return section(v, 'speaking').state === 'scored' ? v : null; }, { tries: 12, every: 5_000 });
+      check(`${p}V4`, 'Speaking scored at 350 (grade B)', section(afterS, 'speaking').scaledScore === 350 && section(afterS, 'speaking').grade === 'B', `${section(afterS, 'speaking').scaledScore} ${section(afterS, 'speaking').grade}`);
+      const lr = expectLR(afterS, run);
+      check(`${p}V5`, 'Listening and Reading appear with the exact figures once virtual Speaking is no longer pending', lr.ok && run.lKey.raw === 30 && run.rKey.raw === 18, lr.detail);
+      await assertFullResult(p, me, sid, run, lr, { writingScaled: 300, speakingScaled: 350, writingFeedback: true });
+    };
+
+    const flows = { main: flowMain, sm: flowSM, sv: flowSV, pv: flowPV, inv1: flowInv1, inv2: flowInv2, inv3: flowInv3, cc: flowCC, tb: flowTB, smf: flowSMF, svf: flowSVF, pvf: flowPVF };
+    const picked = Object.entries(flows).filter(([name]) => active.includes(name));
+    const outcomes = await Promise.allSettled(picked.map(([, fn]) => fn()));
+    picked.forEach(([name], i) => {
       if (outcomes[i].status === 'rejected') check(`${name}-ABORT`, `flow ${name} ran to the end`, false, outcomes[i].reason?.message ?? String(outcomes[i].reason));
     });
+    if (COMPLETION_FLOWS.some(runs)) {
+      report.notCovered.push('virtual Speaking in the completion flows is finished by the admin-only staff test fixture (no live-voice session, no Speaking provider call); a real session, its scoring by the Speaking engine and its 15-minute deadline stay live UAT');
+    }
 
     // ── 4. Scoring self-check (every 0-500 mapping, canonical record) ─────────────────────────────────────────────
     const sc = await admin('POST', '/v1/admin/mock-exams/scoring-self-check');
@@ -866,7 +1043,7 @@ export async function main() {
     report.notCovered.push(
       'purchases of the 1/3/5 Full Mock packs and upgrades: no Mock prices are set (owner decision)',
       'expiry of a lot: needs the validity period to pass',
-      'personal Writing overdue alert: the shortest deadline is 1 hour (the Speaking overdue alert is checked)',
+      ...(runs('main') ? ['personal Writing overdue alert: the shortest deadline is 1 hour (the Speaking overdue alert is checked)'] : ['the main flow was not part of this run: its Speaking overdue alert, booking reminders and Zoom checks were not repeated']),
       'Statement PDF and e-mail layout: rendered from the same result record checked in P9/P10; their visual layout is owner QA',
     );
   } finally {

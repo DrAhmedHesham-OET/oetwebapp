@@ -22,6 +22,7 @@ public static class MockExamEndpoints
 
     public sealed record ProblemRequest(string? Kind, string? Note);
     public sealed record ReasonRequest(string? Reason);
+    public sealed record VirtualSpeakingFixtureRequest(int? CombinedScaled, string? Reason);
     public sealed record TimezoneRequest(string? Timezone);
 
     private static string Uid(HttpContext http) => http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw ApiException.Unauthorized("unauthorized", "Sign in again.");
@@ -192,6 +193,9 @@ public static class MockExamEndpoints
             => Results.Ok(await s.ReopenSpeakingAsync(id, Uid(http), req.Reason ?? string.Empty, ct))).WithAdminWrite(Manage);
         g.MapPost("/sittings/{id}/close-speaking", async (string id, ReasonRequest req, HttpContext http, MockExamService s, CancellationToken ct)
             => Results.Ok(await s.AdminCloseSpeakingAsync(id, Uid(http), req.Reason ?? string.Empty, ct))).WithAdminWrite(Manage);
+        // Staff test fixture (owner brief 10 Dec 2026): completes a running virtual Speaking session of a MEC-TEST sitting; refused while the Centre is public.
+        g.MapPost("/sittings/{id}/test-fixture/virtual-speaking", async (string id, VirtualSpeakingFixtureRequest req, HttpContext http, MockExamService s, CancellationToken ct)
+            => Results.Ok(await s.AdminApplyVirtualSpeakingFixtureAsync(id, Uid(http), req.CombinedScaled, req.Reason ?? string.Empty, ct))).WithAdminWrite(Manage);
         g.MapPost("/sittings/{id}/retry-writing", async (string id, HttpContext http, MockExamService s, CancellationToken ct)
             => Results.Ok(await s.RetryStandardWritingAsync(id, Uid(http), ct))).WithAdminWrite(Manage);
         g.MapGet("/sittings/{id}/speaking/slots", async (string id, MockExamService s, CancellationToken ct)

@@ -701,4 +701,46 @@ public sealed partial class MockExamService
         await SyncSittingAsync(sittingId, ct);
         return new { closed = true };
     }
+
+    /// <summary>
+    /// Staff test fixture (owner brief of 10 Dec 2026: "use approved fixtures ... no fresh Speaking QA"). Completes a RUNNING Live
+    /// Virtual Patient session of a staff TEST sitting with a stated combined score, so the Standard + Virtual and Personal + Virtual
+    /// routes can be taken to their full four-score result without a live voice session. It writes only what a finished session
+    /// writes (state, completion time, combined scaled snapshot) and then runs the normal sitting sync, so the score release, the
+    /// result record, the PDF, the e-mail and the dashboard are the real ones. Refused for a real learner's sitting (the set must be
+    /// a MEC-TEST set), refused while the Centre is public, refused unless the virtual session has started, audited with the reason
+    /// and the figure. It calls no provider and bills nothing.
+    /// </summary>
+    public async Task<object> AdminApplyVirtualSpeakingFixtureAsync(string sittingId, string adminId, int? combinedScaled, string reason, CancellationToken ct)
+    {
+        if (MockExamRelease.Mode == MockExamRelease.Public)
+            throw ApiException.Conflict("mock_exam_fixture_public", "Test fixtures are available only while the Centre is not public.");
+        if (string.IsNullOrWhiteSpace(reason)) throw ApiException.Validation("mock_exam_reason_required", "Give a reason.");
+        if (combinedScaled is not { } figure || figure < 0 || figure > 500 || figure % 10 != 0)
+            throw ApiException.Validation("mock_exam_fixture_score", "The combined score must be 0 to 500 in steps of 10.");
+
+        var sitting = await db.MockExamSittings.FirstOrDefaultAsync(s => s.Id == sittingId, ct)
+            ?? throw ApiException.NotFound("mock_exam_sitting_not_found", "Mock not found.");
+        if (!sitting.SetCode.StartsWith("MEC-TEST-", StringComparison.OrdinalIgnoreCase))
+            throw ApiException.Conflict("mock_exam_fixture_test_set_only", "A fixture can be applied only to a sitting of a staff test set.");
+        if (sitting.SpeakingRoute != MockExamRoutes.SpeakingVirtual)
+            throw ApiException.Conflict("mock_exam_speaking_route", "This Mock uses a Real Speaking Mentor appointment.");
+        var section = await db.MockExamSections.FirstAsync(s => s.SittingId == sittingId && s.Component == MockExamComponents.Speaking, ct);
+        if (section.State != MockExamSectionStates.InProgress || string.IsNullOrWhiteSpace(section.ContentAttemptId))
+            throw ApiException.Conflict("mock_exam_fixture_not_running", "The virtual Speaking session must have started and not finished.");
+        var exam = await db.SpeakingExamSessions.FirstOrDefaultAsync(e => e.Id == section.ContentAttemptId && e.UserId == sitting.UserId, ct)
+            ?? throw ApiException.NotFound("mock_exam_fixture_exam_missing", "The virtual Speaking session was not found.");
+        if (exam.State is SpeakingExamState.Completed or SpeakingExamState.Cancelled or SpeakingExamState.Expired)
+            throw ApiException.Conflict("mock_exam_fixture_not_running", "The virtual Speaking session is already finished.");
+
+        var now = DateTimeOffset.UtcNow;
+        exam.State = SpeakingExamState.Completed;
+        exam.CompletedAt = now;
+        exam.CombinedScaledSnapshot = figure;
+        exam.UpdatedAt = now;
+        AddEvent(sittingId, "speaking_virtual_fixture", "warning", adminId, new { reason, combinedScaled = figure, fixture = true });
+        await db.SaveChangesAsync(ct);
+        await SyncSittingAsync(sittingId, ct);
+        return new { applied = true, fixture = true, combinedScaled = figure };
+    }
 }

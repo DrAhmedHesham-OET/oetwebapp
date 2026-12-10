@@ -37,7 +37,11 @@ if (PHASES.has('mock-exams')) {
 }
 // Owner order 8 Dec 2026: phase `mock-exam-full` creates hidden test copies, a test set and runs one complete sitting
 // with a disposable learner and mentor (scripts/qa/mock-exam-full-run.mjs).
-if (PHASES.has('mock-exam-full')) {
+// Owner closeout brief 10 Dec 2026 (M1): phase `mock-exam-complete` runs only the three completion flows (Standard + Mentor,
+// Standard + Virtual, Personal + Virtual, each to the full four-score result; the virtual session is completed by the staff
+// test fixture). `mock-exam-full` with the MEC_FLOWS environment variable still picks any flows by name.
+if (PHASES.has('mock-exam-full') || PHASES.has('mock-exam-complete')) {
+  if (!PHASES.has('mock-exam-full')) process.env.MEC_FLOWS = 'smf,svf,pvf';
   const fullRun = await import('./mock-exam-full-run.mjs');
   try { await fullRun.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
   process.exit(process.exitCode ?? 0);

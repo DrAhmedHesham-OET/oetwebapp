@@ -218,6 +218,26 @@ mentor Speaking deadline 15 min, and restores them at the end. The two Standard 
 Assessment grades. Not covered by the run (stays owner QA): purchases and prices, lot expiry, virtual Speaking scoring
 (needs a live voice session), the personal Writing overdue alert (shortest deadline 1 h), PDF/e-mail visual layout.
 
+### 12.1 Completion flows (development closeout brief of 10 Dec 2026, M1)
+
+The 175/175 run above ended Standard + Mentor in a forfeit and Standard + Virtual / Personal + Virtual in a closed, incomplete
+summary, so those three routes had never reached a full four-score result. Phase `mock-exam-complete` of the manual-dispatch
+workflow `report-30nov-qa` (the same script with `MEC_FLOWS=smf,svf,pvf`; unset = the flows above) adds:
+
+| Flow | What it proves |
+| --- | --- |
+| SMF: Standard + Mentor | exact Listening 30/42 and Reading 18/42 figures after the written exam; Standard Writing score before Speaking; booking, mentor completion, published Speaking assessment; full result: published/complete, four scores, Writing and Speaking equal the released scores, PDF (candidate and admin), result e-mail once, dashboard equal, both units spent |
+| SVF: Standard + Virtual | scores hidden until the virtual session finishes; the staff test fixture (below) completes it at 350; Speaking scored B; Listening/Reading appear with the exact figures; Standard Writing; full result and the same end checks |
+| PVF: Personal + Virtual | a published Writing score stays hidden while virtual Speaking is pending; fixture completes it at 350; Writing 300 with voice feedback; full result and the same end checks |
+
+**Staff test fixture** — `POST /v1/admin/mock-exams/sittings/{id}/test-fixture/virtual-speaking` (`mock_exams:manage`,
+`MockExamService.AdminApplyVirtualSpeakingFixtureAsync`): only on a sitting of a `MEC-TEST-` set whose virtual Speaking
+session has started and not finished; refused while the Centre is `public`, without a reason, or for a score that is not
+0-500 in steps of 10; writes only what a finished session writes, then runs the real sitting sync (audit event
+`speaking_virtual_fixture`). It calls no provider and never touches a real learner (a real set code is refused). The SVF
+flow also proves the refusals (before the session starts, by a candidate, no reason, invalid score, second application).
+Real live-voice scoring and its 15-minute deadline remain live UAT. SMF and SVF make two real Writing Assessment grades.
+
 Defects the first full run found (8 Dec 2026, fixed the same day):
 
 - **Standard Writing was never graded for a candidate without Writing credits or a course.** The Mock letter goes
