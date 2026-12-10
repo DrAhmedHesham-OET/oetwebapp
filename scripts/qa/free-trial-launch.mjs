@@ -46,8 +46,8 @@ async function inspect(admin) {
   check('R3', 'costs are Listening 100, Reading 100, Writing 200, Speaking 200',
     costs.listening === 100 && costs.reading === 100 && costs.writing === 200 && costs.speaking === 200, JSON.stringify(costs));
   const max = overview.config.catalogMax;
-  check('R4', 'catalogue limits are Listening 6, Reading 6, Writing 4, Speaking 4',
-    max.listening === 6 && max.reading === 6 && max.writing === 4 && max.speaking === 4, JSON.stringify(max));
+  check('R4', 'catalogue size per profession is 3 for each skill (owner confirmation 10 Dec 2026)',
+    max.listening === 3 && max.reading === 3 && max.writing === 3 && max.speaking === 3, JSON.stringify(max));
   check('R5', 'verified email, disposable-mail block, device review and VPN restriction are switched on',
     overview.config.requireVerifiedEmail && overview.config.blockDisposableEmail && overview.config.deviceReview && overview.config.vpnRestriction,
     JSON.stringify({ email: overview.config.requireVerifiedEmail, disposable: overview.config.blockDisposableEmail, device: overview.config.deviceReview, vpn: overview.config.vpnRestriction }));
