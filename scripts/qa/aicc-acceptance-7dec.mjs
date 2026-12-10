@@ -10,6 +10,8 @@
 //   paper-learner  paid: one Paper-Based attempt on ONE disposable synthetic learner, always purged
 //   vet-status     free: the Veterinary assessment pack, what blocks it and what its approval needs
 //   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
+//   approve-pharmacy  the normal Super Admin approval of the two reviewed Pharmacy letters (owner in chat, 10 Dec 2026: "approve both
+//                  pharmacy letters"), only with QA_CONFIRM_VET_APPROVE=yes; never stages or publishes
 //   packs-release  creates and approves the owner-approved (9 Dec 2026) Veterinary and Radiography transfer packs, only with QA_CONFIRM_VET_APPROVE=yes
 //   radiography-grade  one paid full assessment of an invented Radiography transfer letter
 //   repeatability  paid: the Veterinary letter graded 3x and a non-key omission graded 3x (budget QA_MAX_USD, default 3)
@@ -907,6 +909,42 @@ async function vetApprove() {
   await vetStatus();
 }
 
+// ───────────────────────── approve-pharmacy (owner in chat, 10 Dec 2026: "approve both pharmacy letters") ─────────────────────────
+// Exactly the two versions the independent review passed on 9 Dec 2026. Each must still be its asset's newest version and a review PASS;
+// the normal approval endpoint then refuses anything that is not clean (no override reason is ever sent). Never stages or publishes.
+const PHARMACY_APPROVE = [
+  ['inhaler', 'd92745497c7e494f964d0d5ca76f205d'],
+  ['ankle', 'cfba9c44160b4575a9d1dd68766148fd'],
+];
+
+async function approvePharmacy() {
+  if (!VET_APPROVE) { check('AP', 'refused: approve-pharmacy needs confirm_vet_approve=yes; nothing was approved', 'BLOCKED'); return; }
+  report.data.approvePharmacy = {};
+  for (const [label, versionId] of PHARMACY_APPROVE) {
+    await section(`AP ${label}`, async () => {
+      const detail = await admin.get(`${AICC}/versions/${versionId}`);
+      const version = detail.version ?? {};
+      const asset = await admin.get(`${AICC}/assets/${version.assetId}`);
+      const newest = [...(asset.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber)[0];
+      if (!sameId(newest?.id, versionId)) { check('AP1', `${label}: ${versionId} is no longer the newest version (v${newest?.versionNumber} ${newest?.id}); nothing was approved`, 'BLOCKED'); return; }
+      if (!detail.hashVerified) { check('AP1', `${label}: content hash not verified; nothing was approved`, 'BLOCKED'); return; }
+      if (!['pass', 'pass_with_minor_findings'].includes(version.status)) {
+        check('AP1', `${label} v${version.versionNumber}: status ${version.status}, not a review PASS; nothing was approved`, version.status === 'approved' ? 'INFO' : 'BLOCKED');
+        return;
+      }
+      try {
+        const outcome = await admin.post(`${AICC}/versions/${versionId}/approve`, {});
+        report.data.approvePharmacy[label] = outcome;
+        check('AP2', `${label} v${version.versionNumber} ${versionId}: ${outcome?.version?.status}, approvals ${outcome?.approvalsRecorded}/${outcome?.approvalsRequired}, override ${outcome?.isOverride}`,
+          outcome?.isOverride === false && (outcome?.version?.status === 'approved' || outcome?.approvalsRecorded < outcome?.approvalsRequired));
+      } catch (error) {
+        check('AP2', `${label} approval refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}) ${error?.detail ?? message(error)}`, 'FAIL');
+      }
+      await versionState(`pharmacy ${label}`, versionId);
+    });
+  }
+}
+
 // ───────────────────────── packs-release (owner approval in chat, 9 Dec 2026) ─────────────────────────
 // The 8 Dec 2026 final acceptance audit found Veterinary (no pack at all) and Radiography transfer (no own pack) blocked.
 // The owner approved exactly these packs in chat on 9 Dec 2026 ("i am approving them --- ok"). Each is created as a
@@ -1782,6 +1820,7 @@ const PHASES = {
   'vet-approve': vetApprove,
   'vet-grade': vetGrade,
   'packs-release': packsRelease,
+  'approve-pharmacy': approvePharmacy,
   'radiography-grade': radiographyGrade,
   'rereview-reconcile': rereviewReconcile,
   repeatability,

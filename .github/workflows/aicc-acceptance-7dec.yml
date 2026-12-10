@@ -3,7 +3,7 @@ name: aicc-acceptance-7dec
 # Owner-ordered (7 Dec 2026) AI Command Centre acceptance checklist against production, one phase per run, through the
 # audited admin API with the stored admin login (AGENTS.md "AICC acceptance checklist" carve-out). Manual dispatch only:
 # never add a push, pull_request or schedule trigger. Paid phases refuse unless confirm_paid is yes; the Veterinary pack
-# approval runs only with confirm_vet_approve yes; nothing is signed off, staged or published. The evidence file is
+# approval and the owner-ordered (10 Dec 2026) Pharmacy letter approval run only with confirm_vet_approve yes; nothing is signed off, staged or published. The evidence file is
 # encrypted for the dispatcher (evidence_public_key); the log carries ids, statuses, scores, counts and costs only. fix-inhaler
 # reads its sentences from the temporary secret QA_INHALER_EDITS, deleted after the run.
 on:
@@ -27,6 +27,7 @@ on:
           - vet-approve
           - vet-grade
           - packs-release
+          - approve-pharmacy
           - radiography-grade
           - rereview-reconcile
           - repeatability
@@ -45,7 +46,7 @@ on:
         default: 'no'
         options: ['no', 'yes']
       confirm_vet_approve:
-        description: 'yes = approve Writing assessment packs (phases vet-approve and packs-release only)'
+        description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or the two reviewed Pharmacy letters (approve-pharmacy)'
         required: true
         type: choice
         default: 'no'
