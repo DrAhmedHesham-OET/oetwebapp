@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: dryrun
-        options: [dryrun, hidden-check]
+        options: [dryrun, hidden-check, unpublish-sample1]
 
 permissions:
   contents: read
@@ -38,4 +38,4 @@ jobs:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: |
-          if [ "${{ github.event.inputs.phase }}" = "hidden-check" ]; then node scripts/qa/reading-hidden-check.mjs; else node scripts/qa/reading-correction-dryrun.mjs; fi
+          case "${{ github.event.inputs.phase }}" in hidden-check) node scripts/qa/reading-hidden-check.mjs;; unpublish-sample1) node scripts/qa/reading-sample1-unpublish.mjs;; *) node scripts/qa/reading-correction-dryrun.mjs;; esac
