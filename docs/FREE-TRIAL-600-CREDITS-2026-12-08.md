@@ -245,3 +245,22 @@ Brief: `OET_600_Free_Credits_Security_and_Immediate_Launch.pdf` (supersedes the 
 - **Readiness**: with the VPN restriction on and no key, or Turnstile not configured and enforced, the control blocks the switch-on.
 - **Catalogue** defaults are 3 / 3 / 3 / 3 (`free_trial.catalog_max_*`).
 - Not covered by this repo: the marketing website's contact form and the ads page guest checkout are separate flows; they were not given Turnstile in this change.
+
+## 10. Final launch confirmation (owner, 10 Dec 2026) - built, tested and activated
+
+Brief: `OET_600_Free_Credits_Final_Launch_Confirmation_10_Dec_2026.pdf` (supplements section 9). Evidence is production runs of the manual-dispatch workflow `report-30nov-qa` (phases `free-trial-inspect|security|window|accept|activate|pause`, `scripts/qa/free-trial-launch.mjs` + `free-trial-acceptance.mjs`); never CI, never a schedule.
+
+**Code changes made for the brief**
+- Sign-in Turnstile now defaults OFF (`security.turnstile_sign_in`, still editable): ordinary password sign-in is never challenged by default. Sign-up, the trial claim and the ads guest code request (`security.turnstile_ads_guest`, default on; payment and verify routes untouched) are enforced server-side.
+- A wallet is created ONLY by the verified claim (`FreeTrialSignals.ClaimVerified`). The catalogue read and the start paths no longer create a wallet as a side effect, so the claim's Turnstile cannot be bypassed.
+- ProxyCheck: a quota or rejected-key answer is remembered 60 seconds (no calls wasted); admin-only `POST /v1/admin/free-practice/trial/ip-check` (masked address, optional `invalid_key` / `timeout` drill that never touches the saved key, cache or outage memory).
+- The sweep refunds once a submitted Writing letter the platform never delivered (not graded, no learner-side failure code) instead of settling it as abandonment. A letter that is merely retried keeps its single hold (WAI-01) and settles once when graded.
+
+**Production results (all on disposable synthetic learners, purged; QA estimated at about USD 2-3 of the USD 5 ceiling)**
+- Security (run 48643858831): Turnstile missing/forged tokens refused on register, ads guest code and claim; sign-in unchallenged (200); ProxyCheck clean / Tor / proxy / timeout drills pass; an invalid key is answered on the provider's keyless allowance (never a lock-out). Not forced live: token replay and quota exhaustion (code-reviewed). Contact-form Turnstile is a website-repo task (needs the secret on that server).
+- Acceptance matrix (run 48653529759, deployed bc3f95156): 29/29 PASS: exactly one grant under six parallel grants, all four skill debits (100/100/200/200), three-way parallel starts debit once, insufficient balance refused with no debit, no negative balance, paid-wallet isolation, admin allow/deny override, pause/resume (global and per skill), disposable e-mail refused, a graded letter settles once, legacy weekly history unchanged.
+- Note for harnesses: since ProxyCheck is live, the GitHub runner address scores as a high-risk network and every first learner sign-in gets an e-mail step-up; the harness exempts only its own disposable account through the audited per-user device exemption and withdraws it before purge.
+
+**Activation (run 48656718120)**: audited control, grants and redemption on, weekly renewals paused (964 enrolled, 243 used, 195 open windows untouched, nothing deleted). Strict policy v1. Audience: 1,222 learners, 705 eligible (704 existing, 1 new; 105 with unverified e-mail), 517 excluded (paid_active 325, weekly_used 243, paid_past 164). No wallet exists until the learner's own verified claim.
+
+**Open**: Veterinary Writing has 0 items (not substituted); Writing is also short for academic-english and other-allied-health, Speaking for academic-english and other-allied-health; website banner and contact-form Turnstile (separate repo); Android, iOS and desktop checks are owner manual QA. Emergency stop: phase `free-trial-pause` (master off; balances, history and paid access untouched).
