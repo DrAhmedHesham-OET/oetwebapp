@@ -59,7 +59,8 @@ public sealed class AiCostReportService(
         var gross = providers.Sum(p => p.CostUsd) + liveVoiceUsd;
         var subscriptionEquivalent = groups.Where(g => g.IsSubscription).Sum(g => g.PricedUsd);
 
-        var credits = await CreditLinesAsync(db, ct);
+        var credits = await CreditLinesAsync(
+            db, scope.ServiceProvider.GetService<OetLearner.Api.Services.Rulebook.IAiProviderRegistry>(), ct);
         var promoRemaining = credits.Where(c => c.Kind == AiCreditGrantKinds.ApiCredit)
             .Sum(c => c.RemainingUsd ?? 0m);
 
@@ -261,20 +262,16 @@ public sealed class AiCostReportService(
         LearnerDbContext db, List<AiCostReportProviderLine> providers, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
         var grants = await db.AiCreditGrants.AsNoTracking()
-            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit && g.StartsAt < end)
+            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit)
             .ToListAsync(ct);
         var result = new List<AiCostReportProviderLine>(providers.Count);
         foreach (var p in providers)
         {
-            // Credit still unspent at the start of the period, per usable grant of this provider.
-            // ponytail: a grant that expires mid-day still covers the whole day; refine only if expiry-day accuracy matters.
-            var pool = 0m;
-            foreach (var g in grants.Where(g => string.Equals(g.ProviderCode, p.ProviderId, StringComparison.OrdinalIgnoreCase)
-                                                && (g.ExpiresAt is null || g.ExpiresAt > start)))
-            {
-                var before = g.StartsAt < start ? await AiUsageLedger.SpendUsdAsync(db, g.ProviderCode, g.StartsAt, start, ct) : 0m;
-                pool += Math.Max(0m, g.GrantUsd - before);
-            }
+            // Each grant covers only the usage inside its own window (AiCreditCalculator), so a renewed grant that overlaps an
+            // older one can never pay for, or be charged with, the same call twice.
+            var pool = await AiCreditCalculator.CoveredInPeriodAsync(
+                db, grants.Where(g => string.Equals(g.ProviderCode, p.ProviderId, StringComparison.OrdinalIgnoreCase)),
+                p.ProviderId, start, end, ct);
 
             var covered = Math.Min(p.CostUsd, pool);
             result.Add(p with { CreditCoveredUsd = Math.Round(covered, 4), PayableUsd = Math.Round(p.CostUsd - covered, 4) });
@@ -371,39 +368,57 @@ public sealed class AiCostReportService(
     }
 
     // ── Section D: credits & entitlements ──────────────────────────────────
-    private async Task<List<AiCostReportEntitlementLine>> CreditLinesAsync(LearnerDbContext db, CancellationToken ct)
+    // The live grant per provider comes from AiCreditCalculator, the same calculator the guard, the admin balance and the
+    // Command Centre use, so every surface shows one number. Superseded or expired grants are history, never added in.
+    private async Task<List<AiCostReportEntitlementLine>> CreditLinesAsync(
+        LearnerDbContext db, OetLearner.Api.Services.Rulebook.IAiProviderRegistry? registry, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var grants = await db.AiCreditGrants.AsNoTracking().OrderByDescending(g => g.StartsAt).ToListAsync(ct);
         var lines = new List<AiCostReportEntitlementLine>();
 
         foreach (var kind in new[] { AiCreditGrantKinds.ApiCredit, AiCreditGrantKinds.SessionCredit })
         {
-            var all = grants.Where(g => g.Kind == kind).ToList();
-            var active = all.Where(g => g.ExpiresAt is null || g.ExpiresAt > now).ToList();
-            var allocated = active.Sum(g => g.GrantUsd);
-            var consumed = 0m;
-            foreach (var grant in active.Where(g => g.Kind == AiCreditGrantKinds.ApiCredit))
-            {
-                consumed += await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
-            }
-
-            var next = active.Where(g => g.ExpiresAt is not null).Select(g => g.ExpiresAt!.Value)
+            var balances = await AiCreditCalculator.ComputeAsync(db, kind, now, ct);
+            var live = balances.Where(b => b.Window.Current && !b.Window.Expired).ToList();
+            var isApi = kind == AiCreditGrantKinds.ApiCredit;
+            var headline = live.FirstOrDefault(b => string.Equals(b.Grant.ProviderCode,
+                                   OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardProviderCode.Value, StringComparison.OrdinalIgnoreCase))
+                           ?? live.FirstOrDefault();
+            var next = live.Where(b => b.Grant.ExpiresAt is not null).Select(b => b.Grant.ExpiresAt!.Value)
                 .OrderBy(x => x).Cast<DateTimeOffset?>().FirstOrDefault();
-            var renewal = active.Where(g => g.RenewalMonths is not null).Select(g => g.RenewalMonths!.Value)
+            var renewal = live.Where(b => b.Grant.RenewalMonths is not null).Select(b => b.Grant.RenewalMonths!.Value)
                 .DefaultIfEmpty(0).Max();
+            var anchored = headline?.Basis == AiCreditBasis.ConsoleAnchored;
+            var fingerprint = isApi && headline is not null
+                ? await AiCreditCalculator.KeyFingerprintAsync(registry, headline.Grant.ProviderCode, ct)
+                : null;
 
             lines.Add(new AiCostReportEntitlementLine(
                 Kind: kind,
-                Label: kind == AiCreditGrantKinds.ApiCredit ? "API credits" : "Cloud Session Credits",
-                AllocatedUsd: Math.Round(allocated, 2),
-                ConsumedUsd: Math.Round(consumed, 4),
-                RemainingUsd: active.Count == 0 ? null : Math.Round(allocated - consumed, 4),
+                Label: isApi ? "API credits" : "Cloud Session Credits",
+                AllocatedUsd: Math.Round(live.Sum(b => b.Grant.GrantUsd), 2),
+                ConsumedUsd: Math.Round(live.Sum(b => b.SpentUsd), 4),
+                RemainingUsd: live.Count == 0 ? null : Math.Round(live.Sum(b => b.RemainingUsd), 4),
                 NextRenewalOrExpiryAt: next,
                 RenewalMonths: renewal == 0 ? null : renewal,
-                VerificationNote: kind == AiCreditGrantKinds.ApiCredit
-                    ? "Operator-entered allocation minus tracked spend. Not provider-verified: Anthropic exposes no balance API. A renewal/expiry date is an expectation, never a confirmed issue."
-                    : "Kept separate from API credits and never summed with them. Not reduced by API spend."));
+                VerificationNote: !isApi
+                    ? "Kept separate from API credits and never summed with them. Not reduced by API spend."
+                    : anchored
+                        ? $"Anchored on the Claude Console reading of ${headline!.ConsoleBalanceUsd:0.00} recorded at {headline.ConsoleBalanceAt:yyyy-MM-dd HH:mm} UTC, minus the usage the platform recorded since. Provider-confirmed only at that instant; later usage is an estimate."
+                        : "LEDGER ESTIMATE: the grant minus usage counted once inside the grant's own window. Not Console-verified: Anthropic exposes no balance API, so record a Console reading on the grant to anchor it. A renewal/expiry date is an expectation, never a confirmed issue.",
+                AsOf: now,
+                Basis: headline?.Basis ?? AiCreditBasis.LedgerEstimate,
+                GrantId: headline?.Grant.Id,
+                Organization: headline?.Grant.ConsoleOrganization,
+                Project: headline?.Grant.ConsoleProject,
+                ConsoleGrantRef: headline?.Grant.ConsoleGrantRef,
+                KeyFingerprint: fingerprint,
+                ConsoleBalanceUsd: headline?.Grant.ConsoleBalanceUsd,
+                ConsoleBalanceAt: headline?.Grant.ConsoleBalanceAt,
+                CoveredUsd: Math.Round(live.Sum(b => b.CoveredUsd), 4),
+                UncoveredUsd: Math.Round(live.Sum(b => b.UncoveredUsd), 4),
+                ForfeitedUsd: Math.Round(balances.Where(b => !b.Window.Current || b.Window.Expired).Sum(b => b.ForfeitedUsd), 4),
+                OverlappingGrants: balances.Count(b => b.Window.Superseded)));
         }
 
         return lines;
@@ -856,6 +871,7 @@ public sealed class AiCostReportService(
                 e.Label, e.AllocatedUsd.ToString("0.00", CultureInfo.InvariantCulture), e.ConsumedUsd.ToString("0.0000", CultureInfo.InvariantCulture),
                 e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown", e.VerificationNote,
             }).ToList()));
+        if (GrantAccounting(report) is { } grantTable) AppendEmailTable(sb, grantTable);
         sb.Append(Table(
             ["Comparison window", "Gross (USD)", "Calls", "Failures"],
             report.Comparisons.Select(c => new[]
@@ -873,6 +889,37 @@ public sealed class AiCostReportService(
         sb.Append("<p style=\"font-size:11px;color:#9ca3af\">The full PDF report and the detailed CSV are attached. Reviewer timing is internal monitoring only; the 15-minute candidate result release is unchanged.</p>");
         sb.Append("</div>");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The live API-credit grant as separate fields (Anthropic credit audit, 10 Dec 2026): the same figures the Admin
+    /// balance and the credit guard show, with the basis stated so a Console-confirmed number is never confused with a
+    /// ledger estimate. Built from the report payload only, so the email, PDF and CSV can never disagree.
+    /// </summary>
+    private static ReportTable? GrantAccounting(AiCostReport report)
+    {
+        var e = report.Entitlements.FirstOrDefault(x => x.Kind == AiCreditGrantKinds.ApiCredit);
+        if (e is null || e.GrantId is null) return null;
+        static string Usd(decimal v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+        var anchored = e.Basis == AiCreditBasis.ConsoleAnchored;
+        var rows = new List<string[]>
+        {
+            new[] { "As of (UTC)", e.AsOf?.ToString("yyyy-MM-dd HH:mm") ?? "Unknown" },
+            new[] { "Basis", anchored ? "Console-anchored (provider reading + usage since)" : "LEDGER ESTIMATE (not Console-verified)" },
+            new[] { "Organization / project", $"{e.Organization ?? "Not recorded"} / {e.Project ?? "Not recorded"}" },
+            new[] { "Production key (masked)", e.KeyFingerprint ?? "Unknown" },
+            new[] { "Grant ID / Console ref", $"{e.GrantId} / {e.ConsoleGrantRef ?? "Not recorded"}" },
+            new[] { "Issue / expiry", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "No expiry recorded" },
+            new[] { "Grant starting amount (USD)", Usd(e.AllocatedUsd) },
+            new[] { "Unique covered spend (USD)", Usd(e.CoveredUsd) },
+            new[] { "Remaining (USD)", e.RemainingUsd is { } r ? Usd(r) : "Unknown" },
+            new[] { "Uncovered payable cost (USD)", Usd(e.UncoveredUsd) },
+            new[] { "Console reading (USD)", e.ConsoleBalanceUsd is { } c ? $"{Usd(c)} at {e.ConsoleBalanceAt:yyyy-MM-dd HH:mm} UTC" : "None recorded" },
+            new[] { "Forfeited on superseded/expired grants (USD)", Usd(e.ForfeitedUsd) },
+            new[] { "Earlier grants superseded (counted once)", e.OverlappingGrants.ToString(CultureInfo.InvariantCulture) },
+        };
+        return new ReportTable("Section D - API credit grant accounting", ["Field", "Value"], rows,
+            "One calculator: each billable usage row is counted against exactly one grant window. A newer grant replaces the older one from its own start; credit left on a superseded or expired grant is forfeited, never carried over. $500 is a usage-tier ceiling, not credit.");
     }
 
     /// <summary>The OCR, reviewer-subscription and candidate-Sami tables (Sections E, F, G); a section that could not be built is skipped.</summary>
@@ -955,6 +1002,8 @@ public sealed class AiCostReportService(
 
         foreach (var e in report.Entitlements)
             Row("D", $"credit:{e.Label}", $"allocated={e.AllocatedUsd}; consumed={e.ConsumedUsd}; remaining={(e.RemainingUsd?.ToString("0.0000") ?? "Unknown")}; next={(e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown")}; {e.VerificationNote}", "");
+        if (GrantAccounting(report) is { } grantTable)
+            foreach (var g in grantTable.Rows) Row("D", $"grant:{g[0]}", g[1], "");
         foreach (var c in report.Comparisons)
             Row("D", $"comparison:{c.Window}", $"{c.Calls} calls / {c.Failures} failed", c.GrossApiUsd.ToString(CultureInfo.InvariantCulture));
 
@@ -1061,6 +1110,7 @@ public sealed class AiCostReportService(
                             e.RemainingUsd?.ToString("0.0000") ?? "Unknown", e.NextRenewalOrExpiryAt?.ToString("yyyy-MM-dd") ?? "Unknown",
                         }).ToList());
 
+                    if (GrantAccounting(report) is { } grantTable) PdfTable(col, grantTable);
                     foreach (var monitoringTable in MonitoringTables(report)) PdfTable(col, monitoringTable);
 
                     Section(col, "How to read this report", report.Warnings);

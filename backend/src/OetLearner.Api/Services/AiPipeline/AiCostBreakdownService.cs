@@ -913,15 +913,23 @@ public sealed class AiCostBreakdownService(
             .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit)
             .OrderByDescending(g => g.StartsAt)
             .ToListAsync(ct);
+        // One canonical window per grant (AiCreditCalculator): a newer grant on the same provider replaces the older one from
+        // its own start, so overlapping grants can never count the same call twice.
+        var asOf = DateTimeOffset.UtcNow;
         var views = new List<PromoGrantCost>(grants.Count);
-        foreach (var grant in grants)
+        foreach (var byProvider in grants.GroupBy(g => g.ProviderCode, StringComparer.OrdinalIgnoreCase))
+        foreach (var w in AiCreditCalculator.Windows(byProvider, asOf))
         {
-            var total = await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
-            var before = start is { } s && s > grant.StartsAt
-                ? await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, s, ct)
+            var grant = w.Grant;
+            var total = w.Start <= asOf
+                ? await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, w.Start, w.End, ct)
+                : 0m;
+            var before = start is { } s && s > w.Start
+                ? await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, w.Start, w.End is { } e && e < s ? e : s, ct)
                 : 0m;
             var consumedTotal = Math.Min(total, grant.GrantUsd);
             var consumedBefore = Math.Min(before, grant.GrantUsd);
+            var live = w.Current && !w.Expired;
             views.Add(new PromoGrantCost(
                 grant.Id,
                 grant.ProviderCode,
@@ -930,9 +938,11 @@ public sealed class AiCostBreakdownService(
                 grant.Note,
                 ConsumedInWindowUsd: Math.Max(0m, consumedTotal - consumedBefore),
                 ConsumedTotalUsd: consumedTotal,
-                RemainingUsd: Math.Max(0m, grant.GrantUsd - total),
+                RemainingUsd: live ? Math.Max(0m, grant.GrantUsd - total) : 0m,
                 OverflowUsd: Math.Max(0m, total - grant.GrantUsd)));
         }
+
+        views = views.OrderByDescending(v => v.StartsAt).ToList();
 
         var promoConsumed = views.Sum(v => v.ConsumedInWindowUsd);
         return new MoneyBlock(

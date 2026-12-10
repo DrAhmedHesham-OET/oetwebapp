@@ -794,6 +794,10 @@ public static class AiPipelineAdminEndpoints
                 return new ApiErrorResult(400, "ai_credit_renewal_invalid", "The renewal cadence must be a positive number of months.");
             if (dto.ExpiresAt is { } exp && dto.StartsAt is { } start && exp <= start)
                 return new ApiErrorResult(400, "ai_credit_expiry_invalid", "The expiry date must be after the start date.");
+            if (dto.ConsoleBalanceUsd is < 0)
+                return new ApiErrorResult(400, "ai_credit_console_balance_invalid", "The Console balance cannot be negative.");
+            if (dto.ConsoleBalanceUsd is not null && dto.ConsoleBalanceAt is null)
+                return new ApiErrorResult(400, "ai_credit_console_time_required", "Say when the Console balance was read.");
 
             var providerCode = dto.ProviderCode.Trim().ToLowerInvariant();
             if (!await db.AiProviders.AsNoTracking().AnyAsync(p => p.Code == providerCode, ct))
@@ -810,6 +814,11 @@ public static class AiPipelineAdminEndpoints
                 StartsAt = dto.StartsAt ?? now,
                 ExpiresAt = dto.ExpiresAt,
                 RenewalMonths = dto.RenewalMonths,
+                ConsoleOrganization = Clip(dto.ConsoleOrganization, 128),
+                ConsoleProject = Clip(dto.ConsoleProject, 128),
+                ConsoleGrantRef = Clip(dto.ConsoleGrantRef, 128),
+                ConsoleBalanceUsd = dto.ConsoleBalanceUsd,
+                ConsoleBalanceAt = dto.ConsoleBalanceUsd is null ? null : dto.ConsoleBalanceAt,
                 Note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note!.Trim()[..Math.Min(512, dto.Note!.Trim().Length)],
                 CreatedByAdminId = actor.Id,
                 CreatedByAdminName = actor.Name,
@@ -843,6 +852,61 @@ public static class AiPipelineAdminEndpoints
             costBreakdown.InvalidateCache();
             AiCreditGuard.InvalidateCache();
             return Results.Ok(new { grant.Id, grant.ProviderCode, grant.Kind, grant.GrantUsd, grant.StartsAt, grant.ExpiresAt, grant.RenewalMonths });
+        }).RequireRateLimiting("PerUserWrite");
+
+        // Records a balance read in the Claude Console against one grant (Anthropic credit audit, 10 Dec 2026). The grant's
+        // remaining balance is then that reading minus the usage recorded since it. Audited; never changes routing.
+        group.MapPost("/credit-grants/{id}/console-reading", async (
+            string id,
+            ConsoleReadingDto dto,
+            LearnerDbContext db,
+            HttpContext http,
+            IAiPipelineOverviewService overview,
+            ICostBreakdownService costBreakdown,
+            CancellationToken ct) =>
+        {
+            if (dto.BalanceUsd < 0)
+                return new ApiErrorResult(400, "ai_credit_console_balance_invalid", "The Console balance cannot be negative.");
+            var grant = await db.AiCreditGrants.FirstOrDefaultAsync(g => g.Id == id, ct);
+            if (grant is null) return Results.NotFound();
+            var now = DateTimeOffset.UtcNow;
+            var readAt = dto.ReadAt ?? now;
+            if (readAt > now.AddMinutes(5))
+                return new ApiErrorResult(400, "ai_credit_console_time_future", "The reading time cannot be in the future.");
+            if (readAt < grant.StartsAt)
+                return new ApiErrorResult(400, "ai_credit_console_time_before_grant", "The reading predates this grant's start.");
+            var actor = Actor(http);
+            var before = new { grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef };
+            grant.ConsoleBalanceUsd = dto.BalanceUsd;
+            grant.ConsoleBalanceAt = readAt;
+            if (!string.IsNullOrWhiteSpace(dto.Organization)) grant.ConsoleOrganization = Clip(dto.Organization, 128);
+            if (!string.IsNullOrWhiteSpace(dto.Project)) grant.ConsoleProject = Clip(dto.Project, 128);
+            if (!string.IsNullOrWhiteSpace(dto.GrantRef)) grant.ConsoleGrantRef = Clip(dto.GrantRef, 128);
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                OccurredAt = now,
+                ActorId = actor.Id,
+                ActorName = actor.Name,
+                Action = "AiCreditGrantConsoleReading",
+                ResourceType = "AiConfig",
+                ResourceId = grant.Id,
+                Details = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    provider = grant.ProviderCode,
+                    before,
+                    balanceUsd = grant.ConsoleBalanceUsd,
+                    readAt = grant.ConsoleBalanceAt,
+                    organization = grant.ConsoleOrganization,
+                    project = grant.ConsoleProject,
+                    grantRef = grant.ConsoleGrantRef,
+                }, AiPipelineJson.Options),
+            });
+            await db.SaveChangesAsync(ct);
+            overview.InvalidateCache();
+            costBreakdown.InvalidateCache();
+            AiCreditGuard.InvalidateCache();
+            return Results.Ok(new { grant.Id, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef });
         }).RequireRateLimiting("PerUserWrite");
 
         group.MapDelete("/credit-grants/{id}", async (
@@ -881,6 +945,28 @@ public static class AiPipelineAdminEndpoints
             return Results.NoContent();
         }).RequireRateLimiting("PerUserWrite");
 
+        // Read-only evidence for the Anthropic credit audit (10 Dec 2026): canonical grant windows, how much the previous
+        // per-grant method double-counted, a day x workflow x actor matrix and the 20 most expensive jobs. Never writes,
+        // never calls a provider, never returns a prompt, a learner or a key (masked fingerprint only).
+        group.MapGet("/credit-audit", async (
+            string? provider,
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            LearnerDbContext db,
+            OetLearner.Api.Services.Rulebook.IAiProviderRegistry registry,
+            CancellationToken ct) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var code = string.IsNullOrWhiteSpace(provider)
+                ? OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardProviderCode.Value
+                : provider.Trim().ToLowerInvariant();
+            var end = to ?? now;
+            var start = from ?? end.AddDays(-30);
+            if (start >= end)
+                return new ApiErrorResult(400, "ai_credit_audit_range_invalid", "'from' must be before 'to'.");
+            return Results.Ok(await AiCreditAudit.BuildAsync(db, registry, code, start, end, now, ct));
+        });
+
         // Best-effort Anthropic credit availability check (owner directive 2026-10-15). Anthropic publishes no
         // balance API, so this can only report available / exhausted / unknown — never an amount, and never as
         // provider-verified. Pass ?force=true to bypass the cache. Dashboard-only, never the run path.
@@ -903,6 +989,12 @@ public static class AiPipelineAdminEndpoints
         }).RequireRateLimiting("PerUserWrite");
 
         return app;
+    }
+
+    private static string? Clip(string? value, int max)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed[..Math.Min(max, trimmed.Length)];
     }
 
     private static AiPipelineActor Actor(HttpContext http)
@@ -968,7 +1060,20 @@ public static class AiPipelineAdminEndpoints
         string? Note,
         string? Kind = null,
         DateTimeOffset? ExpiresAt = null,
-        int? RenewalMonths = null);
+        int? RenewalMonths = null,
+        string? ConsoleOrganization = null,
+        string? ConsoleProject = null,
+        string? ConsoleGrantRef = null,
+        decimal? ConsoleBalanceUsd = null,
+        DateTimeOffset? ConsoleBalanceAt = null);
+
+    /// <summary>A balance an operator read in the Claude Console, recorded against one grant.</summary>
+    public sealed record ConsoleReadingDto(
+        decimal BalanceUsd,
+        DateTimeOffset? ReadAt,
+        string? Organization,
+        string? Project,
+        string? GrantRef);
 
     public sealed record DrainAccountDto(string ProviderCode, bool Drain, string? Reason);
 

@@ -28,6 +28,7 @@ public partial class LearnerDbContext
         modelBuilder.Entity<AiCreditGrant>(entity =>
         {
             entity.Property(x => x.GrantUsd).HasPrecision(12, 2);
+            entity.Property(x => x.ConsoleBalanceUsd).HasPrecision(12, 2);
             // Kind defaults to api_credit so every pre-existing row keeps its current meaning and the guard can
             // select API credits without scanning Cloud Session Credits (owner directive 2026-10-15).
             entity.Property(x => x.Kind).HasMaxLength(32).HasDefaultValue(AiCreditGrantKinds.ApiCredit);

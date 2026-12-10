@@ -266,6 +266,16 @@ public static partial class Tunables
         "Remaining API credit at or below which the paid API hop is left out of grading runs entirely.",
         5.00, 0, 1000000, "USD", configKey: "AiPipeline:CreditGuard:FloorUsd");
 
+    public static readonly Tunable<double> AiCreditGuardAlertEarlyUsd = Decimal(
+        "ai.credit_guard_alert_early_usd", AreaAiCore, "Early credit alert",
+        "Remaining API credit at or below which the admins get an early-warning alert (once per grant). Notifies only: nothing is purchased and no routing changes. 0 turns it off.",
+        7.00, 0, 1000000, "USD");
+
+    public static readonly Tunable<double> AiCreditGuardAlertUrgentUsd = Decimal(
+        "ai.credit_guard_alert_urgent_usd", AreaAiCore, "Urgent credit alert",
+        "Remaining API credit at or below which the admins get an urgent alert (once per grant). Notifies only: nothing is purchased and no routing changes. 0 turns it off.",
+        5.00, 0, 1000000, "USD");
+
     public static readonly Tunable<bool> AiCreditGuardUnverifiedGuard = Bool(
         "ai.credit_guard_unverified_guard", AreaAiCore, "Guard unverified credit",
         "With no active API-credit grant on record, demote the paid API hop behind Claude Max instead of assuming the API is free.",

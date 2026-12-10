@@ -240,20 +240,21 @@ public sealed class AiccPgOperationsService(LearnerDbContext db, IAiProviderRegi
     {
         var now = DateTimeOffset.UtcNow;
         // Only API credits: Cloud Session Credits are a separate balance and never offset API spend (owner directive 2026-10-15).
-        var grants = await db.AiCreditGrants.AsNoTracking()
-            .Where(g => g.Kind == AiCreditGrantKinds.ApiCredit && g.StartsAt <= now)
-            .OrderByDescending(g => g.StartsAt)
-            .ToListAsync(ct);
+        // The same canonical calculator AI Pipelines, the credit guard and the daily report use: usage is counted once, inside
+        // the latest started grant's own window. An expired grant is exhausted.
+        var balances = (await AiCreditCalculator.ComputeAsync(db, AiCreditGrantKinds.ApiCredit, now, ct))
+            .Where(b => b.Window.Start <= now)
+            .GroupBy(b => b.Grant.ProviderCode, StringComparer.Ordinal)
+            .Select(g => g.OrderBy(b => b.Window.Start).Last())
+            .OrderBy(b => b.Grant.ProviderCode, StringComparer.Ordinal);
 
         var lines = new List<AiccPgCreditGrantLine>();
-        foreach (var grant in grants.GroupBy(g => g.ProviderCode, StringComparer.Ordinal).Select(g => g.First()).OrderBy(g => g.ProviderCode, StringComparer.Ordinal))
+        foreach (var b in balances)
         {
-            // The same computation AI Pipelines shows: the grant minus the provider's priced usage since the grant started. An expired grant is exhausted.
-            var spent = await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct);
-            var expired = grant.ExpiresAt is { } expiresAt && expiresAt <= now;
-            var remaining = expired ? 0m : Math.Max(0m, grant.GrantUsd - spent);
+            var grant = b.Grant;
+            var expired = b.Window.Expired;
             lines.Add(new AiccPgCreditGrantLine(
-                grant.ProviderCode, grant.GrantUsd, decimal.Round(spent, 4), decimal.Round(remaining, 4), grant.StartsAt, grant.ExpiresAt, expired,
+                grant.ProviderCode, grant.GrantUsd, decimal.Round(b.SpentUsd, 4), decimal.Round(b.RemainingUsd, 4), grant.StartsAt, grant.ExpiresAt, expired,
                 expired ? "This grant has expired, so nothing is left on it." : null));
         }
 

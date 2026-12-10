@@ -102,7 +102,22 @@ public sealed record PipelineCreditGrantView(
     decimal SpentSinceStartUsd,
     decimal? RemainingUsd,
     string CreatedByAdminName,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // Canonical window accounting (AiCreditCalculator): SpentSinceStartUsd above is the usage counted INSIDE this grant's
+    // own window, so overlapping grants never count the same call twice.
+    DateTimeOffset? WindowEnd = null,
+    bool Superseded = false,
+    bool Expired = false,
+    bool Live = true,
+    string Basis = AiCreditBasis.LedgerEstimate,
+    decimal UncoveredUsd = 0m,
+    decimal ForfeitedUsd = 0m,
+    string? ConsoleOrganization = null,
+    string? ConsoleProject = null,
+    string? ConsoleGrantRef = null,
+    decimal? ConsoleBalanceUsd = null,
+    DateTimeOffset? ConsoleBalanceAt = null,
+    decimal? ConsoleDeltaUsd = null);
 
 /// <summary>
 /// One credit entitlement bucket. API credits and Cloud Session Credits are reported SEPARATELY and never
@@ -292,10 +307,11 @@ public sealed class AiPipelineOverviewService(
             string kind, string label, IEnumerable<PipelineCreditGrantView> grants, DateTimeOffset now)
         {
             var all = grants.ToList();
-            var active = all.Where(g => g.ExpiresAt is null || g.ExpiresAt > now).ToList();
+            // Only the LIVE grant counts (not expired, not replaced by a newer one): history is never added in.
+            var active = all.Where(g => g.Live).ToList();
             var allocated = active.Sum(g => g.GrantUsd);
             var consumed = active.Sum(g => g.SpentSinceStartUsd);
-            var remaining = active.Count == 0 ? (decimal?)null : allocated - consumed;
+            var remaining = active.Count == 0 ? (decimal?)null : active.Sum(g => g.RemainingUsd ?? 0m);
             var next = active.Where(g => g.ExpiresAt is not null).Select(g => g.ExpiresAt!.Value)
                 .OrderBy(x => x).Cast<DateTimeOffset?>().FirstOrDefault();
             var renewal = active.Where(g => g.RenewalMonths is not null).Select(g => g.RenewalMonths!.Value)
@@ -565,20 +581,19 @@ public sealed class AiPipelineOverviewService(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
-        var grants = await db.AiCreditGrants.AsNoTracking()
-            .OrderByDescending(g => g.StartsAt)
-            .ToListAsync(ct);
+        // The one canonical calculator: usage is counted inside each grant's own window (grants are operator-entered and
+        // stay in the dozens at most). Cloud Session Credits are a separate balance and are never reduced by API usage
+        // rows (owner directive 2026-10-15), which the calculator enforces per kind.
+        var now = DateTimeOffset.UtcNow;
+        var balances = new List<AiCreditBalance>();
+        foreach (var kind in new[] { AiCreditGrantKinds.ApiCredit, AiCreditGrantKinds.SessionCredit })
+            balances.AddRange(await AiCreditCalculator.ComputeAsync(db, kind, now, ct));
 
-        var views = new List<PipelineCreditGrantView>(grants.Count);
-        foreach (var grant in grants)
+        var views = new List<PipelineCreditGrantView>(balances.Count);
+        foreach (var b in balances.OrderByDescending(b => b.Grant.StartsAt))
         {
-            // One indexed sum per grant; grants are operator-entered and stay in the dozens at most.
-            // Only API credits are consumed by tracked API spend: Cloud Session Credits are a separate balance
-            // and must never be reduced by API usage rows (owner directive 2026-10-15).
-            var spent = grant.Kind == AiCreditGrantKinds.ApiCredit
-                ? await AiUsageLedger.SpendUsdAsync(db, grant.ProviderCode, grant.StartsAt, null, ct)
-                : 0m;
-            var remaining = grant.GrantUsd - spent;
+            var grant = b.Grant;
+            var live = b.Window.Current && !b.Window.Expired;
             views.Add(new PipelineCreditGrantView(
                 grant.Id,
                 grant.ProviderCode,
@@ -588,10 +603,23 @@ public sealed class AiPipelineOverviewService(
                 grant.ExpiresAt,
                 grant.RenewalMonths,
                 grant.Note,
-                Math.Round(spent, 4),
-                remaining,
+                b.SpentUsd,
+                live ? b.RemainingUsd : 0m,
                 grant.CreatedByAdminName ?? string.Empty,
-                grant.CreatedAt));
+                grant.CreatedAt,
+                b.Window.End,
+                b.Window.Superseded,
+                b.Window.Expired,
+                live,
+                b.Basis,
+                b.UncoveredUsd,
+                b.ForfeitedUsd,
+                grant.ConsoleOrganization,
+                grant.ConsoleProject,
+                grant.ConsoleGrantRef,
+                grant.ConsoleBalanceUsd,
+                grant.ConsoleBalanceAt,
+                b.ConsoleDeltaUsd));
         }
 
         return views;

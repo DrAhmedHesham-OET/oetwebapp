@@ -15,7 +15,7 @@
  * page may be labelled provider-verified.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, GripVertical, History, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
@@ -51,6 +51,7 @@ import {
   createCreditGrant,
   createPipelineSchedule,
   deleteCreditGrant,
+  recordConsoleReading,
   drainSubscriptionAccount,
   fetchBenchmarkRuns,
   fetchPipelineHistory,
@@ -193,6 +194,9 @@ export default function AiPipelinesPage() {
     expiresAt: string;
     renewalMonths: string;
   }>({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
+  // A balance read in the Claude Console, recorded against one grant (Anthropic credit audit, 10 Dec 2026).
+  const [readingId, setReadingId] = useState<string | null>(null);
+  const [reading, setReading] = useState({ balance: '', readAt: '', organization: '', project: '', grantRef: '' });
   const [grantBusy, setGrantBusy] = useState(false);
 
   // Subscription-account rotation (owner directive 2026-10-10): one container per account, the runtime
@@ -422,6 +426,32 @@ export default function AiPipelinesPage() {
       await createCreditGrant(input);
       toast.success('Credit grant recorded. Remaining updates as grading spend accrues.');
       setGrantForm({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
+      await loadOverview(overviewWindow);
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setGrantBusy(false);
+    }
+  }
+
+  async function saveReading(id: string) {
+    const balance = Number(reading.balance);
+    if (!reading.balance.trim() || !Number.isFinite(balance) || balance < 0) {
+      toast.error('Enter the balance shown in the Claude Console (zero or more, in USD).');
+      return;
+    }
+    setGrantBusy(true);
+    try {
+      await recordConsoleReading(id, {
+        balanceUsd: balance,
+        readAt: reading.readAt ? new Date(reading.readAt).toISOString() : undefined,
+        organization: reading.organization.trim() || undefined,
+        project: reading.project.trim() || undefined,
+        grantRef: reading.grantRef.trim() || undefined,
+      });
+      toast.success('Console reading recorded. The balance now counts only the usage since that reading.');
+      setReadingId(null);
+      setReading({ balance: '', readAt: '', organization: '', project: '', grantRef: '' });
       await loadOverview(overviewWindow);
     } catch (err) {
       toast.error(errorText(err));
@@ -1147,7 +1177,7 @@ export default function AiPipelinesPage() {
       <SettingsSection
         id="credits"
         title="Credits & grants"
-        description="Enter promotional credits or top-ups. Remaining = grant minus tracked spend since the grant start; computed, not read from the provider."
+        description="Enter promotional credits or top-ups. A newer grant on the same provider replaces the older one from its own start (credit left on the older one is forfeited, never carried over), and each call is counted once. Remaining is a ledger estimate until you record the balance shown in the Claude Console on the grant. $500 is a usage-tier ceiling, not credit."
         actions={
           <div className="flex flex-wrap items-end gap-2">
             <NativeSelect
@@ -1221,9 +1251,11 @@ export default function AiPipelinesPage() {
               </thead>
               <tbody>
                 {overview.credits.map((c) => {
-                  const exhausted = c.remainingUsd !== null && c.remainingUsd <= 0;
+                  const exhausted = c.live !== false && c.remainingUsd !== null && c.remainingUsd <= 0;
+                  const history = c.live === false;
                   return (
-                    <tr key={c.id} className="border-t border-admin-border">
+                    <Fragment key={c.id}>
+                    <tr className="border-t border-admin-border">
                       <td className="px-3 py-2">
                         {providerByCode.get(c.providerCode)?.name ?? c.providerCode}
                         {c.note ? <span className="block text-2xs text-admin-fg-muted">{c.note}</span> : null}
@@ -1235,10 +1267,40 @@ export default function AiPipelinesPage() {
                       </td>
                       <td className="px-3 py-2 tabular-nums">
                         {fmtUsd(c.grantUsd)}
-                        <span className="block text-2xs text-admin-fg-muted">{fmtUsd(c.spentSinceStartUsd)} spent since start</span>
+                        <span className="block text-2xs text-admin-fg-muted">{fmtUsd(c.spentSinceStartUsd)} counted in this grant&apos;s window</span>
+                        {c.uncoveredUsd ? (
+                          <span className="block text-2xs text-admin-danger">{fmtUsd(c.uncoveredUsd)} beyond the grant (payable)</span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2 tabular-nums">
-                        {exhausted ? <Badge variant="warning">Exhausted</Badge> : <span>{fmtUsd(c.remainingUsd ?? 0)}</span>}
+                        {c.superseded ? (
+                          <Badge variant="muted">Replaced by a newer grant</Badge>
+                        ) : c.expired ? (
+                          <Badge variant="muted">Expired</Badge>
+                        ) : exhausted ? (
+                          <Badge variant="warning">Exhausted</Badge>
+                        ) : (
+                          <span>{fmtUsd(c.remainingUsd ?? 0)}</span>
+                        )}
+                        {history && c.forfeitedUsd ? (
+                          <span className="block text-2xs text-admin-fg-muted">{fmtUsd(c.forfeitedUsd)} forfeited, not carried over</span>
+                        ) : null}
+                        {!history && c.kind === 'api_credit' ? (
+                          <span className="block text-2xs text-admin-fg-muted">
+                            {c.basis === 'console_anchored' ? 'Console-anchored' : 'Ledger estimate, not Console-verified'}
+                          </span>
+                        ) : null}
+                        {c.consoleBalanceUsd != null && c.consoleBalanceAt ? (
+                          <span className="block text-2xs text-admin-fg-muted">
+                            Console {fmtUsd(c.consoleBalanceUsd)} at {new Date(c.consoleBalanceAt).toLocaleString()}
+                            {c.consoleDeltaUsd != null ? ` (ledger was ${fmtUsd(Math.abs(c.consoleDeltaUsd))} ${c.consoleDeltaUsd >= 0 ? 'higher' : 'lower'})` : ''}
+                          </span>
+                        ) : null}
+                        {c.consoleOrganization || c.consoleProject || c.consoleGrantRef ? (
+                          <span className="block text-2xs text-admin-fg-muted">
+                            {[c.consoleOrganization, c.consoleProject, c.consoleGrantRef].filter(Boolean).join(' / ')}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">
                         Since {new Date(c.startsAt).toLocaleDateString()}
@@ -1251,11 +1313,61 @@ export default function AiPipelinesPage() {
                         </span>
                       </td>
                       <td className="px-3 py-2">
+                        {c.kind === 'api_credit' && !history ? (
+                          <Button variant="outline" size="sm" disabled={grantBusy} onClick={() => setReadingId(readingId === c.id ? null : c.id)}>
+                            Console reading
+                          </Button>
+                        ) : null}
                         <Button variant="ghost" size="sm" aria-label={`Remove ${c.providerCode} grant`} disabled={grantBusy} onClick={() => void removeGrant(c.id)}>
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </td>
                     </tr>
+                    {readingId === c.id ? (
+                      <tr className="border-t border-admin-border bg-admin-bg-subtle">
+                        <td colSpan={6} className="px-3 py-3">
+                          <div className="flex flex-wrap items-end gap-2">
+                            <Input
+                              label="Console balance (USD)"
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={reading.balance}
+                              onChange={(e) => setReading((r) => ({ ...r, balance: e.target.value }))}
+                            />
+                            <Input
+                              label="Read at (blank = now)"
+                              type="datetime-local"
+                              value={reading.readAt}
+                              onChange={(e) => setReading((r) => ({ ...r, readAt: e.target.value }))}
+                            />
+                            <Input
+                              label="Organization"
+                              value={reading.organization}
+                              onChange={(e) => setReading((r) => ({ ...r, organization: e.target.value }))}
+                            />
+                            <Input
+                              label="Project / workspace"
+                              value={reading.project}
+                              onChange={(e) => setReading((r) => ({ ...r, project: e.target.value }))}
+                            />
+                            <Input
+                              label="Console grant ref"
+                              value={reading.grantRef}
+                              onChange={(e) => setReading((r) => ({ ...r, grantRef: e.target.value }))}
+                            />
+                            <Button size="sm" disabled={grantBusy} onClick={() => void saveReading(c.id)}>
+                              Record reading
+                            </Button>
+                          </div>
+                          <p className="mt-2 text-2xs text-admin-fg-muted">
+                            Read the organization credit balance in the Claude Console, then enter it with the time you read it.
+                            The balance then counts only the usage recorded since that reading. Nothing is purchased and no routing changes.
+                          </p>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   );
                 })}
               </tbody>

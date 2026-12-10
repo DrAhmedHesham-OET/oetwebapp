@@ -73,6 +73,27 @@ public class AiCreditGrant
     /// </summary>
     public int? RenewalMonths { get; set; }
 
+    /// <summary>The Claude Console organization this grant was confirmed in (operator-entered, never fetched).</summary>
+    [MaxLength(128)]
+    public string? ConsoleOrganization { get; set; }
+
+    /// <summary>The Claude Console workspace/project the production key belongs to (operator-entered).</summary>
+    [MaxLength(128)]
+    public string? ConsoleProject { get; set; }
+
+    /// <summary>The grant's own reference as shown in the Console, when it shows one (operator-entered).</summary>
+    [MaxLength(128)]
+    public string? ConsoleGrantRef { get; set; }
+
+    /// <summary>
+    /// The organization-credit balance an operator read in the Claude Console at <see cref="ConsoleBalanceAt"/>. The
+    /// only provider-confirmed figure we can hold: once set, the remaining balance is this reading minus the ledger's usage
+    /// since it, instead of the grant minus every call since the grant began.
+    /// </summary>
+    public decimal? ConsoleBalanceUsd { get; set; }
+
+    public DateTimeOffset? ConsoleBalanceAt { get; set; }
+
     [MaxLength(512)]
     public string? Note { get; set; }
 

@@ -630,7 +630,11 @@ burn before Claude Max. At or below the reserve ($20) it demotes the API hop beh
 saved order is untouched), the dashboard surfaces the runtime demotion (`creditGuard` on `GET /v1/admin/ai/pipelines`, Pipeline
 self-check `credit_guard` check), alerts reuse the 50/75/90/100% ladder with the `ai_credit_grant` scope, and an actually-exhausted
 account still fails over through the normal typed-error path, so a ledger miss can never block a candidate or cause a charge. Any
-OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden. **Amended 2026-10-15:** because the
+OTHER credit-balance threshold, auto-revert or reorder mechanism remains forbidden. **Amended 10 Dec 2026 (credit audit,
+`docs/ops/AI-CREDIT-ACCOUNTING-2026-12-10.md`):** grant balances come from ONE calculator (`AiCreditCalculator`, mutually
+exclusive grant windows, a newer grant replaces the older from its own start, credit is never carried over, an optional
+Console-confirmed reading anchors the balance); never sum usage from each grant's `StartsAt` again. The $7 / $5 remaining-dollar
+alerts (`ai.credit_guard_alert_*_usd`) only notify; the reserve/floor behaviour below is unchanged. **Amended 2026-10-15:** because the
 permanent order now puts the paid API first, this guard is ACTIVE on the grading stages by design — it demotes the API hop
 behind Max at/below the reserve and leaves it out at/below the floor, which is the owner-required safeguard against
 unexpected paid spending once the credit runs out. It stands down only once a Max hop already precedes the API hop (its own

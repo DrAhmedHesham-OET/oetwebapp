@@ -290,6 +290,24 @@ export interface PipelineCreditGrantView {
   remainingUsd: number | null;
   createdByAdminName: string;
   createdAt: string;
+  /** End of this grant's own window (its expiry or the next grant's start); null = open. */
+  windowEnd?: string | null;
+  /** A newer grant took over: the credit left here is forfeited, never carried forward. */
+  superseded?: boolean;
+  expired?: boolean;
+  /** The grant that counts right now (not expired, not replaced). Only live grants are added into a bucket. */
+  live?: boolean;
+  /** "ledger_estimate" or "console_anchored". */
+  basis?: string;
+  uncoveredUsd?: number;
+  forfeitedUsd?: number;
+  consoleOrganization?: string | null;
+  consoleProject?: string | null;
+  consoleGrantRef?: string | null;
+  consoleBalanceUsd?: number | null;
+  consoleBalanceAt?: string | null;
+  /** Ledger-only figure minus the Console reading, at the reading's instant. */
+  consoleDeltaUsd?: number | null;
 }
 
 /** One credit bucket (API credits or Cloud Session Credits) — never summed together. */
@@ -484,6 +502,10 @@ export interface CreditGuardState {
   grantExpiresAt: string | null;
   renewalMonths: number | null;
   checkedAt: string;
+  basis?: string;
+  uncoveredUsd?: number;
+  consoleBalanceUsd?: number | null;
+  consoleBalanceAt?: string | null;
 }
 
 export function fetchPipelineOverview(window: OverviewWindow = '7d'): Promise<PipelineOverview> {
@@ -604,6 +626,25 @@ export interface CreditGrantInput {
   expiresAt?: string;
   /** Months between renewals for a recurring allocation (e.g. the monthly Max 20x API credit). */
   renewalMonths?: number;
+  consoleOrganization?: string;
+  consoleProject?: string;
+  consoleGrantRef?: string;
+  /** Balance read in the Claude Console; needs consoleBalanceAt. */
+  consoleBalanceUsd?: number;
+  consoleBalanceAt?: string;
+}
+
+export interface ConsoleReadingInput {
+  balanceUsd: number;
+  readAt?: string;
+  organization?: string;
+  project?: string;
+  grantRef?: string;
+}
+
+/** Records a Claude Console balance against one grant (audited): remaining becomes that reading minus usage since. */
+export function recordConsoleReading(id: string, input: ConsoleReadingInput): Promise<{ id: string }> {
+  return apiClient.post<{ id: string }>(`${base}/credit-grants/${encodeURIComponent(id)}/console-reading`, input);
 }
 
 export function createCreditGrant(input: CreditGrantInput): Promise<{ id: string }> {

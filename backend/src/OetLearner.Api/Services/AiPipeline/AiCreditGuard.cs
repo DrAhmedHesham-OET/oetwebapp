@@ -38,7 +38,11 @@ public sealed record AiCreditGuardState(
     DateTimeOffset? GrantStartsAt,
     DateTimeOffset CheckedAt,
     DateTimeOffset? GrantExpiresAt = null,
-    int? RenewalMonths = null);
+    int? RenewalMonths = null,
+    string Basis = AiCreditBasis.LedgerEstimate,
+    decimal UncoveredUsd = 0m,
+    decimal? ConsoleBalanceUsd = null,
+    DateTimeOffset? ConsoleBalanceAt = null);
 
 /// <summary>
 /// Paid-API credit protection (owner directive 2026-10-09; extended 2026-10-15). The permanent grading order
@@ -115,6 +119,9 @@ public sealed class AiCreditGuard(
 {
     public const string AlertScope = "ai_credit_grant";
 
+    /// <summary>Remaining-dollar alerts (early / urgent); the alert row's threshold column holds the level in cents.</summary>
+    public const string RemainingAlertScope = "ai_credit_remaining_usd";
+
     // Admin tunables read at the point of use (see AiPipelineCreditGuardOptions).
     private static readonly AiPipelineCreditGuardOptions Options = new();
 
@@ -156,13 +163,8 @@ public sealed class AiCreditGuard(
         var o = Options;
         // Only API credits drive the guard: Cloud Session Credits are a separate balance and must never make the
         // paid API look funded (owner directive 2026-10-15).
-        var grant = await db.AiCreditGrants.AsNoTracking()
-            .Where(g => g.ProviderCode == o.ProviderCode
-                        && g.Kind == AiCreditGrantKinds.ApiCredit
-                        && g.StartsAt <= now)
-            .OrderByDescending(g => g.StartsAt)
-            .FirstOrDefaultAsync(ct);
-        if (grant is null)
+        var balance = await AiCreditCalculator.LatestAsync(db, o.ProviderCode, now, ct);
+        if (balance is null)
         {
             // No verifiable balance: fail over safely instead of assuming the API is free (owner directive 2026-10-15).
             var unverifiedMode = o.GuardUnverifiedCredit ? AiCreditGuardMode.Unverified : AiCreditGuardMode.None;
@@ -170,25 +172,30 @@ public sealed class AiCreditGuard(
                 null, 0m, 0m, 0m, o.ReserveUsd, o.FloorUsd, null, now);
         }
 
-        // Model-aware and cache-aware (AiUsageLedger), so the balance falls at the rate Anthropic really bills:
-        // claude-opus-5-5 at $4/$20 per million plus the prompt-cache buckets, not the provider row's flat
-        // Sonnet-class price over non-cached tokens only.
-        var spent = await AiUsageLedger.SpendUsdAsync(db, o.ProviderCode, grant.StartsAt, null, ct);
-        var remaining = grant.GrantUsd - spent;
+        // The one canonical calculator (AiCreditCalculator): model-aware and cache-aware (AiUsageLedger), counted only
+        // inside this grant's own window, so an overlapping older grant can never count the same call twice and the guard,
+        // the admin balance and the daily report always show the same figure.
+        var grant = balance.Grant;
+        var spent = balance.SpentUsd;
+        var remaining = balance.Window.Expired ? 0m : balance.Basis == AiCreditBasis.ConsoleAnchored
+            ? balance.RemainingUsd
+            : grant.GrantUsd - spent;
         // An expired grant is exhausted, whatever the ledger says.
-        var expired = grant.ExpiresAt is { } expiresAt && expiresAt <= now;
+        var expired = balance.Window.Expired;
         var mode = expired ? AiCreditGuardMode.Skipped : ResolveMode(remaining, o.ReserveUsd, o.FloorUsd);
 
-        if (!expired) await EvaluateAlertsAsync(grant, spent, ct);
+        if (!expired) await EvaluateAlertsAsync(grant, spent, remaining, ct);
         return new AiCreditGuardState(mode != AiCreditGuardMode.None, mode, o.ProviderCode,
             grant.Id, grant.GrantUsd, spent, remaining, o.ReserveUsd, o.FloorUsd, grant.StartsAt, now,
-            grant.ExpiresAt, grant.RenewalMonths);
+            grant.ExpiresAt, grant.RenewalMonths,
+            balance.Basis, balance.UncoveredUsd, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt);
     }
 
     /// <summary>One indexed pass, then the same deduplicated ladder the budget alerts use:
     /// an AiBudgetAlerts row per (scope, grant, threshold) plus one admin notification per new row.</summary>
-    private async Task EvaluateAlertsAsync(AiCreditGrant grant, decimal spent, CancellationToken ct)
+    private async Task EvaluateAlertsAsync(AiCreditGrant grant, decimal spent, decimal remaining, CancellationToken ct)
     {
+        await EvaluateRemainingAlertsAsync(grant, remaining, ct);
         try
         {
             if (grant.GrantUsd <= 0m) return;
@@ -226,7 +233,59 @@ public sealed class AiCreditGuard(
         }
     }
 
-    private async Task<bool> InsertAlertIfNewAsync(string grantId, int thresholdPct, CancellationToken ct)
+    /// <summary>
+    /// Remaining-dollar alerts (early warning and urgent), fired once per grant and level from the reconciled active grant
+    /// only. They notify the admins and nothing else: no purchase, no auto-reload and no routing change happens here — the
+    /// guard's own approved reserve/floor fallback is unchanged, and any other switch to the subscription is the owner's call.
+    /// The threshold is stored in cents in the alert row's <c>ThresholdPct</c> column under its own scope.
+    /// </summary>
+    private async Task EvaluateRemainingAlertsAsync(AiCreditGrant grant, decimal remaining, CancellationToken ct)
+    {
+        try
+        {
+            var levels = new[]
+            {
+                (Usd: (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertEarlyUsd.Value, Label: "EARLY WARNING"),
+                (Usd: (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertUrgentUsd.Value, Label: "URGENT"),
+            };
+            foreach (var (usd, label) in levels.Where(l => l.Usd > 0m).OrderByDescending(l => l.Usd))
+            {
+                if (remaining > usd) continue;
+                var cents = (int)Math.Round(usd * 100m, MidpointRounding.AwayFromZero);
+                if (!await InsertAlertIfNewAsync(RemainingAlertScope, grant.Id, cents, ct)) continue;
+                var message = $"{label}: the Anthropic API credit has ${remaining:0.00} left (alert level ${usd:0.##}). "
+                    + $"Grant {grant.Id}{(grant.ConsoleBalanceUsd is null ? ", ledger estimate (not Console-confirmed)" : ", anchored on the Console reading")}. "
+                    + "Nothing was purchased and auto-reload stays off; confirm the Console balance and decide whether to switch grading to the subscription.";
+                logger.LogWarning("Credit guard remaining-balance alert {Label} fired for grant {GrantId}: {Remaining} USD left.", label, grant.Id, remaining);
+                if (notifications is not null)
+                {
+                    await notifications.CreateForAdminsAsync(
+                        NotificationEventKey.AdminAiBudgetAlert,
+                        RemainingAlertScope,
+                        grant.Id,
+                        $"{cents}",
+                        new Dictionary<string, object?>
+                        {
+                            ["scope"] = RemainingAlertScope,
+                            ["periodKey"] = grant.Id,
+                            ["message"] = message,
+                            ["occupancyUsd"] = remaining,
+                            ["limitUsd"] = usd,
+                        },
+                        ct);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Credit-guard remaining-balance alert evaluation failed for grant {GrantId}; alerts are best-effort.", grant.Id);
+        }
+    }
+
+    private Task<bool> InsertAlertIfNewAsync(string grantId, int thresholdPct, CancellationToken ct)
+        => InsertAlertIfNewAsync(AlertScope, grantId, thresholdPct, ct);
+
+    private async Task<bool> InsertAlertIfNewAsync(string scope, string grantId, int thresholdPct, CancellationToken ct)
     {
         var id = Guid.NewGuid().ToString("N");
         var affected = await db.Database.ExecuteSqlRawAsync(
@@ -237,11 +296,11 @@ public sealed class AiCreditGuard(
                 ({0}, {1}, {2}, {3}, NOW())
             ON CONFLICT ("Scope", "PeriodKey", "ThresholdPct") DO NOTHING
             """,
-            id, AlertScope, grantId, thresholdPct);
+            id, scope, grantId, thresholdPct);
         if (affected > 0) return true;
         if (affected == 0) return false;
         return !await db.AiBudgetAlerts.AsNoTracking()
-            .AnyAsync(a => a.Scope == AlertScope && a.PeriodKey == grantId && a.ThresholdPct == thresholdPct, ct);
+            .AnyAsync(a => a.Scope == scope && a.PeriodKey == grantId && a.ThresholdPct == thresholdPct, ct);
     }
 
     /// <summary>True when a Claude Max subscription hop is placed before the guarded API hop in the plan.</summary>

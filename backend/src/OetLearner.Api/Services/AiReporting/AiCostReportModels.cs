@@ -110,7 +110,21 @@ public sealed record AiCostReportEntitlementLine(
     decimal? RemainingUsd,
     DateTimeOffset? NextRenewalOrExpiryAt,
     int? RenewalMonths,
-    string VerificationNote);
+    string VerificationNote,
+    // Canonical grant accounting (AiCreditCalculator): the live grant's own figures, kept as separate fields.
+    DateTimeOffset? AsOf = null,
+    string Basis = "",
+    string? GrantId = null,
+    string? Organization = null,
+    string? Project = null,
+    string? ConsoleGrantRef = null,
+    string? KeyFingerprint = null,
+    decimal? ConsoleBalanceUsd = null,
+    DateTimeOffset? ConsoleBalanceAt = null,
+    decimal CoveredUsd = 0m,
+    decimal UncoveredUsd = 0m,
+    decimal ForfeitedUsd = 0m,
+    int OverlappingGrants = 0);
 
 /// <summary>The money block: gross, credits, payable. Never conflates an estimate with a verified invoice.</summary>
 public sealed record AiCostReportMoney(

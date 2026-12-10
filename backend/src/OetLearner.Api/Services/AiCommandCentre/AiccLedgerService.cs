@@ -244,14 +244,11 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
     /// a grant with credit left = api_credit, a spent or expired grant = cash, no grant on record = unverified. The provider's own billing console decides the truth.</summary>
     private async Task<string> FundingOfAsync(string code, DateTimeOffset now, CancellationToken ct)
     {
-        var grant = await db.AiCreditGrants.AsNoTracking()
-            .Where(g => g.ProviderCode == code && g.Kind == AiCreditGrantKinds.ApiCredit && g.StartsAt <= now)
-            .OrderByDescending(g => g.StartsAt)
-            .FirstOrDefaultAsync(ct);
-        if (grant is null) return FundingUnverified;
-        if (grant.ExpiresAt is { } expiresAt && expiresAt <= now) return FundingCash;
-        var spent = await AiUsageLedger.SpendUsdAsync(db, code, grant.StartsAt, null, ct);
-        return grant.GrantUsd - spent > 0 ? FundingApiCredit : FundingCash;
+        // The same canonical calculator as the credit guard and the admin balance.
+        var balance = await AiCreditCalculator.LatestAsync(db, code, now, ct);
+        if (balance is null) return FundingUnverified;
+        if (balance.Window.Expired) return FundingCash;
+        return balance.RemainingUsd > 0 ? FundingApiCredit : FundingCash;
     }
 
     public async Task<decimal> SumJobCostAsync(string jobId, CancellationToken ct)
