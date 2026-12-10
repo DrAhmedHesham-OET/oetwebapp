@@ -72,3 +72,13 @@ Generation fallbacks (no own approved pack, the profession's other pack was used
 1. `mic-evidence` (per-profession matrix).
 2. `live-voice-telemetry` (7 Dec matched session id in `version_id`).
 3. `pharmacy-stimulus` read only; with `confirm_vet_approve=yes` to attach the two PDFs once he agrees.
+
+## Proof runs (production, manual dispatch of `aicc-acceptance-7dec`, read only, no model call, no spend)
+
+The runs finished their phases; each run is marked failed only because GitHub's artifact storage quota was full, so the encrypted evidence file was not stored. The log carries the results.
+
+| Run | Phase | Result |
+|---|---|---|
+| 48662110554 | `mic-evidence` | Current live route `openai:gpt-live-1.1>gemini:models/gemini-4-live`; rule on, 2 cards per profession. **Nursing 1/2** (Discharge Home with a Lower-Leg Dressing v4, long check, vesper, 122 s, 7 exchanges, ended by tester, counts on the current route). **Every other profession 0/2** (Dentistry, Dietetics, Medicine, Occupational Therapy, Optometry, Pharmacy, Physiotherapy, Podiatry, Radiography, Speech Pathology, Veterinary). So S1 is **NOT MET** for any profession yet: a person still has to speak two different cards per profession (one more for Nursing). |
+| 48666731619 | `live-voice-telemetry` | 40 learner sessions in the last 30 days, 8 on GPT Live 1.1 (the rest `gpt-live-1`, before the model change). **Gap, not closed:** in none of the 40 did the provider echo its own model or voice name (`provider model not echoed`, `provider voice not echoed`), so the served model is proven only by the requested route, not by the provider. Billed seconds are recorded for most (about 260-299 s per session); sessions before the 8 Dec 2026 evidence fields show no endpoint host; two sessions fell back OpenAI to Gemini (`gemini-4-live`, `gemini-3.8-live`) and some have no usage report because the page closed first. S3 stays **NOT VERIFIED** for provider-reported model/voice. Next step for the engineer: find why the usage report does not carry the provider's model/voice echo (likely the event the browser reads), then re-run on a fresh session. |
+| 48666914404 | `pharmacy-stimulus` (read only) | Inhaler 19aa95ee and ankle-swelling ae488054: both published, both practice, **no Stimulus PDF** (confirmed), sign-off `independently_reviewed`, Model Answer candidate-visible true. Nothing attached. The attach is a state change and waits for the owner's go (`confirm_vet_approve=yes`). |
