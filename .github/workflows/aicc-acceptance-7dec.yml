@@ -28,6 +28,7 @@ on:
           - vet-grade
           - packs-release
           - approve-pharmacy
+          - publish-pharmacy
           - radiography-grade
           - rereview-reconcile
           - repeatability
@@ -46,7 +47,7 @@ on:
         default: 'no'
         options: ['no', 'yes']
       confirm_vet_approve:
-        description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or the two reviewed Pharmacy letters (approve-pharmacy)'
+        description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or approve / publish the two Pharmacy letters (approve-pharmacy, publish-pharmacy)'
         required: true
         type: choice
         default: 'no'
@@ -107,6 +108,7 @@ jobs:
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
+          QA_PUBLISH_CHOICES: ${{ secrets.QA_PUBLISH_CHOICES }}
           QA_REPEATS: ${{ github.event.inputs.repeats }}
           QA_MAX_USD: ${{ github.event.inputs.max_usd }}
           QA_PAPER_SETS: ${{ github.event.inputs.paper_sets }}

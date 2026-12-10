@@ -12,6 +12,8 @@
 //   vet-approve    the normal pack approval, only with QA_CONFIRM_VET_APPROVE=yes
 //   approve-pharmacy  the normal Super Admin approval of the two reviewed Pharmacy letters (owner in chat, 10 Dec 2026: "approve both
 //                  pharmacy letters"), only with QA_CONFIRM_VET_APPROVE=yes; never stages or publishes
+//   publish-pharmacy  the publish card steps for the two approved Pharmacy letters (owner, 10 Dec 2026: "Yes, publish both"): draft task,
+//                  website sign-off, stage, publish; only with QA_CONFIRM_VET_APPROVE=yes
 //   packs-release  creates and approves the owner-approved (9 Dec 2026) Veterinary and Radiography transfer packs, only with QA_CONFIRM_VET_APPROVE=yes
 //   radiography-grade  one paid full assessment of an invented Radiography transfer letter
 //   repeatability  paid: the Veterinary letter graded 3x and a non-key omission graded 3x (budget QA_MAX_USD, default 3)
@@ -940,7 +942,73 @@ async function approvePharmacy() {
       } catch (error) {
         check('AP2', `${label} approval refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}) ${error?.detail ?? message(error)}`, 'FAIL');
       }
+      report.data.versions ??= {};
       await versionState(`pharmacy ${label}`, versionId);
+    });
+  }
+}
+
+// ───────────────────────── publish-pharmacy (owner in chat, 10 Dec 2026: "Yes, publish both") ─────────────────────────
+// The Writing Factory publish card's own steps for the two approved Pharmacy letters: create the draft learner task, record the website
+// editorial sign-off from the Factory evidence (approval + independent review), stage, then publish to the website task. Every website
+// gate still decides. The reader relationship and function are the plan's own suggestions unless QA_PUBLISH_CHOICES (temporary secret,
+// JSON { label: { relationship, function, flags: { flagKey: disposition } } }) names them; with an unanswered editorial flag or no
+// suggestion the phase stops after the draft task and prints the flag codes (their text is in the encrypted evidence only).
+async function publishPharmacy() {
+  if (!VET_APPROVE) { check('PB', 'refused: publish-pharmacy needs confirm_vet_approve=yes; nothing was created or published', 'BLOCKED'); return; }
+  let choices = {};
+  try { choices = JSON.parse(process.env.QA_PUBLISH_CHOICES || '{}') ?? {}; } catch { choices = {}; }
+  report.data.publishPharmacy = {};
+  for (const [label, versionId] of PHARMACY_APPROVE) {
+    await section(`PB ${label}`, async () => {
+      const entry = (report.data.publishPharmacy[label] = {});
+      const WR = `${AICC}/writing/versions/${versionId}`;
+      let plan = await admin.get(`${WR}/publish-plan`);
+      entry.planBefore = plan;
+      if (plan.versionStatus !== 'approved' && plan.versionStatus !== 'staged' && plan.versionStatus !== 'published') {
+        check('PB1', `${label}: version is ${plan.versionStatus}, not approved; nothing was done`, 'BLOCKED'); return;
+      }
+      if (!plan.scenarioId) {
+        plan = await admin.post(`${WR}/prepare-task`, {});
+        entry.prepared = plan;
+        check('PB1', `${label}: draft learner task ${plan.scenarioId} (${plan.internalCode}) created; Model Answer ${plan.modelAnswerStatus}, ${plan.modelAnswerWords} words, ${plan.taskNoteLines}/${plan.factoryNoteLines} note lines`, Boolean(plan.scenarioId));
+      } else {
+        check('PB1', `${label}: learner task ${plan.scenarioId} already exists (${plan.taskStatus})`, 'INFO');
+      }
+      const so = plan.signOff;
+      say(`    sign-off: state ${so?.state}, allows ${so?.allowsPublishing}, reader ${so?.readerRelationship}, suggested ${so?.suggestedRelationship || '-'} / ${so?.suggestedFunction || '-'}, flags ${(so?.flags ?? []).map((f) => `${f.key}:${f.code}`).join(', ') || 'none'}`);
+      for (const b of plan.publishBlockers ?? []) say(`    blocker: ${b.length > 160 ? `${b.slice(0, 160)}...` : b}`);
+      if (so && !so.allowsPublishing) {
+        const mine = choices[label] ?? {};
+        const relationship = mine.relationship || so.suggestedRelationship;
+        const fn = mine.function || so.suggestedFunction;
+        const flags = so.flags ?? [];
+        const dispositions = mine.flags ?? {};
+        const unanswered = flags.filter((f) => !String(dispositions[f.key] ?? '').trim());
+        if (!relationship || !fn || unanswered.length) {
+          check('PB2', `${label}: stopped before the sign-off: ${!relationship ? 'no reader relationship; ' : ''}${!fn ? 'no function; ' : ''}${unanswered.length} editorial flag(s) need a written disposition (${unanswered.map((f) => f.code).join(', ') || '-'})`, 'BLOCKED');
+          return;
+        }
+        if (!so.canRecord) { check('PB2', `${label}: the sign-off cannot be recorded: ${so.refusal}`, 'BLOCKED'); return; }
+        plan = await admin.post(`${WR}/record-signoff`, {
+          recipientRelationship: relationship, functionalType: fn, flagDispositions: dispositions, confirmed: true,
+          note: 'Owner instruction in chat, 10 Dec 2026: "Yes, publish both" (after "approve both pharmacy letters").',
+        });
+        entry.signedOff = plan;
+        check('PB2', `${label}: website sign-off recorded (${relationship} / ${fn}); state ${plan.signOff?.state}`, plan.signOff?.allowsPublishing === true);
+      }
+      if ((plan.publishBlockers ?? []).length) { check('PB3', `${label}: ${plan.publishBlockers.length} publish blocker(s) remain; not staged`, 'BLOCKED'); return; }
+      const detail = await admin.get(`${AICC}/versions/${versionId}`);
+      if (detail.version?.status === 'approved') {
+        const staged = await admin.post(`${AICC}/versions/${versionId}/stage`, {});
+        check('PB3', `${label}: staged (${staged?.status})`, staged?.status === 'staged');
+      }
+      const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'website_task', ref: plan.scenarioId }] });
+      entry.published = published;
+      const after = await admin.get(`${WR}/publish-plan`);
+      entry.planAfter = after;
+      check('PB4', `${label}: ${published?.status}; task ${after.scenarioId} ${after.taskStatus}, Model Answer ${after.modelAnswerStatus}, candidate-visible ${after.modelAnswerVisible}`,
+        published?.status === 'published' && after.taskStatus === 'published' && after.modelAnswerVisible === true);
     });
   }
 }
@@ -1821,6 +1889,7 @@ const PHASES = {
   'vet-grade': vetGrade,
   'packs-release': packsRelease,
   'approve-pharmacy': approvePharmacy,
+  'publish-pharmacy': publishPharmacy,
   'radiography-grade': radiographyGrade,
   'rereview-reconcile': rereviewReconcile,
   repeatability,
