@@ -125,8 +125,8 @@ public static partial class Tunables
     // ---- RD-04 authored-variant re-mark ----
     public static readonly Tunable<bool> ReadingAuthoredVariantRemarkEnabled = Bool(
         "reading.authored_variant_remark_enabled", AreaReading, "Re-mark attempts for authored alternatives",
-        "Once after each start, re-marks submitted Reading attempts that lost a mark for an answer equal to an authored accepted answer. Audited, idempotent, skips hand-overridden scores.",
-        true, configKey: "Reading:AuthoredVariantRemark:Enabled");
+        "Once after each start, re-marks submitted Reading attempts that lost a mark for an answer equal to an authored accepted answer. Audited, idempotent, skips hand-overridden scores. Built-in default OFF (owner hold, 10 Dec 2026: no automatic historical re-marking while the Reading Part A corrections are pending); turn it on here only on the owner's written say-so.",
+        false, configKey: "Reading:AuthoredVariantRemark:Enabled");
 
     // ---- RD-05 extraction call ----
     public static readonly Tunable<double> ReadingExtractionTemperature = Decimal(

@@ -114,3 +114,24 @@ It has no apply path: every result says `apply_allowed: false`, `applied_writes:
 It writes only the export audit row and one `reading.correction_dry_run` row. It does not satisfy the package's isolated-staging, G2 or
 owner-approval gates, and a clean dry run is not permission to apply. Not tested - owner QA.
 
+## Final verification, 9 Dec 2026: the six outstanding requirements (status 10 Dec 2026)
+
+Source: "Reading final verification" (9 Dec 2026, checked live read-only) and package RPA-2026-12-09-v2. **Nothing of the V2
+corrections is applied, no grade or credit was touched, and none will be until the owner approves in writing.**
+
+| # | Requirement | Status |
+| --- | --- | --- |
+| 1 | Which build production runs, with the commit id | Production runs `b2b2055d2` (`Deploy production` run 48517534988, success, 10 Dec 2026 09:43 UTC). The fix commits `6b03ddfb8` (snapshot marking, hold, release), `8cbdb7e77` + `2effd4cb8` (export) and `cbb1912f1` (dry run) are ancestors of it and are on `origin/main` of the private repository `DrAhmedHesham-OET/oetwebapp` (a verifier without access to the private repository sees an older or empty main; send them the commit ids). |
+| 2 | Isolated staging + read-only export | **Not built.** The repository rules forbid a second rollout path or any VPS-side build, so an isolated staging environment needs the owner to lift that rule and choose the infrastructure. The read-only export exists on production: `POST /v1/admin/reading/revision-export` with `{ "questionIds": [...], "format": "rpa_v2" }` (stable ids, live revision, exact stored key, ordered variants, points, no learner data). It reports `environment` = production, so the package planner correctly refuses it as staging evidence. |
+| 3 | One republish while an attempt is open, paid and free | **Not run.** Needs staging, or one controlled republish of a test paper with a test attempt open on the owner's written authorisation. Not built: the learner player, resume, autosave and post-submit review still read the CURRENT paper rows (G2 is only partly met), so the safe rule is to republish only a paper with no open attempt. |
+| 4 | A publish stores the snapshot | Built (9 Dec). `GET /v1/admin/reading/revision-safety` (10 Dec) now lists, for every published Reading paper, whether a snapshot of its current revision exists, plus open, moved-revision and held attempt COUNTS. A paper gets its snapshot on its next publish or unpublish; attempts started before the fix have none and are released only with a reviewed key per answered question. |
+| 5 | Immutable hash-verified backup + rehearsed rollback | **Backup path exists, rollback not rehearsed.** Save the bytes of the V2 export response unchanged and record their SHA-256 (the planner binds to it). The dry run returns the exact raw key and variants text of every row that would change. No apply and no rollback function exists on purpose; building them needs staging first. |
+| 6 | Automatic re-marking effectively OFF in the running instance | Fixed 10 Dec: the built-in default of `reading.authored_variant_remark_enabled` was ON, so a missing or unreadable admin row would have switched it on at the next ai-worker start (every deploy). The default is now OFF. `GET /v1/admin/reading/revision-safety` and every dry-run result report `automatic_remarking`: the stored admin value, the value this process effectively resolves and where it comes from. The manual admin "Run re-mark" button is unchanged and is never automatic. |
+
+Also new on 10 Dec: the dry run reports a would-change row as **blocked** with `open_attempts_present: N` when its paper still has
+an in-progress attempt (active-learner protection); `summary.papers_with_open_attempts` counts them.
+
+Still held, exactly as the package says: the 21 Atlas 09 / Jayden rows, the 20 Reading Sample 1 rows (verify hidden and
+unpublished, never edit), and the three multiple-blank items, plus every V2 row until staging, G2 proof, a hash-verified backup and
+the owner's separate written approval. Not compiled or tested locally (owner QA).
+

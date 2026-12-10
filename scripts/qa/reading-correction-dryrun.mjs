@@ -20,6 +20,13 @@ if (!r.ok) {
 const d = r.json;
 console.log(`environment=${d.environment} apply_allowed=${d.apply_allowed} applied_writes=${d.applied_writes}`);
 console.log('summary', JSON.stringify(d.summary));
+console.log('automatic_remarking', JSON.stringify(d.automatic_remarking ?? null));
+const hidden = {};
+for (const i of d.items) if (i.status === 'hidden_not_verified') { const k = i.reasons.join('+'); hidden[k] = (hidden[k] ?? 0) + 1; }
+console.log('sample1 not hidden/unpublished', JSON.stringify(hidden));
+// Counts only (no learner data): snapshot coverage of every published Reading paper, open / moved / held attempts.
+const safety = await call('GET', '/v1/admin/reading/revision-safety');
+console.log('revision-safety', safety.ok ? JSON.stringify(safety.json) : `HTTP ${safety.status}`);
 const byPaper = new Map();
 for (const i of d.items) {
   if (i.status !== 'blocked') continue;

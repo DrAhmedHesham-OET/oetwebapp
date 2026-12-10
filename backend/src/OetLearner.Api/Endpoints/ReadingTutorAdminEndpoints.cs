@@ -279,6 +279,14 @@ public static class ReadingTutorAdminEndpoints
                 }
             }), isAdmin);
 
+            // ── Read-only safety evidence (final verification, 9 Dec 2026, items 4 and 6) ─────────────────────────
+            // Is automatic re-marking EFFECTIVELY off in this running instance, does every published Reading paper hold an
+            // answer-key snapshot, and how many attempts are open or held. Counts only; changes nothing.
+            Read(group.MapGet("/revision-safety", async (
+                OetLearner.Api.Data.LearnerDbContext db,
+                CancellationToken ct) =>
+                Results.Json(await ReadingRevisionSafetyReport.BuildAsync(db, ct), RevisionExportJson)), isAdmin);
+
             // ── Guarded DRY RUN of the Part A correction package (owner hold, 9 Dec 2026) ───────────────────────
             // Posts the package proposal rows, compares them with the live stored data and reports what a guarded apply WOULD
             // do or why it is blocked. No apply path exists; it changes nothing (two audit rows only).

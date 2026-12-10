@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 
@@ -60,7 +61,8 @@ public sealed record ReadingCorrectionDryRunResult(
     string Note,
     ReadingCorrectionDryRunSummary Summary,
     IReadOnlyList<ReadingCorrectionDryRunItem> Items,
-    string ExportEvidenceRef);
+    string ExportEvidenceRef,
+    ReadingRevisionSafetyReport.RemarkState AutomaticRemarking);
 
 public sealed record ReadingCorrectionDryRunSummary(
     int Rows,
@@ -71,7 +73,8 @@ public sealed record ReadingCorrectionDryRunSummary(
     int HiddenVerified,
     int HiddenNotVerified,
     int PapersBlocked,
-    IReadOnlyDictionary<string, int> BlockedByReason);
+    IReadOnlyDictionary<string, int> BlockedByReason,
+    int PapersWithOpenAttempts);
 
 public sealed record ReadingCorrectionDryRunItem(
     string QuestionId,
@@ -123,6 +126,24 @@ public sealed class ReadingCorrectionDryRunService(
             items.Add(Evaluate(row, q));
         }
 
+        // Active-learner protection: a paper that still has an in-progress attempt is not safe to unpublish and republish yet
+        // (the learner player still reads the current rows). Such a row is reported blocked, never as a change to apply.
+        var wouldChangePapers = items.Where(i => i.Status == "would_change").Select(i => i.PaperId)
+            .Distinct(StringComparer.Ordinal).ToList();
+        var openByPaper = wouldChangePapers.Count == 0
+            ? new Dictionary<string, int>(StringComparer.Ordinal)
+            : (await db.ReadingAttempts.AsNoTracking()
+                .Where(a => a.Status == ReadingAttemptStatus.InProgress && wouldChangePapers.Contains(a.PaperId))
+                .GroupBy(a => a.PaperId)
+                .Select(g => new { PaperId = g.Key, Count = g.Count() })
+                .ToListAsync(ct))
+                .ToDictionary(x => x.PaperId, x => x.Count, StringComparer.Ordinal);
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].Status == "would_change" && openByPaper.TryGetValue(items[i].PaperId, out var open))
+                items[i] = items[i] with { Status = "blocked", Reasons = ["open_attempts_present: " + open] };
+        }
+
         // A paper-level conflict can ripple across a paper (the package's own rule): any blocked row marks its paper.
         var blockedPapers = items.Where(i => i.Status == "blocked").Select(i => i.PaperId).ToHashSet(StringComparer.Ordinal);
         var byReason = items.Where(i => i.Status == "blocked")
@@ -133,7 +154,7 @@ public sealed class ReadingCorrectionDryRunService(
         int Count(string s) => items.Count(i => i.Status == s);
         var summary = new ReadingCorrectionDryRunSummary(
             items.Count, Count("would_change"), Count("already_at_target"), Count("blocked"), Count("held"),
-            Count("hidden_verified"), Count("hidden_not_verified"), blockedPapers.Count, byReason);
+            Count("hidden_verified"), Count("hidden_not_verified"), blockedPapers.Count, byReason, openByPaper.Count);
 
         var now = DateTimeOffset.UtcNow;
         db.AuditEvents.Add(new AuditEvent
@@ -163,8 +184,8 @@ public sealed class ReadingCorrectionDryRunService(
         return new ReadingCorrectionDryRunResult(
             "RPA_PRODUCTION_DRY_RUN_ONLY", export.Context.Environment, version, now,
             ApplyAllowed: false, AppliedWrites: 0,
-            Note: "Dry run only. Nothing was changed, re-marked or published. A guarded apply does not exist; the owner hold of 9 Dec 2026 stands.",
-            summary, items, export.Context.EvidenceRef);
+            Note: "Dry run only. Nothing was changed, re-marked or published. A guarded apply does not exist; the owner hold of 9 Dec 2026 stands. A paper with an open attempt is reported blocked (open_attempts_present).",
+            summary, items, export.Context.EvidenceRef, ReadingRevisionSafetyReport.GetRemarkState());
     }
 
     private static ReadingCorrectionDryRunItem Evaluate(ReadingCorrectionProposalRow r, RpaExportV2Question? q)
@@ -179,7 +200,7 @@ public sealed class ReadingCorrectionDryRunService(
         if (r.Bucket == "hidden")
         {
             var ok = q.Visibility == "hidden" && q.PaperStatus != nameof(ContentStatus.Published);
-            return ok ? Make("hidden_verified") : Make("hidden_not_verified", "sample1_not_hidden_and_unpublished");
+            return ok ? Make("hidden_verified") : Make("hidden_not_verified", $"sample1_not_hidden_and_unpublished: status={q.PaperStatus} visibility={q.Visibility}");
         }
         if (r.Bucket == "precondition") return Make("held", "held_precondition_not_evaluated");
         if (r.Bucket != "approved") return Make("blocked", "unknown_bucket");
