@@ -1,0 +1,35 @@
+name: reading-republish-rehearsal
+
+# Owner-ordered (10 Dec 2026, "Controlled test republish") rehearsal of Reading pending-attempt safety against production, on a
+# hidden "[RRH TEST]" copy of one published paper and two disposable synthetic learners that it always purges (AGENTS.md "Reading
+# attempts on a republished paper"). Manual dispatch only: never add a push, pull_request or schedule trigger. It republishes only
+# its own test copy, touches no real paper, learner, grade or credit, and applies no V2 correction.
+on:
+  workflow_dispatch:
+    inputs:
+      source_paper_id:
+        description: 'published Reading paper id to copy (the source is only read)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Reading republish rehearsal
+        env:
+          SOURCE_PAPER_ID: ${{ github.event.inputs.source_paper_id }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/reading-republish-rehearsal.mjs
