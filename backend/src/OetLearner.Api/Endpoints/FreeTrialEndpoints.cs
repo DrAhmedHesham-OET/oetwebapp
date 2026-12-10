@@ -53,7 +53,8 @@ public static class FreeTrialEndpoints
                     http.Connection.RemoteIpAddress?.ToString(),
                     string.IsNullOrEmpty(device) ? null : device[..Math.Min(device.Length, 200)],
                     string.IsNullOrEmpty(fingerprint) ? null : fingerprint[..Math.Min(fingerprint.Length, 200)],
-                    FreeTrialService.ServerDeviceId(http));
+                    FreeTrialService.ServerDeviceId(http),
+                    ClaimVerified: true);
                 return Results.Ok(await service.GetStatusAsync(UserId(http), signals, claim: true, ct));
             })
             .RequireRateLimiting("PerUserWrite");

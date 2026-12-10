@@ -1,0 +1,457 @@
+#!/usr/bin/env node
+// Owner brief 10 Dec 2026 ("600 Free Credits: Final launch confirmation"), sections 3-5: security acceptance, the full acceptance matrix on
+// allowlisted / disposable QA learners, activation through the audited control, and the post-activation reconciliation. Manual dispatch only
+// (phases of the report-30nov-qa workflow, stored admin login), never a trigger, never a schedule, never CI.
+//
+//   free-trial-security   Turnstile (register, ads guest code, claim, sign-in default), ProxyCheck (clean, Tor, proxy, wrong key, time-out) and
+//                         the sign-in regression. Needs no live trial. Creates one disposable learner and purges it.
+//   free-trial-window     OPENS the QA window: master ON, one-time mode, new learner grants PAUSED (administrator grants still work), so no real
+//                         learner can claim while the matrix runs. Refuses unless readiness passes. Types the audited confirmation text.
+//   free-trial-accept     The matrix (eligibility, one grant, four skill debits, concurrency, retries, insufficient balance, refund once,
+//                         no negative balance, paid isolation, overrides, pause/resume, legacy history) on disposable learners that are purged.
+//   free-trial-activate   Activation: new grants ON, the direct-API bypass checks, the legacy reconciliation, the public offer, final numbers.
+//   free-trial-pause      Emergency pause (master OFF). Balances, history and paid access are untouched.
+// It never prints an e-mail address, a password, a token, a key or a secret; it prints ids, codes, statuses, counts and costs only.
+import { randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import * as api from './writing-prod-qa/api.mjs';
+import { API_URL } from './writing-prod-qa/contract.mjs';
+import { deriveDeviceId, syntheticEmail } from './writing-prod-qa/lib.mjs';
+
+const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
+const BASE = '/v1/admin/free-practice/trial';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const safe = (error) => String(error?.message ?? error).replace(/[\w.+-]+@[\w.-]+/g, '[email]').slice(0, 300);
+const SKILLS = ['listening', 'reading', 'writing', 'speaking'];
+const COST = { listening: 100, reading: 100, writing: 200, speaking: 200 };
+
+export function createAcceptance({ report, check }) {
+  const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
+  const learners = [];
+
+  async function http(method, path, { body, headers = {}, token } = {}) {
+    const response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const text = await response.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = { nonJson: text.slice(0, 120) }; }
+    return { status: response.status, ok: response.ok, json, code: json?.errorCode ?? json?.code ?? json?.error?.code ?? null };
+  }
+
+  async function provision(key, { professionId = 'medicine', plan = null } = {}) {
+    const password = `Qa-${randomBytes(18).toString('base64url')}`;
+    console.log(`::add-mask::${password}`);
+    const email = syntheticEmail(RUN_KEY, key);
+    const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} free trial check ${RUN_KEY}`, professionId, password });
+    const learner = { key, userId, professionId, email };
+    learners.push(learner);
+    if (plan) {
+      await admin.post(`/v1/admin/users/${userId}/access/packages`, {
+        planCode: plan, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false,
+        reason: 'Owner-ordered free trial acceptance (disposable account)',
+      });
+    }
+    const deviceId = deriveDeviceId(`${RUN_KEY}:${key}`);
+    const signedIn = await http('POST', '/v1/auth/sign-in', { body: { email, password, rememberMe: false }, headers: { 'X-OET-Device-Id': deviceId } });
+    if (!signedIn.ok || !signedIn.json?.accessToken) throw new Error(`learner sign-in HTTP ${signedIn.status} ${signedIn.code ?? ''}`);
+    learner.signIn = { status: signedIn.status };
+    learner.token = signedIn.json.accessToken;
+    learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
+    return learner;
+  }
+
+  async function purge() {
+    for (const l of learners) {
+      await admin.post(`/v1/admin/users/${l.userId}/delete`, { reason: `Free trial acceptance ${RUN_KEY} cleanup` })
+        .then(() => report.cleanup.push(`purged ${l.key}`))
+        .catch((e) => report.cleanup.push(`NOT PURGED ${l.key} ${l.userId}: ${safe(e)}`));
+    }
+    learners.length = 0;
+  }
+
+  const status = async (l) => (await l.call('GET', '/v1/free-trial')).json;
+  const account = async (l) => {
+    const rows = await admin.get(`${BASE}/accounts/detail?query=${encodeURIComponent(l.userId)}`).catch((e) => ({ error: safe(e) }));
+    return rows;
+  };
+  const grant = (l, reason = 'Free trial acceptance (disposable account)') => admin.post(`${BASE}/accounts/${l.userId}/grant`, { reason, confirm: true });
+  const tunable = (key, value) => admin.put(`/v1/admin/tunables/${encodeURIComponent(key)}`, { value });
+  const overview = () => admin.get(BASE);
+
+  // ───────────────────────────────────────── SECURITY ─────────────────────────────────────────
+  async function security() {
+    const cfg = await http('GET', '/v1/auth/turnstile-config');
+    const c = cfg.json ?? {};
+    check('SEC-1', 'Turnstile is configured: widget key present, sign-up, claim and guest checkout checked, ordinary sign-in not challenged',
+      cfg.ok && c.enabled === true && !!c.siteKey && c.signUp === true && c.trialClaim === true && c.adsGuest === true && c.signIn === false,
+      JSON.stringify({ enabled: c.enabled, siteKey: c.siteKey ? 'present' : 'missing', signUp: c.signUp, signIn: c.signIn, trialClaim: c.trialClaim, adsGuest: c.adsGuest }));
+
+    const registerBody = { email: 'nobody@example.invalid', password: 'Qa-Never-Created-1!', displayName: 'No Body', professionId: 'medicine' };
+    const r1 = await http('POST', '/v1/auth/register', { body: registerBody });
+    check('SEC-2', 'registration without a Turnstile token is refused by the server (direct API call)', r1.status === 400 && r1.code === 'turnstile_required', `HTTP ${r1.status} ${r1.code}`);
+    const r2 = await http('POST', '/v1/auth/register', { body: registerBody, headers: { 'X-Turnstile-Token': 'XXXX.DUMMY.TOKEN.XXXX' } });
+    check('SEC-3', 'registration with a forged token is refused after a real Cloudflare siteverify (the saved secret works end to end)',
+      r2.status === 400 && r2.code === 'turnstile_failed', `HTTP ${r2.status} ${r2.code}`);
+    const guest = { fullName: 'No Body', email: 'nobody@example.invalid', formToken: 'x', website: '', context: {} };
+    const g1 = await http('POST', '/v1/public/ads/checkout/send-code', { body: guest });
+    check('SEC-4', 'guest registration (ads checkout code) without a token is refused', g1.status === 400 && g1.code === 'turnstile_required', `HTTP ${g1.status} ${g1.code}`);
+    const g2 = await http('POST', '/v1/public/ads/checkout/send-code', { body: guest, headers: { 'X-Turnstile-Token': 'XXXX.DUMMY.TOKEN.XXXX' } });
+    check('SEC-5', 'guest registration with a forged token is refused', g2.status === 400 && g2.code === 'turnstile_failed', `HTTP ${g2.status} ${g2.code}`);
+
+    const probe = await provision('sec', { professionId: 'medicine' });
+    check('SEC-6', 'ordinary password sign-in works with no Turnstile token (paid learners and the apps are never locked out)', probe.signIn?.status === 200, `HTTP ${probe.signIn?.status}`);
+    const c1 = await probe.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    check('SEC-7', 'a trial claim without a token is refused by the server', c1.status === 400 && c1.code === 'turnstile_required', `HTTP ${c1.status} ${c1.code}`);
+    const c2 = await probe.call('POST', '/v1/free-trial/claim', { fingerprint: null }, { 'X-Turnstile-Token': 'XXXX.DUMMY.TOKEN.XXXX' });
+    check('SEC-8', 'a trial claim with a forged token is refused', c2.status === 400 && c2.code === 'turnstile_failed', `HTTP ${c2.status} ${c2.code}`);
+    check('SEC-9', 'a Turnstile token cannot be replayed', 'INFO', 'Cloudflare siteverify accepts a token once (error timeout-or-duplicate -> turnstile_expired); a real widget token is needed to prove it live, so it is covered by the provider contract, not forced here');
+
+    // ProxyCheck: clean, Tor, proxy, wrong key, time-out.
+    const ipOf = async (url) => (await (await fetch(url, { signal: AbortSignal.timeout(20_000) })).text()).trim();
+    const egress = await ipOf('https://api.ipify.org').catch(() => null);
+    const ipCheck = async (ip, drill) => admin.post(`${BASE}/ip-check`, { ip, drill: drill ?? null }).catch((e) => ({ error: safe(e), status: e.status, code: e.code }));
+    if (egress) {
+      const clean = await ipCheck(egress);
+      check('IP-1', 'ProxyCheck answers for the runner address (a datacenter address is a review signal, never a block)', clean.verified === true,
+        `verified ${clean.verified}, anonymizer ${clean.anonymizer}, datacenter ${clean.datacenter}, risk ${clean.risk}`);
+      check('IP-2', 'a clean address would not be refused by the trial', clean.verified === true ? clean.wouldRefuseTrial === false || clean.anonymizer === true : false, `wouldRefuseTrial ${clean.wouldRefuseTrial}`);
+    } else check('IP-1', 'the runner address could not be read', 'BLOCKED');
+
+    const tor = (await fetch('https://check.torproject.org/torbulkexitlist', { signal: AbortSignal.timeout(30_000) }).then((r) => r.text()).catch(() => ''))
+      .split('\n').map((s) => s.trim()).filter((s) => /^\d+\.\d+\.\d+\.\d+$/.test(s));
+    let torSeen = false; let torTried = 0;
+    for (const ip of tor.slice(0, 4)) {
+      torTried += 1;
+      const r = await ipCheck(ip);
+      if (r.verified && (r.tor || r.anonymizer)) { torSeen = true; check('IP-3', 'a Tor exit address is detected as an anonymizer and the trial would refuse it', r.wouldRefuseTrial === true, `tor ${r.tor}, anonymizer ${r.anonymizer}, confidence ${r.confidence}`); break; }
+    }
+    if (!torSeen) check('IP-3', 'a Tor exit address is detected', false, `tried ${torTried} of ${tor.length} listed exits`);
+
+    const proxies = (await fetch('https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt', { signal: AbortSignal.timeout(30_000) }).then((r) => r.text()).catch(() => ''))
+      .split('\n').map((s) => s.trim().split(':')[0]).filter((s) => /^\d+\.\d+\.\d+\.\d+$/.test(s));
+    let proxySeen = false; let proxyTried = 0;
+    for (const ip of proxies.slice(0, 10)) {
+      proxyTried += 1;
+      const r = await ipCheck(ip);
+      if (r.verified && (r.proxy || r.vpn || r.anonymizer)) { proxySeen = true; check('IP-4', 'a public proxy / VPN address is detected', true, `proxy ${r.proxy}, vpn ${r.vpn}, anonymizer ${r.anonymizer}, wouldRefuseTrial ${r.wouldRefuseTrial}`); break; }
+    }
+    if (!proxySeen) check('IP-4', 'a public proxy / VPN address is detected', 'INFO', `none of ${proxyTried} sampled public proxies was flagged by the free plan (proxy list from the public internet); Tor above proves the anonymizer branch`);
+
+    const badKey = await ipCheck(egress ?? '8.8.8.8', 'invalid_key');
+    check('IP-5', 'an invalid key is reported as an unverified lookup (the trial then defers the free start, credits untouched)',
+      badKey.verified === false && ['key_rejected', 'provider_error'].includes(badKey.failureCode), `verified ${badKey.verified}, code ${badKey.failureCode}, wouldRefuseTrial ${badKey.wouldRefuseTrial}`);
+    const slow = await ipCheck(egress ?? '8.8.8.8', 'timeout');
+    check('IP-6', 'a provider time-out is reported as an unverified lookup', slow.verified === false && slow.failureCode === 'timeout', `verified ${slow.verified}, code ${slow.failureCode}`);
+    const t0 = Date.now(); const first = await ipCheck(egress ?? '8.8.8.8'); const t1 = Date.now(); const second = await ipCheck(egress ?? '8.8.8.8'); const t2 = Date.now();
+    check('IP-7', 'the saved key still works after the drills (a drill never touches the saved key, cache or outage memory)', first.verified === true && second.verified === true, `lookup ${t1 - t0} ms, repeat ${t2 - t1} ms`);
+    check('IP-8', 'quota exhaustion', 'INFO', 'cannot be forced on a live provider key; the adapter maps HTTP 429 to quota_or_rate_limit, remembers it for 60 seconds so no further calls are spent, and the trial defers (VpnCheckUnavailable) without touching credits');
+    check('IP-9', 'fail-closed setting is on', (await overview()).config?.vpnRestriction === true, 'free_trial.vpn_restriction');
+
+    check('SEC-10', 'contact form and landing-page forms', 'INFO', 'website repository: the contact form (contact.php) is protected by a hidden honeypot, a time trap and a per-IP rate limit; Turnstile on it needs the secret on the website server and is reported separately');
+  }
+
+  // ───────────────────────────────────────── WINDOW ─────────────────────────────────────────
+  async function windowOpen() {
+    const ov = await overview();
+    check('WO-1', 'the trial is OFF before the QA window opens', ov.live === false && ov.master === false);
+    const readiness = await admin.get(`${BASE}/readiness`);
+    for (const r of readiness.checks.filter((x) => x.status !== 'pass')) console.log(`INFO  readiness ${r.key} ${r.status}: ${r.detail}`);
+    check('WO-2', 'launch readiness accepts the switch-on', readiness.canActivate === true);
+    if (!readiness.canActivate) return;
+    await tunable('free_trial.grants_enabled', 'false');
+    check('WO-3', 'new learner grants are paused for the QA window (administrator grants still work)', true);
+    const res = await admin.put(`${BASE}/control`, {
+      master: true, mode: 'one_time', allocation: 600, reason: `QA window for the 10 Dec 2026 acceptance matrix (run ${RUN_KEY}); new learner grants stay paused until activation.`,
+      confirm: true, confirmText: 'TURN ON FREE TRIAL',
+    });
+    check('WO-4', 'the audited control switched the one-time trial on; weekly renewals paused', res.mode === 'one_time' && res.master === true, `pausedCampaign ${res.pausedCampaign ?? 'none'}`);
+    const after = await overview();
+    check('WO-5', 'the trial is live and weekly is not', after.live === true && after.effectiveMode === 'one_time', `effective ${after.effectiveMode}`);
+  }
+
+  // ───────────────────────────────────────── ACCEPTANCE MATRIX ─────────────────────────────────────────
+  async function catalogOf(l) {
+    const cat = await l.call('GET', '/v1/free-trial/catalog');
+    const by = {};
+    for (const s of cat.json?.skills ?? []) by[s.skill] = s.items ?? [];
+    return { by, status: cat.json?.status, http: cat.status };
+  }
+
+  const money = (s) => ({ allocated: s?.allocation, balance: s?.balance, reserved: s?.reserved, spent: s?.spent, state: s?.state });
+
+  async function accept() {
+    const ov = await overview();
+    if (!(ov.live === true)) { check('AC-0', 'the trial is live (run free-trial-window first)', false); return; }
+    const reconBefore = await admin.get(`${BASE}/reconciliation`);
+    report.data.legacyBefore = { enrolled: reconBefore.enrolledAccounts, used: reconBefore.usedFreePractice, openWindows: reconBefore.openWeeklyWindows };
+
+    // A: eligible new learner, one grant, Listening + Reading debits, retries/refresh.
+    const A = await provision('a', { professionId: 'medicine' });
+    const s0 = await status(A);
+    check('AC-1', 'before the grant the learner is "unclaimed" and holds no wallet', s0?.state === 'unclaimed', JSON.stringify(money(s0)));
+    const catA = await catalogOf(A);
+    check('AC-2', 'the Free Practice catalogue (profession medicine) offers 3 items per skill', SKILLS.every((s) => (catA.by[s] ?? []).length === 3), SKILLS.map((s) => `${s}=${(catA.by[s] ?? []).length}`).join(' '));
+    const sNoWallet = await status(A);
+    check('AC-3', 'opening the catalogue created no wallet while Turnstile guards the claim (no side route grants)', sNoWallet?.state === 'unclaimed', `state ${sNoWallet?.state}`);
+
+    const parallel = await Promise.all(Array.from({ length: 6 }, () => grant(A).catch((e) => ({ error: safe(e) }))));
+    const afterGrant = await status(A);
+    check('AC-4', 'six simultaneous administrator grants create exactly one allocation of 600', afterGrant?.allocation === 600 && afterGrant?.balance === 600 && afterGrant?.state === 'granted',
+      `${JSON.stringify(money(afterGrant))}; outcomes ${parallel.map((p) => p.outcome ?? p.error ?? 'ok').join('|').slice(0, 160)}`);
+    const again = await grant(A).catch((e) => ({ error: safe(e) }));
+    const afterAgain = await status(A);
+    check('AC-5', 'a repeated grant never allocates a second time', afterAgain?.balance === 600 && afterAgain?.allocation === 600, JSON.stringify(money(afterAgain)) + ` ${again.outcome ?? again.error ?? ''}`);
+    const claimAgain = await A.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    check('AC-6', 'a granted learner re-reading the claim is not challenged again and keeps the same balance', claimAgain.ok && claimAgain.json?.balance === 600, `HTTP ${claimAgain.status} ${claimAgain.code ?? ''}`);
+
+    const [lPaper] = catA.by.listening ?? [];
+    const [rPaper] = catA.by.reading ?? [];
+    // Listening: start twice in parallel plus a refresh; exactly 100 is debited.
+    if (lPaper) {
+      const starts = await Promise.all([1, 2, 3].map(() => A.call('POST', `/v1/listening-papers/papers/${lPaper.contentId}/attempts`, { mode: 'exam' })));
+      const attemptIds = [...new Set(starts.map((r) => r.json?.attemptId ?? r.json?.id).filter(Boolean))];
+      const sL = await status(A);
+      check('AC-7', 'Listening full test: three simultaneous starts/refreshes of one paper debit exactly 100 once', sL?.balance + sL?.reserved === 500, `${JSON.stringify(money(sL))}; attempts ${attemptIds.length}; http ${starts.map((r) => r.status).join(',')}`);
+      const attemptId = attemptIds[0];
+      if (attemptId) {
+        const sub = await A.call('POST', `/v1/listening-papers/attempts/${attemptId}/submit`, {}, { 'Idempotency-Key': `ft-${RUN_KEY}-${attemptId}` });
+        const sub2 = await A.call('POST', `/v1/listening-papers/attempts/${attemptId}/submit`, {}, { 'Idempotency-Key': `ft-${RUN_KEY}-${attemptId}` });
+        const sL2 = await status(A);
+        check('AC-8', 'submitting (and retrying the submit of) the Listening test spends nothing more', sL2?.balance + sL2?.reserved === 500, `${JSON.stringify(money(sL2))}; submit ${sub.status}/${sub2.status}`);
+      }
+    } else check('AC-7', 'no Listening item in the catalogue', false);
+    if (rPaper) {
+      const rs = await A.call('POST', `/v1/reading-papers/papers/${rPaper.contentId}/attempts`);
+      const rid = rs.json?.attemptId ?? rs.json?.id;
+      const sR = await status(A);
+      check('AC-9', 'Reading full test debits exactly 100', sR?.balance + sR?.reserved === 400, `${JSON.stringify(money(sR))}; start HTTP ${rs.status} ${rs.code ?? ''}`);
+      if (rid) await A.call('POST', `/v1/reading-papers/attempts/${rid}/submit`);
+    }
+
+    // B: Writing debit (200), refresh, and a real letter for the settle path.
+    const B = await provision('b', { professionId: 'medicine' });
+    await grant(B);
+    const catB = await catalogOf(B);
+    const wTask = (catB.by.writing ?? [])[0];
+    if (wTask) {
+      const e1 = await B.call('GET', `/v1/writing/scenarios/${wTask.contentId}/eligibility`);
+      const e2 = await B.call('GET', `/v1/writing/scenarios/${wTask.contentId}/eligibility`);
+      const sW = await status(B);
+      check('AC-10', 'Writing assessment debits exactly 200, and a refresh / second device never debits again', sW?.balance + sW?.reserved === 400, `${JSON.stringify(money(sW))}; HTTP ${e1.status}/${e2.status} ${e1.code ?? ''}`);
+      const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
+      const created = await B.call('POST', '/v1/writing/submissions', {
+        scenarioId: wTask.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 1500,
+        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `ft-${RUN_KEY}-w`,
+      });
+      report.data.writingSubmit = { http: created.status, code: created.code };
+      check('AC-11', 'the Writing letter was accepted for assessment on the free trial (no paid credit needed)', created.ok, `HTTP ${created.status} ${created.code ?? ''}`);
+      B.submissionId = created.json?.id ?? null;
+    } else check('AC-10', 'no Writing item in the catalogue for medicine', false);
+
+    // C: Speaking debit (200) without a live voice session.
+    const C = await provision('c', { professionId: 'medicine' });
+    await grant(C);
+    const catC = await catalogOf(C);
+    const card = (catC.by.speaking ?? [])[0];
+    if (card) {
+      const created = await C.call('POST', '/v1/speaking/sessions', { rolePlayCardId: card.contentId, mode: 'ai_self_practice', consentVersion: null });
+      const sid = created.json?.sessionId;
+      let finish1 = null; let finish2 = null;
+      if (sid) {
+        await C.call('POST', `/v1/speaking/sessions/${sid}/start-warmup`);
+        finish1 = await C.call('POST', `/v1/speaking/sessions/${sid}/finish-warmup`);
+        finish2 = await C.call('POST', `/v1/speaking/sessions/${sid}/finish-warmup`);
+      }
+      const sS = await status(C);
+      check('AC-12', 'Speaking card debits exactly 200 at the reveal; a retried reveal never debits twice', sS?.balance + sS?.reserved === 400,
+        `${JSON.stringify(money(sS))}; create ${created.status} ${created.code ?? ''}; finish ${finish1?.status}/${finish2?.status} ${finish1?.code ?? ''}`);
+    } else check('AC-12', 'no Speaking card in the catalogue for medicine', false);
+
+    // D: insufficient balance and no negative balance.
+    const D = await provision('d', { professionId: 'medicine' });
+    await grant(D);
+    const adj = await admin.post(`${BASE}/accounts/${D.userId}/adjust`, { delta: -500, reason: 'Free trial acceptance: insufficient-balance case', confirm: true }).catch((e) => ({ error: safe(e) }));
+    const sD0 = await status(D);
+    check('AC-13', 'an administrator adjustment in steps of 100 leaves 100 credits', sD0?.balance === 100, `${JSON.stringify(money(sD0))} ${adj.error ?? ''}`);
+    const catD = await catalogOf(D);
+    const dW = (catD.by.writing ?? [])[0];
+    if (dW) {
+      const e = await D.call('GET', `/v1/writing/scenarios/${dW.contentId}/eligibility`);
+      const sD1 = await status(D);
+      check('AC-14', 'a 200-credit Writing start with 100 left is refused with a clear message and no debit', !e.ok && sD1?.balance === 100, `HTTP ${e.status} ${e.code ?? ''}; ${JSON.stringify(money(sD1))}`);
+    }
+    const dL = (catD.by.listening ?? [])[0];
+    if (dL) {
+      const starts = await Promise.all([1, 2, 3, 4].map((i) => D.call('POST', `/v1/listening-papers/papers/${(catD.by.listening[i % catD.by.listening.length]).contentId}/attempts`, { mode: 'exam' })));
+      const sD2 = await status(D);
+      check('AC-15', 'four simultaneous starts with exactly 100 left spend it once and never go negative', sD2?.balance >= 0 && sD2?.balance + sD2?.reserved === 0 && sD2?.spent + sD2?.reserved <= 600,
+        `${JSON.stringify(money(sD2))}; HTTP ${starts.map((r) => r.status).join(',')}`);
+    }
+
+    // E: excluded learner (live paid package) and a disposable e-mail learner; admin override.
+    const E = await provision('e', { professionId: 'nursing', plan: 'full-nursing' });
+    const gE = await grant(E).catch((e) => ({ error: safe(e), status: e.status }));
+    const sE = await status(E);
+    check('AC-16', 'a learner with a live paid package is excluded under the Strict policy (no wallet)', sE?.balance === 0 && ['not_offered', 'redeemed', 'denied'].includes(sE?.state), `${JSON.stringify(money(sE))}; ${gE.outcome ?? gE.error ?? ''}`);
+    const ov1 = await admin.post(`${BASE}/accounts/${E.userId}/override`, { action: 'allow', reason: 'Free trial acceptance: allow override on a disposable account', confirm: true, grantNow: true }).catch((e) => ({ error: safe(e) }));
+    const sE2 = await status(E);
+    check('AC-17', 'an administrator allow override grants the excluded disposable learner once, and the paid package is untouched', sE2?.balance === 600, `${JSON.stringify(money(sE2))} ${ov1.error ?? ''}`);
+    const dnv = await admin.post(`${BASE}/accounts/${E.userId}/deny`, { reason: 'Free trial acceptance: deny override', confirm: true }).catch((e) => ({ error: safe(e) }));
+    const sE3 = await status(E);
+    check('AC-18', 'a deny override stops new starts and keeps the balance and history', sE3?.state === 'disabled' && sE3?.balance === 600, `${JSON.stringify(money(sE3))} ${dnv.error ?? ''}`);
+
+    // F: paid-wallet isolation.
+    const P = await provision('p', { professionId: 'medicine' });
+    await admin.post(`/v1/admin/ai-package-credits/${P.userId}/adjust`, {
+      sharedCreditsDelta: 0, flexibleCreditsDelta: 0, writingOnlyCreditsDelta: 0, speakingOnlyCreditsDelta: 0, listeningTestsDelta: 0, readingTestsDelta: 0, mockExamsDelta: 0,
+      sharedCreditsSet: 4, flexibleCreditsSet: 0, writingOnlyCreditsSet: 0, speakingOnlyCreditsSet: 0, listeningTestsSet: 2, readingTestsSet: 2, mockExamsSet: 0,
+      expiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), reason: 'Free trial acceptance: paid-wallet isolation (disposable account)',
+    }).catch((e) => report.data.paidAdjustError = safe(e));
+    const paidBefore = (await P.call('GET', '/v1/me/ai-package-credits?pageSize=50')).json;
+    await grant(P);
+    const catP = await catalogOf(P);
+    const pL = (catP.by.listening ?? [])[0];
+    if (pL) await P.call('POST', `/v1/listening-papers/papers/${pL.contentId}/attempts`, { mode: 'exam' });
+    const paidAfter = (await P.call('GET', '/v1/me/ai-package-credits?pageSize=50')).json;
+    const sP = await status(P);
+    check('AC-19', 'a trial-funded start never reads or changes the paid credit wallet, and free credits are shown apart', JSON.stringify(paidBefore) === JSON.stringify(paidAfter) && sP?.balance + sP?.reserved === 500,
+      `${JSON.stringify(money(sP))}; paid wallet unchanged ${JSON.stringify(paidBefore) === JSON.stringify(paidAfter)}`);
+
+    // G: pause / resume with the audited switches, per skill and global.
+    const G = await provision('g', { professionId: 'medicine' });
+    await grant(G);
+    const catG = await catalogOf(G);
+    const gL = (catG.by.listening ?? [])[0];
+    await tunable('free_trial.redemption_enabled', 'false');
+    const paused = gL ? await G.call('POST', `/v1/listening-papers/papers/${gL.contentId}/attempts`, { mode: 'exam' }) : null;
+    const sG1 = await status(G);
+    check('AC-20', 'pausing free attempts refuses a start with the paused message and leaves the credits unchanged', sG1?.balance === 600 && sG1?.redemptionPaused === true && paused && !paused.ok, `${JSON.stringify(money(sG1))}; HTTP ${paused?.status} ${paused?.code ?? ''}`);
+    await tunable('free_trial.redemption_enabled', 'true');
+    await tunable('free_trial.skill_enabled_reading', 'false');
+    const sG2 = await status(G);
+    const readingPaused = (sG2?.costs ?? []).find((c) => c.skill === 'reading')?.paused === true;
+    await tunable('free_trial.skill_enabled_reading', 'true');
+    const sG3 = await status(G);
+    check('AC-21', 'a per-skill pause shows that skill as paused, and resuming restores it, balances untouched', readingPaused && !(sG3?.costs ?? []).find((c) => c.skill === 'reading')?.paused && sG3?.balance === 600, JSON.stringify(money(sG3)));
+    const resumed = gL ? await G.call('POST', `/v1/listening-papers/papers/${gL.contentId}/attempts`, { mode: 'exam' }) : null;
+    const sG4 = await status(G);
+    check('AC-22', 'after resume the same learner can start and is debited once', resumed?.ok && sG4?.balance + sG4?.reserved === 500, `${JSON.stringify(money(sG4))}; HTTP ${resumed?.status}`);
+
+    // H: disposable e-mail is refused (transient, never stored).
+    const emailLearner = { key: 'h' };
+    try {
+      const password = `Qa-${randomBytes(18).toString('base64url')}`;
+      console.log(`::add-mask::${password}`);
+      const mail = `wqa-${RUN_KEY}-h@mailinator.com`.toLowerCase();
+      const { userId } = await api.createLearner(admin, { email: mail, name: `WQA h free trial check ${RUN_KEY}`, professionId: 'medicine', password });
+      learners.push({ key: 'h', userId });
+      const g = await admin.post(`${BASE}/accounts/${userId}/grant`, { reason: 'Free trial acceptance: disposable e-mail case', confirm: true }).catch((e) => ({ error: safe(e), code: e.code }));
+      const acct = await account({ userId });
+      check('AC-23', 'a disposable e-mail address receives no credits', JSON.stringify(g).includes('disposable') || JSON.stringify(g).includes('blocked') || !JSON.stringify(acct).includes('"balance":600'), `${JSON.stringify(g).slice(0, 160)}`);
+    } catch (e) { check('AC-23', `disposable e-mail case: ${safe(e)}`, 'BLOCKED'); }
+    void emailLearner;
+
+    // I: refund exactly once after a verified platform fault (Writing grading fault flag on a disposable learner; no paid provider call).
+    const R = await provision('r', { professionId: 'medicine' });
+    await grant(R);
+    const catR = await catalogOf(R);
+    const rTask = (catR.by.writing ?? [])[0];
+    if (rTask) {
+      const flag = await api.enableFaultFlag(admin, { kind: 'all', userId: R.userId, runs: 3, runKey: RUN_KEY }).catch((e) => ({ error: safe(e) }));
+      await R.call('GET', `/v1/writing/scenarios/${rTask.contentId}/eligibility`);
+      const held = await status(R);
+      check('AC-24', 'the Writing start holds 200 before the fault', held?.balance + held?.reserved === 400, JSON.stringify(money(held)));
+      const text = 'Dear Doctor,\n\nRe: Mrs Jane Doe, aged 58\n\nI am writing to refer Mrs Doe, who has had chest tightness for two weeks. I would be grateful if you could assess her.\n\nYours sincerely,\nDr A. Writer';
+      const created = await R.call('POST', '/v1/writing/submissions', {
+        scenarioId: rTask.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 900,
+        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `ft-${RUN_KEY}-r`,
+      });
+      R.submissionId = created.json?.id ?? null;
+      for (let i = 0; i < 20 && R.submissionId; i += 1) {
+        await sleep(15_000);
+        const sub = await R.call('GET', `/v1/writing/submissions/${R.submissionId}`);
+        if (/failed|released|graded|completed/i.test(String(sub.json?.status ?? ''))) { R.finalStatus = String(sub.json?.status); break; }
+      }
+      const after = await status(R);
+      report.data.refund = { flag: flag.error ?? 'set', submit: created.status, finalStatus: R.finalStatus ?? null, balance: after?.balance, reserved: after?.reserved };
+      check('AC-25', 'after a verified platform fault the 200 credits come back exactly once (balance 600, nothing reserved)', after?.balance === 600 && after?.reserved === 0,
+        `${JSON.stringify(money(after))}; submit ${created.status} ${created.code ?? ''}; final ${R.finalStatus ?? 'none'}; flag ${flag.error ?? 'set'}`);
+      if (flag.id) await api.deactivateFlag(admin, flag.id).catch(() => {});
+    } else check('AC-24', 'no Writing item for the refund case', false);
+
+    // Settle path of learner B's real letter (up to 30 minutes).
+    if (B.submissionId) {
+      const deadline = Date.now() + 30 * 60_000;
+      let final = null;
+      while (Date.now() < deadline) {
+        await sleep(30_000);
+        const sub = await B.call('GET', `/v1/writing/submissions/${B.submissionId}`);
+        final = String(sub.json?.status ?? '');
+        if (/released|graded|completed|failed/i.test(final)) break;
+      }
+      const sB = await status(B);
+      check('AC-26', 'a graded Writing letter settles the free credits once: 200 spent, 400 left, nothing reserved', /released|graded|completed/i.test(final ?? '') && sB?.balance === 400 && sB?.reserved === 0, `${JSON.stringify(money(sB))}; status ${final}`);
+    }
+
+    // Legacy history and paid entitlements preserved.
+    const reconAfter = await admin.get(`${BASE}/reconciliation`);
+    check('AC-27', 'legacy weekly history is untouched (enrolments, used, open windows)', reconAfter.enrolledAccounts === reconBefore.enrolledAccounts && reconAfter.usedFreePractice === reconBefore.usedFreePractice,
+      `enrolled ${reconBefore.enrolledAccounts}->${reconAfter.enrolledAccounts}; used ${reconBefore.usedFreePractice}->${reconAfter.usedFreePractice}; open ${reconBefore.openWeeklyWindows}->${reconAfter.openWeeklyWindows}`);
+    const costs = await admin.get(`${BASE}/costs`);
+    report.data.costs = { counted: costs.spend ?? costs.totals ?? null };
+    const costOv = await overview();
+    check('AC-28', 'the trial is still live and weekly renewals stay paused after the matrix', costOv.live === true && costOv.effectiveMode === 'one_time', `effective ${costOv.effectiveMode}`);
+    const self = await admin.post(`${BASE}/self-check`);
+    check('AC-29', `server self-check after the matrix: ${self.passed} passed, ${self.failed} failed`, self.failed === 0);
+  }
+
+  // ───────────────────────────────────────── ACTIVATE ─────────────────────────────────────────
+  async function activate() {
+    const ov = await overview();
+    check('AV-0', 'the trial is live with grants paused (QA window)', ov.live === true, `master ${ov.master}, mode ${ov.mode}`);
+    const recon = await admin.get(`${BASE}/reconciliation`);
+    report.data.reconciliation = recon;
+    console.log(`INFO  AV-1 legacy: enrolled ${recon.enrolledAccounts}, used ${recon.usedFreePractice}, never used ${recon.unusedEnrolments} (no paid ${recon.unusedEnrolmentsQualifying}, with paid ${recon.unusedEnrolmentsWithPaidAccess}), open windows ${recon.openWeeklyWindows}`);
+    const applied = await admin.post(`${BASE}/reconciliation/apply`, { reason: `Final launch: weekly renewals paused, history kept (run ${RUN_KEY}); no refill or conversion for learners the Strict policy excludes.`, confirm: true }).catch((e) => ({ error: safe(e) }));
+    check('AV-2', 'the legacy reconciliation was applied and audited (campaign paused, nothing deleted)', !applied.error, applied.error ?? `pausedCampaign ${applied.pausedCampaign ?? 'already paused'}`);
+
+    await tunable('free_trial.grants_enabled', 'true');
+    const live = await overview();
+    check('AV-3', 'new learner grants are ON: the one-time trial is public', live.live === true && live.master === true, `effective ${live.effectiveMode}`);
+
+    // Direct-API bypass checks (a NEW eligible learner, no wallet, no Turnstile token).
+    const Z = await provision('z', { professionId: 'medicine' });
+    const cat = await catalogOf(Z);
+    const s1 = await status(Z);
+    check('AV-4', 'the catalogue route does not create a wallet for an unclaimed learner', s1?.state === 'unclaimed' && (s1?.balance ?? 0) === 0, `${JSON.stringify(money(s1))}`);
+    const lp = (cat.by.listening ?? [])[0];
+    const start = lp ? await Z.call('POST', `/v1/listening-papers/papers/${lp.contentId}/attempts`, { mode: 'exam' }) : null;
+    const s2 = await status(Z);
+    check('AV-5', 'a Listening start by an unclaimed learner does not create a wallet or spend free credits', (s2?.balance ?? 0) === 0 && s2?.state === 'unclaimed', `${JSON.stringify(money(s2))}; start HTTP ${start?.status} ${start?.code ?? ''}`);
+    const c = await Z.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    check('AV-6', 'only the verified claim route can create a wallet: a claim without a token is refused', c.status === 400 && c.code === 'turnstile_required', `HTTP ${c.status} ${c.code}`);
+
+    const offer = await http('GET', '/v1/public/free-trial/offer');
+    check('AV-7', 'the public offer says the trial is live with 600 credits', offer.ok && offer.json?.live === true && offer.json?.credits === 600, JSON.stringify({ live: offer.json?.live, credits: offer.json?.credits }));
+    const readiness = await admin.get(`${BASE}/readiness`);
+    check('AV-8', 'launch readiness still passes after activation', readiness.canActivate === true || readiness.checks?.every((x) => x.status !== 'block'));
+    const counts = await admin.get(`${BASE}/policy`);
+    report.data.policy = { version: counts.version, preset: counts.preset };
+    const preview = await admin.post(`${BASE}/policy/preview`, { policy: counts.policy });
+    report.data.audience = preview?.counts ?? null;
+    console.log(`INFO  AV-9 refreshed audience: ${JSON.stringify(preview?.counts ?? {})}`);
+    const costs = await admin.get(`${BASE}/costs`);
+    console.log(`INFO  AV-10 spend view: ${JSON.stringify({ switches: costs.switches, periods: (costs.periods ?? []).map((p) => ({ scope: p.scope, capEnabled: p.capEnabled, usageLimitsEnabled: p.usageLimitsEnabled })) })}`);
+  }
+
+  async function pause() {
+    const res = await admin.put(`${BASE}/control`, { master: false, mode: 'one_time', reason: `Emergency pause (run ${RUN_KEY}); balances, history and paid access are untouched.`, confirm: true });
+    check('PA-1', 'the trial is paused', res.master === false);
+  }
+
+  return { security, windowOpen, accept, activate, pause, purge, admin };
+}

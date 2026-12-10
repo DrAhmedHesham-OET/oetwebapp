@@ -23,7 +23,7 @@ import { API_URL } from './writing-prod-qa/contract.mjs';
 const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
 const PHASES = new Set((process.env.QA_PHASES || '').split(',').map((s) => s.trim()).filter(Boolean));
 const BASE = '/v1/admin/free-practice/trial';
-const report = { startedAt: new Date().toISOString(), runKey: RUN_KEY, commit: process.env.GITHUB_SHA, phases: [...PHASES], checks: [], data: {} };
+const report = { startedAt: new Date().toISOString(), runKey: RUN_KEY, commit: process.env.GITHUB_SHA, phases: [...PHASES], checks: [], data: {}, cleanup: [] };
 
 function check(ref, name, status, detail = '') {
   const value = typeof status === 'boolean' ? (status ? 'PASS' : 'FAIL') : status;
@@ -316,6 +316,21 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue')) await populateCatalogue(admin);
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
+    // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause'].some((p) => PHASES.has(`free-trial-${p}`));
+    if (wantsAcceptance) {
+      const { createAcceptance } = await import('./free-trial-acceptance.mjs');
+      const acceptance = createAcceptance({ report, check });
+      try {
+        if (PHASES.has('free-trial-security')) await acceptance.security();
+        if (PHASES.has('free-trial-window')) await acceptance.windowOpen();
+        if (PHASES.has('free-trial-accept')) await acceptance.accept();
+        if (PHASES.has('free-trial-activate')) await acceptance.activate();
+        if (PHASES.has('free-trial-pause')) await acceptance.pause();
+      } finally {
+        await acceptance.purge();
+      }
+    }
   } catch (error) {
     check('ABORT', 'the run could not finish', false, safe(error));
   } finally {

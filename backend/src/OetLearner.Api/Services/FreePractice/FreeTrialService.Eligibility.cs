@@ -173,6 +173,14 @@ public sealed partial class FreeTrialService
 
         var verdict = await DecideAsync(db, userId, email, emailHash, signals, devices, row?.DeviceCleared ?? false, user.AuthAccountId, ipHash, now, policyState, locked: true, ct);
 
+        // Owner brief 10 Dec 2026 (direct API bypass prevention): while Turnstile guards the claim, a NEW wallet is created only by the learner's own
+        // verified claim (or an administrator), never by a side route such as the catalogue or a start. Nothing is stored; the Centre claims on its own.
+        if (verdict.Grant && options.Source == FreeTrialGrantSources.Auto && !signals.ClaimVerified
+            && Tunables.TurnstileEnforced.Value && Tunables.TurnstileOnTrialClaim.Value)
+        {
+            return (null, null);
+        }
+
         // A learner's own claim waits while new grants are paused or a daily/monthly claim limit is reached. Never stored: the learner claims
         // normally after the reset, so nobody is permanently denied by a limit (owner directive 9 Dec 2026). An administrator's grant is never limited.
         if (verdict.Grant && options.Source == FreeTrialGrantSources.Auto
