@@ -191,9 +191,10 @@ export default function AiPipelinesPage() {
     amount: string;
     note: string;
     kind: 'api_credit' | 'session_credit';
+    startsAt: string;
     expiresAt: string;
     renewalMonths: string;
-  }>({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
+  }>({ providerCode: '', amount: '', note: '', kind: 'api_credit', startsAt: '', expiresAt: '', renewalMonths: '' });
   // A balance read in the Claude Console, recorded against one grant (Anthropic credit audit, 10 Dec 2026).
   const [readingId, setReadingId] = useState<string | null>(null);
   const [reading, setReading] = useState({ balance: '', readAt: '', organization: '', project: '', grantRef: '' });
@@ -421,11 +422,12 @@ export default function AiPipelinesPage() {
         kind: grantForm.kind,
       };
       if (grantForm.note.trim()) input.note = grantForm.note.trim();
+      if (grantForm.startsAt) input.startsAt = new Date(`${grantForm.startsAt}:00Z`).toISOString();
       if (grantForm.expiresAt) input.expiresAt = new Date(`${grantForm.expiresAt}T00:00:00Z`).toISOString();
       if (renewalMonths !== undefined) input.renewalMonths = renewalMonths;
       await createCreditGrant(input);
       toast.success('Credit grant recorded. Remaining updates as grading spend accrues.');
-      setGrantForm({ providerCode: '', amount: '', note: '', kind: 'api_credit', expiresAt: '', renewalMonths: '' });
+      setGrantForm({ providerCode: '', amount: '', note: '', kind: 'api_credit', startsAt: '', expiresAt: '', renewalMonths: '' });
       await loadOverview(overviewWindow);
     } catch (err) {
       toast.error(errorText(err));
@@ -1203,6 +1205,12 @@ export default function AiPipelinesPage() {
               step="0.01"
               value={grantForm.amount}
               onChange={(e) => setGrantForm((f) => ({ ...f, amount: e.target.value }))}
+            />
+            <Input
+              label="Starts (UTC, optional)"
+              type="datetime-local"
+              value={grantForm.startsAt}
+              onChange={(e) => setGrantForm((f) => ({ ...f, startsAt: e.target.value }))}
             />
             <Input
               label="Expires (optional)"
