@@ -171,6 +171,8 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [resendEmails, setResendEmails] = useState(false);
   const [report, setReport] = useState<LandingReconcileReportDto | null>(null);
+  // One order when the dialog was opened from an order's detail; undefined = every paid landing-page order of the last 120 days.
+  const [targetIds, setTargetIds] = useState<string[] | undefined>(undefined);
   const [reconcileError, setReconcileError] = useState<string | null>(null);
 
   const params = useMemo<LandingOrderQueryParams>(() => ({
@@ -476,7 +478,7 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
           <Button variant="secondary" onClick={() => void exportCsv()} disabled={busy === 'export'} startIcon={<Download className="h-4 w-4" />}>
             Export CSV
           </Button>
-          <Button variant="secondary" onClick={() => { setReport(null); setReconcileError(null); setReconcileOpen(true); }} startIcon={<Wrench className="h-4 w-4" />}>
+          <Button variant="secondary" onClick={() => { setTargetIds(undefined); setReport(null); setReconcileError(null); setReconcileOpen(true); }} startIcon={<Wrench className="h-4 w-4" />}>
             Reconcile landing orders
           </Button>
         </div>
@@ -554,7 +556,7 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
               onResend={() => void resendEmail(detail.row.orderId)}
               onInvoice={(invoiceId) => void openInvoice(invoiceId)}
               onClickIds={() => void showClickIds(detail.row.orderId)}
-              onReconcile={() => { setReport(null); setReconcileError(null); setReconcileOpen(true); void runReconcile(false, [detail.row.orderId]); }}
+              onReconcile={() => { setTargetIds([detail.row.orderId]); setReport(null); setReconcileError(null); setReconcileOpen(true); void runReconcile(false, [detail.row.orderId]); }}
             />
           )}
         </DialogContent>
@@ -577,13 +579,13 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
           {report ? <ReconcileReport report={report} /> : null}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setReconcileOpen(false)}>Close</Button>
-            <Button variant="secondary" disabled={busy !== null} onClick={() => void runReconcile(false, report?.items.length === 1 ? [report.items[0].orderId] : undefined)}>
+            <Button variant="secondary" disabled={busy !== null} onClick={() => void runReconcile(false, targetIds)}>
               {busy === 'reconcile-preview' ? 'Checking…' : 'Preview'}
             </Button>
             <Button
               variant="primary"
               disabled={busy !== null || !report || report.withFindings === 0}
-              onClick={() => void runReconcile(true, report?.items.length === 1 ? [report.items[0].orderId] : undefined)}
+              onClick={() => void runReconcile(true, targetIds)}
             >
               {busy === 'reconcile-apply' ? 'Repairing…' : 'Apply repairs'}
             </Button>
