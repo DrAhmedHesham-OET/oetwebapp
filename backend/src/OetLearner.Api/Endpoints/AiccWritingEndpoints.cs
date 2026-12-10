@@ -61,6 +61,11 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.PrepareTaskAsync(versionId, http.User, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
+        // The candidate case-notes sheet of the version, attached once as the learner task's Stimulus PDF (final engineer handoff 10 Dec 2026, W2). Idempotent.
+        w.MapPost("/versions/{versionId}/attach-stimulus-pdf", async (string versionId, HttpContext http, IAiccWrStimulusPdfService svc, CancellationToken ct)
+                => Results.Ok(await svc.AttachAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
         w.MapPost("/versions/{versionId}/record-signoff", async (string versionId, AiccWrSignOffBody body, HttpContext http, IAiccWrPublishService svc, CancellationToken ct)
                 => Results.Ok(await svc.RecordSignOffAsync(versionId, body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");

@@ -366,10 +366,10 @@ public static class AiccSelfCheck
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "failed", "time-out", false, 0, none) is (AiccBulkStages.Failed, _, true)
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "completed", null, false, 2, none) is (AiccBulkStages.RequiresCorrections, _, false),
             "failed run => retry; completed with findings => corrections");
-        Check("Bulk", "A passed Speaking card is ready for patient testing until its tests pass; Writing is passed at once",
+        Check("Bulk", "A passed Speaking card is ready for patient testing until its text card test passes (no real-audio test of the card is needed); Writing is passed at once",
             AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.ReadyForTesting
             && AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0,
-                new HashSet<string>([Speaking.AiccSp.DocCardTest, Speaking.AiccSpLive.DocKind])).Stage == AiccBulkStages.Passed
+                new HashSet<string>([Speaking.AiccSp.DocCardTest])).Stage == AiccBulkStages.Passed
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed,
             "review stage kept separate from patient testing");
         Check("Bulk", "Queued and running reviews are shown apart",
@@ -380,6 +380,27 @@ public static class AiccSelfCheck
             AiccBulkConvert.NotInSource("- Mr John Smith, 54\n  BP 140/90 mmHg", ["mr john smith 54", "BP 140/90  mmHg"]).Count == 0
             && AiccBulkConvert.NotInSource("BP 140/90 mmHg", ["BP 150/90 mmHg"]).Count == 1
             && AiccBulkConvert.IsDocument("notes.DOCX") && !AiccBulkConvert.IsDocument("card.json"), "copied lines kept; a changed value is caught");
+
+        // ── Review restart recovery (final engineer handoff, 10 Dec 2026): the real settle-once / fail-closed rule, no database, no provider ──
+        Check("Review recovery", "A saved provider answer is used again after a restart: the call is settled once, never charged twice",
+            AiccReviewRecovery.Decide([("ok", true)]) == AiccCallSettlement.UseStored
+            && AiccReviewRecovery.Decide([("interrupted", false), ("ok", true)]) == AiccCallSettlement.UseStored, "answer on file => use it");
+        Check("Review recovery", "A call interrupted before its answer was saved fails closed: no automatic second call",
+            AiccReviewRecovery.Decide([("interrupted", false)]) == AiccCallSettlement.FailClosed, "interrupted, nothing saved => stop and say why");
+        Check("Review recovery", "A call that ended in a recorded error, or never started, may be made",
+            AiccReviewRecovery.Decide([("error", false)]) == AiccCallSettlement.CallProvider
+            && AiccReviewRecovery.Decide([("ok", false)]) == AiccCallSettlement.CallProvider
+            && AiccReviewRecovery.Decide([]) == AiccCallSettlement.CallProvider, "error / empty answer / nothing on file => call");
+        Check("Review recovery", "The model match accepts a dated form of the asked model and nothing else",
+            AiccReviewRecovery.SameModel("claude-opus-5-5-20261001", "claude-opus-5-5") && AiccReviewRecovery.SameModel("GPT-6.1-sol", "gpt-6.1-sol")
+            && !AiccReviewRecovery.SameModel("claude-sonnet-5-5", "claude-opus-5-5"), "same model reused; another model is a different call");
+
+        var voiceLeg = new Speaking.AiccSpVoiceLeg("openai", "gpt-live-1.1", "https://api.openai.com/v1/realtime", "vesper", DateTimeOffset.UnixEpoch);
+        var voiceUsage = new Speaking.AiccSpVoiceUsage("openai", "gpt-live-1.1", "gpt-live-1.1", "vesper", "session.created", "final", 4, 10, 10, 0, 5, 5, 61.2, null);
+        Check("Review recovery", "A learner voice session lists exactly what the provider and the server did not record (model echo, voice echo, billed seconds, endpoint)",
+            Speaking.AiccSpVoiceTelemetry.MissingFor([voiceLeg], [voiceUsage]).Count == 0
+            && Speaking.AiccSpVoiceTelemetry.MissingFor([voiceLeg with { EndpointHost = null }], [voiceUsage with { ProviderModel = null, ProviderVoice = null, BilledSeconds = 0 }]).Count == 4
+            && Speaking.AiccSpVoiceTelemetry.MissingFor([], []).Count == 2, "complete => none; four gaps named; nothing at all => two");
 
         FinalFixRows(Check);
         Speaking.AiccSpFinalFixesSelfCheck.Run(Check);

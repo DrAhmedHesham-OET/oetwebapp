@@ -68,6 +68,77 @@ public static class AiccSpFinalFixesSelfCheck
 
         QaRows(check);
         AudioCheckRows(check);
+        TwoCardRows(check);
+    }
+
+    private const string TwoCardGroup = "Speaking two-card audio rule (10 Dec 2026)";
+    private const string RouteNow = "openai:gpt-live-1.1>gemini:gemini-live";
+    private const string RouteBefore = "openai:gpt-live-1>gemini:gemini-live";
+
+    /// <summary>One saved real-audio PASS of an invented card: the same record the live test writes, with the route and profession it was made on.</summary>
+    private static AiccSpLiveTestBody Mic(string asset, string? route, string profession = "Nursing", bool passed = true, string profile = AiccSpLive.ProfileShort)
+        => new("version-" + asset, asset, "hash-" + asset, "self-check", "Self-check", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "vesper", "fixture", "gpt-live-1.1", "session-" + asset + "-" + profile,
+            45, passed, null, null, passed, [], null, profile, route, profession, new AiccSpLiveEvidence(2, 2, 2, "tester", 30, 2, 2));
+
+    /// <summary>The owner's two-card rule (10 Dec 2026, "S1/S2") through the REAL pure functions the publish gate and the coverage view use: invented records, no
+    /// database, no provider, no card published. The gate reads exactly this verdict, so a null result is a card that reaches approved publication with no audio
+    /// result of its own.</summary>
+    private static void TwoCardRows(Action<string, string, bool, string> check)
+    {
+        void Row(string name, string expected, Func<(bool Ok, string Got)> run)
+        {
+            try
+            {
+                var (ok, got) = run();
+                check(TwoCardGroup, name, ok, $"Expected {expected}. Got {got}.");
+            }
+            catch (Exception ex)
+            {
+                check(TwoCardGroup, name, false, $"The check failed to run: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        string Show(string? block) => block is null ? "no block" : "blocked (" + (block.Length > 90 ? block[..90] + "..." : block) + ")";
+
+        Row("One passing card of a profession does not satisfy the rule", "a block (1 of 2 cards)", () =>
+        {
+            var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow)], "Nursing", RouteNow, 2);
+            return (block is not null && block.Contains("1 so far", StringComparison.Ordinal), Show(block));
+        });
+        Row("The same card passing twice counts once", "a block (1 distinct card)", () =>
+        {
+            var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow), Mic("a", RouteNow, profile: AiccSpLive.ProfileLong)], "Nursing", RouteNow, 2);
+            return (block is not null && block.Contains("1 so far", StringComparison.Ordinal), Show(block));
+        });
+        Row("A pass made on a different live voice route does not count", "a block (the second pass is on the old route)", () =>
+        {
+            var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow), Mic("b", RouteBefore)], "Nursing", RouteNow, 2);
+            return (block is not null && block.Contains("1 so far", StringComparison.Ordinal), Show(block));
+        });
+        Row("A failed check, a check of another profession and a check with no recorded route do not count", "a block (0 of 2)", () =>
+        {
+            var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow, passed: false), Mic("b", RouteNow, "Medicine"), Mic("c", null)], "Nursing", RouteNow, 2);
+            return (block is not null && block.Contains("0 so far", StringComparison.Ordinal), Show(block));
+        });
+        Row("Two different cards of the profession on the current route satisfy it: a third card needs no audio result of its own", "no block", () =>
+        {
+            var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow), Mic("b", RouteNow, profile: AiccSpLive.ProfileLong)], "nursing", RouteNow, 2);
+            return (block is null, Show(block));
+        });
+        Row("A route change stops counting only the evidence tied to the old route; going back to it counts the passes again", "blocked on the new route, no block on the old", () =>
+        {
+            var passes = new[] { Mic("a", RouteBefore), Mic("b", RouteBefore) };
+            var onNew = AiccSpLive.CoverageBlock(passes, "Nursing", RouteNow, 2);
+            var onOld = AiccSpLive.CoverageBlock(passes, "Nursing", RouteBefore, 2);
+            return (onNew is not null && onOld is null, $"new route: {Show(onNew)}; old route: {Show(onOld)}");
+        });
+        Row("The number of cards is the admin setting: one card is enough when it is set to 1, three are needed when it is set to 3", "no block for 1, a block for 3", () =>
+        {
+            var passes = new[] { Mic("a", RouteNow), Mic("b", RouteNow) };
+            var one = AiccSpLive.CoverageBlock(passes, "Nursing", RouteNow, 1);
+            var three = AiccSpLive.CoverageBlock(passes, "Nursing", RouteNow, 3);
+            return (one is null && three is not null && three.Contains("2 so far", StringComparison.Ordinal), $"1: {Show(one)}; 3: {Show(three)}");
+        });
     }
 
     private const string AudioGroup = "Speaking audio checks (7 Dec 2026)";

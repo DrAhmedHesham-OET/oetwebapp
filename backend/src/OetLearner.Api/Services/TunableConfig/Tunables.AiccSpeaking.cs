@@ -63,7 +63,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccSpLiveTestMinSeconds = Int(
         "aicc.speaking.live_test_min_seconds", AreaAiccSpeaking, "Shortest short audio check that can pass",
-        "The per-card short audio check (owner brief 7 Dec 2026) cannot pass when the call lasted less than this. It proves the audio path works for this exact version (genuine exchanges, microphone, audible patient, normal finish); the text card test keeps proving hidden-fact disclosure and scenario logic. Was 90 seconds for every card until 7 Dec 2026; that rule now belongs to the long end-to-end check ('Shortest long end-to-end audio check'). Default 30 seconds; range 10 to 600.",
+        "A short audio check cannot pass when the call lasted less than this. It proves the audio path works (genuine exchanges, microphone, audible patient, normal finish); a passing short check counts as one of the profession's real-audio cards. The text card test keeps proving hidden-fact disclosure and scenario logic. Was 90 seconds for every card until 7 Dec 2026; that rule now belongs to the long end-to-end check ('Shortest long end-to-end audio check'). Default 30 seconds; range 10 to 600.",
         30, 10, 600, "seconds");
 
     public static readonly Tunable<int> AiccSpLiveShortCheckSeconds = Int(
@@ -83,18 +83,13 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccSpLiveLongMinSeconds = Int(
         "aicc.speaking.live_long_min_seconds", AreaAiccSpeaking, "Shortest long end-to-end audio check",
-        "A long end-to-end audio check (the full conversation through its natural close, on a sample card of each profession) cannot pass when the call lasted less than this. Default 90 seconds (the former per-card rule); range 30 to 1800.",
+        "A long end-to-end audio check (the full conversation through its natural close) cannot pass when the call lasted less than this. A passing long check counts as one of the profession's real-audio cards, like a short check. Default 90 seconds (the former per-card rule); range 30 to 1800.",
         90, 30, 1800, "seconds");
 
-    public static readonly Tunable<bool> AiccSpLiveLongCheckRequired = Bool(
-        "aicc.speaking.live_long_check_required", AreaAiccSpeaking, "Require a long audio check per profession",
-        "On (the shipped default, owner brief 7 Dec 2026) = while 'Require a passing real-audio test' is on, a Speaking scenario can be published only when its profession also has a passing long end-to-end audio check made on the CURRENT live voice route (provider order and models) within 'Long audio check stays valid for'. A model or voice-routing change therefore needs a new long check per profession. Off = the per-card check alone is enough.",
-        true);
-
-    public static readonly Tunable<int> AiccSpLiveLongCheckValidDays = Int(
-        "aicc.speaking.live_long_check_valid_days", AreaAiccSpeaking, "Long audio check stays valid for",
-        "How long a passing long end-to-end audio check covers its profession for publishing (the batch window). Default 30 days; range 0 to 365; 0 = until the live voice route changes.",
-        30, 0, 365, "days");
+    public static readonly Tunable<int> AiccSpLiveCardsPerProfession = Int(
+        "aicc.speaking.live_cards_per_profession", AreaAiccSpeaking, "Different cards per profession that need a passing real-audio check",
+        "Owner rule, 10 Dec 2026 (replaces the per-card audio test and the per-profession long check). While 'Require real-audio evidence per profession' is on, a Speaking scenario can be published only when its profession has this many DIFFERENT cards that each passed a real-audio check (short or long) on the CURRENT live voice route (provider order and models). Once they have, a real-audio check is optional for every other card of that profession and never blocks its release. The same card twice counts once; a pass made on an earlier route stays on record but stops counting until the route is checked again, so a model or voice-routing change needs a new set of passes. Default 2; range 1 to 10.",
+        2, 1, 10, "cards");
 
     public static readonly Tunable<int> AiccSpLiveTestPrepSeconds = Int(
         "aicc.speaking.live_test_prep_seconds", AreaAiccSpeaking, "Preparation time before a real-audio card test",
@@ -175,8 +170,8 @@ public static partial class Tunables
         1500, 100, 4000, "characters");
 
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
-        "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require a passing real-audio test before a card is published",
-        "On (the shipped default since the 5 Dec 2026 acceptance brief) = a Speaking scenario version needs a passing text card test AND a passing real-audio test of that exact content before it can be published. Off = the passing text card test is the publish gate and the real-audio test is recorded as extra evidence.",
+        "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require real-audio evidence per profession before a card is published",
+        "On (the shipped default) = a Speaking scenario version needs a passing text card test of that exact content AND its profession must have the required number of different cards with a passing real-audio check on the current live voice route ('Different cards per profession that need a passing real-audio check', 2 by owner rule of 10 Dec 2026). A real-audio test of the individual card is never required. Off = the passing text card test is the publish gate and real-audio tests are recorded as extra evidence.",
         true);
 
     public static readonly Tunable<bool> AiccSpExposureCheckRequired = Bool(

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
+using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre;
 using OetLearner.Api.Services.AiCommandCentre.Library;
@@ -161,10 +162,23 @@ public static class AiccSpeakingEndpoints
                     longMinSeconds = AiccSpLive.MinSecondsFor(AiccSpLive.ProfileLong),
                     minExchanges = Tunables.AiccSpLiveMinExchanges.Value,
                     minWordsPerTurn = Tunables.AiccSpLiveMinWordsPerTurn.Value,
-                    longCheckRequired = Tunables.AiccSpLiveTestRequired.Value && Tunables.AiccSpLiveLongCheckRequired.Value,
-                    longCheckValidDays = Tunables.AiccSpLiveLongCheckValidDays.Value,
+                    // Owner rule, 10 Dec 2026: no real-audio test of the card itself is required; its profession needs this many different cards with a pass on the current route.
+                    audioRequired = Tunables.AiccSpLiveTestRequired.Value,
+                    cardsPerProfession = Tunables.AiccSpLiveCardsPerProfession.Value,
                     route = AiccSpLive.RouteSignature(liveVoice.Value),
                 }))
+            .WithAdminRead("AdminAiccReview");
+
+        // Per profession: the cards with a saved real-audio PASS (card, exact version, route, voice, time, length, exchanges; never the transcript) and whether the
+        // two-card rule is met on the live voice route learners get now.
+        g.MapGet("/speaking/live-coverage", async (IAiccSpLiveTestService live, CancellationToken ct)
+                => Results.Ok(await live.CoverageAsync(ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        // Learner live-voice evidence (final engineer handoff 10 Dec 2026, S3): the provider route, the provider's own echo of its model and voice, the endpoint host,
+        // the fallback legs and the provider-billed seconds the server recorded for a learner's real Speaking sessions. Read-only; never the transcript or audio.
+        g.MapGet("/speaking/live-voice-sessions", async (string? sessionId, int? days, int? limit, LearnerDbContext db, CancellationToken ct)
+                => Results.Ok(await AiccSpVoiceTelemetry.LoadAsync(db, sessionId, DateTimeOffset.UtcNow.AddDays(-Math.Clamp(days ?? 14, 1, 120)), limit ?? 20, ct)))
             .WithAdminRead("AdminAiccReview");
 
         g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)

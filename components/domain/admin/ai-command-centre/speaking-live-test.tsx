@@ -9,6 +9,7 @@ import {
   speakingApi, type SpDoc, type SpLiveChecklist, type SpLiveOffer, type SpLiveProfile, type SpLiveTestBody, type SpLiveTurn,
 } from '@/lib/api/aicc-speaking';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData } from './shared';
+import SpeakingMicCoverage from './speaking-mic-coverage';
 
 const TESTABLE = new Set(['pass', 'pass_with_minor_findings', 'approved', 'staged', 'published', 'unpublished']);
 
@@ -387,18 +388,19 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
         <CardTitle>Test this card live (real audio)</CardTitle>
         <CardDescription>
           Speak with the patient and hear the voice a candidate would hear. You are the candidate: read the candidate card first, then greet the patient. Use headphones in a quiet room.
-          The <strong>short audio check</strong> (about {shortSeconds} seconds, at least {list.data?.shortMinSeconds ?? 30}) is enough for one card: it needs {minExchanges} genuine
-          exchanges (you speak, the patient answers aloud), your microphone reaching the provider, audible replies and a normal finish. The text card test still proves
-          hidden-fact disclosure. The <strong>long end-to-end check</strong> ({clock(prepSeconds)} to prepare, a {clock(speakSeconds)} speaking countdown, at least{' '}
-          {list.data?.longMinSeconds ?? 90} seconds, through a natural close) is needed on one sample card of each profession
-          {list.data?.longCheckRequired ? `, on the current live voice route (${list.data?.route ?? 'unknown'})` : ''}
-          {list.data?.longCheckRequired && (list.data?.longCheckValidDays ?? 30) > 0 ? `, within ${list.data?.longCheckValidDays ?? 30} days` : ''}, and again after a model or voice-routing change.
+          A real-audio check of every single card is <strong>not</strong> required. Each profession needs {list.data?.cardsPerProfession ?? 2} <strong>different</strong> cards that have each passed a
+          check on the current live voice route{list.data?.route ? ` (${list.data.route})` : ''}; once they have, a real-audio check is optional for every other card of that profession and never blocks its release.
+          The same card twice counts once, and a model or voice-routing change needs new passes. The <strong>short audio check</strong> (about {shortSeconds} seconds, at least {list.data?.shortMinSeconds ?? 30})
+          is enough for one of them: it needs {minExchanges} genuine exchanges (you speak, the patient answers aloud), your microphone reaching the provider, audible replies and a normal finish. The{' '}
+          <strong>long end-to-end check</strong> ({clock(prepSeconds)} to prepare, a {clock(speakSeconds)} speaking countdown, at least {list.data?.longMinSeconds ?? 90} seconds, through a natural close)
+          also counts. The text card test still proves hidden-fact disclosure. Test this card live stays available on every card whenever you want one.
           Both sides are captured from the provider&apos;s own transcription and saved with the result. The provider bills live audio by the minute.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
         {list.error ? <Notice tone="error">{list.error}</Notice> : null}
+        <SpeakingMicCoverage refreshKey={`${list.data?.items?.length ?? 0}:${phase}`} />
         {/* The patient's voice plays here. */}
         <audio ref={audioRef} autoPlay className="hidden" />
 

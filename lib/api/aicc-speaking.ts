@@ -271,6 +271,43 @@ export interface SpLiveOffer {
   minSeconds?: number;
 }
 
+/** One saved real-audio PASS (owner handover, 10 Dec 2026): card and exact version, route, voice, time, length and exchanges; never the transcript.
+ *  `counts` = it is the card's pass on the current route, one of the cards the two-card rule counts. */
+export interface SpMicSample {
+  testId: string;
+  profession: string;
+  assetId: string;
+  cardTitle: string;
+  versionId: string;
+  versionNumber: number | null;
+  contentHash: string;
+  route: string;
+  model: string;
+  voice: string;
+  profile: SpLiveProfile;
+  finishedAt: string | null;
+  durationSeconds: number;
+  exchanges: number;
+  endReason: string;
+  onCurrentRoute: boolean;
+  counts: boolean;
+}
+
+export interface SpMicProfession {
+  profession: string;
+  needed: number;
+  have: number;
+  satisfied: boolean;
+  samples: SpMicSample[];
+}
+
+export interface SpMicCoverage {
+  route: string;
+  required: boolean;
+  needed: number;
+  professions: SpMicProfession[];
+}
+
 export interface SpLiveTestBody {
   versionId: string;
   assetId: string;
@@ -482,10 +519,12 @@ export const speakingApi = {
     apiClient.get<{
       items: SpDoc<SpLiveTestBody>[]; prepSeconds?: number; speakSeconds?: number; endAtTime?: boolean; graceSeconds?: number;
       shortSeconds?: number; shortMinSeconds?: number; longMinSeconds?: number; minExchanges?: number; minWordsPerTurn?: number;
-      longCheckRequired?: boolean; longCheckValidDays?: number; route?: string;
+      audioRequired?: boolean; cardsPerProfession?: number; route?: string;
     }>(
       `${base}/speaking/versions/${enc(versionId)}/live-tests`,
     ),
+  /** Per profession: the cards with a saved real-audio PASS and whether the two-card rule is met on the live voice route learners get now. */
+  liveCoverage: () => apiClient.get<SpMicCoverage>(`${base}/speaking/live-coverage`),
   /** `endReason`: `tester` (ended by the tester) or `time` (ended at the check's length); anything else is not a normal finish. */
   liveFinish: (testId: string, body: {
     passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[]; endReason?: string;

@@ -301,6 +301,32 @@ public sealed class AiccReviewService(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Settles the calls an earlier pass of this run began and never finished (a hard stop between the provider call and the durable save). Each gets its own
+    /// ledger row with no cost recorded and the status <c>interrupted</c>, so the interruption is visible and the call is never repeated automatically
+    /// (<see cref="AiccReviewRecovery"/>). A call whose batch is still waiting at Anthropic is not interrupted: its batch is polled again.</summary>
+    private async Task SettleInterruptedCallsAsync(string runId, CancellationToken ct)
+    {
+        if (await AiccBatch.HasWaitingAsync(db, runId, ct)) return;
+        var orphans = await db.AiccReviewerInputSnapshots.Where(s => s.ReviewRunId == runId && s.Status == "running" && s.LedgerEntryId == null).ToListAsync(ct);
+        if (orphans.Count == 0) return;
+        var run = await db.AiccReviewRuns.AsNoTracking().FirstAsync(r => r.Id == runId, ct);
+        var version = await db.AiccAssetVersions.AsNoTracking().FirstAsync(v => v.Id == run.AssetVersionId, ct);
+        var bundleId = AiccJson.GetString(run.RequiredRolesJson, "bundleId");
+        var agentId = await db.AiccReleaseBundles.AsNoTracking().Where(b => b.Id == bundleId).Select(b => b.AgentId).FirstOrDefaultAsync(ct) ?? "";
+        foreach (var s in orphans)
+        {
+            var entry = await ledger.RecordAsync(NewLedger(run, version, agentId, s.Role, s.Provider, s.Model, new ReviewerCfg(s.Provider, s.Model, s.ReasoningEffort, null),
+                null, 0, 0, "error", AiccReviewRecovery.InterruptedStatus, null, s.CreatedAt, 0, false, AiccReviewRecovery.InterruptedReason), ct);
+            s.Status = AiccReviewRecovery.InterruptedStatus;
+            s.ErrorMessage = Clip(AiccReviewRecovery.InterruptedReason, 1000);
+            s.LedgerEntryId = entry.Id;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(AiccActor.System(), "review.call_interrupted", "review_run", runId, null, new { calls = orphans.Count }, AiccReviewRecovery.InterruptedReason, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
     private static HashSet<string> JsonStrings(string? json, string property)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
@@ -682,6 +708,16 @@ public sealed class AiccReviewService(
                 continue;
             }
 
+            try
+            {
+                await SettleInterruptedCallsAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not settle the interrupted calls of AI Command Centre review run {RunId}.", id);
+                db.ChangeTracker.Clear();
+            }
+
             await FailRunAsync(id, "The review run did not finish in time and was stopped.");
         }
     }
@@ -781,6 +817,7 @@ public sealed class AiccReviewService(
 
         var ground = BuildGrounding(asset, version);
         var outcomes = new List<RoleOutcome>();
+        await SettleInterruptedCallsAsync(run.Id, ct);
         // Reviewers that already answered in an earlier pass of this run (a resumed run, or one queued again after the worker stopped) are kept: never paid twice.
         var saved = await SavedRolesAsync(run.Id, ct);
         // Every physical call stored a snapshot first, so numbering from their count keeps each call's gateway operation slot new across passes.
@@ -1050,13 +1087,35 @@ public sealed class AiccReviewService(
         AiccReviewRun run, AiccAssetVersion version, string agentId, string role, ReviewerCfg cfg, Grounding ground, string userInput, int callNo, bool fallback,
         int hop, bool repair, bool batch, CancellationToken ct)
     {
-        // Switches and the daily dollar limit are checked before every single paid call, not only when the review starts.
-        await spend.EnsureCanSpendAsync(ground.Kind.ToString().ToLowerInvariant(), AiccPurposes.Review, ct);
-
         // The ambient routing override and the light-model routing (owner audit round 2) may replace the provider and model; the ledger keeps what the policy asked for.
         var requestedModel = cfg.Model;
         var (routedProvider, routedModel) = AiccModelCaller.LightRoute(
             AiccPurposes.Review, AiccRoutingOverride.ProviderOr(cfg.Provider), AiccRoutingOverride.ModelOr(cfg.Model), "review");
+
+        var grounded = gateway.BuildGroundedPrompt(new AiGroundingContext
+        {
+            Kind = ground.Kind, Profession = ground.Profession, LetterType = ground.LetterType, CardType = ground.CardType, Task = AiTaskMode.ReviewContent,
+        });
+        var inputText = $"[system: rulebook-grounded prompt sha256:{AiccHash.Sha256Hex(grounded.SystemPrompt)[..16]}; rulebook {grounded.Metadata.RulebookVersion}; {grounded.Metadata.AppliedRulesCount} rules; {ground.Kind}/{ground.Profession}]\n{userInput}";
+        var inputHash = AiccHash.Sha256Hex(inputText);
+
+        // Settle once, fail closed (final engineer handoff, 10 Dec 2026): when an earlier pass of this run already made this exact call, its saved answer is used (no second
+        // provider charge); a call interrupted before its answer was saved is never repeated automatically. Checked before any spend rule: it spends nothing.
+        var earlier = (await db.AiccReviewerInputSnapshots.AsNoTracking()
+                .Where(s => s.ReviewRunId == run.Id && s.Role == role && s.InputHash == inputHash && s.Provider == routedProvider)
+                .Select(s => new { s.Status, s.Model, s.OutputText }).ToListAsync(ct))
+            .Where(s => AiccReviewRecovery.SameModel(s.Model, routedModel)).ToList();
+        switch (AiccReviewRecovery.Decide(earlier.Select(s => (s.Status, !string.IsNullOrEmpty(s.OutputText)))))
+        {
+            case AiccCallSettlement.UseStored:
+                var kept = earlier.First(s => s.Status == "ok" && !string.IsNullOrEmpty(s.OutputText));
+                return new ProviderAnswer(kept.OutputText!, routedProvider, kept.Model);
+            case AiccCallSettlement.FailClosed:
+                throw ApiException.Conflict("aicc_review_call_interrupted", AiccReviewRecovery.InterruptedReason);
+        }
+
+        // Switches and the daily dollar limit are checked before every single paid call, not only when the review starts.
+        await spend.EnsureCanSpendAsync(ground.Kind.ToString().ToLowerInvariant(), AiccPurposes.Review, ct);
         if (!AllowedProviders().Contains(routedProvider.ToLowerInvariant()))
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{routedProvider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
         // A-01 (owner brief 5 Dec 2026): every reviewer call, fallback hops included, needs verified API-credit funding or the owner's authorisation.
@@ -1077,16 +1136,11 @@ public sealed class AiccReviewService(
                 batchNote = AiccBatch.NotBatchedNote(cfg.Provider);
         }
 
-        var grounded = gateway.BuildGroundedPrompt(new AiGroundingContext
-        {
-            Kind = ground.Kind, Profession = ground.Profession, LetterType = ground.LetterType, CardType = ground.CardType, Task = AiTaskMode.ReviewContent,
-        });
         var anthropic = cfg.Provider.Contains("anthropic", StringComparison.OrdinalIgnoreCase) || cfg.Provider.Contains("claude", StringComparison.OrdinalIgnoreCase);
-        var inputText = $"[system: rulebook-grounded prompt sha256:{AiccHash.Sha256Hex(grounded.SystemPrompt)[..16]}; rulebook {grounded.Metadata.RulebookVersion}; {grounded.Metadata.AppliedRulesCount} rules; {ground.Kind}/{ground.Profession}]\n{userInput}";
         var snapshot = new AiccReviewerInputSnapshot
         {
             Id = Guid.NewGuid().ToString("N"), ReviewRunId = run.Id, Role = role, Provider = cfg.Provider, Model = cfg.Model, ReasoningEffort = cfg.Effort,
-            InputText = inputText, InputHash = AiccHash.Sha256Hex(inputText), Status = "running", CreatedAt = AiccHash.NowMicros(),
+            InputText = inputText, InputHash = inputHash, Status = "running", CreatedAt = AiccHash.NowMicros(),
         };
         db.AiccReviewerInputSnapshots.Add(snapshot);
         await db.SaveChangesAsync(ct);

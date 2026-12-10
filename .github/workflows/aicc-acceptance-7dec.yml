@@ -38,8 +38,11 @@ on:
           - bulk
           - bulk-convert
           - bulk-retry
+          - mic-evidence
+          - live-voice-telemetry
+          - pharmacy-stimulus
       version_id:
-        description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait'
+        description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait. live-voice-telemetry: one Speaking session id (blank = the last 30 days)'
         required: false
         default: ''
       confirm_paid:
@@ -49,7 +52,7 @@ on:
         default: 'no'
         options: ['no', 'yes']
       confirm_vet_approve:
-        description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or approve / publish the two Pharmacy letters (approve-pharmacy, publish-pharmacy)'
+        description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or approve / publish the two Pharmacy letters (approve-pharmacy, publish-pharmacy) or attach their Stimulus PDFs (pharmacy-stimulus)'
         required: true
         type: choice
         default: 'no'

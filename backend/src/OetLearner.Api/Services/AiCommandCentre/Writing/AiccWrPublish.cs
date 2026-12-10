@@ -124,7 +124,7 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
         return (asset, version, AiccWrContentReader.Read(version.ContentJson));
     }
 
-    private static void EnsureApprovedAndIntact(AiccAssetVersion version, string what)
+    internal static void EnsureApprovedAndIntact(AiccAssetVersion version, string what)
     {
         if (version.Status is not (AiccAssetStatuses.Approved or AiccAssetStatuses.Staged or AiccAssetStatuses.Published))
             throw ApiException.Conflict("aicc_wr_prepare_state", $"{what} needs an approved or staged version; this one is {version.Status}.");
@@ -177,6 +177,10 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
             if (!string.Equals(answer.Status, "Ready", StringComparison.OrdinalIgnoreCase))
                 throw ApiException.Conflict("aicc_wr_prepare_held",
                     $"The website's Model Answer rules held this letter ({answer.HoldReason ?? "held"}){FindingsText(answer)}. Nothing was created. Fix it in a new version of the task.");
+
+            // The learner's Stimulus PDF (final engineer handoff 10 Dec 2026, W2): the candidate case-notes sheet of this exact version, attached before any sign-off is
+            // recorded so the sign-off is bound to it from the start. Same transaction: a sheet that does not lay out stops the whole creation and nothing is made.
+            await services.GetRequiredService<AiccWrStimulusPdfService>().AttachCoreAsync(version, created.Id, actor, ct);
 
             var link = new AiccWrTaskLink(version.Id, asset.Id, version.ContentHash, created.Id.ToString("D"), InternalCodeOf(version.Id),
                 WritingModelAnswerSignOffs.Sha256(answer.ModelAnswerText), actor.Id, DateTimeOffset.UtcNow, null, null);

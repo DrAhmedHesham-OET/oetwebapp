@@ -38,6 +38,17 @@ public sealed record AiccSpLiveEvidence(int Exchanges, int TesterLines, int Pati
 /// <summary>One line of a live test as the provider's own transcription events reported it in the browser (speaker "patient" or "tester").</summary>
 public sealed record AiccSpLiveTurn(string Speaker, string Text);
 
+/// <summary>One saved real-audio PASS as the coverage view shows it (owner handover, 10 Dec 2026, "evidence per microphone sample"): profession, card and exact
+/// version, the provider/model route, voice, time, length and exchange count. Never the transcript. <paramref name="Counts"/> = it is the card's pass on the
+/// current route, one of the cards the two-card rule counts.</summary>
+public sealed record AiccSpMicSample(
+    string TestId, string Profession, string AssetId, string CardTitle, string VersionId, int? VersionNumber, string ContentHash, string Route, string Model,
+    string Voice, string Profile, DateTimeOffset? FinishedAt, int DurationSeconds, int Exchanges, string EndReason, bool OnCurrentRoute, bool Counts);
+
+public sealed record AiccSpMicProfession(string Profession, int Needed, int Have, bool Satisfied, IReadOnlyList<AiccSpMicSample> Samples);
+
+public sealed record AiccSpMicCoverage(string Route, bool Required, int Needed, IReadOnlyList<AiccSpMicProfession> Professions);
+
 /// <summary>Transcript (optional, last): the lines the browser captured from the provider's events during the call; null on records written before it existed.</summary>
 public sealed record AiccSpLiveTestBody(
     string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
@@ -64,10 +75,34 @@ public static class AiccSpLive
     public static int MaxSecondsFor(string profile) =>
         profile == ProfileLong ? EffectiveMaxSeconds() : Math.Max(Tunables.AiccSpLiveShortCheckSeconds.Value, Tunables.AiccSpLiveTestMinSeconds.Value);
 
-    /// <summary>The live voice route a learner session would use now: the saved provider order with each provider's model. A long check covers its
-    /// profession only while this is unchanged, so a model or voice-routing change needs a new long check.</summary>
+    /// <summary>The live voice route a learner session would use now: the saved provider order with each provider's model. A passing real-audio check
+    /// covers its profession only while this is unchanged, so a model or voice-routing change needs new passes (owner rule, 10 Dec 2026).</summary>
     public static string RouteSignature(LiveVoiceOptions o) => string.Join(">", o.ProviderOrder().Select(p =>
         p == LiveVoiceProviders.OpenAi ? $"{p}:{o.OpenAiModel}" : p == LiveVoiceProviders.Gemini ? $"{p}:{o.GeminiModel}" : p));
+
+    /// <summary>The cards of one profession that have passed a real-audio check on <paramref name="route"/>, one record per card (its latest pass). Pure.
+    /// A failed or unfinished check, a check of another profession, a check with no recorded route (made before routes were recorded) and a check made on
+    /// another route are never counted; the same card passing twice is one card (owner rule, 10 Dec 2026).</summary>
+    public static IReadOnlyList<AiccSpLiveTestBody> PassingCards(IEnumerable<AiccSpLiveTestBody?> bodies, string? profession, string route)
+        => bodies
+            .Where(b => b is { Passed: true } && !string.IsNullOrWhiteSpace(b.AssetId) && string.Equals(b.RouteSignature, route, StringComparison.Ordinal)
+                        && string.Equals(b.Profession ?? "", profession ?? "", StringComparison.OrdinalIgnoreCase))
+            .Select(b => b!)
+            .GroupBy(b => b.AssetId, StringComparer.Ordinal)
+            .Select(g => g.OrderByDescending(b => b.FinishedAt ?? DateTimeOffset.MinValue).First())
+            .ToList();
+
+    /// <summary>The publish-gate verdict of the two-card rule (owner, 10 Dec 2026): null when <paramref name="needed"/> different cards of the profession have
+    /// passed a real-audio check on the current route, so an otherwise eligible card needs no audio result of its own; otherwise the refusal text. Pure.</summary>
+    public static string? CoverageBlock(IEnumerable<AiccSpLiveTestBody?> bodies, string? profession, string route, int needed)
+    {
+        var have = PassingCards(bodies, profession, route).Count;
+        if (have >= needed) return null;
+        var name = string.IsNullOrWhiteSpace(profession) ? "(none)" : profession;
+        return $"A Speaking scenario cannot be published until {needed} different cards of the profession '{name}' have each passed a real-audio check on the current live voice route ({route}); "
+               + $"{have} so far (the setting 'Require real-audio evidence per profession' is on). Run 'Test this card live' on {needed - have} more card(s) of this profession. "
+               + $"Once {needed} have passed, a real-audio check is optional for every other card of the profession.";
+    }
 
     private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
@@ -159,6 +194,8 @@ public interface IAiccSpLiveTestService
     /// <summary>Discards an unfinished real-audio test (status abandoned, audited) so that a fresh one can be started. Never a pass or a fail.</summary>
     Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
+    /// <summary>Per profession, the cards with a saved real-audio PASS and whether the two-card rule is met on the current live voice route (read only).</summary>
+    Task<AiccSpMicCoverage> CoverageAsync(CancellationToken ct);
 }
 
 public sealed class AiccSpLiveTestService(
@@ -357,5 +394,54 @@ public sealed class AiccSpLiveTestService(
         var rows = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccSpLive.DocKind && d.RefId == versionId)
             .OrderByDescending(d => d.CreatedAt).Take(50).ToListAsync(ct);
         return rows.Select(AiccSpDocs.View).ToList();
+    }
+
+    public async Task<AiccSpMicCoverage> CoverageAsync(CancellationToken ct)
+    {
+        var route = AiccSpLive.RouteSignature(options.Value);
+        var needed = Tunables.AiccSpLiveCardsPerProfession.Value;
+        var docs = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccSpLive.DocKind && d.Status == AiccSp.StatusPassed)
+            .OrderByDescending(d => d.CreatedAt).Take(2000).ToListAsync(ct);
+        var passes = new List<(string TestId, AiccSpLiveTestBody Body)>();
+        foreach (var doc in docs)
+        {
+            try
+            {
+                var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options);
+                if (body is { Passed: true }) passes.Add((doc.Id, body));
+            }
+            catch (JsonException)
+            {
+                // An unreadable record is never shown as evidence and never counts.
+            }
+        }
+
+        var assetIds = passes.Select(p => p.Body.AssetId).Distinct().ToList();
+        var versionIds = passes.Select(p => p.Body.VersionId).Distinct().ToList();
+        var titles = await db.AiccAssets.AsNoTracking().Where(a => assetIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Title, ct);
+        var numbers = await db.AiccAssetVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.VersionNumber, ct);
+
+        // Every profession the generation form offers, plus any profession that has a pass; spelled as the card's own profession.
+        var names = Tunables.AiccSpProfessions.Value.Concat(passes.Select(p => p.Body.Profession ?? "")).Where(n => !string.IsNullOrWhiteSpace(n))
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+        var result = new List<AiccSpMicProfession>();
+        foreach (var name in names)
+        {
+            var mine = passes.Where(p => string.Equals(p.Body.Profession ?? "", name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var counted = AiccSpLive.PassingCards(mine.Select(p => (AiccSpLiveTestBody?)p.Body), name, route).Select(b => b.ProviderSessionId + "|" + b.AssetId).ToHashSet(StringComparer.Ordinal);
+            var samples = mine.OrderByDescending(p => p.Body.FinishedAt ?? DateTimeOffset.MinValue).Select(p =>
+            {
+                var b = p.Body;
+                return new AiccSpMicSample(
+                    p.TestId, name, b.AssetId, titles.GetValueOrDefault(b.AssetId, ""), b.VersionId, numbers.TryGetValue(b.VersionId, out var n) ? n : null,
+                    b.ContentHash.Length > 12 ? b.ContentHash[..12] : b.ContentHash, b.RouteSignature ?? "(not recorded)", b.Model, b.Voice, b.Profile ?? AiccSpLive.ProfileShort,
+                    b.FinishedAt, b.DurationSeconds, b.Evidence?.Exchanges ?? 0, b.Evidence?.EndReason ?? "unknown",
+                    string.Equals(b.RouteSignature, route, StringComparison.Ordinal), counted.Contains(b.ProviderSessionId + "|" + b.AssetId));
+            }).ToList();
+            var have = samples.Count(s => s.Counts);
+            result.Add(new AiccSpMicProfession(name, needed, have, have >= needed, samples));
+        }
+
+        return new AiccSpMicCoverage(route, Tunables.AiccSpLiveTestRequired.Value, needed, result.OrderBy(p => p.Profession, StringComparer.OrdinalIgnoreCase).ToList());
     }
 }

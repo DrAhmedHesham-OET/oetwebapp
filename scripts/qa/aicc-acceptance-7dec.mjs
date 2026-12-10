@@ -29,6 +29,9 @@
 //                  uploaded, converted by the factory model, checked word for word against the document, and archived
 //   bulk-retry     paid (same approval, at most USD 1.50): makes two Writing copies fail for a technical reason at $0 (the Writing paid-call
 //                  switch is off for about a minute while the worker idles), retries them, waits for the reviews and archives the copies
+//   mic-evidence   read only (final engineer handoff, 10 Dec 2026, S1/S2): per profession the cards with a saved real-audio PASS and whether the two-card rule is met on the current route
+//   live-voice-telemetry  read only (S3): learner live-voice sessions: provider route, the provider's own echo of its model and voice, endpoint host, fallback legs, billed seconds (QA_VERSION_ID = one session id)
+//   pharmacy-stimulus  (W2) the learner Stimulus PDF of the two published Pharmacy tasks: read only, or with QA_CONFIRM_VET_APPROVE=yes attaches the case-notes sheet of each task's own approved version
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -468,7 +471,7 @@ async function speakingLiveTests() {
       model: body.model ?? null, voice: body.voice ?? null,
     };
   });
-  const keys = ['shortSeconds', 'shortMinSeconds', 'longMinSeconds', 'minExchanges', 'minWordsPerTurn', 'longCheckRequired', 'longCheckValidDays', 'route'];
+  const keys = ['shortSeconds', 'shortMinSeconds', 'longMinSeconds', 'minExchanges', 'minWordsPerTurn', 'audioRequired', 'cardsPerProfession', 'route'];
   const rules = Object.fromEntries(keys.map((k) => [k, live[k] ?? null]));
   report.data.speaking = { asset: { id: asset.id, title: asset.title, profession: asset.profession }, version: { id: latest.id, number: latest.versionNumber, status: latest.status }, rules, items };
   check('I4', `${asset.title} (${asset.profession ?? '?'}) latest v${latest.versionNumber} ${latest.id} ${latest.status}: ${items.length} live test(s)`, 'INFO');
@@ -2014,6 +2017,102 @@ async function coverageSweep() {
   for (const r of results) say(`    ${r.profession} ${r.type}: ${r.state} ${r.score ?? '-'}/500 raw ${r.raw ?? '-'} review ${r.review ?? '-'} ${r.cost != null ? usd(Number(r.cost)) : ''}`);
 }
 
+// ───────────────────────── final engineer handoff (10 Dec 2026): read-only evidence and the Pharmacy Stimulus PDFs ─────────────────────────
+const mask = (id) => (id ? `${String(id).slice(0, 8)}...` : '-');
+
+// S1/S2: per profession, the cards with a saved real-audio PASS and whether the two-card rule is met on today's live voice route.
+// Read only. Card titles, versions, routes, voices, lengths and counts; never a transcript, the audio or a persona.
+async function micEvidence() {
+  const cov = await admin.get(`${AICC}/speaking/live-coverage`);
+  report.data.micCoverage = cov;
+  check('M0', `live voice route now ${cov.route}; ${cov.needed} different card(s) per profession need a passing real-audio check (rule ${cov.required ? 'on' : 'off'})`, 'INFO');
+  for (const p of cov.professions ?? []) {
+    check('M1', `${p.profession}: ${p.have}/${p.needed} card(s) with a passing check on the current route: ${p.satisfied ? 'covered, a real-audio check of any other card is optional' : 'not covered yet'}`, p.satisfied ? 'PASS' : 'INFO');
+    for (const sample of p.samples ?? []) {
+      say(`    ${sample.counts ? 'counts' : 'does not count'}: "${clip(sample.cardTitle, 60)}" v${sample.versionNumber ?? '?'} (version ${mask(sample.versionId)}), ${sample.profile}, ${sample.onCurrentRoute ? 'current route' : 'EARLIER route'} ${sample.route}, model ${sample.model || '-'}, voice ${sample.voice || '-'}, ${sample.durationSeconds}s, ${sample.exchanges} exchanges, ended ${sample.endReason || '-'}, ${sample.finishedAt ?? '-'}`);
+    }
+  }
+}
+
+// S3: what the server and the provider themselves recorded about learners' real Speaking sessions (QA_VERSION_ID, when set, names one session id).
+// Read only: provider, the provider's own echo of its model and voice, the endpoint host, fallback legs, billed seconds. No transcript, no audio.
+async function liveVoiceTelemetry() {
+  const query = VERSION_ID ? `sessionId=${encodeURIComponent(VERSION_ID)}&days=120` : 'days=30&limit=40';
+  const out = await admin.get(`${AICC}/speaking/live-voice-sessions?${query}`);
+  report.data.liveVoiceSessions = out;
+  const items = out?.items ?? [];
+  check('T0', `${items.length} learner live-voice session(s) recorded${VERSION_ID ? ' for the named session' : ' in the last 30 days'}`, 'INFO');
+  for (const item of items) {
+    const legs = (item.legs ?? []).map((l) => `${l.provider}/${l.model} at ${l.endpointHost ?? 'no endpoint recorded'}${l.requestedVoice ? ` (asked voice ${l.requestedVoice})` : ''}`).join(' -> ');
+    const usage = (item.usage ?? []).map((u) => `${u.provider}: provider model ${u.providerModel ?? 'not echoed'}, provider voice ${u.providerVoice ?? 'not echoed'}, billed ${u.billedSeconds || 0}s, ${u.responses} responses, basis ${u.basis}`).join('; ');
+    say(`    session ${mask(item.sessionId)}: ${item.turns} turn(s), ${item.connectedSeconds}s connected, ${item.fellBack ? 'FELL BACK between providers' : 'one provider'}; legs ${legs || 'none'}; usage ${usage || 'none'}`);
+    for (const gap of item.missing ?? []) say(`      not recorded: ${gap}`);
+  }
+  const gpt11 = items.filter((i) => (i.usage ?? []).some((u) => String(u.providerModel ?? u.requestedModel ?? '').includes('gpt-live-1.1')));
+  check('T1', `${gpt11.length} of ${items.length} session(s) were served by GPT Live 1.1 according to the provider's own echo or the requested model; ${items.filter((i) => (i.missing ?? []).length === 0).length} have no telemetry gap`, 'INFO');
+}
+
+// W2: the learner-facing Stimulus PDF of the two published Pharmacy tasks. Without QA_CONFIRM_VET_APPROVE=yes it only reads. With it, it attaches the
+// candidate case-notes sheet of each task's own approved version (once, by content hash, never over a different PDF) and reads everything back.
+// (adminBytes, defined above for export-check, returns the raw bytes of a GET on the admin session.)
+const rawPageCount = (bytes) => (bytes.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
+
+async function pharmacyStimulus() {
+  report.data.stimulus = {};
+  let learner = null;
+  for (const [label, versionId] of PHARMACY_APPROVE) {
+    await section(`SP ${label}`, async () => {
+      const entry = (report.data.stimulus[label] = {});
+      const WR = `${AICC}/writing/versions/${versionId}`;
+      const plan = await admin.get(`${WR}/publish-plan`);
+      entry.taskId = plan.scenarioId ?? null;
+      entry.plan = { taskStatus: plan.taskStatus, signOff: plan.signOff?.state, modelAnswerVisible: plan.modelAnswerVisible, modes: plan.simulationModes };
+      if (!plan.scenarioId) { check('SP1', `${label}: no learner task exists for this version; nothing to attach to`, 'BLOCKED'); return; }
+      const task0 = await admin.get(`/v1/admin/writing/tasks/${plan.scenarioId}`);
+      check('SP1', `${label}: task ${mask(plan.scenarioId)} ${plan.taskStatus}, ${plan.simulationModes} practice, Stimulus PDF before: ${task0.stimulusPdfMediaAssetId ? mask(task0.stimulusPdfMediaAssetId) : 'none'}, sign-off ${plan.signOff?.state}, Model Answer candidate-visible ${plan.modelAnswerVisible}`, 'INFO');
+      if (VET_APPROVE) {
+        try {
+          const done = await admin.post(`${WR}/attach-stimulus-pdf`, {});
+          entry.attach = done;
+          check('SP2', `${label}: ${done.action}; PDF ${mask(done.mediaAssetId)} (${done.pages} page(s), ${done.sizeBytes} bytes, sha256 ${String(done.sha256).slice(0, 12)}); sign-off ${done.signOffBefore} -> ${done.signOffAfter}${done.signOffRebound ? ' (carried to the new source, no text changed)' : ''}`,
+            (done.action === 'attached' || done.action === 'unchanged') && done.pages >= 1 && done.pages <= 2);
+        } catch (error) {
+          check('SP2', `${label}: attach refused: ${error?.code ?? 'error'} (HTTP ${error?.status ?? '?'}) ${error?.detail ?? message(error)}`, 'FAIL');
+          return;
+        }
+      } else {
+        check('SP2', `${label}: read only (confirm_vet_approve is no); nothing was attached`, 'INFO');
+      }
+      const task = await admin.get(`/v1/admin/writing/tasks/${plan.scenarioId}`);
+      const pdfId = task.stimulusPdfMediaAssetId;
+      entry.pdfId = pdfId ?? null;
+      if (!pdfId) { check('SP3', `${label}: the task still has no Stimulus PDF`, VET_APPROVE ? 'FAIL' : 'INFO'); return; }
+      const file = await adminBytes(`/v1/media/${pdfId}/content`);
+      const pages = file.ok ? rawPageCount(file.bytes) : 0;
+      check('SP3', `${label}: admin download HTTP ${file.status}${file.ok ? `, ${file.bytes.length} bytes, ${pages} page(s), starts ${file.bytes.subarray(0, 5).toString('latin1')}` : ` ${file.code}`}`,
+        file.ok && file.bytes.subarray(0, 4).toString('latin1') === '%PDF' && pages >= 1 && pages <= 2);
+      const after = await admin.get(`${WR}/publish-plan`);
+      check('SP4', `${label}: after: task ${after.taskStatus}, sign-off ${after.signOff?.state} (allows publishing ${after.signOff?.allowsPublishing}), Model Answer candidate-visible ${after.modelAnswerVisible}`,
+        after.taskStatus === 'published' && after.signOff?.allowsPublishing === true && after.modelAnswerVisible === true);
+      // A disposable Pharmacy learner: what a candidate is shown and can download. Entitlement of the account is reported, never changed.
+      if (!learner) learner = await provision('stimulus', 'pharmacy');
+      const view = await learner.call('GET', `/v1/writing/tasks/${plan.scenarioId}`);
+      const dl = await (async () => {
+        const res = await fetch(`${API_URL}/v1/media/${pdfId}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
+        return { status: res.status, type: res.headers.get('content-type') ?? '', bytes: Buffer.from(await res.arrayBuffer()) };
+      })();
+      entry.learner = { taskStatus: view.status, download: dl.status, pages: rawPageCount(dl.bytes) };
+      check('SP5', `${label}: a disposable Pharmacy learner: task view HTTP ${view.status}; PDF download HTTP ${dl.status} ${dl.type.split(';')[0]}, ${dl.bytes.length} bytes, ${rawPageCount(dl.bytes)} page(s). ${view.ok ? '' : 'The account has no access to this task (entitlement is reported, never changed).'}`,
+        view.ok && dl.status === 200 ? 'PASS' : 'INFO');
+    });
+  }
+  const audit = await adminTry('/v1/admin/writing/tasks/answer-leak-audit?status=published');
+  const taskIds = Object.values(report.data.stimulus).map((e) => e?.taskId).filter(Boolean);
+  const rows = (Array.isArray(audit) ? audit : (audit?.items ?? audit?.rows ?? audit?.tasks ?? [])).filter((r) => taskIds.some((id) => sameId(id, r.scenarioId ?? r.taskId ?? r.id)));
+  report.data.stimulus.leakAudit = rows;
+  check('SP6', `answer-exposure scan: ${rows.length} of the ${taskIds.length} task(s) listed${rows.length ? `: ${rows.map((r) => `${mask(r.scenarioId ?? r.taskId ?? r.id)} ${r.verdict ?? r.status ?? r.state ?? '?'}`).join('; ')}` : ' (no row for them in the scan response; see the evidence file)'}`, 'INFO');
+}
+
 const PHASES = {
   inventory,
   'owner-review-check': ownerReviewCheck,
@@ -2038,6 +2137,9 @@ const PHASES = {
   'rereview-reconcile': rereviewReconcile,
   repeatability,
   'export-check': exportCheck,
+  'mic-evidence': micEvidence,
+  'live-voice-telemetry': liveVoiceTelemetry,
+  'pharmacy-stimulus': pharmacyStimulus,
 };
 
 async function main() {

@@ -479,12 +479,10 @@ public sealed class AiccBulkService(
             case AiccAssetStatuses.Archived or AiccAssetStatuses.Unpublished: return (AiccBulkStages.Archived, null, false);
             case AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings:
                 if (skill != AiccSkills.Speaking) return (AiccBulkStages.Passed, openFindings > 0 ? $"{openFindings} low-priority comment(s)." : null, false);
-                var cardTest = passedTests.Contains(AiccSp.DocCardTest);
-                var liveTest = !Tunables.AiccSpLiveTestRequired.Value || passedTests.Contains(AiccSpLive.DocKind);
-                return cardTest && liveTest
-                    ? (AiccBulkStages.Passed, "Review and patient tests passed: ready for approval.", false)
-                    : (AiccBulkStages.ReadyForTesting,
-                        "Review passed. Open the card to run " + (cardTest ? "the real-audio Live Virtual Patient test" : "'Test this card'" + (liveTest ? "" : " and the real-audio test")) + ".", false);
+                // Owner rule, 10 Dec 2026: a real-audio check of the individual card is never needed. The profession's two-card audio evidence is checked when the card is published.
+                return passedTests.Contains(AiccSp.DocCardTest)
+                    ? (AiccBulkStages.Passed, "Review and patient test passed: ready for approval. A real-audio check of this card is optional.", false)
+                    : (AiccBulkStages.ReadyForTesting, "Review passed. Open the card to run 'Test this card'.", false);
             case AiccAssetStatuses.InReview or AiccAssetStatuses.ReReview:
                 return reviewStatus == "running" ? (AiccBulkStages.Reviewing, null, false) : (AiccBulkStages.Queued, null, false);
             case AiccAssetStatuses.NeedsRevision or AiccAssetStatuses.Revising:
@@ -724,7 +722,7 @@ public sealed class AiccBulkService(
             if (item.Stage != AiccBulkStages.Passed || item.VersionId is null)
             {
                 results.Add(new AiccBulkItemResult(item.Id, item.Title, false, item.Stage == AiccBulkStages.ReadyForTesting
-                    ? "The patient tests of this card have not passed yet." : $"Only an item whose review passed can be approved; this one is {Label(item.Stage)}."));
+                    ? "The text card test of this card has not passed yet." : $"Only an item whose review passed can be approved; this one is {Label(item.Stage)}."));
                 continue;
             }
 
