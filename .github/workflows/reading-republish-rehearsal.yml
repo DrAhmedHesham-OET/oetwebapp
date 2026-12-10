@@ -10,6 +10,14 @@ on:
       source_paper_id:
         description: 'published Reading paper id to copy (the source is only read)'
         required: true
+      exempt_disposable_accounts:
+        description: 'yes = exempt each disposable test learner from the device-verification step for the run (a security setting: only with the owner approval); no = stop with an explanation'
+        required: false
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
 
 permissions:
   contents: read
@@ -30,6 +38,7 @@ jobs:
       - name: Reading republish rehearsal
         env:
           SOURCE_PAPER_ID: ${{ github.event.inputs.source_paper_id }}
+          RRH_EXEMPT_DISPOSABLE: ${{ github.event.inputs.exempt_disposable_accounts }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/reading-republish-rehearsal.mjs

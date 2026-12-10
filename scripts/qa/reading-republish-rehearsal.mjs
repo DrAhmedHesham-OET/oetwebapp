@@ -139,9 +139,13 @@ export async function main() {
         call = await learnerSession(email, password, deviceId);
       } catch (e) {
         if (!/device_verification_required/.test(String(e.message))) throw e;
-        // A fresh disposable learner met the device gate (the same thing the free-trial and mock-exam harness runs meet). Exempt THIS
-        // run's own synthetic account through the audited admin action they use; the purge below removes the account with it. No real
-        // account and no security setting is changed.
+        // A fresh disposable learner met the device e-mail-code step (the runner's address is flagged by IP intelligence). Exempting an
+        // account from it is a security setting, so it happens ONLY when the dispatcher passed exempt_disposable_accounts=yes with the
+        // owner's approval; otherwise the run stops here, cleans up and says why.
+        if ((process.env.RRH_EXEMPT_DISPOSABLE ?? '').trim().toLowerCase() !== 'yes') {
+          throw new Error('device_verification_required: a fresh disposable learner met the device step; re-dispatch with exempt_disposable_accounts=yes only with the owner approval');
+        }
+        // Exempt THIS run's own synthetic account through the audited admin action; the purge below removes the account with it.
         const exempt = await adm(() => admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true }));
         check('L1b', `${lane.key}: disposable learner exempted from the device gate (audited admin action)`, exempt.ok, exempt.err);
         call = await learnerSession(email, password, deviceId);
