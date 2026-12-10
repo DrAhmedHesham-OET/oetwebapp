@@ -44,6 +44,32 @@ The cost dashboard defect: `AiCostBreakdownService.MoneyAsync` computed the rema
 Console anchor that every other surface honours. It now reads `AiCreditCalculator` like the others. CODE only until the next deploy
 and a reconcile re-run (row updated in the final report below).
 
+## B (addendum). Credit reconcile after the dashboard fix
+
+| Item | Result | Run / SHA |
+| --- | --- | --- |
+| Remaining credit agrees on Admin, runtime guard, cost dashboard, Command Centre and stored report | PASS (TESTED, LIVE): all five show $25.0323 | `reconcile` run 48657181701, deployed ed72caa9b (Deploy production 48655171589) |
+| Issue and expiry instants identical on Admin, guard, Command Centre, report, CSV, PDF | PASS | 48657181701 |
+| CSV and PDF say renewal is not confirmed; basis labelled `console_anchored` | PASS | 48657181701 |
+| Daily e-mail shows the same instants | NOT VERIFIED (owner mailbox check; same stored payload) | n/a |
+
 ## C. Reading (R1-R10, G1-G4)
 
-See the table in `docs/READING-REVISION-HOLD-2026-12-09.md` (last section) for what each decision built, and the run ids below.
+Release: ed72caa9b (Build images 48654132101 green, Deploy production 48655171589 success, health 200, slot green). CODE, BUILD,
+DEPLOY and LIVE are true for everything below; TESTED only where a run id is given. The Reading `reading-correction-dryrun` harness
+phases are read-only except `backfill-apply`, which writes stored revision copies only.
+
+| ID | Result | Run | Detail |
+| --- | --- | --- | --- |
+| R7 automatic re-marking OFF | PASS (TESTED, LIVE) | `safety` 48656118869 | effective false, source admin setting |
+| G4 guarded apply OFF, no approval reference | PASS (TESTED, LIVE) | 48656118869 | `reading.guarded_apply_enabled` false, reference blank; production apply of the 766 corrections is NOT done and needs your separate written G4 approval |
+| G1 stored copy of every published paper's current revision | BEFORE: FAIL, 88 published, 0 stored (48656118869). Preview 48656785747: 72 safe, 16 unsafe. Apply 48656945983: **72 stored**, 16 left untouched | | the 16 unsafe papers have question rows changed after their publish time (10 are `mectest-` Mock Exam Centre test copies, 6 are other papers); a stored copy is never invented for them, they need a per-paper decision or their next publish |
+| R3 learner view pinned per revision | FAIL before the backfill (0 of 88); the 72 stored copies now carry it by construction; re-check pending | 48656118869 | the post-backfill `safety` re-run is queued behind the shared QA slot |
+| R5 held attempts | PASS: held = 0, none moved, none open on a moved revision (1 in-progress attempt on 1 paper) | 48656118869 | the plan endpoint exists for any future hold; no batch release |
+| R9 Listening | PASS for the report; protection NOT BUILT | 48656118869 | 46 published, 1 in progress, 0 on a moved revision, 0 unmarked submitted on a moved revision |
+| R1 / G3 apply, backup, rollback | CODE + BUILD + DEPLOY. Controlled rehearsal on a synthetic copy: first run 48657457262 passed S0-S7 (clone, 42 questions published, snapshot stored) then stopped at L1 (the harness used a plan code that does not exist, `full-medicine`); the test copy was hidden, archived and the learner purged. Harness fixed in 5b914a460; re-run PENDING | 48657457262 | NOT TESTED end to end |
+| G3 807-row reconciliation (766 + 21 + 20) | NOT VERIFIED: needs the temporary `QA_RPA_ROWS_1..3` secrets, which are deleted after use | n/a | `apply-preview` re-runs it when the owner re-supplies them |
+| G2 14-test matrix on isolated staging | NOT BUILT: no isolated staging; the synthetic-copy rehearsal in production covers PIN1-PIN4 and G1-G11 only | n/a | |
+| R2 independent QA reviewer | BLOCKED: an AI review (agent) found and I fixed four low/medium issues; it is not a human independent reviewer | n/a | |
+| R6 Atlas 09 (21 rows) | BLOCKED: excluded; needs your authoritative exports and academic decisions | n/a | |
+| R10 repository private | PENDING: the repo is public while the other sessions' QA runs hold the window; it returns private when the last holder and run finish | `node scripts/ship/ship.mjs --status` | |
