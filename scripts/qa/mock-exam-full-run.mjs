@@ -172,6 +172,7 @@ export async function main() {
   const restore = [];
   let setId = null;
   let approverId = null;
+  let approverExempt = false;
   try {
     const status = await (await fetch(`${API_URL}/v1/mock-exams/status`)).json().catch(() => null);
     report.info.mode = status?.releaseMode ?? null;
@@ -201,7 +202,22 @@ export async function main() {
       }), 'approver account');
       approverId = u.id;
       await must(await admin('PUT', `/v1/admin/permissions/${u.id}`, { permissions: ['mock_exams:manage'] }), 'approver permission');
-      const second = await session(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`));
+      const approverDevice = deriveDeviceId(`${RUN_KEY}:mec-approver`);
+      let second;
+      try {
+        second = await session(email, password, approverDevice);
+      } catch (e) {
+        if (!/device_verification_required/.test(String(e.message))) throw e;
+        // A fresh disposable admin met the device gate (a security setting changed since the 8 Dec run). Print the gate (read only), then
+        // exempt THIS run's own disposable account through the audited admin action the free-trial acceptance run also uses; the exemption is
+        // removed again in the cleanup below. No real account and no security setting is changed.
+        const rs = await admin('GET', '/v1/admin/runtime-settings');
+        const sec = rs.json?.security ?? {};
+        console.log(`INFO  device-gate: riskMode=${sec.riskMode} trustedDeviceRequired=${sec.trustedDeviceRequired} countryMode=${sec.countryAllowListMode} windowDays=${sec.deviceChangeWindowDays}/${sec.deviceChangeMaxPerWindow}`);
+        await must(await admin('POST', `/v1/admin/users/${u.id}/security/device-exemption`, { exempt: true }), 'approver device exemption');
+        approverExempt = true;
+        second = await session(email, password, approverDevice);
+      }
       const t = await second('POST', `/v1/admin/mock-exams/sets/${id}/transition`, { action: 'approve' });
       check('C5', 'test set approved by a disposable second admin (four-eyes kept)', t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
       if (!t.ok) throw new Error('second-admin approval refused');
@@ -1053,6 +1069,10 @@ export async function main() {
     const rows = [found.json?.items, found.json?.users, found.json].find(Array.isArray) ?? [];
     const approvers = new Set([approverId, ...rows.filter((r) => String(r.email ?? '').startsWith('wqa-mec-approver-') && (r.permissions ?? ['?']).length > 0).map((r) => r.id)].filter(Boolean));
     for (const id of approvers) {
+      if (approverExempt && id === approverId) {
+        await admin('POST', `/v1/admin/users/${id}/security/device-exemption`, { exempt: false })
+          .then((r) => report.cleanup.push(r.ok ? 'approver device exemption removed' : `APPROVER EXEMPTION NOT REMOVED ${brief(r)}`));
+      }
       const p = await admin('PUT', `/v1/admin/permissions/${id}`, { permissions: [] });
       const st = await admin('POST', `/v1/admin/users/${id}/sessions/revoke`, {});
       report.cleanup.push(p.ok && st.ok ? 'approver admin stripped of every permission, sessions revoked' : `APPROVER NOT CLOSED ${id}: ${brief(p)} / ${brief(st)}`);
