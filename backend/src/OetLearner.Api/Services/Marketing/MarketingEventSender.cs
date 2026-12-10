@@ -111,7 +111,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
 
     private sealed record Order(
         Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt,
-        bool FromAdsPage = false, string? Fbclid = null, string? Ttclid = null, DateTimeOffset? QuoteCreatedAt = null);
+        bool FromAdsPage = false, string? Fbclid = null, string? Ttclid = null, DateTimeOffset? QuoteCreatedAt = null,
+        string? GaClientId = null, string? GaSessionId = null, bool? AnalyticsConsent = null);
 
     /// <summary>The IDs and secrets of every destination for one pass (a missing one means that destination is not ready).</summary>
     private sealed record Creds(string MetaPixel, string? MetaToken, string Ga4Id, string? Ga4Secret, string TikTokPixel, string? TikTokToken);
@@ -130,6 +131,39 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         {
             return null;
         }
+    }
+
+    /// <summary>A consent flag stamped on the order at checkout ("1" granted, "0" refused); null when the order carries none.</summary>
+    private static bool? ConsentValue(string? json, string key)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            if (map is null || !map.TryGetValue(key, out var value)) return null;
+            return value?.Trim() switch { "1" => true, "0" => false, _ => null };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The Google Analytics context of a purchase. The learner's own latest context (consent and client id the browser last posted) always
+    /// wins, so a withdrawn consent is honoured. When there is none (an ads-checkout customer who never posted one), the Google client id,
+    /// session id and analytics consent the browser stamped on the order at checkout stand in for it: without them the purchase would be
+    /// dropped and the sale could never be traced to its campaign. Consent stays required: a missing or refused flag still sends nothing.
+    /// </summary>
+    private static MarketingContext? EffectiveAnalyticsContext(MarketingContext? stored, Order order)
+    {
+        if (stored is not null && !string.IsNullOrWhiteSpace(stored.GaClientId)) return stored;
+        if (stored is null && order.AnalyticsConsent is null && string.IsNullOrWhiteSpace(order.GaClientId)) return null;
+
+        var ctx = stored ?? new MarketingContext { Analytics = order.AnalyticsConsent == true };
+        if (string.IsNullOrWhiteSpace(ctx.GaClientId)) ctx.GaClientId = order.GaClientId;
+        if (string.IsNullOrWhiteSpace(ctx.GaSessionId)) ctx.GaSessionId = order.GaSessionId;
+        return ctx;
     }
 
     /// <summary>Learner ids of the internal tester accounts (ids, or sign-in emails resolved to ids).</summary>
@@ -207,7 +241,10 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 FromAdsPage: quote?.Source == "ads_page",
                 Fbclid: AttributionValue(quote?.AttributionJson, "fbclid"),
                 Ttclid: AttributionValue(quote?.AttributionJson, "ttclid"),
-                QuoteCreatedAt: quote?.CreatedAt));
+                QuoteCreatedAt: quote?.CreatedAt,
+                GaClientId: AttributionValue(quote?.AttributionJson, "ga_client_id"),
+                GaSessionId: AttributionValue(quote?.AttributionJson, "ga_session_id"),
+                AnalyticsConsent: ConsentValue(quote?.AttributionJson, "consent_analytics")));
         }
 
         var tally = new int[5];
@@ -283,6 +320,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         {
             var ctxRow = await db.AnalyticsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == MarketingIds.ContextId(order.Learner), ct);
             var ctx = ctxRow is null ? null : JsonSerializer.Deserialize<MarketingContext>(ctxRow.PayloadJson);
+            if (dest == "g") ctx = EffectiveAnalyticsContext(ctx, order);
             if (dest is "m" or "t" && ctx is not { Marketing: true }) skip = "No marketing consent is recorded for this candidate.";
             else if (dest == "g" && ctx is not { Analytics: true }) skip = "No analytics consent is recorded for this candidate.";
             else if (dest == "g" && string.IsNullOrWhiteSpace(ctx!.GaClientId)) skip = "No Google Analytics client ID is recorded for this candidate.";

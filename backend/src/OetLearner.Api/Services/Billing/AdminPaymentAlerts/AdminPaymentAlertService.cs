@@ -82,7 +82,10 @@ public sealed class AdminPaymentAlertService(
 
         // (a) a learner uploaded a receipt.
         var submitted = await db.ManualPaymentRequests.AsNoTracking()
-            .Where(r => r.Kind == PaymentProofKinds.LearnerUpload && r.SubmittedAt >= since && PendingReceiptStatuses.Contains(r.Status))
+            .Where(r => r.Kind == PaymentProofKinds.LearnerUpload && r.SubmittedAt >= since && PendingReceiptStatuses.Contains(r.Status)
+                // Already-alerted receipts are excluded in the query itself: with the cap below they would otherwise fill the page
+                // (oldest first) and starve a newer receipt once more than MaxEventsPerScan events sit in the look-back window.
+                && !db.AdminPaymentAlerts.Any(a => a.ManualPaymentRequestId == r.Id && a.EventKind == AdminPaymentAlertKinds.ReceiptSubmitted))
             .OrderBy(r => r.SubmittedAt)
             .Take(MaxEventsPerScan)
             .ToListAsync(ct);
@@ -97,7 +100,11 @@ public sealed class AdminPaymentAlertService(
         // (b) an admin approved or rejected a receipt.
         var decided = await db.ManualPaymentRequests.AsNoTracking()
             .Where(r => r.Kind == PaymentProofKinds.LearnerUpload && r.ReviewedAt != null && r.ReviewedAt >= since
-                && (ApprovedStatuses.Contains(r.Status) || r.Status == "rejected"))
+                && (ApprovedStatuses.Contains(r.Status) || r.Status == "rejected")
+                // The alert of a decision is created after the decision, so one created at or after ReviewedAt is this decision's.
+                && !db.AdminPaymentAlerts.Any(a => a.ManualPaymentRequestId == r.Id
+                    && (a.EventKind == AdminPaymentAlertKinds.ReceiptApproved || a.EventKind == AdminPaymentAlertKinds.ReceiptRejected)
+                    && a.CreatedAt >= r.ReviewedAt))
             .OrderBy(r => r.ReviewedAt)
             .Take(MaxEventsPerScan)
             .ToListAsync(ct);
@@ -115,7 +122,8 @@ public sealed class AdminPaymentAlertService(
         // (c) an online gateway confirmed a payment.
         var paid = await db.PaymentTransactions.AsNoTracking()
             .Where(t => t.Status == "completed" && t.Gateway != "manual" && t.Amount > 0m
-                && PurchaseTransactionTypes.Contains(t.TransactionType) && t.UpdatedAt >= since)
+                && PurchaseTransactionTypes.Contains(t.TransactionType) && t.UpdatedAt >= since
+                && !db.AdminPaymentAlerts.Any(a => a.PaymentTransactionId == t.Id && a.EventKind == AdminPaymentAlertKinds.PaymentConfirmed))
             .OrderBy(t => t.UpdatedAt)
             .Take(MaxEventsPerScan)
             .ToListAsync(ct);
@@ -149,6 +157,41 @@ public sealed class AdminPaymentAlertService(
                     () => composer.ForManualRequestAsync(row, AdminPaymentAlertKinds.SlaReminder, number, now, ct)));
         }
 
+        // (e) a verified online payment whose customer has still not finished registration. The payment is always visible in the
+        // Admin orders ledger; this reminder only makes sure a paid customer is never forgotten (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).
+        var unregisteredAfterHours = Tunables.PaymentAlertsUnregisteredAfterHours.Value;
+        if (unregisteredAfterHours > 0)
+        {
+            var maxHeldReminders = Tunables.PaymentAlertsUnregisteredMaxReminders.Value;
+            var heldOlderThan = now.AddHours(-unregisteredAfterHours);
+            // Older than the last reminder's window the order drops out, so abandoned held orders never fill the page.
+            var heldWindowStart = now.AddHours(-(double)unregisteredAfterHours * (maxHeldReminders + 1));
+            var heldKnown = (await db.AdminPaymentAlerts.AsNoTracking()
+                    .Where(a => a.EventKind == AdminPaymentAlertKinds.RegistrationPending)
+                    .Select(a => a.DedupeKey)
+                    .ToListAsync(ct))
+                .Select(EventKeyOf)
+                .ToHashSet(StringComparer.Ordinal);
+            var held = await db.PaymentTransactions.AsNoTracking()
+                .Where(t => t.Status == "completed" && t.Gateway != "manual" && t.Amount > 0m
+                    && PurchaseTransactionTypes.Contains(t.TransactionType)
+                    && t.UpdatedAt <= heldOlderThan && t.UpdatedAt >= heldWindowStart && t.UpdatedAt >= watermark
+                    && db.BillingQuotes.Any(q => q.Id == t.QuoteId && q.ActivationHeldForSetup && q.Status != BillingQuoteStatus.Completed))
+                .OrderBy(t => t.UpdatedAt)
+                .Take(MaxEventsPerScan)
+                .ToListAsync(ct);
+            foreach (var tx in held)
+            {
+                var elapsedHours = (now - tx.UpdatedAt).TotalHours;
+                var n = Math.Clamp((int)Math.Floor(elapsedHours / unregisteredAfterHours), 1, maxHeldReminders);
+                var key = $"held:{tx.Id:N}:{n}";
+                var status = $"Paid - awaiting customer registration ({AdminPaymentAlertComposer.WaitingFor(now - tx.UpdatedAt)}, reminder {n})";
+                if (!heldKnown.Contains(key))
+                    events.Add(new(key, AdminPaymentAlertKinds.RegistrationPending, now,
+                        () => composer.ForTransactionAsync(tx, ct, AdminPaymentAlertKinds.RegistrationPending, status)));
+            }
+        }
+
         var queued = 0;
         foreach (var evt in events)
         {
@@ -168,7 +211,75 @@ public sealed class AdminPaymentAlertService(
                 db.ChangeTracker.Clear();
             }
         }
+
+        await EnsureOnlinePaymentNotificationsAsync(since, ct);
         return queued;
+    }
+
+    /// <summary>
+    /// Creates the Admin Panel notification of one verified online payment when none exists (used by the landing-order
+    /// reconciler for historical payments). Returns true when a notification was created. Sends no e-mail and no WhatsApp.
+    /// </summary>
+    public async Task<bool> EnsureOnlinePaymentNotificationAsync(Guid transactionId, CancellationToken ct)
+    {
+        var eventKey = NotificationCatalog.GetKey(NotificationEventKey.AdminOnlinePaymentVerified);
+        var entityId = transactionId.ToString("N");
+        if (await db.NotificationEvents.AsNoTracking().AnyAsync(e => e.EventKey == eventKey && e.EntityType == "payment_transaction" && e.EntityId == entityId, ct))
+        {
+            return false;
+        }
+
+        var tx = await db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == transactionId, ct);
+        if (tx is null || !string.Equals(tx.Status, "completed", StringComparison.OrdinalIgnoreCase) || string.Equals(tx.Gateway, "manual", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var content = await composer.ForTransactionAsync(tx, ct);
+        await NotifyAdminsInAppAsync(content, ct);
+        return await db.NotificationEvents.AsNoTracking().AnyAsync(e => e.EventKey == eventKey && e.EntityType == "payment_transaction" && e.EntityId == entityId, ct);
+    }
+
+    /// <summary>
+    /// Repairs a missing Admin Panel notification of a verified online payment (incident of 9 Dec 2026). The notification is created
+    /// once, when the alert rows are first written; if that step failed (it swallows its errors so the e-mail still goes out) it was
+    /// never retried and the payment stayed invisible in the bell. This finds alerted payments of the look-back window that have no
+    /// notification and creates it again; the notification service dedupes, so a payment already notified is never repeated.
+    /// </summary>
+    private async Task EnsureOnlinePaymentNotificationsAsync(DateTimeOffset since, CancellationToken ct)
+    {
+        try
+        {
+            var alerted = await db.AdminPaymentAlerts.AsNoTracking()
+                .Where(a => a.EventKind == AdminPaymentAlertKinds.PaymentConfirmed && a.PaymentTransactionId != null && a.CreatedAt >= since)
+                .Select(a => a.PaymentTransactionId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+            if (alerted.Count == 0) return;
+
+            var ids = alerted.Select(id => id.ToString("N")).ToList();
+            var eventKey = NotificationCatalog.GetKey(NotificationEventKey.AdminOnlinePaymentVerified);
+            var notified = (await db.NotificationEvents.AsNoTracking()
+                    .Where(e => e.EventKey == eventKey && e.EntityType == "payment_transaction" && ids.Contains(e.EntityId))
+                    .Select(e => e.EntityId)
+                    .Distinct()
+                    .ToListAsync(ct))
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var transactionId in alerted.Where(id => !notified.Contains(id.ToString("N"))).Take(25))
+            {
+                var tx = await db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == transactionId, ct);
+                if (tx is null) continue;
+                log.LogWarning("Admin Panel notification for payment {TransactionId} was missing; creating it now.", transactionId);
+                var content = await composer.ForTransactionAsync(tx, ct);
+                await NotifyAdminsInAppAsync(content, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Checking the Admin Panel notifications of confirmed payments failed; retried on the next scan.");
+            db.ChangeTracker.Clear();
+        }
     }
 
     /// <summary>

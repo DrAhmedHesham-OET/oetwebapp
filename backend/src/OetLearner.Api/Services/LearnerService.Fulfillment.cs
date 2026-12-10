@@ -277,7 +277,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md section 0): activate only when the payment is verified AND the account setup is
         // complete. An ads-checkout account still in setup gets nothing yet; completing registration re-runs this completion.
-        if (await HoldForAccountSetupIfPendingAsync(transaction, quote, now, ct))
+        if (await HoldForAccountSetupIfPendingAsync(transaction, quote, quoteResponse.Summary, now, ct))
         {
             return;
         }

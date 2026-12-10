@@ -7,7 +7,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { captureAttribution } from '@/lib/attribution';
 import { onConsentChange, readConsent, readCookie } from '@/lib/consent';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
-import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, loadTikTok, marketingApi, setGaUserId, tagsLoaded } from '@/lib/marketing/tags';
+import { rememberFirstTouch } from '@/lib/marketing/order-attribution';
+import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, loadTikTok, marketingApi, setGaUserId, syncGoogleAdsConsent, tagsLoaded } from '@/lib/marketing/tags';
 
 /** A route whose address carries personal data (an email or token in the query) is never reported as a page view. */
 const SENSITIVE_QUERY = /(^|[?&])(email|token|code|name|fullname|phone|mobile|password)=/i;
@@ -33,7 +34,7 @@ export function MarketingTags() {
     if (getAppRuntimeKind() !== 'web') return undefined;
     let cancelled = false;
     marketingApi
-      .get<{ ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null }>('/v1/public/marketing-config')
+      .get<{ ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null; googleAdsId?: string | null }>('/v1/public/marketing-config')
       .then((config) => {
         if (cancelled) return;
         configureTags(config);
@@ -58,6 +59,11 @@ export function MarketingTags() {
     const loaded = tagsLoaded();
     // Campaign tags (UTM) are kept for this session only once analytics is allowed, so a sign-up later is credited to the campaign.
     if (consent?.analytics) captureAttribution();
+    // The visitor's first campaign touch is remembered once (consent-gated, shared across the OET sites) so the order can carry both its original
+    // acquisition and its checkout attribution.
+    rememberFirstTouch();
+    // Google Consent Mode for advertising follows the marketing choice, so ad clicks are recognised only with consent.
+    syncGoogleAdsConsent(consent?.marketing === true);
 
     // Withdrawn consent stops sending at once; the cookies themselves clear when the visitor clears them.
     if (loaded.ga4 && !consent?.analytics) window.gtag?.('consent', 'update', { analytics_storage: 'denied' });

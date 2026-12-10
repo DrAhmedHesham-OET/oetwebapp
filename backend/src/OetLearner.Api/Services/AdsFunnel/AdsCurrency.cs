@@ -207,11 +207,17 @@ public static class AdsAttribution
     [
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
         "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "landingPath", "referrer",
+        // Landing page payment and Google tracking brief (9 Dec 2026): the campaign id, the Google Analytics identifiers and the consent
+        // the browser held at checkout (so the server can send the purchase to Google only with consent and tie it to its session),
+        // and the ORIGINAL acquisition kept apart from the checkout attribution above. All stored on the order before the gateway.
+        "utm_id", "ga_client_id", "ga_session_id", "consent_analytics", "consent_marketing",
+        "first_utm_source", "first_utm_medium", "first_utm_campaign", "first_utm_id", "first_landing", "first_referrer", "first_seen",
+        "first_gclid", "first_gbraid", "first_wbraid",
     ];
 
     private static readonly HashSet<string> ClickIdKeys = new(StringComparer.Ordinal)
     {
-        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid",
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "first_gclid", "first_gbraid", "first_wbraid",
     };
 
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string?>? attribution)
@@ -244,7 +250,7 @@ public static class AdsAttribution
         if (clean.Count == 0) return null;
         var json = System.Text.Json.JsonSerializer.Serialize(clean);
         // Over the column size: give up the least useful values first, never the campaign or click ids.
-        foreach (var expendable in new[] { "referrer", "landingPath", "utm_term", "utm_content" })
+        foreach (var expendable in new[] { "first_referrer", "first_landing", "referrer", "landingPath", "utm_term", "utm_content" })
         {
             if (json.Length <= 4096) break;
             if (clean.Remove(expendable)) json = System.Text.Json.JsonSerializer.Serialize(clean);

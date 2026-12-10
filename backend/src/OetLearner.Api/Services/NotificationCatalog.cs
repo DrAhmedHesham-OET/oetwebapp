@@ -341,7 +341,7 @@ public static class NotificationCatalog
             NotificationEventKey.AdminStuckJobAlert => "/admin/review-ops",
             NotificationEventKey.AdminNotificationDeliveryFailureAlert => "/admin/notifications",
             NotificationEventKey.AdminManualPaymentProofSubmitted => "/admin/billing/orders?view=orders&tab=proofs",
-            NotificationEventKey.AdminOnlinePaymentVerified => $"/admin/billing/orders?view=orders&q={Uri.EscapeDataString(ReadToken(tokens, "orderId", string.Empty))}",
+            NotificationEventKey.AdminOnlinePaymentVerified => $"/admin/billing/orders?view=orders&tab=orders&q={Uri.EscapeDataString(ReadToken(tokens, "orderId", string.Empty))}",
             NotificationEventKey.AdminFreezePolicyChanged => "/admin/freeze",
             NotificationEventKey.AdminFreezeLifecycleAction => "/admin/freeze",
             NotificationEventKey.AdminSecurityRiskAlert => "/admin/security",

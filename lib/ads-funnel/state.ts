@@ -12,7 +12,7 @@ const QUOTES_KEY = 'oet_ads_quotes';
 /** The URL parameters /go keeps across selections and deep links. */
 export const ADS_SELECTION_PARAMS = ['profession', 'format', 'category', 'sub', 'product'] as const;
 const ATTRIBUTION_PARAMS = [
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_term', 'utm_content',
   'fbclid', 'gclid', 'ttclid', 'wbraid', 'gbraid', 'msclkid',
 ] as const;
 

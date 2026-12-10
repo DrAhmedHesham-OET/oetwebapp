@@ -767,3 +767,195 @@ export function testStripeAccountConnection(id: string): Promise<StripeAccountPr
 export function deleteStripeAccount(id: string): Promise<void> {
   return apiClient.delete(`/v1/admin/billing/stripe-accounts/${encodeURIComponent(id)}`);
 }
+
+// ── Orders ledger (Admin > Billing > Orders > All orders) ───────────
+// docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md: one authoritative list of every order, landing page included.
+
+export interface LandingOrderQueryParams {
+  source?: string;
+  paymentStatus?: string;
+  fulfilmentStatus?: string;
+  gateway?: string;
+  search?: string;
+  campaign?: string;
+  from?: string;
+  to?: string;
+  scope?: 'activity' | 'paid' | 'all';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LandingOrderAnalyticsDto {
+  ga4: string;
+  ga4Note: string | null;
+  meta: string;
+  tikTok: string;
+}
+
+export interface LandingOrderRowDto {
+  orderId: string;
+  source: string;
+  sourceLabel: string;
+  createdAt: string;
+  paidAt: string | null;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  accountStatus: 'registration_pending' | 'registered' | string;
+  profession: string | null;
+  examFormat: string | null;
+  product: string;
+  items: string[];
+  couponCode: string | null;
+  amount: number;
+  currency: string;
+  payableAmount: number | null;
+  payableCurrency: string | null;
+  method: string;
+  gatewayReference: string | null;
+  startedOnNote: string | null;
+  paymentStatus: string;
+  fulfilmentStatus: string;
+  note: string | null;
+  refundedAmount: number;
+  duplicatePayments: number;
+  campaign: string | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  hasClickId: boolean;
+  attributionStatus: 'present' | 'missing' | string;
+  proofId: string | null;
+  proofStatus: string | null;
+  hasProofFile: boolean;
+  rejectionReason: string | null;
+  invoiceId: string | null;
+  invoiceNumber: number | null;
+  registrationEmail: string;
+  registrationEmailAt: string | null;
+  adminNotified: boolean;
+  analytics: LandingOrderAnalyticsDto;
+  isTest: boolean;
+}
+
+export interface LandingOrderPageDto {
+  items: LandingOrderRowDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface LandingOrderTotalsDto {
+  currency: string;
+  paidOrders: number;
+  totalSales: number;
+  attributedSales: number;
+  unattributedSales: number;
+  refunds: number;
+  netReceipts: number;
+}
+
+export interface LandingOrderGroupDto {
+  key: string;
+  label: string;
+  currency: string;
+  paidOrders: number;
+  totalSales: number;
+  refunds: number;
+  netReceipts: number;
+}
+
+export interface LandingOrderSummaryDto {
+  orders: number;
+  paidOrders: number;
+  awaitingRegistration: number;
+  pendingVerification: number;
+  awaitingPayment: number;
+  missingAttribution: number;
+  duplicatePayments: number;
+  totals: LandingOrderTotalsDto[];
+  bySource: LandingOrderGroupDto[];
+  byCampaign: LandingOrderGroupDto[];
+  campaigns: string[];
+}
+
+export interface LandingOrderDetailDto {
+  row: LandingOrderRowDto;
+  transactions: {
+    id: string; gateway: string; gatewayTransactionId: string; status: string; amount: number; currency: string;
+    payableAmount: number | null; payableCurrency: string | null; createdAt: string; updatedAt: string;
+  }[];
+  proofs: {
+    id: string; kind: string; status: string; method: string; reference: string; submittedAt: string;
+    reviewedAt: string | null; hasFile: boolean; adminNotes: string | null;
+  }[];
+  emails: { code: string; status: string; createdAt: string; sentAt: string | null; failureReason: string | null }[];
+  alerts: { kind: string; channel: string; status: string; createdAt: string }[];
+  timeline: { at: string; action: string; actor: string | null }[];
+  attribution: Record<string, string>;
+}
+
+export interface LandingReconcileItemDto {
+  orderId: string;
+  paymentStatus: string;
+  fulfilmentStatus: string;
+  findings: string[];
+  actions: string[];
+  errors: string[];
+}
+
+export interface LandingReconcileReportDto {
+  applied: boolean;
+  checked: number;
+  withFindings: number;
+  repaired: number;
+  items: LandingReconcileItemDto[];
+}
+
+function ledgerQuery(params: LandingOrderQueryParams): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '' || value === '__all') continue;
+    query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+}
+
+export function listLandingOrders(params: LandingOrderQueryParams): Promise<LandingOrderPageDto> {
+  return apiClient.get<LandingOrderPageDto>(`/v1/admin/billing/orders-ledger/${ledgerQuery(params)}`);
+}
+
+export function getLandingOrdersSummary(params: LandingOrderQueryParams): Promise<LandingOrderSummaryDto> {
+  return apiClient.get<LandingOrderSummaryDto>(`/v1/admin/billing/orders-ledger/summary${ledgerQuery(params)}`);
+}
+
+export function getLandingOrder(orderId: string): Promise<LandingOrderDetailDto> {
+  return apiClient.get<LandingOrderDetailDto>(`/v1/admin/billing/orders-ledger/${encodeURIComponent(orderId)}`);
+}
+
+/** The raw stored attribution including ad-click and Google identifiers. System admins only. */
+export function getLandingOrderAttribution(orderId: string): Promise<Record<string, string>> {
+  return apiClient.get<Record<string, string>>(`/v1/admin/billing/orders-ledger/${encodeURIComponent(orderId)}/attribution`);
+}
+
+/** The filtered orders as a CSV file (never ad-click or Google identifiers). */
+export function downloadLandingOrdersCsv(params: LandingOrderQueryParams): Promise<Blob> {
+  return fetchAuthorizedBlob(`/v1/admin/billing/orders-ledger/export${ledgerQuery({ ...params, page: undefined, pageSize: undefined })}`);
+}
+
+export function reconcileLandingOrders(body: {
+  orderIds?: string[];
+  source?: string;
+  sinceDays?: number;
+  apply: boolean;
+  resendRegistrationEmails?: boolean;
+}): Promise<LandingReconcileReportDto> {
+  return apiClient.post<LandingReconcileReportDto>('/v1/admin/billing/orders-ledger/reconcile', body);
+}
+
+export function resendLandingOrderRegistrationEmail(orderId: string): Promise<{ status: string; message: string }> {
+  return apiClient.post<{ status: string; message: string }>(
+    `/v1/admin/billing/orders-ledger/${encodeURIComponent(orderId)}/resend-registration-email`,
+    {},
+  );
+}

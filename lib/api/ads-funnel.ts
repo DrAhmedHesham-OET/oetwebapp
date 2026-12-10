@@ -231,6 +231,24 @@ export interface AdsAttribution {
   msclkid?: string | null;
   landingPath?: string | null;
   referrer?: string | null;
+  /** Google Ads / Analytics campaign id (utm_id). */
+  utm_id?: string | null;
+  /** Stamped on the order at checkout (lib/marketing/order-attribution.ts): the Google Analytics identifiers and the consent held. */
+  ga_client_id?: string | null;
+  ga_session_id?: string | null;
+  consent_analytics?: string | null;
+  consent_marketing?: string | null;
+  /** The ORIGINAL acquisition of this visitor, kept apart from the checkout attribution above (consent-gated first-touch cookie). */
+  first_utm_source?: string | null;
+  first_utm_medium?: string | null;
+  first_utm_campaign?: string | null;
+  first_utm_id?: string | null;
+  first_landing?: string | null;
+  first_referrer?: string | null;
+  first_seen?: string | null;
+  first_gclid?: string | null;
+  first_gbraid?: string | null;
+  first_wbraid?: string | null;
 }
 
 export interface AdsCheckoutContext {

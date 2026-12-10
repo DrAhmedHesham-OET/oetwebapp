@@ -326,11 +326,18 @@ public partial class LearnerService
     /// not finished: the order is marked held, the customer is emailed a secure link to finish registration, and the caller's
     /// completed transaction keeps the payment recorded. <see cref="ActivateHeldOrdersAsync"/> releases it.
     /// </summary>
-    private async Task<bool> HoldForAccountSetupIfPendingAsync(PaymentTransaction transaction, BillingQuote quote, DateTimeOffset now, CancellationToken ct)
+    private async Task<bool> HoldForAccountSetupIfPendingAsync(
+        PaymentTransaction transaction, BillingQuote quote, string courseName, DateTimeOffset now, CancellationToken ct)
     {
         var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
             .AnyAsync(p => p.LearnerUserId == transaction.LearnerUserId && p.AccountSetupPending, ct);
         if (!setupPending) return false;
+
+        // The payment evidence (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md, incident of 9 Dec 2026): a paid order must be
+        // visible to the admins even while access waits for registration. Before this, the early return skipped the gateway receipt,
+        // so the order sat in no admin list at all (the Payment proofs tab reads only ManualPaymentRequests). The receipt links no
+        // subscription: nothing has been granted. Completing registration re-runs the completion, which finds this same row.
+        await EnsureHeldPaymentReceiptAsync(transaction, quote, courseName, ct);
 
         if (!quote.ActivationHeldForSetup)
         {
@@ -362,6 +369,74 @@ public partial class LearnerService
             await notifier.SendAsync(AdsFunnelEmails.PaymentConfirmedSetup, quote, ct);
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the system receipt (the admin-visible payment evidence) for a verified gateway payment whose activation is held.
+    /// Idempotent on the transaction. Never links a subscription. A manual transfer is skipped: the learner's own proof row is
+    /// already its evidence. A failure is logged loudly and never blocks recording the payment; the reconciler repairs it.
+    /// </summary>
+    private async Task EnsureHeldPaymentReceiptAsync(PaymentTransaction transaction, BillingQuote quote, string courseName, CancellationToken ct)
+    {
+        if (string.Equals(transaction.Gateway, "manual", StringComparison.OrdinalIgnoreCase)) return;
+        if (manualPaymentService is null)
+        {
+            logger?.LogError(
+                "Payment receipt service unavailable: no admin receipt was written for held order {QuoteId} (transaction {GatewayTransactionId}).",
+                quote.Id, transaction.GatewayTransactionId);
+            return;
+        }
+
+        try
+        {
+            await manualPaymentService.CreateGatewayReceiptAsync(
+                transaction.LearnerUserId, transaction, courseName, quote.PlanCode, null, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogError(
+                ex,
+                "Failed to write the admin receipt for held order {QuoteId} (transaction {GatewayTransactionId}). The payment stays recorded; reconciliation will repair it.",
+                quote.Id, transaction.GatewayTransactionId);
+        }
+    }
+
+    /// <summary>
+    /// Reconciliation entry point: makes sure a completed online payment has its admin receipt. Returns true when a row was
+    /// added. Safe to call repeatedly (the receipt is idempotent on the transaction). Used by the landing-order reconciler to
+    /// repair orders paid before the held-order receipt fix.
+    /// </summary>
+    public async Task<bool> EnsurePaymentReceiptAsync(Guid paymentTransactionId, CancellationToken ct)
+    {
+        var transaction = await db.PaymentTransactions.FirstOrDefaultAsync(t => t.Id == paymentTransactionId, ct);
+        if (transaction is null
+            || !string.Equals(transaction.Status, "completed", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(transaction.Gateway, "manual", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(transaction.QuoteId))
+        {
+            return false;
+        }
+
+        if (await db.ManualPaymentRequests.AsNoTracking().AnyAsync(r => r.PaymentTransactionId == transaction.Id, ct))
+        {
+            return false;
+        }
+
+        var quote = await db.BillingQuotes.FirstOrDefaultAsync(q => q.Id == transaction.QuoteId, ct);
+        if (quote is null || manualPaymentService is null)
+        {
+            return false;
+        }
+
+        var courseName = DeserializeQuoteResponse(quote).Summary;
+        // A held order has no granted subscription; an activated one is linked to its own, exactly as the normal completion does.
+        var subscriptionId = quote.ActivationHeldForSetup && quote.Status != BillingQuoteStatus.Completed
+            ? null
+            : quote.SubscriptionId;
+        await manualPaymentService.CreateGatewayReceiptAsync(
+            transaction.LearnerUserId, transaction, courseName, quote.PlanCode, subscriptionId, ct);
+        await db.SaveChangesAsync(ct);
         return true;
     }
 

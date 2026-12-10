@@ -8,6 +8,11 @@ public static partial class Tunables
         "The GA4 web stream ID (starts with G-). The Web App loads Google Analytics with it, after consent, and purchase events are sent to it. Blank turns Google Analytics off in the Web App.",
         "G-PM9X3G8S3S");
 
+    public static readonly Tunable<string> MarketingGoogleAdsId = Text(
+        "marketing.google_ads_id", AreaMarketing, "Google Ads tag ID",
+        "The Google Ads tag ID (starts with AW-). When set, the Web App configures the Google Ads tag next to Google Analytics, after consent, under Google Consent Mode, so ad clicks (gclid, gbraid, wbraid) are recognised and remarketing works. It sends NO purchase of its own: the one Google Ads sale conversion is the Google Analytics purchase imported into Google Ads (link the two accounts in Google Analytics > Admin > Product links), so a sale is never counted twice. Blank (default) = the Google Ads tag is not loaded.",
+        "");
+
     public static readonly Tunable<string> MarketingMetaPixelId = Text(
         "marketing.meta_pixel_id", AreaMarketing, "Meta Pixel (dataset) ID",
         "The numeric Pixel or dataset ID from Meta Events Manager (dataset 'OET Website and App' in the portfolio 'Oet with Dr- Ahmed Hesham'). The Web App and the website load the Meta Pixel with it, after marketing consent, and server purchase events use it. Blank keeps the Meta Pixel off.",

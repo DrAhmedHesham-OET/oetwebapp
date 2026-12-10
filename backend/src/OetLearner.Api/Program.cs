@@ -1748,6 +1748,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.IFxRateService>(sp =>
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPayableAmountService, OetLearner.Api.Services.Billing.PayableAmountService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertComposer>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Billing.LandingOrders.LandingOrderLedgerService>();
 builder.Services.AddHttpClient(OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertService.WhatsAppHttpClientName);
 builder.Services.AddHostedService<OetLearner.Api.Services.Billing.AdminPaymentAlerts.AdminPaymentAlertWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPricingExperimentService, OetLearner.Api.Services.Billing.PricingExperimentService>();

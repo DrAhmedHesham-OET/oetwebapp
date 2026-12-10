@@ -22,7 +22,11 @@ spec leaves room, and where each piece lives.
   - The reply to "send code" never reveals whether an account exists.
 - **Activate only when BOTH are true** (payment verified + account setup complete). Fulfilment of an order whose learner still
   has `AccountSetupPending` records the payment (transaction completed, receipt, alerts, purchase event) but grants nothing and
-  sets `BillingQuote.ActivationHeldForSetup = true`; the quote stays un-Completed. Completing registration
+  sets `BillingQuote.ActivationHeldForSetup = true`; the quote stays un-Completed. **Correction, 10 Dec 2026:** until that date the held
+  branch returned BEFORE the admin receipt row (`ManualPaymentRequest`, kind `gateway_receipt`) was written, so a paid, held order was
+  invisible in Admin > Billing > Orders > Payment proofs (the 9 Dec 2026 USD 92 incident). The row is now written in the held branch
+  (`EnsureHeldPaymentReceiptAsync`) and the order is also listed in Admin > Billing > Orders > All orders; see
+  `docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md`. Completing registration
   (`POST /v1/me/account-setup`) clears the flag and re-runs the same completion for every held order of that learner exactly
   once (the quote's Completed status is the idempotency guard). Access dates therefore start at activation.
 - **Secure links in emails.** A password-less customer gets a signed, time-limited link (DataProtection purpose
@@ -119,7 +123,9 @@ Currency display mode (Automatic local currency | USD only), section and sub-tab
 formats, featured product order (max 7 per list; was 6 until 5 Dec 2026), labels (None / Recommended / Gold-Ultimate / Best value / Recall-based /
 Bundle), Mock Exams OFF / Coming soon. Stored in `AdsLandingSettings` (single row), audited, effective on the next page load.
 Payment queue: filters by source, date, status, method, product; receipt view; approve / reject with reason; audit; resend
-notifications; activation and registration status.
+notifications; activation and registration status. Since 10 Dec 2026 the authoritative list of every order, the landing page
+included, is Admin > Billing > Orders > **All orders** (one row per order, payment and fulfilment as separate columns, source / campaign /
+gateway filters, CSV export, reconcile and resend tools); Payment proofs stays the receipt-review queue.
 
 ## 5. Tracking
 

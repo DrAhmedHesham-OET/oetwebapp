@@ -45,6 +45,8 @@ public static class BillingExpansionEndpoints
         billing.MapPost("/manual-payments/initiate", AdminPaymentAlertEndpoints.InitiateManualPayment).RequireRateLimiting("PerUserWrite");
         // Admin payment alerts log, resend and test (support@ e-mail + optional WhatsApp).
         app.MapAdminPaymentAlertEndpoints();
+        // Admin > Billing > Orders > All orders: the one ledger of every order, with the repair actions.
+        app.MapAdminLandingOrderEndpoints();
 
         // ── Admin: manual payments ─────────────────────────────────
         var adminMp = v1.MapGroup("/admin/billing/manual-payments");

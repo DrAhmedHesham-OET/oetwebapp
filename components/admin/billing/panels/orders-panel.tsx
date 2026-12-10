@@ -45,6 +45,7 @@ import { Textarea } from '@/components/admin/ui/textarea';
 import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
 import { TutorBookDeliveryTab } from './tutorbook-delivery-tab';
+import { LandingOrdersTab } from './landing-orders-tab';
 import { cn } from '@/lib/utils';
 import { refreshAdminAlerts } from '@/hooks/use-admin-alerts';
 import {
@@ -134,7 +135,7 @@ function titleise(value: string) {
   return value.replace(/_/g, ' ');
 }
 
-type Tab = 'proofs' | 'fulfilment' | 'tutorbook';
+type Tab = 'orders' | 'proofs' | 'fulfilment' | 'tutorbook';
 
 /**
  * Approve and Reject have their own confirmation dialogs (components/admin/billing/proof-decision-dialogs.tsx): they
@@ -163,20 +164,30 @@ function mergeProofRow(previous: ManualPaymentDto, next: ManualPaymentDto): Manu
   };
 }
 
+/**
+ * The tab a deep link asks for. A link that names an order (?q=<order id>) with no receipt or subscription id opens the all-orders ledger, even
+ * when it says tab=proofs: that is the form the online-payment alerts and notifications used before 10 Dec 2026, and the Payment proofs tab
+ * (pending uploads only by default) could not show a paid order, which is how the 9 Dec 2026 landing-page payment looked missing.
+ */
+function tabFromParams(params: { get(name: string): string | null }): Tab | null {
+  const requested = params.get('tab');
+  const hasRecordId = Boolean(params.get('paymentId') ?? params.get('subscriptionId') ?? params.get('id'));
+  if (params.get('q') && !hasRecordId && (requested === null || requested === 'proofs' || requested === 'orders')) return 'orders';
+  if (requested === 'fulfilment' || requested === 'tutorbook' || requested === 'orders' || requested === 'proofs') return requested;
+  return null;
+}
+
 export default function AdminPaymentProofsPage() {
   const searchParams = useSearchParams();
   // The Admin Home alert links here with ?tab=fulfilment: open that tab on the first paint, not after an effect.
-  const [tab, setTab] = useState<Tab>(() => {
-    const initial = searchParams.get('tab');
-    return initial === 'fulfilment' || initial === 'tutorbook' ? initial : 'proofs';
-  });
+  const [tab, setTab] = useState<Tab>(() => tabFromParams(searchParams) ?? 'proofs');
   const [tutorBookOwed, setTutorBookOwed] = useState(0);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
   // Deep link: /admin/billing/orders?view=orders&tab=fulfilment&subscriptionId=... or ?tab=proofs&paymentId=...
   useEffect(() => {
-    const qpTab = searchParams.get('tab');
-    if (qpTab === 'fulfilment' || qpTab === 'proofs' || qpTab === 'tutorbook') setTab(qpTab);
+    const qpTab = tabFromParams(searchParams);
+    if (qpTab) setTab(qpTab);
     const subId = searchParams.get('subscriptionId') ?? searchParams.get('paymentId') ?? searchParams.get('id');
     if (subId) setHighlightId(subId);
   }, [searchParams]);
@@ -1009,6 +1020,8 @@ export default function AdminPaymentProofsPage() {
   }, [decision]);
 
   const tabs: { value: Tab; label: string; count?: number }[] = [
+    // The one authoritative list of every order, landing page included (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).
+    { value: 'orders', label: 'All orders' },
     { value: 'proofs', label: 'Payment proofs' },
     { value: 'fulfilment', label: 'Pending fulfilment', count: fulfilment.length },
     { value: 'tutorbook', label: 'TutorBook deliveries', count: tutorBookOwed },
@@ -1232,6 +1245,8 @@ export default function AdminPaymentProofsPage() {
             />
           </div>
         </>
+      ) : tab === 'orders' ? (
+        <LandingOrdersTab initialSearch={searchParams.get('q') ?? undefined} />
       ) : tab === 'tutorbook' ? (
         <TutorBookDeliveryTab onCountChange={setTutorBookOwed} />
       ) : (

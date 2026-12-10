@@ -8,6 +8,7 @@ import { fetchAuthorizedObjectUrl } from './binary';
 import { type AiPackage, AiPackageCreditSnapshot, AiPackagesResponse, BillingChangePreview, BillingData, BillingPaymentStatus, BillingProductType, BillingQuote } from '../billing-types';
 import { type FocusArea, TurnaroundOption } from '../mock-data';
 import type { AdsAttribution } from './ads-funnel';
+import { withOrderAttribution } from '../marketing/order-attribution';
 
 /**
  * Learner billing: plans, quote, checkout, credits, invoices, review requests.
@@ -182,7 +183,9 @@ export async function fetchBillingQuote(input: {
           ...(input.ads
             ? {
                 source: input.ads.source,
-                attribution: input.ads.attribution,
+                // Stamped with the Google identifiers, consent and original acquisition at the moment the order is prepared,
+                // before any payment gateway is involved (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).
+                attribution: withOrderAttribution(input.ads.attribution),
                 displayCurrency: input.ads.displayCurrency,
                 country: input.ads.country,
               }

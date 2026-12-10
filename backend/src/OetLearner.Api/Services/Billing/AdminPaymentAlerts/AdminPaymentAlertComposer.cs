@@ -26,6 +26,8 @@ public static class AdminPaymentAlertKinds
     public const string ReceiptApproved = "receipt_approved";
     public const string ReceiptRejected = "receipt_rejected";
     public const string SlaReminder = "sla_reminder";
+    /// <summary>A verified online payment whose customer has still not finished registration (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).</summary>
+    public const string RegistrationPending = "registration_pending";
     public const string Test = "test";
     public const string Watermark = "watermark";
 
@@ -134,7 +136,8 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         return Render(facts);
     }
 
-    public async Task<AdminPaymentAlertContent> ForTransactionAsync(PaymentTransaction tx, CancellationToken ct)
+    public async Task<AdminPaymentAlertContent> ForTransactionAsync(
+        PaymentTransaction tx, CancellationToken ct, string kind = AdminPaymentAlertKinds.PaymentConfirmed, string? status = null)
     {
         var quote = await LoadQuoteAsync(tx.QuoteId, tx.LearnerUserId, ct);
         var user = await db.Users.AsNoTracking()
@@ -163,7 +166,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         }
 
         var facts = new Facts(
-            AdminPaymentAlertKinds.PaymentConfirmed,
+            kind,
             orderId,
             tx.QuoteId,
             string.IsNullOrWhiteSpace(user?.DisplayName) ? "-" : user!.DisplayName,
@@ -181,10 +184,10 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
                 + (PaymentGatewayOfRecord.StartedOnNote(tx.MetadataJson) is { } startedOn ? $" - {startedOn}" : string.Empty),
             source,
             campaign,
-            "Payment confirmed",
+            status ?? "Payment confirmed",
             null,
             tx.UpdatedAt,
-            AdminLink(receiptId, orderId),
+            AdminLink(receiptId, orderId, onlinePayment: true),
             receiptId,
             tx.Id);
         return Render(facts);
@@ -225,6 +228,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
             AdminPaymentAlertKinds.ReceiptApproved => $"Payment approved - order {f.OrderId}",
             AdminPaymentAlertKinds.ReceiptRejected => $"Payment rejected - order {f.OrderId}",
             AdminPaymentAlertKinds.SlaReminder => $"Reminder: payment receipt still waiting for verification - order {f.OrderId}",
+            AdminPaymentAlertKinds.RegistrationPending => $"Paid order still waiting for the customer to register - order {f.OrderId}",
             _ => "Test: admin payment alert",
         };
         if (subject.Length > 300) subject = subject[..297] + "...";
@@ -262,6 +266,10 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         if (f.Kind is AdminPaymentAlertKinds.ReceiptSubmitted or AdminPaymentAlertKinds.SlaReminder)
         {
             html.Append("<p style=\"margin:0 0 12px\">A customer uploaded payment evidence. Verify that the funds arrived, then approve or reject it in Admin. Nothing has been activated yet.</p>");
+        }
+        if (f.Kind == AdminPaymentAlertKinds.RegistrationPending)
+        {
+            html.Append("<p style=\"margin:0 0 12px\">The payment is confirmed and recorded. Access is granted automatically when the customer finishes registration. Open the order to resend the registration e-mail.</p>");
         }
         html.Append("<table cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;border:1px solid #ddd\">");
         foreach (var (label, value) in rows)
@@ -316,10 +324,20 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         return values;
     }
 
-    private static string AdminLink(string? proofId, string orderId)
+    /// <summary>
+    /// The Admin Panel link of an alert. An uploaded receipt that waits for review opens its review screen on the Payment proofs
+    /// tab. A verified ONLINE payment opens the all-orders ledger on that order (incident of 9 Dec 2026: the old link landed on
+    /// the Payment proofs tab, whose default filter shows only pending uploads, so a paid order looked missing).
+    /// </summary>
+    private static string AdminLink(string? proofId, string orderId, bool onlinePayment = false)
     {
         var baseUrl = (Tunables.PaymentAlertsAdminBaseUrl.Value ?? string.Empty).Trim().TrimEnd('/');
         if (baseUrl.Length == 0) baseUrl = "https://app.oetwithdrhesham.co.uk";
+        if (onlinePayment)
+        {
+            return $"{baseUrl}/admin/billing/orders?view=orders&tab=orders&q={Uri.EscapeDataString(orderId)}";
+        }
+
         var link = $"{baseUrl}/admin/billing/orders?view=orders&tab=proofs&q={Uri.EscapeDataString(orderId)}";
         return string.IsNullOrWhiteSpace(proofId) ? link : $"{link}&paymentId={Uri.EscapeDataString(proofId)}";
     }
@@ -421,7 +439,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         return null;
     }
 
-    private static string WaitingFor(TimeSpan span)
+    internal static string WaitingFor(TimeSpan span)
     {
         if (span.TotalMinutes < 1) return "under a minute";
         if (span.TotalHours < 1) return $"{(int)span.TotalMinutes} min";

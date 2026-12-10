@@ -780,6 +780,19 @@ public sealed class ManualPaymentService : IManualPaymentService
             }
         }
 
+        // Ads checkout (incident of 9 Dec 2026): a verified card payment held for registration now has a receipt row, so the admins
+        // can see it. Approving that row would grant access to an account whose owner has not finished registration; the shared
+        // completion grants it automatically the moment they do, so the click is refused with the reason.
+        if (isVerifiedGatewayFulfilment
+            && quote is not null
+            && quote.ActivationHeldForSetup
+            && quote.Status != BillingQuoteStatus.Completed
+            && await _db.LearnerRegistrationProfiles.AsNoTracking().AnyAsync(p => p.LearnerUserId == row.UserId && p.AccountSetupPending, ct))
+        {
+            throw new InvalidOperationException(
+                "This payment is confirmed, but the customer has not finished registration yet. Access is granted automatically when they do. Use 'Resend registration email' to remind them.");
+        }
+
         // One order is activated once. When another claim (or a card payment) already completed this order, a second
         // learner-upload claim for it must not grant anything again: the admin rejects it instead.
         if (!isVerifiedGatewayFulfilment

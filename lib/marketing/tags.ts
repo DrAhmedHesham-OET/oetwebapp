@@ -55,13 +55,18 @@ const META_EVENT: Partial<Record<MarketingEventName, string>> = {
   purchase: 'Purchase',
 };
 
-const state = { ga4Id: '', pixelId: '', tiktokId: '', ga4Loaded: false, pixelLoaded: false, tiktokLoaded: false };
+const state = { ga4Id: '', adsId: '', pixelId: '', tiktokId: '', ga4Loaded: false, pixelLoaded: false, tiktokLoaded: false };
 
-/** `tiktokPixelId` is optional: the TikTok pixel stays off until an admin sets it (ads funnel, docs/ADS-FUNNEL-2026-12-01.md section 5). */
-export function configureTags(config: { ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null }): void {
+/**
+ * `tiktokPixelId` is optional: the TikTok pixel stays off until an admin sets it (ads funnel, docs/ADS-FUNNEL-2026-12-01.md section 5).
+ * `googleAdsId` (AW-...) is optional too: set by an admin (marketing.google_ads_id), it configures the Google Ads tag next to Google Analytics.
+ */
+export function configureTags(config: { ga4MeasurementId?: string; metaPixelId?: string; tiktokPixelId?: string | null; googleAdsId?: string | null }): void {
   state.ga4Id = (config.ga4MeasurementId ?? '').trim();
   state.pixelId = (config.metaPixelId ?? '').trim();
   state.tiktokId = typeof config.tiktokPixelId === 'string' ? config.tiktokPixelId.trim() : '';
+  const adsId = typeof config.googleAdsId === 'string' ? config.googleAdsId.trim() : '';
+  state.adsId = /^AW-\d{6,}$/.test(adsId) ? adsId : '';
 }
 
 export const tagsLoaded = () => ({ ga4: state.ga4Loaded, pixel: state.pixelLoaded, tiktok: state.tiktokLoaded });
@@ -87,7 +92,20 @@ export function loadGa4(): void {
   gtag('consent', 'update', { analytics_storage: 'granted' });
   gtag('js', new Date());
   gtag('config', state.ga4Id, { send_page_view: false });
+  // The Google Ads tag shares this loader and Google Consent Mode, so it recognises ad clicks and runs remarketing only after marketing
+  // consent. It sends no conversion of its own: the one sale conversion is the Google Analytics purchase imported into Google Ads.
+  if (state.adsId) gtag('config', state.adsId);
   addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(state.ga4Id)}`);
+}
+
+/**
+ * Google Consent Mode for advertising: granted only while the visitor has agreed to marketing cookies (the same choice that controls the Meta
+ * Pixel), denied otherwise. Analytics storage is handled separately. Idempotent and safe to call on every page.
+ */
+export function syncGoogleAdsConsent(marketingGranted: boolean): void {
+  if (typeof window === 'undefined' || !state.ga4Loaded) return;
+  const value = marketingGranted ? 'granted' : 'denied';
+  window.gtag?.('consent', 'update', { ad_storage: value, ad_user_data: value, ad_personalization: value });
 }
 
 export function loadPixel(): void {
@@ -151,9 +169,26 @@ export function loadTikTok(): void {
   ttq.load(state.tiktokId);
 }
 
-/** The address without its query string, so a token, email or name in the URL never reaches Google. */
+/**
+ * The campaign parameters of the address that Google needs to credit a session to its campaign and ad click. Only this allow-list is ever kept;
+ * every other query value (a token, e-mail, name, selection) is dropped.
+ */
+const GOOGLE_CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid'] as const;
+
+/**
+ * The address for Google, without its query string except the campaign allow-list above. Before 9 Dec 2026 the whole query was stripped, so a
+ * visit that began on the landing page or the app (the ad's destination) reached Google Analytics with no campaign and was filed as direct
+ * traffic. A token, email or name in the URL still never reaches Google.
+ */
 export function cleanLocation(): { location: string; path: string } {
-  return { location: `${window.location.origin}${window.location.pathname}`, path: window.location.pathname };
+  const kept = new URLSearchParams();
+  const current = new URLSearchParams(window.location.search);
+  for (const key of GOOGLE_CAMPAIGN_PARAMS) {
+    const value = current.get(key)?.trim();
+    if (value) kept.set(key, value.slice(0, 200));
+  }
+  const query = kept.toString();
+  return { location: `${window.location.origin}${window.location.pathname}${query ? `?${query}` : ''}`, path: window.location.pathname };
 }
 
 function ga4Params(name: MarketingEventName, p: TrackParams): Record<string, unknown> {
@@ -332,6 +367,16 @@ export type AdsTrackParams = {
   orderId?: string | null;
 };
 
+/**
+ * Google Analytics names of the funnel events (brief of 9 Dec 2026): a receipt upload is `receipt_submitted` (evidence, never a purchase),
+ * the end of registration is `sign_up` and activated access is `course_activated`. Meta and TikTok keep their own mapping below.
+ */
+const ADS_GA4_NAME: Partial<Record<AdsFunnelEventName, string>> = {
+  receipt_uploaded: 'receipt_submitted',
+  registration_completed: 'sign_up',
+  access_activated: 'course_activated',
+};
+
 const ADS_META_STANDARD: Partial<Record<AdsFunnelEventName, string>> = {
   view_item: 'ViewContent',
   begin_checkout: 'InitiateCheckout',
@@ -368,9 +413,10 @@ export function trackAdsEvent(name: AdsFunnelEventName, params: AdsTrackParams =
   try {
     if (consent?.analytics && state.ga4Loaded) {
       const { location, path } = cleanLocation();
-      window.gtag?.('event', name, {
+      window.gtag?.('event', ADS_GA4_NAME[name] ?? name, {
         page_location: location,
         page_path: path,
+        ...(name === 'registration_completed' ? { method: 'ads_checkout' } : {}),
         currency: p.currency,
         value: p.value,
         transaction_id: p.orderId,
@@ -412,5 +458,13 @@ export function trackAdsEventOnce(key: string, name: AdsFunnelEventName, params:
   const id = `${name}:${key}`;
   if (adsOnce.has(id)) return;
   adsOnce.add(id);
+  // Also once per tab session, so a page refresh does not count the same event again.
+  const storageKey = `oet_ads_once_${id}`;
+  try {
+    if (sessionStorage.getItem(storageKey)) return;
+    sessionStorage.setItem(storageKey, '1');
+  } catch {
+    // Storage blocked: the in-memory guard above still holds for this page.
+  }
   trackAdsEvent(name, params);
 }

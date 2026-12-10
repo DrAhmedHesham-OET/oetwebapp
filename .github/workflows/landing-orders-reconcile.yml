@@ -1,0 +1,69 @@
+name: landing-orders-reconcile
+
+# Owner-ordered (10 Dec 2026, "Landing Page Payment & Google Tracking Implementation"): inspects, verifies against the payment provider
+# and repairs landing-page (ads) orders that were paid but are missing from the admin views, through the audited admin API with the
+# stored admin login (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md). `inspect` and `preview` write nothing. Manual dispatch
+# only; never on a schedule, a push or a pull request. The log carries order ids, statuses, counts and finding codes only (no names,
+# e-mail addresses, receipts or tokens).
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'inspect = read one order or the landing-page summary; verify-provider = ask the payment provider; preview = what a repair would do; apply = repair'
+        required: true
+        type: choice
+        options:
+          - inspect
+          - verify-provider
+          - preview
+          - apply
+        default: inspect
+      quote_id:
+        description: 'Order id (quote-...); leave the default for the 9 Dec 2026 USD 92 order'
+        required: false
+        default: 'quote-988bb7ce34d5443094201087f4dd747f'
+      scope:
+        description: 'one = the order id above; all = every paid landing-page order of the last 120 days (inspect, preview, apply)'
+        required: false
+        type: choice
+        options:
+          - one
+          - all
+        default: one
+      resend_registration_emails:
+        description: 'apply only: also e-mail the registration link to customers who never received it'
+        required: false
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Landing-page orders (${{ github.event.inputs.phase }}, ${{ github.event.inputs.scope }})
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_QUOTE_ID: ${{ github.event.inputs.quote_id }}
+          QA_SCOPE: ${{ github.event.inputs.scope == 'all' && 'all' || '' }}
+          QA_RESEND: ${{ github.event.inputs.resend_registration_emails }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/landing-orders-reconcile.mjs

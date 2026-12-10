@@ -20,6 +20,7 @@ public sealed class AdminPaymentAlertWorker(IServiceScopeFactory scopes, ILogger
             await StepAsync("scan", (s, ct) => s.ScanAsync(ct), stoppingToken);
             await StepAsync("send", (s, ct) => s.SendDueAsync(50, ct), stoppingToken);
             await RetryHeldOrdersAsync(stoppingToken);
+            await RetrySetupEmailsAsync(stoppingToken);
 
             try { await Task.Delay(TimeSpan.FromSeconds(Tunables.PaymentAlertsWorkerIntervalSeconds.Value), stoppingToken); }
             catch (OperationCanceledException) { return; }
@@ -42,6 +43,28 @@ public sealed class AdminPaymentAlertWorker(IServiceScopeFactory scopes, ILogger
         catch (Exception ex)
         {
             log.LogWarning(ex, "Admin payment alert worker step 'held order retry' failed");
+        }
+    }
+
+    /// <summary>
+    /// A paid ads-checkout customer whose registration e-mail was never delivered is e-mailed again (spaced and capped by the Payment
+    /// alerts settings), so a mail problem never strands a paid order (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).
+    /// </summary>
+    private async Task RetrySetupEmailsAsync(CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var ledger = scope.ServiceProvider.GetRequiredService<LandingOrders.LandingOrderLedgerService>();
+            await ledger.RetrySetupEmailsAsync(10, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "Admin payment alert worker step 'registration e-mail retry' failed");
         }
     }
 

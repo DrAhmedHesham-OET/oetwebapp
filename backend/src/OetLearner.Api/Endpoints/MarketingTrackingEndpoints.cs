@@ -32,6 +32,7 @@ public static class MarketingTrackingEndpoints
                 ga4MeasurementId = Tunables.MarketingGa4MeasurementId.Value.Trim(),
                 metaPixelId = Tunables.MarketingMetaPixelId.Value.Trim(),
                 tiktokPixelId = Tunables.MarketingTikTokPixelId.Value.Trim(),
+                googleAdsId = Tunables.MarketingGoogleAdsId.Value.Trim(),
             });
         }).AllowAnonymous().RequireRateLimiting("PerUser").AllowOwnSitesRead(app);
 

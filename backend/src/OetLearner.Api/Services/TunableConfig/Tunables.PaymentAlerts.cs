@@ -33,6 +33,26 @@ public static partial class Tunables
         "The most reminders sent for one waiting receipt. Default 3; 1-20.",
         3, 1, 20, "reminders");
 
+    public static readonly Tunable<int> PaymentAlertsUnregisteredAfterHours = Int(
+        "payalerts.unregistered_after_hours", AreaPaymentAlerts, "Paid order still unregistered after",
+        "A verified online payment whose customer has not finished registration this long after paying raises a reminder to the support inbox (and WhatsApp when set up), so a paid customer is never forgotten. The payment itself is always visible in Admin > Billing > Orders > All orders. 0 turns the reminder off. Default 24 hours; 0-720.",
+        24, 0, 720, "hours");
+
+    public static readonly Tunable<int> PaymentAlertsUnregisteredMaxReminders = Int(
+        "payalerts.unregistered_max_reminders", AreaPaymentAlerts, "Unregistered-order reminders",
+        "The most reminders sent for one paid order that is still waiting for the customer to register; they repeat at the interval above. Default 3; 1-20.",
+        3, 1, 20, "reminders");
+
+    public static readonly Tunable<int> PaymentAlertsSetupEmailRetries = Int(
+        "payalerts.setup_email_retries", AreaPaymentAlerts, "Registration e-mail automatic retries",
+        "A paid landing-page customer whose 'complete your registration' e-mail was not delivered (it failed, or was never sent) is e-mailed again automatically up to this many times, so a mail problem never strands a paid order. 0 = no automatic retry (the Resend registration e-mail button in Admin still works). Default 3; 0-10.",
+        3, 0, 10, "retries");
+
+    public static readonly Tunable<int> PaymentAlertsSetupEmailRetryMinutes = Int(
+        "payalerts.setup_email_retry_minutes", AreaPaymentAlerts, "Registration e-mail retry spacing",
+        "How long after the payment, and then between retries, the registration e-mail is sent again when it was not delivered. Default 15 minutes; 5-1440.",
+        15, 5, 1440, "minutes");
+
     public static readonly Tunable<bool> PaymentAlertsEmailEnabled = Bool(
         "payalerts.email_enabled", AreaPaymentAlerts, "E-mail alerts",
         "On (default): every payment event is e-mailed to support@oetwithdrhesham.co.uk (the only admin recipient; fixed by the owner). Off: no admin payment e-mails.",
