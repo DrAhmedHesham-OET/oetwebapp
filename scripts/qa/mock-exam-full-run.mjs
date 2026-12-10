@@ -172,12 +172,40 @@ export async function main() {
   const restore = [];
   let setId = null;
   let approverId = null;
-  let approverExempt = false;
+  const exemptedEmails = [];
   try {
     const status = await (await fetch(`${API_URL}/v1/mock-exams/status`)).json().catch(() => null);
     report.info.mode = status?.releaseMode ?? null;
     if (status?.releaseMode !== 'staff_only') throw new Error(`release mode is ${status?.releaseMode}; this run needs staff_only`);
 
+    // Since the 10 Dec 2026 Free Trial launch, IP intelligence marks a GitHub runner's address as a high-risk network, so EVERY fresh
+    // account (disposable learner or the second admin) is asked for a device e-mail code at its first sign-in. A throwaway account cannot
+    // read mail, so the run can only proceed if its own disposable e-mail is on the device-verification exemption list. That list is a
+    // security setting, so it is changed ONLY when the dispatcher chose exempt_disposable_accounts=yes (the owner's decision); each added
+    // address is removed again in the cleanup. Without the choice the run stops at the first fresh sign-in and says so.
+    const EXEMPT_DISPOSABLE = process.env.MEC_EXEMPT_DISPOSABLE === 'yes';
+    const exemptList = async () => {
+      const rs = await must(await admin('GET', '/v1/admin/runtime-settings'), 'read the device exemption list');
+      return String(rs.security?.deviceVerificationExemptEmails ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    };
+    const exemptDeviceGate = async (email) => {
+      if (!EXEMPT_DISPOSABLE) return;
+      const list = await exemptList();
+      if (!list.some((x) => x.toLowerCase() === email.toLowerCase())) list.push(email);
+      await must(await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: list.join(',') } }), 'add the disposable device exemption');
+      exemptedEmails.push(email);
+    };
+    const signInExplained = async (email, password, deviceId) => {
+      try {
+        return await session(email, password, deviceId);
+      } catch (e) {
+        if (!/device_verification_required/.test(String(e.message))) throw e;
+        const rs = await admin('GET', '/v1/admin/runtime-settings');
+        const sec = rs.json?.security ?? {};
+        console.log(`INFO  device-gate: riskMode=${sec.riskMode} trustedDeviceRequired=${sec.trustedDeviceRequired} countryMode=${sec.countryAllowListMode} exemptionRequested=${EXEMPT_DISPOSABLE}`);
+        throw new Error(`a fresh disposable account met the device e-mail-code step (IP intelligence flags the runner network); re-dispatch with exempt_disposable_accounts=yes only if the owner approves exempting throwaway test addresses for the run (${e.message})`);
+      }
+    };
     const setTunable = async (key, value) => must(await admin('PUT', `/v1/admin/tunables/${encodeURIComponent(key)}`, { value: String(value) }), `set ${key}`);
     const all = (await admin('GET', '/v1/admin/tunables')).json;
     const current = (key) => {
@@ -202,22 +230,8 @@ export async function main() {
       }), 'approver account');
       approverId = u.id;
       await must(await admin('PUT', `/v1/admin/permissions/${u.id}`, { permissions: ['mock_exams:manage'] }), 'approver permission');
-      const approverDevice = deriveDeviceId(`${RUN_KEY}:mec-approver`);
-      let second;
-      try {
-        second = await session(email, password, approverDevice);
-      } catch (e) {
-        if (!/device_verification_required/.test(String(e.message))) throw e;
-        // A fresh disposable admin met the device gate (a security setting changed since the 8 Dec run). Print the gate (read only), then
-        // exempt THIS run's own disposable account through the audited admin action the free-trial acceptance run also uses; the exemption is
-        // removed again in the cleanup below. No real account and no security setting is changed.
-        const rs = await admin('GET', '/v1/admin/runtime-settings');
-        const sec = rs.json?.security ?? {};
-        console.log(`INFO  device-gate: riskMode=${sec.riskMode} trustedDeviceRequired=${sec.trustedDeviceRequired} countryMode=${sec.countryAllowListMode} windowDays=${sec.deviceChangeWindowDays}/${sec.deviceChangeMaxPerWindow}`);
-        await must(await admin('POST', `/v1/admin/users/${u.id}/security/device-exemption`, { exempt: true }), 'approver device exemption');
-        approverExempt = true;
-        second = await session(email, password, approverDevice);
-      }
+      await exemptDeviceGate(email);
+      const second = await signInExplained(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`));
       const t = await second('POST', `/v1/admin/mock-exams/sets/${id}/transition`, { action: 'approve' });
       check('C5', 'test set approved by a disposable second admin (four-eyes kept)', t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
       if (!t.ok) throw new Error('second-admin approval refused');
@@ -269,6 +283,7 @@ export async function main() {
         name: `WQA mock-exam ${key} ${RUN_KEY}`, email, role: 'learner', professionId: 'medicine', mobileNumber: null, targetExamDate, password, sendInvite: false,
       }), `create learner ${key}`);
       users.push(u.id);
+      await exemptDeviceGate(email);
       return { key, id: u.id, email, password };
     };
     const L = {};
@@ -327,7 +342,7 @@ export async function main() {
         await must(await admin('POST', '/v1/admin/mock-exams/grants', { userIdOrEmail: learner.id, kind, quantity: 1, validityDays: 7, reason: `Mock Exam Centre full run ${RUN_KEY}` }), `grant ${kind}`);
       }
     };
-    const signIn = (learner) => session(learner.email, learner.password, deriveDeviceId(`${RUN_KEY}:mec-${learner.key}`));
+    const signIn = (learner) => signInExplained(learner.email, learner.password, deriveDeviceId(`${RUN_KEY}:mec-${learner.key}`));
     const detailOf = async (sid) => must(await admin('GET', `/v1/admin/mock-exams/sittings/${sid}`), 'admin detail');
     /** Waits for the Standard Writing score; a failed grade ends the wait at once with its reason (admin view). */
     const standardWritingScored = async (me, sid) => {
@@ -1069,13 +1084,16 @@ export async function main() {
     const rows = [found.json?.items, found.json?.users, found.json].find(Array.isArray) ?? [];
     const approvers = new Set([approverId, ...rows.filter((r) => String(r.email ?? '').startsWith('wqa-mec-approver-') && (r.permissions ?? ['?']).length > 0).map((r) => r.id)].filter(Boolean));
     for (const id of approvers) {
-      if (approverExempt && id === approverId) {
-        await admin('POST', `/v1/admin/users/${id}/security/device-exemption`, { exempt: false })
-          .then((r) => report.cleanup.push(r.ok ? 'approver device exemption removed' : `APPROVER EXEMPTION NOT REMOVED ${brief(r)}`));
-      }
       const p = await admin('PUT', `/v1/admin/permissions/${id}`, { permissions: [] });
       const st = await admin('POST', `/v1/admin/users/${id}/sessions/revoke`, {});
       report.cleanup.push(p.ok && st.ok ? 'approver admin stripped of every permission, sessions revoked' : `APPROVER NOT CLOSED ${id}: ${brief(p)} / ${brief(st)}`);
+    }
+    if (exemptedEmails.length) {
+      const rs = await admin('GET', '/v1/admin/runtime-settings');
+      const keep = String(rs.json?.security?.deviceVerificationExemptEmails ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+        .filter((x) => !exemptedEmails.some((e) => e.toLowerCase() === x.toLowerCase()));
+      const put = await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: keep.join(',') } });
+      report.cleanup.push(put.ok ? `${exemptedEmails.length} disposable device exemptions removed` : `DEVICE EXEMPTIONS NOT REMOVED ${brief(put)}`);
     }
     if (setId) {
       await admin('POST', `/v1/admin/mock-exams/sets/${setId}/transition`, { action: 'retire' })

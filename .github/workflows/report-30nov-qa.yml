@@ -17,6 +17,14 @@ on:
       evidence_public_key:
         description: 'base64 PEM public key the evidence file is encrypted for'
         required: true
+      exempt_disposable_accounts:
+        description: 'mock-exam phases only: yes = add each throwaway test e-mail to the device-verification exemption list for the run and remove it in the cleanup (a security setting: only with the owner approval)'
+        required: false
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
 
 permissions:
   contents: read
@@ -60,6 +68,7 @@ jobs:
           QA_ROLE_DISPOSITIONS: ${{ secrets.QA_ROLE_DISPOSITIONS }}
           QA_LEARNER_NAME_SHA256: ${{ secrets.QA_LEARNER_NAME_SHA256 }}
           QA_REREVIEW_IDS: ${{ github.event.inputs.submission_ids }}
+          MEC_EXEMPT_DISPOSABLE: ${{ github.event.inputs.exempt_disposable_accounts }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}
