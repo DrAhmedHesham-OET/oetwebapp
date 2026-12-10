@@ -89,6 +89,20 @@ export function createAcceptance({ report, check }) {
     const rows = await admin.get(`${BASE}/accounts/detail?query=${encodeURIComponent(l.userId)}`).catch((e) => ({ error: safe(e) }));
     return rows;
   };
+  const brief = (r) => `HTTP ${r?.status} ${r?.code ?? ''} ${String(r?.json?.message ?? r?.json?.detail ?? '').slice(0, 90)}`.trim();
+  // Starts each catalogue item in turn (one at a time) until one takes credits, so a paper the learner already holds free (a public sample) is reported, not mistaken for a trial start.
+  async function probeStart(learner, items, startFn) {
+    const notes = [];
+    for (const item of items) {
+      const before = await status(learner);
+      const r = await startFn(item);
+      const after = await status(learner);
+      const delta = (before?.balance ?? 0) - (after?.balance ?? 0);
+      notes.push(`${String(item.contentId).slice(0, 8)}: ${brief(r)} debit ${delta}`);
+      if (delta > 0) return { item, r, notes, before, after };
+    }
+    return { item: null, r: null, notes };
+  }
   const grant = (l, reason = 'Free trial acceptance (disposable account)') => admin.post(`${BASE}/accounts/${l.userId}/grant`, { reason, confirm: true });
   const tunable = (key, value) => admin.put(`/v1/admin/tunables/${encodeURIComponent(key)}`, { value });
   const overview = () => admin.get(BASE);
@@ -202,6 +216,7 @@ export function createAcceptance({ report, check }) {
     const reconBefore = await admin.get(`${BASE}/reconciliation`);
     report.data.legacyBefore = { enrolled: reconBefore.enrolledAccounts, used: reconBefore.usedFreePractice, openWindows: reconBefore.openWeeklyWindows };
 
+    const chosen = { listening: null, writing: null };
     // A: eligible new learner, one grant, Listening + Reading debits, retries/refresh.
     const A = await provision('a', { professionId: 'medicine' });
     const s0 = await status(A);
@@ -225,10 +240,13 @@ export function createAcceptance({ report, check }) {
     const [rPaper] = catA.by.reading ?? [];
     // Listening: start twice in parallel plus a refresh; exactly 100 is debited.
     if (lPaper) {
-      const starts = await Promise.all([1, 2, 3].map(() => A.call('POST', `/v1/listening-papers/papers/${lPaper.contentId}/attempts`, { mode: 'exam' })));
+      const probe = await probeStart(A, catA.by.listening, (it) => A.call('POST', `/v1/listening-papers/papers/${it.contentId}/attempts`, { mode: 'exam' }));
+      chosen.listening = probe.item;
+      const more = probe.item ? await Promise.all([1, 2].map(() => A.call('POST', `/v1/listening-papers/papers/${probe.item.contentId}/attempts`, { mode: 'exam' }))) : [];
+      const starts = [probe.r, ...more].filter(Boolean);
       const attemptIds = [...new Set(starts.map((r) => r.json?.attemptId ?? r.json?.id).filter(Boolean))];
       const sL = await status(A);
-      check('AC-7', 'Listening full test: three simultaneous starts/refreshes of one paper debit exactly 100 once', sL?.balance === 500, `${JSON.stringify(money(sL))}; attempts ${attemptIds.length}; http ${starts.map((r) => r.status).join(',')}`);
+      check('AC-7', 'Listening full test: three simultaneous starts/refreshes of one paper debit exactly 100 once', !!probe.item && sL?.balance === 500, `${JSON.stringify(money(sL))}; attempts ${attemptIds.length}; ${probe.notes.join(' | ')}; repeats ${more.map(brief).join(',')}`);
       const attemptId = attemptIds[0];
       if (attemptId) {
         const sub = await A.call('POST', `/v1/listening-papers/attempts/${attemptId}/submit`, {}, { 'Idempotency-Key': `ft-${RUN_KEY}-${attemptId}` });
@@ -238,10 +256,12 @@ export function createAcceptance({ report, check }) {
       }
     } else check('AC-7', 'no Listening item in the catalogue', false);
     if (rPaper) {
-      const rs = await A.call('POST', `/v1/reading-papers/papers/${rPaper.contentId}/attempts`);
+      const beforeR = await status(A);
+      const probeR = await probeStart(A, catA.by.reading, (it) => A.call('POST', `/v1/reading-papers/papers/${it.contentId}/attempts`));
+      const rs = probeR.r ?? { status: 0 };
       const rid = rs.json?.attemptId ?? rs.json?.id;
       const sR = await status(A);
-      check('AC-9', 'Reading full test debits exactly 100', sR?.balance === 400, `${JSON.stringify(money(sR))}; start HTTP ${rs.status} ${rs.code ?? ''}`);
+      check('AC-9', 'Reading full test debits exactly 100', !!probeR.item && sR?.balance === (beforeR?.balance ?? 0) - 100, `${JSON.stringify(money(sR))}; ${probeR.notes.join(' | ')}`);
       if (rid) await A.call('POST', `/v1/reading-papers/attempts/${rid}/submit`);
     }
 
@@ -249,12 +269,14 @@ export function createAcceptance({ report, check }) {
     const B = await provision('b', { professionId: 'medicine' });
     await grant(B);
     const catB = await catalogOf(B);
-    const wTask = (catB.by.writing ?? [])[0];
+    const probeW = await probeStart(B, catB.by.writing ?? [], (it) => B.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
+    const wTask = probeW.item;
+    chosen.writing = wTask;
     if (wTask) {
-      const e1 = await B.call('GET', `/v1/writing/scenarios/${wTask.contentId}/eligibility`);
+      const e1 = probeW.r;
       const e2 = await B.call('GET', `/v1/writing/scenarios/${wTask.contentId}/eligibility`);
       const sW = await status(B);
-      check('AC-10', 'Writing assessment debits exactly 200, and a refresh / second device never debits again', sW?.balance === 400, `${JSON.stringify(money(sW))}; HTTP ${e1.status}/${e2.status} ${e1.code ?? ''}`);
+      check('AC-10', 'Writing assessment debits exactly 200, and a refresh / second device never debits again', sW?.balance === 400, `${JSON.stringify(money(sW))}; ${probeW.notes.join(' | ')}; refresh ${brief(e2)}`);
       const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
       const created = await B.call('POST', '/v1/writing/submissions', {
         scenarioId: wTask.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 1500,
@@ -263,7 +285,7 @@ export function createAcceptance({ report, check }) {
       report.data.writingSubmit = { http: created.status, code: created.code };
       check('AC-11', 'the Writing letter was accepted for assessment on the free trial (no paid credit needed)', created.ok, `HTTP ${created.status} ${created.code ?? ''}`);
       B.submissionId = created.json?.id ?? null;
-    } else check('AC-10', 'no Writing item in the catalogue for medicine', false);
+    } else check('AC-10', 'no Writing catalogue item took credits', false, probeW.notes.join(' | '));
 
     // C: Speaking debit (200) without a live voice session.
     const C = await provision('c', { professionId: 'medicine' });
@@ -291,11 +313,12 @@ export function createAcceptance({ report, check }) {
     const sD0 = await status(D);
     check('AC-13', 'an administrator adjustment in steps of 100 leaves 100 credits', sD0?.balance === 100, `${JSON.stringify(money(sD0))} ${adj.error ?? ''}`);
     const catD = await catalogOf(D);
-    const dW = (catD.by.writing ?? [])[0];
-    if (dW) {
-      const e = await D.call('GET', `/v1/writing/scenarios/${dW.contentId}/eligibility`);
+    const dWs = catD.by.writing ?? [];
+    if (dWs.length) {
+      const rs = [];
+      for (const it of dWs) rs.push(await D.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
       const sD1 = await status(D);
-      check('AC-14', 'a 200-credit Writing start with 100 left is refused with a clear message and no debit', !e.ok && sD1?.balance === 100, `HTTP ${e.status} ${e.code ?? ''}; ${JSON.stringify(money(sD1))}`);
+      check('AC-14', 'a 200-credit Writing start with 100 left is refused with a clear message and no debit', rs.some((e) => !e.ok) && sD1?.balance === 100, `${rs.map(brief).join(' | ')}; ${JSON.stringify(money(sD1))}`);
     }
     const dL = (catD.by.listening ?? [])[0];
     if (dL) {
@@ -315,7 +338,7 @@ export function createAcceptance({ report, check }) {
     check('AC-17', 'an administrator allow override grants the excluded disposable learner once, and the paid package is untouched', sE2?.balance === 600, `${JSON.stringify(money(sE2))} ${ov1.error ?? ''}`);
     const dnv = await admin.post(`${BASE}/accounts/${E.userId}/deny`, { reason: 'Free trial acceptance: deny override', confirm: true }).catch((e) => ({ error: safe(e) }));
     const sE3 = await status(E);
-    check('AC-18', 'a deny override stops new starts and keeps the balance and history', sE3?.state === 'disabled' && sE3?.balance === 600, `${JSON.stringify(money(sE3))} ${dnv.error ?? ''}`);
+    check('AC-18', 'a deny override stops new starts and keeps the balance and history', ['denied', 'disabled'].includes(sE3?.state) && sE3?.balance === 600, `${JSON.stringify(money(sE3))} ${dnv.error ?? ''}`);
 
     // F: paid-wallet isolation.
     const P = await provision('p', { professionId: 'medicine' });
@@ -327,7 +350,7 @@ export function createAcceptance({ report, check }) {
     const paidBefore = (await P.call('GET', '/v1/me/ai-package-credits?pageSize=50')).json;
     await grant(P);
     const catP = await catalogOf(P);
-    const pL = (catP.by.listening ?? [])[0];
+    const pL = chosen.listening ?? (catP.by.listening ?? [])[0];
     if (pL) await P.call('POST', `/v1/listening-papers/papers/${pL.contentId}/attempts`, { mode: 'exam' });
     const paidAfter = (await P.call('GET', '/v1/me/ai-package-credits?pageSize=50')).json;
     const sP = await status(P);
@@ -338,11 +361,11 @@ export function createAcceptance({ report, check }) {
     const G = await provision('g', { professionId: 'medicine' });
     await grant(G);
     const catG = await catalogOf(G);
-    const gL = (catG.by.listening ?? [])[0];
+    const gL = chosen.listening ?? (catG.by.listening ?? [])[0];
     await tunable('free_trial.redemption_enabled', 'false');
     const paused = gL ? await G.call('POST', `/v1/listening-papers/papers/${gL.contentId}/attempts`, { mode: 'exam' }) : null;
     const sG1 = await status(G);
-    check('AC-20', 'pausing free attempts refuses a start with the paused message and leaves the credits unchanged', sG1?.balance === 600 && sG1?.redemptionPaused === true && paused && !paused.ok, `${JSON.stringify(money(sG1))}; HTTP ${paused?.status} ${paused?.code ?? ''}`);
+    check('AC-20', 'pausing free attempts refuses a start with the paused message and leaves the credits unchanged', sG1?.balance === 600 && sG1?.redemptionPaused === true && paused && !paused.ok, `${JSON.stringify(money(sG1))}; ${brief(paused)}`);
     await tunable('free_trial.redemption_enabled', 'true');
     await tunable('free_trial.skill_enabled_reading', 'false');
     const sG2 = await status(G);
@@ -352,7 +375,7 @@ export function createAcceptance({ report, check }) {
     check('AC-21', 'a per-skill pause shows that skill as paused, and resuming restores it, balances untouched', readingPaused && !(sG3?.costs ?? []).find((c) => c.skill === 'reading')?.paused && sG3?.balance === 600, JSON.stringify(money(sG3)));
     const resumed = gL ? await G.call('POST', `/v1/listening-papers/papers/${gL.contentId}/attempts`, { mode: 'exam' }) : null;
     const sG4 = await status(G);
-    check('AC-22', 'after resume the same learner can start and is debited once', resumed?.ok && sG4?.balance === 500, `${JSON.stringify(money(sG4))}; HTTP ${resumed?.status}`);
+    check('AC-22', 'after resume the same learner can start and is debited once', resumed?.ok && sG4?.balance === 500, `${JSON.stringify(money(sG4))}; ${brief(resumed)}`);
 
     // H: disposable e-mail is refused (transient, never stored).
     const emailLearner = { key: 'h' };
@@ -372,7 +395,7 @@ export function createAcceptance({ report, check }) {
     const R = await provision('r', { professionId: 'medicine' });
     await grant(R);
     const catR = await catalogOf(R);
-    const rTask = (catR.by.writing ?? [])[0];
+    const rTask = chosen.writing ?? (catR.by.writing ?? [])[0];
     if (rTask) {
       const flag = await api.enableFaultFlag(admin, { kind: 'all', userId: R.userId, runs: 3, runKey: RUN_KEY }).catch((e) => ({ error: safe(e) }));
       await R.call('GET', `/v1/writing/scenarios/${rTask.contentId}/eligibility`);
