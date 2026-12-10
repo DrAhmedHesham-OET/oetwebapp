@@ -107,7 +107,7 @@ public sealed record LandingOrderEmailDto(string Code, string Status, DateTimeOf
 
 public sealed record LandingOrderAlertDto(string Kind, string Channel, string Status, DateTimeOffset CreatedAt);
 
-public sealed record LandingOrderTimelineDto(DateTimeOffset At, string Action, string? Actor);
+public sealed record LandingOrderTimelineDto(DateTimeOffset At, string Action, string? Actor, string? Detail = null);
 
 public sealed record LandingOrderDetail(
     LandingOrderRow Row,
@@ -361,7 +361,7 @@ public sealed class LandingOrderLedgerService(
         var timeline = await db.AuditEvents.AsNoTracking()
             .Where(a => a.ResourceId == id || proofIds.Contains(a.ResourceId))
             .OrderBy(a => a.OccurredAt)
-            .Select(a => new { a.OccurredAt, a.Action, a.ActorName })
+            .Select(a => new { a.OccurredAt, a.Action, a.ActorName, a.Details })
             .ToListAsync(ct);
 
         return new LandingOrderDetail(
@@ -370,7 +370,7 @@ public sealed class LandingOrderLedgerService(
             proofs.Select(p => new LandingOrderProofDto(p.Id, p.Kind, p.Status, p.Method, p.Reference, p.SubmittedAt, p.ReviewedAt, !string.IsNullOrWhiteSpace(p.ProofUrl), p.AdminNotes)).ToList(),
             emails.Select(e => new LandingOrderEmailDto(e.EventCode, e.Status, e.CreatedAt, e.SentAt, e.FailureReason)).ToList(),
             alerts.Where(a => a.Channel != AdminPaymentAlertKinds.ChannelNone).Select(a => new LandingOrderAlertDto(a.EventKind, a.Channel, a.Status, a.CreatedAt)).ToList(),
-            timeline.Select(t => new LandingOrderTimelineDto(t.OccurredAt, t.Action, t.ActorName)).ToList(),
+            timeline.Select(t => new LandingOrderTimelineDto(t.OccurredAt, t.Action, t.ActorName, t.Action.StartsWith("ads_checkout.activation_") ? t.Details : null)).ToList(),
             ReadAttribution(quote.AttributionJson));
     }
 

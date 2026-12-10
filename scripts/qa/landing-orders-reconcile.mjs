@@ -64,7 +64,7 @@ async function main() {
     for (const t of detail.transactions) console.log(`payment attempt: ${t.gateway} | ${t.status} | ${t.amount} ${t.currency} | ${t.gatewayTransactionId} | updated ${t.updatedAt}`);
     for (const p of detail.proofs) console.log(`receipt row: ${p.kind} | ${p.status} | ${p.method} | submitted ${p.submittedAt}`);
     for (const e of detail.emails) console.log(`customer e-mail: ${e.code} | ${e.status} | ${e.sentAt ?? e.createdAt}${e.failureReason ? ` | ${e.failureReason}` : ''}`);
-    for (const h of detail.timeline) console.log(`history: ${h.at} | ${h.action}`);
+    for (const h of detail.timeline) console.log(`history: ${h.at} | ${h.action}${h.detail ? ` | ${h.detail}` : ''}`);
     for (const a of detail.alerts) console.log(`admin alert: ${a.kind} | ${a.channel} | ${a.status} | ${a.createdAt}`);
     return;
   }

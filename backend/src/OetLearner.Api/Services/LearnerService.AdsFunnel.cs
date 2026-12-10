@@ -567,6 +567,13 @@ public partial class LearnerService
     {
         try
         {
+            var details = JsonSupport.Serialize(new { quoteId, reason });
+            // The retry sweep repeats every few seconds: one line per reason per six hours is enough.
+            var since = DateTimeOffset.UtcNow.AddHours(-6);
+            if (await db.AuditEvents.AsNoTracking().AnyAsync(a => a.ResourceId == quoteId && a.Action == "ads_checkout.activation_skipped" && a.OccurredAt >= since && a.Details == details))
+            {
+                return;
+            }
             db.AuditEvents.Add(new AuditEvent
             {
                 Id = $"AUD-{Guid.NewGuid():N}",
@@ -576,7 +583,7 @@ public partial class LearnerService
                 Action = "ads_checkout.activation_skipped",
                 ResourceType = "BillingQuote",
                 ResourceId = quoteId,
-                Details = JsonSupport.Serialize(new { quoteId, reason }),
+                Details = details,
             });
             await db.SaveChangesAsync(CancellationToken.None);
         }
