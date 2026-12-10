@@ -85,7 +85,9 @@ public static class FreeTrialEndpoints
                 });
             })
             .AllowAnonymous()
-            .RequireRateLimiting("PerUser");
+            .RequireRateLimiting("PerUser")
+            // The marketing website (another origin) reads this from the visitor's browser: same public data for everyone, GET only, no credentials.
+            .AllowPublicWebsiteRead(app);
 
         var admin = app.MapGroup("/v1/admin/free-practice/trial")
             .RequireAuthorization("AdminOnly")
