@@ -34,7 +34,7 @@ async function adm(fn, attempt = 0) {
   } catch (e) {
     const msg = String(e?.message ?? e);
     if (/429/.test(msg) && attempt < 6) { await sleep(15_000); return adm(fn, attempt + 1); }
-    return { ok: false, json: null, err: msg.slice(0, 220) };
+    return { ok: false, json: null, err: `${msg} ${e?.detail ?? ''}`.trim().slice(0, 420) };
   }
 }
 
