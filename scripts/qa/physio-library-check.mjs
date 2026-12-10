@@ -189,6 +189,19 @@ async function publishExtras(admin) {
   check('E2', 'extra-materials folder, its sub-folders and files are published', allPublished, `${after.files.length} files in ${after.folders.length} folders`);
 }
 
+// ── physio-remove-fasttrack ──────────────────────────────────────────────────────────────────────────────────────
+/** Owner request (10 Dec 2026): remove the informational Fast-Track crash collection row (0 copied videos) from the library. */
+async function removeFastTrack(admin) {
+  const collections = await admin.get(`${LIB}/collections`);
+  const rows = collections.filter((c) => c.inLibrary && /fast-?track/i.test(c.title) && c.memberVideos === 0);
+  check('R1', 'exactly one empty Fast-Track collection row is in the library', rows.length === 1, `${rows.length}`);
+  if (rows.length !== 1) return;
+  const res = await admin.del(`${LIB}/items?kind=collection&itemId=${encodeURIComponent(rows[0].id)}&includeContents=false`);
+  report.data.removed = { id: rows[0].id, result: res };
+  const after = await admin.get(`${LIB}/collections`);
+  check('R2', 'the row is gone and the 29 copied videos are untouched', !after.some((c) => c.id === rows[0].id && c.inLibrary) && after.reduce((n, c) => n + (c.inLibrary ? c.memberVideos : 0), 0) === 29);
+}
+
 // ── physio-verify ────────────────────────────────────────────────────────────────────────────────────────────────
 async function learnerSession(email, password, deviceId) {
   const headers = { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
@@ -299,6 +312,7 @@ export async function main() {
     if (PHASES.has('physio-inspect')) await inspect(admin);
     if (PHASES.has('physio-publish-extras')) await publishExtras(admin);
     if (PHASES.has('physio-verify')) await verify(admin);
+    if (PHASES.has('physio-remove-fasttrack')) await removeFastTrack(admin);
   } finally {
     const failed = report.checks.filter((c) => !c.pass);
     report.summary = { total: report.checks.length, failed: failed.length };
