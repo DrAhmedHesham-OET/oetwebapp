@@ -10,6 +10,9 @@
 //                       papers, Writing tasks and Speaking cards, flags titles that look premium (Tutor Book, Recalls, Mock, Premium) and
 //                       writes the proposal ENCRYPTED for the dispatcher (QA_EVIDENCE_PUBLIC_KEY), because it carries content titles.
 //                       It adds and approves nothing: the owner decides what is offered.
+//   free-trial-catalogue  WRITES the catalogue the owner approved in chat on 10 Dec 2026 ("Use the shortlist"): adds each id of the temporary secret
+//                       QA_TRIAL_CATALOGUE (skill, profession, content id) to the Free Practice Centre as active + quality-approved through the audited
+//                       admin endpoint, skips items already there, then reads the catalogue back and checks it. It never switches the trial on.
 // This script never turns the trial on, never changes a limit, cap or switch, never creates a learner and calls no AI provider.
 // It prints counts, ids and statuses only: no e-mail address, token, learner name or letter text.
 import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
@@ -174,12 +177,51 @@ async function shortlist(admin) {
   check('H-ENC', 'the proposal was encrypted for the dispatcher (no titles in this log)', true);
 }
 
+async function populateCatalogue(admin) {
+  const wanted = JSON.parse(process.env.QA_TRIAL_CATALOGUE || '[]');
+  check('CT0', 'the temporary catalogue list is present', Array.isArray(wanted) && wanted.length > 0, `${wanted.length} items`);
+  if (!wanted.length) return;
+  const before = await admin.get(BASE);
+  check('CT1', 'the trial is OFF before the catalogue is written', before.live === false && before.master === false);
+
+  let added = 0; let existing = 0; const failed = [];
+  for (const w of wanted) {
+    try {
+      await admin.post(`${BASE}/content`, { skill: w.skill, professionId: w.professionId, contentId: w.contentId, approve: true });
+      added += 1;
+    } catch (error) {
+      if (error?.status === 409 && /exists/i.test(String(error?.code ?? error?.message ?? ''))) existing += 1;
+      else failed.push(`${w.skill}/${w.professionId}/${String(w.contentId).slice(0, 8)}: ${safe(error)}`);
+    }
+  }
+  check('CT2', 'every listed item was added or was already in the catalogue', failed.length === 0, `added ${added}, already there ${existing}, failed ${failed.length}${failed.length ? ` (${failed.slice(0, 5).join('; ')})` : ''}`);
+
+  const listed = await admin.get(`${BASE}/content`);
+  const items = listed.items ?? [];
+  const usable = items.filter((i) => i.active && i.qualityApproved && i.published);
+  const bySkill = Object.fromEntries(SKILLS.map((s) => [s, usable.filter((i) => i.skill === s).length]));
+  report.data.catalogue = { total: items.length, usable: usable.length, bySkill };
+  const wantedKeys = new Set(wanted.map((w) => `${w.skill}|${w.professionId}|${w.contentId}`));
+  const missing = [...wantedKeys].filter((k) => !usable.some((i) => `${i.skill}|${i.professionId}|${i.contentId}` === k));
+  check('CT3', 'every listed item is now active, approved and published in the catalogue', missing.length === 0, `usable ${usable.length} of ${items.length}; missing ${missing.length}; by skill ${JSON.stringify(bySkill)}`);
+  const perGroup = {};
+  for (const i of usable) { const k = `${i.skill}/${i.professionId}`; perGroup[k] = (perGroup[k] ?? 0) + 1; }
+  const overCap = Object.entries(perGroup).filter(([k, n]) => n > (listed.limits?.[k.split('/')[0]] ?? 99));
+  check('CT4', 'no skill and profession holds more than its limit', overCap.length === 0, overCap.map(([k, n]) => `${k}=${n}`).join(', '));
+  console.log(`INFO  CT5 groups: ${Object.entries(perGroup).map(([k, n]) => `${k}=${n}`).join(' ')}`);
+  const after = await admin.get(BASE);
+  check('CT6', 'writing the catalogue left the trial OFF', after.live === false && after.master === false);
+  const readiness = await admin.get(`${BASE}/readiness`);
+  for (const c of readiness.checks.filter((x) => String(x.key).startsWith('content_'))) check(`RD-${c.key}`, c.label, c.status === 'pass' ? 'PASS' : c.status === 'block' ? 'FAIL' : c.status.toUpperCase(), c.detail);
+}
+
 export async function main() {
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
   try {
     if (PHASES.has('free-trial-inspect')) await inspect(admin);
     if (PHASES.has('free-trial-policy')) await savePolicy(admin);
     if (PHASES.has('free-trial-shortlist')) await shortlist(admin);
+    if (PHASES.has('free-trial-catalogue')) await populateCatalogue(admin);
   } catch (error) {
     check('ABORT', 'the run could not finish', false, safe(error));
   } finally {

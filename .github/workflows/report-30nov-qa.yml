@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist,free-trial-catalogue'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       submission_ids:
@@ -55,6 +55,7 @@ jobs:
           QA_PHASES: ${{ github.event.inputs.phases }}
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           QA_NOTE_EDITS: ${{ secrets.QA_NOTE_EDITS }}
+          QA_TRIAL_CATALOGUE: ${{ secrets.QA_TRIAL_CATALOGUE }}
           QA_ADAM_PDF: out/Adam-White-vector.pdf
           QA_ROLE_DISPOSITIONS: ${{ secrets.QA_ROLE_DISPOSITIONS }}
           QA_LEARNER_NAME_SHA256: ${{ secrets.QA_LEARNER_NAME_SHA256 }}
