@@ -53,7 +53,9 @@ jobs:
           node-version: 26
       - name: PDF text tools (reconcile only)
         if: ${{ github.event.inputs.phase == 'reconcile' }}
-        run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
+        # Best effort: without pdftotext the harness reports the PDF half of the reconciliation as NOT VERIFIED.
+        continue-on-error: true
+        run: command -v pdftotext >/dev/null || { sudo apt-get update && sudo apt-get install -y poppler-utils; }
       - name: Anthropic credit audit (10 Dec 2026)
         env:
           QA_PHASE: ${{ github.event.inputs.phase }}

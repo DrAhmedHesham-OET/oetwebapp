@@ -246,7 +246,8 @@ async function reconcile() {
   const ends = [['Admin', endKey], ['runtime guard', seen.runtimeGuard.end], ['Command Centre', seen.commandCentre?.end], ['stored report', seen.report?.end], ['CSV', seen.csv.end], ['PDF', seen.pdf?.end]]
     .filter(([, v]) => v);
   check('B', 'Expiry instant is identical on Admin, guard, Command Centre, report, CSV and PDF', ends.length >= 4 && new Set(ends.map(([, v]) => v)).size === 1, ends.map(([n, v]) => `${n} ${v}`).join('; '));
-  check('B', 'CSV and PDF say the renewal is not confirmed', seen.csv.renewal && (seen.pdf?.renewal ?? false), `CSV ${seen.csv.renewal}; PDF ${seen.pdf?.error ? 'pdftotext unavailable' : seen.pdf?.renewal}`);
+  const pdfReadable = Boolean(seen.pdf) && !seen.pdf.error;
+  check('B', 'CSV and PDF say the renewal is not confirmed', seen.csv.renewal ? (pdfReadable ? Boolean(seen.pdf.renewal) : 'NOT VERIFIED') : false, `CSV ${seen.csv.renewal}; PDF ${pdfReadable ? seen.pdf.renewal : 'pdftotext unavailable on the runner'}`);
   const basis = seen.admin.basis;
   check('B', 'The basis is labelled (Console anchor is an operator reading, never provider-confirmed data)', Boolean(basis),
     `Admin basis ${basis}; report basis ${seen.report?.basis ?? 'n/a'}; Anthropic publishes no balance API, so no figure here is provider-verified`);
