@@ -58,6 +58,7 @@ async function inspect(admin) {
 
   const costsView = await admin.get(`${BASE}/costs`);
   report.data.costs = { switches: costsView.switches, periods: costsView.periods.map((p) => ({ scope: p.scope, usageLimitsEnabled: p.usageLimitsEnabled, capEnabled: p.capEnabled, capUsd: p.capUsd })), timeZone: costsView.timeZone };
+  console.log(`INFO  SPEND counted trial cost by period: ${JSON.stringify(costsView.periods.map((p) => ({ scope: p.scope, countedUsd: p.countedUsd, bySkill: (p.skills ?? p.bySkill ?? []).map?.((k) => ({ skill: k.skill, counted: k.countedUsd, estimated: k.estimatedUsd, actual: k.actualUsd })) })))}`);
   const everyOff = costsView.periods.every((p) => !p.usageLimitsEnabled && !p.capEnabled);
   check('C1', 'daily and monthly usage limits and spend caps are all OFF', everyOff, costsView.periods.map((p) => `${p.scope}: limits ${p.usageLimitsEnabled ? 'ON' : 'off'}, cap ${p.capEnabled ? 'ON' : 'off'}`).join('; '));
   const sw = costsView.switches;
