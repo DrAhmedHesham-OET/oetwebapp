@@ -494,7 +494,7 @@ public partial class LearnerService
                         .Where(t => t.QuoteId == quote.Id && t.LearnerUserId == userId && t.Status == "completed")
                         .OrderByDescending(t => t.UpdatedAt)
                         .FirstOrDefaultAsync(ct);
-                    if (transaction is null) continue;
+                    if (transaction is null) { await RecordReleaseSkipAsync(userId, quoteId, "no_completed_transaction_for_this_learner"); continue; }
                     await ApplyCheckoutCompletionAsync(
                         transaction, ct, webhookEvent: null,
                         offlineApproval: string.Equals(transaction.Gateway, "manual", StringComparison.OrdinalIgnoreCase),
@@ -503,7 +503,11 @@ public partial class LearnerService
                 }
 
                 await db.Entry(quote).ReloadAsync(ct);
-                if (quote.Status != BillingQuoteStatus.Completed) continue;
+                if (quote.Status != BillingQuoteStatus.Completed)
+                {
+                    await RecordReleaseSkipAsync(userId, quoteId, "completion_ran_but_order_not_completed (held again, held for another candidate or already handled)");
+                    continue;
+                }
 
                 quote.ActivationHeldForSetup = false;
                 await db.SaveChangesAsync(ct);
@@ -548,6 +552,31 @@ public partial class LearnerService
         }
 
         return activated;
+    }
+
+    /// <summary>Audit trail for a release that did not complete without throwing (shown in the Orders ledger history).</summary>
+    private async Task RecordReleaseSkipAsync(string userId, string quoteId, string reason)
+    {
+        try
+        {
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = DateTimeOffset.UtcNow,
+                ActorId = userId,
+                ActorName = "system:billing:release",
+                Action = "ads_checkout.activation_skipped",
+                ResourceType = "BillingQuote",
+                ResourceId = quoteId,
+                Details = JsonSupport.Serialize(new { quoteId, reason }),
+            });
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogError(ex, "Could not record why held order {QuoteId} was not released.", quoteId);
+            db.ChangeTracker.Clear();
+        }
     }
 
     /// <summary>A stable 64-bit advisory-lock key for one learner's held-order release (FNV-1a over the user id).</summary>
