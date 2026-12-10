@@ -50,8 +50,8 @@ public sealed class AiccSpCardTestService(
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         var (asset, version, scenario) = await AiccSpDocs.LoadScenarioAsync(db, versionId, ct);
-        if (!TestableStatuses.Contains(version.Status))
-            throw ApiException.Conflict("aicc_sp_test_state", $"Only a reviewed version can be tested; this one is {version.Status}. Run the review first.");
+        if (!TestableStatuses.Contains(version.Status) && !await AiccSpOwnerReviewService.IsMarkedAsync(db, version, ct))
+            throw ApiException.Conflict("aicc_sp_test_state", $"Only a reviewed version can be tested; this one is {version.Status}. Run the review, or mark it Owner reviewed once its automatic checks pass.");
         // Tell the admin now, not on their first line, when a switch or the daily limit would refuse the paid calls.
         await spendGuard.EnsureCanSpendAsync(AiccSkills.Speaking, AiccPurposes.Simulation, ct);
         _ = await AiccSpDocs.ResolveGenerationBundleAsync(db, version, ct);

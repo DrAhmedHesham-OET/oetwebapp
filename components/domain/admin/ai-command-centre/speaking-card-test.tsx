@@ -70,11 +70,13 @@ function Advisories({ items }: { items: string[] | null | undefined }) {
 export default function SpeakingCardTest({
   versionId,
   versionStatus,
+  ownerReviewed = false,
   maxTurns,
   canEdit,
 }: {
   versionId: string;
   versionStatus: string;
+  ownerReviewed?: boolean;
   maxTurns: number;
   canEdit: boolean;
 }) {
@@ -100,7 +102,7 @@ export default function SpeakingCardTest({
   const speakSeconds = list.data?.speakSeconds ?? 300;
   const viewing = viewId ? items.find((d) => d.id === viewId) ?? null : null;
   const turnsUsed = inProgress ? inProgress.body.turns.filter((t) => t.speaker === 'candidate').length : 0;
-  const testable = TESTABLE.has(versionStatus);
+  const testable = TESTABLE.has(versionStatus) || ownerReviewed;
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -203,7 +205,7 @@ export default function SpeakingCardTest({
         {!inProgress ? (
           <div className="space-y-1">
             {!testable ? (
-              <p className="text-xs text-admin-fg-muted">Only a reviewed version can be tested; this one is {versionStatus.replace(/_/g, ' ')}. Run the review first.</p>
+              <p className="text-xs text-admin-fg-muted">Only a reviewed version can be tested; this one is {versionStatus.replace(/_/g, ' ')}. Run the review first, or mark it Owner reviewed above once its automatic checks pass.</p>
             ) : null}
             {canEdit ? (
               <Button disabled={busy || !testable} onClick={() => void start()}>

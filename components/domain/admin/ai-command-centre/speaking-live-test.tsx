@@ -140,7 +140,7 @@ type EndReason = 'tester' | 'time' | 'dropped';
 /** Test this card live: a real spoken conversation with the patient, through your microphone, on the live voice provider. You are the candidate. It runs like
  *  the exam: a preparation countdown to read the card, then a speaking countdown during the call. When you end the call you record what you heard against
  *  fixed points. It gives no speaking score and touches no candidate record, credit or assessment. */
-export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: { versionId: string; versionStatus: string; canEdit: boolean }) {
+export default function SpeakingLiveTest({ versionId, versionStatus, ownerReviewed = false, canEdit }: { versionId: string; versionStatus: string; ownerReviewed?: boolean; canEdit: boolean }) {
   const list = useAccData(() => speakingApi.liveTests(versionId), `live:${versionId}`);
   const [phase, setPhase] = useState<Phase>('idle');
   const [offer, setOffer] = useState<SpLiveOffer | null>(null);
@@ -161,7 +161,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
   const startedAtRef = useRef(0);
   const prepTimerRef = useRef<number | undefined>(undefined);
   const prepEndsAtRef = useRef(0);
-  const testable = TESTABLE.has(versionStatus);
+  const testable = TESTABLE.has(versionStatus) || ownerReviewed;
   // All four are admin settings sent with the list; the fallbacks are the built-in defaults (3 minutes to prepare, 5 minutes to speak, the call ends
   // by itself 10 seconds after the speaking countdown reaches zero).
   const prepSeconds = list.data?.prepSeconds ?? 180;
@@ -404,7 +404,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, canEdit }: 
 
         {phase === 'idle' ? (
           <div className="space-y-1">
-            {!testable ? <p className="text-xs text-admin-fg-muted">Only a reviewed version can be tested; this one is {versionStatus.replace(/_/g, ' ')}. Run the review first.</p> : null}
+            {!testable ? <p className="text-xs text-admin-fg-muted">Only a reviewed version can be tested; this one is {versionStatus.replace(/_/g, ' ')}. Run the review first, or mark it Owner reviewed above once its automatic checks pass.</p> : null}
             {canEdit ? (
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy || !testable} onClick={() => begin('short')}>

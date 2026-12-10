@@ -1881,8 +1881,44 @@ async function auditInventory() {
   await section('AI3 speaking', speakingLiveTests);
 }
 
+// ───────────────────────── owner-review-check (free; owner request 10 Dec 2026) ─────────────────────────
+// "Owner reviewed - ready for audio testing": proves on production that (a) a clean existing draft (status code_validated, no open
+// critical/high finding) reports canMark, (b) a draft that has NOT passed the automatic checks, or has a blocking finding, is refused with
+// 409, and (c) with QA_MARK_VERSION_ID (the owner's named clean draft) the mark unlocks a card test, which is started and at once abandoned
+// (no model call, no turn). Without that variable nothing is written. Ids, statuses and counts only.
+async function ownerReviewCheck() {
+  const list = await admin.get(`${AICC}/assets?skill=speaking&assetType=speaking_scenario&take=200`);
+  const items = list?.items ?? list ?? [];
+  const rows = [];
+  for (const a of items.slice(0, 60)) {
+    const d = await adminTry(`${AICC}/assets/${a.id}`);
+    for (const v of (d?.versions ?? []).slice(0, 3)) {
+      const o = await adminTry(`${AICC}/speaking/versions/${v.id}/owner-review`);
+      rows.push({ asset: a.id, version: v.id, status: v.status, marked: o?.marked ?? null, canMark: o?.canMark ?? null, reason: o?.reason ?? o?.error ?? null });
+    }
+  }
+  const clean = rows.filter((r) => r.status === 'code_validated' && r.canMark);
+  const notReady = rows.filter((r) => r.status === 'draft' || r.status === 'blocked' || r.canMark === false && !r.marked && r.status !== 'pass' && r.status !== 'pass_with_minor_findings');
+  report.data.ownerReview = { versions: rows.length, clean: clean.length, refusedSample: notReady.slice(0, 5).map((r) => ({ version: r.version, status: r.status, reason: r.reason })) };
+  check('OR1', `${rows.length} Speaking versions read; ${clean.length} clean drafts could be marked now (automatic checks passed, no blocking finding)`, clean.length > 0 ? 'PASS' : 'INFO');
+  const blockedRow = rows.find((r) => r.status !== 'code_validated' && r.canMark === false && !r.marked && !/already passed the independent review/.test(r.reason ?? ''));
+  if (blockedRow) {
+    let code = null;
+    try { await admin.post(`${AICC}/speaking/versions/${blockedRow.version}/owner-review`, {}); } catch (error) { code = error?.status ?? null; }
+    check('OR2', `a ${blockedRow.status} version cannot be marked: HTTP ${code ?? 'none (it was accepted)'}`, code === 409 ? 'PASS' : 'FAIL');
+  } else check('OR2', 'no version that has not passed the automatic checks was found to try', 'INFO');
+  const target = (process.env.QA_MARK_VERSION_ID || '').trim();
+  if (!target) return;
+  const marked = await admin.post(`${AICC}/speaking/versions/${target}/owner-review`, {});
+  check('OR3', `version ${target} marked: ${marked?.marked} by ${marked?.markedBy ?? '?'} at ${marked?.markedAt ?? '?'}`, marked?.marked === true);
+  const started = await admin.post(`${AICC}/speaking/versions/${target}/card-tests`, {});
+  check('OR4', `card test ${started?.id} started on the marked version (${started?.status}); no model call made`, started?.status === 'in_progress');
+  if (started?.id) { await admin.post(`${AICC}/speaking/card-tests/${started.id}/abandon`, {}); check('OR5', 'the test was abandoned straight away (kept and audited, never a pass or fail)', 'INFO'); }
+}
+
 const PHASES = {
   inventory,
+  'owner-review-check': ownerReviewCheck,
   'audit-inventory': auditInventory,
   'fix-pharmacy': fixPharmacy,
   bulk,

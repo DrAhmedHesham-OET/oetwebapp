@@ -16,6 +16,7 @@ on:
         default: inventory
         options:
           - inventory
+          - owner-review-check
           - audit-inventory
           - fix-pharmacy
           - fix-inhaler
@@ -108,6 +109,7 @@ jobs:
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
+          QA_MARK_VERSION_ID: ${{ github.event.inputs.version_id }}
           QA_PUBLISH_CHOICES: ${{ secrets.QA_PUBLISH_CHOICES }}
           QA_REPEATS: ${{ github.event.inputs.repeats }}
           QA_MAX_USD: ${{ github.event.inputs.max_usd }}

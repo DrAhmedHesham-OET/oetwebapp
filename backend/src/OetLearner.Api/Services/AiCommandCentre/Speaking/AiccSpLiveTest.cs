@@ -174,8 +174,8 @@ public sealed class AiccSpLiveTestService(
         if (sdp.Length > 128_000) throw ApiException.Validation("live_voice_sdp_too_large", "The WebRTC SDP offer is too large.");
 
         var (asset, version, scenario) = await AiccSpDocs.LoadScenarioAsync(db, versionId, ct);
-        if (!AiccSpCardTestService.TestableStatuses.Contains(version.Status))
-            throw ApiException.Conflict("aicc_sp_test_state", $"Only a reviewed version can be tested; this one is {version.Status}. Run the review first.");
+        if (!AiccSpCardTestService.TestableStatuses.Contains(version.Status) && !await AiccSpOwnerReviewService.IsMarkedAsync(db, version, ct))
+            throw ApiException.Conflict("aicc_sp_test_state", $"Only a reviewed version can be tested; this one is {version.Status}. Run the review, or mark it Owner reviewed once its automatic checks pass.");
         // The same master switches and daily limit as every other paid Speaking Factory action.
         await spendGuard.EnsureCanSpendAsync(AiccSkills.Speaking, AiccPurposes.Simulation, ct);
 

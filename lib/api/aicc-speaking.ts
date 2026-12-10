@@ -463,6 +463,12 @@ export const speakingApi = {
   replay: (sourceTranscriptId: string, versionId: string) =>
     jsonPost<SpDoc<SpTranscriptBody>>(`${base}/speaking/replay`, { sourceTranscriptId, versionId }, { timeoutMs: 290_000 }),
 
+  /** Owner reviewed - ready for audio testing: a free mark on this exact version that only unlocks "Test this card". */
+  ownerReview: (versionId: string) =>
+    apiClient.get<{ marked: boolean; canMark: boolean; reason: string | null; markedBy: string | null; markedAt: string | null }>(`${base}/speaking/versions/${enc(versionId)}/owner-review`),
+  markOwnerReviewed: (versionId: string) =>
+    jsonPost<{ marked: boolean; canMark: boolean; reason: string | null; markedBy: string | null; markedAt: string | null }>(`${base}/speaking/versions/${enc(versionId)}/owner-review`),
+
   startCardTest: (versionId: string) => jsonPost<SpDoc<SpCardTestBody>>(`${base}/speaking/versions/${enc(versionId)}/card-tests`),
   /** `prepSeconds` and `speakSeconds` are the exam-style countdowns (the live test settings), shown by the text test for information only. */
   cardTests: (versionId: string) =>

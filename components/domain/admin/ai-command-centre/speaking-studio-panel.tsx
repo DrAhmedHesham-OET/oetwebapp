@@ -93,6 +93,52 @@ function VoiceAssign({ versionId, status, canEdit, onAssigned }: { versionId: st
   );
 }
 
+/** Owner reviewed - ready for audio testing (owner request, 10 Dec 2026). Free: no model runs. It unlocks Test this card for this exact version only;
+ *  approval and publishing stay separate, and saving an edit makes a new version that needs the mark again. */
+function OwnerReviewBox({ versionId, canEdit, state }: { versionId: string; canEdit: boolean; state: { data: { marked: boolean; canMark: boolean; reason: string | null; markedBy: string | null; markedAt: string | null } | null; reload: () => void } }) {
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const o = state.data;
+  if (!o) return null;
+  async function mark() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await speakingApi.markOwnerReviewed(versionId);
+      setConfirm(false);
+      state.reload();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (o.marked) {
+    return (
+      <Notice tone="ok">
+        Owner reviewed - ready for audio testing. Marked by {o.markedBy ?? 'an admin'} {o.markedAt ? formatTime(o.markedAt) : ''}. This only unlocks the tests below; approval and publishing are separate, and the AI review is still available.
+      </Notice>
+    );
+  }
+  if (!o.canMark) return o.reason ? <p className="text-xs text-admin-fg-muted">Owner review: {o.reason}</p> : null;
+  return (
+    <div className="space-y-2 rounded-md border border-admin-border p-3 text-sm">
+      <p className="font-medium">Owner reviewed - ready for audio testing</p>
+      <p className="text-xs text-admin-fg-muted">The free automatic checks passed. If you reviewed this exact card outside the platform you can unlock the tests below without a paid AI review. This does not approve or publish it.</p>
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      {canEdit ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> I reviewed this exact version
+          </label>
+          <Button size="sm" disabled={busy || !confirm} onClick={() => void mark()}>Owner reviewed - ready for audio testing</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Workbench({
   assetId,
   readiness,
@@ -131,6 +177,7 @@ function Workbench({
   }, [assetId, scrollKey]);
   const analysis = useAccData<{ id: string; a: SpAnalysis } | null>(async () => (current ? { id: current, a: await speakingApi.analysis(current) } : null), `an:${current ?? 'none'}`);
   const content = useAccData(async () => (current ? { id: current, c: await aiCommandCentreApi.version(current) } : null), `ct:${current ?? 'none'}`);
+  const ownerReview = useAccData(async () => (current ? await speakingApi.ownerReview(current) : null), `or:${current ?? 'none'}:${ver?.status ?? ''}`);
   const shownAnalysis = analysis.data && analysis.data.id === current ? analysis.data.a : null;
   const shownContent = content.data && content.data.id === current ? content.data.c : null;
 
@@ -274,8 +321,9 @@ function Workbench({
           {tab === 'variants' ? <SpeakingVariants versionId={current} canEdit={canEdit} onOpen={onOpenAsset} /> : null}
           {tab === 'test' ? (
             <div className="space-y-4">
-              <SpeakingCardTest versionId={current} versionStatus={ver.status} maxTurns={readiness?.cardTestMaxTurns ?? 20} canEdit={canEdit} />
-              <SpeakingLiveTest versionId={current} versionStatus={ver.status} canEdit={canEdit} />
+              <OwnerReviewBox versionId={current} canEdit={canEdit} state={ownerReview} />
+              <SpeakingCardTest versionId={current} versionStatus={ver.status} ownerReviewed={ownerReview.data?.marked === true} maxTurns={readiness?.cardTestMaxTurns ?? 20} canEdit={canEdit} />
+              <SpeakingLiveTest versionId={current} versionStatus={ver.status} ownerReviewed={ownerReview.data?.marked === true} canEdit={canEdit} />
             </div>
           ) : null}
           {tab === 'publish' ? <SpeakingPublish assetId={assetId} versionId={current} versionStatus={ver.status} isSuper={isSuper} onChanged={() => detail.reload()} /> : null}

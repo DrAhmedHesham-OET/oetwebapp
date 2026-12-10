@@ -105,6 +105,15 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await tests.StartAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
+        // Owner reviewed - ready for audio testing: a free, person-made mark on this exact version that only unlocks the two tests above (no model call).
+        g.MapGet("/speaking/versions/{versionId}/owner-review", async (string versionId, IAiccSpOwnerReviewService svc, CancellationToken ct)
+                => Results.Ok(await svc.GetAsync(versionId, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/speaking/versions/{versionId}/owner-review", async (string versionId, HttpContext http, IAiccSpOwnerReviewService svc, CancellationToken ct)
+                => Results.Ok(await svc.MarkAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         // The two exam-style countdowns (the live test's preparation and speaking settings) travel with the list; the text test shows them for information only.
         g.MapGet("/speaking/versions/{versionId}/card-tests", async (string versionId, IAiccSpCardTestService tests, CancellationToken ct)
                 => Results.Ok(new
