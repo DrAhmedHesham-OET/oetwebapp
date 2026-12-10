@@ -23,6 +23,8 @@ public static class FreeTrialEndpoints
 
     public sealed record UpgradeClickRequest(string? Source);
 
+    public sealed record IpCheckRequest(string? Ip, string? Drill);
+
     public static IEndpointRouteBuilder MapFreeTrialEndpoints(this IEndpointRouteBuilder app)
     {
         var learner = app.MapGroup("/v1/free-trial")
@@ -118,6 +120,35 @@ public static class FreeTrialEndpoints
         // On-demand proof (admin click only, never CI or a schedule): invented learners through the real rules, then read-only audits of the live tables.
         admin.MapPost("/self-check", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.RunSelfCheckAsync(ct)))
             .WithAdminRead("AdminBillingRead");
+
+        // Owner brief 10 Dec 2026 (ProxyCheck acceptance): an on-demand, admin-only lookup of ONE public address through the real provider adapter and
+        // parser, or a failure drill (a deliberately wrong key, a 1 ms deadline). It spends at most one lookup of the free allowance per click, never
+        // runs on a schedule or in CI, never touches the saved key, the cache or any learner, and answers only the verdict (the address is masked).
+        admin.MapPost("/ip-check", async (IpCheckRequest request, ProxycheckIpIntelligenceService proxycheck, CancellationToken ct) =>
+            {
+                if (!IpinfoIpIntelligenceService.TryNormalizePublicIp(request.Ip, out var ip))
+                    throw ApiException.Validation("ip_not_public", "Give one public IPv4 or IPv6 address.");
+                var drill = request.Drill?.Trim().ToLowerInvariant();
+                var outcome = string.IsNullOrEmpty(drill) ? await proxycheck.CheckAsync(ip, ct) : await proxycheck.DrillAsync(ip, drill, ct);
+                var intel = outcome.Intel;
+                var masked = ip.Contains(':') ? ip[..Math.Max(0, ip.LastIndexOf(':'))] + ":*" : ip[..ip.LastIndexOf('.')] + ".*";
+                return Results.Ok(new
+                {
+                    address = masked,
+                    drill,
+                    verified = outcome.Verified,
+                    failureCode = outcome.FailureCode,
+                    anonymizer = intel?.IsAnonymizer,
+                    tor = intel?.IsTor,
+                    vpn = intel?.IsVpn,
+                    proxy = intel?.IsProxy,
+                    datacenter = intel?.IsDatacenter,
+                    risk = intel?.Risk,
+                    confidence = intel?.Confidence,
+                    wouldRefuseTrial = outcome.Verified ? intel?.IsAnonymizer == true : Tunables.FreeTrialVpnFailClosed.Value,
+                });
+            })
+            .WithAdminWrite("AdminSystemAdmin");
 
         admin.MapGet("/device-protection", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetDeviceProtectionAsync(ct)))
             .WithAdminRead("AdminBillingRead");

@@ -27,12 +27,14 @@ public static class TurnstileSurfaces
     public const string SignUp = "signup";
     public const string SignIn = "signin";
     public const string TrialClaim = "trial_claim";
+    public const string AdsGuest = "ads_guest";
 
     public static bool SurfaceOn(string surface) => surface switch
     {
         SignUp => Tunables.TurnstileOnSignUp.Value,
         SignIn => Tunables.TurnstileOnSignIn.Value,
         TrialClaim => Tunables.TurnstileOnTrialClaim.Value,
+        AdsGuest => Tunables.TurnstileOnAdsGuest.Value,
         _ => false,
     };
 }

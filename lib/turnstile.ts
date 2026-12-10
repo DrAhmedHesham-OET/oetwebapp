@@ -8,7 +8,7 @@
  */
 import { env } from './env';
 
-export type TurnstileAction = 'register' | 'sign-in' | 'trial-claim';
+export type TurnstileAction = 'register' | 'sign-in' | 'trial-claim' | 'ads-checkout';
 
 interface TurnstileConfig {
   enabled: boolean;
@@ -16,6 +16,7 @@ interface TurnstileConfig {
   signUp: boolean;
   signIn: boolean;
   trialClaim: boolean;
+  adsGuest?: boolean;
 }
 
 interface TurnstileApi {
@@ -45,11 +46,11 @@ export class TurnstileUnavailableError extends Error {
 async function loadConfig(): Promise<TurnstileConfig> {
   try {
     const response = await fetch(`${env.apiBaseUrl}/v1/auth/turnstile-config`, { credentials: 'include' });
-    if (!response.ok) return { enabled: false, siteKey: null, signUp: false, signIn: false, trialClaim: false };
+    if (!response.ok) return { enabled: false, siteKey: null, signUp: false, signIn: false, trialClaim: false, adsGuest: false };
     return (await response.json()) as TurnstileConfig;
   } catch {
     // The server enforces regardless; a page that cannot read the config simply sends no token and the server decides.
-    return { enabled: false, siteKey: null, signUp: false, signIn: false, trialClaim: false };
+    return { enabled: false, siteKey: null, signUp: false, signIn: false, trialClaim: false, adsGuest: false };
   }
 }
 
@@ -79,7 +80,7 @@ function loadScript(): Promise<TurnstileApi> {
 
 function actionEnabled(config: TurnstileConfig, action: TurnstileAction): boolean {
   if (!config.enabled || !config.siteKey) return false;
-  return action === 'register' ? config.signUp : action === 'sign-in' ? config.signIn : config.trialClaim;
+  return action === 'register' ? config.signUp : action === 'sign-in' ? config.signIn : action === 'ads-checkout' ? config.adsGuest === true : config.trialClaim;
 }
 
 /** True when the server asks for a token for this action. */

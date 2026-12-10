@@ -32,6 +32,7 @@ public static class AuthEndpoints
                     signUp = await turnstile.IsEnforcedAsync(TurnstileSurfaces.SignUp, ct),
                     signIn = await turnstile.IsEnforcedAsync(TurnstileSurfaces.SignIn, ct),
                     trialClaim = await turnstile.IsEnforcedAsync(TurnstileSurfaces.TrialClaim, ct),
+                    adsGuest = await turnstile.IsEnforcedAsync(TurnstileSurfaces.AdsGuest, ct),
                 });
             })
             .AllowAnonymous()

@@ -22,14 +22,32 @@ public sealed class ProxycheckIpIntelligenceService(
     ILogger<ProxycheckIpIntelligenceService> logger) : IIpIntelligenceService
 {
     public const string HttpClientName = "ProxycheckIpIntelligence";
+    private const string OutageCacheKey = "security:proxycheck:outage";
     private static readonly SemaphoreSlim Gate = new(8, 8);
     private static TimeSpan CacheDuration => TimeSpan.FromMinutes(Tunables.SecurityIpIntelligenceCacheMinutes.Value);
 
     public async Task<IpIntelligence?> LookupAsync(string? ipAddress, CancellationToken ct)
         => (await CheckAsync(ipAddress, ct)).Intel;
 
-    public async Task<IpLookupOutcome> CheckAsync(string? ipAddress, CancellationToken ct)
+    public Task<IpLookupOutcome> CheckAsync(string? ipAddress, CancellationToken ct)
+        => CoreAsync(ipAddress, null, null, ct);
+
+    /// <summary>
+    /// Admin-only failure drill (owner brief 10 Dec 2026: "test invalid keys and timeouts"): runs the real lookup and parser with a deliberately
+    /// wrong key or a 1 ms deadline, never reading or writing the lookup cache or the quota/key outage memory, so the live settings, the saved
+    /// key and every learner are unaffected. Not reachable from any learner route.
+    /// </summary>
+    public Task<IpLookupOutcome> DrillAsync(string? ipAddress, string drill, CancellationToken ct)
+        => drill switch
+        {
+            "invalid_key" => CoreAsync(ipAddress, "invalid-key-drill-0000000000", null, ct),
+            "timeout" => CoreAsync(ipAddress, null, TimeSpan.FromMilliseconds(1), ct),
+            _ => throw new ArgumentException("drill must be 'invalid_key' or 'timeout'.", nameof(drill)),
+        };
+
+    private async Task<IpLookupOutcome> CoreAsync(string? ipAddress, string? keyOverride, TimeSpan? timeoutOverride, CancellationToken ct)
     {
+        var drill = keyOverride is not null || timeoutOverride is not null;
         if (!IpinfoIpIntelligenceService.TryNormalizePublicIp(ipAddress, out var ip))
         {
             // A private or loopback address (local development, an internal hop) has nothing to look up: not a failure.
@@ -37,16 +55,25 @@ public sealed class ProxycheckIpIntelligenceService(
         }
 
         var settings = (await settingsProvider.GetAsync(ct)).IpIntelligence;
+        var apiKey = keyOverride ?? settings.ProxycheckApiKey;
         if (!string.Equals(settings.Provider, IpIntelligenceProviders.Proxycheck, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(settings.ProxycheckApiKey))
+            || string.IsNullOrWhiteSpace(apiKey))
         {
             return IpLookupOutcome.Fail("not_configured");
         }
 
         var cacheKey = $"security:proxycheck:{ip}";
-        if (cache.TryGetValue<IpIntelligence>(cacheKey, out var cached) && cached is not null)
+        if (!drill && cache.TryGetValue<IpIntelligence>(cacheKey, out var cached) && cached is not null)
         {
             return IpLookupOutcome.Ok(cached);
+        }
+
+        // Free-allowance protection (owner brief 10 Dec 2026): once the provider says the quota or the key is the problem, every address would
+        // fail the same way, so the failure is remembered for a minute instead of spending a call (and a request's time) on each learner.
+        // The one-time trial treats it as an unverified check and defers the free start without touching credits; paid access never reads this.
+        if (!drill && cache.TryGetValue<string>(OutageCacheKey, out var outage) && outage is not null)
+        {
+            return IpLookupOutcome.Fail(outage);
         }
 
         if (!await Gate.WaitAsync(TimeSpan.FromSeconds(2), ct))
@@ -57,9 +84,11 @@ public sealed class ProxycheckIpIntelligenceService(
 
         try
         {
-            var url = $"v3/{Uri.EscapeDataString(ip)}?key={Uri.EscapeDataString(settings.ProxycheckApiKey!)}";
+            var url = $"v3/{Uri.EscapeDataString(ip)}?key={Uri.EscapeDataString(apiKey!)}";
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (timeoutOverride is { } limit) deadline.CancelAfter(limit);
             using var response = await httpClientFactory.CreateClient(HttpClientName)
-                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
 
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
             var root = doc.RootElement;
@@ -71,6 +100,7 @@ public sealed class ProxycheckIpIntelligenceService(
                     : (int)response.StatusCode is 401 or 403 ? "key_rejected"
                     : "provider_error";
                 logger.LogWarning("ProxyCheck lookup not usable: provider status {Status}, http {Http}.", status ?? "(none)", (int)response.StatusCode);
+                if (!drill && code is "quota_or_rate_limit" or "key_rejected") cache.Set(OutageCacheKey, code, TimeSpan.FromSeconds(60));
                 return IpLookupOutcome.Fail(code);
             }
 
@@ -121,7 +151,7 @@ public sealed class ProxycheckIpIntelligenceService(
                 Risk: Int("risk"),
                 Confidence: confidence);
 
-            cache.Set(cacheKey, intel, CacheDuration);
+            if (!drill) cache.Set(cacheKey, intel, CacheDuration);
             return IpLookupOutcome.Ok(intel);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

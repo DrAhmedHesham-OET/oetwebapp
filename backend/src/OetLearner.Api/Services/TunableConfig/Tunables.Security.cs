@@ -261,11 +261,15 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> TurnstileOnSignIn = Bool(
         "security.turnstile_signin", AreaSecurity, "Turnstile on sign-in",
-        "Require a Turnstile token to sign in with a password (default on). If Cloudflare itself cannot be reached, sign-in is allowed so paid learners are never locked out; a missing or invalid token is always refused.", true);
+        "Require a Turnstile token to sign in with a password (default OFF, owner brief 10 Dec 2026, so a paid learner or an app is never locked out of ordinary sign-in; the other sign-in protections stay on). Switch it on here if a sign-in attack needs it. When on and Cloudflare itself cannot be reached, sign-in is allowed; a missing or invalid token is always refused.", false);
 
     public static readonly Tunable<bool> TurnstileOnTrialClaim = Bool(
         "security.turnstile_trial_claim", AreaSecurity, "Turnstile on the free-trial claim",
         "Require a Turnstile token to claim the one-time free trial (default on). No credits are granted when the check cannot be made.", true);
+
+    public static readonly Tunable<bool> TurnstileOnAdsGuest = Bool(
+        "security.turnstile_ads_guest", AreaSecurity, "Turnstile on guest registration (ads checkout)",
+        "Require a Turnstile token before the ads page sends a guest the e-mail code that starts guest registration and checkout (default on). Only the code request is checked: the payment, the code entry and the return from a payment page are never interrupted.", true);
 
     public static readonly Tunable<IReadOnlyList<string>> TurnstileAllowedHostnames = Csv(
         "security.turnstile_allowed_hostnames", AreaSecurity, "Turnstile allowed hostnames",

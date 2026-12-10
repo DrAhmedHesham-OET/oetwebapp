@@ -4,6 +4,7 @@
  * preview, account setup, the secure resume link and Admin > Marketing > Ads landing page.
  * Every call goes through the shared API client (same proxy, headers, retries and ApiError shape).
  */
+import { acquireTurnstileToken, TURNSTILE_HEADER } from '../turnstile';
 import { apiRequest } from './client';
 import { isPaperEligibleProfession } from '../billing/exam-format';
 import type { AuthSession } from '../types/auth';
@@ -277,16 +278,20 @@ export async function fetchAdsFormToken(): Promise<string> {
   return str(response?.token);
 }
 
-export function sendAdsCheckoutCode(body: {
+export async function sendAdsCheckoutCode(body: {
   fullName: string;
   email: string;
   formToken: string;
   website: string;
   context: AdsCheckoutContext;
 }): Promise<AdsCodeChallenge> {
+  // Owner brief 10 Dec 2026: guest registration is protected by a single-use Turnstile token, checked by the server on this request only
+  // (never on the payment). `null` means the server has the check off for this surface.
+  const token = await acquireTurnstileToken('ads-checkout');
   return apiRequest<AdsCodeChallenge>('/v1/public/ads/checkout/send-code', {
     method: 'POST',
     body: JSON.stringify(body),
+    ...(token ? { headers: { [TURNSTILE_HEADER]: token } } : {}),
   }, { maxRetries: 0 });
 }
 

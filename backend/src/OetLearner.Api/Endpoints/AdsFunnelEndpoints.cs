@@ -44,7 +44,8 @@ public static class AdsFunnelEndpoints
                 http.Items["otp_email"] = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
                 return Results.Ok(await service.SendCodeAsync(request, ct));
             })
-            .RequireRateLimiting("AuthOtpSend");
+            .RequireRateLimiting("AuthOtpSend")
+            .RequireTurnstile(OetLearner.Api.Security.TurnstileSurfaces.AdsGuest, "ads-checkout");
 
         // 7.4 Resend (cooldown + a cap per checkout attempt).
         pub.MapPost("/checkout/resend", async (AdsResendCodeRequest request, AdsCheckoutService service, CancellationToken ct)
