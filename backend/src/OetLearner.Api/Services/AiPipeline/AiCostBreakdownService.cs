@@ -916,6 +916,12 @@ public sealed class AiCostBreakdownService(
         // One canonical window per grant (AiCreditCalculator): a newer grant on the same provider replaces the older one from
         // its own start, so overlapping grants can never count the same call twice.
         var asOf = DateTimeOffset.UtcNow;
+        // The remaining balance comes from the same calculator as the Admin page, the credit guard, the report and the Command
+        // Centre, so a provider-confirmed Console reading anchors it here too (credit audit reconciliation, 10 Dec 2026: this
+        // dashboard alone ignored the anchor and read about $7 higher than every other surface).
+        var priced = (await AiCreditCalculator.ComputeAsync(db, AiCreditGrantKinds.ApiCredit, asOf, ct))
+            .GroupBy(b => b.Grant.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var views = new List<PromoGrantCost>(grants.Count);
         foreach (var byProvider in grants.GroupBy(g => g.ProviderCode, StringComparer.OrdinalIgnoreCase))
         foreach (var w in AiCreditCalculator.Windows(byProvider, asOf))
@@ -938,7 +944,9 @@ public sealed class AiCostBreakdownService(
                 grant.Note,
                 ConsumedInWindowUsd: Math.Max(0m, consumedTotal - consumedBefore),
                 ConsumedTotalUsd: consumedTotal,
-                RemainingUsd: live ? Math.Max(0m, grant.GrantUsd - total) : 0m,
+                RemainingUsd: priced.TryGetValue(grant.Id, out var balance)
+                    ? balance.RemainingUsd
+                    : live ? Math.Max(0m, grant.GrantUsd - total) : 0m,
                 OverflowUsd: Math.Max(0m, total - grant.GrantUsd)));
         }
 

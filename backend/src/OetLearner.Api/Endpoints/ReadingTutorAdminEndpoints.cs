@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Services.Reading;
 
 namespace OetLearner.Api.Endpoints;
@@ -204,6 +205,9 @@ public static class ReadingTutorAdminEndpoints
                 ReadingRevisionHoldReleaseRequest body,
                 HttpContext http,
                 IReadingGradingService grading,
+                IReadingAttemptService attempts,
+                OetLearner.Api.Data.LearnerDbContext db,
+                OetLearner.Api.Services.NotificationService notifications,
                 CancellationToken ct) =>
             {
                 if (body is null || string.IsNullOrWhiteSpace(body.Reason))
@@ -212,6 +216,35 @@ public static class ReadingTutorAdminEndpoints
                 try
                 {
                     var graded = await grading.ReleaseRevisionHoldAsync(attemptId, body, CurrentUserId(http), ct);
+
+                    // Owner decision R8 (10 Dec 2026): the effects a normal submit has (assignment, achievement, Error DNA) and a
+                    // one-time "your result is ready" notice. The notice is keyed by the attempt, so a release repeated after a
+                    // timeout never tells the candidate twice; a failure here never undoes the release.
+                    await attempts.ApplyReleaseFollowUpsAsync(attemptId, graded, ct);
+                    try
+                    {
+                        var owner = await db.ReadingAttempts.AsNoTracking()
+                            .Where(a => a.Id == attemptId)
+                            .Select(a => new { a.UserId, a.PaperId })
+                            .FirstOrDefaultAsync(ct);
+                        if (owner is not null)
+                        {
+                            await notifications.CreateForLearnerAsync(
+                                OetLearner.Api.Domain.NotificationEventKey.LearnerReadingResultReleased,
+                                owner.UserId,
+                                "reading_attempt",
+                                attemptId,
+                                "released",
+                                new Dictionary<string, object?> { ["attemptId"] = attemptId, ["paperId"] = owner.PaperId },
+                                ct);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // The result is saved and visible; a missed notice is not worth failing the release.
+                        _ = ex;
+                    }
+
                     return Results.Ok(new
                     {
                         attemptId,
@@ -286,6 +319,115 @@ public static class ReadingTutorAdminEndpoints
                 OetLearner.Api.Data.LearnerDbContext db,
                 CancellationToken ct) =>
                 Results.Json(await ReadingRevisionSafetyReport.BuildAsync(db, ct), RevisionExportJson)), isAdmin);
+
+            // ── Held-attempt review plan (owner decision R5, 10 Dec 2026) ───────────────────────────────────────
+            // One row per attempt that is held because its paper was republished mid-attempt: where it stands and what the next
+            // step is. Ids, states and counts only (no learner identity, answer or key). Read-only; each release stays a separate,
+            // reviewed, audited action (POST .../revision-hold/release): there is no batch release.
+            Read(group.MapGet("/revision-hold/plan", async (
+                OetLearner.Api.Data.LearnerDbContext db,
+                IReadingGradingService grading,
+                CancellationToken ct) =>
+            {
+                var ids = await db.ReadingAttempts.AsNoTracking()
+                    .Where(a => a.RequiresAdminReview && a.RawScore == null && a.AdminReviewReason != null
+                        && a.AdminReviewReason.StartsWith("paper_revision_changed"))
+                    .OrderBy(a => a.StartedAt)
+                    .Select(a => new { a.Id, a.StartedAt, a.LastActivityAt })
+                    .Take(500)
+                    .ToListAsync(ct);
+                var rows = new List<object>(ids.Count);
+                var byCategory = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var held in ids)
+                {
+                    var view = await grading.GetRevisionHoldAsync(held.Id, ct);
+                    if (view is null) continue;
+                    var category = view.CanRelease ? "needs_reviewed_key"
+                        : view.SnapshotUsable ? "stored_keys_can_mark"
+                        : view.MissingFromCurrentPaperCount > 0 ? "answered_question_not_in_paper"
+                        : view.Marked ? "already_marked" : "not_releasable";
+                    byCategory[category] = byCategory.GetValueOrDefault(category) + 1;
+                    rows.Add(new
+                    {
+                        attempt_id = view.AttemptId,
+                        paper_id = view.PaperId,
+                        status = view.Status,
+                        started_at = held.StartedAt,
+                        last_activity_at = held.LastActivityAt,
+                        pinned_revision_id = view.PinnedRevisionId,
+                        current_revision_id = view.CurrentRevisionId,
+                        answered = view.AnsweredCount,
+                        missing_from_current_paper = view.MissingFromCurrentPaperCount,
+                        snapshot_available = view.SnapshotAvailable,
+                        snapshot_usable = view.SnapshotUsable,
+                        can_release = view.CanRelease,
+                        category,
+                        next_step = view.NextStep,
+                    });
+                }
+
+                return Results.Json(new
+                {
+                    captured_at = DateTimeOffset.UtcNow,
+                    held = rows.Count,
+                    by_category = byCategory,
+                    note = "Read-only. Review each attempt against the question the learner saw, then release it one by one with a reviewed key per answered question; there is no batch release. Time, answers and credits are never changed by a release.",
+                    attempts = rows,
+                }, RevisionExportJson);
+            }), isAdmin);
+
+            // ── Safe coverage of the published papers' stored revision copies (gate G1) ─────────────────────────
+            // dryRun (the default) reports what would be written; applying also needs the typed confirmation. A paper whose
+            // rows cannot be proved unchanged since it was published is reported unsafe and left alone: nothing is invented.
+            Write(group.MapPost("/revision-snapshots/backfill", async (
+                ReadingSnapshotBackfillRequest body,
+                HttpContext http,
+                OetLearner.Api.Data.LearnerDbContext db,
+                CancellationToken ct) =>
+            {
+                var dryRun = body?.DryRun ?? true;
+                if (!dryRun && !string.Equals(body?.Confirm?.Trim(), "BACKFILL READING SNAPSHOTS", StringComparison.Ordinal))
+                    return new ApiErrorResult(400, "reading_snapshot_backfill_confirmation_required", "Type \"BACKFILL READING SNAPSHOTS\" to confirm; nothing was changed.");
+                var result = await ReadingSnapshotBackfill.RunAsync(db, body?.PaperIds, dryRun, CurrentUserId(http), ct);
+                return Results.Json(result, RevisionExportJson);
+            }), isAdmin);
+
+            // ── Guarded apply of reviewed corrections, with backup and rollback (owner decision R1; gate G4) ────
+            // Preview by default. An apply needs reading.guarded_apply_enabled ON, the recorded written-approval reference, the
+            // typed confirmation and the plan hash of a fresh preview. Off by default; see ReadingCorrectionApplyService.
+            Write(group.MapPost("/correction-apply", async (
+                ReadingCorrectionApplyRequest body,
+                HttpContext http,
+                IReadingCorrectionApplyService apply,
+                CancellationToken ct) =>
+            {
+                try
+                {
+                    var result = await apply.RunAsync(body, CurrentUserId(http), ct);
+                    return Results.Json(result, RevisionExportJson);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(409, ErrorCodeOf(ex, "reading_correction_apply_rejected"), ApiErrorResult.SafeMessage(ex, "The apply request was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
+
+            Write(group.MapPost("/correction-rollback", async (
+                ReadingCorrectionRollbackRequest body,
+                HttpContext http,
+                IReadingCorrectionApplyService apply,
+                CancellationToken ct) =>
+            {
+                try
+                {
+                    var result = await apply.RollbackAsync(body, CurrentUserId(http), ct);
+                    return Results.Json(result, RevisionExportJson);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return new ApiErrorResult(409, ErrorCodeOf(ex, "reading_correction_rollback_rejected"), ApiErrorResult.SafeMessage(ex, "The rollback request was rejected.")) { Exception = ex };
+                }
+            }), isAdmin);
 
             // ── Guarded DRY RUN of the Part A correction package (owner hold, 9 Dec 2026) ───────────────────────
             // Posts the package proposal rows, compares them with the live stored data and reports what a guarded apply WOULD
@@ -375,7 +517,20 @@ public static class ReadingTutorAdminEndpoints
         if (isAdmin) builder.WithAdminRead("AdminAssessmentResultsRead");
     }
 
+    /// <summary>The leading <c>code:</c> of one of this assembly's refusal messages, or the fallback code.</summary>
+    private static string ErrorCodeOf(Exception ex, string fallback)
+    {
+        var message = ex.Message;
+        var colon = message.IndexOf(':');
+        if (colon <= 0 || colon > 64) return fallback;
+        var code = message[..colon];
+        return code.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_') ? code : fallback;
+    }
+
     private static string CurrentUserId(HttpContext http)
         => http.User.FindFirstValue(ClaimTypes.NameIdentifier)
            ?? throw new InvalidOperationException("Authenticated user id is required.");
 }
+
+/// <summary>Body of POST /v1/admin/reading/revision-snapshots/backfill: dryRun defaults to true; applying needs the typed confirmation.</summary>
+public sealed record ReadingSnapshotBackfillRequest(IReadOnlyList<string>? PaperIds, bool? DryRun, string? Confirm);

@@ -37,6 +37,12 @@ public static class ListeningIntegrityAdminEndpoints
             CancellationToken ct) =>
             Results.Ok(await service.BuildReportAsync(ct)));
 
+        // R9 (owner decisions of 10 Dec 2026): counts of attempts exposed to the republish-mid-attempt risk. Read-only.
+        group.MapGet("/revision-risk", async (
+            OetLearner.Api.Data.LearnerDbContext db,
+            CancellationToken ct) =>
+            Results.Ok(await ListeningRevisionRiskReport.BuildAsync(db, ct)));
+
         group.MapPost("/grading-self-check", async (
             IListeningIntegrityService service,
             CancellationToken ct) =>

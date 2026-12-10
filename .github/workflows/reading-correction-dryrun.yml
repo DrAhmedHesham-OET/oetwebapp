@@ -2,16 +2,18 @@ name: reading-correction-dryrun
 
 # Owner-ordered (10 Dec 2026) READ-ONLY dry run of the Reading Part A correction package RPA-2026-12-09-v2 against production
 # (AGENTS.md "Reading attempts on a republished paper"). Manual dispatch only: never add a push, pull_request or schedule
-# trigger. It changes nothing: the endpoint has no apply path. Rows come from the temporary secrets QA_RPA_ROWS_1..3.
+# trigger. The dry run changes nothing: its endpoint has no apply path. Rows come from the temporary secrets QA_RPA_ROWS_1..3.
+# Phases safety / backfill-preview / apply-preview are read-only; backfill-apply writes ONLY stored revision copies (owner decisions
+# of 10 Dec 2026, scripts/qa/reading-gates.mjs). No phase applies a correction: that needs the owner's separate written G4 approval.
 on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'dryrun (766 rows) or hidden-check (which Sample 1 papers are visible or Published)'
+        description: 'dryrun (766 rows), hidden-check, unpublish-sample1; owner decisions 10 Dec 2026: safety (G1 evidence, read-only), backfill-preview (read-only), backfill-apply (writes stored revision copies only), apply-preview (G3, read-only)'
         required: true
         type: choice
         default: dryrun
-        options: [dryrun, hidden-check, unpublish-sample1]
+        options: [dryrun, hidden-check, unpublish-sample1, safety, backfill-preview, backfill-apply, apply-preview]
 
 permissions:
   contents: read
@@ -38,4 +40,4 @@ jobs:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: |
-          case "${{ github.event.inputs.phase }}" in hidden-check) node scripts/qa/reading-hidden-check.mjs;; unpublish-sample1) node scripts/qa/reading-sample1-unpublish.mjs;; *) node scripts/qa/reading-correction-dryrun.mjs;; esac
+          case "${{ github.event.inputs.phase }}" in hidden-check) node scripts/qa/reading-hidden-check.mjs;; unpublish-sample1) node scripts/qa/reading-sample1-unpublish.mjs;; safety|backfill-preview|backfill-apply|apply-preview) QA_PHASE="${{ github.event.inputs.phase }}" node scripts/qa/reading-gates.mjs;; *) node scripts/qa/reading-correction-dryrun.mjs;; esac

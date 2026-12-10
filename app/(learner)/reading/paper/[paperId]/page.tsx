@@ -295,7 +295,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     setError(null);
     setContentLockedMessage(null);
     try {
-      const loadedStructure = await getReadingStructureLearner(paperId);
+      const loadedStructure = await getReadingStructureLearner(paperId, resumeAttemptId);
       setStructure(loadedStructure);
       // Secondary, non-blocking load. PDF annotations are a learner aid, not a
       // prerequisite for rendering the paper or resuming an attempt, so a slow

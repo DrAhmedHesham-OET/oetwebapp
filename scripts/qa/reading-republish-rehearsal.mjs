@@ -7,7 +7,10 @@
 //   3. republishes the COPY while both attempts are open (Unpublish -> change one answer key -> Publish),
 //   4. checks the same attempts keep their saved answers, are marked from the answer keys of the revision they started on, submit,
 //      repeat the submit with the same result, and leave every credit balance unchanged after the start,
-//   5. hides and archives the copy and purges both learners.
+//   5. (10 Dec 2026, owner decisions R3/R1) also checks FULL PINNING: the player, the question count and the post-submit review show the
+//      revision the attempt started on (the changed question keeps its old wording and key), then rehearses the guarded apply and its
+//      rollback on the copy (preview, refusal without the confirmation, apply with its backup, rollback to a new revision),
+//   6. hides and archives the copy and purges both learners.
 // No payment is made. Output: ids, statuses and counts only; never a stem, key, answer, e-mail address, password or token.
 //   node scripts/qa/reading-republish-rehearsal.mjs        env: OET_ADMIN_EMAIL/PASSWORD, SOURCE_PAPER_ID
 import { randomBytes } from 'node:crypto';
@@ -18,6 +21,7 @@ import { deriveDeviceId, syntheticEmail } from './writing-prod-qa/lib.mjs';
 
 const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
 const SOURCE = (process.env.SOURCE_PAPER_ID || '').trim();
+const NEW_STEM = 'RRH changed wording of this question';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const report = { startedAt: new Date().toISOString(), runKey: RUN_KEY, checks: [], cleanup: [], info: {} };
 
@@ -168,6 +172,9 @@ export async function main() {
       lane.target = changed.id;
       const view = await call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
       lane.answeredBefore = view.json?.answeredCount ?? null;
+      const stBefore = await call('GET', `/v1/reading-papers/papers/${testPaper}/structure`);
+      lane.stemsBefore = new Map((stBefore.json?.parts ?? []).flatMap((p) => p.questions ?? []).map((q) => [q.id, q.stem]));
+      lane.totalBefore = view.json?.totalQuestions ?? null;
       check('A6', `${lane.key}: attempt is open with saved answers before the republish`, view.ok && view.json?.status === 'InProgress' && lane.answeredBefore === lane.saved.size, `answered=${lane.answeredBefore} expected=${lane.saved.size}`);
     }
 
@@ -178,9 +185,9 @@ export async function main() {
     const fresh = await adm(() => admin.get(`/v1/admin/papers/${testPaper}/reading/structure`));
     const freshQ = (fresh.json?.parts ?? []).find((p) => p.partCode === 'A')?.questions?.find((q) => q.id === changed.id);
     const upsert = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/reading/questions`, {
-      ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify('rrh changed key'),
+      ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify('rrh changed key'), stem: NEW_STEM,
     }));
-    check('R2', 'one Part A answer key changed on the unpublished copy', upsert.ok, upsert.err);
+    check('R2', 'one Part A answer key and its wording changed on the unpublished copy', upsert.ok, upsert.err);
     // An edited question may drop back to Draft; take it through the same review chain again before the republish.
     await advanceToPublished(admin, testPaper, [{ id: changed.id, displayOrder: 'changed' }]);
     const pub2 = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/publish`));
@@ -203,6 +210,20 @@ export async function main() {
       check('P1', `${lane.key}: the same attempt resumes with every saved answer unchanged`, sameAnswers, `answered=${resumed.json?.answeredCount}`);
       check('P2', `${lane.key}: the attempt is still open and not held`, resumed.json?.status === 'InProgress' && resumed.json?.requiresAdminReview !== true);
 
+      // Full pinning (owner decision R3): the player gets the revision the attempt started on, never the changed paper.
+      const pinned = await lane.call('GET', `/v1/reading-papers/papers/${testPaper}/structure?attemptId=${lane.attemptId}`);
+      const pinnedStems = new Map((pinned.json?.parts ?? []).flatMap((p) => p.questions ?? []).map((q) => [q.id, q.stem]));
+      const sameStems = pinned.ok && lane.stemsBefore.size > 0
+        && [...lane.stemsBefore].every(([id, stem]) => pinnedStems.get(id) === stem) && pinnedStems.size === lane.stemsBefore.size;
+      check('PIN1', `${lane.key}: the player shows the revision the attempt started on (every question keeps its original wording)`, sameStems,
+        pinned.ok ? `questions=${pinnedStems.size}` : code(pinned));
+      const liveStructure = await lane.call('GET', `/v1/reading-papers/papers/${testPaper}/structure`);
+      const liveStem = (liveStructure.json?.parts ?? []).flatMap((p) => p.questions ?? []).find((q) => q.id === changed.id)?.stem;
+      check('PIN2', `${lane.key}: without the attempt id the live paper shows the new wording (so the pin is what differs)`, liveStem === NEW_STEM);
+      const resumedPinned = await lane.call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
+      check('PIN3', `${lane.key}: the attempt counts the questions of the revision it started on`,
+        lane.totalBefore !== null && resumedPinned.json?.totalQuestions === lane.totalBefore, `before=${lane.totalBefore} now=${resumedPinned.json?.totalQuestions}`);
+
       const more = qC[5];
       const extra = await lane.call('PUT', `/v1/reading-papers/attempts/${lane.attemptId}/answers/${more.id}`, { userAnswerJson: JSON.stringify(JSON.parse(more.correctAnswerJson)), elapsedMs: 1200 });
       check('P3', `${lane.key}: autosave still works after the republish`, extra.ok || extra.status === 204, extra.ok ? '' : code(extra));
@@ -222,6 +243,12 @@ export async function main() {
       check('P6', `${lane.key}: every answered question is marked against the keys it started on (the changed key still counts the learner's answer)`,
         review.ok && wrong.length === 0 && byId.get(lane.target) === 'correct', `mismatches=${wrong.length} changedKeyQuestion=${byId.get(lane.target)}`);
 
+      const reviewItem = items.find((i) => i.questionId === lane.target);
+      check('PIN4', `${lane.key}: the post-submit review is the stored revision (old wording, old key, marked as pinned)`,
+        review.ok && review.json?.revisionMoved === true && review.json?.contentPinned === true
+        && reviewItem?.stem === lane.stemsBefore.get(lane.target) && reviewItem?.correctAnswer === JSON.parse(changed.correctAnswerJson),
+        `moved=${review.json?.revisionMoved} pinned=${review.json?.contentPinned}`);
+
       const again = await lane.call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/submit`);
       const doneAgain = await lane.call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
       const raw2 = doneAgain.json?.RawScore ?? doneAgain.json?.rawScore ?? null;
@@ -231,8 +258,52 @@ export async function main() {
       const moved = diffKeys(lane.creditsAfterStart, creditsEnd.json);
       check('P8', `${lane.key}: no credit moved between the start and the end (republish, submit, repeat submit)`, moved.length === 0, `changed fields=${moved.length}`);
     }
+
+    // ── 5. guarded apply and rollback, rehearsed on the synthetic copy (no open attempt is left on it) ───────────
+    const exp = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
+    const q0 = exp.json?.questions?.find((q) => q.question_id === changed.id);
+    if (check('G1', 'rpa_v2 export of the copy readable', exp.ok && Boolean(q0), exp.err)) {
+      const TARGET_KEY = 'rrh corrected key two';
+      const fields = (key) => ({ stem: q0.stem, type: q0.type, key, variants: q0.variants ?? [], points: q0.points });
+      const rows = [{
+        question_id: q0.question_id, paper_id: testPaper, question_number: q0.question_number, bucket: 'approved',
+        expected_revision_from_v1_not_verified: q0.revision_id, candidate_expected_paper_status: q0.paper_status,
+        candidate_expected_question_status: q0.question_status, candidate_expected_candidate_visibility: q0.visibility,
+        candidate_old_guard_not_authoritative: fields(q0.key), target: fields(TARGET_KEY),
+      }];
+      const apply = (extra) => adm(() => admin.post('/v1/admin/reading/correction-apply', { rows, package_version: 'RRH-REHEARSAL', paper_ids: [testPaper], ...extra }));
+      const prev = await apply({ preview: true });
+      const planHash = prev.json?.plan_hash ?? null;
+      check('G2', 'apply preview: one question planned, nothing applied', prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && prev.json?.questions_planned === 1 && Boolean(planHash),
+        prev.ok ? `planned=${prev.json?.questions_planned}` : prev.err);
+      const noConfirm = await apply({ preview: false, expected_plan_hash: planHash });
+      check('G3', 'apply is refused without the typed confirmation', !noConfirm.ok && /confirmation_required/.test(noConfirm.err ?? ''), noConfirm.err ?? 'was accepted');
+      const badHash = await apply({ preview: false, expected_plan_hash: 'deadbeef', confirm: 'APPLY READING CORRECTIONS' });
+      check('G4', 'apply is refused with a plan hash that was not previewed', !badHash.ok && /plan_hash_mismatch/.test(badHash.err ?? ''), badHash.err ?? 'was accepted');
+      const applied = await apply({ preview: false, expected_plan_hash: planHash, confirm: 'APPLY READING CORRECTIONS' });
+      const out = applied.json?.outcomes?.[0];
+      check('G5', 'apply: the corrected key is written in a new revision with a backup', applied.ok && applied.json?.applied === true && out?.status === 'applied' && Boolean(out?.backup_id) && out?.revision_after !== out?.revision_before,
+        applied.ok ? `status=${out?.status} reason=${out?.reason ?? ''}` : applied.err);
+      const after = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
+      const q1 = after.json?.questions?.find((q) => q.question_id === changed.id);
+      check('G6', 'the stored key is the corrected one and the revision moved', q1?.key === TARGET_KEY && q1?.revision_id === out?.revision_after, `revision=${q1?.revision_id === out?.revision_after}`);
+      const again = await apply({ preview: true });
+      check('G7', 'a second preview finds nothing left to change (idempotent)', again.ok && again.json?.questions_planned === 0, `planned=${again.json?.questions_planned}`);
+      if (out?.backup_id) {
+        const rb = (extra) => adm(() => admin.post('/v1/admin/reading/correction-rollback', { paper_id: testPaper, backup_id: out.backup_id, ...extra }));
+        const rbPrev = await rb({ preview: true });
+        check('G8', 'rollback preview allows the rollback', rbPrev.ok && rbPrev.json?.mode === 'preview', rbPrev.err);
+        const rbNo = await rb({ preview: false, reason: 'rehearsal' });
+        check('G9', 'rollback is refused without the typed confirmation', !rbNo.ok && /confirmation_required/.test(rbNo.err ?? ''), rbNo.err ?? 'was accepted');
+        const rbDo = await rb({ preview: false, reason: 'rehearsal rollback', confirm: 'ROLL BACK READING CORRECTIONS' });
+        check('G10', 'rollback restores the before-values in another new revision', rbDo.ok && rbDo.json?.rolled_back === true && rbDo.json?.revision_after !== out.revision_after, rbDo.err);
+        const back = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
+        const q2 = back.json?.questions?.find((q) => q.question_id === changed.id);
+        check('G11', 'the stored key is back to its value before the apply', q2?.key === q0.key, `restored=${q2?.key === q0.key}`);
+      }
+    }
   } finally {
-    // ── 5. cleanup ────────────────────────────────────────────────────────────────
+    // ── 6. cleanup ────────────────────────────────────────────────────────────────
     if (testPaper) {
       const hide = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/candidate-visible?visible=false`));
       report.cleanup.push(hide.ok ? 'test copy hidden from candidates' : `TEST COPY STILL VISIBLE ${testPaper}: ${hide.err}`);

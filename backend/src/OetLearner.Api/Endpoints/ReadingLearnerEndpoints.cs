@@ -48,6 +48,7 @@ public static class ReadingLearnerEndpoints
         // ── Fetch structure (no answers, no explanations) ───────────────────
         group.MapGet("/papers/{paperId}/structure", async (
             string paperId,
+            string? attemptId,
             HttpContext http,
             LearnerDbContext db,
             IReadingPolicyService policyService,
@@ -57,6 +58,54 @@ public static class ReadingLearnerEndpoints
             var globalPolicy = await policyService.GetGlobalAsync(ct);
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
+
+            // Full revision pinning (owner decision R3, 10 Dec 2026): a player that resumes an attempt passes its attempt id. If
+            // the paper was republished after the attempt started, the learner is shown the stored copy of the revision the
+            // attempt started on, never the changed paper; with no stored copy the answer is a refusal, never the current rows.
+            if (!string.IsNullOrWhiteSpace(attemptId))
+            {
+                var pinAttempt = await db.ReadingAttempts.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Id == attemptId && a.UserId == userId && a.PaperId == paperId, ct);
+                if (pinAttempt is not null)
+                {
+                    var pin = await ReadingRevisionPinning.ResolveAsync(db, pinAttempt, ct);
+                    if (pin.Moved)
+                    {
+                        var pinnedPaper = await db.ContentPapers.AsNoTracking()
+                            .FirstOrDefaultAsync(p => p.Id == paperId && p.SubtestCode == "reading", ct);
+                        if (pinnedPaper is null) throw PaperUnavailable();
+                        await entitlements.RequireAccessAsync(userId, pinnedPaper, ct);
+                        var view = ReadingLearnerView.TryRead(pin.Snapshot?.ViewJson);
+                        if (view is null)
+                        {
+                            return new ApiErrorResult(409, "reading_attempt_revision_content_unavailable",
+                                "This paper was updated after your attempt started. Your saved answers are safe and your attempt is being reviewed; it cannot be continued on the updated paper.");
+                        }
+
+                        var pinnedPolicy = await policyService.ResolveForUserAsync(userId, ct);
+                        return Results.Ok(new
+                        {
+                            paper = new
+                            {
+                                pinnedPaper.Id,
+                                pinnedPaper.Title,
+                                pinnedPaper.Slug,
+                                pinnedPaper.SubtestCode,
+                                allowPaperReadingMode = pinnedPolicy.AllowPaperReadingMode,
+                                questionPaperAssets = view.Value.QuestionPaperAssets,
+                                policy = new
+                                {
+                                    fontScaleUserControl = pinnedPolicy.FontScaleUserControl,
+                                    highContrastMode = pinnedPolicy.HighContrastMode,
+                                    screenReaderOptimised = pinnedPolicy.ScreenReaderOptimised,
+                                },
+                            },
+                            parts = view.Value.Parts,
+                        });
+                    }
+                }
+            }
+
             // A Mock Exam Centre paper is hidden from practice; its own candidate reaches it in the exam player.
             var paper = await db.ContentPapers.AsNoTracking()
                 .Where(p => p.Id == paperId && p.SubtestCode == "reading")
@@ -71,38 +120,11 @@ public static class ReadingLearnerEndpoints
             await entitlements.RequireAccessAsync(userId, paper, ct);
             var resolvedPolicy = await policyService.ResolveForUserAsync(userId, ct);
 
-            // Official OET Reading is PDF-first. Question-paper booklets are part of
-            // computer-based delivery and must be returned even though the legacy
-            // paper-simulation flag (AllowPaperReadingMode) stays permanently off.
-            var questionPaperAssets = await db.ContentPaperAssets.AsNoTracking()
-                .Where(a => a.PaperId == paperId
-                    && a.Role == PaperAssetRole.QuestionPaper
-                    && a.IsPrimary
-                    && (a.Part == "A" || a.Part == "B" || a.Part == "C"
-                        || a.Part == "B1" || a.Part == "B2" || a.Part == "B3"
-                        || a.Part == "B4" || a.Part == "B5" || a.Part == "B6"
-                        || a.Part == "C1" || a.Part == "C2")
-                    && a.MediaAsset != null
-                    && a.MediaAsset.Status == MediaAssetStatus.Ready)
-                .Include(a => a.MediaAsset)
-                .OrderBy(a => a.DisplayOrder)
-                .ThenBy(a => a.Part)
-                .Select(a => new QuestionPaperAssetDto(
-                    a.Id,
-                    a.Part,
-                    a.Title ?? a.MediaAsset!.OriginalFilename,
-                    $"/v1/media/{a.MediaAssetId}/content"))
-                .ToListAsync(ct);
+            // The same builder produces the copy stored with each published revision, so the live view and the pinned view of an
+            // attempt that started on an older revision can never drift apart (owner decision R3, 10 Dec 2026).
+            var built = await ReadingLearnerView.BuildAsync(db, paperId, ct);
 
-            var parts = await db.ReadingParts.AsNoTracking()
-                .Where(p => p.PaperId == paperId)
-                .Include(p => p.Texts.OrderBy(t => t.DisplayOrder))
-                .Include(p => p.Sections.OrderBy(s => s.DisplayOrder)).ThenInclude(s => s.Questions.OrderBy(q => q.DisplayOrder))
-                .Include(p => p.Questions.OrderBy(q => q.DisplayOrder))
-                .OrderBy(p => p.PartCode)
-                .ToListAsync(ct);
-
-            // Project every question to the learner-safe shape. Critical.
+            // Every question is projected to the learner-safe shape inside the builder. Critical.
             return Results.Ok(new
             {
                 paper = new
@@ -112,7 +134,7 @@ public static class ReadingLearnerEndpoints
                     paper.Slug,
                     paper.SubtestCode,
                     allowPaperReadingMode = resolvedPolicy.AllowPaperReadingMode,
-                    questionPaperAssets,
+                    questionPaperAssets = built.QuestionPaperAssets,
                     // Phase 5 closure — surface three a11y opt-ins to the
                     // learner client so the player can render its settings
                     // panel only when the policy explicitly enables each
@@ -125,49 +147,7 @@ public static class ReadingLearnerEndpoints
                         screenReaderOptimised = resolvedPolicy.ScreenReaderOptimised,
                     },
                 },
-                parts = parts.Select(p => new
-                {
-                    p.Id,
-                    partCode = p.PartCode.ToString(),
-                    p.TimeLimitMinutes,
-                    p.MaxRawScore,
-                    p.Instructions,
-                    sections = ReadingStructureService.ProjectLearnerSections(p).Select(section => new
-                    {
-                        section.Id,
-                        sectionCode = section.SectionCode.ToString(),
-                        section.DisplayOrder,
-                        section.MaxRawScore,
-                        section.ContentPaperAssetId,
-                        questions = section.Questions.Select(q => new
-                        {
-                            q.Id,
-                            q.ReadingSectionId,
-                            q.ReadingTextId,
-                            q.DisplayOrder,
-                            q.Points,
-                            questionType = q.QuestionType.ToString(),
-                            q.Stem,
-                            options = ReadingLearnerSafeProjection.ProjectOptions(q.OptionsJson),
-                        }),
-                    }),
-                    texts = p.Texts.Select(t => new
-                    {
-                        t.Id, t.DisplayOrder, t.Title, t.Source, t.BodyHtml, t.WordCount, t.TopicTag,
-                    }),
-                    questions = p.Questions.Select(q => new
-                    {
-                        q.Id,
-                        q.ReadingSectionId,
-                        q.ReadingTextId,
-                        q.DisplayOrder,
-                        q.Points,
-                        questionType = q.QuestionType.ToString(),
-                        q.Stem,
-                        // options visible; correct answer + explanation + synonyms NOT.
-                        options = ReadingLearnerSafeProjection.ProjectOptions(q.OptionsJson),
-                    }),
-                }),
+                parts = built.Parts,
             });
         });
 
@@ -587,7 +567,13 @@ public static class ReadingLearnerEndpoints
             var showExplain = isSubmitted
                 && policy.ShowExplanationsAfterSubmit;
             var scopeIds = ParseScopeQuestionIdsForPlayer(attempt.ScopeJson);
-            var totalQuestions = scopeIds?.Count ?? await CountQuestionsForPaperAsync(db, attempt.PaperId, ct);
+            // The question count of the revision the attempt started on (owner decision R3): the stored copy when the paper was
+            // republished since, the current rows otherwise.
+            var attemptPin = scopeIds is null ? await ReadingRevisionPinning.ResolveAsync(db, attempt, ct) : null;
+            var totalQuestions = scopeIds?.Count
+                ?? (attemptPin is { Moved: true, Snapshot: { } pinnedKeys }
+                    ? pinnedKeys.Questions.Count
+                    : await CountQuestionsForPaperAsync(db, attempt.PaperId, ct));
             var now = DateTimeOffset.UtcNow;
             var (partADeadline, partBCDeadline) = ResolveAttemptDeadlines(attempt, policy, now);
             var breakWindowActive = attempt.Mode == ReadingAttemptMode.Exam
@@ -1447,6 +1433,16 @@ public static class ReadingLearnerEndpoints
             .Include(p => p.Questions.OrderBy(q => q.DisplayOrder))
             .OrderBy(p => p.PartCode)
             .ToListAsync(ct);
+        // Full revision pinning (owner decision R3, 10 Dec 2026): when the paper was republished after this attempt started, the
+        // review shows the stored copy of the revision the attempt was answered and marked on (stems, options, keys, PDFs), never
+        // the changed paper. A revision stored before that copy existed cannot be shown exactly: the current paper is shown and
+        // the response says so (contentPinned=false), it is never presented as the original.
+        var reviewPin = await ReadingRevisionPinning.ResolveAsync(db, attempt, ct);
+        var pinnedParts = reviewPin is { Moved: true, Snapshot: { } reviewKeys }
+            ? ReadingRevisionSnapshot.ToPinnedParts(reviewKeys, attempt.PaperId)
+            : null;
+        var pinnedView = reviewPin.Moved ? ReadingLearnerView.TryRead(reviewPin.Snapshot?.ViewJson) : null;
+        if (pinnedParts is not null) parts = pinnedParts;
         var answers = attempt.Answers.ToDictionary(a => a.ReadingQuestionId);
         var scopeIds = ParseScopeQuestionIdsForPlayer(attempt.ScopeJson);
         var scopedQuestionIds = scopeIds is { Count: > 0 } ? scopeIds.ToHashSet(StringComparer.Ordinal) : null;
@@ -1656,25 +1652,38 @@ public static class ReadingLearnerEndpoints
 
         // The question papers and the learner's saved highlights of the submitted parts only. Read at the data layer, so a
         // part that was not attempted is never returned (not merely hidden by the page).
-        var paperAssetRows = await db.ContentPaperAssets.AsNoTracking()
-            .Where(a => a.PaperId == attempt.PaperId
-                && a.Role == PaperAssetRole.QuestionPaper
-                && a.IsPrimary
-                && (a.Part == "A" || a.Part == "B" || a.Part == "C")
-                && a.MediaAsset != null
-                && a.MediaAsset.Status == MediaAssetStatus.Ready)
-            .Include(a => a.MediaAsset)
-            .OrderBy(a => a.DisplayOrder)
-            .ThenBy(a => a.Part)
-            .ToListAsync(ct);
-        var paperAssets = paperAssetRows
-            .Where(a => a.Part is not null && partsInScope.Contains(a.Part))
-            .Select(a => new QuestionPaperAssetDto(
-                a.Id,
-                a.Part,
-                a.Title ?? a.MediaAsset!.OriginalFilename,
-                $"/v1/media/{a.MediaAssetId}/content"))
-            .ToList();
+        List<QuestionPaperAssetDto> paperAssets;
+        if (pinnedView is { } storedView && pinnedParts is not null)
+        {
+            var storedAssets = JsonSerializer.Deserialize<List<ReadingLearnerAssetView>>(
+                storedView.QuestionPaperAssets.GetRawText(), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+            paperAssets = storedAssets
+                .Where(a => a.Part is not null && (a.Part == "A" || a.Part == "B" || a.Part == "C") && partsInScope.Contains(a.Part))
+                .Select(a => new QuestionPaperAssetDto(a.Id, a.Part, a.Title, a.DownloadPath))
+                .ToList();
+        }
+        else
+        {
+            var paperAssetRows = await db.ContentPaperAssets.AsNoTracking()
+                .Where(a => a.PaperId == attempt.PaperId
+                    && a.Role == PaperAssetRole.QuestionPaper
+                    && a.IsPrimary
+                    && (a.Part == "A" || a.Part == "B" || a.Part == "C")
+                    && a.MediaAsset != null
+                    && a.MediaAsset.Status == MediaAssetStatus.Ready)
+                .Include(a => a.MediaAsset)
+                .OrderBy(a => a.DisplayOrder)
+                .ThenBy(a => a.Part)
+                .ToListAsync(ct);
+            paperAssets = paperAssetRows
+                .Where(a => a.Part is not null && partsInScope.Contains(a.Part))
+                .Select(a => new QuestionPaperAssetDto(
+                    a.Id,
+                    a.Part,
+                    a.Title ?? a.MediaAsset!.OriginalFilename,
+                    $"/v1/media/{a.MediaAssetId}/content"))
+                .ToList();
+        }
         var paperAssetIds = paperAssets.Select(a => a.Id).ToList();
         var annotationRows = paperAssetIds.Count == 0
             ? new List<ReadingPaperAnnotation>()
@@ -1715,6 +1724,10 @@ public static class ReadingLearnerEndpoints
 
         return Results.Ok(new
         {
+            // Full revision pinning (owner decision R3): was the paper republished after this attempt started, and is the review
+            // below the exact stored copy of the revision the attempt was answered on?
+            revisionMoved = reviewPin.Moved,
+            contentPinned = pinnedParts is not null,
             attempt = new
             {
                 attempt.Id,

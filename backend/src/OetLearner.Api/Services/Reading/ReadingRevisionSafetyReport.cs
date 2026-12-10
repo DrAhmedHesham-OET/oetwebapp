@@ -26,6 +26,7 @@ public static class ReadingRevisionSafetyReport
         int PublishedReadingPapers,
         int PublishedWithCurrentSnapshot,
         int PublishedWithoutCurrentSnapshot,
+        int PublishedWithPinnedView,
         int InProgressAttempts,
         int PapersWithInProgressAttempts,
         int InProgressOnMovedRevision,
@@ -66,6 +67,10 @@ public static class ReadingRevisionSafetyReport
             .ToListAsync(ct);
         var snapshotSet = withSnapshot.ToHashSet(StringComparer.Ordinal);
         var covered = published.Count(p => snapshotSet.Contains(p.PublishedRevisionId!));
+        // Snapshots that also hold the learner-facing view (owner decision R3, 10 Dec 2026): only those can pin the player and the review.
+        var withView = await db.ContentRevisions.AsNoTracking()
+            .CountAsync(r => r.State == ReadingRevisionSnapshot.State && revisionIds.Contains(r.Id)
+                && r.SnapshotJson.Contains("\"viewJson\":\""), ct);
 
         var open = await db.ReadingAttempts.AsNoTracking()
             .Where(a => a.Status == ReadingAttemptStatus.InProgress)
@@ -86,6 +91,7 @@ public static class ReadingRevisionSafetyReport
             published.Count,
             covered,
             published.Count - covered,
+            withView,
             open.Count,
             open.Select(a => a.PaperId).Distinct(StringComparer.Ordinal).Count(),
             moved,

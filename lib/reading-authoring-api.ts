@@ -566,6 +566,10 @@ export type ReadingReviewItemStatus = 'correct' | 'incorrect' | 'unanswered' | '
 export type ReadingReviewScopeMode = 'A_ONLY' | 'B_ONLY' | 'C_ONLY' | 'FULL' | 'CUSTOM';
 
 export interface ReadingAttemptReviewDto {
+  /** The paper was republished after this attempt started (owner decision R3, 10 Dec 2026). */
+  revisionMoved?: boolean;
+  /** True when the review below is the stored copy of the revision the attempt was answered on. */
+  contentPinned?: boolean;
   attempt: {
     id: string;
     paperId: string;
@@ -1137,8 +1141,11 @@ export interface ReadingPathwaySnapshot {
 export const getReadingPathway = () =>
   api<ReadingPathwaySnapshot>('/v1/reading-papers/me/pathway');
 
-export const getReadingStructureLearner = (paperId: string) =>
-  api<ReadingLearnerStructureDto>(`/v1/reading-papers/papers/${paperId}/structure`);
+/** Pass the attempt id when resuming: a paper republished after the attempt started is then shown as it was (owner decision R3). */
+export const getReadingStructureLearner = (paperId: string, attemptId?: string | null) =>
+  api<ReadingLearnerStructureDto>(
+    `/v1/reading-papers/papers/${paperId}/structure${attemptId ? `?attemptId=${encodeURIComponent(attemptId)}` : ''}`,
+  );
 
 export const getReadingPaperAnnotations = (paperId: string) =>
   api<ReadingPaperAnnotationDto[]>(`/v1/reading-papers/papers/${paperId}/annotations`);

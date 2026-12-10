@@ -237,6 +237,13 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
               </InlineAlert>
             ) : null}
 
+            {review.revisionMoved && !review.contentPinned ? (
+              <InlineAlert variant="info" data-testid="reading-revision-moved-notice">
+                This paper was updated after you took it. Your marks are unchanged, but the question wording and answers shown
+                below are from the updated paper, so they may differ from what you saw.
+              </InlineAlert>
+            ) : null}
+
             {/* 1 / Reading Performance Summary — the one place the score and the counts appear. */}
             <MotionSection delayIndex={0}>
               <ResultsScorePanel

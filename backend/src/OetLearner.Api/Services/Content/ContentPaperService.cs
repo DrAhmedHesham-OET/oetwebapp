@@ -770,7 +770,15 @@ public sealed class ContentPaperService(
             // The rows are still the retiring revision's rows (published Reading content is immutable) and become editable
             // from here on: keep its answer keys first if none were stored (a revision published before snapshots existed),
             // so an attempt still open on it can be marked after the republish (incident 8 Dec 2026).
-            await ReadingRevisionSnapshot.AddAsync(db, paper.Id, paper.PublishedRevisionId, adminId, DateTimeOffset.UtcNow, ct);
+            var now = DateTimeOffset.UtcNow;
+            if (!await ReadingRevisionSnapshot.AddAsync(db, paper.Id, paper.PublishedRevisionId, adminId, now, ct))
+            {
+                // A copy of this revision already exists. One written before the stored learner view existed (published between
+                // the 8 and 10 Dec 2026 releases) is completed now, while the rows are still exactly the revision's rows, so
+                // attempts open on it can still be shown and reviewed as they were after the republish (owner decision R3).
+                // Refused (and left as it was) when the rows no longer equal the stored keys.
+                await ReadingRevisionSnapshot.UpgradeAsync(db, paper.Id, paper.PublishedRevisionId, now, ct);
+            }
         }
         if (paper.SubtestCode.Equals("reading", StringComparison.OrdinalIgnoreCase)
             || paper.SubtestCode.Equals("listening", StringComparison.OrdinalIgnoreCase))

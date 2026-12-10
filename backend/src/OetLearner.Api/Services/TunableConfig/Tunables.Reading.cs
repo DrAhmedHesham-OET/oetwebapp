@@ -128,6 +128,17 @@ public static partial class Tunables
         "Once after each start, re-marks submitted Reading attempts that lost a mark for an answer equal to an authored accepted answer. Audited, idempotent, skips hand-overridden scores. Built-in default OFF (owner hold, 10 Dec 2026: no automatic historical re-marking while the Reading Part A corrections are pending); turn it on here only on the owner's written say-so.",
         false, configKey: "Reading:AuthoredVariantRemark:Enabled");
 
+    // ---- RD-04b guarded apply of reviewed Reading corrections (owner decisions of 10 Dec 2026, R1 / gate G4) ----
+    public static readonly Tunable<bool> ReadingGuardedApplyEnabled = Bool(
+        "reading.guarded_apply_enabled", AreaReading, "Allow the guarded apply of reviewed Reading corrections",
+        "OFF (default): the guarded apply (POST /v1/admin/reading/correction-apply) only previews. Turn it on only after the owner's SEPARATE WRITTEN G4 approval, and also enter that approval's reference in 'Written approval reference'. Even then each run needs the typed confirmation, the plan hash of a fresh preview and an unchanged state of every guarded question; a rollback never needs this switch.",
+        false);
+
+    public static readonly Tunable<string> ReadingGuardedApplyApprovalRef = Text(
+        "reading.guarded_apply_approval_ref", AreaReading, "Written approval reference for the guarded apply",
+        "Blank (default) = no approval recorded, so no production apply can run. Enter the reference of the owner's written G4 approval here; a run must quote the same reference.",
+        "");
+
     // ---- RD-05 extraction call ----
     public static readonly Tunable<double> ReadingExtractionTemperature = Decimal(
         "reading.extraction_temperature", AreaReading, "Paper extraction temperature",

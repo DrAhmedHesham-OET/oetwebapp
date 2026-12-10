@@ -135,3 +135,25 @@ Still held, exactly as the package says: the 21 Atlas 09 / Jayden rows, the 20 R
 unpublished, never edit), and the three multiple-blank items, plus every V2 row until staging, G2 proof, a hash-verified backup and
 the owner's separate written approval. Not compiled or tested locally (owner QA).
 
+
+## Final admin decisions, 10 Dec 2026: R1-R10 and gates G1-G4 (status as built)
+
+Owner document "Final Admin Decisions and QA Authorisation" (10 Dec 2026). The team owns QA for these two subjects (see the scoped
+exception in AGENTS.md). Status labels keep CODE / BUILD / DEPLOY / TESTED / LIVE apart: a row is only "TESTED" when a real run id
+supports it.
+
+| Decision | What exists now | What is still open |
+| --- | --- | --- |
+| R1 guarded apply, backup, rollback | `POST /v1/admin/reading/correction-apply` (`ReadingCorrectionApplyService`): re-runs the dry run, **mismatch-stop** on any blocked selected row or any Sample 1 row not hidden and unpublished, preview by default with a `plan_hash`, typed confirmation `APPLY READING CORRECTIONS`, per paper ONE transaction (no in-progress attempt; the retiring revision must hold a complete stored copy; an immutable `reading_correction_backup` row of the before-values; changed fields only, never points; a NEW revision id with its own stored copy). `POST .../correction-rollback` restores the backup into another new revision and refuses when the paper was republished or a corrected row was edited since. **OFF by default**: needs `reading.guarded_apply_enabled` ON **and** the same non-blank `reading.guarded_apply_approval_ref` as the request. A paper titled `[RRH TEST ...` AND slugged `rrh-test-...` (the synthetic republish-rehearsal copy) is the only exception, so the same code path can be rehearsed. | Production apply = the owner's SEPARATE WRITTEN G4 approval (not requested, not given). |
+| R3 full revision pinning | A snapshot now also stores a display copy (part code, stem, skill tag, section/text ids) and the learner view JSON of its revision (`ReadingLearnerView`, the one builder behind both the live structure endpoint and the stored copy). Player: `GET /v1/reading-papers/papers/{id}/structure?attemptId=` serves the stored view of the revision the attempt started on, and answers 409 `reading_attempt_revision_content_unavailable` (never the current rows) when none is stored. Autosave membership, the question count and the post-submit review (stems, options, keys, PDFs; `revisionMoved` / `contentPinned` in the response) read the stored copy. Submit still marks from the stored keys or holds. | A revision stored before 10 Dec has keys only: it is pinned for marking but cannot be re-displayed (the review says so). `POST /v1/admin/reading/revision-snapshots/backfill` upgrades/creates the current revision's copy only when the rows are proven unchanged since publish. |
+| R4 / G2 isolated staging, 14-test matrix | The `reading-republish-rehearsal` workflow now also checks pinning (PIN1-PIN4) and rehearses apply + rollback (G1-G11) on a synthetic `[RRH TEST` copy with disposable learners, in production, labelled as such. | Not an isolated staging environment; the 14-test matrix is not complete (G2-01..04, G2-05..08 timing/corruption cases, RPA-01..04). |
+| R5 held attempts | `GET /v1/admin/reading/revision-hold/plan`: one row per held attempt (ids, states, counts, next step, category; no learner identity, no batch release). Each release stays one reviewed, audited action. | The per-attempt review of the correct historical key is a person's decision. |
+| R6 Atlas 09 (21 rows) | Excluded; reported held by the dry run. | Authoritative exports + academic decisions, separate written approval. |
+| R7 re-marking OFF | Built-in default OFF; `revision-safety` reports `automatic_remarking.effective_enabled`. | Re-verify after each deploy (harness phase `safety`). |
+| R8 release follow-ups | After an admin release: assignment completion, achievement check and Error DNA evidence (each idempotent) and one notification (`LearnerReadingResultReleased`, keyed by attempt). The score release already expires the learner's readiness mirror. | The Daily Learning Streak derives from recorded study and is not written by a release. |
+| R9 Listening | Same exposure confirmed by code reading: pinned `PublishedRevisionId`, nulled on Unpublish, refused at submit, no stored copy and no release path. `GET /v1/admin/listening/integrity/revision-risk` counts the attempts exposed. | The Reading-style protection for Listening is **NOT BUILT**. Until it is, do not unpublish and republish a Listening paper that has an in-progress attempt. |
+| R10 visibility | Verified with `node scripts/ship/ship.mjs --status` after each release. | - |
+
+Harness (manual dispatch only, workflow `reading-correction-dryrun`): `safety`, `backfill-preview`, `backfill-apply` (writes only
+stored revision copies), `apply-preview` (the 807-row reconciliation; never applies). Not compiled or tested locally (owner QA);
+see the closeout report for run ids.

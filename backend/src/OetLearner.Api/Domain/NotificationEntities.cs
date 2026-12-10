@@ -192,7 +192,11 @@ public enum NotificationEventKey
     // A payment confirmed by an online gateway (owner brief 2 Dec 2026, "Mandatory admin notifications"): every verified online payment
     // shows in the Admin Panel with the order, customer, package, amount, method, source and its confirmed status, next to the
     // support-inbox e-mail and the admin WhatsApp message. Appended last so no stored value shifts.
-    AdminOnlinePaymentVerified
+    AdminOnlinePaymentVerified,
+
+    // A Reading attempt that was held because its paper was republished mid-attempt has now been marked (owner decisions of
+    // 10 Dec 2026, R5/R8): tells the candidate their result is ready. Appended last so no stored value shifts.
+    LearnerReadingResultReleased
 }
 
 public enum NotificationChannel

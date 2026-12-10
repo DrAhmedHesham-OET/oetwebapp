@@ -147,6 +147,14 @@ public interface IReadingAttemptService
         string? idempotencyKey = null,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// The learner-side effects of a normal submit, run once for an attempt an administrator released from a revision hold (owner
+    /// decision R8, 10 Dec 2026): the matching assignment, the achievement check and the Error DNA evidence. Idempotent: an
+    /// assignment completes once, an achievement is awarded once and an Error DNA occurrence is keyed by this attempt, so a
+    /// repeated call (or a release retried after a timeout) adds nothing. Best-effort: it never throws.
+    /// </summary>
+    Task ApplyReleaseFollowUpsAsync(string attemptId, ReadingGradingResult result, CancellationToken ct);
+
     Task<int> SweepExpiredAsync(CancellationToken ct);
 }
 
@@ -635,12 +643,33 @@ public sealed class ReadingAttemptService(
         // used to re-read the same row on every autosave).
         var q = await db.ReadingQuestions.AsNoTracking()
             .Include(x => x.Part)
-            .FirstOrDefaultAsync(x => x.Id == questionId, ct)
-            ?? throw new ReadingAttemptException("question_not_found", "Question not found.");
-        if (q.Part?.PaperId != attempt.PaperId)
+            .FirstOrDefaultAsync(x => x.Id == questionId, ct);
+        ReadingPartCode? livePartCode = q?.Part is { } livePart && livePart.PaperId == attempt.PaperId ? livePart.PartCode : null;
+
+        // Full revision pinning (owner decision R3, 10 Dec 2026): when the paper was republished after this attempt started, a
+        // question belongs to the attempt only if the stored copy of the revision it started on holds it, so a question the
+        // republish added is refused and a question the republish moved keeps its original part. An attempt on a revision with no
+        // stored copy keeps the live rows (it is held at submit, never marked from them).
+        var pin = await ReadingRevisionPinning.ResolveAsync(db, attempt, ct);
+        ReadingPartCode? questionPart;
+        if (pin.Moved && pin.Snapshot is not null)
+        {
+            var stored = pin.Snapshot.Questions.FirstOrDefault(e => string.Equals(e.Id, questionId, StringComparison.Ordinal));
+            questionPart = stored is null ? null : ReadingRevisionSnapshot.PartCodeOf(stored) ?? livePartCode;
+        }
+        else
+        {
+            questionPart = livePartCode;
+        }
+
+        if (questionPart is null)
+        {
+            if (q is null && !(pin.Moved && pin.Snapshot is not null))
+                throw new ReadingAttemptException("question_not_found", "Question not found.");
             throw new ReadingAttemptException(
                 "question_paper_mismatch",
                 "Question does not belong to this attempt's paper.");
+        }
 
         if (IsSubsetMode(attempt.Mode)
             && !IsQuestionInScope(attempt.ScopeJson, questionId))
@@ -664,7 +693,7 @@ public sealed class ReadingAttemptService(
         // its server-owned deadline. PartATimerStrictness remains available
         // for non-exam practice policy compatibility, but it must never relax
         // the scored Exam boundary or create a client/server mismatch.
-        if (q.Part?.PartCode == ReadingPartCode.A
+        if (questionPart == ReadingPartCode.A
             && attempt.Mode == ReadingAttemptMode.Exam
             && now >= partADeadline)
         {
@@ -673,7 +702,7 @@ public sealed class ReadingAttemptService(
                 "Part A is locked because the 15-minute window has ended.");
         }
 
-        if (q.Part?.PartCode is ReadingPartCode.B or ReadingPartCode.C
+        if (questionPart is ReadingPartCode.B or ReadingPartCode.C
             && attempt.Mode == ReadingAttemptMode.Exam)
         {
             if (now < partADeadline)
@@ -1089,34 +1118,56 @@ public sealed class ReadingAttemptService(
             await gamification.TryAwardSafeAsync(userId, "reading_completed", ct);
         }
 
-        // F-044: wrong official-paper answers are evidenced weaknesses. Pattern is
-        // the stable question type so recurrence aggregates across papers, and the
-        // occurrence row (source = this attempt) makes a replayed submit free.
-        // Invalid answers are payload problems, not weaknesses — never fed.
-        if (errorDna is not null)
-        {
-            foreach (var answer in result.Answers)
-            {
-                if (answer.IsCorrect || answer.IsInvalid) continue;
-                try
-                {
-                    await errorDna.RecordEvidenceAsync(
-                        userId,
-                        "reading",
-                        answer.QuestionType.ToLowerInvariant(),
-                        "reading",
-                        "reading_attempt",
-                        attempt.Id,
-                        ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    // Best-effort by contract: a feeder failure never fails the submit.
-                }
-            }
-        }
+        await FeedErrorDnaAsync(userId, attempt.Id, result, ct);
 
         return cachedAfterRace ?? result;
+    }
+
+    /// <summary>
+    /// F-044: wrong official-paper answers are evidenced weaknesses. Pattern is
+    /// the stable question type so recurrence aggregates across papers, and the
+    /// occurrence row (source = this attempt) makes a replayed submit free.
+    /// Invalid answers are payload problems, not weaknesses — never fed.
+    /// </summary>
+    private async Task FeedErrorDnaAsync(string userId, string attemptId, ReadingGradingResult result, CancellationToken ct)
+    {
+        if (errorDna is null) return;
+        foreach (var answer in result.Answers)
+        {
+            if (answer.IsCorrect || answer.IsInvalid) continue;
+            try
+            {
+                await errorDna.RecordEvidenceAsync(
+                    userId,
+                    "reading",
+                    answer.QuestionType.ToLowerInvariant(),
+                    "reading",
+                    "reading_attempt",
+                    attemptId,
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Best-effort by contract: a feeder failure never fails the submit.
+            }
+        }
+    }
+
+    public async Task ApplyReleaseFollowUpsAsync(string attemptId, ReadingGradingResult result, CancellationToken ct)
+    {
+        try
+        {
+            var attempt = await db.ReadingAttempts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == attemptId, ct);
+            if (attempt is null || attempt.RawScore is null) return;
+
+            await TryCompleteMatchingAssignmentsAsync(attempt.UserId, attempt, ct);
+            if (gamification is not null) await gamification.TryAwardSafeAsync(attempt.UserId, "reading_completed", ct);
+            await FeedErrorDnaAsync(attempt.UserId, attempt.Id, result, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Release follow-ups for Reading attempt {AttemptId} failed; the result itself is saved.", attemptId);
+        }
     }
 
     /// <summary>
