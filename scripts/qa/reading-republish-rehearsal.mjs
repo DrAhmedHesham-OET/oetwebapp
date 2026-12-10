@@ -129,7 +129,7 @@ export async function main() {
       const { userId } = await api.createLearner(admin, { email, name: `WQA reading-republish ${lane.key} ${RUN_KEY}`, professionId, password });
       learners.push({ ...lane, userId });
       const grant = await adm(() => admin.post(`/v1/admin/users/${userId}/access/packages`, {
-        planCode: `full-${professionId}`, makePrimary: true, grantIncludedCredits: lane.credits, overrideProfessionMismatch: false,
+        planCode: `full-practice-${professionId}`, makePrimary: true, grantIncludedCredits: lane.credits, overrideProfessionMismatch: false, examMode: 'computer',
         reason: 'Owner-ordered Reading republish rehearsal (disposable account)',
       }));
       check('L1', `${lane.key}: plan granted`, grant.ok, grant.err);
