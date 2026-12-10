@@ -5,6 +5,13 @@ name: reading-correction-dryrun
 # trigger. It changes nothing: the endpoint has no apply path. Rows come from the temporary secrets QA_RPA_ROWS_1..3.
 on:
   workflow_dispatch:
+    inputs:
+      phase:
+        description: 'dryrun (766 rows) or hidden-check (which Sample 1 papers are visible or Published)'
+        required: true
+        type: choice
+        default: dryrun
+        options: [dryrun, hidden-check]
 
 permissions:
   contents: read
@@ -27,6 +34,8 @@ jobs:
           QA_RPA_ROWS_1: ${{ secrets.QA_RPA_ROWS_1 }}
           QA_RPA_ROWS_2: ${{ secrets.QA_RPA_ROWS_2 }}
           QA_RPA_ROWS_3: ${{ secrets.QA_RPA_ROWS_3 }}
+          QA_RPA_HIDDEN_IDS: ${{ secrets.QA_RPA_HIDDEN_IDS }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
-        run: node scripts/qa/reading-correction-dryrun.mjs
+        run: |
+          if [ "${{ github.event.inputs.phase }}" = "hidden-check" ]; then node scripts/qa/reading-hidden-check.mjs; else node scripts/qa/reading-correction-dryrun.mjs; fi
