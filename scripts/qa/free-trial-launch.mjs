@@ -6,10 +6,16 @@
 //                       by profession and skill, the 84-vs-158 reconciliation numbers, and the server self-check (writes nothing).
 //   free-trial-policy   saves the Strict eligibility policy as a NEW version with a reason (the brief's step 1). It is a no-op
 //                       when Strict is already the saved preset. It never switches the trial, a limit or a cap on.
+//   free-trial-shortlist  READ-ONLY: proposes the free-practice catalogue (6 / 6 / 4 / 4 per profession) from the published, candidate-visible
+//                       papers, Writing tasks and Speaking cards, flags titles that look premium (Tutor Book, Recalls, Mock, Premium) and
+//                       writes the proposal ENCRYPTED for the dispatcher (QA_EVIDENCE_PUBLIC_KEY), because it carries content titles.
+//                       It adds and approves nothing: the owner decides what is offered.
 // This script never turns the trial on, never changes a limit, cap or switch, never creates a learner and calls no AI provider.
 // It prints counts, ids and statuses only: no e-mail address, token, learner name or letter text.
+import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import * as api from './writing-prod-qa/api.mjs';
+import { API_URL } from './writing-prod-qa/contract.mjs';
 
 const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
 const PHASES = new Set((process.env.QA_PHASES || '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -114,11 +120,66 @@ async function savePolicy(admin) {
   check('S2', 'saving the policy left the trial OFF', overview.live === false && overview.master === false);
 }
 
+const PREMIUM = /tutors*book|recall|mock|premium|ultimate|crash|samples*answer|models*answer/i;
+const LIMITS = { listening: 6, reading: 6, writing: 4, speaking: 4 };
+const naturalOrder = (a, b) => String(a.title).localeCompare(String(b.title), 'en', { numeric: true, sensitivity: 'base' });
+
+async function listPapers(admin, subtest) {
+  const rows = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const batch = await admin.get(`/v1/admin/papers?subtest=${subtest}&status=Published&page=${page}&pageSize=100`);
+    const items = Array.isArray(batch) ? batch : [];
+    rows.push(...items);
+    if (items.length < 100) break;
+  }
+  return rows;
+}
+
+async function shortlist(admin) {
+  const professionsPayload = await (await fetch(`${API_URL}/v1/professions/catalog`)).json().catch(() => ({}));
+  const professions = (professionsPayload?.professions ?? []).filter((p) => p && p.status !== 'archived' && p.isActive !== false).map((p) => ({ id: p.id, label: p.label ?? p.name ?? p.id }));
+  const proposal = { generatedAt: new Date().toISOString(), limits: LIMITS, professions: professions.map((p) => p.id), listening: null, reading: null, writing: {}, speaking: {} };
+
+  for (const skill of ['listening', 'reading']) {
+    const papers = (await listPapers(admin, skill)).filter((p) => p.candidateVisible === true);
+    const clean = papers.filter((p) => !PREMIUM.test(`${p.title} ${p.tagsCsv ?? ''}`)).sort(naturalOrder);
+    const forAll = clean.filter((p) => p.appliesToAllProfessions === true || p.professionId == null);
+    proposal[skill] = {
+      published: papers.length,
+      premiumLooking: papers.length - clean.length,
+      appliesToAll: forAll.length,
+      proposed: forAll.slice(0, LIMITS[skill]).map((p) => ({ id: p.id, title: p.title, professionId: 'all', difficulty: p.difficulty ?? null })),
+      alternates: forAll.slice(LIMITS[skill], LIMITS[skill] + 6).map((p) => ({ id: p.id, title: p.title })),
+      professionSpecific: Object.fromEntries(professions.map((p) => [p.id, clean.filter((x) => x.appliesToAllProfessions !== true && x.professionId === p.id).length])),
+    };
+    check(`H-${skill}`, `${skill}: ${papers.length} published candidate-visible papers; ${forAll.length} apply to every profession and look non-premium`, forAll.length >= LIMITS[skill], `premium-looking ${papers.length - clean.length}`);
+  }
+
+  for (const skill of ['writing', 'speaking']) {
+    for (const p of professions) {
+      const found = await admin.get(`${BASE}/content/search?skill=${skill}&professionId=${encodeURIComponent(p.id)}&q=`);
+      const rows = (Array.isArray(found) ? found : []).filter((r) => !PREMIUM.test(r.title)).sort(naturalOrder);
+      proposal[skill][p.id] = { seen: rows.length, proposed: rows.slice(0, LIMITS[skill]).map((r) => ({ id: r.contentId, title: r.title })), alternates: rows.slice(LIMITS[skill], LIMITS[skill] + 4).map((r) => ({ id: r.contentId, title: r.title })) };
+      console.log(`INFO  H-${skill}-${p.id} ${rows.length} published (first 40 seen), ${Math.min(rows.length, LIMITS[skill])} proposed`);
+    }
+  }
+
+  const key = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(proposal), 'utf8'), cipher.final()]);
+  const publicKey = Buffer.from(process.env.QA_EVIDENCE_PUBLIC_KEY ?? '', 'base64').toString('utf8');
+  const wrapped = publicEncrypt({ key: publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key);
+  writeFileSync('report-30nov-evidence.enc.json', JSON.stringify({ key: wrapped.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') }));
+  check('H-ENC', 'the proposal was encrypted for the dispatcher (no titles in this log)', true);
+}
+
 export async function main() {
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
   try {
     if (PHASES.has('free-trial-inspect')) await inspect(admin);
     if (PHASES.has('free-trial-policy')) await savePolicy(admin);
+    if (PHASES.has('free-trial-shortlist')) await shortlist(admin);
   } catch (error) {
     check('ABORT', 'the run could not finish', false, safe(error));
   } finally {
