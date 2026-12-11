@@ -173,6 +173,14 @@ public static class WritingReviewDecisionParser
             }
         }
 
+        // Each entry is a criterion name, or an object { "criterion": ..., "reason": ... }.
+        var unevidenced = new List<string>();
+        foreach (var element in Items(root, "unevidencedCriteria"))
+        {
+            var name = element.ValueKind == JsonValueKind.String ? element.GetString() : Text(element, "criterion");
+            if (!string.IsNullOrWhiteSpace(name)) unevidenced.Add(name.Trim());
+        }
+
         var enhancedNotes = Member(root, "enhanced") is { ValueKind: JsonValueKind.Object } enhanced
             ? Text(enhanced, "notes")
             : null;
@@ -189,7 +197,8 @@ public static class WritingReviewDecisionParser
             unsupported,
             enhancedNotes,
             anomalies,
-            rawJson);
+            rawJson,
+            unevidenced);
     }
 
     private static JsonElement? Member(JsonElement element, string name)

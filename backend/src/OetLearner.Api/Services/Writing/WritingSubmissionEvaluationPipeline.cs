@@ -2229,6 +2229,11 @@ private async Task AttachTaskModelAnswerAsync(
         var rubric = await CallRubricAsync(
             submission, scenario, caseNotesSnapshot, fundingReference, resourceVersion, ct,
             freeSampleGrant: freeSample || reservationId is not null || _mockCentreGrant);
+        // Repeat grade near a band boundary (off unless the admin switch is on). Resolved BEFORE the grade is stored, so a retry
+        // reads the stored result and never repeats it.
+        rubric = await ResolveRepeatGradesAsync(
+            submission, scenario, caseNotesSnapshot, fundingReference, rubric,
+            freeSampleGrant: freeSample || reservationId is not null || _mockCentreGrant, adminLetterTest: false, allowedProviders: null, ct);
         submission.ProviderResultJson = JsonSerializer.Serialize(new PersistedProviderResult(
             rubric.C1, rubric.C2, rubric.C3, rubric.C4, rubric.C5, rubric.C6,
             rubric.EstimatedBand, rubric.EstimatedScaledScore,
@@ -2683,6 +2688,85 @@ private async Task AttachTaskModelAnswerAsync(
             Task = AiTaskMode.Score,
         };
 
+    /// <summary>
+    /// Repeat grade (owner order 11 Dec 2026). The same letter text scored 460, 460, 460 and 410 when graded four times, so a first
+    /// grade near an OET band boundary is graded again on the same letter, case notes and rules; two grades that disagree get a third
+    /// and the median is used (<see cref="WritingSecondGrade"/>). Off unless the admin switch is on, only on the saved AI order, and
+    /// best-effort: any failure keeps the first grade, and it is skipped when too little of the release window is left. It uses the
+    /// SAME funding as the first grade, so it never debits a second credit, and its own AI-operation slots (<c>slotOffset</c>).
+    /// </summary>
+    private async Task<RubricResult> ResolveRepeatGradesAsync(
+        WritingSubmission submission,
+        WritingScenario? scenario,
+        string caseNotesSnapshot,
+        string? fundingReference,
+        RubricResult first,
+        bool freeSampleGrant,
+        bool adminLetterTest,
+        IReadOnlyList<string>? allowedProviders,
+        CancellationToken ct)
+    {
+        if (pipelineStore is null || !Tunables.WritingSecondGradeEnabled.Value) return first;
+        if (!WritingSecondGrade.NeedsSecondGrade(
+                first.EstimatedScaledScore, Tunables.WritingSecondGradeBelowMargin.Value, Tunables.WritingSecondGradeAboveMargin.Value))
+        {
+            return first;
+        }
+
+        var minLeft = TimeSpan.FromMinutes(Tunables.WritingSecondGradeMinWindowLeftMinutes.Value);
+        bool WindowLeft() => submission.SubmittedAt + WritingGradeTimings.ResultReleaseWindow - clock.GetUtcNow() >= minLeft;
+        if (!WindowLeft())
+        {
+            logger.LogInformation("Repeat grade skipped for submission {SubmissionId}: too little of the release window is left.", submission.Id);
+            return first;
+        }
+
+        var threshold = Tunables.WritingSecondGradeDisagreement.Value;
+        var grades = new List<RubricResult> { first };
+        try
+        {
+            grades.Add(await CallRubricAsync(
+                submission, scenario, caseNotesSnapshot, fundingReference, resourceVersion: null, ct,
+                freeSampleGrant, adminLetterTest, allowedProviders, slotOffset: 500));
+            if (WritingSecondGrade.Disagree(first.EstimatedScaledScore, grades[1].EstimatedScaledScore, threshold) && WindowLeft())
+            {
+                grades.Add(await CallRubricAsync(
+                    submission, scenario, caseNotesSnapshot, fundingReference, resourceVersion: null, ct,
+                    freeSampleGrant, adminLetterTest, allowedProviders, slotOffset: 501));
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Repeat grade failed for submission {SubmissionId}; the grades so far are used.", submission.Id);
+        }
+
+        var chosen = WritingSecondGrade.Choose(grades, g => g.EstimatedScaledScore);
+        var scores = string.Join("/", grades.Select(g => g.EstimatedScaledScore));
+        logger.LogInformation(
+            "Repeat grade for submission {SubmissionId}: first {First}, grades {Scores}, used {Used}.",
+            submission.Id, first.EstimatedScaledScore, scores, chosen.EstimatedScaledScore);
+        if (!adminLetterTest)
+        {
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"aud-{Guid.NewGuid():N}",
+                OccurredAt = clock.GetUtcNow(),
+                ActorId = "system",
+                ActorName = "writing-repeat-grade",
+                Action = "writing.repeat_grade",
+                ResourceType = "WritingSubmission",
+                ResourceId = submission.Id.ToString("N"),
+                Details = JsonSerializer.Serialize(new { firstScaled = first.EstimatedScaledScore, scaled = grades.Select(g => g.EstimatedScaledScore).ToArray(), usedScaled = chosen.EstimatedScaledScore }),
+            });
+        }
+
+        return chosen;
+    }
+
     private async Task<RubricResult> CallRubricAsync(
         WritingSubmission submission,
         WritingScenario? scenario,
@@ -2692,7 +2776,8 @@ private async Task AttachTaskModelAnswerAsync(
         CancellationToken ct,
         bool freeSampleGrant = false,
         bool adminLetterTest = false,
-        IReadOnlyList<string>? allowedProviders = null)
+        IReadOnlyList<string>? allowedProviders = null,
+        int slotOffset = 0)
     {
         AiGroundedPrompt prompt;
         try
@@ -2749,7 +2834,8 @@ private async Task AttachTaskModelAnswerAsync(
                     aiGateway,
                     template,
                     plan,
-                    submission.GradeEpoch,
+                    // A repeat grade (slotOffset) takes AI-operation slots disjoint from every real run's, so it is never a replay of the first grade.
+                    submission.GradeEpoch + slotOffset,
                     result => ParseRubric(result, submission.LetterContent) ?? throw Unreadable(submission, result),
                     _chainOptions,
                     clock,

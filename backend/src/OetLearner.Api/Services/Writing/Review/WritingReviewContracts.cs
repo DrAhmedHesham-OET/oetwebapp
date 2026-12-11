@@ -226,7 +226,9 @@ public sealed record WritingReviewDecision(
     IReadOnlyList<string> UnsupportedFixIds,
     string? EnhancedNotes,
     IReadOnlyList<string> Anomalies,
-    string RawJson);
+    string RawJson,
+    // Criteria whose deduction the reviewer found no evidence for (evidence rule, owner order 11 Dec 2026); null = none named.
+    IReadOnlyList<string>? UnevidencedCriteria = null);
 
 /// <summary>
 /// Policy numbers of the reviewer. Every value is an admin tunable (Admin &gt; Settings &gt; All backend tunables, area Writing),

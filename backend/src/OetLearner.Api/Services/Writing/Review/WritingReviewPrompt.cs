@@ -95,6 +95,12 @@ public static class WritingReviewPrompt
         sb.AppendLine("5. Check that the Top Priorities are genuinely different problems, ranked by clinical safety, task fulfilment and communication impact, and that no advisory item is among them.");
         sb.AppendLine("6. Check that no candidate-facing text contains an internal ID, rule label, validator or provider term, and that no Suggested fix invents a clinical fact or an unsupported action (list those finding ids under `unsupportedFixIds`).");
         sb.AppendLine("7. Check that the summary, the criterion scores and the corrections do not contradict each other.");
+        var evidenceCriteria = WritingReviewApplier.EvidenceRuleCriteria();
+        if (evidenceCriteria.Count > 0)
+        {
+            sb.AppendLine($"8. EVIDENCE FOR EVERY DEDUCTION ({string.Join(", ", evidenceCriteria)}): for each of these criteria scored below its maximum, find the surviving scored finding (critical, major or minor, never advisory) in that criterion that explains the deduction, or quote the exact words of the letter that justify it. A score below the maximum with NO such finding is an unevidenced deduction: the candidate could not be shown what lost the marks. Name the criterion under `unevidencedCriteria` and raise its score (within the limits below), or keep the deduction by adding a finding under `added` with an exact quote from the letter. Never raise a criterion that has a surviving scored finding, and never raise a score to be generous: the aim is that every mark lost can be shown to the candidate.");
+        }
+
         sb.AppendLine();
 
         sb.AppendLine("CANDIDATE-FACING TEXT (`message` and `fix`)");
@@ -104,7 +110,7 @@ public static class WritingReviewPrompt
         sb.AppendLine();
 
         sb.AppendLine("LIMITS THE SOFTWARE ENFORCES");
-        sb.AppendLine($"- A criterion score moves by at most {policy.MaxCriterionDeltaPerPass} in one pass. A decrease must cite, in `scoreChanges`, a surviving non-advisory finding in that criterion. An increase needs a finding in that criterion that you removed, made advisory or downgraded.");
+        sb.AppendLine($"- A criterion score moves by at most {policy.MaxCriterionDeltaPerPass} in one pass. A decrease must cite, in `scoreChanges`, a surviving non-advisory finding in that criterion. An increase needs a finding in that criterion that you removed, made advisory or downgraded" + (WritingReviewApplier.EvidenceRuleCriteria().Count > 0 ? " (or, for an unevidenced deduction named under `unevidencedCriteria`, no surviving scored finding in that criterion)." : "."));
         sb.AppendLine($"- The /500 estimate moves by at most {policy.MaxScaledDeltaPerPass} ({policy.MaxScaledDeltaWhenRawMoves} if the raw total moves by 3 or more) and stays between {policy.ScaledPerRawPoint} x raw + {policy.CorridorLowerOffset} and {policy.ScaledPerRawPoint} x raw + {policy.CorridorUpperOffset}. If you do not change the scores, repeat the primary values or omit `criterionScores` and `estimatedScaledScore`.");
         sb.AppendLine($"- At most {policy.MaxAddedFindings} added findings. Criterion scores: purpose 0-3, the other five 0-7. Estimated scaled score 0-500.");
         sb.AppendLine();
@@ -119,6 +125,11 @@ public static class WritingReviewPrompt
         sb.AppendLine("REPLY FORMAT");
         sb.AppendLine("Reply with exactly ONE JSON object of this shape and nothing else. `findings` lists only the findings you want to change or rule on (every finding you leave out is confirmed). Leave a member out or empty when it does not apply.");
         sb.AppendLine(ReplySchema);
+        if (evidenceCriteria.Count > 0)
+        {
+            sb.AppendLine("When check 8 applies, also add to the object: \"unevidencedCriteria\": [\"criterion name\"] (leave it out when every deduction has evidence).");
+        }
+
         return sb.ToString();
     }
 

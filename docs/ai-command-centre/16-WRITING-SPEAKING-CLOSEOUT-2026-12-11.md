@@ -70,3 +70,13 @@ Estimates, not provider charges, except `assessment_full` (46 calls, USD 30.40, 
 2. Approve a Pharmacy QA learner with a per-account device exemption, and supply genuine de-identified pen samples with their tasks and case notes.
 3. Supply the five original Veterinary tasks and authorise the Course Materials folder and publication.
 4. Approve the paid microphone passes (a person speaks; one Nursing, two each for the other ten professions).
+
+## Repeat grade (B) and reviewer evidence rule (D) - built 11 Dec 2026 on the owner's order "Do B with D"
+
+Both are admin switches under Admin > Settings > All backend tunables, area Writing, and ship OFF.
+
+- B `writing.second_grade_enabled`: a first grade at a band boundary (450, 350, 300, 200, 100), up to `second_grade_above_margin` (20) above one or up to `second_grade_below_margin` (50) below one is graded again on the same letter, case notes and rules. If the two differ by `second_grade_disagreement` (30) or more a third is run and the median is used; otherwise the first stays. It reuses the first grade's funding (no second credit), takes its own AI-operation slots (epoch + 500 / 501), runs before the grade is stored (a retry reads the stored grade), is best-effort (any failure keeps the first grade), and is skipped when less than `second_grade_min_window_left_minutes` (9) of the release window is left. Each use writes a `writing.repeat_grade` audit row. The admin letter test runs the same step, so it can be checked without a learner.
+- D `writing.review_evidence_rule_enabled`, criteria `writing.review_evidence_criteria` (default Conciseness and Organisation): the reviewer must show evidence for each deduction; a criterion below its maximum with no surviving scored finding is named under `unevidencedCriteria` and may be raised within the usual per-pass cap. A criterion that has a scored finding is never raised by this rule.
+- Why these margins: the 410 was 40 below the 450 boundary; the first design (20 marks) would not have caught it, so the below-margin default is 50.
+- Not changed: criteria, weights, severity doctrine, the false-positive firewall, Paper fail-closed, credits, the saved AI order. Temperature is already a tunable (0.2) and did not prevent the variance.
+- Not tested here: compiled by the Build images job only; the owner (or a letter-test run with the switches on) is the check.

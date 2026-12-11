@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using OetLearner.Api.Services.Ai.TypeSafe;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing.Review;
 
@@ -31,6 +32,19 @@ public static class WritingReviewApplier
 {
     private static readonly string[] Criteria =
         ["purpose", "content", "conciseness_clarity", "genre_style", "organisation_layout", "language"];
+
+    /// <summary>
+    /// The criteria the reviewer evidence rule covers (owner order 11 Dec 2026): empty while the admin switch is off. Only the six real
+    /// criterion names count, so a typo in the admin list can never widen or break the rule.
+    /// </summary>
+    public static IReadOnlyList<string> EvidenceRuleCriteria()
+        => !Tunables.WritingReviewEvidenceRuleEnabled.Value
+            ? []
+            : Tunables.WritingReviewEvidenceCriteria.Value
+                .Select(c => c.Trim().ToLowerInvariant())
+                .Where(c => Array.IndexOf(Criteria, c) >= 0)
+                .Distinct()
+                .ToList();
 
     private const string GenericMessage =
         "This wording needs to be corrected so that the letter reads as clear, formal clinical English.";
@@ -462,6 +476,20 @@ public static class WritingReviewApplier
         return failures;
     }
 
+    /// <summary>
+    /// Evidence rule (admin switch, off by default): a criterion the rule covers, scored below its maximum with NO surviving scored
+    /// finding in it, is an unevidenced deduction. The reviewer must have named it under <c>unevidencedCriteria</c>; only then may it be
+    /// raised (still within the per-pass cap). A criterion that has a scored finding is never raised this way.
+    /// </summary>
+    private static bool UnevidencedRaiseAllowed(
+        string criterion,
+        WritingReviewDecision decision,
+        IReadOnlyList<(string Id, WritingAssessmentRuleFinding Finding)> active)
+        => EvidenceRuleCriteria().Contains(criterion)
+           && decision.UnevidencedCriteria is { } named
+           && named.Any(n => string.Equals(n, criterion, StringComparison.OrdinalIgnoreCase))
+           && !active.Any(a => a.Finding.PrimaryCriterionCode == criterion && CountsAsDefect(a.Finding));
+
     private static WritingReviewScores ApplyScores(
         WritingReviewRequest request,
         WritingReviewDecision decision,
@@ -523,11 +551,15 @@ public static class WritingReviewApplier
                             continue;
                         }
                     }
-                    else if (!relieved.Contains(criterion))
+                    else if (!relieved.Contains(criterion) && !UnevidencedRaiseAllowed(criterion, decision, active))
                     {
                         // An increase needs a finding in that criterion that was removed, made advisory or downgraded.
                         notes.Rejected.Add($"scores.{criterion}:increase_unsupported");
                         continue;
+                    }
+                    else if (!relieved.Contains(criterion))
+                    {
+                        notes.Flags.Add($"evidence_rule_raised:{criterion}");
                     }
 
                     result[index] = block[index];

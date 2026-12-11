@@ -568,4 +568,40 @@ public static partial class Tunables
         "writing.ocr_request_limit_mb", AreaWriting, "OCR upload request limit",
         "Largest HTTP upload body the OCR endpoint accepts. Keep it at least the OCR job size. Applies after the next restart.",
         30, 1, 200, "MB", restartRequired: true);
+
+    // ---- Repeat grading and reviewer evidence rule (owner order 11 Dec 2026, closeout W1; docs/ai-command-centre/16-WRITING-SPEAKING-CLOSEOUT-2026-12-11.md) --
+    // The same letter text graded four times scored 460, 460, 460 and 410, so a first grade can sit a band low on its own. Both switches ship OFF.
+
+    public static readonly Tunable<bool> WritingSecondGradeEnabled = Bool(
+        "writing.second_grade_enabled", AreaWriting, "Second grade near a band boundary",
+        "Off (default). On: when a letter's first grade lands near an OET band boundary (see the two margins), the grader is run again on the same letter, case notes and rules, and a letter whose two grades differ by the disagreement size or more gets a third. The median grade is used. A letter whose two grades agree keeps its first grade. No extra credit is used, the extra grades are best-effort (any failure keeps the first grade) and they are skipped when too little of the 15-minute release window is left. Applies to the next letter graded.", false);
+
+    public static readonly Tunable<int> WritingSecondGradeBelowMargin = Int(
+        "writing.second_grade_below_margin", AreaWriting, "Second grade: marks below a boundary",
+        "A first grade this many marks (or fewer) BELOW a band boundary (450, 350, 300, 200, 100) triggers a second grade. 50 catches a 410 that should have been a 460.",
+        50, 0, 200, "marks");
+
+    public static readonly Tunable<int> WritingSecondGradeAboveMargin = Int(
+        "writing.second_grade_above_margin", AreaWriting, "Second grade: marks above a boundary",
+        "A first grade at a boundary or up to this many marks ABOVE it triggers a second grade.",
+        20, 0, 100, "marks");
+
+    public static readonly Tunable<int> WritingSecondGradeDisagreement = Int(
+        "writing.second_grade_disagreement", AreaWriting, "Second grade: disagreement that needs a third",
+        "When the first and second grades differ by at least this many marks, a third grade is run and the median of the three is used.",
+        30, 10, 200, "marks");
+
+    public static readonly Tunable<int> WritingSecondGradeMinWindowLeftMinutes = Int(
+        "writing.second_grade_min_window_left_minutes", AreaWriting, "Second grade needs this much release window left",
+        "An extra grade only starts when at least this much of the result release window is left, so a re-queued letter is never pushed past its release time. The review itself needs about 8 minutes.",
+        9, 0, 60, "minutes");
+
+    public static readonly Tunable<bool> WritingReviewEvidenceRuleEnabled = Bool(
+        "writing.review_evidence_rule_enabled", AreaWriting, "Reviewer: every deduction needs evidence",
+        "Off (default). On: for the criteria listed below, the secondary reviewer must show evidence for any score below the maximum (a surviving scored correction in that criterion). A deduction it cannot support is named as unevidenced and may be raised back, within the usual per-pass cap. A criterion that has a scored correction is never raised by this rule. Applies to the next review.", false);
+
+    public static readonly Tunable<IReadOnlyList<string>> WritingReviewEvidenceCriteria = Csv(
+        "writing.review_evidence_criteria", AreaWriting, "Reviewer evidence rule: criteria",
+        "Criteria the evidence rule covers, comma separated. Allowed: purpose, content, conciseness_clarity, genre_style, organisation_layout, language. Default: the two where the 11 Dec 2026 repeat grading showed unevidenced drops.",
+        "conciseness_clarity,organisation_layout");
 }

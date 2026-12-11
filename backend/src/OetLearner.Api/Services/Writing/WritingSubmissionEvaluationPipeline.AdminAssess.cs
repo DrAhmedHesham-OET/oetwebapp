@@ -97,6 +97,8 @@ public sealed partial class WritingSubmissionEvaluationPipeline
         // for this admin's own call, exactly as the admin re-review does; the kill switch, kill list and platform budget still apply.
         var rubric = await CallRubricAsync(submission, scenario, preflight.CaseNotesSnapshot, creditReservationId: null, resourceVersion: null, ct,
             freeSampleGrant: true, adminLetterTest: true, allowedProviders: request.AllowedProviders);
+        rubric = await ResolveRepeatGradesAsync(submission, scenario, preflight.CaseNotesSnapshot, null, rubric,
+            freeSampleGrant: true, adminLetterTest: true, allowedProviders: request.AllowedProviders, ct);
 
         var candidateFindings = MergeCandidateFindings(submission, preflight, assessmentRuleEngine, rubric.AiFindings);
         // Kept as they stood before the secondary reviewer, so a stored run shows what the review changed.
