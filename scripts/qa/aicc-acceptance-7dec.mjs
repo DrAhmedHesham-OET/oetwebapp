@@ -32,6 +32,7 @@
 //   mic-evidence   read only (final engineer handoff, 10 Dec 2026, S1/S2): per profession the cards with a saved real-audio PASS and whether the two-card rule is met on the current route
 //   live-voice-telemetry  read only (S3): learner live-voice sessions: provider route, the provider's own echo of its model and voice, endpoint host, fallback legs, billed seconds (QA_VERSION_ID = one session id)
 //   pharmacy-stimulus  (W2) the learner Stimulus PDF of the two published Pharmacy tasks: read only, or with QA_CONFIRM_VET_APPROVE=yes attaches the case-notes sheet of each task's own approved version
+//   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -2113,7 +2114,53 @@ async function pharmacyStimulus() {
   check('SP6', `answer-exposure scan: ${rows.length} of the ${taskIds.length} task(s) listed${rows.length ? `: ${rows.map((r) => `${mask(r.scenarioId ?? r.taskId ?? r.id)} ${r.verdict ?? r.status ?? r.state ?? '?'}`).join('; ')}` : ' (no row for them in the scan response; see the evidence file)'}`, 'INFO');
 }
 
+// W1 (owner in chat, 11 Dec 2026: "Set up the Paper-enabled QA account"; device check: "Exempt this account only"): the ONE persistent Paper QA learner.
+// Idempotent. Found by its stored e-mail, created when missing (Medicine; password, e-mail and device id come from the PAPER_QA_LEARNER_* secrets, never printed),
+// Writing credits set to exactly 4 for 180 days, Paper exam format when the audited endpoint allows it, the per-account device exemption only with
+// QA_CONFIRM_DEVICE_EXEMPTION=yes, then proved by signing in as the learner and reading Paper availability. Never added to `learners` (those are purged at the end).
+async function paperQaAccount() {
+  const email = (process.env.PAPER_QA_LEARNER_EMAIL || '').trim().toLowerCase();
+  const password = process.env.PAPER_QA_LEARNER_PASSWORD || '';
+  const deviceId = (process.env.PAPER_QA_LEARNER_DEVICE_ID || '').trim();
+  if (!email || !password || !deviceId) { check('Q0', 'the secrets PAPER_QA_LEARNER_EMAIL / _PASSWORD / _DEVICE_ID are not set: nothing was created', 'BLOCKED'); return; }
+  const reason = 'Paper-enabled QA account (owner in chat, 11 Dec 2026)';
+  const list = await admin.get(`/v1/admin/users?status=all&pageSize=50&page=1&search=${encodeURIComponent(email)}`);
+  const found = (list?.items ?? []).filter((u) => String(u.email ?? '').trim().toLowerCase() === email);
+  if (found.length > 1) { check('Q1', 'more than one account has the stored e-mail: nothing was changed', 'BLOCKED'); return; }
+  let userId = found[0]?.id ?? null;
+  if (userId && String(found[0].role ?? '').toLowerCase() !== 'learner') { check('Q1', 'the stored e-mail belongs to a non-learner account: nothing was changed', 'BLOCKED'); return; }
+  if (userId) check('Q1', `the Paper QA learner ${mask(userId)} already exists; it is reused (password and device id are the secrets' values only if it was created by this phase)`, 'INFO');
+  else {
+    ({ userId } = await api.createLearner(admin, { email, name: 'WQA Paper QA account (persistent)', professionId: 'medicine', password }));
+    check('Q1', `created the Paper QA learner ${mask(userId)} (Medicine, e-mail verified, no invite sent)`, 'PASS');
+  }
+  report.data.paperQa = { userId };
+  if (process.env.QA_CONFIRM_DEVICE_EXEMPTION === 'yes') {
+    const done = await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
+    check('Q2', `per-account device exemption set for this one account (audited; withdraw with the same admin control): ${done?.exempt === true ? 'exempt' : 'NOT confirmed by the server'}`, done?.exempt === true);
+  } else check('Q2', 'device exemption not requested (confirm_device_exemption is no): the account may be stopped by the e-mail device check', 'INFO');
+  await api.setWritingCredits(admin, userId, 4, iso(Date.now() + 180 * 86_400_000), reason);
+  check('Q3', 'Writing credits set to exactly 4, valid 180 days (a re-run resets them to 4)', 'PASS');
+  const fmt = await admin.get(`/v1/admin/users/${userId}/access/exam-format`).catch(() => null);
+  if (fmt && fmt.currentFormat !== 'paper' && (fmt.allowedFormats ?? []).includes('paper')) {
+    try {
+      await admin.post(`/v1/admin/users/${userId}/access/exam-format`, { targetFormat: 'paper', ...(fmt.currentFormat ? { expectedCurrentFormat: fmt.currentFormat } : {}), reason });
+      check('Q4', 'exam format set to Paper-Based through the audited Change Exam Format endpoint', 'PASS');
+    } catch (error) { check('Q4', `exam format could not be set to Paper (${message(error)}); Paper Writing does not depend on it`, 'INFO'); }
+  } else check('Q4', `exam format is ${fmt?.currentFormat ?? 'not recorded'} (allowed: ${(fmt?.allowedFormats ?? []).join(', ') || 'unknown'}); nothing changed`, 'INFO');
+  try {
+    const learner = await learnerSession(email, password, deviceId);
+    const availability = await learner('GET', '/v1/writing/paper/availability');
+    const a = availability.json ?? {};
+    check('Q5', `signed in as the Paper QA learner; Paper availability HTTP ${availability.status}: enabled ${a.enabled}, ${a.creditsPerAssessment} credit(s) per letter, ${a.unlimited ? 'unlimited' : `${a.remainingAssessments} letter(s) fundable`}, max ${a.maxPages} page(s)${a.enabled ? '' : `, closed: ${a.disabledReason ?? 'no reason given'}`}`,
+      availability.ok && a.enabled === true && (a.unlimited || Number(a.remainingAssessments ?? 0) >= 1) ? 'PASS' : 'FAIL');
+  } catch (error) {
+    check('Q5', `the learner could not sign in from this runner (${message(error)}); nothing else was changed`, 'FAIL');
+  }
+}
+
 const PHASES = {
+  'paper-qa-account': paperQaAccount,
   inventory,
   'owner-review-check': ownerReviewCheck,
   'coverage-sweep': coverageSweep,

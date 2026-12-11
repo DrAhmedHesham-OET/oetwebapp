@@ -10,6 +10,7 @@ export const ACCOUNTS = {
   LISTENING: 'LISTENING_TEST_LEARNER',
   SPEAKING: 'QA_SPEAKING_LEARNER',
   WRITING: 'WRITING_REV8_QA',
+  PAPER: 'PAPER_QA_LEARNER', // Medicine, Paper-enabled, 4 Writing credits (created by aicc-acceptance-7dec phase paper-qa-account)
 };
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

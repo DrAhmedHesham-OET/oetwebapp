@@ -159,13 +159,13 @@ export async function createLearner(admin, { email, name, professionId, password
 }
 
 /** Sets the learner's credit pools exactly (every field explicit): `writing` Writing-only credits, all else 0. */
-export function setWritingCredits(admin, userId, writing, expiresAt) {
+export function setWritingCredits(admin, userId, writing, expiresAt, reason = 'Writing production QA: disposable learner') {
   return admin.post(ENDPOINTS.adminCreditsAdjust(userId), {
     sharedCreditsDelta: 0, flexibleCreditsDelta: 0, writingOnlyCreditsDelta: 0, speakingOnlyCreditsDelta: 0,
     listeningTestsDelta: 0, readingTestsDelta: 0, mockExamsDelta: 0,
     sharedCreditsSet: 0, flexibleCreditsSet: 0, writingOnlyCreditsSet: writing, speakingOnlyCreditsSet: 0,
     listeningTestsSet: null, readingTestsSet: null, mockExamsSet: 0,
-    expiresAt, reason: 'Writing production QA: disposable learner',
+    expiresAt, reason,
   });
 }
 

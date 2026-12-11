@@ -41,6 +41,7 @@ on:
           - mic-evidence
           - live-voice-telemetry
           - pharmacy-stimulus
+          - paper-qa-account
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait. live-voice-telemetry: one Speaking session id (blank = the last 30 days)'
         required: false
@@ -53,6 +54,12 @@ on:
         options: ['no', 'yes']
       confirm_vet_approve:
         description: 'yes = approve Writing assessment packs (vet-approve, packs-release) or approve / publish the two Pharmacy letters (approve-pharmacy, publish-pharmacy) or attach their Stimulus PDFs (pharmacy-stimulus)'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+      confirm_device_exemption:
+        description: 'yes = paper-qa-account sets the per-account device exemption on the ONE Paper QA learner (owner approved in chat, 11 Dec 2026)'
         required: true
         type: choice
         default: 'no'
@@ -110,6 +117,10 @@ jobs:
           QA_VERSION_ID: ${{ github.event.inputs.version_id }}
           QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
           QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
+          QA_CONFIRM_DEVICE_EXEMPTION: ${{ github.event.inputs.confirm_device_exemption }}
+          PAPER_QA_LEARNER_EMAIL: ${{ secrets.PAPER_QA_LEARNER_EMAIL }}
+          PAPER_QA_LEARNER_PASSWORD: ${{ secrets.PAPER_QA_LEARNER_PASSWORD }}
+          PAPER_QA_LEARNER_DEVICE_ID: ${{ secrets.PAPER_QA_LEARNER_DEVICE_ID }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
