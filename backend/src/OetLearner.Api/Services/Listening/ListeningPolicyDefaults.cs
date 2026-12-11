@@ -24,17 +24,37 @@ namespace OetLearner.Api.Services.Listening;
 internal static class ListeningPolicyDefaults
 {
     // R05 — Preview window (caller silence period before audio starts).
-    public const int PreviewMsA1 = 30_000;
-    public const int PreviewMsA2 = 30_000;
-    public const int PreviewMsC1 = 90_000;
-    public const int PreviewMsC2 = 60_000;
+    //
+    // Measured against the official computer-based delivery (OET Test on
+    // Computer sample tests, Prometric engine, 11-12 Dec 2026): every section
+    // starts its audio the instant the section opens. There is no pre-audio
+    // reading window in the official format, so the default is none. The
+    // preview state still exists in the FSM; it simply lasts zero seconds.
+    // Owner decision 12 Dec 2026: match the official delivery.
+    public const int PreviewMsA1 = 0;
+    public const int PreviewMsA2 = 0;
+    public const int PreviewMsC1 = 0;
+    public const int PreviewMsC2 = 0;
 
     // R05 — Review window (final answer-edit period inside the section
     // before locking the section per R06.1).
-    public const int ReviewMsA1 = 75_000;
-    public const int ReviewMsA2 = 75_000;
-    public const int ReviewMsC1 = 30_000;
-    public const int ReviewMsC2FinalCbt = 120_000;
+    //
+    // Official rule (Listening information page of the computer-based sample
+    // tests): "After completing each section, use any remaining time to check
+    // your answers." So the checking time is the section clock minus the
+    // audio, and the section advances when that clock reaches zero. The
+    // audio in a section is fixed and plays once without pause, seek or
+    // replay, so the remainder is deterministic. Measured remainders:
+    //   Part A-1: 8:00 section clock over 5:06 audio -> 174s
+    //   Part A-2: 8:00 section clock over 4:19 audio -> 221s
+    //   Part C-1: 10:00 section clock over 6:51 audio -> 189s
+    //   Part C-2: 10:00 section clock over 6:51 audio -> 189s
+    // These are the built-in defaults; the admin policy page (§2b) can set any
+    // of them without a deploy.
+    public const int ReviewMsA1 = 174_000;
+    public const int ReviewMsA2 = 221_000;
+    public const int ReviewMsC1 = 189_000;
+    public const int ReviewMsC2FinalCbt = 189_000;
     public const int ReviewMsC2FinalPaper = 120_000;
 
     // R06 — Inter-section transition window (cool-down + intro audio cue).
