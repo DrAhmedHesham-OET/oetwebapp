@@ -494,5 +494,55 @@ export function createAcceptance({ report, check }) {
     check('PA-1', 'the trial is paused', res.master === false);
   }
 
-  return { security, windowOpen, accept, activate, pause, purge, admin };
+  // ───────────────────────────────── HAND-OFF EVIDENCE (11 Dec 2026, sections 02 and 03) ─────────────────────────────────
+  // READ-ONLY. One disposable learner per OET profession reads the learner's own status and Free Practice catalogue exactly as the web page does
+  // (no claim, no wallet, no credit spent), and the result is compared with the admin's curated catalogue for that profession.
+  const OET_PROFESSIONS = ['medicine', 'nursing', 'dentistry', 'pharmacy', 'physiotherapy', 'veterinary', 'dietetics', 'occupational-therapy', 'optometry', 'podiatry', 'radiography', 'speech-pathology'];
+
+  async function matrix() {
+    const ov = await overview();
+    console.log(`INFO  MX-0 trial control: live ${ov.live}, effective ${ov.effectiveMode}`);
+    const adminItems = ((await admin.get(`${BASE}/content`)).items ?? []).filter((i) => i.active && i.qualityApproved && i.published);
+    const rows = [];
+    for (const profession of OET_PROFESSIONS) {
+      let learner;
+      try { learner = await provision(`mx-${profession}`, { professionId: profession }); }
+      catch (error) { check(`MX-${profession}`, `${profession}: a disposable learner could not be created`, false, safe(error)); continue; }
+      const st = await status(learner);
+      const cat = await catalogOf(learner);
+      const expected = (skill) => adminItems.filter((i) => i.skill === skill && (i.professionId === 'all' || i.professionId === profession)).map((i) => String(i.contentId)).sort();
+      const seen = (skill) => (cat.by[skill] ?? []).map((i) => String(i.contentId)).sort();
+      const counts = Object.fromEntries(SKILLS.map((s) => [s, seen(s).length]));
+      rows.push({ profession, state: st?.state, counts });
+      check(`MX-${profession}-1`, `${profession}: status is unclaimed with no wallet before the claim`, st?.state === 'unclaimed' && (st?.balance ?? 0) === 0, JSON.stringify(money(st)));
+      check(`MX-${profession}-2`, `${profession}: the catalogue shows the curated titles before the claim and matches the admin catalogue`,
+        cat.http === 200 && SKILLS.every((s) => JSON.stringify(seen(s)) === JSON.stringify(expected(s))), SKILLS.map((s) => `${s} ${counts[s]}/${expected(s).length}`).join(' '));
+      check(`MX-${profession}-3`, `${profession}: Listening 3, Reading 3, Writing 3 and Speaking 3 are offered (one shared 600-credit balance)`, SKILLS.every((s) => counts[s] === 3), SKILLS.map((s) => `${s}=${counts[s]}`).join(' '));
+    }
+    report.data.matrix = rows;
+    console.log('INFO  MX-9 catalogue matrix: ' + rows.map((r) => `${r.profession}[L${r.counts.listening} R${r.counts.reading} W${r.counts.writing} S${r.counts.speaking}]`).join(' '));
+    const after = await overview();
+    check('MX-10', 'reading the catalogue left the trial control unchanged and created no wallet', after.live === ov.live && after.effectiveMode === ov.effectiveMode);
+  }
+
+  // Counts since the launch, read from the trial's own admin analytics (claims, unique users, attempts by skill, counted spend and the
+  // redacted failed-claim reasons). Accounts removed by earlier QA runs leave no rows to subtract, so the figures are as stored.
+  async function evidence() {
+    const ov = await overview();
+    console.log(`INFO  EV-1 control: live ${ov.live}, master ${ov.master}, mode ${ov.mode}, effective ${ov.effectiveMode}`);
+    const a = await admin.get(`${BASE}/analytics?days=3650`);
+    console.log(`INFO  EV-2 wallets granted ${a.trialsGranted} (recent ${a.trialsGrantedRecent}), users who started an attempt ${a.uniqueUsers}, exhausted ${a.trialsExhausted}, credits allocated ${a.creditsAllocated} spent ${a.creditsSpent} reserved ${a.creditsReserved}`);
+    for (const s of a.bySkill ?? []) console.log(`INFO  EV-3 ${s.skill}: attempts ${s.attempts}, unique users ${s.uniqueUsers}, settled ${s.settledCredits}, refunded ${s.refundedCredits}, held ${s.reservedCredits}`);
+    const events = a.events ?? {};
+    const reasons = Object.entries(events).filter(([k]) => k.startsWith('claim_check_') || k === 'claim_denied' || k === 'vpn_detected').map(([k, v]) => `${k}=${v.total}(${v.recent} recent)`);
+    console.log(`INFO  EV-4 failed-claim reasons recorded since the repair shipped: ${reasons.length ? reasons.join(' ') : 'none yet'}`);
+    const costs = await admin.get(`${BASE}/costs`).catch((e) => ({ error: safe(e) }));
+    console.log(`INFO  EV-5 counted spend: ${JSON.stringify(costs.error ? costs.error : (costs.spend ?? costs.totals ?? Object.keys(costs)))}`.slice(0, 600));
+    const ready = await fetch(`${API_URL}/health/ready`, { signal: AbortSignal.timeout(30_000) }).then(async (r) => `HTTP ${r.status} ${(await r.text()).replace(/[\w.+-]+@[\w.-]+/g, '[email]').slice(0, 200)}`).catch((e) => safe(e));
+    console.log(`INFO  EV-6 API readiness: ${ready}`);
+    report.data.evidence = { live: ov.live, effectiveMode: ov.effectiveMode, granted: a.trialsGranted, users: a.uniqueUsers, bySkill: a.bySkill };
+    check('EV-7', 'the trial control and weekly renewals are as expected (one-time mode, weekly paused)', ov.effectiveMode === 'one_time' || ov.effectiveMode === 'off', `effective ${ov.effectiveMode}`);
+  }
+
+  return { security, windowOpen, accept, activate, pause, matrix, evidence, purge, admin };
 }

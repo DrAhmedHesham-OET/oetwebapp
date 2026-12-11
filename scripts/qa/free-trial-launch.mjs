@@ -13,6 +13,11 @@
 //   free-trial-catalogue  WRITES the catalogue the owner approved in chat on 10 Dec 2026 ("Use the shortlist"): adds each id of the temporary secret
 //                       QA_TRIAL_CATALOGUE (skill, profession, content id) to the Free Practice Centre as active + quality-approved through the audited
 //                       admin endpoint, skips items already there, then reads the catalogue back and checks it. It never switches the trial on.
+//   free-trial-matrix   READ-ONLY (hand-off 11 Dec 2026, sections 02/03): one disposable learner per OET profession (12) reads its own status and Free Practice
+//                       catalogue before any claim (no claim, no wallet, no spend), compared with the admin catalogue; purged afterwards. Veterinary Writing is
+//                       expected to fail until its tasks exist.
+//   free-trial-evidence READ-ONLY: control state, wallets granted, unique users, attempts and credits by skill, counted spend, the redacted failed-claim reasons
+//                       (claim_check_*) and API readiness; no learner is created.
 // This script never turns the trial on, never changes a limit, cap or switch, never creates a learner and calls no AI provider.
 // It prints counts, ids and statuses only: no e-mail address, token, learner name or letter text.
 import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
@@ -318,7 +323,7 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
     // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
-    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause'].some((p) => PHASES.has(`free-trial-${p}`));
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence'].some((p) => PHASES.has(`free-trial-${p}`));
     if (wantsAcceptance) {
       const { createAcceptance } = await import('./free-trial-acceptance.mjs');
       const acceptance = createAcceptance({ report, check });
@@ -328,6 +333,8 @@ export async function main() {
         if (PHASES.has('free-trial-accept')) await acceptance.accept();
         if (PHASES.has('free-trial-activate')) await acceptance.activate();
         if (PHASES.has('free-trial-pause')) await acceptance.pause();
+        if (PHASES.has('free-trial-matrix')) await acceptance.matrix();
+        if (PHASES.has('free-trial-evidence')) await acceptance.evidence();
       } finally {
         await acceptance.purge();
       }
