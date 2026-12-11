@@ -28,33 +28,31 @@ export type ListeningSectionCode = 'A1' | 'A2' | 'B' | 'C1' | 'C2';
 
 export const LISTENING_SECTION_SEQUENCE: ListeningSectionCode[] = ['A1', 'A2', 'B', 'C1', 'C2'];
 
-// Post-audio review windows are disabled in every mode — audio plays once and
-// the player auto-advances on `ended`. Kept as a map (all zero) so existing
-// consumers (`currentSectionReviewSeconds`, strict-resume hydration) keep
-// working without branching.
-// Measured remainders of the official section clocks (8:00 over 5:06 audio for
-// A-1, 8:00 over 4:19 for A-2, 10:00 over 6:51 for C-1 and C-2). Part B has no
-// end-of-part window: it runs question by question under its own 10:00 clock.
+// Post-audio review windows: the official section clock minus that section's
+// audio, so the candidate keeps editing until the section clock would have run
+// out and the player then advances on its own. Kept as a map so every consumer
+// (`currentSectionReviewSeconds`, strict-resume hydration) reads one source.
+// Measured remainders of the official section clocks: 8:00 over 5:06 audio for
+// A-1, 8:00 over 4:19 for A-2, 10:00 over 6:51 for C-1, 10:00 over 6:16 for
+// C-2. Part B has no end-of-part window: it runs question by question under its
+// own 10:00 clock, and the next section starts only when that clock runs out.
 export const LISTENING_REVIEW_SECONDS: Record<ListeningSectionCode, number> = {
   A1: 174,
   A2: 221,
   B: 0,
   C1: 189,
-  C2: 189,
+  C2: 224,
 };
 
 /**
- * CBLA pre-audio reading window (in seconds) granted before the audio of each
- * section starts playing. Candidates may mark answers in advance during this
- * window. Per CBLA timing:
- *   - A1 / A2: 30s each (Part A consultations)
- *   - B:       30s for the whole Part B section (six 15s extract reads
- *               compressed into one global pre-roll, since the player
- *               currently treats Part B as a single section)
- *   - C1 / C2: 90s each (Part C presentations)
+ * Pre-audio reading window (in seconds) before a section's audio starts.
+ *
+ * The official computer-based delivery starts each section's audio the instant
+ * the section opens, so there is no such window in any section (measured on
+ * the official sample tests, 11-12 Dec 2026). The map is kept so a future
+ * format change, or a paper that needs a read-ahead, can be configured in one
+ * place; the admin policy page can also set it per section without a deploy.
  */
-// The official delivery starts each section's audio immediately, so there is
-// no pre-audio reading window in any section.
 export const LISTENING_PREVIEW_SECONDS: Record<ListeningSectionCode, number> = {
   A1: 0,
   A2: 0,
