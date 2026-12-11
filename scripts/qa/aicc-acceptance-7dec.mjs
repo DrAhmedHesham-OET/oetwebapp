@@ -2363,7 +2363,15 @@ async function vetWritingStatus() {
   const vet = (assets?.items ?? []).filter((a) => /veterin/i.test(String(a.profession ?? '')) || /veterin/i.test(String(a.title ?? '')));
   out.assets = vet.map((a) => ({ id: a.id, assetType: a.assetType, status: a.currentStatus, version: a.currentVersionNumber, published: !!a.publishedVersionId, archived: a.isArchived }));
   check('V3', `Command Centre Writing assets for Veterinary: ${vet.length} (${vet.filter((a) => a.publishedVersionId).length} published, ${vet.filter((a) => a.isArchived).length} archived)`, 'INFO');
-  for (const a of vet) say(`    asset ${mask(a.id)}: ${a.assetType}, status ${a.currentStatus ?? '-'} v${a.currentVersionNumber ?? '?'}, ${a.publishedVersionId ? 'published' : 'not published'}${a.isArchived ? ', archived' : ''}`);
+  for (const a of vet) {
+    say(`    asset ${mask(a.id)}: ${a.assetType}, status ${a.currentStatus ?? '-'} v${a.currentVersionNumber ?? '?'}, ${a.publishedVersionId ? 'published' : 'not published'}${a.isArchived ? ', archived' : ''}`);
+    if (!a.currentVersionId) continue;
+    const st = await adminTry(`${AICC}/versions/${a.currentVersionId}/approval-status`);
+    (out.assets.find((x) => x.id === a.id) ?? {}).approvalStatus = st;
+    if (st?.error) { say(`      approval status: ${st.error}`); continue; }
+    say(`      ${st.label}: open findings critical ${st.openCritical}, high ${st.openHigh}, medium ${st.openMedium}, low ${st.openLow}; latest review ${st.latestReview ? st.latestReview.status + '/' + (st.latestReview.result ?? '-') : 'none'}; approvals ${st.approvalsRecorded}/${st.approvalsRequired}`);
+    for (const b of st.blockers ?? []) say(`      blocker${b.neverOverridable ? ' (never overridable)' : ''}: ${clip(b.message, 220)}`);
+  }
   const tasks = await adminTry('/v1/admin/writing/tasks?profession=veterinary&pageSize=200');
   out.tasks = (tasks?.items ?? []).map((t) => ({ id: t.id, status: t.status, letterType: t.letterType, modes: t.simulationModes ?? null }));
   check('V4', `Veterinary Writing practice tasks on the website: ${out.tasks.length} (${out.tasks.filter((t) => String(t.status).toLowerCase() === 'published').length} published)`, 'INFO');
@@ -2400,6 +2408,20 @@ async function writingCostReport() {
   };
   const fm = (m) => `${usd(m.total)} (billed ${usd(m.billed)}, subscription-equivalent ${usd(m.subscription)}, estimate ${usd(m.estimate)}; ${m.calls} call(s))`;
   const out = (report.data.cost = { from, to, calls: rows.length, total });
+  // The raw material stays in the evidence file so the grouping below can be checked and redone offline (ids, kinds, steps, outcomes and costs only; no prompt or answer text).
+  out.rows = rows.map((c) => ({
+    id: c.id, createdAt: c.createdAt, jobId: c.jobId, stepName: c.stepName, reviewRunId: c.reviewRunId, assetId: c.assetId, assetVersionId: c.assetVersionId, kind: c.kind, operation: c.operation,
+    reviewerRole: c.reviewerRole, provider: c.provider, model: c.model, requestedModel: c.requestedModel, outcome: c.outcome, errorCode: c.errorCode, retries: c.retries, funding: c.funding,
+    estimatedCostUsd: c.estimatedCostUsd, actualChargeUsd: c.actualChargeUsd, batch: c.batch, fallbackServed: c.fallbackServed, agentId: c.agentId, correlationId: c.correlationId, latencyMs: c.latencyMs,
+  }));
+  const jobList = await adminTry(`${AICC}/jobs?take=200`);
+  out.jobList = (jobList?.items ?? []).map((j) => ({ id: j.id, agentId: j.agentId, kind: j.kind, status: j.status, version: j.resultAssetVersionId, createdAt: j.createdAt, estimatedCostUsd: j.estimatedCostUsd }));
+  const kinds = {};
+  for (const j of out.jobList) kinds[`${j.kind}/${j.status}`] = (kinds[`${j.kind}/${j.status}`] ?? 0) + 1;
+  say(`    jobs listed (newest 200): ${JSON.stringify(kinds)}`);
+  const shape = {};
+  for (const c of rows) { const k = [c.kind, c.operation, c.jobId ? 'job' : 'nojob', c.assetVersionId ? 'ver' : 'nover', c.reviewRunId ? 'run' : 'norun'].join('|'); shape[k] = (shape[k] ?? 0) + 1; }
+  say(`    ledger call shapes: ${JSON.stringify(shape)}`);
   check('K0', `${rows.length} ledger call(s) of ${total} in the last ${days} day(s) (${from.slice(0, 10)} to ${to.slice(0, 10)})`, rows.length >= total ? 'INFO' : 'BLOCKED');
 
   // Which assets are Writing.
