@@ -64,6 +64,12 @@ on:
         type: choice
         default: 'no'
         options: ['no', 'yes']
+      use_paper_qa_account:
+        description: 'yes = paper-learner runs on the persistent Paper QA learner (4 credits = 2 letters) instead of a disposable one'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
       paper_sets:
         description: 'paper-learner: which synthetic sets to run (1-page, 2-page or both)'
         required: false
@@ -117,6 +123,7 @@ jobs:
           QA_VERSION_ID: ${{ github.event.inputs.version_id }}
           QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
           QA_CONFIRM_VET_APPROVE: ${{ github.event.inputs.confirm_vet_approve }}
+          QA_PAPER_ACCOUNT: ${{ github.event.inputs.use_paper_qa_account }}
           QA_CONFIRM_DEVICE_EXEMPTION: ${{ github.event.inputs.confirm_device_exemption }}
           PAPER_QA_LEARNER_EMAIL: ${{ secrets.PAPER_QA_LEARNER_EMAIL }}
           PAPER_QA_LEARNER_PASSWORD: ${{ secrets.PAPER_QA_LEARNER_PASSWORD }}

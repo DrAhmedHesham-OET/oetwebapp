@@ -833,12 +833,23 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
 
 async function paperLearner() {
   const font = fontFile();
-  const task = await pickTask(['medicine', 'nursing'], { paper: true });
+  // QA_PAPER_ACCOUNT=yes: the persistent Paper QA learner (phase paper-qa-account) instead of a disposable one; Medicine only, its own 4 credits, never purged.
+  const persistent = process.env.QA_PAPER_ACCOUNT === 'yes';
+  const task = await pickTask(persistent ? ['medicine'] : ['medicine', 'nursing'], { paper: true });
   const dir = mkdtempSync(join(tmpdir(), 'aicc-paper-'));
   report.data.paper = { label: SYNTHETIC, font: basename(font), task: taskMeta(task), sets: [] };
   check('P0', `task ${task.code ?? task.id} (${task.profession}, ${task.letterType}, modes ${task.simulationModes ?? '?'}): its Model Answer (${task.words} words) in a ${SYNTHETIC}`, 'INFO');
-  const learner = await provision('paper', task.professionId);
-  await api.setWritingCredits(admin, learner.userId, 4, iso(Date.now() + 2 * 86_400_000));
+  let learner;
+  if (persistent) {
+    const email = (process.env.PAPER_QA_LEARNER_EMAIL || '').trim();
+    const list = await admin.get(`/v1/admin/users?status=all&pageSize=50&page=1&search=${encodeURIComponent(email)}`);
+    const me = (list?.items ?? []).filter((u) => String(u.email ?? '').trim().toLowerCase() === email.toLowerCase());
+    if (me.length !== 1) { check('P1', 'the Paper QA learner was not found exactly once: run paper-qa-account first', 'BLOCKED'); return; }
+    learner = { key: 'paper-qa-account', userId: me[0].id, professionId: task.professionId, call: await learnerSession(email, process.env.PAPER_QA_LEARNER_PASSWORD || '', (process.env.PAPER_QA_LEARNER_DEVICE_ID || '').trim()) };
+  } else {
+    learner = await provision('paper', task.professionId);
+    await api.setWritingCredits(admin, learner.userId, 4, iso(Date.now() + 2 * 86_400_000));
+  }
   const availability = await learner.call('GET', '/v1/writing/paper/availability');
   const a = availability.json ?? {};
   report.data.paper.availability = slim(availability);
