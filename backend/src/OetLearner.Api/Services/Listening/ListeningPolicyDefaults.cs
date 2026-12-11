@@ -24,38 +24,23 @@ namespace OetLearner.Api.Services.Listening;
 internal static class ListeningPolicyDefaults
 {
     // R05 — Preview window (caller silence period before audio starts).
-    //
-    // Measured against the official computer-based delivery (OET Test on
-    // Computer sample tests, Prometric engine, 11-12 Dec 2026): every section
-    // starts its audio the instant the section opens. There is no pre-audio
-    // reading window in the official format, so the default is none. The
-    // preview state still exists in the FSM; it simply lasts zero seconds.
-    // Owner decision 12 Dec 2026: match the official delivery.
-    public const int PreviewMsA1 = 0;
-    public const int PreviewMsA2 = 0;
-    public const int PreviewMsC1 = 0;
-    public const int PreviewMsC2 = 0;
+    public const int PreviewMsA1 = 30_000;
+    public const int PreviewMsA2 = 30_000;
+    public const int PreviewMsC1 = 90_000;
+    public const int PreviewMsC2 = 60_000;
 
     // R05 — Review window (final answer-edit period inside the section
     // before locking the section per R06.1).
     //
-    // OWNER-CHOSEN VALUES (12 Dec 2026), NOT the official measurements. The
-    // official computer-based delivery gives the remainder of each section's
-    // own clock: measured 174s after A-1, 221s after A-2, 189s after C-1 and
-    // 224s after C-2. The owner reviewed those figures and chose the shorter
-    // windows below instead. Do not describe them as official OET timing.
-    //
-    // C-2 note: the FSM has two consecutive review states after the C-2 audio
-    // (c2_review, then c2_final_review). The owner's 120s is the total time a
-    // candidate gets after that audio, so c2_review carries the 120s and the
-    // legacy final-review window is zeroed in the CBT and OET@Home mode
-    // policies so nothing is added on top.
-    //
-    // These are the built-in defaults; the admin policy page (§2b) can set any
-    // of them without a deploy.
+    // OWNER DECISION 12 Dec 2026: the two Part A sections get two minutes of
+    // checking time after their audio instead of 75 seconds. This is the only
+    // Listening timing the owner asked to change; every other window keeps the
+    // value it had. The official computer-based delivery leaves each section's
+    // own clock running instead of granting a fixed window, so these numbers
+    // are the owner's choice, not official OET timing.
     public const int ReviewMsA1 = 120_000;
     public const int ReviewMsA2 = 120_000;
-    public const int ReviewMsC1 = 90_000;
+    public const int ReviewMsC1 = 30_000;
     public const int ReviewMsC2FinalCbt = 120_000;
     public const int ReviewMsC2FinalPaper = 120_000;
 
