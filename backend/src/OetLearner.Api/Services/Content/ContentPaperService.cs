@@ -763,6 +763,15 @@ public sealed class ContentPaperService(
             throw new InvalidOperationException("Paper is already in Draft status.");
         if (paper.Status == ContentStatus.Archived)
             throw new InvalidOperationException("Cannot unpublish an archived paper. Restore it first.");
+        // Listening keeps no stored copy of a retired revision (unlike Reading), so a learner's open attempt could not be marked
+        // after a republish (owner decision R9, 10 Dec 2026). Refuse until every open attempt has ended; nothing changes.
+        if (paper.SubtestCode.Equals("listening", StringComparison.OrdinalIgnoreCase))
+        {
+            var open = await db.ListeningAttempts.CountAsync(a => a.PaperId == paperId && a.Status == ListeningAttemptStatus.InProgress, ct);
+            if (open > 0)
+                throw new InvalidOperationException(
+                    $"listening_unpublish_blocked_open_attempts: {open} learner attempt(s) are still in progress on this Listening paper. Unpublishing would change the answer key under them. Try again when they have submitted or expired.");
+        }
         paper.Status = ContentStatus.Draft;
         if (paper.SubtestCode.Equals("reading", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(paper.PublishedRevisionId))
