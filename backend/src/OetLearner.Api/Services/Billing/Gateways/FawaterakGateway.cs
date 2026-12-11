@@ -283,8 +283,9 @@ public sealed class FawaterakGateway : IPaymentGateway
             return null;
         }
 
-        // v3 transactions are identified by their intent_key (a UUID); v2 invoice ids are numeric.
-        if (Guid.TryParse(invoiceId, out _))
+        // v2 invoice ids are purely numeric. A v3 intent_key is an opaque string (staging keys look like "mxeal7b6hozn5y66aq",
+        // not a UUID), so anything that is not all digits is looked up on v3.
+        if (!IsV2InvoiceId(invoiceId))
         {
             return await GetV3TransactionStatusAsync(invoiceId, opts, ct);
         }
@@ -345,11 +346,26 @@ public sealed class FawaterakGateway : IPaymentGateway
     // ───────────────────────── API v3 (OAuth client credentials) ─────────────────────────
     // Contract: https://app.fawaterak.com/documentation/llms-full.txt. Sandbox host is chosen by the admin-saved v3 base URL.
 
+    internal static bool IsV2InvoiceId(string id) => id.Length > 0 && id.All(char.IsAsciiDigit);
+
+    /// <summary>Hosts a v3 base URL, checkout address or credential request may use. The two spellings are not interchangeable.</summary>
+    private static readonly string[] AllowedV3Hosts = { "app.fawaterak.com", "app.fawaterk.com", "staging.fawaterk.com" };
+
+    internal static bool IsAllowedV3Host(string? url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+           && uri.Scheme == Uri.UriSchemeHttps
+           && AllowedV3Hosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+
     private static readonly SemaphoreSlim TokenLock = new(1, 1);
     private static (string Key, string Token, DateTimeOffset ExpiresAt)? _token;
 
     private async Task<string> GetAccessTokenAsync(FawaterakSettings opts, bool forceRefresh, CancellationToken ct)
     {
+        if (!IsAllowedV3Host(opts.V3ApiBaseUrl))
+        {
+            throw new PaymentGatewayApiException(GatewayName, 0, "Fawaterak v3 base URL is not an approved Fawaterk host; credentials were not sent.");
+        }
+
         var cacheKey = $"{opts.V3ApiBaseUrl}|{opts.V3ClientId}";
         if (!forceRefresh && _token is { } cached && cached.Key == cacheKey && cached.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
         {
@@ -498,10 +514,29 @@ public sealed class FawaterakGateway : IPaymentGateway
         var data = doc.RootElement.TryGetProperty("data", out var nested) ? nested : doc.RootElement;
         var intentKey = ReadString(data, "intent_key")
             ?? throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak createTransaction response missing intent_key.");
+        // Hosted checkout returns data.url (or short_url); a card method answered with payment_data.redirectTo in provider tests.
+        var paymentData = data.TryGetProperty("payment_data", out var pdata) ? pdata : default;
         var url = ReadString(data, "url")
-            ?? throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak createTransaction response missing url.");
+            ?? ReadString(data, "short_url")
+            ?? ReadString(paymentData, "redirectTo")
+            ?? ReadString(paymentData, "iframeURL");
+        if (string.IsNullOrWhiteSpace(url) || !IsAllowedV3CheckoutUrl(url))
+        {
+            // Fail clearly. Never create a second intent for the same order from here.
+            _logger?.LogWarning("Fawaterak v3 createTransaction {IntentKey} returned no usable HTTPS checkout address", intentKey);
+            throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak createTransaction returned no usable checkout address.");
+        }
+
         return new PaymentIntentResult(GatewayTransactionId: intentKey, ClientSecret: intentKey, Status: "open", CheckoutUrl: url);
     }
+
+    private static bool IsAllowedV3CheckoutUrl(string url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+           && uri.Scheme == Uri.UriSchemeHttps
+           && (uri.Host.EndsWith(".fawaterak.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.EndsWith(".fawaterk.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.Equals("fawaterk.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.Equals("fawaterak.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Confirms a v3 transaction with Fawaterak and checks the paid total against the amount we asked for.</summary>
     private async Task<FawaterakInvoiceStatus?> GetV3TransactionStatusAsync(string intentKey, FawaterakSettings opts, CancellationToken ct)

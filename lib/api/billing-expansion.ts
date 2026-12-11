@@ -578,6 +578,22 @@ export function runAdminCheckoutSelfCheck(): Promise<CheckoutSelfCheckReport> {
   return apiClient.post<CheckoutSelfCheckReport>('/v1/admin/billing/checkout-self-check', {});
 }
 
+export interface AdminPaymentGatewayPingResult {
+  ok: boolean;
+  status: number;
+  reason: string;
+  apiVersion?: string;
+  environment?: string;
+}
+
+/** Read-only connection check. For Fawaterak it signs in with the v3 client and lists payment methods; it creates no payment. */
+export function pingAdminPaymentGateway(name: string): Promise<AdminPaymentGatewayPingResult> {
+  return apiClient.post<AdminPaymentGatewayPingResult>(
+    `/v1/admin/billing/payment-gateways/${encodeURIComponent(name)}/ping`,
+    {},
+  );
+}
+
 export function updateAdminPaymentGateway(
   name: string,
   payload: AdminPaymentGatewayUpdateRequest,
@@ -829,7 +845,7 @@ export interface LandingOrderRowDto {
   utmSource: string | null;
   utmMedium: string | null;
   hasClickId: boolean;
-  attributionStatus: 'present' | 'missing' | string;
+  attributionStatus: 'present' | 'landing_only' | 'missing' | string;
   proofId: string | null;
   proofStatus: string | null;
   hasProofFile: boolean;

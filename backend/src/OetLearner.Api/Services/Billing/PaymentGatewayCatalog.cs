@@ -363,6 +363,15 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
             }
             if (request.V3ApiBaseUrl is not null)
             {
+                if (!string.IsNullOrWhiteSpace(request.V3ApiBaseUrl)
+                    && !OetLearner.Api.Services.Billing.Gateways.FawaterakGateway.IsAllowedV3Host(request.V3ApiBaseUrl.Trim()))
+                {
+                    throw ApiException.Validation(
+                        "fawaterak_v3_host_not_allowed",
+                        "The Fawaterk v3 base URL must be https://app.fawaterak.com (live) or https://staging.fawaterk.com (sandbox).",
+                        [new ApiFieldError("v3ApiBaseUrl", "invalid", "Use an approved Fawaterk host.")]);
+                }
+
                 row.FawaterakV3ApiBaseUrl = string.IsNullOrWhiteSpace(request.V3ApiBaseUrl) ? null : request.V3ApiBaseUrl.Trim();
                 changed = true;
             }

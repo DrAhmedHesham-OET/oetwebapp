@@ -250,6 +250,12 @@ public static class AdminBillingEndpoints
             {
                 if (settings.Fawaterak.IsV3Configured)
                 {
+                    if (!OetLearner.Api.Services.Billing.Gateways.FawaterakGateway.IsAllowedV3Host(settings.Fawaterak.V3ApiBaseUrl))
+                    {
+                        return Results.Ok(new { ok = false, status = 0, reason = "v3_host_not_allowed", apiVersion = "v3", environment = "unknown" });
+                    }
+
+                    var v3Environment = new Uri(settings.Fawaterak.V3ApiBaseUrl).Host.StartsWith("staging.", StringComparison.OrdinalIgnoreCase) ? "sandbox" : "live";
                     // API v3 check: OAuth sign-in then the payment-method list (read only; creates no payment).
                     using var tokenReq = new HttpRequestMessage(HttpMethod.Post, CombineUrl(settings.Fawaterak.V3ApiBaseUrl, "oauth/token"))
                     {
@@ -264,21 +270,21 @@ public static class AdminBillingEndpoints
                     using var tokenResp = await client.SendAsync(tokenReq, ct);
                     if (!tokenResp.IsSuccessStatusCode)
                     {
-                        return Results.Ok(new { ok = false, status = (int)tokenResp.StatusCode, reason = "v3_sign_in_failed" });
+                        return Results.Ok(new { ok = false, status = (int)tokenResp.StatusCode, reason = "v3_sign_in_failed", apiVersion = "v3", environment = v3Environment });
                     }
 
                     using var tokenDoc = JsonDocument.Parse(await tokenResp.Content.ReadAsStringAsync(ct));
                     var accessToken = tokenDoc.RootElement.TryGetProperty("access_token", out var at) ? at.GetString() : null;
                     if (string.IsNullOrWhiteSpace(accessToken))
                     {
-                        return Results.Ok(new { ok = false, status = (int)tokenResp.StatusCode, reason = "v3_no_token" });
+                        return Results.Ok(new { ok = false, status = (int)tokenResp.StatusCode, reason = "v3_no_token", apiVersion = "v3", environment = v3Environment });
                     }
 
                     using var listReq = new HttpRequestMessage(HttpMethod.Get, CombineUrl(settings.Fawaterak.V3ApiBaseUrl, "api/v3/getTrPaymentmethods"));
                     listReq.Headers.TryAddWithoutValidation("Authorization", "Bearer " + accessToken);
                     listReq.Headers.TryAddWithoutValidation("Accept", "application/json");
                     using var listResp = await client.SendAsync(listReq, ct);
-                    return Results.Ok(new { ok = listResp.IsSuccessStatusCode, status = (int)listResp.StatusCode, reason = listResp.IsSuccessStatusCode ? "ok_v3" : "v3_upstream" });
+                    return Results.Ok(new { ok = listResp.IsSuccessStatusCode, status = (int)listResp.StatusCode, reason = listResp.IsSuccessStatusCode ? "ok_v3" : "v3_upstream", apiVersion = "v3", environment = v3Environment });
                 }
 
                 if (string.IsNullOrWhiteSpace(settings.Fawaterak.HashApiKey))

@@ -15,6 +15,7 @@ import {
   listAdminPaymentGateways,
   runAdminCheckoutSelfCheck,
   saveAdminPaymentGatewayLayout,
+  pingAdminPaymentGateway,
   updateAdminPaymentGateway,
   type AdminPaymentGatewayDto,
   type AdminPaymentGatewayLayoutItem,
@@ -141,6 +142,20 @@ export default function AdminPaymentGatewaysPage() {
       toast.success(`${region === 'global' ? 'Global' : 'Inside Egypt'} payment order saved. Candidates see it now.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not save the payment layout.');
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function pingGateway(row: AdminPaymentGatewayDto) {
+    setSaving(row.name);
+    try {
+      const result = await pingAdminPaymentGateway(row.name);
+      const where = result.environment ? ` (${result.environment}${result.apiVersion ? `, API ${result.apiVersion}` : ''})` : '';
+      if (result.ok) toast.success(`${row.label} ping OK${where}: ${result.reason}.`);
+      else toast.error(`${row.label} ping failed${where}: ${result.reason} (HTTP ${result.status}).`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Ping failed.');
     } finally {
       setSaving(null);
     }
@@ -326,6 +341,11 @@ export default function AdminPaymentGatewaysPage() {
                         <Button type="button" onClick={() => void saveSecrets(row)} disabled={busy} startIcon={<Save className="h-4 w-4" />}>
                           Save credentials
                         </Button>
+                        {row.name === 'fawaterak' ? (
+                          <Button type="button" variant="secondary" className="ml-2" onClick={() => void pingGateway(row)} disabled={busy}>
+                            Ping (read only)
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
                   </div>
