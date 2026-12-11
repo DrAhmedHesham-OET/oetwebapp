@@ -6,9 +6,15 @@
  *
  * Audio integrity (owner directive 2026-06-27): in EVERY mode the audio is
  * non-pausable — once a section's audio starts it plays start-to-end with no
- * pause / scrub / replay, then the player auto-advances straight to the next
- * section. There is therefore no post-audio review window (all values 0); the
- * only per-section time grant is the pre-audio reading window below.
+ * pause / scrub / replay.
+ *
+ * Official-format timing (owner decision 2026-12-12, measured on the official
+ * computer-based sample tests): every section opens straight into its audio,
+ * with no pre-audio reading window, and after the audio ends the candidate
+ * keeps editing for whatever is left of that section's own clock. So the maps
+ * below carry no reading window and a review window equal to the measured
+ * section clock minus the audio. The section advances when that time is up,
+ * exactly as the official delivery does.
  *
  * Forward-only lock rule:
  *   Once a section's audio ends the player advances and that section is
@@ -26,12 +32,15 @@ export const LISTENING_SECTION_SEQUENCE: ListeningSectionCode[] = ['A1', 'A2', '
 // the player auto-advances on `ended`. Kept as a map (all zero) so existing
 // consumers (`currentSectionReviewSeconds`, strict-resume hydration) keep
 // working without branching.
+// Measured remainders of the official section clocks (8:00 over 5:06 audio for
+// A-1, 8:00 over 4:19 for A-2, 10:00 over 6:51 for C-1 and C-2). Part B has no
+// end-of-part window: it runs question by question under its own 10:00 clock.
 export const LISTENING_REVIEW_SECONDS: Record<ListeningSectionCode, number> = {
-  A1: 0,
-  A2: 0,
+  A1: 174,
+  A2: 221,
   B: 0,
-  C1: 0,
-  C2: 0,
+  C1: 189,
+  C2: 189,
 };
 
 /**
@@ -44,12 +53,14 @@ export const LISTENING_REVIEW_SECONDS: Record<ListeningSectionCode, number> = {
  *               currently treats Part B as a single section)
  *   - C1 / C2: 90s each (Part C presentations)
  */
+// The official delivery starts each section's audio immediately, so there is
+// no pre-audio reading window in any section.
 export const LISTENING_PREVIEW_SECONDS: Record<ListeningSectionCode, number> = {
-  A1: 30,
-  A2: 30,
-  B: 30,
-  C1: 90,
-  C2: 90,
+  A1: 0,
+  A2: 0,
+  B: 0,
+  C1: 0,
+  C2: 0,
 };
 
 export const LISTENING_PREVIEW_LABEL = 'Reading time';
