@@ -37,6 +37,7 @@
 //   vet-writing-status  (W3) read only: Veterinary Course Materials folders and audiences, Command Centre Writing assets, practice tasks and assessment packs
 //   w1-repeat       (W1) paid, owner-approved in chat 11 Dec 2026 (about USD 3): the same stored letter text graded twice with and twice without one extra blank line, interleaved, through the letter test. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   bd-check        paid, owner chose Switch on and test in chat 12 Dec 2026 (about USD 2): turns on the repeat grade and the reviewer evidence rule through the audited tunable endpoint, grades the stored W1 letter text twice through the letter test, counts the grading calls and the review, and puts both switches back to their saved values unless every check is clean. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
+//   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
@@ -67,7 +68,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1285,6 +1286,60 @@ async function repeatability() {
   const spread = (v) => { const s = runs.filter((r) => r.variant === v && r.score != null).map((r) => r.score); return s.length ? Math.max(...s) - Math.min(...s) : null; };
   const content = (v) => runs.filter((r) => r.variant === v).map((r) => Number((r.criteria.find((c) => /^(c|content)$/i.test(c.split(':')[0])) ?? ':NaN').split(':')[1]));
   check('RP9', `scaled spread: original ${spread('original')}, omission ${spread('omission')}; Content original [${content('original').join(',')}] omission [${content('omission').join(',')}]; spent ${usd(spent)}`, 'INFO');
+}
+
+// Repeatability sizing (owner in chat, 12 Dec 2026: "Run the repeatability sizing check"). Three different letters (Veterinary and Radiography, written for the harness, and the
+// stored W1 Medicine letter from QA_W1_INPUT) are each graded QA_REPEATS times (default 3) through the letter test with the production switches as they stand (the repeat grade is on),
+// one round at a time so the letters meet the same provider state. It reports the scores of each letter, their spread, how many scores fall in each OET band, and how many grading calls ran
+// (a repeat grade shows as an extra call). Stops starting rounds when actual spend plus one round passes QA_MAX_USD. Writes no submission, grade, credit or learner row.
+async function sizing() {
+  let input = null;
+  try { input = JSON.parse(process.env.QA_W1_INPUT || 'null'); } catch { input = null; }
+  const n = Math.min(Math.max(Number(process.env.QA_REPEATS || 3), 1), 5);
+  const budget = Number(process.env.QA_MAX_USD || 9);
+  const estimates = await admin.get(AICC + '/writing/assess/estimates');
+  const each = Number(estimates?.full?.usd ?? 0);
+  const profs = estimates?.professions ?? [];
+  const find = (re, fallback) => profs.find((p) => re.test(String(p))) ?? fallback;
+  const letters = [
+    { name: 'veterinary', profession: find(/veterinary/i, 'Veterinary'), letterType: 'LT-RR', taskText: VET_TASK, caseNotes: VET_NOTES, letterText: VET_LETTER },
+    { name: 'radiography', profession: find(/radiograph/i, 'Radiography'), letterType: 'LT-RR', taskText: RADIO_TASK, caseNotes: RADIO_NOTES, letterText: RADIO_LETTER },
+  ];
+  if (input && input.taskText && input.caseNotes && input.withBlank) letters.push({ name: 'medicine-w1', profession: 'medicine', letterType: 'LT-RR', taskText: input.taskText, caseNotes: input.caseNotes, letterText: input.withBlank });
+  const round = each * letters.length;
+  check('SZ0', letters.length + ' letters x ' + n + ' grades; estimate ' + usd(each) + ' each, ' + usd(round * n) + ' in all before any repeat grade; budget ' + usd(budget), each > 0 && round <= budget ? 'INFO' : 'BLOCKED');
+  if (!(each > 0 && round <= budget)) return;
+  const runs = [];
+  let spent = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (spent + round > budget) { check('SZ0', 'stopped after ' + i + ' round(s): spend ' + usd(spent) + ' plus one more round would pass the budget ' + usd(budget), 'INFO'); break; }
+    const out = await Promise.allSettled(letters.map((l) => assess('SZ' + (i + 1) + l.name.slice(0, 3), { profession: l.profession, letterType: l.letterType, taskText: l.taskText, caseNotes: l.caseNotes, letterText: l.letterText, label: 'QA sizing ' + l.name + ' ' + (i + 1) + ' ' + RUN_KEY }).then((run) => ({ l, run }))));
+    for (const p of out) {
+      if (p.status !== 'fulfilled') { check('SZ', 'run refused: ' + (p.reason?.code ?? message(p.reason)), 'FAIL'); continue; }
+      const { l, run } = p.value;
+      const r = run.view?.result;
+      const usage = run.usage ?? [];
+      const cost = usage.reduce((sum, u) => sum + Number(u.costEstimateUsd ?? 0), 0);
+      spent += cost;
+      runs.push({ letter: l.name, round: i + 1, id: run.id, status: run.view?.status, final: r?.estimatedScaledScore ?? null, first: r?.primary?.estimatedScaledScore ?? null, raw: r?.rawTotal ?? null,
+        criteria: (r?.criteria ?? []).map((c) => c.code + ':' + c.score), gradingCalls: usage.filter((u) => /grad/i.test(String(u.featureCode)) && !/review/i.test(String(u.featureCode))).length, cost });
+    }
+  }
+  report.data.sizing = { runs, spentUsd: spent };
+  const band = (x) => (x >= 450 ? 'A' : x >= 350 ? 'B' : x >= 300 ? 'C+' : x >= 200 ? 'C' : x >= 100 ? 'D' : 'E');
+  say('  sizing summary (letter round: first grade, final, raw, grading calls, criteria):');
+  for (const r of runs) say('    ' + r.letter + ' ' + r.round + ': first ' + r.first + ', final ' + r.final + ', raw ' + r.raw + ', ' + r.gradingCalls + ' grading call(s), [' + r.criteria.join(' ') + '] ' + usd(r.cost));
+  let moved = 0;
+  for (const l of letters) {
+    const mine = runs.filter((r) => r.letter === l.name && r.final != null);
+    const finals = mine.map((r) => r.final);
+    const firsts = mine.filter((r) => r.first != null).map((r) => r.first);
+    const spread = (a) => (a.length ? Math.max(...a) - Math.min(...a) : null);
+    const bands = [...new Set(finals.map(band))];
+    if (bands.length > 1) moved += 1;
+    check('SZ-' + l.name, l.name + ': ' + finals.length + ' graded; final scores [' + finals.join(',') + '] spread ' + spread(finals) + '; first grades [' + firsts.join(',') + '] spread ' + spread(firsts) + '; bands seen ' + bands.join('/') + '; repeat grades used in ' + mine.filter((r) => r.gradingCalls >= 2).length + ' of ' + mine.length, 'INFO');
+  }
+  check('SZ9', moved + ' of ' + letters.length + ' letter(s) landed in more than one OET band across ' + n + ' grades; spent ' + usd(spent) + ' (budget ' + usd(budget) + ')', 'INFO');
 }
 
 // ───────────────────────── export-check (free; item 2: the candidate case-notes sheet) ─────────────────────────
@@ -2664,6 +2719,7 @@ const PHASES = {
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
   'bd-check': bdCheck,
+  sizing,
   inventory,
   'owner-review-check': ownerReviewCheck,
   'coverage-sweep': coverageSweep,
