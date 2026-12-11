@@ -36,6 +36,7 @@
 //   pharmacy-learner  (W2) read only: both Pharmacy tasks and their Stimulus PDFs as the persistent Paper QA learner sees them
 //   vet-writing-status  (W3) read only: Veterinary Course Materials folders and audiences, Command Centre Writing assets, practice tasks and assessment packs
 //   w1-repeat       (W1) paid, owner-approved in chat 11 Dec 2026 (about USD 3): the same stored letter text graded twice with and twice without one extra blank line, interleaved, through the letter test. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
+//   bd-check        paid, owner chose Switch on and test in chat 12 Dec 2026 (about USD 2): turns on the repeat grade and the reviewer evidence rule through the audited tunable endpoint, grades the stored W1 letter text twice through the letter test, counts the grading calls and the review, and puts both switches back to their saved values unless every check is clean. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
@@ -66,7 +67,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -2415,6 +2416,81 @@ async function w1Repeat() {
   for (const x of report.data.w1Repeat.runs) say('  ' + x.ref + ' ' + x.variant + ': final ' + x.score + ' raw ' + x.raw + '; first grade ' + (x.primary ? x.primary.score + ' raw ' + x.primary.raw : 'n/a') + '; ' + x.criteria.join(' '));
 }
 
+// B + D live check (owner chose "Switch on and test" in chat on 12 Dec 2026). Turns on the repeat grade (writing.second_grade_enabled) and the reviewer evidence rule
+// (writing.review_evidence_rule_enabled) through the audited tunable endpoint, waits for every process to pick them up, then grades the stored W1 letter text through the
+// letter test (the website engine, no submission written) up to twice: the with-blank-line variant, then the without-blank-line variant, whose earlier scores sat on both
+// sides of the 450 boundary. It reads how many grading calls each run made (a repeat grade shows as an extra grading call) and whether the review completed. The two switches
+// are put back to their saved values when a run fails or a check is not clean, and are left on only when every check passes. Same temporary secret as w1-repeat.
+async function bdCheck() {
+  let input = null;
+  try { input = JSON.parse(process.env.QA_W1_INPUT || 'null'); } catch { input = null; }
+  if (!input || !input.taskText || !input.caseNotes || !input.withBlank || !input.withoutBlank) {
+    check('BD0', 'needs the temporary secret QA_W1_INPUT (taskText, caseNotes, withBlank, withoutBlank); nothing was changed or called', 'BLOCKED');
+    return;
+  }
+  const keys = ['writing.second_grade_enabled', 'writing.review_evidence_rule_enabled', 'writing.second_grade_below_margin', 'writing.second_grade_above_margin',
+    'writing.second_grade_disagreement', 'writing.second_grade_min_window_left_minutes', 'writing.review_evidence_criteria'];
+  const rows = await tunableRows(keys);
+  const missing = keys.filter((k) => !rows[k]);
+  check('BD1', missing.length ? 'tunables not found on the server: ' + missing.join(', ') : 'all seven tunables exist on the server', missing.length ? 'FAIL' : 'PASS');
+  if (missing.length) return;
+  for (const k of keys) say('    ' + k + ' = ' + rows[k].effectiveValue + (rows[k].storedValue ? ' (saved)' : ' (built-in default)'));
+  const SWITCHES = [keys[0], keys[1]];
+  const restore = Object.fromEntries(SWITCHES.map((k) => [k, rows[k].storedValue ?? '']));
+  const restoreAll = async () => { for (const [k, v] of Object.entries(restore)) await setTunable(k, v).catch(() => {}); };
+  const estimates = await admin.get(AICC + '/writing/assess/estimates');
+  const each = Number(estimates?.full?.usd ?? 0);
+  const cap = Number(process.env.QA_MAX_USD || 3.2);
+  check('BD2', 'estimate per full assessment ' + usd(each) + '; cap ' + usd(cap) + '; the repeat grade adds up to two more grading calls per run', each > 0 && each <= cap ? 'PASS' : 'BLOCKED');
+  if (!(each > 0 && each <= cap)) return;
+  report.data.bdCheck = { estimatePerRun: each, runs: [] };
+  let clean = true;
+  try {
+    for (const k of SWITCHES) await setTunable(k, 'true');
+    const back = await tunableRows(SWITCHES);
+    const on = SWITCHES.every((k) => String(back[k]?.effectiveValue) === 'true');
+    check('BD3', 'both switches read back as on: ' + SWITCHES.map((k) => k + '=' + back[k]?.effectiveValue).join(', '), on ? 'PASS' : 'FAIL');
+    if (!on) { clean = false; return; }
+    say('  waiting 45 s so the API and the worker both pick the switches up');
+    await sleep(45_000);
+    let spent = 0;
+    for (const [ref, variant, text] of [['C1', 'with blank line', input.withBlank], ['C2', 'without blank line', input.withoutBlank]]) {
+      if (spent + each > cap) { check('BD-' + ref, 'skipped: spend so far ' + usd(spent) + ' plus the estimate ' + usd(each) + ' would pass the cap ' + usd(cap), 'INFO'); break; }
+      say('--- ' + ref + ': ' + variant + ' (both switches on) ---');
+      const run = await assess('BD-' + ref, { profession: 'medicine', letterType: 'LT-RR', taskText: input.taskText, caseNotes: input.caseNotes, letterText: text, label: 'QA B+D check ' + ref + ' ' + RUN_KEY });
+      const r = run?.view?.result;
+      const grading = (run?.usage ?? []).filter((u) => /grad/i.test(String(u.featureCode)) && !/review/i.test(String(u.featureCode)));
+      const reviewing = (run?.usage ?? []).filter((u) => /review/i.test(String(u.featureCode)));
+      const ok = run?.view?.status === 'completed' && r && Number.isFinite(Number(r.estimatedScaledScore));
+      const runCost = (run?.usage ?? []).reduce((sum, u) => sum + Number(u.costEstimateUsd ?? 0), 0);
+      spent += runCost;
+      const primaryScore = r?.primary?.estimatedScaledScore;
+      const near = Number.isFinite(Number(primaryScore)) && [450, 350, 300, 200, 100].some((b) => (primaryScore >= b && primaryScore - b <= 20) || (primaryScore < b && b - primaryScore <= 50));
+      report.data.bdCheck.runs.push({ ref, variant, id: run?.id, status: run?.view?.status, finalScore: r?.estimatedScaledScore, primaryScore, reviewStatus: r?.reviewStatus, gradingCalls: grading.length, reviewCalls: reviewing.length, usageRows: (run?.usage ?? []).length, cost: runCost, nearBoundary: near, outcomes: (run?.usage ?? []).map((u) => String(u.featureCode) + '/' + u.outcome) });
+      check('BD-' + ref + 'a', ref + ' completed with a score ' + r?.estimatedScaledScore + '; first grade ' + primaryScore + '; second review ' + r?.reviewStatus, ok ? 'PASS' : 'FAIL');
+      check('BD-' + ref + 'b', ref + ' made ' + grading.length + ' grading call(s) and ' + reviewing.length + ' review call(s); a score near a band boundary should give at least two grading calls (near boundary: ' + near + ')', !near || grading.length >= 2 ? 'PASS' : 'FAIL');
+      const bad = (run?.usage ?? []).filter((u) => !['success', 'cancelled'].includes(String(u.outcome).toLowerCase()));
+      check('BD-' + ref + 'c', ref + ' no failed AI usage row (a cancelled hedged call is normal): ' + (bad.map((u) => u.featureCode + '/' + u.outcome + (u.errorCode ? '/' + u.errorCode : '')).join(', ') || 'none'), bad.length === 0 ? 'PASS' : 'FAIL');
+      if (bad.length) clean = false;
+      if (!ok || (near && grading.length < 2)) clean = false;
+    }
+    check('BD4', 'spend over the run(s): ' + usd(spent) + ' (cap ' + usd(cap) + ')', spent <= cap ? 'PASS' : 'FAIL');
+    if (spent > cap) clean = false;
+  } catch (error) {
+    clean = false;
+    check('BD5', 'the check stopped: ' + clip(message(error), 300), 'FAIL');
+  } finally {
+    if (!clean) {
+      await restoreAll();
+      const after = await tunableRows(SWITCHES).catch(() => ({}));
+      say('  not clean: both switches put back to their saved values (' + SWITCHES.map((k) => k + '=' + after[k]?.effectiveValue).join(', ') + ')');
+    } else {
+      say('  clean: both switches left ON (' + SWITCHES.join(', ') + '); switch them off in Admin > Settings > All backend tunables, area Writing');
+    }
+    report.data.bdCheck.leftOn = clean;
+  }
+}
+
 // W4: what a successfully reviewed Writing task cost, from the Command Centre's own ledger and job records. Read only. Billed (a provider-reported charge on a cash or credit
 // account), subscription-equivalent (the API-equivalent price of a subscription call, not cash) and estimate (no provider charge recorded) are kept apart. Repeated work and
 // failed calls are counted as retries; a step that was charged twice for the same successful call is listed as a possible duplicate.
@@ -2587,6 +2663,7 @@ const PHASES = {
   'vet-writing-status': vetWritingStatus,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
+  'bd-check': bdCheck,
   inventory,
   'owner-review-check': ownerReviewCheck,
   'coverage-sweep': coverageSweep,
