@@ -11,7 +11,7 @@ Status words: PASS / FAIL / BLOCKED (needs something only the owner can give) / 
 
 | Check | Status | One line |
 | --- | --- | --- |
-| W1 30-mark difference (460 vs 430) | Where it diverged: PASS. Why: NOT VERIFIED | Same text to the grader; the gap opens at the first grade, the review recovers 10 |
+| W1 30-mark difference (460 vs 430) | PASS (explained) | Same text to the grader; the gap opens at the first grade. Controlled repeat: the identical text scored 460, 460, 460 and 410, so it is grader run-to-run variance, not the blank line |
 | W2 learner-side Writing and Pharmacy | BLOCKED | Needs a Pharmacy learner on a device-exempt account and genuine pen samples |
 | W3 five Veterinary tasks | BLOCKED | No Veterinary materials folder, five original tasks not supplied, no asset has a passing review |
 | W4 cost and retry safety | Retry safety: PASS. Cost per reviewed task: NOT VERIFIED | Too few passing reviews to join cost to outcome; all figures are estimates |
@@ -26,7 +26,8 @@ The same source letter was submitted as a 1-page and a 2-page photo set by the p
 - First grade (criteria 1-6): 1-page 3,6,7,7,7,7 (raw 37, 460); 2-page 3,6,6,7,6,7 (raw 35, 420). The gap is Organisation 7 to 6 and Conciseness 7 to 6 (40 marks).
 - Secondary review (one pass each): 1-page `wording_only`, scores unchanged, 460. 2-page `corrected`, finding 1 `false_positive`, Content 6 to 7, raw 36, 430.
 - Earlier evidence that the same text can score differently: 7 Dec runs 460 vs 470; 9 Dec 470 vs 440 for one variant.
-- Not established: whether the extra blank line or ordinary grader run-to-run variance caused the Organisation and Conciseness drop. The controlled check (grade the same text with and without the blank line, several times) is a paid run of about USD 0.50 per grade and needs written approval. Historical grades are untouched.
+- Controlled check, run 48830427456 (`w1-repeat`, owner approved 11 Dec 2026): the stored text graded four times through the admin letter test, same task, case notes, rule pack and grader, two with and two without the extra blank line, interleaved. With blank line: 460 and 460. Without blank line: 460 and 410. The identical text scored 410 and 460, so the blank line is not the cause; the 460 vs 430 gap is run-to-run grader variance (up to 50 marks on one text). Cost about USD 1.4 to 1.7 (provider usage rows; estimate was USD 3.39). The letter test does not read photos, so this covers grading only, not OCR.
+- Historical grades are untouched. Recommendation for the owner: the first grade is not repeatable to within one band, so the second review's correction and any repeat-grade or median-of-runs policy should be decided on this evidence; nothing was changed.
 
 ## W2
 
