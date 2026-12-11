@@ -613,9 +613,13 @@ public sealed record FawaterakSettings(
     string? ProviderKey,
     string? SuccessUrl,
     string? FailUrl,
-    string? PendingUrl)
+    string? PendingUrl,
+    string V3ApiBaseUrl = "https://app.fawaterak.com",
+    string? V3ClientId = null,
+    string? V3ClientSecret = null)
 {
     public bool IsConfigured => !string.IsNullOrWhiteSpace(HashApiKey);
+    public bool IsV3Configured => !string.IsNullOrWhiteSpace(V3ClientId) && !string.IsNullOrWhiteSpace(V3ClientSecret);
 
     public static FawaterakSettings Unconfigured { get; } =
         new("https://app.fawaterk.com", null, null, null, null, null);

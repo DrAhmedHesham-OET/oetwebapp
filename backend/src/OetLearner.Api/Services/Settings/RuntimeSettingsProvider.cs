@@ -733,7 +733,10 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             ProviderKey: Coalesce(r.FawaterakProviderKey, env.ProviderKey),
             SuccessUrl: Coalesce(r.FawaterakSuccessUrl, env.SuccessUrl),
             FailUrl: Coalesce(r.FawaterakFailUrl, env.FailUrl),
-            PendingUrl: Coalesce(r.FawaterakPendingUrl, env.PendingUrl));
+            PendingUrl: Coalesce(r.FawaterakPendingUrl, env.PendingUrl),
+            V3ApiBaseUrl: Coalesce(r.FawaterakV3ApiBaseUrl, null, "https://app.fawaterak.com")!,
+            V3ClientId: NullIfEmpty(r.FawaterakV3ClientId),
+            V3ClientSecret: Unprotect(r.FawaterakV3ClientSecretEncrypted));
 
     private SoketiSettings ResolveSoketi(RuntimeSettingsRow r, SoketiOptions env)
         => new(

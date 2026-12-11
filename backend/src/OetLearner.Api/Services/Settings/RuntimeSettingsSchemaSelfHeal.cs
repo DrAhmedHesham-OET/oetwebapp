@@ -304,6 +304,9 @@ ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakProviderKey"
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakSuccessUrl"" character varying(1024);
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakFailUrl"" character varying(1024);
 ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakPendingUrl"" character varying(1024);
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakV3ApiBaseUrl"" character varying(512);
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakV3ClientId"" character varying(256);
+ALTER TABLE ""RuntimeSettings"" ADD COLUMN IF NOT EXISTS ""FawaterakV3ClientSecretEncrypted"" text;
 
 CREATE TABLE IF NOT EXISTS ""PaymentGatewayToggles"" (
   ""Id"" character varying(64) NOT NULL,

@@ -61,7 +61,10 @@ public sealed record AdminPaymentGatewayDto(
     string HashKeyMasked,
     string? ProviderKey,
     string WebhookSecretMasked,
-    string? CompanyId);
+    string? CompanyId,
+    string? V3ClientId = null,
+    string V3SecretMasked = "",
+    string? V3ApiBaseUrl = null);
 
 public sealed record AdminPaymentGatewayUpdateRequest(
     bool? IsEnabled,
@@ -72,7 +75,10 @@ public sealed record AdminPaymentGatewayUpdateRequest(
     string? ProviderKey,
     string? WebhookSecret,
     string? CompanyId,
-    string? Region = null);
+    string? Region = null,
+    string? V3ClientId = null,
+    string? V3ClientSecret = null,
+    string? V3ApiBaseUrl = null);
 
 public sealed record AdminPaymentGatewayLayoutItem(string Name, bool IsEnabled);
 
@@ -350,6 +356,17 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
                 row.FawaterakProviderKey = string.IsNullOrWhiteSpace(request.ProviderKey) ? null : request.ProviderKey.Trim();
                 changed = true;
             }
+            if (request.V3ClientId is not null && request.V3ClientId != SecretMask)
+            {
+                row.FawaterakV3ClientId = string.IsNullOrWhiteSpace(request.V3ClientId) ? null : request.V3ClientId.Trim();
+                changed = true;
+            }
+            if (request.V3ApiBaseUrl is not null)
+            {
+                row.FawaterakV3ApiBaseUrl = string.IsNullOrWhiteSpace(request.V3ApiBaseUrl) ? null : request.V3ApiBaseUrl.Trim();
+                changed = true;
+            }
+            changed |= TryProtect(request.V3ClientSecret, value => row.FawaterakV3ClientSecretEncrypted = value);
         }
 
         if (changed)
@@ -378,6 +395,9 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
            || request.HashApiKey is not null
            || request.ProviderKey is not null
            || request.WebhookSecret is not null
+           || request.V3ClientId is not null
+           || request.V3ClientSecret is not null
+           || request.V3ApiBaseUrl is not null
            || request.CompanyId is not null;
 
     private IReadOnlyList<AdminPaymentGatewayDto> BuildAdminList(IEnumerable<PaymentGatewayToggle> rows, EffectiveSettings effective)
@@ -408,7 +428,10 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
             Mask(row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.HashApiKey : null),
             row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.ProviderKey : row.Name is PaymentGatewayNames.Whop ? effective.Whop.CompanyId : null,
             Mask(row.Name is PaymentGatewayNames.Whop ? effective.Whop.WebhookSecret : null),
-            row.Name is PaymentGatewayNames.Whop ? effective.Whop.CompanyId : null);
+            row.Name is PaymentGatewayNames.Whop ? effective.Whop.CompanyId : null,
+            row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.V3ClientId : null,
+            Mask(row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.V3ClientSecret : null),
+            row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.V3ApiBaseUrl : null);
 
     private static string Mask(string? value)
         => string.IsNullOrWhiteSpace(value) ? string.Empty : SecretMask;

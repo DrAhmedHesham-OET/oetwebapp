@@ -10,6 +10,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing.Gateways;
 
@@ -51,6 +52,11 @@ public sealed class FawaterakGateway : IPaymentGateway
     {
         var opts = (await _runtimeSettings.GetAsync(ct)).Fawaterak;
         var billing = _billing.Value;
+
+        if (string.Equals(Tunables.BillingFawaterakApiVersion.Value, "v3", StringComparison.OrdinalIgnoreCase))
+        {
+            return await CreateV3PaymentIntentAsync(request, opts, ct);
+        }
 
         if (string.IsNullOrWhiteSpace(opts.HashApiKey))
         {
@@ -185,6 +191,12 @@ public sealed class FawaterakGateway : IPaymentGateway
             return new WebhookProcessResult("fawaterak_bad_payload", "payload_invalid", false, "Callback payload was not valid JSON");
         }
 
+        // API v3 callbacks carry transaction_key / transaction_id; v2 invoice callbacks carry invoice_id / invoice_key.
+        if (First(fields, "transaction_key", "transactionKey") is not null)
+        {
+            return await HandleV3WebhookAsync(fields, opts, ct);
+        }
+
         var invoiceId = First(fields, "invoice_id", "invoiceId", "invoiceid") ?? string.Empty;
         var invoiceKey = First(fields, "invoice_key", "invoiceKey", "invoicekey") ?? string.Empty;
         var paymentMethod = First(fields, "payment_method", "paymentMethod") ?? string.Empty;
@@ -271,6 +283,17 @@ public sealed class FawaterakGateway : IPaymentGateway
             return null;
         }
 
+        // v3 transactions are identified by their intent_key (a UUID); v2 invoice ids are numeric.
+        if (Guid.TryParse(invoiceId, out _))
+        {
+            return await GetV3TransactionStatusAsync(invoiceId, opts, ct);
+        }
+
+        if (!Tunables.BillingFawaterakV2LookupEnabled.Value)
+        {
+            return null;
+        }
+
         try
         {
             using var message = new HttpRequestMessage(HttpMethod.Get, Combine(opts.ApiBaseUrl, $"api/v2/getInvoiceData/{Uri.EscapeDataString(invoiceId)}"))
@@ -317,6 +340,347 @@ public sealed class FawaterakGateway : IPaymentGateway
             _logger?.LogWarning(ex, "Fawaterak getInvoiceData verification failed for invoice {InvoiceId}", invoiceId);
             return null;
         }
+    }
+
+    // ───────────────────────── API v3 (OAuth client credentials) ─────────────────────────
+    // Contract: https://app.fawaterak.com/documentation/llms-full.txt. Sandbox host is chosen by the admin-saved v3 base URL.
+
+    private static readonly SemaphoreSlim TokenLock = new(1, 1);
+    private static (string Key, string Token, DateTimeOffset ExpiresAt)? _token;
+
+    private async Task<string> GetAccessTokenAsync(FawaterakSettings opts, bool forceRefresh, CancellationToken ct)
+    {
+        var cacheKey = $"{opts.V3ApiBaseUrl}|{opts.V3ClientId}";
+        if (!forceRefresh && _token is { } cached && cached.Key == cacheKey && cached.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+        {
+            return cached.Token;
+        }
+
+        await TokenLock.WaitAsync(ct);
+        try
+        {
+            if (!forceRefresh && _token is { } again && again.Key == cacheKey && again.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+            {
+                return again.Token;
+            }
+
+            using var message = new HttpRequestMessage(HttpMethod.Post, Combine(opts.V3ApiBaseUrl, "oauth/token"))
+            {
+                Version = HttpVersion.Version11,
+                VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+                Content = new StringContent(JsonSerializer.Serialize(new Dictionary<string, string?>
+                {
+                    ["grant_type"] = "client_credentials",
+                    ["client_id"] = opts.V3ClientId,
+                    ["client_secret"] = opts.V3ClientSecret,
+                }), Encoding.UTF8, "application/json"),
+            };
+            message.Headers.TryAddWithoutValidation("Accept", "application/json");
+            message.Headers.TryAddWithoutValidation("User-Agent", "OetWithDrHesham/1.0");
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger?.LogWarning("Fawaterak v3 oauth/token failed with HTTP {Status}", (int)response.StatusCode);
+                throw new PaymentGatewayApiException(GatewayName, (int)response.StatusCode, $"Fawaterak v3 sign-in failed: {(int)response.StatusCode}");
+            }
+
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            var token = ReadString(doc.RootElement, "access_token");
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new PaymentGatewayApiException(GatewayName, (int)response.StatusCode, "Fawaterak v3 sign-in returned no access token.");
+            }
+
+            var lifetime = doc.RootElement.TryGetProperty("expires_in", out var exp) && exp.TryGetInt64(out var seconds) ? seconds : 3600;
+            // Never trust a very long lifetime: refresh at least daily so a revoked client is noticed.
+            var expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Min(lifetime, 86_400));
+            _token = (cacheKey, token, expiresAt);
+            return token;
+        }
+        finally
+        {
+            TokenLock.Release();
+        }
+    }
+
+    /// <summary>Authenticated v3 call; refreshes the token once on 401.</summary>
+    private async Task<(HttpStatusCode Status, string Body)> SendV3Async(
+        FawaterakSettings opts, HttpMethod method, string path, object? payload, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var token = await GetAccessTokenAsync(opts, forceRefresh: attempt > 0, ct);
+            using var message = new HttpRequestMessage(method, Combine(opts.V3ApiBaseUrl, path))
+            {
+                Version = HttpVersion.Version11,
+                VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+            };
+            message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+            message.Headers.TryAddWithoutValidation("Accept", "application/json");
+            message.Headers.TryAddWithoutValidation("User-Agent", "OetWithDrHesham/1.0");
+            if (payload is not null)
+            {
+                message.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            }
+
+            using var response = await _http.SendAsync(message, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
+            {
+                continue;
+            }
+
+            return (response.StatusCode, body);
+        }
+
+        return (HttpStatusCode.Unauthorized, string.Empty);
+    }
+
+    private async Task<PaymentIntentResult> CreateV3PaymentIntentAsync(CreatePaymentIntentRequest request, FawaterakSettings opts, CancellationToken ct)
+    {
+        if (!opts.IsV3Configured || string.IsNullOrWhiteSpace(opts.HashApiKey))
+        {
+            throw new InvalidOperationException("Fawaterak API v3 is selected but its client id, client secret or webhook (HASH) key is not saved.");
+        }
+
+        var quoteId = request.ProductId ?? Guid.NewGuid().ToString("N");
+        var (amountValue, currency) = await ResolveChargeCurrencyAsync(request, ct);
+        var amount = amountValue.ToString("F2", CultureInfo.InvariantCulture);
+        var email = request.Metadata is not null && request.Metadata.TryGetValue("email", out var e) && !string.IsNullOrWhiteSpace(e)
+            ? e
+            : "noreply@oetwithdrhesham.co.uk";
+        var payload = new Dictionary<string, object?>
+        {
+            ["cartTotal"] = amountValue,
+            ["currency"] = currency,
+            ["customer"] = new Dictionary<string, string>
+            {
+                ["first_name"] = "Learner",
+                ["last_name"] = request.UserId.Length > 24 ? request.UserId[..24] : request.UserId,
+                ["email"] = email,
+                ["phone"] = "0000000000",
+                ["address"] = "NA",
+            },
+            ["cartItems"] = new object[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["name"] = string.IsNullOrWhiteSpace(request.Description) ? "OET With Dr Hesham" : request.Description,
+                    ["price"] = amountValue,
+                    ["quantity"] = 1,
+                },
+            },
+            // Our own expected amount travels with the transaction; the paid claim is later compared with it (fail closed).
+            ["pay_load"] = new Dictionary<string, string>
+            {
+                ["quote_id"] = quoteId,
+                ["amount"] = amount,
+                ["currency"] = currency,
+            },
+            ["redirectionUrls"] = new Dictionary<string, string?>
+            {
+                ["successUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.SuccessUrl, "success", quoteId),
+                ["failUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId),
+                ["pendingUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.PendingUrl ?? opts.SuccessUrl, "pending", quoteId),
+                ["backUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId),
+            },
+        };
+
+        var (status, body) = await SendV3Async(opts, HttpMethod.Post, "api/v3/createTransaction", payload, ct);
+        if ((int)status is < 200 or >= 300)
+        {
+            _logger?.LogWarning("Fawaterak v3 createTransaction failed with HTTP {Status}", (int)status);
+            throw new PaymentGatewayApiException(GatewayName, (int)status, $"Fawaterak createTransaction failed: {(int)status} {Truncate(body, 400)}");
+        }
+
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+        var data = doc.RootElement.TryGetProperty("data", out var nested) ? nested : doc.RootElement;
+        var intentKey = ReadString(data, "intent_key")
+            ?? throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak createTransaction response missing intent_key.");
+        var url = ReadString(data, "url")
+            ?? throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak createTransaction response missing url.");
+        return new PaymentIntentResult(GatewayTransactionId: intentKey, ClientSecret: intentKey, Status: "open", CheckoutUrl: url);
+    }
+
+    /// <summary>Confirms a v3 transaction with Fawaterak and checks the paid total against the amount we asked for.</summary>
+    private async Task<FawaterakInvoiceStatus?> GetV3TransactionStatusAsync(string intentKey, FawaterakSettings opts, CancellationToken ct)
+    {
+        if (!opts.IsV3Configured)
+        {
+            return null;
+        }
+
+        try
+        {
+            var (status, body) = await SendV3Async(opts, HttpMethod.Post, "api/v3/getTransactionData", new { intent_key = intentKey }, ct);
+            if ((int)status is < 200 or >= 300)
+            {
+                _logger?.LogWarning("Fawaterak v3 getTransactionData {IntentKey} failed with HTTP {Status}", intentKey, (int)status);
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var statusText = ReadString(data, "status_text");
+            var paidRaw = ReadString(data, "paid");
+            var paid = paidRaw is "1" or "true" || (statusText?.Equals("paid", StringComparison.OrdinalIgnoreCase) ?? false);
+            var paidAt = ReadString(data, "paid_at");
+            if (!paid)
+            {
+                return new FawaterakInvoiceStatus(intentKey, false, paidAt, statusText);
+            }
+
+            // Fail closed: the paid claim must equal the amount and currency we put in pay_load at creation.
+            var expected = ReadExpectedPayLoad(data);
+            if (expected is null)
+            {
+                _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid but carries no expected amount; not granting.", intentKey);
+                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_unverifiable");
+            }
+
+            var matches = AmountMatches(expected.Value, ReadDecimal(data, "total"), ReadString(data, "currency"));
+            if (!matches && data.TryGetProperty("financial_breakdown", out var fb) && fb.ValueKind == JsonValueKind.Object)
+            {
+                matches = AmountMatches(expected.Value, ReadDecimal(fb, "original_amount"), ReadString(fb, "original_currency"));
+            }
+
+            if (!matches)
+            {
+                _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid total does not match the amount charged; not granting.", intentKey);
+                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_mismatch");
+            }
+
+            return new FawaterakInvoiceStatus(intentKey, true, paidAt, statusText);
+        }
+        catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException or PaymentGatewayApiException)
+        {
+            _logger?.LogWarning(ex, "Fawaterak v3 getTransactionData verification failed for {IntentKey}", intentKey);
+            return null;
+        }
+    }
+
+    private static (decimal Amount, string Currency)? ReadExpectedPayLoad(JsonElement data)
+    {
+        if (!data.TryGetProperty("pay_load", out var raw))
+        {
+            return null;
+        }
+
+        var element = raw;
+        JsonDocument? owned = null;
+        try
+        {
+            if (raw.ValueKind == JsonValueKind.String)
+            {
+                var text = raw.GetString();
+                if (string.IsNullOrWhiteSpace(text) || !text.TrimStart().StartsWith('{'))
+                {
+                    return null;
+                }
+
+                owned = JsonDocument.Parse(text);
+                element = owned.RootElement;
+            }
+
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var amount = ReadDecimal(element, "amount");
+            var currency = ReadString(element, "currency");
+            return amount is null || string.IsNullOrWhiteSpace(currency) ? null : (amount.Value, currency.Trim().ToUpperInvariant());
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
+    }
+
+    private static bool AmountMatches((decimal Amount, string Currency) expected, decimal? total, string? currency)
+        => total is not null
+           && !string.IsNullOrWhiteSpace(currency)
+           && decimal.Round(total.Value, 2) == decimal.Round(expected.Amount, 2)
+           && string.Equals(currency.Trim(), expected.Currency, StringComparison.OrdinalIgnoreCase);
+
+    private static decimal? ReadDecimal(JsonElement element, string name)
+    {
+        var raw = ReadString(element, name);
+        return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    private async Task<WebhookProcessResult> HandleV3WebhookAsync(Dictionary<string, string> fields, FawaterakSettings opts, CancellationToken ct)
+    {
+        var transactionKey = First(fields, "transaction_key", "transactionKey") ?? string.Empty;
+        var transactionId = First(fields, "transaction_id", "transactionId") ?? string.Empty;
+        var paymentMethod = First(fields, "payment_method", "paymentMethod") ?? string.Empty;
+        var statusRaw = First(fields, "status") ?? string.Empty;
+        var quoteId = NormalizeQuotePayload(First(fields, "pay_load", "payLoad", "payload"));
+        var paidHash = First(fields, "transactionHashKey") ?? string.Empty;
+        var otherHash = First(fields, "hashKey", "hash_key") ?? string.Empty;
+        var referenceId = First(fields, "referenceId", "reference_id") ?? string.Empty;
+
+        var signed = PaymentCallbackHmac.FawaterakV3HashMatches(opts.HashApiKey!, transactionId, transactionKey, paymentMethod, paidHash.Length > 0 ? paidHash : otherHash)
+            || (otherHash.Length > 0 && referenceId.Length > 0
+                && PaymentCallbackHmac.FawaterakCancelHashMatches(opts.HashApiKey!, referenceId, First(fields, "paymentMethod", "payment_method") ?? string.Empty, otherHash));
+        if (!signed)
+        {
+            return new WebhookProcessResult("fawaterak_bad_sig", "signature_invalid", false, "HASH mismatch");
+        }
+
+        // Only a paid-webhook signature (transactionHashKey) can claim payment; failed/cancel webhooks use hashKey.
+        var claimsPaid = paidHash.Length > 0 && statusRaw.Equals("paid", StringComparison.OrdinalIgnoreCase);
+        var failed = !claimsPaid
+            && (otherHash.Length > 0
+                || statusRaw.Equals("expired", StringComparison.OrdinalIgnoreCase)
+                || statusRaw.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
+                || statusRaw.Equals("canceled", StringComparison.OrdinalIgnoreCase)
+                || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase));
+
+        var succeeded = claimsPaid;
+        var apiVerification = "skipped";
+        if (claimsPaid)
+        {
+            var provider = await GetV3TransactionStatusAsync(transactionKey, opts, ct);
+            if (provider is null)
+            {
+                // Unconfirmed: never grant on the signature alone for v3 (it carries no amount we can trust). The poll or sweep completes it.
+                apiVerification = "unavailable";
+                succeeded = false;
+            }
+            else if (provider.Paid)
+            {
+                apiVerification = "confirmed";
+            }
+            else
+            {
+                apiVerification = provider.RawStatus is "amount_mismatch" or "amount_unverifiable" ? provider.RawStatus : "not_paid";
+                succeeded = false;
+            }
+        }
+
+        // Event id carries the status so a pending event can never shadow the later paid event of the same transaction.
+        var statusKey = claimsPaid ? "paid" : failed ? "failed" : string.IsNullOrWhiteSpace(statusRaw) ? "pending" : statusRaw.ToLowerInvariant();
+        var eventId = $"fawaterak-v3-{(string.IsNullOrWhiteSpace(transactionId) ? transactionKey : transactionId)}-{statusKey}";
+        return new WebhookProcessResult(
+            EventId: eventId,
+            EventType: succeeded ? "payment.succeeded" : failed ? "payment.failed" : "payment.pending",
+            Processed: true,
+            Error: null,
+            GatewayTransactionId: transactionKey,
+            NormalizedStatus: succeeded ? "completed" : failed ? "failed" : "pending",
+            SafePayloadJson: JsonSerializer.Serialize(new { transactionKey, transactionId, quoteId, paymentMethod, status = statusRaw, apiVerification, api = "v3" }),
+            EventCategory: PaymentWebhookCategories.Payment,
+            GatewayObjectId: transactionKey);
     }
 
     public Task<RefundResult> ProcessRefundAsync(string transactionId, decimal amount, string currency, string reason, string idempotencyKey, CancellationToken ct)

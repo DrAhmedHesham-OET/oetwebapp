@@ -102,6 +102,22 @@ public static class PaymentCallbackHmac
     }
 
     /// <summary>
+    /// Fawaterak API v3 paid / failed callback authenticity (paid: <c>transactionHashKey</c>, failed: <c>hashKey</c>):
+    /// HMAC-SHA256 over "TransactionId={id}&amp;TransactionKey={key}&amp;PaymentMethod={method}" keyed with the vendor API key.
+    /// </summary>
+    public static bool FawaterakV3HashMatches(string hashApiKey, string transactionId, string transactionKey, string paymentMethod, string providedHash)
+    {
+        if (string.IsNullOrWhiteSpace(hashApiKey) || string.IsNullOrWhiteSpace(providedHash))
+        {
+            return false;
+        }
+
+        var payload = FormattableString.Invariant(
+            $"TransactionId={transactionId}&TransactionKey={transactionKey}&PaymentMethod={paymentMethod}");
+        return FixedEquals(HmacSha256Hex(hashApiKey, payload), providedHash);
+    }
+
+    /// <summary>
     /// Fawaterak cancel/expired callback (Fawry/Aman/Masary) authenticity:
     /// HMAC-SHA256 over "referenceId={id}&amp;PaymentMethod={method}".
     /// </summary>

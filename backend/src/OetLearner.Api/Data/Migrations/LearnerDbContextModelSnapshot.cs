@@ -28153,6 +28153,17 @@ namespace OetLearner.Api.Data.Migrations
                     b.Property<string>("FawaterakHashApiKeyEncrypted")
                         .HasColumnType("text");
 
+                    b.Property<string>("FawaterakV3ApiBaseUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("FawaterakV3ClientId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("FawaterakV3ClientSecretEncrypted")
+                        .HasColumnType("text");
+
                     b.Property<string>("FawaterakPendingUrl")
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");

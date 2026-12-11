@@ -46,6 +46,9 @@ interface CredentialDraft {
   providerKey: string;
   webhookSecret: string;
   companyId: string;
+  v3ClientId: string;
+  v3ClientSecret: string;
+  v3ApiBaseUrl: string;
 }
 
 const EMPTY_CREDENTIALS: CredentialDraft = {
@@ -54,6 +57,9 @@ const EMPTY_CREDENTIALS: CredentialDraft = {
   providerKey: '',
   webhookSecret: '',
   companyId: '',
+  v3ClientId: '',
+  v3ClientSecret: '',
+  v3ApiBaseUrl: '',
 };
 
 function serverLayout(rows: AdminPaymentGatewayDto[], region: Region): AdminPaymentGatewayLayoutItem[] {
@@ -98,6 +104,8 @@ export default function AdminPaymentGatewaysPage() {
         ...EMPTY_CREDENTIALS,
         providerKey: row.providerKey ?? '',
         companyId: row.companyId ?? '',
+        v3ClientId: row.v3ClientId ?? '',
+        v3ApiBaseUrl: row.v3ApiBaseUrl ?? '',
       }])));
       setError(null);
     } catch (err: unknown) {
@@ -149,12 +157,19 @@ export default function AdminPaymentGatewaysPage() {
         providerKey: draft.providerKey,
         webhookSecret: draft.webhookSecret.trim() || undefined,
         companyId: draft.companyId,
+        ...(row.name === 'fawaterak'
+          ? {
+              v3ClientId: draft.v3ClientId,
+              v3ClientSecret: draft.v3ClientSecret.trim() || undefined,
+              v3ApiBaseUrl: draft.v3ApiBaseUrl,
+            }
+          : {}),
       });
       // Refresh status only: unsaved ordering drafts stay as they are.
       setRows(await listAdminPaymentGateways());
       setCredentialDrafts((current) => ({
         ...current,
-        [row.name]: { ...draft, apiKey: '', hashApiKey: '', webhookSecret: '' },
+        [row.name]: { ...draft, apiKey: '', hashApiKey: '', webhookSecret: '', v3ClientSecret: '' },
       }));
       toast.success(`${row.label} credentials saved.`);
     } catch (err: unknown) {
@@ -274,6 +289,36 @@ export default function AdminPaymentGatewaysPage() {
                               value={draft.providerKey}
                               onChange={(event) => update({ providerKey: event.target.value })}
                             />
+                          </div>
+                          <div>
+                            <Label htmlFor={`${row.name}-v3-client`}>API v3 client id</Label>
+                            <Input
+                              id={`${row.name}-v3-client`}
+                              autoComplete="off"
+                              value={draft.v3ClientId}
+                              onChange={(event) => update({ v3ClientId: event.target.value })}
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor={`${row.name}-v3-secret`}>API v3 client secret</Label>
+                            <Input
+                              id={`${row.name}-v3-secret`}
+                              type="password"
+                              autoComplete="off"
+                              placeholder={row.v3SecretMasked || 'Paste client secret'}
+                              value={draft.v3ClientSecret}
+                              onChange={(event) => update({ v3ClientSecret: event.target.value })}
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <Label htmlFor={`${row.name}-v3-base`}>API v3 base URL</Label>
+                            <Input
+                              id={`${row.name}-v3-base`}
+                              placeholder="https://app.fawaterak.com (live) or https://staging.fawaterk.com (sandbox)"
+                              value={draft.v3ApiBaseUrl}
+                              onChange={(event) => update({ v3ApiBaseUrl: event.target.value })}
+                            />
+                            <p className="mt-1 text-xs text-muted">New payments use API v3 only when Admin &gt; Settings &gt; All backend tunables &gt; &quot;Fawaterk API version for new payments&quot; is set to v3.</p>
                           </div>
                         </>
                       )}

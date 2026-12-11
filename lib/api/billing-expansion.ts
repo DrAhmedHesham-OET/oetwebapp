@@ -517,6 +517,9 @@ export interface AdminPaymentGatewayDto {
   providerKey: string | null;
   webhookSecretMasked: string;
   companyId: string | null;
+  v3ClientId?: string | null;
+  v3SecretMasked?: string;
+  v3ApiBaseUrl?: string | null;
 }
 
 export interface AdminPaymentGatewayUpdateRequest {
@@ -528,6 +531,9 @@ export interface AdminPaymentGatewayUpdateRequest {
   providerKey?: string | null;
   webhookSecret?: string | null;
   companyId?: string | null;
+  v3ClientId?: string | null;
+  v3ClientSecret?: string | null;
+  v3ApiBaseUrl?: string | null;
   /** Which regional placement of the gateway to change; defaults to its Global placement. */
   region?: 'global' | 'egypt';
 }

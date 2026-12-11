@@ -283,6 +283,10 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? FawaterakSuccessUrl { get; set; }
     [MaxLength(1024)] public string? FawaterakFailUrl { get; set; }
     [MaxLength(1024)] public string? FawaterakPendingUrl { get; set; }
+    // API v3 (OAuth client credentials; v2 ends 31 Dec 2026). Secret is encrypted; null base URL = live host.
+    [MaxLength(512)] public string? FawaterakV3ApiBaseUrl { get; set; }
+    [MaxLength(256)] public string? FawaterakV3ClientId { get; set; }
+    public string? FawaterakV3ClientSecretEncrypted { get; set; }
 
     // ── Soketi (realtime websocket push) ───────────────────────────
     [MaxLength(256)] public string? SoketiHost { get; set; }

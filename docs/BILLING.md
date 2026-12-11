@@ -593,3 +593,29 @@ system receipt and admin alert all read "Fawaterak".
   `billing.gateway_of_record_corrected` audit event and changes no amount, access or fulfilment. Run through the manual-dispatch workflow `gateway-label-correct`.
   The owner ordered it for `quote-ec28ed2dfdfb466691644b61a06fc851` (TutorBook £45) on 9 Dec 2026. The admin alert already e-mailed stays as sent.
 - A refund or dispute from the real gateway on an order that was mislabelled before this fix (and not corrected) fails closed (admin handles it).
+
+## 20. Fawaterk API v2 to v3 migration (owner hand-off 11 Dec 2026, section 07; v2 ends 31 Dec 2026)
+
+**Status: built, OFF, NOT PROVEN.** Nothing is marked PASS until a sandbox payment has completed end to end and the owner says go.
+
+### v2 inventory (what the platform called before)
+| Call | Where |
+|---|---|
+| `POST api/v2/invoiceInitPay` (Bearer = HASH key) | `FawaterakGateway.CreatePaymentIntentAsync` |
+| `GET api/v2/getInvoiceData/{id}` | `FawaterakGateway.GetInvoiceStatusAsync`, used by the webhook paid confirmation, `LearnerService.PaymentWebhooks` (poll recovery), `BillingReconciliationWorker`, admin recover |
+| `GET api/v2/getPaymentmethods` | admin gateway ping (`AdminBillingEndpoints`) |
+| Callback `/v1/payment/webhooks/fawaterak` (invoice_id / invoice_key / hashKey) | `FawaterakGateway.HandleWebhookAsync`, `PaymentCallbackHmac.FawaterakHashMatches` |
+
+### v3 design (all behind a default-v2 switch)
+- Tunable `billing.fawaterak_api_version` (default `v2`). `v3` makes NEW payments use `POST /oauth/token` + `POST /api/v3/createTransaction` (hosted checkout, `intent_key` stored as `GatewayTransactionId`). Payments already started on either version still complete and reconcile whatever the switch says (a UUID id = v3, numeric = v2).
+- Credentials: Admin > Billing > Payment gateways > Fawaterak: API v3 client id, client secret (encrypted, `FawaterakV3ClientSecretEncrypted`) and base URL (blank = `https://app.fawaterak.com`; sandbox `https://staging.fawaterk.com`). The existing HASH key stays the webhook HMAC key. Token cached in memory, refreshed on 401 and at least daily.
+- Webhook: payloads with `transaction_key` take the v3 path. Paid verifies `transactionHashKey`, failed `hashKey` over `TransactionId=..&TransactionKey=..&PaymentMethod=..`, cancel `referenceId=..&PaymentMethod=..`. A v3 paid claim is NEVER granted on the signature alone: it is confirmed with `getTransactionData`, and the provider `total`/`currency` (or `financial_breakdown.original_*`) must equal the amount and currency we stored in `pay_load` at creation, else it stays pending (`amount_mismatch` / `amount_unverifiable`) and nothing is granted. Event id = `fawaterak-v3-{transaction_id}-{status}`, so a pending event never shadows the later paid event.
+- Tunable `billing.fawaterak_v2_lookup_enabled` (default on): turn off after v2 retires and every v2 payment is reconciled.
+- Rollback after v2 retires: switch the Fawaterak route off in the gateway priority (Whop and manual routes remain); never switch back to v2.
+
+### Blockers (owner / Faisal; nothing below is verified)
+1. Sandbox OAuth client id + secret, and confirmation whether the v2 vendor API key is still the webhook HMAC key under v3.
+2. A sandbox payment proof (hosted checkout, paid webhook, failed card, pending method, refund) with the dashboard webhook URLs set to `/v1/payment/webhooks/fawaterak` (Paid, Failed, Cancellation, Refund). No manual-dispatch sandbox harness exists; building one needs an AGENTS.md carve-out from the owner.
+3. Vendor answers: whether `total`/`currency` is the cart total or a converted amount; GBP/EUR acceptance; iframe-domain acceptance; webhook retry and idempotency behaviour; rate limits and minimums; failed/cancelled status text; e-invoice payload; what happens to v2 invoice ids after cutoff; the exact cutoff hour and time zone (OpenAPI says 1 Jan 2027, the merchant notice 31 Dec 2026).
+4. A cutover date and the owner's word to set `billing.fawaterak_api_version` to `v3`. Refunds stay a Fawaterak dashboard action (no refund API call is made).
+5. Pending v2 invoices at cutoff: list them from Admin > Billing > Orders ledger and reconcile before the date; the v2 lookup keeps working until Fawaterk turns it off.
