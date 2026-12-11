@@ -31,8 +31,11 @@ const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
 };
 
 const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'not_offered', 'no_content', 'disabled', 'shared_device', 'grants_paused', 'deferred']);
-/** States that own a wallet, so the curated catalogue is worth reading. */
-const CATALOG_STATES = new Set(['granted', 'exhausted', 'expired']);
+/**
+ * States in which the curated catalogue is worth reading: the learner owns a wallet, or is eligible and has not claimed yet (the titles are
+ * shown beforehand so the offer is concrete, marked as available after a verified claim; handoff 11 Dec 2026, section 02).
+ */
+const CATALOG_STATES = new Set(['unclaimed', 'granted', 'exhausted', 'expired']);
 
 function formatLocal(value: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -42,9 +45,13 @@ function formatLocal(value: string): string {
 /** Plain-language reason for a failed claim: a failed security check is never confused with a server fault or with ineligibility. */
 function claimErrorMessage(err: unknown): string {
   if (err instanceof TurnstileUnavailableError) {
-    return 'We could not complete the security check. Please check your connection and try again. Nothing has been claimed yet.';
+    // The check itself says why (clock, browser, connection, cancelled); a failed check never claims anything.
+    return `${err.message} Nothing has been claimed yet.`;
   }
   if (isApiError(err)) {
+    // A real answer from the server (not the browser): the check was sent but not accepted, or Cloudflare could not be reached from our side.
+    if (err.code === 'turnstile_unavailable') return 'We could not reach the security service just now. Please try again in a moment. Nothing has been claimed yet.';
+    if (err.code === 'turnstile_expired') return 'The security check expired before it was sent. Please try again. Nothing has been claimed yet.';
     if (err.code.startsWith('turnstile_')) return 'The security check did not pass. Please try again. Nothing has been claimed yet.';
     if (err.status >= 500 || err.status === 0) return 'Something went wrong on our side. Please try again in a moment. Nothing has been claimed yet.';
     return err.userMessage || err.message;
@@ -60,6 +67,10 @@ function claimErrorMessage(err: unknown): string {
  * Incident hotfix 11 Dec 2026: the page READS the status first and shows the authoritative state (paid, excluded, redeemed, exhausted,
  * denied, granted) with no claim and no security check. Only an eligible, unclaimed learner sees "Start My Free Practice"; the
  * Cloudflare check runs only when that button is pressed, and a failed catalogue never hides a status that loaded.
+ *
+ * Hand-off 11 Dec 2026 (section 02): an eligible learner also sees the curated test titles BEFORE the claim (locked until the verified
+ * claim), a learner with no saved profession is sent to choose one instead of being shown another profession's tests, and every skill
+ * section can be reached by a link from its module (`#free-trial-skill-<skill>`).
  */
 export default function FreePracticeCentrePage() {
   const router = useRouter();
@@ -85,13 +96,19 @@ export default function FreePracticeCentrePage() {
     }
   }, [setStatus]);
 
-  // The catalogue is read only for a learner who owns a wallet; the status that already loaded stays on screen if it fails.
+  // The catalogue is read for a learner who owns a wallet or who is eligible to claim one; the status that already loaded stays on screen if it fails.
   useEffect(() => {
     if (!enabled || !live || !state || !CATALOG_STATES.has(state)) return;
     void loadCatalog();
     // Re-read when the state changes (for example right after a claim), not on every status refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, live, state]);
+
+  // A link from a skill module (`/free-practice#free-trial-skill-writing`) lands on that skill's list once the lists have loaded.
+  useEffect(() => {
+    if (!catalog || typeof window === 'undefined' || !window.location.hash) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [catalog]);
 
   // One explicit claim per press: a second click while one is running is ignored, and the server grants at most once anyway.
   const claim = useCallback(async () => {
@@ -103,9 +120,14 @@ export default function FreePracticeCentrePage() {
       const claimed = await claimFreeTrial();
       setStatus(claimed);
     } catch (err) {
+      // Redacted diagnostics only. `source` tells a browser-side widget failure (no server response at all, status 0) from a real server
+      // answer, so a 503 that came from the browser's own error mapping can never be mistaken for a server fault again.
       analytics.track('free_trial_claim_failed', {
         route: '/v1/free-trial/claim',
-        code: err instanceof TurnstileUnavailableError ? 'turnstile_unavailable' : isApiError(err) ? err.code : 'network',
+        source: err instanceof TurnstileUnavailableError ? 'widget' : isApiError(err) ? 'server' : 'network',
+        code: err instanceof TurnstileUnavailableError ? `widget_${err.reason}` : isApiError(err) ? err.code : 'network',
+        providerCode: err instanceof TurnstileUnavailableError ? err.providerCode : null,
+        attempts: err instanceof TurnstileUnavailableError ? err.attempts : null,
         status: isApiError(err) ? err.status : 0,
       });
       setClaimError(claimErrorMessage(err));
@@ -154,7 +176,25 @@ export default function FreePracticeCentrePage() {
       ) : null}
 
       {status && status.state === 'unclaimed' && status.live ? (
-        <ClaimPanel status={status} claiming={claiming} error={claimError} onClaim={() => void claim()} />
+        <>
+          <ClaimPanel status={status} claiming={claiming} error={claimError} onClaim={() => void claim()} />
+          <div className="mt-6 space-y-6">
+            {catalogError ? (
+              <InlineAlert
+                variant="warning"
+                action={<Button type="button" variant="outline" size="sm" onClick={() => void loadCatalog()}>Try again</Button>}
+              >
+                The practice tests could not be loaded right now, but you can still claim your free credits above. {catalogError}
+              </InlineAlert>
+            ) : null}
+            {!catalog && !catalogError ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {[0, 1].map((key) => <Skeleton key={key} className="h-32 w-full" />)}
+              </div>
+            ) : null}
+            {catalog ? <CatalogSections status={status} catalog={catalog} preview /> : null}
+          </div>
+        </>
       ) : null}
 
       {status && status.state !== 'unclaimed' ? (
@@ -203,8 +243,99 @@ function ClaimPanel({ status, claiming, error, onClaim }: { status: FreeTrialSta
           {claiming ? 'Adding your credits...' : error ? 'Try again' : 'Start My Free Practice'}
           {claiming ? null : <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />}
         </Button>
+        <p className="mt-2 text-xs text-muted">A short security check runs when you press the button. Nothing is claimed unless it passes.</p>
       </div>
     </section>
+  );
+}
+
+/**
+ * The curated practice lists, one section per skill. After the claim each item has a Start / Resume action; before it (`preview`) the
+ * titles are shown locked and marked as available after the verified claim. Items are the owner-selected free-practice tests only: they are
+ * never paid-library items or public samples, and the label says so. A learner without a saved profession is sent to choose one for the
+ * profession-specific skills (Writing, Speaking); no profession is ever assumed.
+ */
+function CatalogSections({ status, catalog, preview }: { status: FreeTrialStatus; catalog: FreeTrialCatalog; preview: boolean }) {
+  const exhausted = status.state === 'exhausted';
+  const pausedSkills = new Set(status.costs.filter((cost) => cost.paused).map((cost) => cost.skill));
+  const professionMissing = !catalog.professionId;
+
+  return (
+    <>
+      {preview ? (
+        <p className="text-sm text-muted">
+          These are the free practice tests chosen for you. You choose how to spend your {status.allocation} free credits: three choices per skill do not mean
+          every one of them is included, and the credits are shared across the four skills.
+        </p>
+      ) : null}
+      {catalog.skills.map((skill) => {
+        const Icon = SKILL_ICON[skill.skill] ?? Sparkles;
+        const needsProfession = professionMissing && (skill.skill === 'writing' || skill.skill === 'speaking');
+        return (
+          <section key={skill.skill} id={`free-trial-skill-${skill.skill}`} aria-labelledby={`free-trial-${skill.skill}`} className="scroll-mt-24">
+            <h2 id={`free-trial-${skill.skill}`} className="flex flex-wrap items-center gap-2 text-lg font-bold text-navy">
+              <Icon className="h-5 w-5 text-primary" aria-hidden />
+              {skill.label}
+              <span className="text-sm font-medium text-muted">· {skill.cost} credits each</span>
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Free practice</span>
+            </h2>
+            {needsProfession ? (
+              <InlineAlert
+                variant="info"
+                className="mt-2"
+                action={<Link href="/goals" prefetch={false} className="text-sm font-semibold text-primary underline">Choose your profession</Link>}
+              >
+                Free {skill.label} practice is chosen for your own profession. Choose your profession to see it.
+              </InlineAlert>
+            ) : skill.items.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">New free practice is being prepared for your profession. Please check back soon.</p>
+            ) : (
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {skill.items.map((item) => {
+                  const resume = !preview && status.active !== null && status.active.contentId === item.contentId;
+                  const paused = !preview && !resume && (status.redemptionPaused === true || pausedSkills.has(skill.skill));
+                  const locked = preview || (!resume && (paused || exhausted || !item.affordable || status.active !== null));
+                  return (
+                    <li
+                      key={item.id}
+                      className={cn('flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4', locked && 'opacity-80')}
+                    >
+                      <div>
+                        <p className="font-semibold text-navy">{item.title}</p>
+                        <p className="mt-1 text-xs text-muted">{item.cost} free credits</p>
+                      </div>
+                      {locked ? (
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
+                          <Lock className="h-4 w-4" aria-hidden />
+                          {preview
+                            ? 'Available after you claim your free credits'
+                            : paused
+                              ? 'Paused for now: your credits are unchanged'
+                              : exhausted
+                                ? 'Preview only: free credits used'
+                                : status.active !== null
+                                  ? 'Finish your current activity first'
+                                  : 'Not enough free credits left'}
+                        </p>
+                      ) : (
+                        <Link
+                          href={item.url}
+                          prefetch={false}
+                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary/90"
+                        >
+                          {resume ? 'Resume' : 'Start'}
+                          <ArrowRight className="h-4 w-4" aria-hidden />
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -244,7 +375,6 @@ function CentreBody({
   }
 
   const exhausted = status.state === 'exhausted';
-  const pausedSkills = new Set(status.costs.filter((cost) => cost.paused).map((cost) => cost.skill));
   const expiresAt = status.expiresAt ? formatLocal(status.expiresAt) : null;
   const percentLeft = status.allocation > 0 ? Math.max(0, Math.min(100, Math.round((status.balance / status.allocation) * 100))) : 0;
 
@@ -346,61 +476,7 @@ function CentreBody({
         </div>
       ) : null}
 
-      {(catalog?.skills ?? []).map((skill) => {
-        const Icon = SKILL_ICON[skill.skill] ?? Sparkles;
-        return (
-          <section key={skill.skill} aria-labelledby={`free-trial-${skill.skill}`}>
-            <h2 id={`free-trial-${skill.skill}`} className="flex items-center gap-2 text-lg font-bold text-navy">
-              <Icon className="h-5 w-5 text-primary" aria-hidden />
-              {skill.label}
-              <span className="text-sm font-medium text-muted">· {skill.cost} credits each</span>
-            </h2>
-            {skill.items.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">New free practice is being prepared for your profession. Please check back soon.</p>
-            ) : (
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {skill.items.map((item) => {
-                  const resume = status.active !== null && status.active.contentId === item.contentId;
-                  const paused = !resume && (status.redemptionPaused === true || pausedSkills.has(skill.skill));
-                  const locked = !resume && (paused || exhausted || !item.affordable || status.active !== null);
-                  return (
-                    <li
-                      key={item.id}
-                      className={cn('flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4', locked && 'opacity-80')}
-                    >
-                      <div>
-                        <p className="font-semibold text-navy">{item.title}</p>
-                        <p className="mt-1 text-xs text-muted">{item.cost} free credits</p>
-                      </div>
-                      {locked ? (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
-                          <Lock className="h-4 w-4" aria-hidden />
-                          {paused
-                            ? 'Paused for now: your credits are unchanged'
-                            : exhausted
-                            ? 'Preview only: free credits used'
-                            : status.active !== null
-                              ? 'Finish your current activity first'
-                              : 'Not enough free credits left'}
-                        </p>
-                      ) : (
-                        <Link
-                          href={item.url}
-                          prefetch={false}
-                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary/90"
-                        >
-                          {resume ? 'Resume' : 'Start'}
-                          <ArrowRight className="h-4 w-4" aria-hidden />
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+      {catalog ? <CatalogSections status={status} catalog={catalog} preview={false} /> : null}
 
       <section className="rounded-3xl border border-primary/20 bg-surface p-5 text-center">
         <h2 className="text-lg font-bold text-navy">Ready to keep practising?</h2>

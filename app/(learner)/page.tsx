@@ -32,6 +32,7 @@ import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklis
 import { AppDownloadPromo, PostLoginAppModal } from '@/components/marketing/app-download-promo';
 import { AccessGrantedModal } from '@/components/domain/dashboard/access-granted-modal';
 import { ActiveAccessSection } from '@/components/domain/dashboard/active-access-section';
+import { FreePracticeCompactStatus } from '@/components/domain/dashboard/free-practice-compact-status';
 import { FreeTrialWelcomeCard } from '@/components/domain/dashboard/free-trial-welcome-card';
 import { OetPerformanceSection } from '@/components/domain/dashboard/oet-performance-section';
 import { PracticeOffersSection } from '@/components/domain/dashboard/practice-offers-section';
@@ -44,6 +45,7 @@ import {
   fetchMyEntitlementSnapshot,
   type MyEntitlementSnapshot,
 } from '@/lib/api';
+import { fetchMyActiveAccess } from '@/lib/api/access-activations';
 import { fetchStudyPlanSummary } from '@/lib/api/study-plan';
 import { queryKeys } from '@/lib/query/hooks';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
@@ -191,127 +193,164 @@ export default function Dashboard() {
       } satisfies LearnerSurfaceCardModel)
     : null;
 
+  // Hand-off 11 Dec 2026 (section 04): a learner with usable paid access sees "My Active Courses & Packages" first, then a compact
+  // Free Practice status, then Current Focus and Recommended Next. Everyone else (an eligible free learner, a learner whose access
+  // is still loading) keeps the original order with the prominent free-credits offer. The same server list feeds both.
+  const activeAccessQuery = useQuery({
+    queryKey: queryKeys.dashboard.activeAccess(queryUserId),
+    queryFn: fetchMyActiveAccess,
+    staleTime: 60_000,
+    enabled: supplementalQueriesEnabled,
+  });
+  const paidAccessFirst = (activeAccessQuery.data?.count ?? 0) > 0;
+
+  const heroBlock = (
+    <>
+        {/* Keep the stable, useful dashboard context outside the authenticated
+            data boundary. Slow critical API responses can fill the action
+            cards below without leaving a learner staring at a full-page
+            skeleton on mobile WebKit or a slower connection. The hero is the
+            LCP element, so it never animates in. */}
+        <div data-testid="learner-dashboard-hero">
+          <LearnerPageHero
+            eyebrow="Current Focus"
+            icon={Sparkles}
+            accent="primary"
+            title="Your exam countdown and today's plan"
+            description="See how long you have and what to do next."
+            highlights={dashboardHeroHighlights}
+          />
+        </div>
+    </>
+  );
+
+  const mainFlowBlock = (
+    <>
+        <AsyncStateWrapper
+          status={asyncStatus}
+          onRetry={reload}
+          retryLabel={retryLabel}
+          errorMessage={error ?? undefined}
+          initial={false}
+          partialMessage={error ? `${error}${supportRef ? ` Support ref ${supportRef}.` : ''}` : 'Some dashboard data could not be loaded right now. Your course access is active.'}
+          loadingContent={(
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <LearnerDashboardLoadingCard />
+            </div>
+          )}
+          emptyContent={
+            <LearnerEmptyState
+              icon={Sparkles}
+              title="Welcome to your OET workspace"
+              description="Complete onboarding to personalize your dashboard, or set goals first if you already know your exam target."
+              primaryAction={{ label: 'Start Onboarding', href: '/onboarding' }}
+              secondaryAction={{ label: 'Set Goals', href: '/goals' }}
+            />
+          }
+        >
+          <div className="learner-page-flow">
+            {asyncStatus === 'success' && error ? (
+              <InlineAlert
+                variant="warning"
+                dismissible
+                action={(
+                  <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+                    {retryLabel}
+                  </Button>
+                )}
+              >
+                {error}
+                {supportRef ? ` Support ref ${supportRef}.` : ''} Course access is unaffected.
+              </InlineAlert>
+            ) : null}
+            {purchaseSuccess ? (
+              <InlineAlert variant="success">
+                Payment received. Your plan, credits and access appear below once the purchase is confirmed.
+              </InlineAlert>
+            ) : null}
+            {freeze ? (
+              <Card className="border-warning/30 bg-warning/10">
+                <CardHeader className="pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="tile-label text-muted">Read-only mode</p>
+                      <CardTitle className="mt-2 flex items-center gap-2 text-xl text-navy">
+                        <Shield className="h-5 w-5 text-warning-strong" aria-hidden="true" />
+                        Your account is currently frozen
+                      </CardTitle>
+                    </div>
+                    <Button variant="outline" onClick={() => router.push('/freeze')}>
+                      Open Freeze Center
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <p className="tile-label text-muted">Status</p>
+                    <p className="mt-1 text-sm font-normal text-navy">{String(freeze.status ?? 'active')}</p>
+                  </div>
+                  <div>
+                    <p className="tile-label text-muted">Started</p>
+                    <p className="mt-1 text-sm font-normal text-navy">
+                      {freeze.startedAt ? formatLocale(freeze.startedAt, 'dateTime') : 'Pending'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="tile-label text-muted">Ends</p>
+                    <p className="mt-1 text-sm font-normal text-navy">
+                      {freeze.endedAt ? formatLocale(freeze.endedAt, 'dateTime') : 'Not set'}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            <OnboardingChecklist />
+
+            {/* The free placement test lives in the side menu (and keeps its own routes); it no longer takes dashboard space. */}
+            {nextActionCard ? (
+              <MotionItem>
+                <div data-tour="learner-dashboard-next-action" className="h-full">
+                  <LearnerSurfaceCard card={nextActionCard} className="min-h-[200px]" />
+                </div>
+              </MotionItem>
+            ) : null}
+          </div>
+        </AsyncStateWrapper>
+    </>
+  );
+
+  const activeAccessBlock = (
+    <>
+        {/* ONE always-present package card: the Admin-designated Primary featured with its genuine details, every other
+            active product as a compact row. Primary stays a role, never a filter. Outside the data boundary so a slow
+            dashboard feed never hides it. */}
+        <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+    </>
+  );
+
   return (
     <>
       <PostLoginAppModal />
       {/* One-time "Your access is now active" confirmation; acknowledged on the server, never browser storage. */}
       <AccessGrantedModal userId={queryUserId} enabled={supplementalQueriesEnabled} />
-      {/* Keep the stable, useful dashboard context outside the authenticated
-          data boundary. Slow critical API responses can fill the action
-          cards below without leaving a learner staring at a full-page
-          skeleton on mobile WebKit or a slower connection. The hero is the
-          LCP element, so it never animates in. */}
-      <div data-testid="learner-dashboard-hero">
-        <LearnerPageHero
-          eyebrow="Current Focus"
-          icon={Sparkles}
-          accent="primary"
-          title="Your exam countdown and today's plan"
-          description="See how long you have and what to do next."
-          highlights={dashboardHeroHighlights}
-        />
-      </div>
-
-      {/* One-time Free Practice Trial welcome card (owner specification 8 Dec 2026): only while one-time mode is live and the
-          account has a trial; outside the data boundary so a slow dashboard feed never hides it. */}
-      <FreeTrialWelcomeCard />
-
-      <AsyncStateWrapper
-        status={asyncStatus}
-        onRetry={reload}
-        retryLabel={retryLabel}
-        errorMessage={error ?? undefined}
-        initial={false}
-        partialMessage={error ? `${error}${supportRef ? ` Support ref ${supportRef}.` : ''}` : 'Some dashboard data could not be loaded right now. Your course access is active.'}
-        loadingContent={(
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <LearnerDashboardLoadingCard />
-          </div>
-        )}
-        emptyContent={
-          <LearnerEmptyState
-            icon={Sparkles}
-            title="Welcome to your OET workspace"
-            description="Complete onboarding to personalize your dashboard, or set goals first if you already know your exam target."
-            primaryAction={{ label: 'Start Onboarding', href: '/onboarding' }}
-            secondaryAction={{ label: 'Set Goals', href: '/goals' }}
-          />
-        }
-      >
-        <div className="learner-page-flow">
-          {asyncStatus === 'success' && error ? (
-            <InlineAlert
-              variant="warning"
-              dismissible
-              action={(
-                <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
-                  {retryLabel}
-                </Button>
-              )}
-            >
-              {error}
-              {supportRef ? ` Support ref ${supportRef}.` : ''} Course access is unaffected.
-            </InlineAlert>
-          ) : null}
-          {purchaseSuccess ? (
-            <InlineAlert variant="success">
-              Payment received. Your plan, credits and access appear below once the purchase is confirmed.
-            </InlineAlert>
-          ) : null}
-          {freeze ? (
-            <Card className="border-warning/30 bg-warning/10">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="tile-label text-muted">Read-only mode</p>
-                    <CardTitle className="mt-2 flex items-center gap-2 text-xl text-navy">
-                      <Shield className="h-5 w-5 text-warning-strong" aria-hidden="true" />
-                      Your account is currently frozen
-                    </CardTitle>
-                  </div>
-                  <Button variant="outline" onClick={() => router.push('/freeze')}>
-                    Open Freeze Center
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <p className="tile-label text-muted">Status</p>
-                  <p className="mt-1 text-sm font-normal text-navy">{String(freeze.status ?? 'active')}</p>
-                </div>
-                <div>
-                  <p className="tile-label text-muted">Started</p>
-                  <p className="mt-1 text-sm font-normal text-navy">
-                    {freeze.startedAt ? formatLocale(freeze.startedAt, 'dateTime') : 'Pending'}
-                  </p>
-                </div>
-                <div>
-                  <p className="tile-label text-muted">Ends</p>
-                  <p className="mt-1 text-sm font-normal text-navy">
-                    {freeze.endedAt ? formatLocale(freeze.endedAt, 'dateTime') : 'Not set'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          ) : null}
-
-          <OnboardingChecklist />
-
-          {/* The free placement test lives in the side menu (and keeps its own routes); it no longer takes dashboard space. */}
-          {nextActionCard ? (
-            <MotionItem>
-              <div data-tour="learner-dashboard-next-action" className="h-full">
-                <LearnerSurfaceCard card={nextActionCard} className="min-h-[200px]" />
-              </div>
-            </MotionItem>
-          ) : null}
-        </div>
-      </AsyncStateWrapper>
-
-      {/* ONE always-present package card: the Admin-designated Primary featured with its genuine details, every other
-          active product as a compact row. Primary stays a role, never a filter. Outside the data boundary so a slow
-          dashboard feed never hides it. */}
-      <ActiveAccessSection userId={queryUserId} enabled={supplementalQueriesEnabled} />
+      {paidAccessFirst ? (
+        <>
+          {activeAccessBlock}
+          <FreePracticeCompactStatus />
+          <div className="mt-4">{heroBlock}</div>
+          {mainFlowBlock}
+        </>
+      ) : (
+        <>
+          {heroBlock}
+          {/* One-time Free Practice Trial welcome card (owner specification 8 Dec 2026): only while one-time mode is live and the
+              account has a trial; outside the data boundary so a slow dashboard feed never hides it. */}
+          <FreeTrialWelcomeCard />
+          {mainFlowBlock}
+          {activeAccessBlock}
+        </>
+      )}
 
       {/* A held Full / Crash bundle that can be upgraded: one button per next tier, the server prices the difference. */}
       <BundleUpgradeActions userId={queryUserId} enabled={supplementalQueriesEnabled} />

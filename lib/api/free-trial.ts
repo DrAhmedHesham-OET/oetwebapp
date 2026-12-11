@@ -155,7 +155,8 @@ export async function claimFreeTrial(): Promise<FreeTrialStatus> {
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     if (code !== 'turnstile_required' && code !== 'turnstile_expired' && code !== 'turnstile_failed') throw error;
-    const token = await acquireTurnstileToken('trial-claim');
+    // The server has just said a token is needed, so the check must run whatever the cached configuration says (incident repair 11 Dec 2026).
+    const token = await acquireTurnstileToken('trial-claim', { required: true });
     if (!token) throw error;
     return send(token);
   }

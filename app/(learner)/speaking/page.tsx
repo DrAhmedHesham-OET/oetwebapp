@@ -13,6 +13,7 @@ import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { fetchMyAiPackageCredits, fetchSpeakingHome, type SpeakingHome } from '@/lib/api';
 import { queryKeys } from '@/lib/query/hooks';
 import { CreditsGuideButton, LearnerPageHero, LearnerSurfaceCard, LearnerSurfaceSectionHeader } from '@/components/domain';
+import { FreePracticeModuleLink } from '@/components/domain/free-practice-module-link';
 import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { FREE_SPEAKING_SAMPLE_COPY } from '@/components/domain/speaking/SpeakingRulesConsent';
@@ -210,6 +211,8 @@ export default function SpeakingHome() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
       <CreditsGuideButton variant="banner" />
+
+      <FreePracticeModuleLink skill="speaking" />
 
       {/* Same for every profession / package — not filtered by the practice library. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

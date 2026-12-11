@@ -144,7 +144,7 @@ public static class MaterialsAdminEndpoints
                 };
             }
 
-            var professionNodes = CourseContentMatrix.Professions.Select(p => new
+            var professionNodes = CourseContentMatrix.MaterialProfessions.Select(p => new
             {
                 p.Id,
                 p.Label,
@@ -767,9 +767,9 @@ public static class MaterialsAdminEndpoints
         }
         if (folder.ScopeKind == MaterialScopeKinds.Profession)
         {
-            if (!CourseContentMatrix.IsProfession(folder.ProfessionId))
+            if (!CourseContentMatrix.IsMaterialProfession(folder.ProfessionId))
             {
-                error = "professionId must be one of the six course professions.";
+                error = "professionId must be one of the course professions (medicine, nursing, pharmacy, physiotherapy, dentistry, radiography or veterinary).";
                 return false;
             }
         }

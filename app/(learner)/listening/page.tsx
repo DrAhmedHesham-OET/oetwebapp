@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { CreditsGuideButton, CreditUsageInfoCard, LearnerPageHero } from '@/components/domain';
+import { FreePracticeModuleLink } from '@/components/domain/free-practice-module-link';
 import { FreeSampleCard } from '@/components/domain/free-sample-card';
 import { LearnerSurfaceMetaRow, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
@@ -300,6 +301,8 @@ export default function ListeningHome() {
       />
 
       <CreditsGuideButton variant="banner" />
+
+      <FreePracticeModuleLink skill="listening" />
 
       <LearnerSkillSwitcher compact />
 

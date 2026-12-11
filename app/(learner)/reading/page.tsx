@@ -23,6 +23,7 @@ import { CardLink } from '@/components/ui/card-link';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Button } from '@/components/ui/button';
 import { LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
+import { FreePracticeModuleLink } from '@/components/domain/free-practice-module-link';
 import { useAuth } from '@/contexts/auth-context';
 import { analytics } from '@/lib/analytics';
 import {
@@ -200,6 +201,8 @@ export default function ReadingHome() {
       />
 
       <CreditsGuideButton variant="banner" />
+
+      <FreePracticeModuleLink skill="reading" />
 
       <LearnerSkillSwitcher compact />
 

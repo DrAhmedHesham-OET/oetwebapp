@@ -12,6 +12,7 @@ import {
 import { CardLink } from '@/components/ui/card-link';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
+import { FreePracticeModuleLink } from '@/components/domain/free-practice-module-link';
 import { CreditsGuideButton } from '@/components/domain';
 import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
@@ -96,6 +97,8 @@ export default function WritingHome() {
       <ResumeWritingBanner />
 
       <CreditsGuideButton variant="banner" />
+
+      <FreePracticeModuleLink skill="writing" />
 
       <LearnerSkillSwitcher compact />
 

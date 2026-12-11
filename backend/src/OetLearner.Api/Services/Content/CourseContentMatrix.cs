@@ -20,6 +20,22 @@ public static class CourseContentMatrix
         new("radiography", "Radiography"),
     ];
 
+    /// <summary>
+    /// Course Materials profession scopes (owner brief 11 Dec 2026, section 06): the six course professions plus Veterinary Science,
+    /// whose Writing tasks live in their own profession-scoped folder. This list is for MATERIALS folders only. The video library
+    /// matrix above (<see cref="Professions"/>, <see cref="IsProfession"/>, video target validation and visibility) is deliberately
+    /// unchanged, so no learner's video access moves. The id is the account / role-play-card vocabulary
+    /// (<c>ApplicationUser.ActiveProfessionId</c> = "veterinary"), which the learner gate matches on.
+    /// </summary>
+    public static readonly IReadOnlyList<Profession> MaterialProfessions =
+    [
+        .. Professions,
+        new("veterinary", "Veterinary Science"),
+    ];
+
+    public static bool IsMaterialProfession(string? value) =>
+        MaterialProfessions.Any(p => string.Equals(p.Id, value?.Trim(), StringComparison.OrdinalIgnoreCase));
+
     public static readonly IReadOnlyList<string> Subtests = ["listening", "reading", "writing", "speaking"];
     public const string BasicEnglishSubtest = "basic-english";
     private static readonly HashSet<string> BasicEnglishSubtestAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -155,7 +171,7 @@ public static class CourseContentMatrix
             if (MaterialScopeKinds.IsValid(current.ScopeKind)) return (current.ScopeKind, current.ProfessionId);
             if (GeneralEnglishFolderNames.Contains(current.Name?.Trim() ?? string.Empty))
                 return (MaterialScopeKinds.GeneralEnglish, null);
-            var profession = Professions.FirstOrDefault(p =>
+            var profession = MaterialProfessions.FirstOrDefault(p =>
                 string.Equals(p.Id, current.Name?.Trim(), StringComparison.OrdinalIgnoreCase)
                 || string.Equals(p.Label, current.Name?.Trim(), StringComparison.OrdinalIgnoreCase));
             if (profession is not null) return (MaterialScopeKinds.Profession, profession.Id);

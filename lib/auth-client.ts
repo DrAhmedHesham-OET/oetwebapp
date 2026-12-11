@@ -213,6 +213,8 @@ async function postJson<TResponse>(path: string, body: unknown, accessToken?: st
       if (token) headers.set(TURNSTILE_HEADER, token);
     } catch (error) {
       if (error instanceof TurnstileUnavailableError) {
+        // NOTE: this 503 is made by the BROWSER (the widget could not produce a token); no request reached the server. The widget's own
+        // failure reason and Cloudflare code are on `error` for diagnostics (incident 11 Dec 2026).
         throw new AuthClientError(503, 'turnstile_unavailable', error.message, true);
       }
       throw error;

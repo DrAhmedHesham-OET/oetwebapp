@@ -25,6 +25,24 @@ public static class FreeTrialEndpoints
 
     public sealed record IpCheckRequest(string? Ip, string? Drill);
 
+    /// <summary>
+    /// Records one failed claim security check as a redacted <c>claim_check_{code}</c> event. <c>missing_token</c> is skipped: the page's first,
+    /// tokenless request is the intended way of asking whether a check is needed, not a failure. Never blocks or changes the refusal.
+    /// </summary>
+    private static async Task RecordClaimCheckFailureAsync(LearnerDbContext db, string userId, TurnstileResult check, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(check.Code) || check.Code == "missing_token") return;
+        try
+        {
+            FreeTrialService.AddEvent(db, userId, $"claim_check_{check.Code}", check.ProviderCodes, null, null, DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Diagnostics only: a failed write must never change what the learner is told.
+        }
+    }
+
     public static IEndpointRouteBuilder MapFreeTrialEndpoints(this IEndpointRouteBuilder app)
     {
         var learner = app.MapGroup("/v1/free-trial")
@@ -45,7 +63,13 @@ public static class FreeTrialEndpoints
                 {
                     var check = await turnstile.VerifyAsync(TurnstileSurfaces.TrialClaim, http.Request.Headers[TurnstileEndpointFilter.HeaderName].ToString(),
                         "trial-claim", http.Connection.RemoteIpAddress?.ToString(), ct);
-                    if (!check.Passed) throw TurnstileEndpointFilter.Refusal(check.Code);
+                    if (!check.Passed)
+                    {
+                        // Incident repair 11 Dec 2026: keep a redacted record of WHY a claim's security check failed (a code and the provider's own
+                        // error codes; never the token, a key or an address), so the failed-claim reasons can be counted on the admin analytics.
+                        await RecordClaimCheckFailureAsync(db, claimant, check, ct);
+                        throw TurnstileEndpointFilter.Refusal(check.Code);
+                    }
                 }
                 var device = http.Request.Headers["X-OET-Device-Id"].ToString().Trim();
                 var fingerprint = request?.Fingerprint?.Trim();

@@ -5,12 +5,16 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Security;
 
-/// <summary>The result of one Cloudflare Turnstile verification. <see cref="Code"/> is never a token or a secret.</summary>
-public sealed record TurnstileResult(bool Passed, bool Enforced, string? Code)
+/// <summary>
+/// The result of one Cloudflare Turnstile verification. <see cref="Code"/> is never a token or a secret. <see cref="ProviderCodes"/> is the
+/// provider's own error code list (for example <c>timeout-or-duplicate</c>, <c>invalid-input-secret</c>, <c>http_500</c>), reduced to plain
+/// lowercase identifiers so it is safe to log and to store for diagnostics (incident repair 11 Dec 2026): it is never shown to a learner.
+/// </summary>
+public sealed record TurnstileResult(bool Passed, bool Enforced, string? Code, string? ProviderCodes = null)
 {
     public static TurnstileResult NotEnforced { get; } = new(true, false, null);
     public static TurnstileResult Pass { get; } = new(true, true, null);
-    public static TurnstileResult Fail(string code) => new(false, true, code);
+    public static TurnstileResult Fail(string code, string? providerCodes = null) => new(false, true, code, providerCodes);
 }
 
 public interface ITurnstileVerifier
@@ -106,7 +110,7 @@ public sealed class TurnstileVerifier(
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Turnstile siteverify answered http {Http}.", (int)response.StatusCode);
-                return TurnstileResult.Fail("provider_unavailable");
+                return TurnstileResult.Fail("provider_unavailable", $"http_{(int)response.StatusCode}");
             }
 
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
@@ -117,35 +121,60 @@ public sealed class TurnstileVerifier(
                 var codes = root.TryGetProperty("error-codes", out var ec) && ec.ValueKind == JsonValueKind.Array
                     ? ec.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray()
                     : [];
-                if (codes.Contains("timeout-or-duplicate")) return TurnstileResult.Fail("expired_or_replayed");
+                var safeCodes = SafeProviderCodes(codes);
+                if (codes.Contains("timeout-or-duplicate")) return TurnstileResult.Fail("expired_or_replayed", safeCodes);
                 if (codes.Any(c => c is "invalid-input-secret" or "missing-input-secret"))
                 {
-                    logger.LogError("Turnstile rejected the configured secret key; sign-up and claim checks cannot pass until it is corrected.");
-                    return TurnstileResult.Fail("provider_unavailable");
+                    logger.LogError("Turnstile rejected the configured secret key (provider codes {ProviderCodes}); sign-up and claim checks cannot pass until it is corrected.", safeCodes);
+                    return TurnstileResult.Fail("provider_unavailable", safeCodes);
                 }
-                if (codes.Any(c => c is "internal-error")) return TurnstileResult.Fail("provider_unavailable");
-                return TurnstileResult.Fail("invalid_token");
+                if (codes.Any(c => c is "internal-error")) return TurnstileResult.Fail("provider_unavailable", safeCodes);
+                // invalid-input-response, bad-request ...: the token itself was refused. Logged without the token.
+                logger.LogInformation("Turnstile refused a token (provider codes {ProviderCodes}).", safeCodes);
+                return TurnstileResult.Fail("invalid_token", safeCodes);
             }
 
             var hostname = root.TryGetProperty("hostname", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
-            if (!HostnameAllowed(hostname)) return TurnstileResult.Fail("hostname_mismatch");
+            if (!HostnameAllowed(hostname))
+            {
+                // The hostname is a public site name (never personal data); logging it shows which origin the widget really ran on (apps, WebViews).
+                logger.LogWarning("Turnstile token was issued for hostname {Hostname}, which is not on the allowed list.", SafeHostname(hostname));
+                return TurnstileResult.Fail("hostname_mismatch", "hostname_not_allowed");
+            }
 
             var action = root.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
-            if (!string.Equals(action, expectedAction, StringComparison.Ordinal)) return TurnstileResult.Fail("action_mismatch");
+            if (!string.Equals(action, expectedAction, StringComparison.Ordinal)) return TurnstileResult.Fail("action_mismatch", "action_not_expected");
 
             return TurnstileResult.Pass;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning("Turnstile siteverify timed out.");
-            return TurnstileResult.Fail("provider_unavailable");
+            return TurnstileResult.Fail("provider_unavailable", "timeout");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             logger.LogWarning(ex, "Turnstile siteverify could not be completed.");
-            return TurnstileResult.Fail("provider_unavailable");
+            return TurnstileResult.Fail("provider_unavailable", "network_error");
         }
     }
+
+    /// <summary>Reduces the provider's error codes to short lowercase identifiers (letters, digits, dash, underscore) so the list is safe to store.</summary>
+    internal static string? SafeProviderCodes(IEnumerable<string> codes)
+    {
+        var safe = codes
+            .Select(c => (c ?? string.Empty).Trim().ToLowerInvariant())
+            .Where(c => c.Length is > 0 and <= 40 && c.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
+            .Distinct(StringComparer.Ordinal)
+            .Take(4)
+            .ToArray();
+        return safe.Length == 0 ? null : string.Join(',', safe);
+    }
+
+    private static string SafeHostname(string? hostname)
+        => string.IsNullOrWhiteSpace(hostname) || hostname.Length > 100 || !hostname.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-')
+            ? "(unreadable)"
+            : hostname.ToLowerInvariant();
 
     private static bool HostnameAllowed(string? hostname)
     {
