@@ -39,22 +39,24 @@ internal static class ListeningPolicyDefaults
     // R05 — Review window (final answer-edit period inside the section
     // before locking the section per R06.1).
     //
-    // Official rule (Listening information page of the computer-based sample
-    // tests): "After completing each section, use any remaining time to check
-    // your answers." So the checking time is the section clock minus the
-    // audio, and the section advances when that clock reaches zero. The
-    // audio in a section is fixed and plays once without pause, seek or
-    // replay, so the remainder is deterministic. Measured remainders:
-    //   Part A-1: 8:00 section clock over 5:06 audio -> 174s
-    //   Part A-2: 8:00 section clock over 4:19 audio -> 221s
-    //   Part C-1: 10:00 section clock over 6:51 audio -> 189s
-    //   Part C-2: 10:00 section clock over 6:16 audio -> 224s
+    // OWNER-CHOSEN VALUES (12 Dec 2026), NOT the official measurements. The
+    // official computer-based delivery gives the remainder of each section's
+    // own clock: measured 174s after A-1, 221s after A-2, 189s after C-1 and
+    // 224s after C-2. The owner reviewed those figures and chose the shorter
+    // windows below instead. Do not describe them as official OET timing.
+    //
+    // C-2 note: the FSM has two consecutive review states after the C-2 audio
+    // (c2_review, then c2_final_review). The owner's 120s is the total time a
+    // candidate gets after that audio, so c2_review carries the 120s and the
+    // legacy final-review window is zeroed in the CBT and OET@Home mode
+    // policies so nothing is added on top.
+    //
     // These are the built-in defaults; the admin policy page (§2b) can set any
     // of them without a deploy.
-    public const int ReviewMsA1 = 174_000;
-    public const int ReviewMsA2 = 221_000;
-    public const int ReviewMsC1 = 189_000;
-    public const int ReviewMsC2FinalCbt = 224_000;
+    public const int ReviewMsA1 = 120_000;
+    public const int ReviewMsA2 = 120_000;
+    public const int ReviewMsC1 = 90_000;
+    public const int ReviewMsC2FinalCbt = 120_000;
     public const int ReviewMsC2FinalPaper = 120_000;
 
     // R06 — Inter-section transition window (cool-down + intro audio cue).
