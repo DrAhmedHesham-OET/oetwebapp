@@ -73,10 +73,7 @@ internal sealed record CbtModePolicy : IListeningModePolicy
     public bool RequiresTechReadiness => true;
     public bool AnnotationsPersistOnAdvance => true;
     public bool FullscreenEnforced => false;
-    // Owner decision 12 Dec 2026: the C-2 post-audio review is a single 120s
-    // window (ListeningPolicyDefaults.ReviewMsC2FinalCbt). Zero here so the
-    // legacy final-review state adds no time on top of it.
-    public int? FinalReviewAllPartsMs => 0;
+    public int? FinalReviewAllPartsMs => null;
 }
 
 internal sealed record OetHomeModePolicy : IListeningModePolicy
@@ -95,8 +92,7 @@ internal sealed record OetHomeModePolicy : IListeningModePolicy
     // The specification makes fullscreen a guidance signal unless the owner
     // explicitly approves a dedicated exam-rehearsal mode.
     public bool FullscreenEnforced => false;
-    // Same as CBT: the C-2 review is one 120s window, no extra final window.
-    public int? FinalReviewAllPartsMs => 0;
+    public int? FinalReviewAllPartsMs => null;
 }
 
 internal sealed record LearningModePolicy : IListeningModePolicy
