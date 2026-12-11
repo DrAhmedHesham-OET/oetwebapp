@@ -348,6 +348,8 @@ export async function main() {
         if (PHASES.has('free-trial-claim-on')) await acceptance.claimOn();
       } finally {
         await acceptance.purge();
+        // The cleanup record in the log (ids and codes only): which disposable learners were purged and every device exemption withdrawn.
+        for (const line of report.cleanup) console.log(`CLEANUP ${line}`);
       }
     }
   } catch (error) {
