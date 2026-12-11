@@ -297,7 +297,7 @@ export async function main() {
       const prev = await apply({ preview: true });
       const planHash = prev.json?.plan_hash ?? null;
       check('G2', 'apply preview: one question planned, nothing applied', prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && prev.json?.questions_planned === 1 && Boolean(planHash),
-        prev.ok ? `planned=${prev.json?.questions_planned}` : prev.err);
+        prev.ok ? `planned=${prev.json?.questions_planned}; summary=${JSON.stringify(prev.json?.summary ?? null).slice(0, 600)}; note=${String(prev.json?.note ?? '').slice(0, 300)}` : prev.err);
       const noConfirm = await apply({ preview: false, expected_plan_hash: planHash });
       check('G3', 'apply is refused without the typed confirmation', !noConfirm.ok && /confirmation_required/.test(noConfirm.err ?? ''), noConfirm.err ?? 'was accepted');
       const badHash = await apply({ preview: false, expected_plan_hash: 'deadbeef', confirm: 'APPLY READING CORRECTIONS' });
