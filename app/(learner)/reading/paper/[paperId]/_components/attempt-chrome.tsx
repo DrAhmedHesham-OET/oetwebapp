@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ReadingPartCode } from '@/lib/reading-authoring-api';
-import { type SaveState, type ActiveAttempt, formatCountdown } from '../reading-paper-helpers';
+import { type SaveState, type ActiveAttempt, attemptTimerView, formatCountdown } from '../reading-paper-helpers';
 
 export function AttemptToolbar({
   attempt,
@@ -62,26 +62,25 @@ export function AttemptToolbar({
   onHighContrastChange: (next: boolean) => void;
   onScreenReaderHintsChange: (next: boolean) => void;
 }) {
-  const breakStartedAt = attempt.partBCTimerPausedAt ?? attempt.partADeadlineAt;
-  const breakSecondsLeft = Math.max(
-    0,
-    attempt.partABreakMaxSeconds - Math.floor((nowMs - new Date(breakStartedAt).getTime()) / 1000),
-  );
-  const activeDeadline = attempt.mode === 'Exam' && activePart === 'A'
-    ? attempt.partADeadlineAt
-    : attempt.partBCDeadlineAt;
-  const secondsLeft = breakPending
-    ? breakSecondsLeft
-    : Math.max(0, Math.floor((new Date(activeDeadline).getTime() - nowMs) / 1000));
-  const timerLabel = attempt.mode === 'Exam'
-    ? (breakPending ? 'Optional break' : activePart === 'A' ? 'Part A window' : 'B/C shared window')
-    : 'Practice timer';
+  // One source of truth for the countdown, its label and the untimed rule.
+  const timer = attemptTimerView({ attempt, activePart, nowMs, breakPending });
+  const { secondsLeft, timerLabel, shortLabel } = timer;
 
   return (
-    <section className="rounded-[20px] border border-border bg-surface p-4 shadow-sm" aria-label="Attempt status">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <section
+      // Sticky attempt header (owner brief 11 Dec 2026): the countdown stays in
+      // view while the text and question panes scroll. `top-0` pins it to the
+      // learner main scrollport, which starts below the shell header, so the
+      // clock never slides under the navigation. The solid backdrop keeps
+      // scrolled text from showing through the clock.
+      className="sticky top-0 z-30 rounded-[20px] border border-border bg-surface/95 p-3 shadow-sm backdrop-blur sm:p-4"
+      aria-label="Attempt status"
+      data-testid="reading-attempt-toolbar"
+      data-sticky="true"
+    >
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          {attempt.isUntimed ? (
+          {timer.isUntimed ? (
             <div className="flex items-center gap-2 rounded-xl bg-background-light px-3 py-2">
               <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="eyebrow text-muted">Untimed Practice — no timer</span>
@@ -96,7 +95,12 @@ export function AttemptToolbar({
             >
               <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="eyebrow text-muted">{timerLabel}</span>
-              <span className="font-mono text-base font-bold text-navy">{formatCountdown(secondsLeft)}</span>
+              <span className="font-mono text-base font-bold tabular-nums text-navy" data-testid="reading-countdown">
+                {formatCountdown(secondsLeft)}
+              </span>
+              <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted sm:inline" aria-hidden="true">
+                {shortLabel}
+              </span>
             </div>
           )}
           {partALocked ? <Badge variant="warning">Part A locked</Badge> : null}
