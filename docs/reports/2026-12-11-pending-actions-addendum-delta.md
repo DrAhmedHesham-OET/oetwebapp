@@ -63,3 +63,19 @@ Reported 98 findings and 36 unsigned versions: NOT VERIFIED. Needs checking whet
 3. Google (GA4/GSC) and Ahrefs read-only exports.
 4. Veterinary Writing tasks from Shalby/Dot.
 5. Owner approval for any pricing, public release, or Reading G4 apply (unchanged).
+
+## Read-only production checks run 11 Dec 2026 (about 11:54-11:56 Cairo, 09:54-09:56 UTC)
+
+Spend: USD 0 (read-only, no provider call, no purchase). Release serving at the time: cc40e259f or later. Logs: run 48758492079 (free-trial-inspect), 48758530011 (credit reconcile), 48758658681 (credit inspect). Evidence files are encrypted for the dispatcher.
+
+| Item | Status | Measured |
+|---|---|---|
+| Admin catalogue per profession (usable items Writing/Speaking) | PASS for 11 professions; FAIL for 3 | Listening 3 and Reading 3 shared by all. Writing/Speaking 3/3 for dentistry, dietetics, medicine, nursing, occupational-therapy, optometry, pharmacy, physiotherapy, podiatry, radiography, speech-pathology. Veterinary Writing 0 (Speaking 3). academic-english and other-allied-health short on Writing and Speaking. Medicine is 3/3, so Instinct's "Writing 0/3, Speaking 0/3" is **not reproduced on the admin side**; the learner API/UI read-back is still NOT VERIFIED. |
+| Trial state and protections | PASS | Master on, one_time, Strict v1, allocation 600, verified e-mail, disposable e-mail, VPN/proxy, same-device and Turnstile on, limits and caps OFF, no weekly campaign active, server self-check 24/24, 29 checks with 1 FAIL. That FAIL is the old pre-launch expectation R1 ("trial not live yet"); it is out of date, not a defect. |
+| Weekly history | PASS | 964 enrolled, 243 used, 195 open windows untouched. |
+| Anthropic reserve $5 / floor $3 / alerts $7, $5; order API, Max, Gemini | PASS | Effective values read from production; live voice openai then gemini. |
+| Grant 27 Nov 10:12 to 27 Dec 10:12 UTC; renewal not invented | PASS | Identical on Admin, guard, Command Centre, report, CSV, PDF. |
+| Remaining credit, one calculator | PASS | USD 12.6675 on every surface (Console-anchored operator reading, not provider-confirmed). **At the $5 reserve the guard moves Claude Max ahead of the paid API by itself.** |
+| Double count | PASS (measured) | Previous method consumed USD 543.22 against canonical USD 179.88 (2,388 priced calls): USD 363.34 double-counted. |
+| USD 1,588 vs 400 (397%) | NOT VERIFIED | Not reproduced: the platform ledger shows USD 179.88 for the grant period and no abnormal job. The 1,588 figure and the 12.628 provider gap need the Console usage export (owner). |
+| Real public claim, 100/100/200/200 debits, learner view | NOT VERIFIED | Not run (needs an isolated eligible account; the matrix 29/29 covered admin grants). |
