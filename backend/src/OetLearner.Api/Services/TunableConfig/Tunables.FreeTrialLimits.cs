@@ -183,6 +183,18 @@ public static partial class Tunables
         "free_trial.cap_speaking_monthly_usd", AreaFreeTrial, "Monthly spend cap: Speaking (USD, optional)",
         "Optional extra monthly cap for free Speaking only. Used only while the monthly cap is ON; 0 = none.", 0, 0, 10000000, "USD");
 
+    // ── Unusual-activity alerts (closeout 11 Dec 2026): alert-only, they never stop a claim or touch a balance ──
+
+    public static readonly Tunable<int> FreeTrialAlertGrantsPerHour = Int(
+        "free_trial.alert_grants_per_hour", AreaFreeTrial, "Alert: free-trial grants in one hour",
+        "Records an alert on the Cost and spend panel when this many new learner claims are granted within one hour (abnormal grant velocity, for example a script or a leaked link). The alert never stops a claim. 0 = no alert. Default 60.",
+        60, 0, 100000, "grants");
+
+    public static readonly Tunable<int> FreeTrialAlertDenialsPerHour = Int(
+        "free_trial.alert_denials_per_hour", AreaFreeTrial, "Alert: refused free-trial claims in one hour",
+        "Records an alert when this many claims are refused within one hour (same mailbox, same device, linked accounts, VPN: repeated duplicate attempts). The alert never changes a decision. 0 = no alert. Default 15.",
+        15, 0, 100000, "claims");
+
     public static readonly Tunable<string> FreeTrialCapTimeZone = Text(
         "free_trial.cap_timezone", AreaFreeTrial, "Spend cap and usage limit time zone",
         "IANA time zone whose midnight starts a new day (and whose first of the month starts a new month) for the daily and monthly limits and caps (default Africa/Cairo). An unknown value falls back to UTC.",

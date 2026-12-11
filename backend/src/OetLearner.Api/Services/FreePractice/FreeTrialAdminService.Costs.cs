@@ -85,7 +85,7 @@ public sealed partial class FreeTrialAdminService
         var open = res.Where(r => r.Status == FreeTrialReservationStatuses.Reserved).ToList();
 
         var alerts = await db.FreeTrialEvents.AsNoTracking()
-            .Where(e => e.Kind == FreeTrialLimits.AlertEventKind)
+            .Where(e => e.Kind == FreeTrialLimits.AlertEventKind || e.Kind == FreeTrialLimits.AnomalyAlertEventKind)
             .OrderByDescending(e => e.CreatedAt)
             .Take(50)
             .Select(e => new { e.CreatedAt, e.Detail })

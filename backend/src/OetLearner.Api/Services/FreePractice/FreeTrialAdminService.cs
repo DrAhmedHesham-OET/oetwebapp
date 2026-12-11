@@ -643,6 +643,13 @@ public sealed partial class FreeTrialAdminService(
             }
         }
 
+        // Closeout 11 Dec 2026 (root cause, do not guess): every failed claim security check with the provider's own redacted error codes
+        // (Detail holds identifiers such as invalid-input-secret or http_500, never a token, key or address), so the cause of a 503 is read, not assumed.
+        var claimChecks = await db.FreeTrialEvents.AsNoTracking().Where(e => e.Kind.StartsWith("claim_check_"))
+            .GroupBy(e => new { e.Kind, e.Detail })
+            .Select(g => new { g.Key.Kind, ProviderCodes = g.Key.Detail, Total = g.Count(), Recent = g.Count(e => e.CreatedAt >= since), LastAt = g.Max(e => e.CreatedAt) })
+            .OrderByDescending(g => g.LastAt).Take(30).ToListAsync(ct);
+
         int Count(string kind) => eventCounts.TryGetValue(kind, out var c) ? c.total : 0;
         int Recent(string kind) => eventCounts.TryGetValue(kind, out var c) ? c.recent : 0;
         var blockedKinds = eventCounts.Keys.Where(k => k.StartsWith("blocked_", StringComparison.Ordinal) || k.StartsWith("consume_refused", StringComparison.Ordinal)
@@ -678,6 +685,7 @@ public sealed partial class FreeTrialAdminService(
             paidConversions = paidAfter.Count,
             paidConversionRate = granted.Count == 0 ? 0 : Math.Round(100.0 * paidAfter.Count / granted.Count, 1),
             events = eventCounts,
+            claimChecks,
             generatedAt = now,
         };
     }

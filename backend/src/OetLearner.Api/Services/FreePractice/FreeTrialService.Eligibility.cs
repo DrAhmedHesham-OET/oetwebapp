@@ -173,10 +173,11 @@ public sealed partial class FreeTrialService
 
         var verdict = await DecideAsync(db, userId, email, emailHash, signals, devices, row?.DeviceCleared ?? false, user.AuthAccountId, ipHash, now, policyState, locked: true, ct);
 
-        // Owner brief 10 Dec 2026 (direct API bypass prevention): while Turnstile guards the claim, a NEW wallet is created only by the learner's own
-        // verified claim (or an administrator), never by a side route such as the catalogue or a start. Nothing is stored; the Centre claims on its own.
-        if (verdict.Grant && options.Source == FreeTrialGrantSources.Auto && !signals.ClaimVerified
-            && Tunables.TurnstileEnforced.Value && Tunables.TurnstileOnTrialClaim.Value)
+        // Explicit claim only (owner briefs 10 and 11 Dec 2026): a NEW wallet is created only by the learner's own POST /v1/free-trial/claim (or an
+        // audited administrator action), never by a side route such as a status read, the catalogue, the dashboard, module navigation or an activity
+        // start. This holds whatever the Turnstile switches say, so turning the claim challenge off never lets a plain page view grant credits.
+        // Nothing is stored; the Centre's "Start My Free Practice" button makes the claim.
+        if (verdict.Grant && options.Source == FreeTrialGrantSources.Auto && !signals.ClaimVerified)
         {
             return (null, null);
         }

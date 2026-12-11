@@ -24,7 +24,14 @@ public interface ITurnstileVerifier
 
     /// <summary>Verifies one token on the server (the widget alone is not security). Never throws, never logs the token.</summary>
     Task<TurnstileResult> VerifyAsync(string surface, string? token, string expectedAction, string? remoteIp, CancellationToken ct);
+
+    /// <summary>Admin diagnostic: asks Cloudflare to verify one deliberately invalid token with the saved secret and reports what it answered. Never throws.</summary>
+    Task<TurnstileProbeResult> ProbeAsync(CancellationToken ct);
 }
+
+/// <summary>What one diagnostic siteverify call showed. No key, token or secret is ever in it.</summary>
+/// <param name="Verdict">not_configured, secret_accepted (Cloudflare knew the secret and refused only our invalid token), secret_rejected, provider_error, unreachable, unexpected_success.</param>
+public sealed record TurnstileProbeResult(bool Configured, bool SiteKeyIsBuiltIn, string Verdict, string? ProviderCodes, int? Http, long Milliseconds);
 
 public static class TurnstileSurfaces
 {
@@ -76,7 +83,8 @@ public sealed class TurnstileVerifier(
         token = token.Trim();
         if (token.Length > MaxTokenLength) return TurnstileResult.Fail("invalid_token");
 
-        var secret = (await settingsProvider.GetAsync(ct)).Turnstile.SecretKey;
+        // Trimmed: a secret pasted with a trailing space or line break is rejected by Cloudflare as invalid-input-secret, which looked like an outage.
+        var secret = (await settingsProvider.GetAsync(ct)).Turnstile.SecretKey?.Trim();
         if (string.IsNullOrWhiteSpace(secret)) return TurnstileResult.NotEnforced;
 
         // One idempotency key per verification, reused by every retry below: Cloudflare then treats a retry of the same token as the same
@@ -156,6 +164,47 @@ public sealed class TurnstileVerifier(
         {
             logger.LogWarning(ex, "Turnstile siteverify could not be completed.");
             return TurnstileResult.Fail("provider_unavailable", "network_error");
+        }
+    }
+
+    public async Task<TurnstileProbeResult> ProbeAsync(CancellationToken ct)
+    {
+        var turnstile = (await settingsProvider.GetAsync(ct)).Turnstile;
+        var builtIn = string.Equals(turnstile.SiteKey?.Trim(), TurnstileSettings.DefaultSiteKey, StringComparison.Ordinal);
+        var secret = turnstile.SecretKey?.Trim();
+        if (string.IsNullOrWhiteSpace(secret)) return new(false, builtIn, "not_configured", null, null, 0);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var form = new List<KeyValuePair<string, string>>
+            {
+                new("secret", secret),
+                new("response", "oet-diagnostic-token-that-is-not-valid"),
+            };
+            using var response = await httpClientFactory.CreateClient(HttpClientName).PostAsync("turnstile/v0/siteverify", new FormUrlEncodedContent(form), ct);
+            var http = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode) return new(true, builtIn, "provider_error", $"http_{http}", http, clock.ElapsedMilliseconds);
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = doc.RootElement;
+            var codes = root.TryGetProperty("error-codes", out var ec) && ec.ValueKind == JsonValueKind.Array
+                ? ec.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray()
+                : [];
+            var safe = SafeProviderCodes(codes);
+            var verdict = root.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True ? "unexpected_success"
+                : codes.Any(c => c is "invalid-input-secret" or "missing-input-secret") ? "secret_rejected"
+                : codes.Any(c => c is "internal-error") ? "provider_error"
+                : "secret_accepted";
+            return new(true, builtIn, verdict, safe, http, clock.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new(true, builtIn, "unreachable", "timeout", null, clock.ElapsedMilliseconds);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            return new(true, builtIn, "unreachable", "network_error", null, clock.ElapsedMilliseconds);
         }
     }
 

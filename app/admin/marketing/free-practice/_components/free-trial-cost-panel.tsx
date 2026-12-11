@@ -144,7 +144,7 @@ export function FreeTrialCostPanel() {
           </div>
 
           <div>
-            <p className="text-sm font-semibold text-admin-fg-default">Recent cap alerts</p>
+            <p className="text-sm font-semibold text-admin-fg-default">Recent alerts (spend caps and unusual activity)</p>
             {data.alerts.length === 0 ? (
               <p className="text-xs text-admin-fg-muted">None recorded. Alerts appear when a period&apos;s counted cost passes a configured percentage of its cap.</p>
             ) : (

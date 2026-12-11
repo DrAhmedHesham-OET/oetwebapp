@@ -293,6 +293,46 @@ public static class FreeTrialLimits
         if (wrote) await db.SaveChangesAsync(ct);
     }
 
+    internal const string AnomalyAlertEventKind = "anomaly_alert";
+
+    /// <summary>
+    /// Records an alert (once per kind per clock hour) when the learner claims granted in the last hour, or the claims refused in the last hour, reach the
+    /// admin-set levels. Alert only: nothing is stopped, refused or changed. Returns the number of alerts written.
+    /// </summary>
+    internal static async Task<int> RecordAnomalyAlertsAsync(LearnerDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var grantsLevel = Tunables.FreeTrialAlertGrantsPerHour.Value;
+        var denialsLevel = Tunables.FreeTrialAlertDenialsPerHour.Value;
+        if (grantsLevel <= 0 && denialsLevel <= 0) return 0;
+
+        var since = now.AddHours(-1);
+        var bucket = now.UtcDateTime.ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+        var wrote = 0;
+
+        async Task AlertAsync(string kind, int count, int level, string text)
+        {
+            if (level <= 0 || count < level) return;
+            var prefix = $"{kind}:{bucket}|";
+            if (await db.FreeTrialEvents.AnyAsync(e => e.Kind == AnomalyAlertEventKind && e.Detail != null && e.Detail.StartsWith(prefix), ct)) return;
+            FreeTrialService.AddEvent(db, null, AnomalyAlertEventKind, $"{prefix}{count} {text} in the last hour (alert level {level})", null, null, now);
+            wrote++;
+        }
+
+        if (grantsLevel > 0)
+        {
+            var grants = await db.FreeTrialAccounts.AsNoTracking()
+                .CountAsync(a => a.GrantedAt != null && a.GrantedAt >= since && a.GrantSource == FreeTrialGrantSources.Auto, ct);
+            await AlertAsync("grant_velocity", grants, grantsLevel, "learner claims were granted");
+        }
+        if (denialsLevel > 0)
+        {
+            var denied = await db.FreeTrialEvents.AsNoTracking().CountAsync(e => e.Kind == "claim_denied" && e.CreatedAt >= since, ct);
+            await AlertAsync("repeated_claims", denied, denialsLevel, "claims were refused (duplicate mailbox, device, linked account or network)");
+        }
+        if (wrote > 0) await db.SaveChangesAsync(ct);
+        return wrote;
+    }
+
     // ── Cost reconciliation ──────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

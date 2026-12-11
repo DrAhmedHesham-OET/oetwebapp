@@ -18,7 +18,12 @@
 //                       expected to fail until its tasks exist.
 //   free-trial-evidence READ-ONLY: control state, wallets granted, unique users, attempts and credits by skill, counted spend, the redacted failed-claim reasons
 //                       (claim_check_*) and API readiness; no learner is created.
-// This script never turns the trial on, never changes a limit, cap or switch, never creates a learner and calls no AI provider.
+//   free-trial-diagnose        READ-ONLY (closeout 11 Dec 2026): what Cloudflare really answers for the saved Turnstile secret, every recorded failed claim
+//                              check with the provider's own codes, the effective switches. free-trial-speaking-audit: READ-ONLY, the 3 Speaking cards of
+//                              each of the 12 professions judged on tag AND candidate role. free-trial-claim-off: switches ONLY the claim challenge
+//                              (security.turnstile_trial_claim) OFF after the gates pass, proves the explicit-claim invariant on disposable fixtures and puts
+//                              it back on any failed core control; free-trial-claim-on: the reversal.
+// Except the phases named claim-off / claim-on above, this script never turns the trial on, never changes a limit, cap or switch, and calls no AI provider.
 // It prints counts, ids and statuses only: no e-mail address, token, learner name or letter text.
 import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -323,7 +328,7 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
     // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
-    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence'].some((p) => PHASES.has(`free-trial-${p}`));
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on'].some((p) => PHASES.has(`free-trial-${p}`));
     if (wantsAcceptance) {
       const { createAcceptance } = await import('./free-trial-acceptance.mjs');
       const acceptance = createAcceptance({ report, check });
@@ -335,6 +340,11 @@ export async function main() {
         if (PHASES.has('free-trial-pause')) await acceptance.pause();
         if (PHASES.has('free-trial-matrix')) await acceptance.matrix();
         if (PHASES.has('free-trial-evidence')) await acceptance.evidence();
+        // Closeout 11 Dec 2026: read-only root-cause diagnosis, the 12-profession Speaking audit, the reversible claim-only mode and its rollback.
+        if (PHASES.has('free-trial-diagnose')) await acceptance.diagnose();
+        if (PHASES.has('free-trial-speaking-audit')) await acceptance.speakingAudit();
+        if (PHASES.has('free-trial-claim-off')) await acceptance.claimOff();
+        if (PHASES.has('free-trial-claim-on')) await acceptance.claimOn();
       } finally {
         await acceptance.purge();
       }

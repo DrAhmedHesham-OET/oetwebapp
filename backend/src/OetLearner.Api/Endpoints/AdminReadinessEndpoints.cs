@@ -44,7 +44,11 @@ public static class AdminReadinessEndpoints
 
             var userIds = pageItems.Select(x => x.UserId).Distinct().ToList();
             var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
-            var goals = await db.Goals.AsNoTracking().Where(g => userIds.Contains(g.UserId)).ToDictionaryAsync(g => g.UserId, ct);
+            // Goals.UserId is not unique in production (duplicate rows 500'd the onboarding state on 3 Oct 2026); ToDictionary on it threw and turned this page into
+            // "An unexpected server error occurred" (closeout 11 Dec 2026). The newest row per learner is the one shown.
+            var goals = (await db.Goals.AsNoTracking().Where(g => userIds.Contains(g.UserId)).ToListAsync(ct))
+                .GroupBy(g => g.UserId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAt).First());
 
             var rows = pageItems.Select(s => new AdminReadinessLearnerRow(
                 UserId: s.UserId,

@@ -42,7 +42,7 @@ export function createAcceptance({ report, check }) {
     return { status: response.status, ok: response.ok, json, code: json?.errorCode ?? json?.code ?? json?.error?.code ?? null };
   }
 
-  async function provision(key, { professionId = 'medicine', plan = null } = {}) {
+  async function provision(key, { professionId = 'medicine', plan = null, deviceKey = null } = {}) {
     const password = `Qa-${randomBytes(18).toString('base64url')}`;
     console.log(`::add-mask::${password}`);
     const email = syntheticEmail(RUN_KEY, key);
@@ -60,7 +60,7 @@ export function createAcceptance({ report, check }) {
         reason: 'Owner-ordered free trial acceptance (disposable account)',
       });
     }
-    const deviceId = deriveDeviceId(`${RUN_KEY}:${key}`);
+    const deviceId = deriveDeviceId(`${RUN_KEY}:${deviceKey ?? key}`);
     const signedIn = await http('POST', '/v1/auth/sign-in', { body: { email, password, rememberMe: false }, headers: { 'X-OET-Device-Id': deviceId } });
     if (!signedIn.ok && signedIn.code === 'device_verification_required') {
       const rs = await admin.get('/v1/admin/runtime-settings').catch(() => null);
@@ -69,6 +69,9 @@ export function createAcceptance({ report, check }) {
     }
     if (!signedIn.ok || !signedIn.json?.accessToken) throw new Error(`learner sign-in HTTP ${signedIn.status} ${signedIn.code ?? ''} mode=${signedIn.json?.mode ?? '-'} devices=${signedIn.json?.activeDeviceCount ?? '-'}/${signedIn.json?.maxDevices ?? '-'} secs=${signedIn.json?.secondsRemaining ?? '-'}`);
     learner.signIn = { status: signedIn.status };
+    learner.email = email;
+    learner.password = password;
+    learner.deviceId = deviceId;
     learner.token = signedIn.json.accessToken;
     learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
     // The Listening exam start requires the learner's sound check (server-owned gate); pass it the way the app does.
@@ -544,5 +547,184 @@ export function createAcceptance({ report, check }) {
     check('EV-7', 'the trial control and weekly renewals are as expected (one-time mode, weekly paused)', ov.effectiveMode === 'one_time' || ov.effectiveMode === 'off', `effective ${ov.effectiveMode}`);
   }
 
-  return { security, windowOpen, accept, activate, pause, matrix, evidence, purge, admin };
+  // ───────────────────────────────── CLOSEOUT 11 DEC 2026 (root cause, claim-only mode, speaking audit) ─────────────────────────────────
+  const tunableList = async () => Object.fromEntries(((await admin.get('/v1/admin/tunables')).items ?? []).map((i) => [i.key, i.effectiveValue]));
+  const TS_KEYS = ['security.turnstile_enforced', 'security.turnstile_signup', 'security.turnstile_signin', 'security.turnstile_trial_claim', 'security.turnstile_ads_guest', 'security.turnstile_signup_fail_open'];
+
+  // READ-ONLY. What Cloudflare really answers for the saved secret, every recorded failed-claim check with the provider's own codes, the effective
+  // switches and the public widget configuration. Writes nothing, grants nothing.
+  async function diagnose() {
+    const ov = await overview();
+    console.log(`INFO  DG-1 control: live ${ov.live}, master ${ov.master}, effective ${ov.effectiveMode}`);
+    const probe = await admin.post(`${BASE}/turnstile-check`, {}).catch((e) => ({ error: safe(e) }));
+    if (probe.error) check('DG-2', 'the Turnstile diagnostic endpoint answered', false, probe.error);
+    else {
+      const p = probe.probe ?? {};
+      check('DG-2', 'Cloudflare recognises the saved secret key (it refused only the deliberately invalid test token)', p.verdict === 'secret_accepted',
+        `verdict ${p.verdict}; provider codes ${p.providerCodes ?? 'none'}; http ${p.http ?? '-'}; ${p.milliseconds} ms; keys configured ${p.configured}; built-in site key ${p.siteKeyIsBuiltIn}`);
+      console.log(`INFO  DG-3 effective switches: ${JSON.stringify(probe.effective)}`);
+    }
+    const cfg = await http('GET', '/v1/auth/turnstile-config');
+    const c = cfg.json ?? {};
+    console.log(`INFO  DG-4 public widget configuration: HTTP ${cfg.status}, enabled ${c.enabled}, site key ${c.siteKey ? 'present' : 'missing'}, signUp ${c.signUp}, signIn ${c.signIn}, trialClaim ${c.trialClaim}, adsGuest ${c.adsGuest}`);
+    const a = await admin.get(`${BASE}/analytics?days=3650`);
+    const checks = a.claimChecks ?? [];
+    if (checks.length === 0) console.log('INFO  DG-5 no failed claim security check is recorded');
+    for (const row of checks) console.log(`INFO  DG-5 ${row.kind}: provider codes ${row.providerCodes ?? '-'}; total ${row.total}; last 3650 days ${row.recent}; last seen ${row.lastAt}`);
+    console.log(`INFO  DG-6 wallets granted ${a.trialsGranted}, users who started ${a.uniqueUsers}, refused-claim events ${a.blockedAttempts}`);
+    report.data.diagnose = { verdict: probe.probe?.verdict ?? null, codes: probe.probe?.providerCodes ?? null, claimChecks: checks.map((r) => `${r.kind}:${r.providerCodes ?? '-'}:${r.total}`) };
+  }
+
+  const ROLE_RULE = {
+    medicine: /doctor|physician|\bgp\b|general practitioner|medical|registrar|resident/i, nursing: /nurs|midwi/i, dentistry: /dent/i, pharmacy: /pharmac/i,
+    physiotherapy: /physio/i, veterinary: /vet/i, dietetics: /diet|nutrition/i, 'occupational-therapy': /occupational/i, optometry: /optom/i,
+    podiatry: /podiat/i, radiography: /radiograph|sonograph/i, 'speech-pathology': /speech/i,
+  };
+
+  // READ-ONLY. The three Speaking cards of every profession read as the learner's card would: owning profession tag, candidate role, other party,
+  // setting, topic and status, judged on the card's content (candidate role) as well as its label. Prints the published cards of any failing profession.
+  async function speakingAudit() {
+    const items = ((await admin.get(`${BASE}/content`)).items ?? []).filter((i) => i.skill === 'speaking' && i.active && i.qualityApproved && i.published);
+    const rows = [];
+    for (const profession of OET_PROFESSIONS) {
+      const mine = items.filter((i) => i.professionId === profession || i.professionId === 'all').sort((a, b) => a.sortOrder - b.sortOrder);
+      const cards = [];
+      for (const it of mine) {
+        const r = await admin.get(`/v1/admin/speaking/role-play-cards/${it.contentId}`).catch((e) => ({ error: safe(e) }));
+        const c = r.card ?? r;
+        cards.push({ id: String(it.contentId), catalogId: it.id, tag: c.professionId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, topic: c.clinicalTopic, title: c.scenarioTitle, status: c.status, error: r.error });
+      }
+      const rule = ROLE_RULE[profession];
+      const bad = cards.filter((c) => c.error || c.tag !== profession || !(rule?.test(`${c.role ?? ''}`)));
+      rows.push({ profession, cards, bad });
+      check(`SP-${profession}`, `${profession}: three Speaking cards, each owned by ${profession} and written for its candidate role`, cards.length === 3 && bad.length === 0,
+        cards.map((c) => `[${c.id.slice(0, 8)} tag=${c.tag} role=${c.role} other=${c.other} setting=${c.setting} topic=${c.topic}${c.error ? ' ERROR ' + c.error : ''}]`).join(' '));
+    }
+    report.data.speakingAudit = rows.map((r) => ({ profession: r.profession, ids: r.cards.map((c) => c.id), bad: r.bad.map((c) => c.id) }));
+    for (const failing of rows.filter((r) => r.bad.length)) {
+      const pool = ((await admin.get(`/v1/admin/speaking/role-play-cards?professionId=${failing.profession}&status=published`).catch(() => ({}))) ?? {});
+      const list = Array.isArray(pool) ? pool : (pool.items ?? pool.cards ?? []);
+      console.log(`INFO  SP-pool ${failing.profession}: ${list.length} published card(s): ` + list.slice(0, 40).map((c) => `[${String(c.id).slice(0, 8)} ${c.candidateRole ?? '-'} / ${c.interlocutorRole ?? '-'} / ${c.setting ?? '-'} / ${c.clinicalTopic ?? '-'} / ${c.difficulty ?? '-'}]`).join(' '));
+    }
+  }
+
+  // Switches ONLY the claim challenge off (reversible), then proves on isolated disposable fixtures that: no side route creates a wallet, the learner's own
+  // explicit claim creates exactly one 600-credit allocation (also under concurrency, repeats and a fresh sign-in), the other protections still refuse,
+  // and the other Turnstile surfaces are unchanged. Any failed core control puts the challenge straight back ON. Nothing is faked or bypassed.
+  async function claimOff() {
+    const before = await tunableList();
+    const was = String(before['security.turnstile_trial_claim']);
+    console.log(`INFO  CO-0 effective before: ${TS_KEYS.map((k) => `${k.replace('security.turnstile_', '')}=${before[k]}`).join(' ')}`);
+    const ov = await overview();
+    const gates = [
+      ['CO-1', 'the one-time trial is live', ov.live === true],
+      ['CO-2', 'new learner grants are on', String(before['free_trial.grants_enabled']) !== 'false'],
+      ['CO-3', 'unusual-activity alerts are configured (grants per hour, refused claims per hour)', Number(before['free_trial.alert_grants_per_hour']) > 0 && Number(before['free_trial.alert_denials_per_hour']) > 0],
+      ['CO-4', 'spend caps and usage limits are as the owner left them (reported, not changed)', 'INFO'],
+    ];
+    for (const [ref, name, pass] of gates) check(ref, name, pass, ref === 'CO-4' ? ['free_trial.cap_daily_enabled', 'free_trial.cap_monthly_enabled', 'free_trial.usage_limits_daily_enabled', 'free_trial.usage_limits_monthly_enabled'].map((k) => `${k.replace('free_trial.', '')}=${before[k]}`).join(' ') : '');
+    if (!(gates[0][2] === true && gates[1][2] === true && gates[2][2] === true)) { check('CO-5', 'a precondition is not met; the claim challenge was NOT changed', 'BLOCKED'); return; }
+
+    const a0 = await admin.get(`${BASE}/analytics?days=3650`);
+    let ok = true;
+    const hard = (ref, name, pass, detail) => { check(ref, name, pass, detail); if (pass !== true) ok = false; return pass === true; };
+    await tunable('security.turnstile_trial_claim', 'false');
+    try {
+      const cfg = (await http('GET', '/v1/auth/turnstile-config')).json ?? {};
+      hard('CO-6', 'only the claim challenge is off: sign-up and guest checkout still challenged, sign-in unchallenged, Turnstile still enforced',
+        cfg.enabled === true && cfg.signUp === true && cfg.adsGuest === true && cfg.signIn === false && cfg.trialClaim === false, JSON.stringify({ enabled: cfg.enabled, signUp: cfg.signUp, signIn: cfg.signIn, trialClaim: cfg.trialClaim, adsGuest: cfg.adsGuest }));
+      const reg = await http('POST', '/v1/auth/register', { body: { email: 'nobody@example.invalid', password: 'Qa-Never-Created-1!', displayName: 'No Body', professionId: 'medicine' } });
+      hard('CO-7', 'registration without a Turnstile token is still refused by the server (direct API)', reg.status === 400 && reg.code === 'turnstile_required', `HTTP ${reg.status} ${reg.code}`);
+
+      // A: side routes never create a wallet.
+      const A = await provision('co-a', { professionId: 'medicine' });
+      const s0 = await status(A);
+      hard('CO-8', 'an eligible new learner is "unclaimed" with no wallet', s0?.state === 'unclaimed' && (s0?.balance ?? 0) === 0, JSON.stringify(money(s0)));
+      await A.call('GET', '/v1/free-trial');
+      const cat = await catalogOf(A);
+      await A.call('GET', '/v1/learner/dashboard');
+      await A.call('GET', '/v1/me/active-access');
+      const firstOfEach = {
+        listening: (cat.by.listening ?? [])[0], reading: (cat.by.reading ?? [])[0], writing: (cat.by.writing ?? [])[0], speaking: (cat.by.speaking ?? [])[0],
+      };
+      const starts = [];
+      if (firstOfEach.listening) starts.push(await A.call('POST', `/v1/listening-papers/papers/${firstOfEach.listening.contentId}/attempts`, { mode: 'exam' }));
+      if (firstOfEach.reading) starts.push(await A.call('POST', `/v1/reading-papers/papers/${firstOfEach.reading.contentId}/attempts`));
+      if (firstOfEach.writing) starts.push(await A.call('GET', `/v1/writing/scenarios/${firstOfEach.writing.contentId}/eligibility`));
+      if (firstOfEach.speaking) starts.push(await A.call('POST', '/v1/speaking/sessions', { rolePlayCardId: firstOfEach.speaking.contentId, mode: 'ai_self_practice', consentVersion: null }));
+      const s1 = await status(A);
+      const detail1 = await account(A);
+      hard('CO-9', 'a status read, the catalogue, the dashboard and a start of every skill created no wallet and spent nothing',
+        s1?.state === 'unclaimed' && (s1?.balance ?? 0) === 0 && (detail1?.account?.allocated ?? 0) === 0,`${JSON.stringify(money(s1))}; starts ${starts.map((r) => r.status).join(',')}; wallet row ${detail1?.account ? detail1.account.status : 'none'}`);
+
+      // A: the explicit claim.
+      const c1 = await A.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+      const sc = c1.json;
+      hard('CO-10', 'the learner\'s own claim (no challenge) creates exactly 600 credits', c1.ok && sc?.state === 'granted' && sc?.allocation === 600 && sc?.balance === 600, `HTTP ${c1.status} ${c1.code ?? ''}; ${JSON.stringify(money(sc))}${sc?.message ? ' ' + String(sc.message).slice(0, 80) : ''}`);
+      if (c1.ok && sc?.state === 'granted') {
+        for (let i = 0; i < 3; i += 1) await A.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+        const reSign = await http('POST', '/v1/auth/sign-in', { body: { email: A.email, password: A.password, rememberMe: false }, headers: { 'X-OET-Device-Id': A.deviceId } });
+        const again = reSign.json?.accessToken ? await http('GET', '/v1/free-trial', { token: reSign.json.accessToken, headers: { 'X-OET-Device-Id': A.deviceId } }) : null;
+        const sAfter = await status(A);
+        const dA = await account(A);
+        const allocations = (dA?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
+        hard('CO-11', 'repeat claims, a refresh and a fresh sign-in keep one allocation of 600', sAfter?.balance === 600 && sAfter?.allocation === 600 && allocations === 1 && again?.json?.balance === 600,
+          `${JSON.stringify(money(sAfter))}; ledger allocations ${allocations}; sign-in ${reSign.status}; re-read ${again?.json?.balance}`);
+      }
+
+      // B: concurrency.
+      const B = await provision('co-b', { professionId: 'nursing' });
+      const calls = await Promise.all(Array.from({ length: 8 }, () => B.call('POST', '/v1/free-trial/claim', { fingerprint: null })));
+      const sB = await status(B);
+      const dB = await account(B);
+      const allocB = (dB?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
+      hard('CO-12', 'eight simultaneous claims create exactly one 600-credit allocation', sB?.balance === 600 && sB?.allocation === 600 && allocB === 1, `${JSON.stringify(money(sB))}; ledger allocations ${allocB}; HTTP ${calls.map((r) => r.status).join(',')}`);
+
+      // C: ineligible categories still refused (no wallet), even with the challenge off.
+      const P = await provision('co-p', { professionId: 'nursing', plan: 'full-nursing' });
+      const cp = await P.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+      const sP = await status(P);
+      hard('CO-13', 'a learner with a live paid package is refused and receives no wallet', (sP?.balance ?? 0) === 0 && sP?.state !== 'granted', `HTTP ${cp.status} ${cp.code ?? ''}; ${JSON.stringify(money(sP))}`);
+
+      const D = await provision('co-d', { professionId: 'medicine', deviceKey: 'co-a' });
+      const cd = await D.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+      const sD = await status(D);
+      hard('CO-14', 'a second account on the same confirmed device is refused (no wallet), a first claim from another account is not affected', (sD?.balance ?? 0) === 0 && sD?.state !== 'granted', `HTTP ${cd.status} ${cd.code ?? ''}; ${JSON.stringify(money(sD))}`);
+
+      try {
+        const password = `Qa-${randomBytes(18).toString('base64url')}`;
+        console.log(`::add-mask::${password}`);
+        const mail = `wqa-${RUN_KEY}-co-e@mailinator.com`.toLowerCase();
+        const { userId } = await api.createLearner(admin, { email: mail, name: `WQA co-e free trial check ${RUN_KEY}`, professionId: 'medicine', password });
+        learners.push({ key: 'co-e', userId });
+        const g = await admin.post(`${BASE}/accounts/${userId}/grant`, { reason: 'Closeout 11 Dec: disposable e-mail case', confirm: true }).catch((e) => ({ error: safe(e) }));
+        const dE = await account({ userId });
+        hard('CO-15', 'a disposable e-mail address receives no credits', (dE?.account?.allocated ?? 0) === 0, JSON.stringify(g).slice(0, 140));
+      } catch (e) { check('CO-15', `disposable e-mail case: ${safe(e)}`, 'BLOCKED'); }
+
+      // The effective settings after the change.
+      const after = await tunableList();
+      console.log(`INFO  CO-16 effective after: ${TS_KEYS.map((k) => `${k.replace('security.turnstile_', '')}=${after[k]}`).join(' ')}`);
+      const a1 = await admin.get(`${BASE}/analytics?days=3650`);
+      console.log(`INFO  CO-17 QA counters (this run only): wallets granted ${a1.trialsGranted - a0.trialsGranted} (fixtures are purged below); events ${JSON.stringify(Object.fromEntries(Object.entries(a1.events ?? {}).filter(([k]) => k.startsWith('claim_')).map(([k, v]) => [k, v.total - (a0.events?.[k]?.total ?? 0)])))}`);
+    } catch (error) {
+      ok = false;
+      check('CO-ABORT', 'the claim-only test could not finish', false, safe(error));
+    } finally {
+      if (ok) check('CO-18', 'every core control held: the claim challenge stays OFF (reversible: phase free-trial-claim-on, or Admin > Settings > All backend tunables)', true);
+      else {
+        await tunable('security.turnstile_trial_claim', was === 'false' ? 'false' : 'true').catch((e) => report.cleanup.push(`claim challenge NOT restored: ${safe(e)}`));
+        check('CO-18', 'a core control failed: the claim challenge was put back to its earlier value', false, `restored to ${was === 'false' ? 'false' : 'true'}`);
+      }
+    }
+  }
+
+  // Puts the claim challenge back ON (the reversal of free-trial-claim-off). Touches nothing else.
+  async function claimOn() {
+    await tunable('security.turnstile_trial_claim', 'true');
+    const cfg = (await http('GET', '/v1/auth/turnstile-config')).json ?? {};
+    check('CN-1', 'the claim challenge is back ON', cfg.trialClaim === true, JSON.stringify({ enabled: cfg.enabled, trialClaim: cfg.trialClaim }));
+  }
+
+  return { security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, purge, admin };
 }

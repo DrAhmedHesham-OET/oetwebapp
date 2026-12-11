@@ -142,7 +142,8 @@ public sealed record FreeTrialDecision(bool Applies, bool Covered, ApiException?
 /// <summary>Device and network signals of the request that claims or spends the trial. Raw values never leave this object: they are hashed before storage.</summary>
 /// <param name="ServerDeviceId">The server-issued device cookie (<c>oet_ftd</c>): a confirmed device, like the app's persistent device id. The fingerprint is evidence only.</param>
 /// <param name="ClaimVerified">True only for the learner's own POST /v1/free-trial/claim after its Turnstile check passed (or was not required). Any other
-/// learner request (the catalogue, a Listening, Reading, Writing or Speaking start) may read a wallet but never creates one while Turnstile guards the claim.</param>
+/// learner request (a status read, the catalogue, the dashboard, a Listening, Reading, Writing or Speaking start) may read a wallet but never creates one,
+/// whether or not the claim challenge is switched on.</param>
 public sealed record FreeTrialSignals(string? IpAddress, string? DeviceId, string? Fingerprint, string? ServerDeviceId = null, bool ClaimVerified = false);
 
 /// <summary>An administrator's request to grant the welcome allocation to one learner (single or bulk). The same eligibility engine as the learner's own claim decides.</summary>
@@ -978,6 +979,8 @@ public sealed partial class FreeTrialService(
 
         // Real provider usage of finished Writing and Speaking attempts is added up after the late work (review, retries) has landed.
         changed += await FreeTrialLimits.ReconcileCostsAsync(db, now, ct);
+        // Abnormal grant velocity and repeated refused claims (alert only; never stops a claim or changes a decision).
+        changed += await FreeTrialLimits.RecordAnomalyAlertsAsync(db, now, ct);
 
         var retention = now.AddDays(-Tunables.FreeTrialEventRetentionDays.Value);
         if (db.Database.IsNpgsql())

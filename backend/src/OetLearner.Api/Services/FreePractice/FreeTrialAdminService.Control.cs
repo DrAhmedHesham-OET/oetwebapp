@@ -173,12 +173,14 @@ public sealed partial class FreeTrialAdminService
 
         var rows = await db.FreeTrialContentItems.AsNoTracking().Where(i => i.Active && i.QualityApproved).ToListAsync(ct);
         var usable = await FreeTrialService.FilterPublishedAsync(db, rows, ct);
-        var professions = await db.Professions.AsNoTracking().Select(p => p.Id).ToListAsync(ct);
+        // Only the twelve OET professions are judged (closeout 11 Dec 2026): the legacy Professions table also holds Academic English (an IELTS entry) and
+        // the "other allied health" umbrella, which have no Writing or Speaking content of their own and are not offered the one-time trial's catalogue.
+        var professions = OetLearner.Api.Services.Candidates.CandidateProfileService.OetProfessionIds;
         foreach (var skill in FreeTrialMode.Skills)
         {
-            var total = usable.Count(r => r.Skill == skill);
+            var total = usable.Select(r => new { r.Skill, r.ContentId }).Distinct().Count(r => r.Skill == skill);
             var target = FreeTrialMode.CatalogMax(skill);
-            var below = professions.Where(p => usable.Count(r => r.Skill == skill && (r.ProfessionId == "all" || r.ProfessionId == p)) < target).ToList();
+            var below = professions.Where(p => usable.Where(r => r.Skill == skill && (r.ProfessionId == "all" || r.ProfessionId == p)).Select(r => r.ContentId).Distinct().Count() < target).ToList();
             if (total == 0)
                 Add($"content_{skill}", $"{FreeTrialMode.Label(skill)} content", "block", "No approved, published item is in the Free Practice Centre. Add and approve content first.");
             else if (below.Count > 0)

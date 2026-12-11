@@ -177,6 +177,30 @@ public static class FreeTrialEndpoints
             })
             .WithAdminWrite("AdminSystemAdmin");
 
+        // Closeout 11 Dec 2026 (Turnstile root cause): an on-demand, admin-only diagnostic. It sends Cloudflare one deliberately invalid token with the
+        // saved secret and reports what Cloudflare answered (secret accepted / rejected / provider error / unreachable), plus the effective switches.
+        // It grants nothing, writes nothing, never runs on a schedule or in CI, and never returns a key or a token.
+        admin.MapPost("/turnstile-check", async (ITurnstileVerifier turnstile, CancellationToken ct) =>
+            {
+                var probe = await turnstile.ProbeAsync(ct);
+                return Results.Ok(new
+                {
+                    probe,
+                    effective = new
+                    {
+                        enforced = Tunables.TurnstileEnforced.Value,
+                        signUp = Tunables.TurnstileOnSignUp.Value,
+                        signIn = Tunables.TurnstileOnSignIn.Value,
+                        trialClaim = Tunables.TurnstileOnTrialClaim.Value,
+                        adsGuest = Tunables.TurnstileOnAdsGuest.Value,
+                        signUpFailOpen = Tunables.TurnstileSignUpFailOpen.Value,
+                        verifyAttempts = Tunables.TurnstileVerifyAttempts.Value,
+                        allowedHostnames = Tunables.TurnstileAllowedHostnames.Value,
+                    },
+                });
+            })
+            .WithAdminWrite("AdminSystemAdmin");
+
         admin.MapGet("/device-protection", async (FreeTrialAdminService service, CancellationToken ct) => Results.Ok(await service.GetDeviceProtectionAsync(ct)))
             .WithAdminRead("AdminBillingRead");
 
