@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { publicPageSocial } from '@/lib/public-page-social';
 import { SignInPageContent } from './page-content';
 
 const TITLE = 'Sign in · OET with Dr Ahmed Hesham';
@@ -22,6 +23,7 @@ export async function generateMetadata({
   return {
     title: TITLE,
     description: DESCRIPTION,
+    ...publicPageSocial({ path: '/sign-in', title: TITLE, description: DESCRIPTION }),
     ...(isHandOff ? { robots: { index: false, follow: true } } : {}),
   };
 }
