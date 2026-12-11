@@ -147,13 +147,26 @@ async function applyG4() {
       for (const [pid, n] of missByPaper) console.log(`  differs ${pid} rows=${n} ${refused.has(pid) ? 'refused-untouched' : 'not-applied'}`);
     } else check('G4', 'read back', 'NOT VERIFIED', ex ? `HTTP ${ex.status}` : 'nothing applied');
   } finally {
-    if (on) { const off = await set('reading.guarded_apply_enabled', 'false'); check('G4', 'Guarded apply switched OFF again', off.ok, `status=${off.status}`); }
+    if (on) {
+      const off = await set('reading.guarded_apply_enabled', 'false'); check('G4', 'Guarded apply switched OFF again', off.ok, `status=${off.status}`);
+      // The written approval reference is authority for one run: it is cleared with the switch (closeout 11 Dec 2026), so nothing is left armed.
+      const clr = await set('reading.guarded_apply_approval_ref', ''); check('G4', 'Approval reference cleared again', clr.ok, `status=${clr.status}`);
+    }
     const post = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true });
     if (post.ok) check('G4', 'After: nothing planned for the applied papers (idempotent)', true, `planned=${post.json.questions_planned} wouldChange=${post.json.dry_run?.would_change} alreadyAtTarget=${post.json.dry_run?.already_at_target} blocked=${post.json.dry_run?.blocked}`);
   }
 }
 
-const PHASES = { safety, 'backfill-preview': () => backfill(true), 'backfill-apply': () => backfill(false), 'apply-preview': applyPreview, apply: applyG4 };
+// Closeout 11 Dec 2026: puts the guarded apply fully back to its safe state (switch OFF, written approval reference blank). Only ever REMOVES authority.
+async function clearRef() {
+  const set = (key, value) => call('PUT', `/v1/admin/tunables/${key}`, { value });
+  const off = await set('reading.guarded_apply_enabled', 'false');
+  const ref = await set('reading.guarded_apply_approval_ref', '');
+  check('G4', 'Guarded apply OFF and the approval reference cleared', off.ok && ref.ok, `enabled=${off.status} ref=${ref.status}`);
+  await safety();
+}
+
+const PHASES = { 'clear-ref': clearRef, safety, 'backfill-preview': () => backfill(true), 'backfill-apply': () => backfill(false), 'apply-preview': applyPreview, apply: applyG4 };
 const run = PHASES[PHASE];
 if (!run) { console.log(`unknown phase ${PHASE}`); process.exit(2); }
 try { await run(); } catch (e) { check('error', 'phase failed', 'FAIL', String(e?.message ?? e).replace(/[\w.+-]+@[\w.-]+/g, '[email]').slice(0, 300)); }

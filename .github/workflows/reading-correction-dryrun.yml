@@ -13,7 +13,7 @@ on:
         required: true
         type: choice
         default: dryrun
-        options: [dryrun, hidden-check, unpublish-sample1, safety, backfill-preview, backfill-apply, apply-preview, apply]
+        options: [dryrun, hidden-check, unpublish-sample1, safety, backfill-preview, backfill-apply, apply-preview, apply, clear-ref]
       confirm_g4:
         description: 'yes = the owner approved G4 in chat (11 Dec 2026); only the apply phase reads it'
         required: false
@@ -47,4 +47,4 @@ jobs:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: |
-          case "${{ github.event.inputs.phase }}" in hidden-check) node scripts/qa/reading-hidden-check.mjs;; unpublish-sample1) node scripts/qa/reading-sample1-unpublish.mjs;; safety|backfill-preview|backfill-apply|apply-preview|apply) QA_PHASE="${{ github.event.inputs.phase }}" node scripts/qa/reading-gates.mjs;; *) node scripts/qa/reading-correction-dryrun.mjs;; esac
+          case "${{ github.event.inputs.phase }}" in hidden-check) node scripts/qa/reading-hidden-check.mjs;; unpublish-sample1) node scripts/qa/reading-sample1-unpublish.mjs;; safety|backfill-preview|backfill-apply|apply-preview|apply|clear-ref) QA_PHASE="${{ github.event.inputs.phase }}" node scripts/qa/reading-gates.mjs;; *) node scripts/qa/reading-correction-dryrun.mjs;; esac
