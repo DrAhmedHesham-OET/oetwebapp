@@ -42,7 +42,7 @@ public static class UbagProviderRouteDefaults
     public const string ProviderCode = "ubag";
     public const string ProviderName = "UBAG";
     public const string FacadeBaseUrl = "http://ubag-vps-gateway-1:8080/v1/openai";
-    public const string DefaultModel = "chatgpt_web|GPT-6";
+    public const string DefaultModel = "chatgpt_web|GPT-6.2";
 
     /// <summary>
     /// Reachable only when AiProviderConnectionTester.GetUnsafeBaseUrlReason
@@ -51,9 +51,7 @@ public static class UbagProviderRouteDefaults
     /// </summary>
     public const string RequiredInternalHost = "ubag-vps-gateway-1";
 
-    // Production-canary-verified chat choices; settings and mocks are not models.
-    public const string AllowedModelsCsv =
-        "chatgpt_web|GPT-6,deepseek_web,gemini_web|3.8 Flash High,gemini_web|4 Argon Low";
+    public const string AllowedModelsCsv = DefaultModel;
 }
 
 /// <summary>Idempotent startup seeder for the UBAG provider row.</summary>
@@ -115,12 +113,7 @@ public static class UbagProviderSeeder
                 provider.Name = UbagProviderRouteDefaults.ProviderName;
                 inserted++;
             }
-            if (provider.DefaultModel.StartsWith("chatgpt_web", StringComparison.Ordinal) && provider.DefaultModel != "chatgpt_web|GPT-6")
-            {
-                provider.DefaultModel = "chatgpt_web|GPT-6";
-                inserted++;
-            }
-            if (provider.DefaultModel == "mock" || provider.DefaultModel.StartsWith("duckai_web", StringComparison.Ordinal))
+            if (provider.DefaultModel != UbagProviderRouteDefaults.DefaultModel)
             {
                 provider.DefaultModel = UbagProviderRouteDefaults.DefaultModel;
                 inserted++;
@@ -132,14 +125,23 @@ public static class UbagProviderSeeder
             }
         }
         if (inserted > 0) await db.SaveChangesAsync(ct);
-        // Owner requested GPT-6 for ChatGPT. Upgrade routing preferences, while
-        // retaining immutable message/job provenance from the older models.
+        // Update routing preferences only. Message history retains the model
+        // originally recorded for each response.
         await db.AiAssistantThreads
-            .Where(t => t.ModelOverride != null && t.ModelOverride.StartsWith("chatgpt_web") && t.ModelOverride != "chatgpt_web|GPT-6")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.ModelOverride, "chatgpt_web|GPT-6"), ct);
-        await db.AiFeatureRoutes
-            .Where(r => r.ProviderCode == UbagProviderRouteDefaults.ProviderCode && r.Model != null && r.Model.StartsWith("chatgpt_web") && r.Model != "chatgpt_web|GPT-6")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Model, "chatgpt_web|GPT-6"), ct);
+            .Where(t => t.ModelOverride != null && t.ModelOverride != UbagProviderRouteDefaults.DefaultModel
+                && (t.ModelOverride == "chatgpt_web" || t.ModelOverride.StartsWith("chatgpt_web|")
+                    || t.ModelOverride == "deepseek_web" || t.ModelOverride.StartsWith("deepseek_web|")
+                    || t.ModelOverride == "gemini_web" || t.ModelOverride.StartsWith("gemini_web|")))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.ModelOverride, UbagProviderRouteDefaults.DefaultModel), ct);
+        var ubagRoutes = db.AiFeatureRoutes
+            .Where(r => r.ProviderCode == UbagProviderRouteDefaults.ProviderCode);
+        await ubagRoutes
+            .Where(r => r.IsActive && (r.FeatureCode == "embeddings.generate" || r.FeatureCode == "writing.exemplar.embed.v1"))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.IsActive, false), ct);
+        await ubagRoutes
+            .Where(r => r.FeatureCode != "embeddings.generate" && r.FeatureCode != "writing.exemplar.embed.v1"
+                && (r.Model == null || r.Model != UbagProviderRouteDefaults.DefaultModel))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Model, UbagProviderRouteDefaults.DefaultModel), ct);
         return inserted;
     }
 }

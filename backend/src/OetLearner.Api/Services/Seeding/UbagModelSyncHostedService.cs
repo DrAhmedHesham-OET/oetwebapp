@@ -60,7 +60,8 @@ public sealed class UbagModelSyncHostedService : BackgroundService
                 if (item.TryGetProperty("id", out var idProp))
                 {
                     var id = idProp.GetString();
-                    if (!string.IsNullOrWhiteSpace(id)) ids.Add(id!);
+                    if (string.Equals(id, UbagProviderRouteDefaults.DefaultModel, StringComparison.Ordinal))
+                        ids.Add(id!);
                 }
             }
         }

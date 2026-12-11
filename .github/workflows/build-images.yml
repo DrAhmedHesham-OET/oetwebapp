@@ -297,6 +297,11 @@ jobs:
       digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      - name: Free hosted runner disk for BuildKit
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h / /mnt
       # A Next compile that has to redo most routes (a change to the root layout) needs more than the 16 GB of a hosted runner and was
       # OOM-killed ("Killed", exit 137) three times on 1 Nov 2026. Swap lets it finish, slower, instead of failing the release.
       - name: Add swap for the Next compile
