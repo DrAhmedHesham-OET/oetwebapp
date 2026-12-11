@@ -28,20 +28,20 @@ export type ListeningSectionCode = 'A1' | 'A2' | 'B' | 'C1' | 'C2';
 
 export const LISTENING_SECTION_SEQUENCE: ListeningSectionCode[] = ['A1', 'A2', 'B', 'C1', 'C2'];
 
-// Post-audio review windows: the official section clock minus that section's
-// audio, so the candidate keeps editing until the section clock would have run
-// out and the player then advances on its own. Kept as a map so every consumer
-// (`currentSectionReviewSeconds`, strict-resume hydration) reads one source.
-// Measured remainders of the official section clocks: 8:00 over 5:06 audio for
-// A-1, 8:00 over 4:19 for A-2, 10:00 over 6:51 for C-1, 10:00 over 6:16 for
-// C-2. Part B has no end-of-part window: it runs question by question under its
-// own 10:00 clock, and the next section starts only when that clock runs out.
+// Post-audio review windows. These are the OWNER-CHOSEN values of 12 Dec 2026,
+// not the official measurements: the official delivery gives the remainder of
+// each section clock (measured 174s after A-1, 221s after A-2, 189s after C-1,
+// 224s after C-2), and the owner picked the shorter windows below instead.
+// They mirror ListeningPolicyDefaults on the backend so practice and exam
+// behave alike, and the admin policy page (§2b) can retune any of them.
+// Part B has no end-of-part window: it runs question by question under its own
+// 10:00 clock, and the next section starts only when that clock runs out.
 export const LISTENING_REVIEW_SECONDS: Record<ListeningSectionCode, number> = {
-  A1: 174,
-  A2: 221,
+  A1: 120,
+  A2: 120,
   B: 0,
-  C1: 189,
-  C2: 224,
+  C1: 90,
+  C2: 120,
 };
 
 /**
