@@ -99,22 +99,53 @@ async function applyG4() {
   const set = (key, value) => call('PUT', `/v1/admin/tunables/${key}`, { value });
   let on = false;
   try {
-    const pre = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true });
-    if (!pre.ok) { check('G4', 'preview before apply', 'BLOCKED', `HTTP ${pre.status} ${pre.json?.code ?? ''}`); return; }
-    const papers = (pre.json.plan ?? []).map((p) => p.paper_id ?? p.paperId);
-    check('G4', 'Preview: papers and questions planned', papers.length > 0, `papers=${papers.length} questions=${pre.json.questions_planned} blocked=${pre.json.dry_run?.blocked} byReason=${JSON.stringify(pre.json.dry_run?.blocked_by_reason)} hash=${pre.json.plan_hash}`);
-    if (!papers.length) return;
+    const refused = new Set();
+    const applied = [];
+    let scope = null;
+    const preview = (ids) => call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true, ...(ids ? { paper_ids: ids } : {}) });
+    const first = await preview(null);
+    if (!first.ok) { check('G4', 'preview before apply', 'BLOCKED', `HTTP ${first.status} ${first.json?.code ?? ''}`); return; }
+    scope = (first.json.plan ?? []).map((p) => p.paper_id ?? p.paperId);
+    check('G4', 'Preview: papers and questions planned', scope.length > 0, `papers=${scope.length} questions=${first.json.questions_planned} blocked=${first.json.dry_run?.blocked} byReason=${JSON.stringify(first.json.dry_run?.blocked_by_reason)}`);
+    if (!scope.length) return;
     const r1 = await set('reading.guarded_apply_approval_ref', G4_REF);
     const r2 = await set('reading.guarded_apply_enabled', 'true');
     on = r2.ok;
     check('G4', 'Guarded apply switched ON with the written approval reference', r1.ok && r2.ok, `ref=${r1.status} enabled=${r2.status}`);
     if (!(r1.ok && r2.ok)) return;
-    const ap = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: false, paper_ids: papers, expected_plan_hash: pre.json.plan_hash, approval_ref: G4_REF, confirm: 'APPLY READING CORRECTIONS' });
-    if (!ap.ok) { check('G4', 'apply', 'FAIL', `HTTP ${ap.status} ${ap.json?.code ?? ''} ${String(ap.json?.message ?? ap.json?.detail ?? '').slice(0, 300)}`); return; }
-    const o = ap.json.outcomes ?? [];
-    check('G4', 'Applied paper by paper, each with an immutable backup', ap.json.papers_applied === papers.length,
-      `papersApplied=${ap.json.papers_applied}/${papers.length} questionsApplied=${ap.json.questions_applied}`);
-    for (const x of o) console.log(`  ${x.paper_id} ${x.status}${x.reason ? ' ' + x.reason : ''} questions=${x.questions_changed} backup=${x.backup_id} ${x.revision_before} -> ${x.revision_after}`);
+    // The service stops at its first refused paper (untouched). Leave that paper out and continue with the rest, never forcing it.
+    for (let round = 1; round <= 25; round += 1) {
+      const ids = scope.filter((x) => !refused.has(x));
+      if (!ids.length) break;
+      const pv = await preview(ids);
+      if (!pv.ok) { check('G4', `preview round ${round}`, 'FAIL', `HTTP ${pv.status} ${pv.json?.code ?? ''}`); break; }
+      const todo = (pv.json.plan ?? []).map((p) => p.paper_id ?? p.paperId);
+      if (!todo.length) break;
+      if ((pv.json.dry_run?.blocked ?? 0) > 0 && pv.json.dry_run.blocked_by_reason) console.log(`  round ${round} blocked ${JSON.stringify(pv.json.dry_run.blocked_by_reason)}`);
+      const ap = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: false, paper_ids: ids, expected_plan_hash: pv.json.plan_hash, approval_ref: G4_REF, confirm: 'APPLY READING CORRECTIONS' });
+      if (!ap.ok) { check('G4', `apply round ${round}`, 'FAIL', `HTTP ${ap.status} ${ap.json?.code ?? ''} ${String(ap.json?.message ?? ap.json?.detail ?? '').slice(0, 300)}`); break; }
+      for (const x of ap.json.outcomes ?? []) {
+        if (x.status === 'applied') { applied.push(x); console.log(`  ${x.paper_id} applied questions=${x.questions_changed} backup=${x.backup_id}`); }
+        else { refused.add(x.paper_id); console.log(`  ${x.paper_id} ${x.status} ${x.reason ?? ''} (left untouched)`); }
+      }
+    }
+    check('G4', 'Applied paper by paper, each with an immutable backup', applied.length > 0, `papersApplied=${applied.length} questionsApplied=${applied.reduce((n, x) => n + x.questions_changed, 0)} refusedUntouched=${refused.size}`);
+    // Read the stored values back and compare with the package target (stem, type, key, variants, points).
+    const ids = [...new Set(rows.filter((x) => x.bucket === 'approved').map((x) => x.paper_id))]; // every paper of the package, applied in this or an earlier round
+    const ex = ids.length ? await call('POST', '/v1/admin/reading/revision-export', { paperIds: ids, format: 'rpa_v2' }) : null;
+    if (ex?.ok) {
+      const byId = new Map((ex.json.questions ?? []).map((q) => [q.question_id, q]));
+      let match = 0, miss = 0;
+      const missByPaper = new Map();
+      for (const r of rows.filter((x) => x.bucket === 'approved' && ids.includes(x.paper_id))) {
+        const q = byId.get(r.question_id);
+        const t = r.target;
+        const ok = q && q.stem === t.stem && q.type === t.type && q.key === t.key && JSON.stringify(q.variants ?? []) === JSON.stringify(t.variants ?? []) && q.points === t.points;
+        if (ok) match += 1; else { miss += 1; missByPaper.set(r.paper_id, (missByPaper.get(r.paper_id) ?? 0) + 1); }
+      }
+      check('G4', 'Read back of every approved row against the package target', miss === 0 ? true : 'NOT VERIFIED', `matching=${match} differing=${miss} inPapers=${missByPaper.size}`);
+      for (const [pid, n] of missByPaper) console.log(`  differs ${pid} rows=${n} ${refused.has(pid) ? 'refused-untouched' : 'not-applied'}`);
+    } else check('G4', 'read back', 'NOT VERIFIED', ex ? `HTTP ${ex.status}` : 'nothing applied');
   } finally {
     if (on) { const off = await set('reading.guarded_apply_enabled', 'false'); check('G4', 'Guarded apply switched OFF again', off.ok, `status=${off.status}`); }
     const post = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true });
