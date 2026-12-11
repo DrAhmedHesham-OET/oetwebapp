@@ -48,13 +48,13 @@ internal static class ListeningPolicyDefaults
     //   Part A-1: 8:00 section clock over 5:06 audio -> 174s
     //   Part A-2: 8:00 section clock over 4:19 audio -> 221s
     //   Part C-1: 10:00 section clock over 6:51 audio -> 189s
-    //   Part C-2: 10:00 section clock over 6:51 audio -> 189s
+    //   Part C-2: 10:00 section clock over 6:16 audio -> 224s
     // These are the built-in defaults; the admin policy page (§2b) can set any
     // of them without a deploy.
     public const int ReviewMsA1 = 174_000;
     public const int ReviewMsA2 = 221_000;
     public const int ReviewMsC1 = 189_000;
-    public const int ReviewMsC2FinalCbt = 189_000;
+    public const int ReviewMsC2FinalCbt = 224_000;
     public const int ReviewMsC2FinalPaper = 120_000;
 
     // R06 — Inter-section transition window (cool-down + intro audio cue).
