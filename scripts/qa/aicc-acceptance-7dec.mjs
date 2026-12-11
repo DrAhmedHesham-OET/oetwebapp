@@ -32,13 +32,17 @@
 //   mic-evidence   read only (final engineer handoff, 10 Dec 2026, S1/S2): per profession the cards with a saved real-audio PASS and whether the two-card rule is met on the current route
 //   live-voice-telemetry  read only (S3): learner live-voice sessions: provider route, the provider's own echo of its model and voice, endpoint host, fallback legs, billed seconds (QA_VERSION_ID = one session id)
 //   pharmacy-stimulus  (W2) the learner Stimulus PDF of the two published Pharmacy tasks: read only, or with QA_CONFIRM_VET_APPROVE=yes attaches the case-notes sheet of each task's own approved version
+//   paper-compare  (closeout 11 Dec 2026, W1) read only: the two Paper attempts of the persistent QA learner (QA_VERSION_ID = two attempt ids, else the 460 / 430 pair of run 48741085006) compared on the exact graded text, task and case-note snapshots, rule pack and model versions, criterion scores, the review's own before/after and every finding
+//   pharmacy-learner  (W2) read only: both Pharmacy tasks and their Stimulus PDFs as the persistent Paper QA learner sees them
+//   vet-writing-status  (W3) read only: Veterinary Course Materials folders and audiences, Command Centre Writing assets, practice tasks and assessment packs
+//   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
 // from the temporary secret QA_INHALER_EDITS (JSON [{ "old": ..., "next": ... }]), deleted after the run, never from the repository.
 //   QA_PHASE=inventory node scripts/qa/aicc-acceptance-7dec.mjs
-import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
+import { createCipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -2055,9 +2059,9 @@ async function liveVoiceTelemetry() {
   const items = out?.items ?? [];
   check('T0', `${items.length} learner live-voice session(s) recorded${VERSION_ID ? ' for the named session' : ' in the last 30 days'}`, 'INFO');
   for (const item of items) {
-    const legs = (item.legs ?? []).map((l) => `${l.provider}/${l.model} at ${l.endpointHost ?? 'no endpoint recorded'}${l.requestedVoice ? ` (asked voice ${l.requestedVoice})` : ''}`).join(' -> ');
-    const usage = (item.usage ?? []).map((u) => `${u.provider}: provider model ${u.providerModel ?? 'not echoed'}, provider voice ${u.providerVoice ?? 'not echoed'}, billed ${u.billedSeconds || 0}s, ${u.responses} responses, basis ${u.basis}`).join('; ');
-    say(`    session ${mask(item.sessionId)}: ${item.turns} turn(s), ${item.connectedSeconds}s connected, ${item.fellBack ? 'FELL BACK between providers' : 'one provider'}; legs ${legs || 'none'}; usage ${usage || 'none'}`);
+    const legs = (item.legs ?? []).map((l) => `${l.provider}/${l.model} at ${l.endpointHost ?? 'no endpoint recorded'}${l.requestedVoice ? ` (asked voice ${l.requestedVoice})` : ''}${l.mintEchoModel || l.mintEchoVoice ? ` (create-call answer: model ${l.mintEchoModel ?? '-'}, voice ${l.mintEchoVoice ?? '-'})` : ''}`).join(' -> ');
+    const usage = (item.usage ?? []).map((u) => `${u.provider}: provider model ${u.providerModel ?? 'not echoed'}, provider voice ${u.providerVoice ?? 'not echoed'}${u.providerEvent ? ` (in ${u.providerEvent})` : ''}, billed ${u.billedSeconds || 0}s, ${u.responses} responses, basis ${u.basis}${u.providerEventTypes ? `, event types [${u.providerEventTypes}]` : ''}`).join('; ');
+    say(`    session ${mask(item.sessionId)} (first ${String(item.firstAt ?? '').slice(0, 16)}Z): ${item.turns} turn(s), ${item.connectedSeconds}s connected, ${item.fellBack ? 'FELL BACK between providers' : 'one provider'}; legs ${legs || 'none'}; usage ${usage || 'none'}`);
     for (const gap of item.missing ?? []) say(`      not recorded: ${gap}`);
   }
   const gpt11 = items.filter((i) => (i.usage ?? []).some((u) => String(u.providerModel ?? u.requestedModel ?? '').includes('gpt-live-1.1')));
@@ -2170,8 +2174,362 @@ async function paperQaAccount() {
   }
 }
 
+// ───────────────────────── Writing and Speaking closeout (owner brief 11 Dec 2026) ─────────────────────────
+// Read only. No model call, no spend, nothing changed, no historical grade touched. The log carries ids, hashes, counts, scores, costs and finding codes;
+// every text (letter, OCR, notes, finding wording) stays in the encrypted evidence file.
+const sha = (text) => createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+const parseJson = (text) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
+const PAPER_QA_ATTEMPTS = ['131094fa-7eec-45c4-8fa4-9d1769343438', '492c1cef-5037-407c-a638-d11acf15acaf'];
+
+/** Words and punctuation as separate tokens, a line break as its own token (so word order, punctuation and layout can each be told apart). */
+const tokens = (text) => String(text ?? '').replace(/\r\n?/g, '\n').match(/\n|[\p{L}\p{N}\u0027\u2019-]+|[^\s\p{L}\p{N}]/gu) ?? [];
+const tokenClass = (t) => (t === '\n' ? 'line-break' : /^[\p{L}\p{N}\u0027\u2019-]+$/u.test(t) ? 'word' : 'punctuation');
+
+/** Longest-common-subsequence edit script between two token lists (a letter is a few hundred tokens). */
+function tokenEdits(a, b) {
+  const n = a.length;
+  const m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) for (let j = m - 1; j >= 0; j -= 1) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const edits = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { i += 1; j += 1; } else if (dp[i + 1][j] >= dp[i][j + 1]) { edits.push({ op: 'del', at: i, token: a[i] }); i += 1; } else { edits.push({ op: 'ins', at: j, token: b[j] }); j += 1; }
+  }
+  for (; i < n; i += 1) edits.push({ op: 'del', at: i, token: a[i] });
+  for (; j < m; j += 1) edits.push({ op: 'ins', at: j, token: b[j] });
+  return edits;
+}
+const editSummary = (edits) => {
+  const out = { del: { word: 0, punctuation: 0, 'line-break': 0 }, ins: { word: 0, punctuation: 0, 'line-break': 0 } };
+  for (const e of edits) out[e.op][tokenClass(e.token)] += 1;
+  return out;
+};
+const minutesBetween = (a, b) => (a && b ? Math.round(((Date.parse(b) - Date.parse(a)) / 60_000) * 10) / 10 : null);
+const spread = (values) => {
+  const v = values.filter((x) => Number.isFinite(x)).sort((x, y) => x - y);
+  if (!v.length) return 'n/a';
+  const mean = v.reduce((s, x) => s + x, 0) / v.length;
+  const median = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return `n=${v.length} mean ${usd(mean)} median ${usd(median)} min ${usd(v[0])} max ${usd(v[v.length - 1])}`;
+};
+
+// W1: why one source letter scored 460 as one page and 430 as two. Reads the two Paper attempts the persistent Paper QA learner still owns (run 48741085006), through the
+// admin reads the Paper screen itself uses: the exact text each assessment graded, the task and case-note snapshots, the rule pack and model versions, the criterion scores,
+// the secondary review's own before/after record and every finding. Nothing is graded again and no historical grade is changed.
+async function paperCompare() {
+  const ids = (VERSION_ID ? VERSION_ID.split(',') : PAPER_QA_ATTEMPTS).map((s) => s.trim()).filter(Boolean);
+  const task = await pickTask(['medicine'], { paper: true });
+  const source = String(task.text).replace(/\r\n?/g, '\n');
+  const runs = [];
+  report.data.compare = { task: taskMeta(task), sourceSha256: sha(norm(source)), sourceWords: words(source), runs };
+  check('C0', `source letter ${task.code ?? mask(task.id)}: ${words(source)} words, normalised sha256 ${sha(norm(source)).slice(0, 12)}; ${ids.length} attempt(s) to compare`, 'INFO');
+  for (const id of ids) {
+    const run = { attemptId: id };
+    runs.push(run);
+    const detail = await adminTry(`/v1/admin/writing/paper/attempts/${id}`);
+    if (detail?.error) { check('C1', `attempt ${mask(id)}: ${detail.error}`, 'BLOCKED'); continue; }
+    run.detail = detail;
+    const row = detail.attempt ?? {};
+    const submissionId = detail.submission?.id ?? row.submissionId;
+    run.submissionId = submissionId ?? null;
+    const pages = (detail.pages ?? []).filter((p) => !p.removed);
+    run.timeline = {
+      attemptCreated: row.createdAt, uploadCompleted: row.uploadCompletedAt, processingCompleted: row.processingCompletedAt, submissionSubmitted: detail.submission?.submittedAt ?? null,
+    };
+    check('C1', `attempt ${mask(id)}: ${pages.length} page(s), status ${row.status}/${row.verificationState}, ocr version ${detail.ocrVersion ?? '-'}, OCR text ${words(detail.transcriptText)} words (sha256 ${sha(detail.transcriptText).slice(0, 12)})`, 'INFO');
+    for (const p of pages) say(`    page ${p.pageNo}: ${p.bytes} bytes, quality ${p.quality}, ocr ${p.ocrState}, first read ${words(p.ocrPrimaryText)} words (${sha(p.ocrPrimaryText).slice(0, 8)}), second read ${words(p.ocrSecondaryText)} words (${sha(p.ocrSecondaryText).slice(0, 8)}), finish ${p.secondReadFinishReason ?? '-'} complete ${p.secondReadComplete ?? '-'}`);
+    say(`    excluded as not the candidate's writing: ${(detail.excluded ?? []).length} span(s); flags ${(detail.flags ?? []).length}; crossed out ${(detail.crossedOut ?? []).length}`);
+    if (!submissionId) { check('C2', `attempt ${mask(id)}: no assessment is linked`, 'BLOCKED'); continue; }
+    const rep = await adminTry(`/v1/admin/writing/assessment-v11/reports/${submissionId}`);
+    if (rep?.error) { check('C2', `attempt ${mask(id)}: report ${rep.error}`, 'BLOCKED'); continue; }
+    run.report = rep;
+    const feature = parseJson(rep.featureRecordJson) ?? {};
+    const review = feature.review ?? null;
+    run.review = review;
+    run.timeline.reportUpdated = rep.updatedAt ?? null;
+    say(`    assessment ${mask(submissionId)}: ${rep.status}, ${rep.profession} / ${rep.letterType}, rule pack ${rep.rulePackVersion}, model ${rep.modelVersion}, calibration ${rep.calibrationSetVersion}`);
+    say(`    graded letter: ${words(rep.originalLetterSnapshot)} words, stored hash ${String(rep.originalLetterHash).slice(0, 12)}, snapshot sha256 ${sha(rep.originalLetterSnapshot).slice(0, 12)}; same as the OCR transcript: ${norm(rep.originalLetterSnapshot) === norm(detail.transcriptText)}`);
+    say(`    task snapshot ${words(rep.taskSnapshot)} words (${sha(rep.taskSnapshot).slice(0, 12)}); case notes ${words(rep.caseNotesSnapshot)} words (${sha(rep.caseNotesSnapshot).slice(0, 12)})`);
+    say(`    final ${rep.estimatedPracticeScore}/500 (${rep.scoreRange ?? '-'}, confidence ${rep.confidenceLabel ?? '-'} ${rep.confidenceRange ?? ''}); purpose ${rep.purposeScore}, content ${rep.contentScore}, conciseness ${rep.concisenessClarityScore}, genre ${rep.genreStyleScore}, organisation ${rep.organisationLayoutScore}, language ${rep.languageScore}`);
+    if (review) {
+      say(`    secondary review: ${review.status} (${review.mode ?? '-'}), decision ${review.decision ?? '-'}, ${review.provider ?? '-'} ${review.model ?? '-'} (primary model ${review.primaryModel ?? '-'}), ${review.passes ?? '-'} pass(es), version ${review.version ?? '-'}`);
+      say(`      primary scores ${JSON.stringify(review.primary ?? null)}`);
+      say(`      final scores   ${JSON.stringify(review.final ?? null)}`);
+      say(`      flags [${(review.flags ?? []).join(', ')}] dispositions [${(review.dispositions ?? []).join(', ')}] rejected [${(review.rejected ?? []).join(', ')}] enhancedFailures [${(review.enhancedFailures ?? []).join(', ')}]`);
+    } else say('    secondary review: no review record in the report');
+    const errors = rep.errors ?? [];
+    for (const e of errors) say(`    finding ${e.severity}/${e.confidence} ${e.category} criterion ${e.primaryCriterionCode} rule ${e.ruleSource ?? '-'} at ${e.startOffset ?? '-'}-${e.endOffset ?? '-'}${e.isGroupedDuplicate ? ' (grouped duplicate)' : ''}`);
+    const criteriaText = (rep.criteria ?? []).map((c) => c.criterionCode + ' ' + c.score + '/' + c.maximumScore).join(', ');
+    const callsText = (detail.gradingCalls ?? []).map((c) => c.stage + ' ' + c.provider + '/' + c.model + ' ' + c.outcome).join('; ');
+    say(`    ${errors.length} finding(s), ${(rep.facts ?? []).length} fact row(s); criteria ${criteriaText}`);
+    say(`    grading calls: ${callsText}`);
+    const submittedAt = detail.submission?.submittedAt ?? row.uploadCompletedAt;
+    check('C3', `attempt ${mask(id)}: server timestamps: upload finished ${row.uploadCompletedAt ?? '-'}, assessment submitted ${detail.submission?.submittedAt ?? '-'}, report last written ${rep.updatedAt ?? '-'}; submit to released ${minutesBetween(submittedAt, rep.updatedAt)} min`, 'INFO');
+  }
+  const [a, b] = runs;
+  if (!a?.report || !b?.report) { check('C4', 'two assessments are needed to compare; one could not be read', 'BLOCKED'); return; }
+  const same = (x, y) => (x === y ? 'same' : 'DIFFERENT');
+  check('C4', `inputs: task snapshot ${same(sha(a.report.taskSnapshot), sha(b.report.taskSnapshot))}; case notes ${same(sha(a.report.caseNotesSnapshot), sha(b.report.caseNotesSnapshot))}; profession ${same(a.report.profession, b.report.profession)}; letter type ${same(a.report.letterType, b.report.letterType)}`, 'INFO');
+  check('C5', `rubric and model: rule pack ${same(a.report.rulePackVersion, b.report.rulePackVersion)} (${a.report.rulePackVersion} / ${b.report.rulePackVersion}); model version ${same(a.report.modelVersion, b.report.modelVersion)} (${a.report.modelVersion} / ${b.report.modelVersion}); review version ${same(a.review?.version, b.review?.version)}; grading model ${same((a.detail.gradingCalls ?? []).find((c) => c.stage === 'grade')?.model, (b.detail.gradingCalls ?? []).find((c) => c.stage === 'grade')?.model)}`, 'INFO');
+  const ta = tokens(a.report.originalLetterSnapshot);
+  const tb = tokens(b.report.originalLetterSnapshot);
+  const ts = tokens(source);
+  const ab = tokenEdits(ta, tb);
+  const as = tokenEdits(ts, ta);
+  const bs = tokenEdits(ts, tb);
+  report.data.compare.edits = { oneVsTwo: ab, sourceVsOne: as, sourceVsTwo: bs };
+  const fmt = (s) => `del ${s.del.word} word / ${s.del.punctuation} punct / ${s.del['line-break']} line-break; ins ${s.ins.word} word / ${s.ins.punctuation} punct / ${s.ins['line-break']} line-break`;
+  check('C6', `the exact text each grader received: 1-page ${words(a.report.originalLetterSnapshot)} words / ${ta.length} tokens, 2-page ${words(b.report.originalLetterSnapshot)} words / ${tb.length} tokens; identical ${a.report.originalLetterHash === b.report.originalLetterHash}`, 'INFO');
+  say(`    source vs 1-page: ${ab.length === 0 && as.length === 0 ? 'identical' : fmt(editSummary(as))}`);
+  say(`    source vs 2-page: ${fmt(editSummary(bs))}`);
+  say(`    1-page vs 2-page: ${fmt(editSummary(ab))}`);
+  for (const e of ab.slice(0, 40)) say(`      ${e.op} ${tokenClass(e.token)} at token ${e.at}`);
+  const crit = (r) => Object.fromEntries((r.criteria ?? []).map((c) => [c.criterionCode, c.score]));
+  const ca = crit(a.report);
+  const cb = crit(b.report);
+  const moved = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].filter((k) => ca[k] !== cb[k]).map((k) => `${k} ${ca[k]} -> ${cb[k]}`);
+  check('C7', `criteria that moved between the 1-page and the 2-page assessment: ${moved.join('; ') || 'none'}; final ${a.report.estimatedPracticeScore} -> ${b.report.estimatedPracticeScore}`, 'INFO');
+  const key = (e) => `${e.category}|${e.primaryCriterionCode}|${e.severity}|${e.ruleSource ?? ''}`;
+  const bag = (list) => { const m = new Map(); for (const e of list) m.set(key(e), (m.get(key(e)) ?? 0) + 1); return m; };
+  const fa = bag(a.report.errors ?? []);
+  const fb = bag(b.report.errors ?? []);
+  const diffKeys = [...new Set([...fa.keys(), ...fb.keys()])].filter((k) => (fa.get(k) ?? 0) !== (fb.get(k) ?? 0));
+  for (const k of diffKeys) say(`    finding group ${k}: 1-page ${fa.get(k) ?? 0}, 2-page ${fb.get(k) ?? 0}`);
+  check('C8', `${diffKeys.length} finding group(s) differ between the two assessments (category | criterion | severity | rule)`, 'INFO');
+  const pr = (r) => r.review?.primary ?? null;
+  say(`    before review (primary grade): 1-page ${JSON.stringify(pr(a))}; 2-page ${JSON.stringify(pr(b))}`);
+  say(`    after review (final): 1-page ${JSON.stringify(a.review?.final ?? null)}; 2-page ${JSON.stringify(b.review?.final ?? null)}`);
+}
+
+// W2 (learner side): both published Pharmacy tasks as a learner sees them, through the one persistent Paper QA learner (device-exempt; read only, nothing started,
+// no credit used). Whether that Medicine account may open a Pharmacy task is itself the answer for that account; an access refusal is reported, never worked around.
+async function pharmacyLearner() {
+  const email = (process.env.PAPER_QA_LEARNER_EMAIL || '').trim();
+  if (!email || !process.env.PAPER_QA_LEARNER_PASSWORD) { check('PL0', 'the Paper QA learner secrets are not set', 'BLOCKED'); return; }
+  const learner = await learnerSession(email, process.env.PAPER_QA_LEARNER_PASSWORD, (process.env.PAPER_QA_LEARNER_DEVICE_ID || '').trim());
+  report.data.pharmacyLearner = {};
+  const me = await learner('GET', '/v1/me');
+  check('PL1', `signed in as the Paper QA learner; profile HTTP ${me.status}, profession ${me.json?.profession ?? me.json?.professionId ?? '-'}`, me.ok ? 'INFO' : 'BLOCKED');
+  for (const [label, versionId] of PHARMACY_APPROVE) {
+    await section(`PL ${label}`, async () => {
+      const entry = (report.data.pharmacyLearner[label] = {});
+      const plan = await admin.get(`${AICC}/writing/versions/${versionId}/publish-plan`);
+      const taskId = plan.scenarioId;
+      const task = await admin.get(`/v1/admin/writing/tasks/${taskId}`);
+      entry.plan = { taskId, taskStatus: plan.taskStatus, modes: plan.simulationModes, pdf: task.stimulusPdfMediaAssetId ?? null };
+      check('PL2', `${label}: task ${mask(taskId)} ${plan.taskStatus}, ${plan.simulationModes} practice, Stimulus PDF ${task.stimulusPdfMediaAssetId ? mask(task.stimulusPdfMediaAssetId) : 'none'}`, 'INFO');
+      const view = await learner('GET', `/v1/writing/tasks/${taskId}`);
+      const keys = view.ok ? Object.keys(view.json ?? {}) : [];
+      entry.view = { status: view.status, code: view.json?.code ?? null, keys };
+      const viewNote = view.ok ? ', fields ' + keys.join(',') : ' ' + (view.json?.code ?? '');
+      check('PL3', `${label}: learner task view HTTP ${view.status}${viewNote}`, view.ok ? 'PASS' : 'INFO');
+      const detailKeys = view.ok ? JSON.stringify(view.json) : '';
+      entry.view.modelAnswerShownBeforeSubmission = /modelAnswer/i.test(detailKeys) && /"modelAnswerText"\s*:\s*"[^"]/.test(detailKeys);
+      check('PL4', `${label}: the task view carries a Model Answer text before any submission: ${entry.view.modelAnswerShownBeforeSubmission}`, entry.view.modelAnswerShownBeforeSubmission ? 'FAIL' : 'PASS');
+      if (task.stimulusPdfMediaAssetId) {
+        const res = await fetch(`${API_URL}/v1/media/${task.stimulusPdfMediaAssetId}/content`, { headers: { ...learner.headers }, signal: AbortSignal.timeout(120_000) });
+        const bytes = Buffer.from(await res.arrayBuffer());
+        entry.download = { status: res.status, bytes: bytes.length, pages: rawPageCount(bytes), sha256: sha(bytes.toString('latin1')).slice(0, 12) };
+        check('PL5', `${label}: learner PDF download HTTP ${res.status}, ${bytes.length} bytes, ${rawPageCount(bytes)} page(s), starts ${bytes.subarray(0, 5).toString('latin1')}`, res.status === 200 && bytes.subarray(0, 4).toString('latin1') === '%PDF');
+      }
+    });
+  }
+}
+
+// W3: the state of the Veterinary Writing material, read only: Course Materials folders and who may see them, the Factory assets and versions, the practice tasks.
+async function vetWritingStatus() {
+  const out = (report.data.vet = {});
+  const tree = await admin.get('/v1/admin/materials/folders');
+  const found = [];
+  const walk = (nodes, path) => {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      const here = [...path, n.name];
+      if (/veterin/i.test(here.join(' / '))) found.push({ path: here.join(' / '), id: n.id, audience: n.audienceMode ?? n.audience ?? null, status: n.status ?? null, audiences: n.audiences ?? null, fileCount: (n.files ?? []).length, keys: Object.keys(n) });
+      walk(n.children ?? n.folders, here);
+    }
+  };
+  walk(tree, []);
+  out.folders = found;
+  check('V1', `Course Materials folders whose path mentions Veterinary: ${found.length}`, 'INFO');
+  for (const f of found) say(`    ${f.path}: id ${mask(f.id)}, status ${f.status ?? '-'}, audience ${JSON.stringify(f.audience)} ${f.audiences ? JSON.stringify(f.audiences) : ''}, ${f.fileCount} file(s)`);
+  const hasWriting = found.some((f) => /veterin[^/]*\/\s*writing/i.test(f.path));
+  check('V2', `a "Veterinary Science > Writing" Course Materials folder exists: ${hasWriting}`, hasWriting ? 'PASS' : 'BLOCKED');
+  const course = await adminTry('/v1/admin/materials/course-map');
+  out.courseMapVet = JSON.stringify(course ?? {}).match(/veterin[a-z]*/gi)?.length ?? 0;
+  say(`    course map mentions Veterinary ${out.courseMapVet} time(s)`);
+  const assets = await admin.get(`${AICC}/assets?skill=writing&take=500`);
+  const vet = (assets?.items ?? []).filter((a) => /veterin/i.test(String(a.profession ?? '')) || /veterin/i.test(String(a.title ?? '')));
+  out.assets = vet.map((a) => ({ id: a.id, assetType: a.assetType, status: a.currentStatus, version: a.currentVersionNumber, published: !!a.publishedVersionId, archived: a.isArchived }));
+  check('V3', `Command Centre Writing assets for Veterinary: ${vet.length} (${vet.filter((a) => a.publishedVersionId).length} published, ${vet.filter((a) => a.isArchived).length} archived)`, 'INFO');
+  for (const a of vet) say(`    asset ${mask(a.id)}: ${a.assetType}, status ${a.currentStatus ?? '-'} v${a.currentVersionNumber ?? '?'}, ${a.publishedVersionId ? 'published' : 'not published'}${a.isArchived ? ', archived' : ''}`);
+  const tasks = await adminTry('/v1/admin/writing/tasks?profession=veterinary&pageSize=200');
+  out.tasks = (tasks?.items ?? []).map((t) => ({ id: t.id, status: t.status, letterType: t.letterType, modes: t.simulationModes ?? null }));
+  check('V4', `Veterinary Writing practice tasks on the website: ${out.tasks.length} (${out.tasks.filter((t) => String(t.status).toLowerCase() === 'published').length} published)`, 'INFO');
+  const packs = await adminTry(`${PACKS}?profession=veterinary`);
+  const list = Array.isArray(packs) ? packs : (packs?.items ?? packs?.packs ?? []);
+  out.packs = list.map((p) => ({ letterType: p.letterType, status: p.status, version: p.versionKey }));
+  check('V5', `Veterinary assessment packs: ${list.length} (${list.filter((p) => String(p.status).toLowerCase() === 'approved').length} approved)`, 'INFO');
+}
+
+// W4: what a successfully reviewed Writing task cost, from the Command Centre's own ledger and job records. Read only. Billed (a provider-reported charge on a cash or credit
+// account), subscription-equivalent (the API-equivalent price of a subscription call, not cash) and estimate (no provider charge recorded) are kept apart. Repeated work and
+// failed calls are counted as retries; a step that was charged twice for the same successful call is listed as a possible duplicate.
+async function writingCostReport() {
+  const days = Math.min(Math.max(Number(process.env.QA_DAYS || 45), 1), 180);
+  const end = Date.now();
+  const from = iso(end - days * 86_400_000);
+  const to = iso(end);
+  const rows = [];
+  let total = 0;
+  let step = 200;
+  for (let skip = 0; skip < 60_000; skip += step) {
+    const page = await admin.get(`${AICC}/ledger/calls?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&skip=${skip}&take=200`);
+    total = page?.total ?? total;
+    step = Math.max(1, page?.take ?? 200);
+    rows.push(...(page?.items ?? []));
+    if ((page?.items ?? []).length === 0 || rows.length >= total) break;
+  }
+  const charge = (c) => Number(c.actualChargeUsd ?? c.estimatedCostUsd ?? 0);
+  const label = (c) => (c.funding === 'subscription' ? 'subscription' : c.actualChargeUsd !== null && c.actualChargeUsd !== undefined ? 'billed' : 'estimate');
+  const money = (list) => {
+    const o = { billed: 0, subscription: 0, estimate: 0, total: 0, calls: list.length };
+    for (const c of list) { const v = charge(c); o[label(c)] += v; o.total += v; }
+    return o;
+  };
+  const fm = (m) => `${usd(m.total)} (billed ${usd(m.billed)}, subscription-equivalent ${usd(m.subscription)}, estimate ${usd(m.estimate)}; ${m.calls} call(s))`;
+  const out = (report.data.cost = { from, to, calls: rows.length, total });
+  check('K0', `${rows.length} ledger call(s) of ${total} in the last ${days} day(s) (${from.slice(0, 10)} to ${to.slice(0, 10)})`, rows.length >= total ? 'INFO' : 'BLOCKED');
+
+  // Which assets are Writing.
+  const assetList = await admin.get(`${AICC}/assets?skill=writing&take=500`);
+  const writingAssets = new Map((assetList?.items ?? []).map((a) => [a.id, a]));
+  out.writingAssetCount = writingAssets.size;
+  const types = {};
+  for (const a of writingAssets.values()) types[a.assetType] = (types[a.assetType] ?? 0) + 1;
+  const typesText = Object.entries(types).map(([k, v]) => k + ' ' + v).join(', ');
+  say(`    Writing assets listed: ${writingAssets.size} (${typesText})`);
+  const versionAsset = new Map();
+  const assetOfVersion = async (versionId) => {
+    if (!versionId) return null;
+    if (!versionAsset.has(versionId)) versionAsset.set(versionId, (await adminTry(`${AICC}/versions/${versionId}`))?.version?.assetId ?? null);
+    return versionAsset.get(versionId);
+  };
+  const inventory = new Map();
+  for (const c of rows) { const k = `${c.kind}/${c.operation}`; const v = inventory.get(k) ?? []; v.push(c); inventory.set(k, v); }
+  out.operations = [...inventory.entries()].map(([k, v]) => ({ key: k, ...money(v) }));
+  for (const [k, v] of [...inventory.entries()].sort((x, y) => money(y[1]).total - money(x[1]).total)) say(`    ${k}: ${fm(money(v))}`);
+
+  // Writing calls: those of a Writing asset, plus the Writing generation operations.
+  const isWritingCall = (c) => String(c.operation ?? '').startsWith('wr_') || (c.assetId && writingAssets.has(c.assetId));
+  const wcalls = rows.filter(isWritingCall);
+  check('K1', `${wcalls.length} Writing call(s): ${fm(money(wcalls))}`, 'INFO');
+
+  // Per job: the route (which generation steps ran), the version it produced.
+  const jobs = new Map();
+  for (const c of wcalls.filter((x) => x.jobId)) { const v = jobs.get(c.jobId) ?? []; v.push(c); jobs.set(c.jobId, v); }
+  const jobInfo = new Map();
+  for (const jobId of jobs.keys()) {
+    const detail = await adminTry(`${AICC}/jobs/${jobId}`);
+    jobInfo.set(jobId, { status: detail?.job?.status ?? null, kind: detail?.job?.kind ?? null, version: detail?.job?.resultAssetVersionId ?? null, steps: (detail?.steps ?? []).map((s) => ({ name: s.name, status: s.status, attempts: s.attemptCount, cost: s.costUsd })) });
+  }
+  out.jobs = [...jobs.entries()].map(([id, list]) => ({ id, ...jobInfo.get(id), ops: [...new Set(list.map((c) => c.operation))], ...money(list) }));
+
+  // Per asset (a task): its generation jobs and its review runs.
+  const perAsset = new Map();
+  const slot = (assetId) => { if (!perAsset.has(assetId)) perAsset.set(assetId, { assetId, jobs: new Set(), versions: new Set(), generation: [], review: [], ops: new Set() }); return perAsset.get(assetId); };
+  for (const [jobId, list] of jobs) {
+    const assetId = (await assetOfVersion(jobInfo.get(jobId)?.version)) ?? list.find((c) => c.assetId)?.assetId ?? null;
+    if (!assetId) continue;
+    const s = slot(assetId);
+    s.jobs.add(jobId);
+    for (const c of list) { s.generation.push(c); s.ops.add(c.operation); }
+  }
+  for (const c of wcalls.filter((x) => !x.jobId && (x.kind === 'review' || x.reviewRunId))) {
+    const assetId = c.assetId ?? (await assetOfVersion(c.assetVersionId));
+    if (!assetId) continue;
+    const s = slot(assetId);
+    if (c.assetVersionId) s.versions.add(c.assetVersionId);
+    s.review.push(c);
+  }
+  // Review outcome per version.
+  const runsByVersion = new Map();
+  for (const s of perAsset.values()) {
+    for (const versionId of s.versions) {
+      if (runsByVersion.has(versionId)) continue;
+      const reviews = await adminTry(`${AICC}/versions/${versionId}/reviews`);
+      runsByVersion.set(versionId, Array.isArray(reviews) ? reviews : (reviews?.runs ?? reviews?.items ?? []));
+    }
+  }
+  const results = {};
+  for (const runs of runsByVersion.values()) for (const r of runs) results[`${r.status}/${r.result ?? '-'}`] = (results[`${r.status}/${r.result ?? '-'}`] ?? 0) + 1;
+  say(`    review runs by status/result: ${JSON.stringify(results)}`);
+  const passed = (s) => [...s.versions].some((v) => (runsByVersion.get(v) ?? []).some((r) => /^pass/i.test(String(r.result ?? '')) && /complete|finish|done|settled/i.test(String(r.status ?? ''))));
+  // Retry accounting: inside one (job, step, operation) or (run, role) group the last successful call is the productive one; every other call is a retry or a repeat.
+  const split = (list, groupKey) => {
+    const groups = new Map();
+    for (const c of list) { const k = groupKey(c); const v = groups.get(k) ?? []; v.push(c); groups.set(k, v); }
+    const productive = [];
+    const retry = [];
+    const duplicates = [];
+    for (const g of groups.values()) {
+      const ordered = [...g].sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
+      const ok = ordered.filter((c) => String(c.outcome).toLowerCase() === 'success');
+      const last = ok[ok.length - 1];
+      for (const c of ordered) (c === last ? productive : retry).push(c);
+      const charged = ok.filter((c) => c.actualChargeUsd !== null && c.actualChargeUsd !== undefined && Number(c.actualChargeUsd) > 0 && c.funding !== 'subscription');
+      if (charged.length > 1) duplicates.push({ key: groupKey(ordered[0]), charges: charged.map((c) => ({ id: c.id, at: c.createdAt, usd: Number(c.actualChargeUsd), model: c.model })) });
+    }
+    return { productive, retry, duplicates };
+  };
+  const rowsOut = [];
+  for (const s of perAsset.values()) {
+    const gen = split(s.generation, (c) => `${c.jobId}|${c.stepName ?? ''}|${c.operation}`);
+    const rev = split(s.review, (c) => `${c.reviewRunId ?? c.id}|${c.reviewerRole ?? ''}`);
+    const ops = [...s.ops].sort().join('+') || 'none';
+    const route = s.ops.has('wr_case_notes') ? 'notes + answer' : s.ops.has('wr_model_answer') ? 'answer only' : s.ops.size ? 'other generation' : 'no generation (import or manual)';
+    rowsOut.push({
+      assetId: s.assetId, route, ops, passed: passed(s), jobs: s.jobs.size, reviewVersions: s.versions.size,
+      generation: money(gen.productive), review: money(rev.productive), retries: money([...gen.retry, ...rev.retry]), total: money([...s.generation, ...s.review]),
+      duplicates: [...gen.duplicates, ...rev.duplicates],
+    });
+  }
+  out.perAsset = rowsOut;
+  check('K2', `${rowsOut.length} Writing task(s) with recorded generation or review calls; ${rowsOut.filter((r) => r.passed).length} have a completed passing review`, 'INFO');
+  const routes = [...new Set(rowsOut.map((r) => r.route))];
+  for (const route of routes) {
+    for (const [name, filter] of [['successfully reviewed (a completed passing review run)', (r) => r.passed], ['not (yet) successfully reviewed', (r) => !r.passed]]) {
+      const set = rowsOut.filter((r) => r.route === route && filter(r));
+      if (!set.length) continue;
+      say(`    [${route}] ${name}: ${set.length} task(s)`);
+      say(`        generation (productive calls) ${spread(set.map((r) => r.generation.total))}`);
+      say(`        review (productive calls)     ${spread(set.map((r) => r.review.total))}`);
+      say(`        retries and repeats           ${spread(set.map((r) => r.retries.total))}`);
+      say(`        all-in per task               ${spread(set.map((r) => r.total.total))}`);
+      const sum = (key, field) => set.reduce((s, r) => s + r[key][field], 0);
+      say(`        labels over the cohort: billed ${usd(sum('total', 'billed'))}, subscription-equivalent ${usd(sum('total', 'subscription'))}, estimate ${usd(sum('total', 'estimate'))}`);
+    }
+  }
+  const dup = rowsOut.flatMap((r) => r.duplicates.map((d) => ({ asset: r.assetId, ...d })));
+  check('K3', `possible duplicate charges (two successful, separately charged calls for the same job step or review role): ${dup.length}`, dup.length === 0 ? 'PASS' : 'INFO');
+  for (const d of dup.slice(0, 30)) {
+    const chargesText = d.charges.map((c) => usd(c.usd) + ' ' + c.at).join(' | ');
+    say(`    ${mask(d.asset)} ${d.key.slice(0, 80)}: ${chargesText}`);
+  }
+  const nonSuccess = {};
+  for (const c of wcalls) { const k = String(c.outcome) + (c.errorCode ? '/' + c.errorCode : ''); nonSuccess[k] = (nonSuccess[k] ?? 0) + 1; }
+  say(`    Writing call outcomes: ${JSON.stringify(nonSuccess)}`);
+  const interrupted = wcalls.filter((c) => /interrupt/i.test(String(c.outcome)));
+  check('K4', `interrupted calls: ${interrupted.length}, charged ${usd(interrupted.reduce((s, c) => s + charge(c), 0))} in total`, interrupted.every((c) => charge(c) === 0) ? 'PASS' : 'INFO');
+}
+
 const PHASES = {
   'paper-qa-account': paperQaAccount,
+  'paper-compare': paperCompare,
+  'pharmacy-learner': pharmacyLearner,
+  'vet-writing-status': vetWritingStatus,
+  'writing-cost-report': writingCostReport,
   inventory,
   'owner-review-check': ownerReviewCheck,
   'coverage-sweep': coverageSweep,

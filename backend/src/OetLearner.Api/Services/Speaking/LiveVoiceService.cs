@@ -248,6 +248,10 @@ public sealed class LiveVoiceService(
                 ct);
         }
 
+        // Provider evidence (Writing and Speaking closeout, 11 Dec 2026, S1): what OpenAI itself said about the session in its own answer
+        // to the create call, read on the server so it does not depend on the browser seeing a provider event.
+        var mintEcho = ReadOpenAiMintEcho(body);
+
         // A database fault here stays a 500 and is never counted against the provider.
         await RecordProviderSessionAsync(
             context.Session.Id,
@@ -260,7 +264,9 @@ public sealed class LiveVoiceService(
             LiveVoicePatientIdentityResolver.VoiceFor(
                 LiveVoicePatientIdentityResolver.Resolve(context.Card), LiveVoiceProviders.OpenAi, liveVoice),
             funding,
-            rejected);
+            rejected,
+            mintEcho.Model,
+            mintEcho.Voice);
         await NoteSessionCreatedAsync(LiveVoiceProviders.OpenAi, ct);
 
         return new LiveVoiceOpenAiOfferResponse(
@@ -491,6 +497,8 @@ public sealed class LiveVoiceService(
             providerModel = ProviderEcho(request.ProviderModel),
             providerVoice = ProviderEcho(request.ProviderVoice),
             providerEvent = ProviderEcho(request.ProviderEvent),
+            // The names (never the content) of the events the provider's channel carried, so a missing echo can be traced to the event it should have come in.
+            providerEventTypes = ProviderEventTypeList(request.ProviderEventTypes),
             reportedAt = clock.GetUtcNow(),
         };
         // ClientTurnId is varchar(64): "live-voice-usage:" plus the whole 64-character hash never fitted, so every report was refused (7 Dec 2026).
@@ -512,6 +520,15 @@ public sealed class LiveVoiceService(
 
     /// <summary>A model or voice name as the provider echoed it to the browser: letters, digits and . _ : / - only, at most 80
     /// characters, so a report can never carry free text.</summary>
+    /// <summary>A comma-separated list of provider event names, cleaned and bounded (at most 40 names of 80 characters).</summary>
+    internal static string? ProviderEventTypeList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var names = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(ProviderEcho).Where(n => n is not null).Select(n => n!).Distinct(StringComparer.Ordinal).Take(40).ToArray();
+        return names.Length == 0 ? null : string.Join(',', names);
+    }
+
     internal static string? ProviderEcho(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
@@ -1046,12 +1063,17 @@ public sealed class LiveVoiceService(
         string? endpoint = null,
         string? requestedVoice = null,
         OpenAiFundingKey? funding = null,
-        IReadOnlyList<string>? fundingRejected = null)
+        IReadOnlyList<string>? fundingRejected = null,
+        string? mintEchoModel = null,
+        string? mintEchoVoice = null)
     {
         var audit = new
         {
             provider,
             model,
+            // The provider's own words about this session in its create-call answer (null when the answer carries no such member).
+            mintEchoModel,
+            mintEchoVoice,
             // Which funding account served this session (masked label and last four only, never the key), and which
             // earlier accounts OpenAI refused first. Null when the funding pool is off. fundingAccountId lets the
             // hang-up use the same account's key.
@@ -1581,6 +1603,27 @@ public sealed class LiveVoiceService(
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    /// <summary>The model and voice OpenAI echoes in its answer to the create call (<c>session.model</c>, <c>session.audio.output.voice</c>,
+    /// with <c>model</c> / <c>voice</c> at the top level or in the session as fallbacks). Display evidence only: never an error, never a decision.</summary>
+    internal static (string? Model, string? Voice) ReadOpenAiMintEcho(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            var model = ReadString(root, "session", "model") ?? ReadString(root, "model");
+            var voice = ReadString(root, "session", "audio", "output", "voice")
+                ?? ReadString(root, "session", "voice")
+                ?? ReadString(root, "audio", "output", "voice")
+                ?? ReadString(root, "voice");
+            return (ProviderEcho(model), ProviderEcho(voice));
+        }
+        catch (JsonException)
+        {
+            return (null, null);
         }
     }
 

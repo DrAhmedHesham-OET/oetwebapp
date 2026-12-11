@@ -1411,12 +1411,16 @@ export function useSpeakingRealtimeVoice(
     const type = providerEventType(value).toLowerCase();
     if (type && openAiEventTypesRef.current.size < 50) openAiEventTypesRef.current.add(type);
     // Usage for cost reporting: each response's usage adds up; the session's closing total is kept separately.
-    if (type === 'session.created' || type === 'session.updated') {
+    // GPT-Live announces its session with session.started (the Realtime API's session.created / session.updated never arrive on its
+    // channel: 40 production sessions reported billed seconds and no echo), so every session.* event except a transcript delta, a
+    // usage tick or the close is read, from the session object or from the event itself.
+    if (type.startsWith('session.') && !type.includes('transcript') && !type.includes('usage') && type !== 'session.closed') {
       const session = usageRecord(value.session);
-      const model = session?.model;
-      const voice = usageRecord(usageRecord(session?.audio)?.output)?.voice ?? session?.voice;
+      const model = session?.model ?? value.model;
+      const voice = usageRecord(usageRecord(session?.audio)?.output)?.voice ?? session?.voice
+        ?? usageRecord(usageRecord(value.audio)?.output)?.voice ?? value.voice;
       if (typeof model === 'string' && model) providerEchoRef.current = { ...providerEchoRef.current, model, event: type };
-      if (typeof voice === 'string' && voice) providerEchoRef.current = { ...providerEchoRef.current, voice };
+      if (typeof voice === 'string' && voice) providerEchoRef.current = { ...providerEchoRef.current, voice, event: providerEchoRef.current.event ?? type };
     }
     if (type === 'response.done') {
       const reported = readOpenAiUsage(usageRecord(value.response)?.usage ?? value.usage);
@@ -2187,13 +2191,14 @@ export function useSpeakingRealtimeVoice(
       if (finalSegments.length > 0 && current()) {
         const usage = snapshotUsage(usageSumRef.current, usageFinalRef.current, usageResponsesRef.current, billedSecondsRef.current);
         const echo = providerEchoRef.current;
-        if (usage || echo.model) {
+        if (usage || echo.model || echo.voice) {
           const reported = usage ?? {
             inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, inputAudioTokens: 0, outputAudioTokens: 0, basis: 'sum' as const, responses: 0,
           };
           await Promise.race([
             persistLiveVoiceUsage(sessionId, {
               providerSessionId, ...reported, providerModel: echo.model, providerVoice: echo.voice, providerEvent: echo.event,
+              providerEventTypes: departingEventTypes.length > 0 ? departingEventTypes.join(',') : undefined,
             }).catch(() => undefined),
             delay(2_500),
           ]);

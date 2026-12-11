@@ -80,7 +80,8 @@ public sealed record LiveVoiceUsageRequest(
     double? BilledSeconds = null,
     string? ProviderModel = null,
     string? ProviderVoice = null,
-    string? ProviderEvent = null);
+    string? ProviderEvent = null,
+    string? ProviderEventTypes = null);
 
 public sealed record LiveVoiceUsageResponse(bool Accepted);
 

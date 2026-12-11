@@ -152,6 +152,8 @@ export interface LiveVoiceUsageInput {
   providerModel?: string;
   providerVoice?: string;
   providerEvent?: string;
+  /** Comma-separated names (never content) of the events the provider's channel carried, so a missing echo can be traced. */
+  providerEventTypes?: string;
 }
 
 export function persistLiveVoiceUsage(

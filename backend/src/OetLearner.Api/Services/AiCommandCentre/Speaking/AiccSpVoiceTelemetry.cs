@@ -11,12 +11,13 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 // LiveVoiceService (the mint row when a provider session is created, the usage report when the browser closes it).
 
 /// <summary>One provider session the server created for this Speaking session (a second one means the first provider did not serve to the end).</summary>
-public sealed record AiccSpVoiceLeg(string Provider, string Model, string? EndpointHost, string? RequestedVoice, DateTimeOffset MintedAt, string? FundingSource = null);
+public sealed record AiccSpVoiceLeg(string Provider, string Model, string? EndpointHost, string? RequestedVoice, DateTimeOffset MintedAt, string? FundingSource = null, string? MintEchoModel = null, string? MintEchoVoice = null);
 
 /// <summary>The browser's usage report for one provider: the provider's own echo of its model and voice and the seconds it billed.</summary>
 public sealed record AiccSpVoiceUsage(
     string Provider, string? RequestedModel, string? ProviderModel, string? ProviderVoice, string? ProviderEvent, string Basis, int Responses,
-    long InputTokens, long OutputTokens, long CachedInputTokens, long InputAudioTokens, long OutputAudioTokens, double BilledSeconds, DateTimeOffset? ReportedAt);
+    long InputTokens, long OutputTokens, long CachedInputTokens, long InputAudioTokens, long OutputAudioTokens, double BilledSeconds, DateTimeOffset? ReportedAt,
+    string? ProviderEventTypes = null);
 
 public sealed record AiccSpVoiceSession(
     string SessionId, DateTimeOffset FirstAt, DateTimeOffset LastAt, double ConnectedSeconds, int Turns, IReadOnlyList<AiccSpVoiceLeg> Legs,
@@ -39,8 +40,9 @@ public static class AiccSpVoiceTelemetry
         if (usage.Count == 0) missing.Add("No usage report from the browser (the page closed before it could send one).");
         else
         {
-            if (usage.All(u => string.IsNullOrEmpty(u.ProviderModel))) missing.Add("The provider did not echo its own model name.");
-            if (usage.All(u => string.IsNullOrEmpty(u.ProviderVoice))) missing.Add("The provider did not echo its own voice name.");
+            // The provider's own echo counts whether the browser saw it on the realtime channel or the server read it in the provider's answer to the create call.
+            if (usage.All(u => string.IsNullOrEmpty(u.ProviderModel)) && legs.All(l => string.IsNullOrEmpty(l.MintEchoModel))) missing.Add("The provider did not echo its own model name.");
+            if (usage.All(u => string.IsNullOrEmpty(u.ProviderVoice)) && legs.All(l => string.IsNullOrEmpty(l.MintEchoVoice))) missing.Add("The provider did not echo its own voice name.");
             if (usage.All(u => u.BilledSeconds <= 0)) missing.Add("No provider-billed seconds were reported, so the provider-billed cost cannot be stated, only the app's connected-time estimate.");
         }
 
@@ -89,13 +91,14 @@ public static class AiccSpVoiceTelemetry
 
                 if (root.ValueKind != JsonValueKind.Object) continue;
                 if (row.Role == LiveVoiceService.LiveVoiceSessionRole)
-                    legs.Add(new AiccSpVoiceLeg(Str(root, "provider") ?? provider, Str(root, "model") ?? model, Str(root, "endpointHost"), Str(root, "requestedVoice"), row.CreatedAt, FundingText(root)));
+                    legs.Add(new AiccSpVoiceLeg(Str(root, "provider") ?? provider, Str(root, "model") ?? model, Str(root, "endpointHost"), Str(root, "requestedVoice"), row.CreatedAt, FundingText(root), Str(root, "mintEchoModel"), Str(root, "mintEchoVoice")));
                 else
                     usage.Add(new AiccSpVoiceUsage(
                         Str(root, "provider") ?? provider, Str(root, "requestedModel"), Str(root, "providerModel"), Str(root, "providerVoice"), Str(root, "providerEvent"),
                         Str(root, "basis") ?? "sum", (int)Math.Min(int.MaxValue, Num(root, "responses")), (long)Num(root, "inputTokens"), (long)Num(root, "outputTokens"),
                         (long)Num(root, "cachedInputTokens"), (long)Num(root, "inputAudioTokens"), (long)Num(root, "outputAudioTokens"), Num(root, "billedSeconds"),
-                        root.TryGetProperty("reportedAt", out var at) && at.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(at.GetString(), out var parsed) ? parsed : null));
+                        root.TryGetProperty("reportedAt", out var at) && at.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(at.GetString(), out var parsed) ? parsed : null,
+                        Str(root, "providerEventTypes")));
             }
 
             if (legs.Count == 0 && usage.Count == 0 && !statBySession.ContainsKey(id)) continue;
