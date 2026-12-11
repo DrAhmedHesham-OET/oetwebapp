@@ -35,6 +35,7 @@
 //   paper-compare  (closeout 11 Dec 2026, W1) read only: the two Paper attempts of the persistent QA learner (QA_VERSION_ID = two attempt ids, else the 460 / 430 pair of run 48741085006) compared on the exact graded text, task and case-note snapshots, rule pack and model versions, criterion scores, the review's own before/after and every finding
 //   pharmacy-learner  (W2) read only: both Pharmacy tasks and their Stimulus PDFs as the persistent Paper QA learner sees them
 //   vet-writing-status  (W3) read only: Veterinary Course Materials folders and audiences, Command Centre Writing assets, practice tasks and assessment packs
+//   w1-repeat       (W1) paid, owner-approved in chat 11 Dec 2026 (about USD 3): the same stored letter text graded twice with and twice without one extra blank line, interleaved, through the letter test. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
@@ -65,7 +66,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -2381,6 +2382,39 @@ async function vetWritingStatus() {
   check('V5', `Veterinary assessment packs: ${list.length} (${list.filter((p) => String(p.status).toLowerCase() === 'approved').length} approved)`, 'INFO');
 }
 
+// W1 controlled check (owner approved in chat on 11 Dec 2026, about USD 3). The 1-page and 2-page Paper attempts of one letter reached the grader with the same
+// words; the only difference was one extra blank line. This grades that exact stored text through the letter test (the website engine, no submission written):
+// two runs with the blank line and two without, interleaved so the time of day cannot line up with one variant. It stops before any call if four assessments
+// would exceed the cap (QA_MAX_USD, default 3.2). The text comes from the temporary secret QA_W1_INPUT { taskText, caseNotes, withBlank, withoutBlank }.
+async function w1Repeat() {
+  let input = null;
+  try { input = JSON.parse(process.env.QA_W1_INPUT || 'null'); } catch { input = null; }
+  if (!input || !input.taskText || !input.caseNotes || !input.withBlank || !input.withoutBlank) {
+    check('W1R0', 'needs the temporary secret QA_W1_INPUT (taskText, caseNotes, withBlank, withoutBlank); nothing was called', 'BLOCKED');
+    return;
+  }
+  const blankDiff = String(input.withBlank).split('\n').length - String(input.withoutBlank).split('\n').length;
+  const sameWords = words(input.withBlank) === words(input.withoutBlank);
+  check('W1R0', 'texts: ' + words(input.withBlank) + ' vs ' + words(input.withoutBlank) + ' words, ' + blankDiff + ' extra line break(s) in the first', sameWords && blankDiff === 1 ? 'PASS' : 'FAIL');
+  if (!sameWords || blankDiff !== 1) return;
+  const estimates = await admin.get(AICC + '/writing/assess/estimates');
+  const each = Number(estimates?.full?.usd ?? 0);
+  const cap = Number(process.env.QA_MAX_USD || 3.2);
+  const affordable = each > 0 && each * 4 <= cap;
+  check('W1R1', 'estimate per full assessment ' + usd(each) + '; four runs ' + usd(each * 4) + '; cap ' + usd(cap), affordable ? 'PASS' : 'BLOCKED');
+  if (!affordable) return;
+  const plan = [['A1', 'with blank line', input.withBlank], ['B1', 'without blank line', input.withoutBlank], ['A2', 'with blank line', input.withBlank], ['B2', 'without blank line', input.withoutBlank]];
+  report.data.w1Repeat = { estimatePerRun: each, runs: [] };
+  for (const [ref, variant, text] of plan) {
+    say('--- ' + ref + ': ' + variant + ' ---');
+    const run = await assess('W1-' + ref, { profession: 'medicine', letterType: 'LT-RR', taskText: input.taskText, caseNotes: input.caseNotes, letterText: text, label: 'QA W1 repeat ' + ref + ' ' + RUN_KEY });
+    const r = run?.result;
+    report.data.w1Repeat.runs.push({ ref, variant, id: run?.id, status: run?.status, score: r?.estimatedScaledScore, raw: r?.rawTotal, criteria: (r?.criteria ?? []).map((c) => c.code + ':' + c.score), primary: r?.primary ? { score: r.primary.estimatedScaledScore, raw: r.primary.rawTotal } : null, reviewStatus: r?.reviewStatus, findings: (r?.findings ?? []).map((f) => f.severity + '/' + f.criterion + '/' + f.category), cost: run?.cost });
+  }
+  say('--- summary (final score; first grade before the second review) ---');
+  for (const x of report.data.w1Repeat.runs) say('  ' + x.ref + ' ' + x.variant + ': final ' + x.score + ' raw ' + x.raw + '; first grade ' + (x.primary ? x.primary.score + ' raw ' + x.primary.raw : 'n/a') + '; ' + x.criteria.join(' '));
+}
+
 // W4: what a successfully reviewed Writing task cost, from the Command Centre's own ledger and job records. Read only. Billed (a provider-reported charge on a cash or credit
 // account), subscription-equivalent (the API-equivalent price of a subscription call, not cash) and estimate (no provider charge recorded) are kept apart. Repeated work and
 // failed calls are counted as retries; a step that was charged twice for the same successful call is listed as a possible duplicate.
@@ -2552,6 +2586,7 @@ const PHASES = {
   'pharmacy-learner': pharmacyLearner,
   'vet-writing-status': vetWritingStatus,
   'writing-cost-report': writingCostReport,
+  'w1-repeat': w1Repeat,
   inventory,
   'owner-review-check': ownerReviewCheck,
   'coverage-sweep': coverageSweep,

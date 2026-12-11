@@ -46,6 +46,7 @@ on:
           - pharmacy-learner
           - vet-writing-status
           - writing-cost-report
+          - w1-repeat
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait. live-voice-telemetry: one Speaking session id (blank = the last 30 days)'
         required: false
@@ -137,6 +138,7 @@ jobs:
           PAPER_QA_LEARNER_PASSWORD: ${{ secrets.PAPER_QA_LEARNER_PASSWORD }}
           PAPER_QA_LEARNER_DEVICE_ID: ${{ secrets.PAPER_QA_LEARNER_DEVICE_ID }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
+          QA_W1_INPUT: ${{ secrets.QA_W1_INPUT }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
           QA_MARK_VERSION_ID: ${{ github.event.inputs.version_id }}
