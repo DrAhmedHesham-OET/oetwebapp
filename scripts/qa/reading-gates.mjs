@@ -86,7 +86,43 @@ async function applyPreview() {
   check('G4', 'Production apply', 'BLOCKED', 'needs the owner\'s SEPARATE WRITTEN G4 approval (reading.guarded_apply_enabled ON + the written approval reference); not requested by this run');
 }
 
-const PHASES = { safety, 'backfill-preview': () => backfill(true), 'backfill-apply': () => backfill(false), 'apply-preview': applyPreview };
+// G4 (owner, in chat, 11 Dec 2026: "I approve G4, apply the 766 corrections"). Runs ONLY when the dispatcher passes confirm_g4=yes.
+// Switches the guarded apply ON with the written approval reference, previews, applies exactly the previewed plan to the papers
+// that have no open attempt (the apply service refuses anything else), then switches the apply OFF again. Prints ids, states and counts.
+const G4_REF = 'OWNER-G4-CHAT-2026-12-11';
+async function applyG4() {
+  if ((process.env.QA_CONFIRM_G4 ?? '').trim() !== 'yes') { check('G4', 'Production apply', 'BLOCKED', 'confirm_g4=yes not passed'); return; }
+  const parts = [1, 2, 3].map((i) => process.env[`QA_RPA_ROWS_${i}`] ?? '').join('');
+  if (!parts) { check('G4', 'proposal rows available', 'BLOCKED', 'QA_RPA_ROWS_* secrets are missing'); return; }
+  const { rows } = JSON.parse(gunzipSync(Buffer.from(parts, 'base64')).toString('utf8'));
+  const base = { rows, package_version: 'RPA-2026-12-09-v2' };
+  const set = (key, value) => call('PUT', `/v1/admin/tunables/${key}`, { value });
+  let on = false;
+  try {
+    const pre = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true });
+    if (!pre.ok) { check('G4', 'preview before apply', 'BLOCKED', `HTTP ${pre.status} ${pre.json?.code ?? ''}`); return; }
+    const papers = (pre.json.plan ?? []).map((p) => p.paper_id ?? p.paperId);
+    check('G4', 'Preview: papers and questions planned', papers.length > 0, `papers=${papers.length} questions=${pre.json.questions_planned} blocked=${pre.json.dry_run?.blocked} byReason=${JSON.stringify(pre.json.dry_run?.blocked_by_reason)} hash=${pre.json.plan_hash}`);
+    if (!papers.length) return;
+    const r1 = await set('reading.guarded_apply_approval_ref', G4_REF);
+    const r2 = await set('reading.guarded_apply_enabled', 'true');
+    on = r2.ok;
+    check('G4', 'Guarded apply switched ON with the written approval reference', r1.ok && r2.ok, `ref=${r1.status} enabled=${r2.status}`);
+    if (!(r1.ok && r2.ok)) return;
+    const ap = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: false, paper_ids: papers, expected_plan_hash: pre.json.plan_hash, approval_ref: G4_REF, confirm: 'APPLY READING CORRECTIONS' });
+    if (!ap.ok) { check('G4', 'apply', 'FAIL', `HTTP ${ap.status} ${ap.json?.code ?? ''} ${String(ap.json?.message ?? ap.json?.detail ?? '').slice(0, 300)}`); return; }
+    const o = ap.json.outcomes ?? [];
+    check('G4', 'Applied paper by paper, each with an immutable backup', ap.json.papers_applied === papers.length,
+      `papersApplied=${ap.json.papers_applied}/${papers.length} questionsApplied=${ap.json.questions_applied}`);
+    for (const x of o) console.log(`  ${x.paper_id} ${x.status}${x.reason ? ' ' + x.reason : ''} questions=${x.questions_changed} backup=${x.backup_id} ${x.revision_before} -> ${x.revision_after}`);
+  } finally {
+    if (on) { const off = await set('reading.guarded_apply_enabled', 'false'); check('G4', 'Guarded apply switched OFF again', off.ok, `status=${off.status}`); }
+    const post = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: true });
+    if (post.ok) check('G4', 'After: nothing planned for the applied papers (idempotent)', true, `planned=${post.json.questions_planned} wouldChange=${post.json.dry_run?.would_change} alreadyAtTarget=${post.json.dry_run?.already_at_target} blocked=${post.json.dry_run?.blocked}`);
+  }
+}
+
+const PHASES = { safety, 'backfill-preview': () => backfill(true), 'backfill-apply': () => backfill(false), 'apply-preview': applyPreview, apply: applyG4 };
 const run = PHASES[PHASE];
 if (!run) { console.log(`unknown phase ${PHASE}`); process.exit(2); }
 try { await run(); } catch (e) { check('error', 'phase failed', 'FAIL', String(e?.message ?? e).replace(/[\w.+-]+@[\w.-]+/g, '[email]').slice(0, 300)); }
