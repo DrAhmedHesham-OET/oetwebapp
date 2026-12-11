@@ -307,7 +307,7 @@ builder.Services.AddHttpClient(ProxycheckIpIntelligenceService.HttpClientName, c
 builder.Services.AddHttpClient(TurnstileVerifier.HttpClientName, client =>
 {
     client.BaseAddress = new Uri("https://challenges.cloudflare.com/");
-    client.Timeout = TimeSpan.FromSeconds(5);
+    client.Timeout = TimeSpan.FromSeconds(8);
 }).RemoveAllLoggers();
 builder.Services.AddScoped<ITurnstileVerifier, TurnstileVerifier>();
 builder.Services.AddScoped<IpinfoIpIntelligenceService>();

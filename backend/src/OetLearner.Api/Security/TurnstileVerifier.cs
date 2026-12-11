@@ -75,12 +75,27 @@ public sealed class TurnstileVerifier(
         var secret = (await settingsProvider.GetAsync(ct)).Turnstile.SecretKey;
         if (string.IsNullOrWhiteSpace(secret)) return TurnstileResult.NotEnforced;
 
+        // One idempotency key per verification, reused by every retry below: Cloudflare then treats a retry of the same token as the same
+        // call (not a replay), so a transient provider hiccup never burns the learner's single-use token.
+        var idempotencyKey = Guid.NewGuid().ToString("N");
+        var attempts = Math.Clamp(Tunables.TurnstileVerifyAttempts.Value, 1, 4);
+        TurnstileResult result = TurnstileResult.Fail("provider_unavailable");
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            result = await AttemptAsync(secret, token, idempotencyKey, remoteIp, ct);
+            if (result.Code != "provider_unavailable") break;
+            if (attempt < attempts) await Task.Delay(250 * attempt, ct);
+        }
+        return result;
+    }
+
+    private async Task<TurnstileResult> AttemptAsync(string secret, string token, string idempotencyKey, string? remoteIp, CancellationToken ct)
+    {
         var form = new List<KeyValuePair<string, string>>
         {
             new("secret", secret),
             new("response", token),
-            // A fresh idempotency key per verification; a retry of the same HTTP call is not a replay of the token.
-            new("idempotency_key", Guid.NewGuid().ToString("N")),
+            new("idempotency_key", idempotencyKey),
         };
         if (!string.IsNullOrWhiteSpace(remoteIp)) form.Add(new("remoteip", remoteIp));
 
@@ -165,7 +180,8 @@ public sealed class TurnstileEndpointFilter(string surface, string action, bool 
         var result = await verifier.VerifyAsync(surface, token, action, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted);
         if (result.Passed) return await next(context);
 
-        if (result.Code == "provider_unavailable" && failOpenWhenProviderDown) return await next(context);
+        var failOpen = failOpenWhenProviderDown && (surface != TurnstileSurfaces.SignUp || Tunables.TurnstileSignUpFailOpen.Value);
+        if (result.Code == "provider_unavailable" && failOpen) return await next(context);
 
         throw Refusal(result.Code);
     }

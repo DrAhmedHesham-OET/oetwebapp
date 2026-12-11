@@ -259,6 +259,15 @@ public static partial class Tunables
         "security.turnstile_signup", AreaSecurity, "Turnstile on sign-up",
         "Require a Turnstile token to create an account (default on).", true);
 
+    public static readonly Tunable<bool> TurnstileSignUpFailOpen = Bool(
+        "security.turnstile_signup_fail_open", AreaSecurity, "Sign-up stays open when Cloudflare cannot be reached",
+        "On (default): if the Turnstile server check itself cannot be completed (Cloudflare unreachable, slow or rejecting our secret key), a new learner can still register, so a provider problem never blocks sign-ups; the failure is logged. A missing, invalid, expired or reused token is always refused. Off: sign-up is refused until the check can be made.", true);
+
+    public static readonly Tunable<int> TurnstileVerifyAttempts = Int(
+        "security.turnstile_verify_attempts", AreaSecurity, "Turnstile server-check attempts",
+        "How many times the server asks Cloudflare to verify one token when Cloudflare is slow or errors (the same token and idempotency key are reused, so it is never counted as a replay). Default 2.",
+        2, 1, 4, "attempts");
+
     public static readonly Tunable<bool> TurnstileOnSignIn = Bool(
         "security.turnstile_signin", AreaSecurity, "Turnstile on sign-in",
         "Require a Turnstile token to sign in with a password (default OFF, owner brief 10 Dec 2026, so a paid learner or an app is never locked out of ordinary sign-in; the other sign-in protections stay on). Switch it on here if a sign-in attack needs it. When on and Cloudflare itself cannot be reached, sign-in is allowed; a missing or invalid token is always refused.", false);

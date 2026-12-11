@@ -18,7 +18,8 @@ public static class AuthEndpoints
                 => Results.Ok(await service.RegisterLearnerAsync(request, ct)))
             .AllowAnonymous()
             .RequireRateLimiting("AuthBruteforce")
-            .RequireTurnstile(TurnstileSurfaces.SignUp, "register");
+            // Cloudflare being slow or down must never stop a new learner registering (admin switch security.turnstile_signup_fail_open).
+            .RequireTurnstile(TurnstileSurfaces.SignUp, "register", failOpenWhenProviderDown: true);
 
         // Public, secret-free: the browser needs to know whether (and with which site key) to show the Turnstile widget.
         auth.MapGet("/turnstile-config", async (ITurnstileVerifier turnstile, Services.Settings.IRuntimeSettingsProvider settings, CancellationToken ct) =>
