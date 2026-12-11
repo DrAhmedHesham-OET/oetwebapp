@@ -82,14 +82,14 @@ public sealed class TurnstileVerifier(
         TurnstileResult result = TurnstileResult.Fail("provider_unavailable");
         for (var attempt = 1; attempt <= attempts; attempt++)
         {
-            result = await AttemptAsync(secret, token, idempotencyKey, remoteIp, ct);
+            result = await AttemptAsync(secret, token, expectedAction, idempotencyKey, remoteIp, ct);
             if (result.Code != "provider_unavailable") break;
             if (attempt < attempts) await Task.Delay(250 * attempt, ct);
         }
         return result;
     }
 
-    private async Task<TurnstileResult> AttemptAsync(string secret, string token, string idempotencyKey, string? remoteIp, CancellationToken ct)
+    private async Task<TurnstileResult> AttemptAsync(string secret, string token, string expectedAction, string idempotencyKey, string? remoteIp, CancellationToken ct)
     {
         var form = new List<KeyValuePair<string, string>>
         {
