@@ -11,6 +11,9 @@ namespace OetLearner.Api.Endpoints;
 /// limited; the code send / verify routes use the same limiters as the account email codes. Orders, payments and fulfilment
 /// stay on the existing billing routes: this file adds no second order or payment system.
 /// </summary>
+/// <summary>The browser's Google Analytics ids, consent and (optionally) campaign keys to merge onto its own unpaid order.</summary>
+public sealed record AdsAttributionStampRequest(Dictionary<string, string?>? Attribution);
+
 public static class AdsFunnelEndpoints
 {
     public static IEndpointRouteBuilder MapAdsFunnelEndpoints(this IEndpointRouteBuilder app)
@@ -68,6 +71,12 @@ public static class AdsFunnelEndpoints
         // 7.7 What every payment route really charges for this order (display only).
         learner.MapGet("/billing/quote/{quoteId}/payable-options", async (string quoteId, HttpContext http, LearnerService service, CancellationToken ct)
                 => Results.Ok(await service.GetPayableOptionsAsync(UserId(http), quoteId, ct)))
+            .RequireRateLimiting("PerUser");
+
+        // Closeout 11 Dec 2026: the browser re-stamps its Google Analytics ids and consent on the learner's own order just before the gateway
+        // redirect (allow-listed keys only; the stored campaign is kept). Idempotent, never changes a price, a status or a payment.
+        learner.MapPost("/billing/quote/{quoteId}/attribution", async (string quoteId, AdsAttributionStampRequest request, HttpContext http, LearnerService service, CancellationToken ct)
+                => Results.Ok(new { stamped = await service.StampQuoteAttributionAsync(UserId(http), quoteId, request.Attribution, ct) }))
             .RequireRateLimiting("PerUser");
 
         // 7.9 Complete my registration (activates the orders held for it).

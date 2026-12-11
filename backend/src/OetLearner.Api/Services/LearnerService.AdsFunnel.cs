@@ -19,6 +19,22 @@ public partial class LearnerService
 {
     private static readonly string[] AdsOrderSources = ["ads_page", "website", "app"];
 
+    /// <summary>
+    /// The attribution stamp just before the gateway redirect (closeout 11 Dec 2026): refreshes the Google Analytics ids and consent the browser
+    /// holds NOW on the learner's own order, and keeps the campaign already stored. Only the learner's own quote that has not been paid yet.
+    /// </summary>
+    public async Task<bool> StampQuoteAttributionAsync(string userId, string quoteId, IReadOnlyDictionary<string, string?>? attribution, CancellationToken ct)
+    {
+        if (attribution is null || attribution.Count == 0) return false;
+        var quote = await db.BillingQuotes.FirstOrDefaultAsync(q => q.Id == quoteId && q.UserId == userId, ct);
+        if (quote is null || quote.Status != BillingQuoteStatus.Created) return false;
+        var merged = AdsAttribution.Merge(quote.AttributionJson, attribution);
+        if (merged is null || string.Equals(merged, quote.AttributionJson, StringComparison.Ordinal)) return false;
+        quote.AttributionJson = merged;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private async Task<BillingQuoteResponse> ApplyAdsQuoteContextAsync(
         string userId, BillingQuoteRequest request, BillingQuoteResponse response, CancellationToken ct)
     {
@@ -33,7 +49,9 @@ public partial class LearnerService
             changed = true;
         }
 
-        if (request.Attribution is { Count: > 0 } && AdsAttribution.ToJson(request.Attribution) is { } attributionJson)
+        // Merged, never overwritten (closeout 11 Dec 2026): a later request without campaign keys must not erase the campaign already stored.
+        if (request.Attribution is { Count: > 0 } && AdsAttribution.Merge(quote.AttributionJson, request.Attribution) is { } attributionJson
+            && !string.Equals(attributionJson, quote.AttributionJson, StringComparison.Ordinal))
         {
             quote.AttributionJson = attributionJson;
             changed = true;

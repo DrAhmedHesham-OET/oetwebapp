@@ -275,9 +275,12 @@ export function gaClientId(): string | null {
 /** Google Analytics session id from the stream cookie (`_ga_XXXX`, "GS2.1.s1700000000$o1..."). */
 export function gaSessionId(): string | null {
   const stream = state.ga4Id.replace(/^G-/, '');
-  if (!stream) return null;
-  const match = (readCookie(`_ga_${stream}`) ?? '').match(/\.s(\d+)/);
-  return match ? match[1] : null;
+  const named = stream ? (readCookie(`_ga_${stream}`) ?? '').match(/\.s(\d+)/) : null;
+  if (named) return named[1];
+  // The tag may not have been configured yet on a freshly loaded page (the id is then unknown): any GA4 stream cookie holds the session.
+  if (typeof document === 'undefined') return null;
+  const anyStream = document.cookie.match(/(?:^|;\s*)_ga_[A-Za-z0-9]+=[^;]*?\.s(\d+)/);
+  return anyStream ? anyStream[1] : null;
 }
 
 export function setGaUserId(userId: string | null): void {

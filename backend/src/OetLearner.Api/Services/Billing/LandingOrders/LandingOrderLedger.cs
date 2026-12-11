@@ -531,7 +531,9 @@ public sealed class LandingOrderLedgerService(
                 utmSource,
                 utmMedium,
                 hasClickId,
-                attributed ? "present" : "missing",
+                // "landing_only": the order has a recorded landing page but no campaign parameter or click id, i.e. the visitor genuinely arrived without one.
+                // "missing": nothing was recorded at all (never had a campaign is then not distinguishable from lost).
+                attributed ? "present" : (attribution.ContainsKey("landingPath") || attribution.ContainsKey("first_landing") ? "landing_only" : "missing"),
                 proof?.Id,
                 proof?.Status,
                 !string.IsNullOrWhiteSpace(proof?.ProofUrl),

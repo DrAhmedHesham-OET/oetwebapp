@@ -402,6 +402,8 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
           <div>{row.original.sourceLabel}</div>
           {row.original.attributionStatus === 'missing' && row.original.paymentStatus !== 'awaiting_payment' ? (
             <Badge variant="warning" size="sm">Campaign not recorded</Badge>
+          ) : row.original.attributionStatus === 'landing_only' && row.original.paymentStatus !== 'awaiting_payment' ? (
+            <Badge variant="muted" size="sm">No campaign parameters</Badge>
           ) : (
             <div className="text-xs text-admin-fg-muted">
               {[row.original.utmSource, row.original.utmMedium, row.original.campaign].filter(Boolean).join(' / ') || '-'}
@@ -684,7 +686,7 @@ function OrderDetail({ detail, busy, clickIds, onResend, onInvoice, onClickIds, 
         <Field label="Created">{when(row.createdAt)}</Field>
         <Field label="Payment confirmed">{when(row.paidAt)}</Field>
         <Field label="Source">{row.sourceLabel}</Field>
-        <Field label="Campaign">{row.campaign ?? (row.attributionStatus === 'missing' ? 'Not recorded' : '-')}</Field>
+        <Field label="Campaign">{row.campaign ?? (row.attributionStatus === 'missing' ? 'Not recorded' : row.attributionStatus === 'landing_only' ? 'Arrived without campaign parameters' : '-')}</Field>
         <Field label="Registration e-mail">{EMAIL_STATUS[row.registrationEmail] ?? row.registrationEmail}{row.registrationEmailAt ? ` (${when(row.registrationEmailAt)})` : ''}</Field>
         <Field label="Google Analytics purchase">
           {ANALYTICS_STATUS[row.analytics.ga4] ?? row.analytics.ga4}{row.analytics.ga4Note ? ` - ${row.analytics.ga4Note}` : ''}

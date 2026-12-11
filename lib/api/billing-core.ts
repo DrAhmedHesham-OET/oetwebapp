@@ -256,6 +256,21 @@ export async function fetchBillingChangePreview(targetPlanId: string): Promise<B
   };
 }
 
+/**
+ * Re-stamps the Google Analytics ids and consent the browser holds NOW on the learner's own unpaid order, just before the gateway redirect
+ * (closeout 11 Dec 2026). The stored campaign is kept by the server. Best effort: it never blocks or delays a payment on failure.
+ */
+export async function stampQuoteAttribution(quoteId: string): Promise<void> {
+  try {
+    await apiRequest<ApiRecord>(`/v1/billing/quote/${encodeURIComponent(quoteId)}/attribution`, {
+      method: 'POST',
+      body: JSON.stringify({ attribution: withOrderAttribution({}) }),
+    });
+  } catch {
+    // The order already carries what was stamped when it was prepared.
+  }
+}
+
 export async function createBillingCheckoutSession(input: {
   productType: BillingProductType;
   quantity: number;
@@ -268,6 +283,7 @@ export async function createBillingCheckoutSession(input: {
   idempotencyKey?: string;
   beneficiary?: BillingBeneficiary | null;
 }): Promise<{ checkoutUrl: string; checkoutSessionId: string; quoteId?: string | null; totalAmount?: number; currency?: string; clientSecret?: string | null; gateway?: string }> {
+  if (input.quoteId) await stampQuoteAttribution(input.quoteId);
   const response = await apiRequest<ApiRecord>('/v1/billing/checkout-sessions', {
     method: 'POST',
     body: JSON.stringify({

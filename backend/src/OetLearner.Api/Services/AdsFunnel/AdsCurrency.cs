@@ -243,6 +243,40 @@ public static class AdsAttribution
         return clean;
     }
 
+    private static readonly string[] CampaignKeys =
+    [
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "landingPath", "referrer",
+    ];
+
+    private static readonly string[] CampaignIdentityKeys =
+    [
+        "utm_source", "utm_medium", "utm_campaign", "utm_id", "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid",
+    ];
+
+    /// <summary>
+    /// What a later request adds to an order's stored attribution (closeout 11 Dec 2026): a request that carries a campaign or click id replaces the
+    /// stored campaign set (a new visit is a new campaign, never a mix of two), while a request that carries none (the review page re-opened in a
+    /// new tab, the stamp just before the gateway) keeps the stored campaign and only refreshes the Google Analytics ids, consent and first-touch keys.
+    /// Nothing is ever invented: a key absent from both stays absent.
+    /// </summary>
+    public static string? Merge(string? existingJson, IReadOnlyDictionary<string, string?>? incoming)
+    {
+        var fresh = Clean(incoming);
+        Dictionary<string, string> existing = new(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(existingJson))
+        {
+            try { existing = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(existingJson) ?? existing; }
+            catch (System.Text.Json.JsonException) { existing = new(StringComparer.Ordinal); }
+        }
+        if (fresh.Keys.Any(k => CampaignIdentityKeys.Contains(k, StringComparer.Ordinal)))
+        {
+            foreach (var key in CampaignKeys) existing.Remove(key);
+        }
+        foreach (var (key, value) in fresh) existing[key] = value;
+        return ToJson(existing.ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.Ordinal));
+    }
+
     /// <summary>JSON of the cleaned attribution, or null when nothing is left or it exceeds 4096 characters.</summary>
     public static string? ToJson(IReadOnlyDictionary<string, string?>? attribution)
     {

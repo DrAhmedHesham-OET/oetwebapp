@@ -112,7 +112,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     private sealed record Order(
         Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt,
         bool FromAdsPage = false, string? Fbclid = null, string? Ttclid = null, DateTimeOffset? QuoteCreatedAt = null,
-        string? GaClientId = null, string? GaSessionId = null, bool? AnalyticsConsent = null);
+        string? GaClientId = null, string? GaSessionId = null, bool? AnalyticsConsent = null, string? GatewayTxId = null);
 
     /// <summary>The IDs and secrets of every destination for one pass (a missing one means that destination is not ready).</summary>
     private sealed record Creds(string MetaPixel, string? MetaToken, string Ga4Id, string? Ga4Secret, string TikTokPixel, string? TikTokToken);
@@ -157,7 +157,17 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     /// </summary>
     private static MarketingContext? EffectiveAnalyticsContext(MarketingContext? stored, Order order)
     {
-        if (stored is not null && !string.IsNullOrWhiteSpace(stored.GaClientId)) return stored;
+        if (stored is not null && !string.IsNullOrWhiteSpace(stored.GaClientId))
+        {
+            // Consent stays the learner's latest (a withdrawal is honoured), but the browser session the order was placed in is the one the sale
+            // belongs to: a later page view, another browser or the return from the gateway must not move the purchase to a different session.
+            if (!string.IsNullOrWhiteSpace(order.GaClientId) && !string.IsNullOrWhiteSpace(order.GaSessionId))
+            {
+                stored.GaClientId = order.GaClientId;
+                stored.GaSessionId = order.GaSessionId;
+            }
+            return stored;
+        }
         if (stored is null && order.AnalyticsConsent is null && string.IsNullOrWhiteSpace(order.GaClientId)) return null;
 
         var ctx = stored ?? new MarketingContext { Analytics = order.AnalyticsConsent == true };
@@ -244,7 +254,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 QuoteCreatedAt: quote?.CreatedAt,
                 GaClientId: AttributionValue(quote?.AttributionJson, "ga_client_id"),
                 GaSessionId: AttributionValue(quote?.AttributionJson, "ga_session_id"),
-                AnalyticsConsent: ConsentValue(quote?.AttributionJson, "consent_analytics")));
+                AnalyticsConsent: ConsentValue(quote?.AttributionJson, "consent_analytics"),
+                GatewayTxId: t.GatewayTransactionId));
         }
 
         var tally = new int[5];
@@ -265,7 +276,9 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 .ToListAsync(ct);
             foreach (var refund in refunds)
             {
-                var order = orders.FirstOrDefault(o => o.TxId.ToString() == refund.PaymentTransactionId);
+                // The refund service stores the gateway's own transaction id, the Whop sweep the row id: match either (closeout 11 Dec 2026).
+                var order = orders.FirstOrDefault(o => o.TxId.ToString() == refund.PaymentTransactionId
+                    || (!string.IsNullOrEmpty(o.GatewayTxId) && o.GatewayTxId == refund.PaymentTransactionId));
                 if (order is null) continue;
                 var purchaseRow = await db.AnalyticsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == MarketingIds.OutboxId("g", "p", order.OrderKey), ct);
                 var purchaseSent = purchaseRow?.EventName == MarketingIds.Sent;
@@ -347,7 +360,16 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             }
         }
 
-        if (skip is not null)
+        // The browser may simply not have reported its consent / client id yet (closeout 11 Dec 2026): hold the send for a while, never skip it for good at once.
+        var contextMissing = skipReason is null && skip is not null && (skip.StartsWith("No analytics consent", StringComparison.Ordinal)
+            || skip.StartsWith("No Google Analytics client ID", StringComparison.Ordinal) || skip.StartsWith("No marketing consent", StringComparison.Ordinal));
+        if (contextMissing && now - order.PaidAt < TimeSpan.FromMinutes(Tunables.MarketingContextWaitMinutes.Value))
+        {
+            payload.LastError = "waiting_for_browser_context";
+            payload.NextAttemptAt = now + TimeSpan.FromMinutes(10);
+            tally[3]++;
+        }
+        else if (skip is not null)
         {
             payload.Reason = skip;
             row.EventName = MarketingIds.Skipped;

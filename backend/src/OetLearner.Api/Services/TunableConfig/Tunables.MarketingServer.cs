@@ -72,4 +72,9 @@ public static partial class Tunables
         "marketing.sender_max_attempts", AreaMarketing, "Send attempts before giving up",
         "A send that keeps failing is retried with growing waits, then marked dead with its last error.",
         6, 1, 20, "attempts");
+
+    public static readonly Tunable<int> MarketingContextWaitMinutes = Int(
+        "marketing.sender_context_wait_minutes", AreaMarketing, "Wait for the browser context before skipping a send",
+        "When a purchase has no analytics consent or Google client ID recorded yet (the browser has not reported it), the send is held and retried every 10 minutes for this long after the payment instead of being skipped for good. 0 = skip at once. Default 120.",
+        120, 0, 1440, "minutes");
 }

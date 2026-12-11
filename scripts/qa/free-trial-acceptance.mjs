@@ -583,6 +583,8 @@ export function createAcceptance({ report, check }) {
 
   // READ-ONLY. The three Speaking cards of every profession read as the learner's card would: owning profession tag, candidate role, other party,
   // setting, topic and status, judged on the card's content (candidate role) as well as its label. Prints the published cards of any failing profession.
+  const CUE_WORDS = { gp: /\bgp\b/g, doctor: /\bdoctors?\b/g, general_practitioner: /general practitioner/g, prescribe: /prescrib/g, diagnose: /diagnos/g, refer_on: /\brefer(?:ral|red)?\b/g, specialist: /specialist/g, examine: /\bexamin/g, investigations: /investigation|blood test|scan\b/g };
+
   async function speakingAudit() {
     const items = ((await admin.get(`${BASE}/content`)).items ?? []).filter((i) => i.skill === 'speaking' && i.active && i.qualityApproved && i.published);
     const rows = [];
@@ -592,13 +594,18 @@ export function createAcceptance({ report, check }) {
       for (const it of mine) {
         const r = await admin.get(`/v1/admin/speaking/role-play-cards/${it.contentId}`).catch((e) => ({ error: safe(e) }));
         const c = r.card ?? r;
-        cards.push({ id: String(it.contentId), catalogId: it.id, tag: c.professionId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, topic: c.clinicalTopic, title: c.scenarioTitle, status: c.status, error: r.error });
+        // Content cues (closeout 11 Dec 2026): counts of doctor/GP-framed words in the candidate card, never the text itself, so a card that reads like a GP
+        // consultation can be told from a nursing, pharmacy or allied-health card even when it carries the right tag and role. A topic such as paediatrics is not a cue.
+        const text = [c.scenarioTitle, c.setting, c.candidateRole, c.interlocutorRole, c.background, ...(Array.isArray(c.tasks) ? c.tasks : []), c.task1, c.task2, c.task3, c.task4, c.task5]
+          .filter((x) => typeof x === 'string' && x).join(' ').toLowerCase();
+        const cues = Object.entries(CUE_WORDS).map(([k, re]) => [k, (text.match(re) ?? []).length]).filter(([, n]) => n > 0).map(([k, n]) => `${k}x${n}`).join('+');
+        cards.push({ id: String(it.contentId), catalogId: it.id, tag: c.professionId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, topic: c.clinicalTopic, title: c.scenarioTitle, status: c.status, age: c.patientAge, cues, error: r.error });
       }
       const rule = ROLE_RULE[profession];
       const bad = cards.filter((c) => c.error || c.tag !== profession || !(rule?.test(`${c.role ?? ''}`)));
       rows.push({ profession, cards, bad });
       check(`SP-${profession}`, `${profession}: three Speaking cards, each owned by ${profession} and written for its candidate role`, cards.length === 3 && bad.length === 0,
-        cards.map((c) => `[${c.id.slice(0, 8)} tag=${c.tag} role=${c.role} other=${c.other} setting=${c.setting} topic=${c.topic}${c.error ? ' ERROR ' + c.error : ''}]`).join(' '));
+        cards.map((c) => `[${c.id.slice(0, 8)} tag=${c.tag} role=${c.role} other=${c.other} setting=${c.setting} topic=${c.topic} age=${c.age ?? '-'} cues=${c.cues || 'none'}${c.error ? ' ERROR ' + c.error : ''}]`).join(' '));
     }
     report.data.speakingAudit = rows.map((r) => ({ profession: r.profession, ids: r.cards.map((c) => c.id), bad: r.bad.map((c) => c.id) }));
     for (const failing of rows.filter((r) => r.bad.length)) {
@@ -663,10 +670,11 @@ export function createAcceptance({ report, check }) {
       hard('CO-10', 'the learner\'s own claim (no challenge) creates exactly 600 credits', c1.ok && sc?.state === 'granted' && sc?.allocation === 600 && sc?.balance === 600, `HTTP ${c1.status} ${c1.code ?? ''}; ${JSON.stringify(money(sc))}${sc?.message ? ' ' + String(sc.message).slice(0, 80) : ''}`);
       if (c1.ok && sc?.state === 'granted') {
         for (let i = 0; i < 3; i += 1) await A.call('POST', '/v1/free-trial/claim', { fingerprint: null });
-        const reSign = await http('POST', '/v1/auth/sign-in', { body: { email: A.email, password: A.password, rememberMe: false }, headers: { 'X-OET-Device-Id': A.deviceId } });
-        const again = reSign.json?.accessToken ? await http('GET', '/v1/free-trial', { token: reSign.json.accessToken, headers: { 'X-OET-Device-Id': A.deviceId } }) : null;
+        // Read with the learner's first session BEFORE the fresh sign-in (a new sign-in rotates the first token), then prove the second session sees the same wallet.
         const sAfter = await status(A);
         const dA = await account(A);
+        const reSign = await http('POST', '/v1/auth/sign-in', { body: { email: A.email, password: A.password, rememberMe: false }, headers: { 'X-OET-Device-Id': A.deviceId } });
+        const again = reSign.json?.accessToken ? await http('GET', '/v1/free-trial', { token: reSign.json.accessToken, headers: { 'X-OET-Device-Id': A.deviceId } }) : null;
         const allocations = (dA?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
         hard('CO-11', 'repeat claims, a refresh and a fresh sign-in keep one allocation of 600', sAfter?.balance === 600 && sAfter?.allocation === 600 && allocations === 1 && again?.json?.balance === 600,
           `${JSON.stringify(money(sAfter))}; ledger allocations ${allocations}; sign-in ${reSign.status}; re-read ${again?.json?.balance}`);

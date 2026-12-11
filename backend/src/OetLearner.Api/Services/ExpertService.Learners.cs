@@ -57,10 +57,13 @@ public partial class ExpertService
             .Where(user => learnerIds.Contains(user.Id))
             .ToDictionaryAsync(user => user.Id, ct);
 
-        var goals = await db.Goals
+        // Goals.UserId is not unique in production: the newest row per learner is used (a duplicate used to throw here, closeout 11 Dec 2026).
+        var goals = (await db.Goals
             .AsNoTracking()
             .Where(goal => learnerIds.Contains(goal.UserId))
-            .ToDictionaryAsync(goal => goal.UserId, ct);
+            .ToListAsync(ct))
+            .GroupBy(goal => goal.UserId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAt).First());
 
         var items = learnerIds
             .Select(learnerId =>

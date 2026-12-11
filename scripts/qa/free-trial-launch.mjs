@@ -49,7 +49,8 @@ async function inspect(admin) {
     master: overview.master, mode: overview.mode, effectiveMode: overview.effectiveMode, live: overview.live,
     policy: overview.policy, counts: overview.counts, weeklyCampaign: overview.weeklyCampaign,
   };
-  check('R1', 'the trial is not live yet (master OFF)', overview.live === false && overview.master === false,
+  // Live since 10 Dec 2026 (owner launch): the state is reported, it is no longer expected to be OFF.
+  check('R1', 'the trial control state', 'INFO',
     `master ${overview.master}, mode ${overview.mode}, effective ${overview.effectiveMode}`);
   check('R2', 'allocation is 600 credits', overview.config.allocation === 600, String(overview.config.allocation));
   const costs = overview.config.costs;

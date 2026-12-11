@@ -664,7 +664,8 @@ public partial class AdminService
         var groupKey = groupBy ?? "profession";
         var users = await db.Users.ToListAsync(ct);
         var goals = await db.Goals.ToListAsync(ct);
-        var goalsByUser = goals.ToDictionary(g => g.UserId, g => g);
+        // Newest row per learner: Goals.UserId is not unique in production (closeout 11 Dec 2026).
+        var goalsByUser = goals.GroupBy(g => g.UserId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.UpdatedAt).First());
 
         var cohorts = new List<object>();
 
