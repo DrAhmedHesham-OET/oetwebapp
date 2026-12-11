@@ -160,7 +160,7 @@ export async function main() {
       lane.creditsAfterStart = await credits();
       check('A2', `${lane.key}: start debited at most the normal Reading test credit`,
         lane.credits ? true : diffKeys(lane.creditsBefore, lane.creditsAfterStart).length === 0,
-        `changed fields at start: ${diffKeys(lane.creditsBefore, lane.creditsAfterStart).length}`);
+        `changed fields at start: ${diffKeys(lane.creditsBefore, lane.creditsAfterStart).join(',') || 'none'}`);
 
       lane.expected = new Map(); // questionId -> 'correct' | 'incorrect' | 'unanswered'
       lane.saved = new Map();
@@ -200,8 +200,11 @@ export async function main() {
     check('R1', 'copy unpublished while attempts are open', unpub.ok, unpub.err);
     const fresh = await adm(() => admin.get(`/v1/admin/papers/${testPaper}/reading/structure`));
     const freshQ = (fresh.json?.parts ?? []).find((p) => p.partCode === 'A')?.questions?.find((q) => q.id === changed.id);
+    // A matching question only accepts a printed option letter; any other key type takes free text.
+    const oldKey = JSON.parse(changed.correctAnswerJson);
+    const newKey = /^[A-D]$/.test(oldKey) ? (oldKey === 'A' ? 'B' : 'A') : 'rrh changed key';
     const upsert = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/reading/questions`, {
-      ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify('rrh changed key'), stem: NEW_STEM,
+      ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify(newKey), stem: NEW_STEM,
     }));
     check('R2', 'one Part A answer key and its wording changed on the unpublished copy', upsert.ok, upsert.err);
     // An edited question may drop back to Draft; take it through the same review chain again before the republish.
