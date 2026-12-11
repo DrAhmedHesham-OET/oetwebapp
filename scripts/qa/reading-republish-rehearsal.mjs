@@ -127,7 +127,8 @@ export async function main() {
       console.log(`::add-mask::${password}`);
       const email = syntheticEmail(RUN_KEY, `rrh-${lane.key}`);
       const { userId } = await api.createLearner(admin, { email, name: `WQA reading-republish ${lane.key} ${RUN_KEY}`, professionId, password });
-      learners.push({ ...lane, userId });
+      lane.userId = userId;
+      learners.push(lane); // the same object, so the attempt id set below is seen by the later phases
       const grant = await adm(() => admin.post(`/v1/admin/users/${userId}/access/packages`, {
         planCode: `full-practice-${professionId}`, makePrimary: true, grantIncludedCredits: lane.credits, overrideProfessionMismatch: false, examMode: 'computer',
         reason: 'Owner-ordered Reading republish rehearsal (disposable account)',
