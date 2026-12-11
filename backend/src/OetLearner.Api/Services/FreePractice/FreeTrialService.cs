@@ -213,7 +213,8 @@ public sealed record FreeTrialStatusResponse(
     string? Title,
     string? Message,
     DateTimeOffset? ExpiresAt = null,
-    bool RedemptionPaused = false);
+    bool RedemptionPaused = false,
+    string? Reason = null);
 
 public sealed record FreeTrialCatalogItem(string Id, string ContentId, string Title, string Url, int Cost, bool Affordable);
 
@@ -236,6 +237,12 @@ public static class FreeTrialMessages
     public const string NoContent = "free_trial_no_content";
     public const string Disabled = "free_trial_disabled";
     public const string SharedDevice = "free_trial_shared_device";
+
+    // Incident hotfix 11 Dec 2026: state-specific, truthful wording. A learner is never told they "redeemed" a trial unless their history says so.
+    public const string NotOfferedActive = "free_trial_not_offered_active";
+    public const string NotOfferedPast = "free_trial_not_offered_past";
+    public const string NotOfferedOther = "free_trial_not_offered_other";
+    public const string NotAvailable = "free_trial_not_available";
 
     // Owner directive of 9 Dec 2026 (switches, usage limits, spend caps, expiry): every one is a temporary or configured pause. None deducts credits,
     // none mentions a budget, and none touches paid access.
@@ -261,13 +268,21 @@ public static class FreeTrialMessages
         UnderReview => ("Your Free Trial Is Under Review",
             "We are reviewing your free trial to keep it fair for everyone. You can start practising as soon as it is approved. If you need help, please contact our support team."),
         Exhausted => (ExhaustedTitle,
-            "You have used all your free practice credits. Your Free Practice Centre stays open so you can see what is included. Choose a subscription or package to keep practising."),
+            "You have used your free practice credits. Ready to keep practising? Explore Subscriptions & Packages."),
         DisposableEmail => ("Use a permanent email address",
             "Free practice credits are not available for temporary email addresses. Change your account email to a permanent address and verify it to unlock your free credits."),
         NoContent => ("Your free practice is being prepared",
             "Your free practice activities for your profession are not ready yet. They will appear here as soon as they are available. Your account and any paid access are not affected."),
-        Disabled => ("Free practice is not available on this account",
-            "Free practice credits are not available on this account at the moment. Your paid access, if you have any, is not affected. If you think this is a mistake, please contact our support team."),
+        Disabled => ("Free practice is not available on your account",
+            "Please contact Support if you think this is a mistake. Paid access remains unchanged."),
+        NotAvailable => ("Free offer not available",
+            "This free offer is not available on your account. Your paid access, if you have any, is not affected."),
+        NotOfferedActive => ("Your course is active",
+            "This free offer is for eligible candidates. Your paid access is unchanged."),
+        NotOfferedPast => ("Free offer not available",
+            "This free offer is not available on your account under the current eligibility rules."),
+        NotOfferedOther => ("Free offer not available",
+            "This free offer is not available on your account."),
         SharedDevice => ("Free Trial Already Used on This Device",
             "A free practice trial has already been used on this device with another account, so this account cannot use free credits here. Your account and any paid access are not affected. If you think this is a mistake, please contact our support team."),
         ActiveAttempt => ("Finish your current free activity first",

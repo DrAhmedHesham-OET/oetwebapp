@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BookOpen, Coins, FilePenLine, Gift, Headphones, Lock, Mic, PlayCircle, Sparkles, Wallet } from 'lucide-react';
@@ -10,6 +10,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFreeTrialStatus } from '@/hooks/use-free-trial-status';
+import { analytics } from '@/lib/analytics';
 import { isApiError } from '@/lib/api/client';
 import {
   claimFreeTrial,
@@ -19,6 +20,7 @@ import {
   type FreeTrialSkill,
   type FreeTrialStatus,
 } from '@/lib/api/free-trial';
+import { TurnstileUnavailableError } from '@/lib/turnstile';
 import { cn } from '@/lib/utils';
 
 const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
@@ -28,46 +30,91 @@ const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
   speaking: Mic,
 };
 
-const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'no_content', 'disabled', 'shared_device', 'grants_paused', 'deferred', 'expired']);
+const MESSAGE_STATES = new Set(['email_unverified', 'vpn_detected', 'disposable_email', 'pending_review', 'redeemed', 'denied', 'not_offered', 'no_content', 'disabled', 'shared_device', 'grants_paused', 'deferred']);
+/** States that own a wallet, so the curated catalogue is worth reading. */
+const CATALOG_STATES = new Set(['granted', 'exhausted', 'expired']);
 
 function formatLocal(value: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .format(new Date(value));
 }
 
+/** Plain-language reason for a failed claim: a failed security check is never confused with a server fault or with ineligibility. */
+function claimErrorMessage(err: unknown): string {
+  if (err instanceof TurnstileUnavailableError) {
+    return 'We could not complete the security check. Please check your connection and try again. Nothing has been claimed yet.';
+  }
+  if (isApiError(err)) {
+    if (err.code.startsWith('turnstile_')) return 'The security check did not pass. Please try again. Nothing has been claimed yet.';
+    if (err.status >= 500 || err.status === 0) return 'Something went wrong on our side. Please try again in a moment. Nothing has been claimed yet.';
+    return err.userMessage || err.message;
+  }
+  return 'We could not reach the server. Please check your connection and try again.';
+}
+
 /**
  * Free Practice Centre (owner specification of 8 Dec 2026): the one-time 600-credit trial wallet, what each skill costs, the curated
  * catalogue for the learner's profession and the way on to Subscriptions & Packages. The wallet never refills: once it is used up the
  * Centre stays open as a preview. Free credits are always shown apart from any paid credits. The server decides every start.
+ *
+ * Incident hotfix 11 Dec 2026: the page READS the status first and shows the authoritative state (paid, excluded, redeemed, exhausted,
+ * denied, granted) with no claim and no security check. Only an eligible, unclaimed learner sees "Start My Free Practice"; the
+ * Cloudflare check runs only when that button is pressed, and a failed catalogue never hides a status that loaded.
  */
 export default function FreePracticeCentrePage() {
   const router = useRouter();
-  const { enabled, setStatus } = useFreeTrialStatus();
+  const { status, error: statusError, enabled, setStatus, refetch } = useFreeTrialStatus();
   const [catalog, setCatalog] = useState<FreeTrialCatalog | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
+  const claimInFlight = useRef(false);
 
-  const load = useCallback(async () => {
-    setError(null);
+  const state = status?.state ?? null;
+  const live = status?.live ?? false;
+
+  const loadCatalog = useCallback(async () => {
+    setCatalogError(null);
     try {
-      // Claim first (it re-checks a temporary refusal and sends the browser fingerprint), then read the catalogue.
-      const claimed = await claimFreeTrial();
-      setStatus(claimed);
       const next = await fetchFreeTrialCatalog();
       setCatalog(next);
       setStatus(next.status);
     } catch (err) {
-      setError(isApiError(err) ? err.userMessage || err.message : 'Could not load your free practice right now. Please try again.');
+      analytics.track('free_trial_catalog_failed', { route: '/v1/free-trial/catalog', code: isApiError(err) ? err.code : 'network', status: isApiError(err) ? err.status : 0 });
+      setCatalogError(isApiError(err) ? err.userMessage || err.message : 'Could not load the practice activities right now. Please try again.');
     }
   }, [setStatus]);
 
+  // The catalogue is read only for a learner who owns a wallet; the status that already loaded stays on screen if it fails.
   useEffect(() => {
-    if (!enabled) return;
-    void load();
-    // setStatus is stable enough for this one load; reloading on every render would claim repeatedly.
+    if (!enabled || !live || !state || !CATALOG_STATES.has(state)) return;
+    void loadCatalog();
+    // Re-read when the state changes (for example right after a claim), not on every status refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, [enabled, live, state]);
 
-  const status = catalog?.status ?? null;
+  // One explicit claim per press: a second click while one is running is ignored, and the server grants at most once anyway.
+  const claim = useCallback(async () => {
+    if (claimInFlight.current) return;
+    claimInFlight.current = true;
+    setClaiming(true);
+    setClaimError(null);
+    try {
+      const claimed = await claimFreeTrial();
+      setStatus(claimed);
+    } catch (err) {
+      analytics.track('free_trial_claim_failed', {
+        route: '/v1/free-trial/claim',
+        code: err instanceof TurnstileUnavailableError ? 'turnstile_unavailable' : isApiError(err) ? err.code : 'network',
+        status: isApiError(err) ? err.status : 0,
+      });
+      setClaimError(claimErrorMessage(err));
+    } finally {
+      claimInFlight.current = false;
+      setClaiming(false);
+    }
+  }, [setStatus]);
+
   const upgradeHref = inAppUpgradeHref(status?.upgradeUrl);
   const upgrade = (source: string) => {
     void recordFreeTrialUpgradeClick(`centre:${source}`);
@@ -90,35 +137,89 @@ export default function FreePracticeCentrePage() {
           : undefined}
       />
 
-      {error ? (
+      {statusError && !status ? (
         <InlineAlert
           variant="error"
           className="mt-4"
-          action={<Button type="button" variant="outline" size="sm" onClick={() => void load()}>Try again</Button>}
+          action={<Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>}
         >
-          {error}
+          Could not load your free practice right now. Please try again.
         </InlineAlert>
       ) : null}
 
-      {!catalog && !error ? (
+      {!status && !statusError ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-40 w-full" />)}
         </div>
       ) : null}
 
-      {status ? <CentreBody status={status} catalog={catalog as FreeTrialCatalog} upgrade={upgrade} upgradeHref={upgradeHref} /> : null}
+      {status && status.state === 'unclaimed' && status.live ? (
+        <ClaimPanel status={status} claiming={claiming} error={claimError} onClaim={() => void claim()} />
+      ) : null}
+
+      {status && status.state !== 'unclaimed' ? (
+        <CentreBody
+          status={status}
+          catalog={catalog}
+          catalogError={catalogError}
+          onRetryCatalog={() => void loadCatalog()}
+          upgrade={upgrade}
+          upgradeHref={upgradeHref}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** An eligible learner who has not claimed yet: the one place a claim (and so the security check) is ever started. */
+function ClaimPanel({ status, claiming, error, onClaim }: { status: FreeTrialStatus; claiming: boolean; error: string | null; onClaim: () => void }) {
+  return (
+    <section
+      aria-labelledby="free-trial-claim-title"
+      data-testid="free-trial-claim-panel"
+      className="mt-6 rounded-3xl border-2 border-primary/30 bg-gradient-to-br from-lavender via-surface to-lavender p-5 shadow-sm sm:p-6"
+    >
+      <p className="eyebrow flex items-center gap-1.5 text-primary"><Gift className="h-4 w-4" aria-hidden />Free Practice</p>
+      <h2 id="free-trial-claim-title" className="mt-1 text-xl font-extrabold text-navy sm:text-2xl">
+        Your {status.allocation} free credits are ready
+      </h2>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+        Free credits are given once per account, are separate from any paid credits and do not refill. Press the button to add them to your account.
+      </p>
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {status.costs.map((cost) => {
+          const Icon = SKILL_ICON[cost.skill] ?? Sparkles;
+          return (
+            <li key={cost.skill} className="flex items-center gap-2.5 rounded-2xl border border-border bg-surface/80 px-3 py-2">
+              <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <span className="text-sm text-navy"><span className="font-semibold">{cost.label}</span><span className="text-muted"> · {cost.cost} credits</span></span>
+            </li>
+          );
+        })}
+      </ul>
+      {error ? <InlineAlert variant="error" className="mt-4">{error}</InlineAlert> : null}
+      <div className="mt-5">
+        <Button size="lg" onClick={onClaim} disabled={claiming} data-testid="free-trial-claim-button">
+          {claiming ? 'Adding your credits...' : error ? 'Try again' : 'Start My Free Practice'}
+          {claiming ? null : <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />}
+        </Button>
+      </div>
+    </section>
   );
 }
 
 function CentreBody({
   status,
   catalog,
+  catalogError,
+  onRetryCatalog,
   upgrade,
   upgradeHref,
 }: {
   status: FreeTrialStatus;
-  catalog: FreeTrialCatalog;
+  catalog: FreeTrialCatalog | null;
+  catalogError: string | null;
+  onRetryCatalog: () => void;
   upgrade: (source: string) => void;
   upgradeHref: string;
 }) {
@@ -126,16 +227,6 @@ function CentreBody({
     return (
       <InlineAlert variant="info" className="mt-6">
         Free practice credits are not available right now. You can see every package on{' '}
-        <Link href={upgradeHref} prefetch={false} className="font-semibold underline">Subscriptions &amp; Packages</Link>.
-      </InlineAlert>
-    );
-  }
-
-  if (status.state === 'not_offered') {
-    return (
-      <InlineAlert variant="info" className="mt-6">
-        Your account already has paid access, so the free practice credits for new candidates do not apply. Your paid packages and
-        credits are unchanged: open them from the dashboard or{' '}
         <Link href={upgradeHref} prefetch={false} className="font-semibold underline">Subscriptions &amp; Packages</Link>.
       </InlineAlert>
     );
@@ -240,7 +331,22 @@ function CentreBody({
         </div>
       </section>
 
-      {catalog.skills.map((skill) => {
+      {catalogError ? (
+        <InlineAlert
+          variant="warning"
+          action={<Button type="button" variant="outline" size="sm" onClick={onRetryCatalog}>Try again</Button>}
+        >
+          Your free credits are shown above, but the practice activities could not be loaded right now. {catalogError}
+        </InlineAlert>
+      ) : null}
+
+      {!catalog && !catalogError ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[0, 1].map((key) => <Skeleton key={key} className="h-32 w-full" />)}
+        </div>
+      ) : null}
+
+      {(catalog?.skills ?? []).map((skill) => {
         const Icon = SKILL_ICON[skill.skill] ?? Sparkles;
         return (
           <section key={skill.skill} aria-labelledby={`free-trial-${skill.skill}`}>

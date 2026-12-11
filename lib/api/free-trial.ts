@@ -73,6 +73,8 @@ export interface FreeTrialStatus {
   expiresAt?: string | null;
   /** Free practice is paused for every skill for now (an administrator's switch); credits are unchanged. */
   redemptionPaused?: boolean;
+  /** Why a "not offered" learner is not eligible: a live paid course, past paid access, or any other policy rule. */
+  reason?: 'paid_active' | 'paid_past' | 'other' | null;
 }
 
 export interface FreeTrialCatalogItem {
@@ -136,7 +138,7 @@ export async function fetchFreeTrialStatus(): Promise<FreeTrialStatus> {
 }
 
 /**
- * Claims the trial once (safe to repeat) and re-checks a temporary refusal ("Check Connection Again", email now verified).
+ * Claims the trial once (safe to repeat; only ever called from an explicit click) and re-checks a temporary refusal ("Check Connection Again", email now verified).
  * A returning learner whose wallet is already granted is never challenged; a NEW claim is first tried without a token and, when the
  * server asks for one (owner brief 10 Dec 2026: Turnstile on the claim), runs the Cloudflare check once and retries with the fresh token.
  */

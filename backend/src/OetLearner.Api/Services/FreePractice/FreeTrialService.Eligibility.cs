@@ -231,6 +231,20 @@ public sealed partial class FreeTrialService
         return (row, null);
     }
 
+    /// <summary>The verdict a claim would reach, computed in memory for a status read. Writes nothing, takes no lock, grants nothing. Null for an unknown account.</summary>
+    private async Task<Verdict?> PreviewVerdictAsync(LearnerDbContext db, string userId, FreeTrialSignals signals, bool deviceCleared, DateTimeOffset now, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.Email, u.AuthAccountId }).FirstOrDefaultAsync(ct);
+        if (user is null) return null;
+        var authEmail = user.AuthAccountId is null
+            ? null
+            : await db.ApplicationUserAccounts.AsNoTracking().Where(a => a.Id == user.AuthAccountId).Select(a => a.Email).FirstOrDefaultAsync(ct);
+        var email = authEmail ?? user.Email;
+        var policyState = await FreeTrialPolicyStore.GetCurrentAsync(db, ct);
+        return await DecideAsync(db, userId, email, HashIdentifier(FreeTrialEmail.Canonical(email)), signals, DevicesOf(signals), deviceCleared,
+            user.AuthAccountId, HashIdentifier(signals.IpAddress), now, policyState, locked: false, ct);
+    }
+
     /// <summary>Judges one learner with every protection and rule, in the specified order. Read-only; <paramref name="locked"/> takes the device locks of the current transaction.</summary>
     private async Task<Verdict> DecideAsync(
         LearnerDbContext db, string userId, string? email, string? emailHash, FreeTrialSignals signals, Devices devices, bool deviceCleared,
@@ -518,8 +532,23 @@ public sealed partial class FreeTrialService
         var threshold = Tunables.FreeTrialLowBalanceThreshold.Value;
         var redemptionOn = Tunables.FreeTrialRedemptionEnabled.Value;
 
-        FreeTrialStatusResponse Build(string state, FreeTrialAccount? account, FreeTrialActiveAttemptView? active, string? code)
+        FreeTrialStatusResponse Build(string state, FreeTrialAccount? account, FreeTrialActiveAttemptView? active, string? code, IEnumerable<string>? reasonCodes = null)
         {
+            // Incident hotfix 11 Dec 2026: "not offered" says why in plain terms (live paid course / past paid access / any other policy rule).
+            string? reason = null;
+            if (state == "not_offered")
+            {
+                var codes = (reasonCodes ?? (account?.ReasonCodes ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries)).ToList();
+                reason = codes.Contains(FreeTrialReasons.PaidActive, StringComparer.Ordinal) ? "paid_active"
+                    : codes.Contains(FreeTrialReasons.PaidPast, StringComparer.Ordinal) ? "paid_past"
+                    : "other";
+                code ??= reason switch
+                {
+                    "paid_active" => FreeTrialMessages.NotOfferedActive,
+                    "paid_past" => FreeTrialMessages.NotOfferedPast,
+                    _ => FreeTrialMessages.NotOfferedOther,
+                };
+            }
             var balance = account?.Balance ?? 0;
             var (title, message) = code is null ? ((string?)null, (string?)null) : FreeTrialMessages.Text(code, balance);
             return new FreeTrialStatusResponse(
@@ -535,7 +564,8 @@ public sealed partial class FreeTrialService
                 Tunables.FreeTrialSupportUrl.Value,
                 promo, active, title, message,
                 account?.ExpiresAt,
-                !redemptionOn);
+                !redemptionOn,
+                reason);
         }
 
         if (!live) return Build("unavailable", null, null, null);
@@ -566,6 +596,28 @@ public sealed partial class FreeTrialService
         else
         {
             account = await db.FreeTrialAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId, ct);
+
+            // Incident hotfix 11 Dec 2026 (status first): a READ never stores or grants anything, but it must still tell the truth about
+            // eligibility. A learner with no wallet (or only a stale "not offered" row) is judged by the same engine in memory, so a paid or
+            // excluded learner sees the right message without any claim or security check, and only an eligible one sees "unclaimed".
+            if (account is null || IsReevaluable(account))
+            {
+                var preview = await PreviewVerdictAsync(db, userId, signals ?? CurrentSignals(), account?.DeviceCleared ?? false, now, ct);
+                if (preview is not null)
+                {
+                    var rs = preview.Reasons;
+                    if (preview.Grant) return Build("unclaimed", null, null, null);
+                    return preview.Status switch
+                    {
+                        FreeTrialStatuses.Redeemed => Build("redeemed", null, null, FreeTrialMessages.Redeemed),
+                        FreeTrialStatuses.NotOffered => Build("not_offered", null, null, null, rs),
+                        FreeTrialStatuses.Denied when rs.Contains(FreeTrialReasons.SharedDevice, StringComparer.Ordinal) => Build("shared_device", null, null, FreeTrialMessages.SharedDevice),
+                        FreeTrialStatuses.Denied when rs.Contains(FreeTrialReasons.OverrideDeny, StringComparer.Ordinal) => Build("disabled", null, null, FreeTrialMessages.Disabled),
+                        FreeTrialStatuses.Denied => Build("denied", null, null, FreeTrialMessages.NotAvailable),
+                        _ => Build("unclaimed", null, null, null),
+                    };
+                }
+            }
         }
 
         if (account is null) return Build("unclaimed", null, null, null);
@@ -578,7 +630,7 @@ public sealed partial class FreeTrialService
                 return Build("shared_device", account, null, FreeTrialMessages.SharedDevice);
             case FreeTrialStatuses.Denied when reasons.Contains(FreeTrialReasons.OverrideDeny, StringComparison.Ordinal):
                 return Build("disabled", account, null, FreeTrialMessages.Disabled);
-            case FreeTrialStatuses.Denied: return Build("denied", account, null, FreeTrialMessages.Redeemed);
+            case FreeTrialStatuses.Denied: return Build("denied", account, null, FreeTrialMessages.NotAvailable);
             case FreeTrialStatuses.Redeemed: return Build("redeemed", account, null, FreeTrialMessages.Redeemed);
             case FreeTrialStatuses.NotOffered: return Build("not_offered", account, null, null);
         }
@@ -606,7 +658,9 @@ public sealed partial class FreeTrialService
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
-        var status = await BuildStatusAsync(db, userId, null, claim: true, ct);
+        // Incident hotfix 11 Dec 2026: the catalogue is a READ. It never claims (the claim carries the security check), so it can never create a
+        // wallet or a "not offered" row as a side effect.
+        var status = await BuildStatusAsync(db, userId, null, claim: false, ct);
         var profession = await LearnerProfessionGuard.GetLearnerProfessionAsync(db, userId, ct);
         if (!status.Live) return new FreeTrialCatalogResponse(status, profession, []);
 

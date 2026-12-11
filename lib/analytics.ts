@@ -341,6 +341,9 @@ const TRACKED_EVENTS = [
   // One-time Free Practice Trial (owner specification 8 Dec 2026): a trial message shown, and its upgrade button pressed.
   'free_trial_message_impression',
   'free_trial_upgrade_click',
+  // Incident hotfix 11 Dec 2026: redacted diagnostics only (route, error code, status), never a token or credential.
+  'free_trial_claim_failed',
+  'free_trial_catalog_failed',
 ] as const;
 
 export type AnalyticsEvent = typeof TRACKED_EVENTS[number];

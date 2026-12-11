@@ -264,3 +264,13 @@ Brief: `OET_600_Free_Credits_Final_Launch_Confirmation_10_Dec_2026.pdf` (supplem
 **Activation (run 48656718120)**: audited control, grants and redemption on, weekly renewals paused (964 enrolled, 243 used, 195 open windows untouched, nothing deleted). Strict policy v1. Audience: 1,222 learners, 705 eligible (704 existing, 1 new; 105 with unverified e-mail), 517 excluded (paid_active 325, weekly_used 243, paid_past 164). No wallet exists until the learner's own verified claim.
 
 **Open**: Veterinary Writing has 0 items (not substituted); Writing is also short for academic-english and other-allied-health, Speaking for academic-english and other-allied-health; website banner and contact-form Turnstile (separate repo); Android, iOS and desktop checks are owner manual QA. Emergency stop: phase `free-trial-pause` (master off; balances, history and paid access untouched).
+
+## 11 Dec 2026 P0 hotfix: status first, explicit claim, Turnstile CSP
+
+Incident: a paid learner opening the Free Practice Centre saw "Could not load your free practice right now." Root causes (source-confirmed):
+
+1. The page called `POST /v1/free-trial/claim` (which needs a Turnstile token) before reading any status, so even a paid or excluded learner was sent through the security check.
+2. The Cloudflare origin `https://challenges.cloudflare.com` was missing from `connect-src` in `proxy.ts`, and missing from script/connect/frame in the **meta** CSP of `app/layout.tsx` (the browser enforces the intersection of header and meta), so the widget could never load.
+3. `GET /v1/free-trial/catalog` ran the claim engine (`claim: true`), and the dashboard card auto-claimed silently.
+
+Fix: `GET /v1/free-trial` is a pure read that judges eligibility in memory (`PreviewVerdictAsync`, same `DecideAsync` as a claim; writes nothing, grants nothing) and returns `unclaimed` only for an eligible learner, otherwise `not_offered` (with `reason`: `paid_active` | `paid_past` | `other`), `redeemed`, `denied`, `disabled`, `shared_device`. The catalogue never claims. The Centre shows the state first, renders "Start My Free Practice" only for an eligible unclaimed learner and runs Turnstile only on that click (one claim in flight, server idempotent). A failed catalogue keeps the loaded status on screen; a failed security check shows a specific retry message and records redacted diagnostics (`free_trial_claim_failed`: route, code, status; never a token). The dashboard no longer claims by itself. Unchanged: 600-credit one-time policy, costs, paid access, history, Super Admin controls, Turnstile enforcement on the claim.

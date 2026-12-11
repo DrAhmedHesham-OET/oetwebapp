@@ -43,6 +43,9 @@ const bunnyOrigins = ['https://*.b-cdn.net', 'https://video.bunnycdn.com'];
 // Gemini Live AI patient: the browser opens this WebSocket itself. It must be in
 // BOTH this meta CSP and the proxy.ts header CSP (the browser enforces both).
 const geminiLiveOrigins = ['wss://generativelanguage.googleapis.com'];
+// Cloudflare Turnstile (incident hotfix 11 Dec 2026): api.js (script-src), the challenge iframe (frame-src) and the widget's own
+// requests (connect-src). The browser enforces the INTERSECTION of this meta CSP and the proxy.ts header, so it must be here too.
+const turnstileOrigin = 'https://challenges.cloudflare.com';
 const bunnyPlayerOrigins = ['https://iframe.mediadelivery.net', 'https://player.mediadelivery.net'];
 // Whop Elements: the SDK (cdn.whop.com) loads Google Pay + Apple Pay JS into this page.
 const walletOrigins = ['https://pay.google.com', 'https://applepay.cdn-apple.com'];
@@ -58,8 +61,8 @@ const paymentEmbedOrigins = [
 
 const metaScriptSrc =
   process.env.NODE_ENV === 'production'
-    ? `script-src 'self' 'unsafe-inline' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com ${walletOrigins.join(' ')}`
-    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com ${walletOrigins.join(' ')}`;
+    ? `script-src 'self' 'unsafe-inline' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com ${turnstileOrigin} ${walletOrigins.join(' ')}`
+    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} https://cdn.whop.com https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com ${turnstileOrigin} ${walletOrigins.join(' ')}`;
 
 function getOrigin(value: string | undefined, fallback: string): string {
   try {
@@ -158,7 +161,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         */}
         <meta
           httpEquiv="Content-Security-Policy"
-          content={`default-src 'self'; ${metaScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: ${apiOrigins.join(' ')} ${apiWebSocketOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${zoomWebSocketOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')} ${bunnyOrigins.join(' ')} https://*.oetwithdrhesham.co.uk wss://*.oetwithdrhesham.co.uk https://*.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com ${geminiLiveOrigins.join(' ')}; media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${bunnyOrigins.join(' ')}; worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}; frame-src 'self' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self';`}
+          content={`default-src 'self'; ${metaScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: ${apiOrigins.join(' ')} ${apiWebSocketOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${zoomWebSocketOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')} ${bunnyOrigins.join(' ')} https://*.oetwithdrhesham.co.uk wss://*.oetwithdrhesham.co.uk https://*.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com ${turnstileOrigin} ${geminiLiveOrigins.join(' ')}; media-src 'self' blob: ${apiOrigins.join(' ')} ${zoomHttpOrigins.join(' ')} ${bunnyOrigins.join(' ')}; worker-src 'self' blob: ${zoomHttpOrigins.join(' ')}; frame-src 'self' ${zoomHttpOrigins.join(' ')} ${paypalHttpOrigins.join(' ')} ${bunnyPlayerOrigins.join(' ')} ${paymentEmbedOrigins.join(' ')} ${turnstileOrigin}; object-src 'none'; base-uri 'self'; form-action 'self';`}
         />
       </head>
       <body className="font-sans antialiased min-h-[var(--app-viewport-height,100dvh)] bg-background-light text-navy overflow-x-hidden selection:bg-primary/15 selection:text-navy" suppressHydrationWarning>

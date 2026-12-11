@@ -15,12 +15,14 @@ const SKILL_ICON: Record<FreeTrialSkill, typeof Headphones> = {
 
 /**
  * Dashboard welcome card of the one-time Free Practice Trial (owner specification of 8 Dec 2026): the free balance in large type,
- * what each skill costs and "Start My Free Practice". Claims the trial once for a new account. Shown only while one-time mode is
+ * what each skill costs and "Start My Free Practice". An eligible new account claims it with one explicit click in the Centre. Shown only while one-time mode is
  * live and the account has a trial to look at; a paid learner never sees it. Free credits are never mixed with paid credits.
  */
 export function FreeTrialWelcomeCard() {
-  const { status } = useFreeTrialStatus({ claim: true });
-  if (!freeTrialHasCentre(status) || status.state === 'unclaimed') return null;
+  const { status } = useFreeTrialStatus();
+  if (!freeTrialHasCentre(status)) return null;
+
+  const unclaimed = status.state === 'unclaimed';
 
   const wallet = status.state === 'granted' || status.state === 'exhausted';
   const exhausted = status.state === 'exhausted';
@@ -39,7 +41,9 @@ export function FreeTrialWelcomeCard() {
             Free Practice
           </p>
           <h2 id="free-trial-welcome-title" className="mt-1 text-xl font-extrabold text-navy sm:text-2xl">
-            {wallet
+            {unclaimed
+              ? `Your ${status.allocation} free practice credits are ready`
+              : wallet
               ? exhausted
                 ? (status.title ?? 'Ready to Take Your OET Preparation Further?')
                 : 'Welcome! Your free practice credits are ready'
@@ -55,7 +59,7 @@ export function FreeTrialWelcomeCard() {
         ) : null}
       </div>
 
-      {wallet && !exhausted ? (
+      {(wallet && !exhausted) || unclaimed ? (
         <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {status.costs.map((cost) => {
             const Icon = SKILL_ICON[cost.skill] ?? Sparkles;
@@ -82,7 +86,7 @@ export function FreeTrialWelcomeCard() {
           prefetch={false}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary/90"
         >
-          {wallet && !exhausted ? 'Start My Free Practice' : 'Open Free Practice Centre'}
+          {(wallet && !exhausted) || unclaimed ? 'Start My Free Practice' : 'Open Free Practice Centre'}
           <ArrowRight className="h-4 w-4" aria-hidden />
         </Link>
         <Link

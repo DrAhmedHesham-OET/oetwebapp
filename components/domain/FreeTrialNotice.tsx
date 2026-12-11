@@ -32,6 +32,10 @@ export type FreeTrialCode =
   | 'free_trial_no_content'
   | 'free_trial_disabled'
   | 'free_trial_shared_device'
+  | 'free_trial_not_offered_active'
+  | 'free_trial_not_offered_past'
+  | 'free_trial_not_offered_other'
+  | 'free_trial_not_available'
   | 'free_trial_paused'
   | 'free_trial_skill_paused'
   | 'free_trial_grants_paused'
@@ -49,7 +53,12 @@ const TITLE_BY_CODE: Record<FreeTrialCode, string> = {
   free_trial_active_attempt: 'Finish your current free activity first',
   free_trial_disposable_email: 'Use a permanent email address',
   free_trial_no_content: 'Your free practice is being prepared',
-  free_trial_disabled: 'Free practice is not available on this account',
+  free_trial_disabled: 'Free practice is not available on your account',
+  // Incident hotfix 11 Dec 2026: truthful, state-specific wording (never "redeemed" unless the history says so).
+  free_trial_not_offered_active: 'Your course is active',
+  free_trial_not_offered_past: 'Free offer not available',
+  free_trial_not_offered_other: 'Free offer not available',
+  free_trial_not_available: 'Free offer not available',
   free_trial_shared_device: 'Free Trial Already Used on This Device',
   // Switches, limits and expiry (owner directive 9 Dec 2026): temporary or configured pauses. Credits are never deducted by any of them.
   free_trial_paused: 'Free practice is paused for now',
@@ -381,6 +390,11 @@ export function FreeTrialMessageCard({
           <Button size="lg" onClick={() => router.push(refusal.resumeUrl as string)} className="w-full">
             Resume my current activity
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
+          </Button>
+        ) : null}
+        {refusal.code === 'free_trial_not_offered_active' ? (
+          <Button size="lg" variant="outline" onClick={() => router.push('/dashboard')} className="w-full bg-surface/70">
+            Go to Dashboard
           </Button>
         ) : null}
         {showUpgrade ? (

@@ -117,6 +117,9 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     //    in connect-src the browser blocks the upload ("response code: n/a").
     ...mediaCdnOrigins,
     'https://video.bunnycdn.com',
+    // Cloudflare Turnstile (incident hotfix 11 Dec 2026): the widget's own XHR/fetch calls go to challenges.cloudflare.com; without this exact origin
+    // in connect-src the challenge times out ("security check could not be loaded"). script-src and frame-src already allow it. No wildcard.
+    'https://challenges.cloudflare.com',
     'https://*.googleapis.com',
     'https://www.googletagmanager.com',
     'https://*.google-analytics.com',
