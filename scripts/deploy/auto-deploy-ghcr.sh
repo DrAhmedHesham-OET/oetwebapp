@@ -89,9 +89,10 @@ case "$prev_slot" in
   *)     target_slot="blue"  ;;
 esac
 if [ "$(docker inspect -f '{{.State.Running}}' oet-web 2>/dev/null || true)" = "true" ]; then
-  routed_slot="$(docker exec oet-web nginx -T 2>/dev/null | sed -nE 's/.*http:\/\/web-(blue|green):3000.*/\1/p' | sort -u)"
+  # Accept both router layouts: "proxy_pass http://web-<slot>:3000" (repo template) and an upstream block "server web-<slot>:3000 resolve;".
+  routed_slot="$(docker exec oet-web nginx -T 2>/dev/null | sed -nE 's/.*(http:\/\/|server )web-(blue|green):3000.*/\2/p' | sort -u)"
   [[ "$routed_slot" =~ ^(blue|green)$ ]] || { echo "Cannot prove current web routing" >&2; exit 1; }
-  api_slot="$(docker exec oet-api nginx -T 2>/dev/null | sed -nE 's/.*http:\/\/learner-api-(blue|green):8080.*/\1/p' | sort -u)"
+  api_slot="$(docker exec oet-api nginx -T 2>/dev/null | sed -nE 's/.*(http:\/\/|server )learner-api-(blue|green):8080.*/\2/p' | sort -u)"
   [ "$routed_slot" = "$api_slot" ] || { echo "Current router pair disagrees" >&2; exit 1; }
   prev_slot="$routed_slot"
   if [ "$prev_slot" = "blue" ]; then target_slot=green; else target_slot=blue; fi
