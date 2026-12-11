@@ -159,8 +159,8 @@ export async function main() {
       lane.attemptId = start.json.attemptId ?? start.json.AttemptId;
       lane.creditsAfterStart = await credits();
       check('A2', `${lane.key}: start debited at most the normal Reading test credit`,
-        lane.credits ? true : diffKeys(lane.creditsBefore, lane.creditsAfterStart).length === 0,
-        `changed fields at start: ${diffKeys(lane.creditsBefore, lane.creditsAfterStart).join(',') || 'none'}`);
+        lane.credits ? true : (lane.creditsBefore?.readingTestsRemaining ?? 0) - (lane.creditsAfterStart?.readingTestsRemaining ?? 0) <= 1,
+        `readingTestsRemaining ${lane.creditsBefore?.readingTestsRemaining} -> ${lane.creditsAfterStart?.readingTestsRemaining}; changed: ${diffKeys(lane.creditsBefore, lane.creditsAfterStart).join(',') || 'none'}`);
 
       lane.expected = new Map(); // questionId -> 'correct' | 'incorrect' | 'unanswered'
       lane.saved = new Map();
@@ -205,6 +205,9 @@ export async function main() {
     const newKey = /^[A-D]$/.test(oldKey) ? (oldKey === 'A' ? 'B' : 'A') : 'rrh changed key';
     const upsert = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/reading/questions`, {
       ...freshQ, readingPartId: freshQ?.readingPartId ?? parts.A.id, correctAnswerJson: JSON.stringify(newKey), stem: NEW_STEM,
+      // The edit replaces the whole question, so the fields the publication gate requires are sent explicitly.
+      evidenceSentence: freshQ?.evidenceSentence || 'RRH rehearsal evidence sentence for the changed question.',
+      explanationMarkdown: freshQ?.explanationMarkdown || 'RRH rehearsal rationale.',
     }));
     check('R2', 'one Part A answer key and its wording changed on the unpublished copy', upsert.ok, upsert.err);
     // An edited question may drop back to Draft; take it through the same review chain again before the republish.
