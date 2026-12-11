@@ -245,6 +245,23 @@ public sealed class CoreAiProviderSeeder(
             PricePer1kPromptTokens: 0.01m,
             PricePer1kCompletionTokens: 0.01m,
             FailoverPriority: 95),
+        // OpenAI funding sources for live voice (owner addendum 11 Dec 2026). A CONTAINER row only: it owns the funding
+        // accounts an admin adds under Accounts (each its own encrypted key, priority and park state; lowest number first, the
+        // configured paid key always last, see OpenAiFundingPool). Judgment category, never auto-selected and keyless, so no
+        // feature, failover list or default can resolve to it. Active only because the account picker requires an active row.
+        // Inert until the admin tunable speaking.openai_funding_pool_enabled is switched on.
+        new CoreProviderSeed(
+            Code: OetLearner.Api.Services.Speaking.OpenAiFundingPool.ProviderCode,
+            Name: "OpenAI funding sources (live voice key pool)",
+            Category: AiProviderCategory.Judgment,
+            Dialect: AiProviderDialect.OpenAiCompatible,
+            BaseUrl: "https://api.openai.com/v1",
+            DefaultModel: "gpt-live-1.1",
+            PricePer1kPromptTokens: 0m,
+            PricePer1kCompletionTokens: 0m,
+            FailoverPriority: 99,
+            IsActive: true,
+            ApiKeyHint: "see Accounts"),
         // TypeSafe Jev (typed judgments): keyless AND inactive. Not a chat provider
         // (Judgment category, no IAiModelProvider adapter); the row only holds the
         // admin-pasted key (read via GetPlatformKeyAsync, which ignores inactive rows

@@ -43,7 +43,8 @@ public sealed class LiveVoiceService(
     LiveVoiceProviderProbeState providerProbeState,
     TimeProvider clock,
     ILogger<LiveVoiceService> logger,
-    SpeakingSimulationV11AudioCaptureService audioCapture) : ILiveVoiceProviderSessionCloser
+    SpeakingSimulationV11AudioCaptureService audioCapture,
+    IOpenAiFundingPool fundingPool) : ILiveVoiceProviderSessionCloser
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     // SpeakingPatientTurns.Role is varchar(16): "live_voice_session" (18) made every
@@ -192,21 +193,52 @@ public sealed class LiveVoiceService(
             },
         };
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, liveVoice.OpenAiBaseUrl)
+        // Funding priority (owner addendum 11 Dec 2026). With the pool off, PickAsync returns null on the first pass and
+        // this is one request with the configured key, as before. With it on, an account OpenAI proves unusable (credit
+        // exhausted, key refused) is skipped and the next one tried; the configured paid key is always the last.
+        var skipped = new List<string>();
+        var rejected = new List<string>();
+        OpenAiFundingKey? funding;
+        string body;
+        long startedAt;
+        while (true)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
-        };
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", liveVoice.OpenAiApiKey);
+            funding = await fundingPool.PickAsync(skipped, ct);
+            var apiKey = funding?.ApiKey ?? liveVoice.OpenAiApiKey;
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, liveVoice.OpenAiBaseUrl)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
+            };
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
-        var startedAt = clock.GetTimestamp();
-        var body = await SendProviderRequestAsync(
-            LiveVoiceProviders.OpenAi,
-            AiProviderErrorDialect.OpenAi,
-            liveVoice.OpenAiApiKey,
-            liveVoice.OpenAiBaseUrl,
-            httpRequest,
-            startedAt,
-            ct);
+            startedAt = clock.GetTimestamp();
+            try
+            {
+                body = await SendProviderRequestAsync(
+                    LiveVoiceProviders.OpenAi,
+                    AiProviderErrorDialect.OpenAi,
+                    apiKey,
+                    liveVoice.OpenAiBaseUrl,
+                    httpRequest,
+                    startedAt,
+                    ct,
+                    absorbFundingRejection: funding is not null);
+                break;
+            }
+            catch (OpenAiFundingRejectedException rejection) when (funding is not null)
+            {
+                await fundingPool.RejectAsync(funding, rejection.CredentialRefused, ct);
+                skipped.Add(funding.AccountId!);
+                rejected.Add($"{funding.Label} {funding.Hint}: {(rejection.CredentialRefused ? "key refused" : "credit exhausted")}");
+                logger.LogWarning(
+                    "Live voice OpenAI funding account '{Label}' ({Hint}) was refused ({Reason}); trying the next account.",
+                    funding.Label, funding.Hint, rejection.CredentialRefused ? "key refused" : "credit exhausted");
+            }
+        }
+        if (funding is null && fundingPool.Enabled)
+        {
+            funding = fundingPool.Configured(liveVoice.OpenAiApiKey);
+        }
         if (!TryReadOpenAiAnswer(body, out var providerSessionId, out var answerSdp))
         {
             throw await FailProviderAsync(
@@ -226,7 +258,9 @@ public sealed class LiveVoiceService(
             ct,
             liveVoice.OpenAiBaseUrl,
             LiveVoicePatientIdentityResolver.VoiceFor(
-                LiveVoicePatientIdentityResolver.Resolve(context.Card), LiveVoiceProviders.OpenAi, liveVoice));
+                LiveVoicePatientIdentityResolver.Resolve(context.Card), LiveVoiceProviders.OpenAi, liveVoice),
+            funding,
+            rejected);
         await NoteSessionCreatedAsync(LiveVoiceProviders.OpenAi, ct);
 
         return new LiveVoiceOpenAiOfferResponse(
@@ -1010,12 +1044,22 @@ public sealed class LiveVoiceService(
         LiveVoiceContentReadiness readiness,
         CancellationToken ct,
         string? endpoint = null,
-        string? requestedVoice = null)
+        string? requestedVoice = null,
+        OpenAiFundingKey? funding = null,
+        IReadOnlyList<string>? fundingRejected = null)
     {
         var audit = new
         {
             provider,
             model,
+            // Which funding account served this session (masked label and last four only, never the key), and which
+            // earlier accounts OpenAI refused first. Null when the funding pool is off. fundingAccountId lets the
+            // hang-up use the same account's key.
+            fundingAccountId = funding?.AccountId,
+            fundingLabel = funding?.Label,
+            fundingKeyHint = funding?.Hint,
+            fundingReason = funding is null ? null : (fundingRejected is { Count: > 0 } ? "failover" : "priority"),
+            fundingRejected = fundingRejected is { Count: > 0 } ? fundingRejected : null,
             // Provider evidence (final acceptance audit, 8 Dec 2026): which endpoint was called (scheme and host only, never a
             // query string or token) and which voice the server asked for. The provider's own echo arrives with the usage report.
             endpointHost = EndpointHost(endpoint),
@@ -1137,7 +1181,8 @@ public sealed class LiveVoiceService(
         string endpoint,
         HttpRequestMessage request,
         long startedAt,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool absorbFundingRejection = false)
     {
         ProviderFailure failure;
         try
@@ -1185,7 +1230,20 @@ public sealed class LiveVoiceService(
                 Code: "transport_error");
         }
 
+        // A funding account OpenAI proves unusable is not a provider outage: the caller tries the next account and the
+        // breaker is not told. Only these two classes qualify; anything else (timeout, 5xx, bad request) takes the usual path.
+        if (absorbFundingRejection && failure.Class is AiProviderErrorClass.QuotaExhausted or AiProviderErrorClass.Auth)
+        {
+            throw new OpenAiFundingRejectedException(failure.Class == AiProviderErrorClass.Auth);
+        }
+
         throw await FailProviderAsync(provider, failure, startedAt, ct);
+    }
+
+    /// <summary>OpenAI refused one funding account as unusable. Internal control flow of the creation loop, never surfaced.</summary>
+    private sealed class OpenAiFundingRejectedException(bool credentialRefused) : Exception
+    {
+        public bool CredentialRefused { get; } = credentialRefused;
     }
 
     /// <summary>
@@ -1292,7 +1350,7 @@ public sealed class LiveVoiceService(
             return 0;
         }
 
-        List<string> providerSessionIds;
+        List<(string Id, string? FundingAccountId)> providerSessionIds;
         try
         {
             providerSessionIds = await ReadOpenAiSessionIdsAsync(speakingSessionId, ct);
@@ -1305,9 +1363,9 @@ public sealed class LiveVoiceService(
 
         // One at a time: a role-play holds at most a handful, and one bad call must not fan out.
         var ended = 0;
-        foreach (var providerSessionId in providerSessionIds)
+        foreach (var (providerSessionId, fundingAccountId) in providerSessionIds)
         {
-            if (await HangUpOpenAiSessionAsync(speakingSessionId, providerSessionId, ct))
+            if (await HangUpOpenAiSessionAsync(speakingSessionId, providerSessionId, fundingAccountId, ct))
             {
                 ended++;
             }
@@ -1315,14 +1373,14 @@ public sealed class LiveVoiceService(
         return ended;
     }
 
-    private async Task<List<string>> ReadOpenAiSessionIdsAsync(string speakingSessionId, CancellationToken ct)
+    private async Task<List<(string Id, string? FundingAccountId)>> ReadOpenAiSessionIdsAsync(string speakingSessionId, CancellationToken ct)
     {
         var audits = await db.SpeakingPatientTurns.AsNoTracking()
             .Where(x => x.SessionId == speakingSessionId && x.Role == LiveVoiceSessionRole)
             .OrderBy(x => x.SequenceNumber)
             .Select(x => x.ResponseJson)
             .ToListAsync(ct);
-        var ids = new List<string>();
+        var ids = new List<(string Id, string? FundingAccountId)>();
         foreach (var json in audits)
         {
             try
@@ -1332,9 +1390,9 @@ public sealed class LiveVoiceService(
                 var providerSessionId = ReadString(root, "providerSessionId");
                 if (LiveVoiceOptions.NormalizeProvider(ReadString(root, "provider")) == LiveVoiceProviders.OpenAi
                     && !string.IsNullOrWhiteSpace(providerSessionId)
-                    && !ids.Contains(providerSessionId, StringComparer.Ordinal))
+                    && !ids.Any(x => string.Equals(x.Id, providerSessionId, StringComparison.Ordinal)))
                 {
-                    ids.Add(providerSessionId);
+                    ids.Add((providerSessionId, ReadString(root, "fundingAccountId")));
                 }
             }
             catch (JsonException)
@@ -1352,16 +1410,20 @@ public sealed class LiveVoiceService(
     /// Warning otherwise. That is how an operator confirms the endpoint really ends sessions, since a
     /// wrong endpoint answers 404 to everything and would otherwise look like success. Never fatal.
     /// </summary>
-    private async Task<bool> HangUpOpenAiSessionAsync(string speakingSessionId, string providerSessionId, CancellationToken ct)
+    private async Task<bool> HangUpOpenAiSessionAsync(string speakingSessionId, string providerSessionId, string? fundingAccountId, CancellationToken ct)
     {
         try
         {
+            // The session ends under the account that created it; a session made with the configured key (or before the
+            // pool existed) has no account id and uses the configured key, as before.
+            var hangUpKey = (string.IsNullOrWhiteSpace(fundingAccountId) ? null : await fundingPool.KeyForAccountAsync(fundingAccountId, ct))
+                ?? liveVoice.OpenAiApiKey;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(HangupTimeout);
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 $"{liveVoice.OpenAiBaseUrl.TrimEnd('/')}/{Uri.EscapeDataString(providerSessionId)}/hangup");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", liveVoice.OpenAiApiKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hangUpKey);
             var client = httpClientFactory.CreateClient("LiveVoiceProvider");
             client.Timeout = Timeout.InfiniteTimeSpan;
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);

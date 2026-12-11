@@ -11,7 +11,7 @@ namespace OetLearner.Api.Services.AiCommandCentre.Speaking;
 // LiveVoiceService (the mint row when a provider session is created, the usage report when the browser closes it).
 
 /// <summary>One provider session the server created for this Speaking session (a second one means the first provider did not serve to the end).</summary>
-public sealed record AiccSpVoiceLeg(string Provider, string Model, string? EndpointHost, string? RequestedVoice, DateTimeOffset MintedAt);
+public sealed record AiccSpVoiceLeg(string Provider, string Model, string? EndpointHost, string? RequestedVoice, DateTimeOffset MintedAt, string? FundingSource = null);
 
 /// <summary>The browser's usage report for one provider: the provider's own echo of its model and voice and the seconds it billed.</summary>
 public sealed record AiccSpVoiceUsage(
@@ -89,7 +89,7 @@ public static class AiccSpVoiceTelemetry
 
                 if (root.ValueKind != JsonValueKind.Object) continue;
                 if (row.Role == LiveVoiceService.LiveVoiceSessionRole)
-                    legs.Add(new AiccSpVoiceLeg(Str(root, "provider") ?? provider, Str(root, "model") ?? model, Str(root, "endpointHost"), Str(root, "requestedVoice"), row.CreatedAt));
+                    legs.Add(new AiccSpVoiceLeg(Str(root, "provider") ?? provider, Str(root, "model") ?? model, Str(root, "endpointHost"), Str(root, "requestedVoice"), row.CreatedAt, FundingText(root)));
                 else
                     usage.Add(new AiccSpVoiceUsage(
                         Str(root, "provider") ?? provider, Str(root, "requestedModel"), Str(root, "providerModel"), Str(root, "providerVoice"), Str(root, "providerEvent"),
@@ -116,6 +116,16 @@ public static class AiccSpVoiceTelemetry
         if (string.IsNullOrWhiteSpace(text)) return ("unknown", "unknown");
         var sep = text.IndexOf(':');
         return sep > 0 ? (text[..sep].Trim().ToLowerInvariant(), text[(sep + 1)..].Trim()) : (text.Trim().ToLowerInvariant(), "unknown");
+    }
+
+    /// <summary>Masked funding account of one session ("label …1234 (priority|failover)"), or null when the funding pool was off.</summary>
+    private static string? FundingText(JsonElement root)
+    {
+        var label = Str(root, "fundingLabel");
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var text = $"{label} {Str(root, "fundingKeyHint")}".Trim();
+        var reason = Str(root, "fundingReason");
+        return string.IsNullOrWhiteSpace(reason) ? text : $"{text} ({reason})";
     }
 
     private static string? Str(JsonElement root, string name)

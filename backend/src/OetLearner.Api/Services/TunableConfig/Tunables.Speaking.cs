@@ -132,6 +132,18 @@ public static partial class Tunables
         "Model id for OpenAI live voice sessions: 'gpt-live-1.1' (current) or 'gpt-live-1' (rollback; OpenAI shuts it down on 1 Jun 2027). An unsupported id makes the provider unavailable and failover carries the run.",
         "gpt-live-1.1", configKey: "LiveVoice:OpenAiModel");
 
+    // Owner addendum 11 Dec 2026: OpenAI funding priority. The accounts themselves are managed on Admin > AI Providers
+    // (row "OpenAI funding sources" > Accounts): lowest priority number first, the configured paid key always last.
+    public static readonly Tunable<bool> SpeakingOpenAiFundingPoolEnabled = Bool(
+        "speaking.openai_funding_pool_enabled", AreaSpeaking, "OpenAI funding priority for live voice",
+        "Off (default): live voice always uses the single configured OpenAI key. On: a new live voice session tries the active accounts on Admin > AI Providers > 'OpenAI funding sources' > Accounts in priority order (lowest number first, for example Support promotional credit, then Dr Hager promotional credit) and uses the configured paid key last. An account is skipped only when OpenAI says its credit or billing is exhausted or its key is refused; a timeout is never retried on another account. Keep the Gemini fallback and the configured key in place before switching this on.",
+        false);
+
+    public static readonly Tunable<int> SpeakingOpenAiFundingParkHours = Int(
+        "speaking.openai_funding_park_hours", AreaSpeaking, "Hours to skip an exhausted OpenAI funding account",
+        "When OpenAI says an account's credit is exhausted, that account is skipped for this long and then tried first again, so promotional credit is used again after a genuine renewal. Use Reset on the account to bring it back at once. A refused key is switched off until an admin switches it back on. Range 1 hour to 30 days.",
+        6, 1, 720, "hours");
+
     public static readonly Tunable<string> SpeakingLiveGeminiModel = Text(
         "speaking.live_gemini_model", AreaSpeaking, "Gemini live voice model",
         "Model id for Gemini live voice sessions (with the models/ prefix).",
