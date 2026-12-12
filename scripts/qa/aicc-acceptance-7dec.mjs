@@ -44,7 +44,7 @@
 //   speaking-cards  every published Speaking card checked for role and role-player consistency; confirm_vet_approve=yes also corrects the flagged Nursing free-practice cards
 //   vet-accept (paid)  the five Veterinary tasks from a disposable Veterinary learner: visible, no answer before submission, assessed, answer after, three in Free Practice
 //   vet-diagnose    read only: why recent Veterinary generation calls failed (ledger and usage records)
-//   factory-max     show | max | restore: the Writing Factory on the Claude Max subscription (owner, 12 Dec 2026), and back
+//   factory-max     show | max[:effort] | restore:<bundle>:<lists>: the Writing Factory on the Claude Max subscription (owner, 12 Dec 2026), and back
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -1446,46 +1446,69 @@ async function vetDiagnose() {
 
 // ───────────────────────── factory-max (owner in chat, 12 Dec 2026: "use claude max subscription") ─────────────────────────
 // The paid Anthropic API has no credit, so the Writing Factory runs on the Claude Max subscription for the five Veterinary cases. version_id:
-// show (default, read only) | max (a copy of the live Factory bundle with writing-claude-sub in place of anthropic, the two Command Centre provider
-// lists extended, the pointer moved to it) | restore (pointer rolled back and the provider removed from the lists it was added to).
+// show (default, read only) | max[:effort] (a copy of the live Factory bundle with writing-claude-sub in place of anthropic, at the named thinking
+// effort, and the two Command Centre provider lists extended) | restore:<original bundle id>:<list keys joined by +> (the live bundle set back to the
+// original content and the provider removed from the lists it was added to). Creating a bundle moves the draft pointer to it, so only a staging
+// pointer needs a promote.
 const MAX_PROVIDER = 'writing-claude-sub';
 const PROVIDER_LISTS = ['aicc.review.allowed_providers', 'aicc.billing.authorised_providers'];
 const FACTORY = 'writing_generator';
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// A deeper effort answers more slowly than the 240 s built-in call limit allows; the Claude sidecar keeps its own 300 s limit.
+const CALL_TIMEOUT_KEY = 'aicc.review.call_timeout_seconds';
 const csvList = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-const onMax = (node) => {
-  if (Array.isArray(node)) return node.map(onMax);
+function onMax(node, effort) {
+  if (Array.isArray(node)) return node.map((n) => onMax(n, effort));
   if (!node || typeof node !== 'object') return node;
-  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === 'provider' && v === 'anthropic' ? MAX_PROVIDER : onMax(v)]));
-};
+  const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, onMax(v, effort)]));
+  if (out.provider === 'anthropic' || out.provider === MAX_PROVIDER) {
+    out.provider = MAX_PROVIDER;
+    if (effort) out.effort = effort;
+  }
+  return out;
+}
 async function factoryPointer() {
   const detail = await admin.get(`${AICC}/agents/${FACTORY}`);
   const pointers = detail.agent?.pointers ?? [];
   return { detail, pointer: pointers.find((p) => p.environment === 'staging') ?? pointers.find((p) => p.environment === 'draft') };
 }
+const factoryBundle = (id) => admin.get(`${AICC}/agents/${FACTORY}/bundles/${id}`);
+/** Saves a bundle (which becomes the draft one) and, when the Factory follows staging, promotes it there. */
+async function useBundle(source, label, config, policy, notes, environment) {
+  const made = await admin.post(`${AICC}/agents/${FACTORY}/bundles`, {
+    label, modelConfigJson: JSON.stringify(config), promptText: source.promptText, rulebookVersion: source.summary.rulebookVersion,
+    reviewPolicyJson: JSON.stringify(policy), outputSchemaJson: source.outputSchemaJson, knowledgeSourcesJson: source.knowledgeSourcesJson, releaseNotes: notes,
+  });
+  const id = made.summary?.id ?? made.id;
+  if (environment === 'staging') await admin.post(`${AICC}/agents/${FACTORY}/promote`, { bundleId: id, environment, reason: notes });
+  return id;
+}
 
 async function factoryMax() {
-  const mode = (VERSION_ID || 'show').split(':')[0];
+  const [mode, ...args] = (VERSION_ID || 'show').split(':');
   const out = (report.data.factoryMax = { mode });
   const { pointer } = await factoryPointer();
   if (!pointer) { check('FM', 'the Writing Factory has no staging or draft bundle', 'BLOCKED'); return; }
-  const bundle = await admin.get(`${AICC}/agents/${FACTORY}/bundles/${pointer.bundleId}`);
+  const bundle = await factoryBundle(pointer.bundleId);
   const config = JSON.parse(bundle.modelConfigJson || '{}');
   const policy = JSON.parse(bundle.reviewPolicyJson || '{}');
-  const rows = await tunableRows(PROVIDER_LISTS);
-  out.before = { environment: pointer.environment, bundleId: pointer.bundleId, bundleNumber: pointer.bundleNumber, label: pointer.bundleLabel, config, policy, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, rows[k]?.effectiveValue ?? ''])) };
-  say(`  live Factory bundle: ${pointer.environment} -> number ${pointer.bundleNumber} (${pointer.bundleId}); generator ${config.provider}/${config.model}`);
-  say(`  reviewers: ${Object.entries(policy.reviewers ?? {}).map(([r, c]) => `${r}=${c.provider}`).join(', ')}`);
+  const rows = await tunableRows([...PROVIDER_LISTS, CALL_TIMEOUT_KEY]);
+  out.before = { callTimeoutStored: rows[CALL_TIMEOUT_KEY]?.storedValue ?? '', environment: pointer.environment, bundleId: pointer.bundleId, bundleNumber: pointer.bundleNumber, label: pointer.bundleLabel, config, policy, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, rows[k]?.effectiveValue ?? ''])) };
+  say(`  live Factory bundle: ${pointer.environment} -> number ${pointer.bundleNumber} (${pointer.bundleId}); generator ${config.provider}/${config.model}, effort ${config.effort ?? 'not set'}`);
+  say(`  reviewers: ${Object.entries(policy.reviewers ?? {}).map(([r, c]) => `${r}=${c.provider}${c.effort ? '@' + c.effort : ''}`).join(', ')}`);
   for (const k of PROVIDER_LISTS) say(`  ${k}: ${rows[k]?.effectiveValue || '(empty)'}`);
+  say(`  ${CALL_TIMEOUT_KEY}: effective ${rows[CALL_TIMEOUT_KEY]?.effectiveValue}, saved value ${rows[CALL_TIMEOUT_KEY]?.storedValue || '(none)'}`);
   if (mode === 'show') { check('FM', 'read only; nothing was changed', 'INFO'); return; }
   if (!VET_APPROVE) { check('FM', 'refused: needs confirm_vet_approve=yes', 'BLOCKED'); return; }
 
   if (mode === 'max') {
-    if (config.provider === MAX_PROVIDER) { check('FM', 'the live bundle already uses the Claude Max subscription', 'INFO'); return; }
-    const made = await admin.post(`${AICC}/agents/${FACTORY}/bundles`, {
-      label: 'Claude Max (owner, 12 Dec 2026)', modelConfigJson: JSON.stringify(onMax(config)), promptText: bundle.promptText, rulebookVersion: bundle.summary.rulebookVersion,
-      reviewPolicyJson: JSON.stringify(onMax(policy)), outputSchemaJson: bundle.outputSchemaJson, knowledgeSourcesJson: bundle.knowledgeSourcesJson,
-      releaseNotes: 'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).',
-    });
+    const effort = args[0] ?? '';
+    if (effort && !EFFORT_LEVELS.includes(effort)) { check('FM', `unknown effort ${effort}`, 'BLOCKED'); return; }
+    let id = pointer.bundleId;
+    if (config.provider !== MAX_PROVIDER || (effort && config.effort !== effort)) {
+      id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 12 Dec 2026)`, onMax(config, effort), onMax(policy, effort),
+        'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).', pointer.environment);
+    }
     const added = [];
     for (const key of PROVIDER_LISTS) {
       const list = csvList(rows[key]?.effectiveValue);
@@ -1493,25 +1516,34 @@ async function factoryMax() {
       await setTunable(key, [...list, MAX_PROVIDER].join(','));
       added.push(key);
     }
-    const id = made.summary?.id ?? made.id;
-    await admin.post(`${AICC}/agents/${FACTORY}/promote`, { bundleId: id, environment: pointer.environment, reason: 'Owner in chat, 12 Dec 2026: use the Claude Max subscription while the paid API has no credit. Rolled back afterwards.' });
+    if (Number(rows[CALL_TIMEOUT_KEY]?.effectiveValue) < 600) await setTunable(CALL_TIMEOUT_KEY, '600');
     const after = await factoryPointer();
-    out.after = { bundleId: after.pointer?.bundleId, bundleNumber: after.pointer?.bundleNumber, added };
-    check('FM1', `bundle ${after.pointer?.bundleNumber} (${after.pointer?.bundleId}) is live in ${pointer.environment}; previous ${pointer.bundleNumber} (${pointer.bundleId}); provider added to: ${added.join(', ') || 'neither list'}`, after.pointer?.bundleId === id);
+    const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).modelConfigJson || '{}');
+    out.after = { bundleId: after.pointer.bundleId, bundleNumber: after.pointer.bundleNumber, config: live, added };
+    check('FM1', `live bundle is number ${after.pointer.bundleNumber} (${after.pointer.bundleId}): ${live.provider}/${live.model}, effort ${live.effort ?? 'not set'}; provider added now to: ${added.join(', ') || 'neither list (already there)'}`,
+      after.pointer.bundleId === id && live.provider === MAX_PROVIDER && (!effort || live.effort === effort));
     await sleep(45_000);
     return;
   }
 
   if (mode === 'restore') {
-    if (config.provider === MAX_PROVIDER) await admin.post(`${AICC}/agents/${FACTORY}/rollback`, { environment: pointer.environment, reason: 'Owner handoff of 11 Dec 2026: the Veterinary work on the Claude Max subscription is finished.' });
-    const remove = csvList((VERSION_ID.split(':')[1] ?? '').replace(/\+/g, ','));
+    const [originalId, lists, timeoutStored] = args;
+    await setTunable(CALL_TIMEOUT_KEY, timeoutStored ?? '');
+    if (config.provider === MAX_PROVIDER) {
+      const original = await factoryBundle(originalId);
+      const restored = { ...JSON.parse(original.modelConfigJson || '{}'), restoredAfterMaxRun: '12 Dec 2026' };
+      await useBundle(original, `Restored: same as bundle ${original.summary.number}`, restored, JSON.parse(original.reviewPolicyJson || '{}'),
+        'Same content as the bundle that was live before the temporary Claude Max run (owner handoff of 11 Dec 2026).', pointer.environment);
+    }
+    const remove = csvList(String(lists ?? '').replace(/\+/g, ','));
     for (const key of PROVIDER_LISTS.filter((k) => remove.includes(k))) {
       await setTunable(key, csvList(rows[key]?.effectiveValue).filter((p) => p !== MAX_PROVIDER).join(','));
     }
     const after = await factoryPointer();
+    const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).modelConfigJson || '{}');
     const now2 = await tunableRows(PROVIDER_LISTS);
-    out.after = { bundleId: after.pointer?.bundleId, bundleNumber: after.pointer?.bundleNumber, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, now2[k]?.effectiveValue ?? ''])) };
-    check('FM2', `live bundle is number ${after.pointer?.bundleNumber} (${after.pointer?.bundleId}); ${PROVIDER_LISTS.map((k) => `${k}=${now2[k]?.effectiveValue || '(empty)'}`).join('; ')}`, after.pointer?.bundleId !== pointer.bundleId || config.provider !== MAX_PROVIDER);
+    out.after = { bundleId: after.pointer.bundleId, bundleNumber: after.pointer.bundleNumber, config: live, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, now2[k]?.effectiveValue ?? ''])) };
+    check('FM2', `live bundle is number ${after.pointer.bundleNumber} on ${live.provider}/${live.model}; ${PROVIDER_LISTS.map((k) => `${k}=${now2[k]?.effectiveValue || '(empty)'}`).join('; ')}`, live.provider === 'anthropic');
   }
 }
 
