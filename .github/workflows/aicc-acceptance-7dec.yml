@@ -51,6 +51,8 @@ on:
           - vet-review
           - vet-edit
           - vet-publish
+          - vet-materials
+          - materials-access
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
@@ -135,8 +137,8 @@ jobs:
       - name: PDF text tools (export-check only)
         if: ${{ github.event.inputs.phase == 'export-check' }}
         run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
-      - name: Encrypted Pharmacy fixtures (pharmacy-paper only)
-        if: ${{ github.event.inputs.phase == 'pharmacy-paper' }}
+      - name: Encrypted handoff fixtures (pharmacy-paper and vet-materials only)
+        if: ${{ github.event.inputs.phase == 'pharmacy-paper' || github.event.inputs.phase == 'vet-materials' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download qa-pkg-20261212 --repo "$GITHUB_REPOSITORY" --pattern qa-pkg.enc --output "$RUNNER_TEMP/qa-pkg.enc" && echo "QA_PKG_FILE=$RUNNER_TEMP/qa-pkg.enc" >> "$GITHUB_ENV"

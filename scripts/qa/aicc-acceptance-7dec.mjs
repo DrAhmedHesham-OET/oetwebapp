@@ -40,6 +40,7 @@
 //   handoff-inventory  read only: the Veterinary and Pharmacy closeout handoff of 11 Dec 2026 (materials, plans, catalogue, Speaking cards, tasks)
 //   vet-import, vet-answer (paid), vet-review (paid), vet-edit, vet-publish  the five Veterinary letters of the 11 Dec 2026 handoff (temporary secrets QA_VET_INPUT and QA_VET_EDITS)
 //   pharmacy-paper (paid)  the five fictional Pharmacy handwriting fixtures through the real learner Paper route (encrypted release asset, secret QA_PKG_KEY)
+//   vet-materials (confirm_vet_approve), materials-access  the Veterinary Course Materials folder and PDF, then who can see and download it (disposable learners)
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -1216,6 +1217,135 @@ async function vetPublish() {
   });
 }
 
+// ───────────────────────── Allied Course Materials (owner handoff 11 Dec 2026) ─────────────────────────
+// vet-materials (confirm_vet_approve=yes) creates the missing Writing and Speaking profession folders, publishes the Veterinary Writing folder and the
+// supplied 10-page case-and-answer PDF (from the encrypted package). Folders with no content stay Draft. materials-access (free) proves with disposable
+// learners who can see and download what, then purges them.
+const ALLIED = ['dentistry', 'dietetics', 'occupational-therapy', 'optometry', 'podiatry', 'radiography', 'speech-pathology', 'veterinary'];
+const DISCIPLINE = { dentistry: 'Dentistry', dietetics: 'Dietetics', 'occupational-therapy': 'Occupational Therapy', optometry: 'Optometry', podiatry: 'Podiatry', radiography: 'Radiography', 'speech-pathology': 'Speech Pathology', veterinary: 'Veterinary Science' };
+const VET_PDF_TITLE = 'Veterinary Writing: 5 Cases and Model Answers';
+const VET_PDF_NAME = 'Veterinary_Writing_5_Cases_and_Model_Answers.pdf';
+async function flatFolders() {
+  const flat = [];
+  const walk = (nodes, path) => {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      const here = [...path, n.name];
+      flat.push({ id: n.id, parentId: n.parentFolderId, depth: here.length, path: here.join(' / '), subtest: n.subtestCode, scope: n.scopeKind, profession: n.professionId, mode: n.audienceMode, status: n.status, files: n.files ?? [] });
+      walk(n.folders, here);
+    }
+  };
+  walk(await admin.get('/v1/admin/materials/folders'), []);
+  return flat;
+}
+
+async function uploadPdf(bytes) {
+  const start = await admin.post('/v1/admin/uploads', { originalFilename: VET_PDF_NAME, declaredMimeType: 'application/pdf', declaredSizeBytes: bytes.length, intendedRole: 'Supplementary' });
+  const part = await fetch(`${API_URL}/v1/admin/uploads/${start.uploadId}/parts/1`, {
+    method: 'PUT', headers: { 'X-OET-Client-Platform': 'web', Authorization: adminBearer, 'Content-Type': 'application/octet-stream' }, body: bytes, signal: AbortSignal.timeout(120_000),
+  });
+  if (!part.ok) throw new Error(`upload part HTTP ${part.status}`);
+  return admin.post(`/v1/admin/uploads/${start.uploadId}/complete`, {});
+}
+
+async function vetMaterials() {
+  if (!VET_APPROVE) { check('VM', 'refused: vet-materials needs confirm_vet_approve=yes; nothing was created or published', 'BLOCKED'); return; }
+  const out = (report.data.vetMaterials = { folders: [] });
+  let flat = await flatFolders();
+  for (const subtest of ['writing', 'speaking']) {
+    const root = flat.find((f) => f.depth === 1 && f.path.toLowerCase() === subtest);
+    if (!root) { check('VM1', `no top-level ${subtest} folder was found; nothing was created for it`, 'BLOCKED'); continue; }
+    for (const [i, id] of ALLIED.entries()) {
+      const existing = flat.find((f) => f.parentId === root.id && f.scope === 'profession' && f.profession === id);
+      if (existing) { out.folders.push({ subtest, id, folderId: existing.id, status: existing.status }); continue; }
+      const made = await admin.post('/v1/admin/materials/folders', { parentFolderId: root.id, name: DISCIPLINE[id], subtestCode: subtest, scopeKind: 'profession', professionId: id, sortOrder: 20 + i });
+      out.folders.push({ subtest, id, folderId: made.id, status: made.status, created: true });
+      check('VM1', `${root.path} / ${DISCIPLINE[id]}: created as ${made.status} (profession ${id}, audience ${made.audienceMode})`, made.professionId === id);
+    }
+  }
+  flat = await flatFolders();
+  const target = out.folders.find((f) => f.subtest === 'writing' && f.id === 'veterinary');
+  const folder = flat.find((f) => f.id === target?.folderId);
+  if (!folder) { check('VM2', 'the Veterinary Writing folder was not found', 'BLOCKED'); return; }
+  const bytes = Buffer.from(fixturePackage().vetMaterialsPdf, 'base64');
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  let file = folder.files.find((f) => f.title === VET_PDF_TITLE);
+  if (!file) {
+    const asset = await uploadPdf(bytes);
+    check('VM2', `uploaded ${bytes.length} bytes as media asset ${asset.mediaAssetId}; server SHA-256 matches the supplied file: ${String(asset.sha256).toLowerCase() === hash}`, String(asset.sha256).toLowerCase() === hash);
+    file = await admin.post('/v1/admin/materials/files', { folderId: folder.id, mediaAssetId: asset.mediaAssetId, subtestCode: 'writing', title: VET_PDF_TITLE, description: 'Five Veterinary Writing case notes with sample responses.' });
+  }
+  const publishedFolder = await admin.put(`/v1/admin/materials/folders/${folder.id}`, { status: 'Published' });
+  const publishedFile = await admin.put(`/v1/admin/materials/files/${file.id}`, { status: 'Published' });
+  out.vetWriting = { folderId: folder.id, fileId: file.id, sha256: hash, publishedAt: now() };
+  check('VM3', `Veterinary Writing folder ${folder.id} is ${publishedFolder.status}; file ${file.id} is ${publishedFile.status}`, publishedFolder.status === 'Published' && publishedFile.status === 'Published');
+}
+
+/** A disposable learner that signs in the ordinary way; only when a device e-mail code blocks that does this one synthetic account get the audited exemption. */
+async function qaLearner(key, professionId) {
+  const password = `Qa-${randomBytes(18).toString('base64url')}`;
+  console.log(`::add-mask::${password}`);
+  const email = syntheticEmail(RUN_KEY, key);
+  const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} handoff ${RUN_KEY}`, professionId, password });
+  const learner = { key, userId, professionId };
+  learners.push(learner);
+  const deviceId = deriveDeviceId(`${RUN_KEY}:${key}`);
+  try {
+    learner.call = await learnerSession(email, password, deviceId);
+  } catch (error) {
+    if (!/device_verification/i.test(String(error?.message))) throw error;
+    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
+    learner.exempt = true;
+    learner.call = await learnerSession(email, password, deviceId);
+    say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only (withdrawn before it is purged)`);
+  }
+  return learner;
+}
+
+async function materialsAccess() {
+  const out = (report.data.materialsAccess = { rows: [] });
+  const flat = await flatFolders();
+  const professionFolders = flat.filter((f) => f.scope === 'profession' && ['writing', 'speaking'].includes(f.subtest));
+  const vetWriting = professionFolders.find((f) => f.subtest === 'writing' && f.profession === 'veterinary');
+  const vetFile = vetWriting?.files.find((f) => f.title === VET_PDF_TITLE);
+  if (!vetFile) { check('MA0', 'the Veterinary material file does not exist yet: run vet-materials first', 'BLOCKED'); return; }
+  const expired = { startsAt: iso(Date.now() - 40 * 86_400_000), expiresAt: iso(Date.now() - 86_400_000) };
+  const cases = [
+    ...ALLIED.map((id) => ({ key: `paid-${id}`, profession: id, plan: 'full-allied-health' })),
+    { key: 'paid-medicine', profession: 'medicine', plan: 'full-practice-medicine' },
+    { key: 'free-veterinary', profession: 'veterinary', plan: null },
+    { key: 'expired-veterinary', profession: 'veterinary', plan: 'full-allied-health', dates: expired },
+  ];
+  for (const c of cases) {
+    await section(`MA ${c.key}`, async () => {
+      const learner = await qaLearner(`mat-${c.key}`, c.profession);
+      if (c.plan) {
+        await admin.post(`/v1/admin/users/${learner.userId}/access/packages`, { planCode: c.plan, ...(c.dates ?? {}), makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false, reason: 'Owner handoff 11 Dec 2026: materials access check (disposable account)' });
+      }
+      const tree = await learner.call('GET', '/v1/materials');
+      const ids = new Set();
+      const fileIds = new Set();
+      const walk = (nodes) => { for (const n of nodes ?? []) { ids.add(n.id); for (const f of n.files ?? []) fileIds.add(f.id); walk(n.folders); } };
+      walk(tree.json?.folders);
+      const seen = professionFolders.filter((f) => ids.has(f.id));
+      const foreign = seen.filter((f) => f.profession !== c.profession);
+      const eligible = Boolean(c.plan) && !c.dates;
+      const ticket = await learner.call('POST', `/v1/materials/files/${vetFile.id}/download-ticket`, {});
+      let downloaded = null;
+      if (ticket.ok) {
+        const res = await fetch(`${API_URL}/v1/materials/downloads/${ticket.json.ticket}`, { signal: AbortSignal.timeout(120_000) });
+        const bytes = Buffer.from(await res.arrayBuffer());
+        downloaded = { status: res.status, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+      }
+      const mayHave = eligible && c.profession === 'veterinary';
+      const row = { key: c.key, profession: c.profession, plan: c.plan, expired: Boolean(c.dates), tree: tree.status, folders: seen.map((f) => `${f.subtest}:${f.profession}:${f.files.filter((x) => x.status === 'Published').length}`), foreign: foreign.length, vetFileListed: fileIds.has(vetFile.id), ticket: ticket.status, downloaded };
+      out.rows.push(row);
+      const ok = tree.ok && foreign.length === 0 && (eligible || seen.length === 0) && row.vetFileListed === mayHave && ticket.ok === mayHave
+        && (!mayHave || downloaded?.sha256 === report.data.vetMaterials?.vetWriting?.sha256 || downloaded?.status === 200);
+      check(`MA-${c.key}`, `${c.key}: sees ${row.folders.join(', ') || 'no profession Writing/Speaking folder'}; ${foreign.length} other-profession folder(s); Veterinary PDF listed ${row.vetFileListed}, ticket HTTP ${ticket.status}${downloaded ? `, download HTTP ${downloaded.status} ${downloaded.bytes} bytes sha256 ${downloaded.sha256.slice(0, 12)}` : ''}`, ok);
+    });
+  }
+}
+
 // ───────────────────────── pharmacy-paper (owner handoff 11 Dec 2026; paid) ─────────────────────────
 // Five fictional Pharmacy cases with synthetic handwriting, through the real learner Paper route. The case notes and page images arrive as an encrypted
 // release asset (QA_PKG_FILE, key QA_PKG_KEY), deleted after the run; the reference transcripts and expected errors never leave the dispatcher's machine.
@@ -1245,26 +1375,10 @@ async function pharmacyPaper() {
   const { cases } = fixturePackage();
   report.data.paper = { label: SYNTHETIC, sets: [] };
   const out = (report.data.pharmacyPaper = { tasks: {}, downloads: {} });
-  const password = `Qa-${randomBytes(18).toString('base64url')}`;
-  console.log(`::add-mask::${password}`);
-  const email = syntheticEmail(RUN_KEY, 'phpaper');
-  const { userId } = await api.createLearner(admin, { email, name: `WQA pharmacy paper ${RUN_KEY}`, professionId: 'pharmacy', password });
-  const learner = { key: 'phpaper', userId, professionId: 'pharmacy' };
-  learners.push(learner);
-  const deviceId = deriveDeviceId(`${RUN_KEY}:phpaper`);
-  let exempted = false;
+  const learner = await qaLearner('phpaper', 'pharmacy');
+  const { userId } = learner;
+  check('PP1', `disposable Pharmacy learner signed in; device exemption needed: ${Boolean(learner.exempt)}`, 'INFO');
   try {
-    try {
-      learner.call = await learnerSession(email, password, deviceId);
-      check('PP1', 'the disposable Pharmacy learner signed in with ordinary device verification', 'PASS');
-    } catch (error) {
-      if (!/device_verification/i.test(String(error?.message))) throw error;
-      // Ordinary verification needs an e-mail code a runner cannot read: the audited per-account exemption for THIS synthetic account only, withdrawn below.
-      await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
-      exempted = true;
-      learner.call = await learnerSession(email, password, deviceId);
-      check('PP1', 'ordinary sign-in asked for a device e-mail code; this one synthetic account got the audited device exemption (withdrawn at the end)', 'INFO');
-    }
     await api.setWritingCredits(admin, userId, 20, iso(Date.now() + 2 * 86_400_000));
 
     // The two published Pharmacy tasks and their Stimulus PDFs as an eligible Pharmacy learner sees them.
@@ -1311,8 +1425,6 @@ async function pharmacyPaper() {
   } finally {
     await setTunable(QA_DRAFT_KEY, '').then(() => check('PP8', 'the QA draft-task account list is empty again', 'PASS'))
       .catch((error) => check('PP8', `the QA draft-task account list could NOT be cleared: ${message(error)}`, 'FAIL'));
-    if (exempted) await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: false }).then(() => check('PP9', 'the device exemption is withdrawn', 'PASS'))
-      .catch((error) => check('PP9', `the device exemption could NOT be withdrawn: ${message(error)}`, 'FAIL'));
   }
 }
 
@@ -3086,6 +3198,8 @@ const PHASES = {
   'vet-review': vetReview,
   'vet-edit': vetEdit,
   'vet-publish': vetPublish,
+  'vet-materials': vetMaterials,
+  'materials-access': materialsAccess,
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
@@ -3152,6 +3266,10 @@ try {
   await main();
 } finally {
   for (const learner of learners) {
+    if (learner.exempt) {
+      await admin.post(`/v1/admin/users/${learner.userId}/security/device-exemption`, { exempt: false })
+        .catch((error) => console.log(`FAIL  cleanup: device exemption of ${learner.key} not withdrawn: ${message(error)}`));
+    }
     try {
       await api.deleteLearner(admin, learner.userId, RUN_KEY);
       report.cleanup.push({ key: learner.key, userId: learner.userId, removed: true });
