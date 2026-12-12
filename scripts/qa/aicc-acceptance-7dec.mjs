@@ -42,6 +42,7 @@
 //   pharmacy-paper (paid)  the five fictional Pharmacy handwriting fixtures through the real learner Paper route (encrypted release asset, secret QA_PKG_KEY)
 //   vet-materials (confirm_vet_approve), materials-access  the Veterinary Course Materials folder and PDF, then who can see and download it (disposable learners)
 //   speaking-cards  every published Speaking card checked for role and role-player consistency; confirm_vet_approve=yes also corrects the flagged Nursing free-practice cards
+//   vet-accept (paid)  the five Veterinary tasks from a disposable Veterinary learner: visible, no answer before submission, assessed, answer after, three in Free Practice
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -73,7 +74,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -1296,6 +1297,108 @@ async function speakingCards() {
   }
   out.nursingCatalogueAfter = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'speaking' && i.professionId === 'nursing');
   check('SW-end', `nursing free cards now: ${out.nursingCatalogueAfter.map((i) => String(i.contentId).slice(0, 8)).join(', ')}`, out.nursingCatalogueAfter.length === items.length);
+}
+
+// ───────────────────────── vet-accept (owner handoff 11 Dec 2026; paid) ─────────────────────────
+// One disposable Veterinary learner: the five published tasks are listed and open in Writing Practice, no Model Answer text reaches the learner before
+// submission (task view and exported Stimulus PDF), the five supplied sample responses (QA_VET_INPUT) are assessed through the normal route, the answer is
+// shown afterwards, and three tasks are added to the Free Practice catalogue (confirm_vet_approve=yes).
+const flatText = (text) => String(text ?? '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+const answerLines = (answer) => String(answer ?? '').split(/(?<=[.!?])\s+/).map(flatText).filter((s) => s.length > 40);
+
+async function vetAccept() {
+  const cases = vetCases();
+  if (!cases.length) return;
+  const out = (report.data.vetAccept = { cases: {} });
+  const published = listOf(await admin.get('/v1/admin/writing/tasks?profession=veterinary&status=published&pageSize=200'));
+  const items = [];
+  for (const c of cases) {
+    const task = published.find((t) => t.title === c.title);
+    if (!task) { check(`AV1-${c.id}`, `${c.id}: no published task`, 'BLOCKED'); continue; }
+    const model = await admin.get(`/v1/admin/writing/tasks/${task.id}/model-answer`);
+    items.push({ c, task, answer: model?.modelAnswerText ?? model?.text ?? model?.answer?.modelAnswerText ?? '' });
+  }
+  if (!items.length) return;
+  const learner = await qaLearner('vetlearner', 'veterinary');
+  await api.setWritingCredits(admin, learner.userId, 20, iso(Date.now() + 2 * 86_400_000));
+  const list = await learner.call('GET', '/v1/writing/tasks?pageSize=100');
+  const listed = JSON.stringify(list.json ?? {});
+  check('AV2', `the Veterinary learner's Writing Practice list (HTTP ${list.status}) holds ${items.filter((i) => listed.includes(i.task.id)).length}/${items.length} of the five tasks`, list.ok && items.every((i) => listed.includes(i.task.id)));
+
+  for (const item of items) {
+    const { c, task } = item;
+    const entry = (out.cases[c.id] = { taskId: task.id });
+    await section(`AV ${c.id}`, async () => {
+      const view = await learner.call('GET', `/v1/writing/tasks/${task.id}`);
+      const full = await admin.get(`/v1/admin/writing/tasks/${task.id}`);
+      const res = await fetch(`${API_URL}/v1/media/${full.stimulusPdfMediaAssetId}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
+      const bytes = Buffer.from(await res.arrayBuffer());
+      const file = join(mkdtempSync(join(tmpdir(), 'aicc-vet-')), 'stimulus.pdf');
+      writeFileSync(file, bytes);
+      const pdfText = flatText(execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8' }));
+      const lines = answerLines(item.answer);
+      const inView = lines.filter((l) => flatText(JSON.stringify(view.json ?? {})).includes(l)).length;
+      const inPdf = lines.filter((l) => pdfText.includes(l)).length;
+      const notes = c.lines.filter((l) => l.length > 40);
+      const carried = notes.filter((l) => pdfText.includes(flatText(l))).length;
+      entry.stimulus = { status: res.status, bytes: bytes.length, mediaAssetId: full.stimulusPdfMediaAssetId, sha256: createHash('sha256').update(bytes).digest('hex'), noteLinesCarried: `${carried}/${notes.length}` };
+      entry.answerSentences = lines.length;
+      check(`AV3-${c.id}`, `${c.id}: task opens HTTP ${view.status}; Stimulus PDF HTTP ${res.status} ${bytes.length} bytes carrying ${carried}/${notes.length} long note lines; Model Answer sentences before submission: ${inView} in the task view, ${inPdf} in the PDF (of ${lines.length})`,
+        view.ok && res.status === 200 && lines.length > 0 && inView === 0 && inPdf === 0);
+      const created = await learner.call('POST', '/v1/writing/submissions', {
+        scenarioId: task.id, mode: 'practice', letterContent: c.sample, wordCount: c.sample.split(/\s+/).filter(Boolean).length, timeSpentSeconds: 2100,
+        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `vet-${RUN_KEY}-${c.id}`,
+      });
+      item.submissionId = created.json?.id ?? null;
+      item.startedMs = Date.now();
+      entry.submissionId = item.submissionId;
+      check(`AV4-${c.id}`, `${c.id}: sample response submitted, HTTP ${created.status} ${created.json?.code ?? ''}`, created.ok && Boolean(item.submissionId));
+    });
+  }
+
+  const open = new Set(items.filter((i) => i.submissionId));
+  const deadline = Date.now() + 40 * 60_000;
+  while (open.size && Date.now() < deadline) {
+    await sleep(60_000);
+    for (const item of [...open]) {
+      const submission = await learner.call('GET', `/v1/writing/submissions/${item.submissionId}`);
+      const view = await learner.call('GET', `/v1/writing/submissions/${item.submissionId}/assessment-v11`);
+      const status = String(submission.json?.status ?? '').toLowerCase();
+      const released = view.ok && JSON.stringify(view.json).includes('"criteria"') && /graded|completed|released/.test(status);
+      if (!released && !/failed/.test(status)) continue;
+      open.delete(item);
+      const entry = out.cases[item.c.id];
+      entry.minutes = Math.round((Date.now() - item.startedMs) / 60_000);
+      entry.status = status;
+      entry.view = view.json;
+      entry.report = await adminTry(`/v1/admin/writing/assessment-v11/reports/${item.submissionId}`);
+      const r = entry.report ?? {};
+      const criteria = (r.criteria ?? []).map((x) => `${x.criterionCode} ${x.score}/${x.maximumScore}`);
+      const shown = flatText(JSON.stringify(view.json ?? {}));
+      const answerShown = answerLines(item.answer).some((l) => shown.includes(l));
+      entry.answerShownAfter = answerShown;
+      check(`AV5-${item.c.id}`, `${item.c.id}: ${status} after ${entry.minutes} min; score ${r.estimatedPracticeScore ?? '-'}/500 (${r.gradeBand ?? '-'}); ${criteria.length} criteria: ${criteria.join(', ')}; review ${r.reviewStatus ?? r.status ?? '-'}; Model Answer shown after submission: ${answerShown}`,
+        released && criteria.length === 6 && answerShown);
+    }
+  }
+  for (const item of open) check(`AV5-${item.c.id}`, `${item.c.id}: not released within 40 minutes`, 'BLOCKED');
+  out.credits = await api.creditSnapshot(admin, learner.userId);
+  const usage = await usageRows(learner.userId, Date.now() - 2 * 3_600_000, Date.now() + 60_000);
+  out.usage = usage;
+  say('  AI usage rows of the synthetic learner:');
+  printUsage(usage);
+  const left = (await learner.call('GET', '/v1/writing/paper/availability')).json?.remainingAssessments;
+  check('AV6', `credit movement: 20 Writing credits set, ${left ?? '?'} letter(s) still fundable after ${items.filter((i) => i.submissionId).length} submissions (snapshot in the evidence)`, 'INFO');
+
+  if (!VET_APPROVE) return;
+  const catalogue = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'writing' && i.professionId === 'veterinary');
+  for (const item of items.slice(0, 3)) {
+    if (catalogue.some((i) => i.contentId === item.task.id)) continue;
+    await admin.post('/v1/admin/free-practice/trial/content', { skill: 'writing', professionId: 'veterinary', contentId: item.task.id, approve: true });
+  }
+  const after = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'writing' && i.professionId === 'veterinary' && i.active && i.qualityApproved && i.published);
+  out.catalogue = after;
+  check('AV7', `Free Practice catalogue, Veterinary Writing: ${after.length} usable item(s): ${items.slice(0, 3).map((i) => i.c.id).join(', ')}`, after.length === 3);
 }
 
 // ───────────────────────── Allied Course Materials (owner handoff 11 Dec 2026) ─────────────────────────
@@ -3282,6 +3385,7 @@ const PHASES = {
   'vet-materials': vetMaterials,
   'materials-access': materialsAccess,
   'speaking-cards': speakingCards,
+  'vet-accept': vetAccept,
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
