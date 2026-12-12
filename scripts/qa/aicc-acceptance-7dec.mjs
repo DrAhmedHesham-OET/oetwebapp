@@ -2442,7 +2442,7 @@ async function vetWritingStatus() {
 // Read-only inventory for the Veterinary and Pharmacy closeout handoff (11 Dec 2026): material folders, root files, eligible plans, the free-practice
 // catalogue, Speaking cards of the allied professions and the existing Veterinary and Pharmacy tasks. Titles and card text go to the encrypted evidence only.
 const HANDOFF_PROFESSIONS = ['nursing', 'pharmacy', 'dentistry', 'dietetics', 'occupational-therapy', 'optometry', 'podiatry', 'radiography', 'speech-pathology', 'veterinary'];
-const listOf = (value) => (Array.isArray(value) ? value : (value?.items ?? value?.cards ?? value?.tasks ?? []));
+const listOf = (value) => (Array.isArray(value) ? value : (value?.items ?? value?.rolePlayCards ?? value?.cards ?? value?.tasks ?? []));
 
 async function handoffInventory() {
   await vetWritingStatus();
@@ -2502,6 +2502,10 @@ async function handoffInventory() {
     const c = card.card ?? card;
     say('    nursing free card ' + String(item.contentId).slice(0, 8) + ': role ' + c.candidateRole + ' / ' + c.interlocutorRole + ' | setting ' + c.setting + ' | topic ' + c.clinicalTopic);
   }
+
+  // Every published Nursing card with its full text (evidence only), so a catalogue replacement is chosen from approved content.
+  out.nursingPool = [];
+  for (const card of out.speaking.nursing ?? []) out.nursingPool.push(await adminTry('/v1/admin/speaking/role-play-cards/' + card.cardId));
 
   out.tasks = {};
   for (const profession of ['veterinary', 'pharmacy']) {
