@@ -431,8 +431,13 @@ function WritingMockSessionInner() {
     <>
       <div className="space-y-4 pb-32" aria-busy={!session}>
         <header
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm"
+          // Sticky controls (owner brief 11 Dec 2026): the countdown, word count
+          // and save state stay in view while the letter and case notes scroll,
+          // matching the paper desk. `top-0` pins it to the learner main
+          // scrollport, which begins below the shell header.
+          className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface/95 p-3 shadow-sm backdrop-blur sm:p-4"
           aria-label={t('writing.mocks.session.controlsLabel')}
+          data-testid="writing-mock-session-header"
         >
           <div className="flex items-center gap-3">
             <Award className="h-5 w-5 text-amber-600" aria-hidden="true" />

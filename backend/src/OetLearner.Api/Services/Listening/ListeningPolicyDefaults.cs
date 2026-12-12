@@ -31,8 +31,15 @@ internal static class ListeningPolicyDefaults
 
     // R05 — Review window (final answer-edit period inside the section
     // before locking the section per R06.1).
-    public const int ReviewMsA1 = 75_000;
-    public const int ReviewMsA2 = 75_000;
+    //
+    // OWNER DECISION 12 Dec 2026: the two Part A sections get two minutes of
+    // checking time after their audio instead of 75 seconds. This is the only
+    // Listening timing the owner asked to change; every other window keeps the
+    // value it had. The official computer-based delivery leaves each section's
+    // own clock running instead of granting a fixed window, so these numbers
+    // are the owner's choice, not official OET timing.
+    public const int ReviewMsA1 = 120_000;
+    public const int ReviewMsA2 = 120_000;
     public const int ReviewMsC1 = 30_000;
     public const int ReviewMsC2FinalCbt = 120_000;
     public const int ReviewMsC2FinalPaper = 120_000;
