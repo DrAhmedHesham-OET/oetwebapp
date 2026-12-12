@@ -53,7 +53,7 @@ public sealed class FawaterakGateway : IPaymentGateway
         var opts = (await _runtimeSettings.GetAsync(ct)).Fawaterak;
         var billing = _billing.Value;
 
-        if (string.Equals(Tunables.BillingFawaterakApiVersion.Value, "v3", StringComparison.OrdinalIgnoreCase))
+        if (IsV3Selected())
         {
             return await CreateV3PaymentIntentAsync(request, opts, ct);
         }
@@ -347,6 +347,10 @@ public sealed class FawaterakGateway : IPaymentGateway
     // Contract: https://app.fawaterak.com/documentation/llms-full.txt. Sandbox host is chosen by the admin-saved v3 base URL.
 
     internal static bool IsV2InvoiceId(string id) => id.Length > 0 && id.All(char.IsAsciiDigit);
+
+    /// <summary>The API-version tunable, read the same way for checkout and refunds.</summary>
+    private static bool IsV3Selected()
+        => string.Equals(Tunables.BillingFawaterakApiVersion.Value, "v3", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Hosts a v3 base URL, checkout address or credential request may use. The two spellings are not interchangeable.</summary>
     private static readonly string[] AllowedV3Hosts = { "app.fawaterak.com", "app.fawaterk.com", "staging.fawaterk.com" };
@@ -718,14 +722,170 @@ public sealed class FawaterakGateway : IPaymentGateway
             GatewayObjectId: transactionKey);
     }
 
-    public Task<RefundResult> ProcessRefundAsync(string transactionId, decimal amount, string currency, string reason, string idempotencyKey, CancellationToken ct)
+    public async Task<RefundResult> ProcessRefundAsync(string transactionId, decimal amount, string currency, string reason, string idempotencyKey, CancellationToken ct)
     {
+        if (IsV3Selected())
+        {
+            return await ProcessV3RefundAsync(transactionId, amount, currency, reason, idempotencyKey, ct);
+        }
+
+        // API v2 keeps its old behaviour: refunds are issued from the Fawaterak dashboard.
         if (_billing.Value.AllowSandboxFallbacks)
         {
-            return Task.FromResult(new RefundResult($"fawaterak_refund_sandbox_{Guid.NewGuid():N}", "succeeded", amount));
+            return new RefundResult($"fawaterak_refund_sandbox_{Guid.NewGuid():N}", "succeeded", amount);
         }
 
         throw new InvalidOperationException("Fawaterak refunds are processed from the Fawaterak dashboard.");
+    }
+
+    // ───────────────────────── API v3 refunds (POST /api/v3/refund/create) ─────────────────────────
+    // The gateway transaction id we store is the v3 intent key, but a refund addresses the numeric
+    // integration transaction id, so the intent is resolved with getTransactionData first. Nothing is
+    // submitted until Fawaterak's own record of the transaction matches the amount and currency we
+    // charged, and a submitted refund is only reported as money returned when its own record says so.
+
+    /// <summary>The reason strings POST /api/v3/refund/refundReasons returns; anything else is rejected.</summary>
+    private static readonly string[] V3RefundReasons =
+    {
+        "Product not available", "Customer changed their mind", "Incorrect product delivered", "Other",
+    };
+
+    private async Task<RefundResult> ProcessV3RefundAsync(
+        string transactionId,
+        decimal amount,
+        string currency,
+        string reason,
+        string idempotencyKey,
+        CancellationToken ct)
+    {
+        var opts = (await _runtimeSettings.GetAsync(ct)).Fawaterak;
+        if (!opts.IsV3Configured)
+        {
+            throw new InvalidOperationException("Fawaterak API v3 is selected but its client id or secret is not saved; no refund was sent.");
+        }
+
+        var (status, body) = await SendV3Async(opts, HttpMethod.Post, "api/v3/getTransactionData", new { intent_key = transactionId }, ct);
+        if ((int)status is < 200 or >= 300)
+        {
+            throw new PaymentGatewayApiException(GatewayName, (int)status, $"Fawaterak refund could not read the v3 transaction: {(int)status} {Truncate(body, 300)}");
+        }
+
+        long transactionRef;
+        decimal chargedAmount;
+        string chargedCurrency;
+        using (var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body))
+        {
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            {
+                throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak refund could not read the v3 transaction: the response carried no transaction record.");
+            }
+
+            if (!long.TryParse(ReadString(data, "transaction_id"), NumberStyles.None, CultureInfo.InvariantCulture, out transactionRef) || transactionRef <= 0)
+            {
+                throw new PaymentGatewayApiException(GatewayName, (int)status, "Fawaterak refund could not read the v3 transaction id; refund it from the Fawaterak dashboard.");
+            }
+
+            // original_amount / original_currency is what the customer was charged; total / currency is the settlement view.
+            var breakdown = data.TryGetProperty("financial_breakdown", out var fb) && fb.ValueKind == JsonValueKind.Object ? fb : default;
+            chargedAmount = (breakdown.ValueKind == JsonValueKind.Object ? ReadDecimal(breakdown, "original_amount") : null)
+                ?? ReadDecimal(data, "total")
+                ?? 0m;
+            chargedCurrency = (breakdown.ValueKind == JsonValueKind.Object ? ReadString(breakdown, "original_currency") : null)
+                ?? ReadString(data, "currency")
+                ?? string.Empty;
+        }
+
+        var wantedCurrency = (currency ?? string.Empty).Trim().ToUpperInvariant();
+        if (amount <= 0
+            || amount > chargedAmount
+            || !string.Equals(chargedCurrency.Trim(), wantedCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Fawaterak recorded this transaction as {chargedAmount} {chargedCurrency} and the refund asks for {amount} {wantedCurrency}; refund it from the Fawaterak dashboard.");
+        }
+
+        var payload = new Dictionary<string, object?>
+        {
+            ["refund_type"] = "3", // integration transaction: the kind createTransaction makes
+            ["refund_id"] = transactionRef,
+            ["reason"] = MapV3RefundReason(reason),
+            ["refundable_amount"] = amount,
+            ["comment"] = Truncate($"OET refund {idempotencyKey}: {reason}".Trim(), 200),
+        };
+        var (createStatus, createBody) = await SendV3Async(opts, HttpMethod.Post, "api/v3/refund/create", payload, ct);
+        if ((int)createStatus is < 200 or >= 300)
+        {
+            // A retry after a lost response is refused by Fawaterak itself (the balance is already refunded),
+            // so the admin sees the provider's reason instead of a silent second refund.
+            _logger?.LogWarning("Fawaterak v3 refund for transaction {TransactionRef} failed with HTTP {Status}: {Body}", transactionRef, (int)createStatus, createBody);
+            throw new PaymentGatewayApiException(GatewayName, (int)createStatus, $"Fawaterak refund was rejected: {(int)createStatus} {Truncate(createBody, 300)}");
+        }
+
+        // A submitted refund may still be waiting for approval: read its own record before calling it returned.
+        var confirmed = await FindV3RefundAsync(opts, transactionRef, amount, ct);
+        var refundId = confirmed?.Id.ToString(CultureInfo.InvariantCulture) ?? $"v3-transaction-{transactionRef}";
+        return new RefundResult(refundId, confirmed is not null && IsV3RefundSettled(confirmed.Value.Status) ? "succeeded" : "pending", amount);
+    }
+
+    /// <summary>The refund API accepts only its own reason strings; the admin's own words travel in the comment.</summary>
+    private static string MapV3RefundReason(string? reason)
+        => V3RefundReasons.FirstOrDefault(allowed => string.Equals(allowed, reason?.Trim(), StringComparison.OrdinalIgnoreCase))
+           ?? "Other";
+
+    /// <summary>Fail closed: only a status Fawaterak reports as finished counts as money returned.</summary>
+    private static bool IsV3RefundSettled(string? status)
+        => status is not null
+           && (status.Equals("success", StringComparison.OrdinalIgnoreCase)
+               || status.Equals("succeeded", StringComparison.OrdinalIgnoreCase)
+               || status.Equals("approved", StringComparison.OrdinalIgnoreCase)
+               || status.Equals("completed", StringComparison.OrdinalIgnoreCase)
+               || status.Equals("refunded", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Fawaterak's newest refund record for this transaction and amount, or null when it cannot be read.</summary>
+    private async Task<(long Id, string? Status)?> FindV3RefundAsync(FawaterakSettings opts, long transactionRef, decimal amount, CancellationToken ct)
+    {
+        try
+        {
+            var (status, body) = await SendV3Async(opts, HttpMethod.Post, "api/v3/refund/index", new { }, ct);
+            if ((int)status is < 200 or >= 300)
+            {
+                _logger?.LogWarning("Fawaterak v3 refund list failed with HTTP {Status}", (int)status);
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            if (!doc.RootElement.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var wantedId = transactionRef.ToString(CultureInfo.InvariantCulture);
+            (long Id, string? Status)? found = null;
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Object
+                    || !long.TryParse(ReadString(row, "id"), NumberStyles.None, CultureInfo.InvariantCulture, out var refundId)
+                    || !string.Equals(ReadString(row, "refundable_id"), wantedId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var refundableAmount = ReadDecimal(row, "refundable_amount");
+                if (refundableAmount is null || decimal.Round(refundableAmount.Value, 2) != decimal.Round(amount, 2))
+                {
+                    continue;
+                }
+
+                found = (refundId, ReadString(row, "status")); // the list is newest first
+            }
+
+            return found;
+        }
+        catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException or PaymentGatewayApiException)
+        {
+            _logger?.LogWarning(ex, "Fawaterak v3 refund list failed for transaction {TransactionRef}", transactionRef);
+            return null;
+        }
     }
 
     private static Dictionary<string, string> FlattenPayload(string payload)
