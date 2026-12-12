@@ -652,7 +652,7 @@ public sealed partial class FreeTrialService
         var activeView = blocking is null
             ? null
             : new FreeTrialActiveAttemptView(blocking.Skill, blocking.ContentId,
-                blocking.ContentId is null ? null : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode),
+                blocking.ContentId is null ? null : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode, blocking.AttemptKey),
                 blocking.CreatedAt, blocking.ActiveUntil);
 
         // Never "exhausted" while credits are held: a held attempt may still be refunded.
@@ -678,6 +678,8 @@ public sealed partial class FreeTrialService
             .OrderBy(i => i.SortOrder).ThenBy(i => i.Title)
             .ToListAsync(ct);
         rows = await FilterPublishedAsync(db, rows, ct);
+        // Every held attempt keeps its way back here, also after its window ended (it no longer blocks, but the credits are still on it).
+        var held = await OpenReservationsAsync(db, userId, ct);
 
         var skills = FreeTrialMode.Skills.Select(skill =>
         {
@@ -685,8 +687,12 @@ public sealed partial class FreeTrialService
             var items = rows.Where(r => r.Skill == skill)
                 .GroupBy(r => r.ContentId).Select(g => g.OrderBy(r => r.ProfessionId == "all" ? 1 : 0).First())
                 .Take(FreeTrialMode.CatalogMax(skill))
-                .Select(r => new FreeTrialCatalogItem(r.Id, r.ContentId, r.Title, FreeTrialMode.LearnerUrl(skill, r.ContentId), cost,
-                    status.Costs.FirstOrDefault(c => c.Skill == skill)?.Affordable ?? false))
+                .Select(r =>
+                {
+                    var hold = held.Where(h => h.Skill == skill && h.ContentId == NormalizeContentId(skill, r.ContentId)).OrderByDescending(h => h.CreatedAt).FirstOrDefault();
+                    return new FreeTrialCatalogItem(r.Id, r.ContentId, r.Title, FreeTrialMode.LearnerUrl(skill, r.ContentId, hold?.Mode, hold?.AttemptKey), cost,
+                        status.Costs.FirstOrDefault(c => c.Skill == skill)?.Affordable ?? false, hold is not null);
+                })
                 .ToList();
             return new FreeTrialCatalogSkill(skill, FreeTrialMode.Label(skill), cost, items);
         }).ToList();

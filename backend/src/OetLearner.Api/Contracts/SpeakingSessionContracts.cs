@@ -63,7 +63,8 @@ public record SpeakingSessionDetail(
     bool ConsentAccepted = false,
     bool LiveVoiceAvailable = false,
     DateTimeOffset? RolePlayEndsAt = null,
-    SpeakingLiveAdmissionView? Admission = null);
+    SpeakingLiveAdmissionView? Admission = null,
+    string? MockSetId = null);
 
 /// <summary>One criterion in the AI assessment per-criterion drawer.
 /// `Score`/`MaxScore` matches the canonical 0–6 linguistic / 0–3 clinical

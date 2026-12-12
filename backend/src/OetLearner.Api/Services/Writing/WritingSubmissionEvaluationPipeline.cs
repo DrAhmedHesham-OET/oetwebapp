@@ -163,7 +163,9 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
     OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null,
     // Durable reviewer performance rows for the dashboard and the daily report (owner directive 2026-10-15).
     // Monitoring only, off the candidate critical path. Optional LAST parameter.
-    OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder? reviewerRuns = null) : IWritingSubmissionEvaluationPipeline
+    OetLearner.Api.Services.Ai.Review.IAiReviewerRunRecorder? reviewerRuns = null,
+    // Free trial: only the blank path needs it (it commits no credit hold, which is what settles a trial hold otherwise).
+    OetLearner.Api.Services.FreePractice.IFreeTrialService? freeTrial = null) : IWritingSubmissionEvaluationPipeline
 {
     private readonly WritingGradeChainOptions _chainOptions = gradeChainOptions?.Value ?? new WritingGradeChainOptions();
 
@@ -2647,8 +2649,15 @@ private async Task AttachTaskModelAnswerAsync(
             db.WritingAssessmentModelAnswers.Add(assessmentReport.ModelAnswer);
         }
 
+        // The reference the start was held under: read it before this letter counts as graded and advances it.
+        var startReference = freeTrial is null || submission.Mode == "mock"
+            ? null
+            : submission.CreditReference ?? WritingCreditReferences.Start(submission.UserId, submission.ScenarioId,
+                await WritingCreditReferences.GradedCountAsync(db, submission.UserId, submission.ScenarioId, ct));
+
         submission.Status = "graded";
         await db.SaveChangesAsync(ct);
+        if (startReference is not null) await freeTrial!.SettleAsync(startReference, "result_delivered", ct);
 
         await events.PublishAsync(new WritingGradeReady(
             submission.UserId, submission.Id, grade.Id, grade.RawTotal, grade.EstimatedBand, grade.BandLabel, now), ct);

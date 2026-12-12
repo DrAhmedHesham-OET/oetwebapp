@@ -16,6 +16,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrepCountdown } from '@/components/domain/speaking/PrepCountdown';
+import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { SpeakingRoleCard, roleCardPropsFrom } from '@/components/domain/speaking-role-card';
 import {
   getSpeakingSession,
@@ -48,7 +49,7 @@ export default function SpeakingSessionPrepPage() {
         const detail = await getSpeakingSession(sessionId);
         const clock = await getSpeakingSessionClock(sessionId).catch(() => null);
         if (cancelled) return;
-        if (clock?.stage === 'active') {
+        if (clock?.stage === 'active' || clock?.stage === 'finished' || clock?.stage === 'cancelled') {
           router.replace(`/speaking/sessions/${encodeURIComponent(sessionId)}`);
           return;
         }
@@ -129,10 +130,17 @@ export default function SpeakingSessionPrepPage() {
       <main className="mx-auto grid w-full max-w-5xl flex-1 gap-4 p-4 ps-[max(1rem,var(--safe-area-inset-left))] pe-[max(1rem,var(--safe-area-inset-right))] lg:grid-cols-[1fr_minmax(240px,320px)]">
         <SpeakingRoleCard {...roleCardPropsFrom(session.card)} />
         <aside className="flex flex-col gap-3">
-          <PrepCountdown durationSeconds={prepSeconds} onComplete={() => void beginRolePlay()} size="md" />
-          <p className="text-center text-xs text-muted">
-            Make notes on your blank paper. The role-play starts automatically when preparation ends.
-          </p>
+          {prepSeconds > 0 ? (
+            <>
+              <PrepCountdown durationSeconds={prepSeconds} onComplete={() => void beginRolePlay()} size="md" />
+              <p className="text-center text-xs text-muted">
+                Make notes on your blank paper. The role-play starts automatically when preparation ends.
+              </p>
+            </>
+          ) : (
+            // Back after the preparation time ran out: the role-play starts on the learner's own tap (it also unlocks audio).
+            <p className="text-center text-sm text-muted">Preparation time is over. Press Start speaking now when you are ready.</p>
+          )}
         </aside>
       </main>
 
@@ -147,6 +155,14 @@ export default function SpeakingSessionPrepPage() {
             {transitioning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="mr-2 h-4 w-4" aria-hidden />}
             Start speaking now
           </Button>
+          {session.mode === 'ai_self_practice' && !session.mockSetId ? (
+            <EndSpeakingSessionButton
+              target={{ kind: 'practice', id: session.sessionId }}
+              onEnded={() => router.push('/speaking')}
+              label="Abandon attempt"
+              className="w-full"
+            />
+          ) : null}
         </div>
       </div>
     </div>

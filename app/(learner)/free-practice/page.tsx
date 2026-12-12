@@ -307,7 +307,7 @@ function CatalogSections({ status, catalog, preview }: { status: FreeTrialStatus
             ) : (
               <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {skill.items.map((item) => {
-                  const resume = !preview && status.active !== null && status.active.contentId === item.contentId;
+                  const resume = !preview && item.resume === true;
                   const paused = !preview && !resume && (status.redemptionPaused === true || pausedSkills.has(skill.skill));
                   const locked = preview || (!resume && (paused || exhausted || !item.affordable || status.active !== null));
                   return (

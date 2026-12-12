@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.FreeSamples;
 using OetLearner.Api.Services.Writing;
 
@@ -100,8 +102,51 @@ public static class WritingScenarioEndpoints
         group.MapGet("/{id:guid}/eligibility", CheckEligibilityAsync)
             .WithName("CheckWritingScenarioEligibility");
 
+        group.MapPost("/{id:guid}/abandon", AbandonAsync)
+            .RequireRateLimiting("PerUserWrite")
+            .WithName("AbandonWritingScenarioAttempt");
+
         return app;
     }
+
+    /// <summary>
+    /// The learner gives up an unsubmitted letter: the draft is deleted and a free-trial hold is settled, so another activity can start.
+    /// The start reference does not move, so opening the task again is the same paid attempt and is never charged twice.
+    /// </summary>
+    internal static async Task<IResult> AbandonAsync(
+        Guid id,
+        [FromQuery] string? mode,
+        HttpContext http,
+        IWritingEntitlementService writingEntitlement,
+        IWritingDraftServiceV2 drafts,
+        LearnerDbContext db,
+        OetLearner.Api.Services.FreePractice.IFreeTrialService freeTrial,
+        CancellationToken ct)
+    {
+        var userId = http.WritingV2UserId();
+        // A letter already handed in is being assessed (or retried): it keeps its hold and cannot be abandoned.
+        if (await db.WritingSubmissions.AsNoTracking().AnyAsync(s => s.UserId == userId && s.ScenarioId == id
+                && s.Mode != "mock" && !s.IsRevision && s.Status != WritingSubmissionStatuses.Graded
+                && !(s.Status == WritingSubmissionStatuses.Failed && s.FailureRetryable == false), ct))
+        {
+            throw ApiException.Conflict("writing_attempt_already_submitted",
+                "Your letter for this task has already been submitted, so there is nothing to abandon.");
+        }
+
+        var referenceId = await writingEntitlement.BuildScenarioStartReferenceIdAsync(userId, id, ct);
+        await freeTrial.SettleAsync(referenceId, "learner_abandoned", ct);
+        await drafts.DeleteAsync(userId, id, string.IsNullOrWhiteSpace(mode) ? "practice" : mode, ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>The free trial, a promotional or credit hold, or a package debit already covers this start reference.</summary>
+    private static async Task<bool> IsStartPaidAsync(
+        LearnerDbContext db, IAiPackageCreditService packageCredits, string userId, string referenceId, CancellationToken ct)
+        => await db.FreeTrialReservations.AsNoTracking().AnyAsync(r => r.AttemptKey == referenceId
+               && (r.Status == FreeTrialReservationStatuses.Reserved || r.Status == FreeTrialReservationStatuses.Settled), ct)
+           || await db.AiCreditReservations.AsNoTracking().AnyAsync(r => r.BusinessReference == referenceId
+               && r.State != AiCreditReservationState.Released, ct)
+           || await packageCredits.FindGradingDebitAsync(userId, referenceId, ct) is not null;
 
     internal static async Task<IResult> CheckEligibilityAsync(
         Guid id,
@@ -111,6 +156,7 @@ public static class WritingScenarioEndpoints
         LearnerDbContext db,
         IFreeTierContentResolver freeTierContent,
         OetLearner.Api.Services.FreePractice.IFreeTrialService freeTrial,
+        IAiPackageCreditService packageCredits,
         CancellationToken ct)
     {
         // Addendum Rev8 §16-§17: the task must exist, be published and be
@@ -127,6 +173,8 @@ public static class WritingScenarioEndpoints
         // free-tier featured-item rule; one the trial cannot pay for now answers with the trial's own message.
         if (entitlement.Allowed && string.Equals(entitlement.Tier, "free", StringComparison.OrdinalIgnoreCase)
             && !await new FreeSampleService(db).IsOfferedAsync(userId, FreeSampleService.Writing, id.ToString("D"), ct)
+            // An attempt already paid for (resumed, or reopened after Abandon) is never refused by the free-tier rule.
+            && !await IsStartPaidAsync(db, packageCredits, userId, await writingEntitlement.BuildScenarioStartReferenceIdAsync(userId, id, ct), ct)
             && await freeTrial.CheckAsync(userId, OetLearner.Api.Services.FreePractice.FreePracticeSkills.Writing, "computer", id.ToString("D"), ct) is { Covered: false } trialDecision)
         {
             var profession = await db.Users.AsNoTracking()

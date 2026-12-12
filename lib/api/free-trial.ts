@@ -84,6 +84,8 @@ export interface FreeTrialCatalogItem {
   url: string;
   cost: number;
   affordable: boolean;
+  /** A started attempt is still held on this item: the link reopens it. */
+  resume?: boolean;
 }
 
 export interface FreeTrialCatalogSkill {

@@ -314,7 +314,11 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
       if (savedAttemptId) {
         const saved = await getReadingAttempt(savedAttemptId);
         // An old link to an abandoned attempt (browser Back) offers a fresh start instead of reopening it.
-        if (saved.status === 'Abandoned') return;
+        if (saved.status === 'Abandoned') {
+          // Drop the stale id so this paper's open attempt, if there is one, reopens instead of a Start that is refused.
+          if (resumeAttemptId && !mockAttemptId && !examCentreSittingId) router.replace(`/reading/paper/${encodeURIComponent(paperId)}`);
+          return;
+        }
         syncServerClock(saved.serverNow);
         const restoredAnswers = Object.fromEntries(
           saved.answers.map((answer) => [answer.readingQuestionId, answer.userAnswerJson]),
@@ -363,7 +367,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     } finally {
       setLoading(false);
     }
-  }, [paperId, resumeAttemptId, syncServerClock]);
+  }, [examCentreSittingId, mockAttemptId, paperId, resumeAttemptId, router, syncServerClock]);
 
   useEffect(() => {
     void load();

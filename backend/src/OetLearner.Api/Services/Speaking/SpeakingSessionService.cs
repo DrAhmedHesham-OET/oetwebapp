@@ -91,6 +91,37 @@ public sealed class SpeakingSessionService(
             : req.ConsentVersion!.Trim();
 
         var now = DateTimeOffset.UtcNow;
+
+        // Coming back to a card with an unfinished practice session reopens that session, so nothing is created or charged twice
+        // (12 Dec 2026). Abandon on the session page is how a learner starts the card afresh.
+        if (mode == SpeakingSessionMode.AiSelfPractice && string.IsNullOrWhiteSpace(req.MockSetId))
+        {
+            // Not older than the sweep that refunds an unfinished card's hold, so a reopened session never runs unfunded.
+            var since = now - SpeakingCreditSettlement.AbandonAfter;
+            var open = await db.SpeakingSessions.AsNoTracking()
+                .Where(s => s.UserId == userId && s.RolePlayCardId == card.Id && s.Mode == mode
+                    && s.ExamSessionId == null && s.MockSetId == null && s.CreatedAt > since
+                    && (s.State == SpeakingSessionState.WarmUp || s.State == SpeakingSessionState.Prep || s.State == SpeakingSessionState.Active))
+                .OrderByDescending(s => s.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (open is not null)
+            {
+                var openPrepStartedAt = open.PrepStartedAt ?? now;
+                var openPrepEndsAt = openPrepStartedAt.AddSeconds(card.PrepTimeSeconds);
+                return new CreateSpeakingSessionResponse(
+                    SessionId: open.Id,
+                    PrepStartedAt: openPrepStartedAt,
+                    PrepEndsAt: openPrepEndsAt,
+                    RolePlayEndsAt: openPrepEndsAt.AddSeconds(
+                        SpeakingRolePlayLimits.EffectiveSeconds(card.RolePlayTimeSeconds, liveVoiceOptions?.Value)),
+                    ConsentVersion: open.ConsentVersion ?? consentVersion,
+                    Card: ProjectLearnerCard(card),
+                    IsFreeSample: await new FreeSampleService(db).IsFreeAttemptAsync(userId, FreeSampleService.Speaking, open.Id, ct),
+                    ConsentAccepted: open.ConsentAcceptedAt is not null,
+                    LiveVoiceAvailable: IsLiveVoiceAvailable());
+            }
+        }
+
         var sessionId = $"sps_{Guid.NewGuid():N}";
         var attemptId = $"att_{Guid.NewGuid():N}";
 
@@ -527,7 +558,8 @@ public sealed class SpeakingSessionService(
             LiveVoiceAvailable: IsLiveVoiceAvailable(),
             RolePlayEndsAt: session.RolePlayStartedAt?.AddSeconds(
                 SpeakingRolePlayLimits.EffectiveSeconds(card.RolePlayTimeSeconds, liveVoiceOptions?.Value)),
-            Admission: admissionView);
+            Admission: admissionView,
+            MockSetId: session.MockSetId);
     }
 
     private bool IsLiveVoiceAvailable()
@@ -641,6 +673,11 @@ public sealed class SpeakingSessionService(
         {
             throw ApiException.Conflict("speaking_session_not_ai_practice",
                 "A booked live-tutor Speaking session cannot be ended here. Please contact support.");
+        }
+        // A role-play that ended but was never handed in keeps its card charged, so nothing stays held on it.
+        if (session.State == SpeakingSessionState.Finished && session.SubmittedAt is null && creditReservations is not null)
+        {
+            await creditReservations.CommitByBusinessReferenceAsync(SpeakingCreditSettlement.PracticeReference(session.Id), ct);
         }
         if (session.State is SpeakingSessionState.Finished or SpeakingSessionState.Cancelled or SpeakingSessionState.Expired)
         {

@@ -111,13 +111,18 @@ public static class FreeTrialMode
 
     /// <summary>The page a catalogue item opens in the learner app.</summary>
     /// <param name="mode">The mode of the attempt being resumed: a Listening "home" attempt only reopens in home mode.</param>
-    public static string LearnerUrl(string skill, string contentId, string? mode = null) => skill switch
+    /// <param name="attemptKey">The hold being resumed. A Speaking hold is keyed "practice:{sessionId}", so it reopens that session.</param>
+    public static string LearnerUrl(string skill, string contentId, string? mode = null, string? attemptKey = null) => skill switch
     {
         FreePracticeSkills.Listening => $"/listening/paper/{Uri.EscapeDataString(contentId)}?mode={(mode == "home" ? "home" : "exam")}",
         FreePracticeSkills.Reading => $"/reading/paper/{Uri.EscapeDataString(contentId)}",
-        FreePracticeSkills.Writing => $"/writing/practice/session/{Uri.EscapeDataString(contentId)}",
+        FreePracticeSkills.Writing => $"/writing/practice/session/{Uri.EscapeDataString(contentId)}{(mode == "paper" ? "?format=paper" : "")}",
+        _ when SpeakingSessionIdOf(attemptKey) is { } sessionId => $"/speaking/sessions/{Uri.EscapeDataString(sessionId)}",
         _ => $"/speaking/roleplay/{Uri.EscapeDataString(contentId)}",
     };
+
+    internal static string? SpeakingSessionIdOf(string? attemptKey)
+        => attemptKey?.StartsWith("practice:", StringComparison.Ordinal) == true ? attemptKey["practice:".Length..] : null;
 
     /// <summary>The time-limited offer of the upgrade message, only while it is live and has text.</summary>
     public static (string Title, string Text, DateTimeOffset EndsAt)? LivePromo(DateTimeOffset now)
@@ -218,7 +223,7 @@ public sealed record FreeTrialStatusResponse(
     bool RedemptionPaused = false,
     string? Reason = null);
 
-public sealed record FreeTrialCatalogItem(string Id, string ContentId, string Title, string Url, int Cost, bool Affordable);
+public sealed record FreeTrialCatalogItem(string Id, string ContentId, string Title, string Url, int Cost, bool Affordable, bool Resume = false);
 
 public sealed record FreeTrialCatalogSkill(string Skill, string Label, int Cost, IReadOnlyList<FreeTrialCatalogItem> Items);
 
@@ -568,7 +573,7 @@ public sealed partial class FreeTrialService(
                     open.Remove(hold);
                 }
             }
-            var blocking = open.FirstOrDefault(r => r.AttemptKey != key && r.ActiveUntil > now);
+            var blocking = await FirstBlockingAsync(db, open, key, now, ct);
             if (blocking is not null)
             {
                 await db.SaveChangesAsync(ct);
@@ -684,7 +689,7 @@ public sealed partial class FreeTrialService(
             new ApiFieldError("activeSkill", "free_trial_active_skill", blocking.Skill),
             new ApiFieldError("activeUntil", "free_trial_active_until", blocking.ActiveUntil.UtcDateTime.ToString("O")),
             new ApiFieldError("resumeUrl", "free_trial_resume_url",
-                blocking.ContentId is null ? "/free-practice" : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode)),
+                blocking.ContentId is null ? "/free-practice" : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode, blocking.AttemptKey)),
         ]);
 
     private async Task<ApiException?> VpnRefusalAsync(LearnerDbContext db, string userId, bool recordEvent, CancellationToken ct)
@@ -720,9 +725,17 @@ public sealed partial class FreeTrialService(
     {
         foreach (var hold in open.Where(r => r.AttemptKey != exceptKey && r.ActiveUntil > now).OrderBy(r => r.CreatedAt))
         {
-            if (!await IsObjectiveDoneAsync(db, hold, now, ct)) return hold;
+            if (!await IsObjectiveDoneAsync(db, hold, now, ct) && !await IsSpeakingOverAsync(db, hold, ct)) return hold;
         }
         return null;
+    }
+
+    /// <summary>A role-play that ended without being handed in has nothing left to resume, so it stops blocking. The hold itself is unchanged.</summary>
+    private static async Task<bool> IsSpeakingOverAsync(LearnerDbContext db, FreeTrialReservation hold, CancellationToken ct)
+    {
+        if (hold.Skill != FreePracticeSkills.Speaking || FreeTrialMode.SpeakingSessionIdOf(hold.AttemptKey) is not { } sessionId) return false;
+        return await db.SpeakingSessions.AsNoTracking()
+            .AnyAsync(s => s.Id == sessionId && s.State == SpeakingSessionState.Finished && s.SubmittedAt == null, ct);
     }
 
     /// <summary>
@@ -858,10 +871,11 @@ public sealed partial class FreeTrialService(
     {
         if (hold.Skill != FreePracticeSkills.Speaking || !hold.AttemptKey.StartsWith("practice:", StringComparison.Ordinal)) return false;
         var sessionId = hold.AttemptKey["practice:".Length..];
-        var state = await db.SpeakingSessions.AsNoTracking()
-            .Where(s => s.Id == sessionId).Select(s => (SpeakingSessionState?)s.State).FirstOrDefaultAsync(ct);
-        // Still in prep/active or expired by its own timer: the learner did not finish it.
-        return state is SpeakingSessionState.Prep or SpeakingSessionState.Active or SpeakingSessionState.WarmUp or SpeakingSessionState.Expired;
+        var session = await db.SpeakingSessions.AsNoTracking()
+            .Where(s => s.Id == sessionId).Select(s => new { s.State, s.SubmittedAt }).FirstOrDefaultAsync(ct);
+        // Still in prep/active, expired by its own timer, or over but never handed in: the learner did not finish it.
+        return session is not null && (session.State is SpeakingSessionState.Prep or SpeakingSessionState.Active or SpeakingSessionState.WarmUp
+            or SpeakingSessionState.Expired || (session.State == SpeakingSessionState.Finished && session.SubmittedAt == null));
     }
 
     /// <summary>

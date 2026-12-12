@@ -437,6 +437,10 @@ export const getWritingDraftV2 = (scenarioId: string, mode: WritingEditorMode) =
 export const getWritingMyWork = (query: { limit?: number; before?: string } = {}) =>
   apiClient.get<WritingMyWorkDto>(`/v1/writing/my-work${qs(query)}`);
 
+/** Gives up an unsubmitted letter: the draft is deleted and a free-trial hold on it is released from the one-at-a-time slot. */
+export const abandonWritingAttempt = (scenarioId: string, mode: WritingEditorMode) =>
+  apiClient.post<void>(`${path('/v1/writing/scenarios/{id}/abandon', { id: scenarioId })}?mode=${mode}`, {});
+
 export const deleteWritingDraftV2 = (scenarioId: string, mode: WritingEditorMode) =>
   apiClient.delete<void>(
     path('/v1/writing/drafts/{scenarioId}/{mode}', { scenarioId, mode }),

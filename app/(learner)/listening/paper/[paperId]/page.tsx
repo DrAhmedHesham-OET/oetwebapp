@@ -91,10 +91,12 @@ function isNetworkInterruption(error: unknown): boolean {
 // Only the strict one-way exam surface lives here. The legacy
 // diagnostic/mock/practice player (app/listening/player/[id]) still serves
 // every other mode. Default to "exam" so a bare deep link to this route is a
-// graded one-way computer attempt. Legacy paper query values fail closed to
-// the computer exam surface and are never sent to the API.
+// graded one-way computer attempt. "home" (OET@Home) is kept so the
+// free-practice Resume link reopens that attempt instead of offering a second
+// start. Legacy paper query values fail closed to the computer exam surface
+// and are never sent to the API.
 function normalizeExamMode(raw: string | null): ListeningSessionMode {
-  return 'exam';
+  return raw === 'home' ? 'home' : 'exam';
 }
 
 /**

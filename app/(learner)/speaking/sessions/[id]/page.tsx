@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { SpeakingRoleCard, roleCardPropsFrom } from '@/components/domain/speaking-role-card';
 import { ExamConversationPanel } from '@/components/domain/speaking/ExamConversationPanel';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
+import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { RECORDING_UPLOAD_FAILED } from '@/hooks/useSpeakingSessionRecorder';
 import {
   endSpeakingSession,
@@ -113,6 +114,21 @@ export default function SpeakingSessionRecordingPage() {
     getSpeakingSession(sessionId)
       .then((s) => {
         if (cancelled) return;
+        // A resume link lands here whatever stage the attempt reached: send it to the screen for that stage.
+        const base = `/speaking/sessions/${encodeURIComponent(sessionId)}`;
+        const elsewhere = s.mode === 'live_tutor' ? null
+          // A practice card goes back through Rules and consent, which reopens this same session.
+          : s.state === 'warmup' ? (s.mode === 'ai_self_practice' && !s.mockSetId
+              ? `/speaking/roleplay/${encodeURIComponent(s.card.cardId)}`
+              : `${base}/warmup`)
+          : s.state === 'prep' ? `${base}/prep`
+          : s.state === 'cancelled' || s.state === 'expired' ? '/speaking'
+          : s.state === 'finished' && s.submittedAt ? `${base}/results`
+          : null;
+        if (elsewhere) {
+          router.replace(elsewhere);
+          return;
+        }
         setSession(s);
         setSecondsLeft(cardRolePlaySeconds(s));
         // Sessions created before the consent-first flow (or by the trainee
@@ -248,7 +264,7 @@ export default function SpeakingSessionRecordingPage() {
     return () => window.clearTimeout(timer);
   }, [endError, handleFinalize, secondsLeft, session, speakingStarted]);
 
-  if (loading) {
+  if (loading || (!session && !loadError)) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <span className="inline-flex items-center gap-2 text-sm text-muted">
@@ -354,6 +370,14 @@ export default function SpeakingSessionRecordingPage() {
             {ending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
             {ending ? 'Submitting…' : retryUpload ? 'Retry upload' : 'Finish & submit'}
           </Button>
+          {session.mode === 'ai_self_practice' && !session.mockSetId && !ending ? (
+            <EndSpeakingSessionButton
+              target={{ kind: 'practice', id: session.sessionId }}
+              onEnded={() => { endedRef.current = true; router.push('/speaking'); }}
+              label="Abandon attempt"
+              className="w-full"
+            />
+          ) : null}
         </div>
       </div>
 
