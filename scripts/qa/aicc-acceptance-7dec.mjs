@@ -1174,7 +1174,8 @@ async function vetReview() {
     const existing = ((await admin.get(`${AICC}/versions/${newest.id}/reviews`)).runs ?? []).filter((r) => r.profile === 'standard' && r.status === 'completed');
     if (existing.length) { check('VR2', `${c.id}: version ${newest.id} (${status}) is already reviewed: ${existing[0].result}`, 'INFO'); started.push({ id: c.id, versionId: newest.id, runId: existing[0].id }); return; }
     if (status !== 'code_validated') { check('VR2', `${c.id}: version ${newest.id} is ${status}; no review was started`, 'BLOCKED'); return; }
-    const run = await withSpend('VR2', (confirmSpend) => admin.post(`${AICC}/versions/${newest.id}/review`, { profile: 'standard', bundleId: (await factoryPointer()).pointer?.bundleId, confirmSpend, allowFallback: false, batch: false }));
+    const bundleId = (await factoryPointer()).pointer?.bundleId;
+    const run = await withSpend('VR2', (confirmSpend) => admin.post(`${AICC}/versions/${newest.id}/review`, { profile: 'standard', bundleId, confirmSpend, allowFallback: false, batch: false }));
     check('VR2', `${c.id}: standard review ${run.id} started on ${newest.id}; reviewers: ${(run.requiredRoles ?? []).join(', ')}`, 'INFO');
     started.push({ id: c.id, versionId: newest.id, runId: run.id });
   });
