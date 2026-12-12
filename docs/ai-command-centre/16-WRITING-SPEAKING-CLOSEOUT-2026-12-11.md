@@ -15,7 +15,7 @@ Status words: PASS / FAIL / BLOCKED (needs something only the owner can give) / 
 | W2 learner-side Writing and Pharmacy | BLOCKED | Needs a Pharmacy learner on a device-exempt account and genuine pen samples |
 | W3 five Veterinary tasks | BLOCKED | No Veterinary materials folder, five original tasks not supplied, no asset has a passing review |
 | W4 cost and retry safety | Retry safety: PASS. Cost per reviewed task: NOT VERIFIED | Too few passing reviews to join cost to outcome; all figures are estimates |
-| S1 Speaking QA | BLOCKED (mic passes), S3 NOT VERIFIED | 11 of 12 professions have fewer than two real-audio passes; no session since the echo fix |
+| S1 Speaking QA | BLOCKED (mic passes); S3 PASS (12 Dec) | 11 of 12 professions have fewer than two real-audio passes; S3 verified by two learner sessions after the echo fix (run 48945264037) |
 
 ## W1 - run 48825735795 (`paper-compare`)
 
@@ -97,3 +97,7 @@ Three different letters (Veterinary and Radiography written for the harness, the
 - True spend: USD 4.21 for the six runs (per run 0.51 to 0.88, mean 0.70), summed from each run's own ledger-tied cost. The harness's printed total of USD 8.33 and its per-letter grading-call counts were wrong: the three letters ran at the same time under one admin account, so each run's usage window also held the others' calls. Per-run cost and the "3 AI usage rows" line of each run are the reliable figures. Five of the six runs made two grading calls plus one review (the repeat grade fired and agreed); the Veterinary round-2 run made one grading call plus one review (480 is more than 20 above the 450 boundary, so no repeat grade was due).
 - Harness limitation (not fixed): the `sizing` phase's own cost and grading-call columns are unreliable when letters run in parallel. Read the per-run `cost:` lines.
 - The repo stayed public after this run only because another agent's run held the public window; it was not forced closed. Temporary secret QA_W1_INPUT deleted.
+
+## S3 verified - 12 Dec 2026, read-only run 48945264037 (`live-voice-telemetry`)
+
+Two learner GPT-Live sessions that started after the echo fix went live now carry the provider's own echo, read from its `session.started` event: session sps_3dc4 (11 Dec 19:28 UTC, 22 turns, voice quartz) and sps_ebf2 (11 Dec 22:05 UTC, 17 turns, voice ripple). Both record provider model gpt-live-1.1, the voice the provider echoed (matching the voice asked), endpoint https://api.openai.com/v1/live/sessions, billed seconds (296 and 56) and the event names the channel carried (session.started, session.input_transcript.delta, session.output_transcript.delta, session.usage.updated). Every earlier session still says "not echoed", as expected. Result: 10 of 40 sessions in 30 days are now proven GPT Live 1.1 by the provider's own answer. No model call, no spend, no change. S1 (real-audio passes by profession) is unchanged and still needs a person on a microphone.
