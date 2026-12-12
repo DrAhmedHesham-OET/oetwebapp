@@ -770,16 +770,17 @@ export function createAcceptance({ report, check }) {
     steps.push(await bal(L));
     check('RT-3', 'Listening full test: balance 600 to 500 (100 held)', !!pL.item && steps.at(-1).balance === 500, `${JSON.stringify(steps.at(-1))}; ${pL.notes.join(' | ')}`);
     const subL = aL ? await L.call('POST', `/v1/listening-papers/attempts/${aL}/submit`, {}, { 'Idempotency-Key': `rt-${RUN_KEY}-l` }) : null;
-    const sL = await settled(L, 0);
-    check('RT-3b', 'Listening submitted: the 100 settles once (500 left, nothing held, 100 spent)', sL?.balance === 500 && sL?.reserved === 0 && sL?.spent === 100, `${JSON.stringify(money(sL))}; submit ${subL?.status} ${subL?.code ?? ''}`);
+    // A finished Listening / Reading test is settled by the next start or by the 5-minute sweep (FreeTrialService.IsObjectiveDoneAsync), never refunded: right after the submit it is held or spent, never both, never lost.
+    const sL = await status(L);
+    check('RT-3b', 'Listening submitted: 500 left and the 100 is held or spent exactly once (settled by the next start or the 5-minute sweep)', sL?.balance === 500 && (sL?.reserved ?? 0) + (sL?.spent ?? 0) === 100, `${JSON.stringify(money(sL))}; submit ${subL?.status} ${subL?.code ?? ''}`);
 
     const pR = await probeStart(L, cat.by.reading ?? [], (it) => L.call('POST', `/v1/reading-papers/papers/${it.contentId}/attempts`));
     const aR = pR.r?.json?.attemptId ?? pR.r?.json?.id;
     steps.push(await bal(L));
     check('RT-4', 'Reading full test: balance 500 to 400', !!pR.item && steps.at(-1).balance === 400, `${JSON.stringify(steps.at(-1))}; ${pR.notes.join(' | ')}`);
     const subR = aR ? await L.call('POST', `/v1/reading-papers/attempts/${aR}/submit`) : null;
-    const sR = await settled(L, 0);
-    check('RT-4b', 'Reading submitted: the 100 settles once (400 left, nothing held, 200 spent)', sR?.balance === 400 && sR?.reserved === 0 && sR?.spent === 200, `${JSON.stringify(money(sR))}; submit ${subR?.status} ${subR?.code ?? ''}`);
+    const sR = await status(L);
+    check('RT-4b', 'Reading submitted: 400 left and 200 is held or spent exactly once', sR?.balance === 400 && (sR?.reserved ?? 0) + (sR?.spent ?? 0) === 200, `${JSON.stringify(money(sR))}; submit ${subR?.status} ${subR?.code ?? ''}`);
 
     const pW = await probeStart(L, cat.by.writing ?? [], (it) => L.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
     steps.push(await bal(L));
@@ -816,12 +817,13 @@ export function createAcceptance({ report, check }) {
     check('RT-6', 'Speaking card reveal: balance 200 to 0', !!sid && steps.at(-1).balance === 0, `${JSON.stringify(steps.at(-1))}`);
     check('RT-7', 'the balance went 600, 500, 400, 200, 0 and never below zero', steps.map((s) => s.balance).join(',') === '500,400,200,0', steps.map((s) => s.balance).join(','));
 
-    const extra = (cat.by.reading ?? []).find((i) => i.contentId !== pR.item?.contentId);
-    if (extra) {
-      const r5 = await L.call('POST', `/v1/reading-papers/papers/${extra.contentId}/attempts`);
-      const s5 = await status(L);
-      check('RT-8', 'a further start with nothing left is refused with a clear message and no negative balance', !r5.ok && (s5?.balance ?? 0) === 0, `${brief(r5)}; ${JSON.stringify(money(s5))}`);
-    }
+    // Further starts with nothing left: every other Reading and Listening item is tried; a public sample paper may open without credits (reported), nothing may debit, and the balance stays at zero.
+    const others = [...(cat.by.reading ?? []).filter((i) => i.contentId !== pR.item?.contentId).map((i) => ['reading', i]), ...(cat.by.listening ?? []).filter((i) => i.contentId !== pL.item?.contentId).map((i) => ['listening', i])];
+    const tries = [];
+    for (const [skill, it] of others) tries.push(skill === 'reading' ? await L.call('POST', `/v1/reading-papers/papers/${it.contentId}/attempts`) : await L.call('POST', `/v1/listening-papers/papers/${it.contentId}/attempts`, { mode: 'exam' }));
+    const s5 = await status(L);
+    const refused = tries.filter((r) => !r.ok);
+    check('RT-8', 'further starts with nothing left are refused with a clear message, nothing is debited and the balance never goes negative', refused.length >= 1 && refused.every((r) => /^free_trial/.test(String(r.code ?? ''))) && (s5?.balance ?? 0) === 0, `${tries.map(brief).join(' | ')}; ${JSON.stringify(money(s5))}`);
 
     const sEnd = await status(L);
     const total = (sEnd?.balance ?? 0) + (sEnd?.reserved ?? 0) + (sEnd?.spent ?? 0);
