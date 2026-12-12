@@ -39,6 +39,7 @@
 //   bd-check        paid, owner chose Switch on and test in chat 12 Dec 2026 (about USD 2): turns on the repeat grade and the reviewer evidence rule through the audited tunable endpoint, grades the stored W1 letter text twice through the letter test, counts the grading calls and the review, and puts both switches back to their saved values unless every check is clean. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   handoff-inventory  read only: the Veterinary and Pharmacy closeout handoff of 11 Dec 2026 (materials, plans, catalogue, Speaking cards, tasks)
 //   vet-import, vet-answer (paid), vet-review (paid), vet-edit, vet-publish  the five Veterinary letters of the 11 Dec 2026 handoff (temporary secrets QA_VET_INPUT and QA_VET_EDITS)
+//   pharmacy-paper (paid)  the five fictional Pharmacy handwriting fixtures through the real learner Paper route (encrypted release asset, secret QA_PKG_KEY)
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -47,7 +48,7 @@
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
 // from the temporary secret QA_INHALER_EDITS (JSON [{ "old": ..., "next": ... }]), deleted after the run, never from the repository.
 //   QA_PHASE=inventory node scripts/qa/aicc-acceptance-7dec.mjs
-import { createCipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,7 +71,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -651,7 +652,8 @@ async function handwritingSet(task, name, pages, font, dir) {
   const reads = [];
   for (let i = 0; i < pages.length; i += 1) {
     const fileName = `synthetic-${name}-page-${i + 1}.jpg`;
-    const bytes = renderPage(pages[i], join(dir, fileName), font);
+    const supplied = pages[i]?.bytes ? pages[i] : null;
+    const bytes = supplied ? supplied.bytes : renderPage(pages[i], join(dir, fileName), font);
     const form = new FormData();
     form.append('file', new Blob([bytes], { type: 'image/jpeg' }), fileName);
     form.append('kind', 'letter');
@@ -751,8 +753,8 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
     const bytes = renderPage(pages[i], join(dir, fileName), font);
     const form = new FormData();
     form.append('file', new Blob([bytes], { type: 'image/jpeg' }), fileName);
-    form.append('width', '1240');
-    form.append('height', '1754');
+    form.append('width', String(supplied?.width ?? 1240));
+    form.append('height', String(supplied?.height ?? 1754));
     const up = await learnerForm(learner, `/v1/writing/paper/attempts/${id}/pages`, form);
     if (!up.ok || up.json?.quality === 'retake') {
       check('P3', `${name}: page ${i + 1} ${up.ok ? `asks for a retake (${up.json?.qualityMessage ?? ''})` : `upload refused, HTTP ${up.status} ${up.json?.code ?? ''}`}`, 'BLOCKED');
@@ -1212,6 +1214,106 @@ async function vetPublish() {
     await publishLetter(c.id, newest.id, (report.data.vetPublish[c.id] = {}), choices[c.id] ?? {},
       'Owner handoff of 11 Dec 2026: "Dr Ahmed authorises the necessary generation, independent review, assessment, correction and publication costs for these five cases." Sign-off from the Factory approval and independent review; flag dispositions written by the harness run.');
   });
+}
+
+// ───────────────────────── pharmacy-paper (owner handoff 11 Dec 2026; paid) ─────────────────────────
+// Five fictional Pharmacy cases with synthetic handwriting, through the real learner Paper route. The case notes and page images arrive as an encrypted
+// release asset (QA_PKG_FILE, key QA_PKG_KEY), deleted after the run; the reference transcripts and expected errors never leave the dispatcher's machine.
+// The tasks are DRAFTS that only this run's disposable learner may start (tunable writing.qa_draft_task_user_ids, cleared again at the end).
+const QA_DRAFT_KEY = 'writing.qa_draft_task_user_ids';
+function fixturePackage() {
+  const box = readFileSync(process.env.QA_PKG_FILE);
+  const d = createDecipheriv('aes-256-gcm', Buffer.from(process.env.QA_PKG_KEY, 'base64'), box.subarray(0, 12));
+  d.setAuthTag(box.subarray(12, 28));
+  return JSON.parse(Buffer.concat([d.update(box.subarray(28)), d.final()]).toString('utf8'));
+}
+async function draftTask(c) {
+  const list = listOf(await admin.get('/v1/admin/writing/tasks?profession=pharmacy&status=draft&pageSize=200'));
+  let task = list.find((t) => t.title === c.title);
+  if (!task) {
+    task = await admin.post('/v1/admin/writing/tasks', {
+      title: c.title, profession: 'pharmacy', letterType: c.letterType, writerRole: c.writerRole, todayDate: c.todayDate, taskPromptMarkdown: c.taskPrompt,
+      recipientRawText: c.recipient, readingTimeSeconds: 60, writingTimeSeconds: 2400, simulationModes: 'both', wordGuideMin: 180, wordGuideMax: 200,
+      sourceProvenance: 'Fictional engineering QA case (owner handoff 11 Dec 2026). Test data only: never publish.',
+    });
+  }
+  await admin.put(`/v1/admin/writing/tasks/${task.id}/case-notes`, { sentences: c.lines.map((text, i) => ({ ordinal: i + 1, text, relevance: 'relevant' })) });
+  return { id: task.id, title: c.title, letterType: c.letterType, profession: 'pharmacy', text: '' };
+}
+
+async function pharmacyPaper() {
+  const { cases } = fixturePackage();
+  report.data.paper = { label: SYNTHETIC, sets: [] };
+  const out = (report.data.pharmacyPaper = { tasks: {}, downloads: {} });
+  const password = `Qa-${randomBytes(18).toString('base64url')}`;
+  console.log(`::add-mask::${password}`);
+  const email = syntheticEmail(RUN_KEY, 'phpaper');
+  const { userId } = await api.createLearner(admin, { email, name: `WQA pharmacy paper ${RUN_KEY}`, professionId: 'pharmacy', password });
+  const learner = { key: 'phpaper', userId, professionId: 'pharmacy' };
+  learners.push(learner);
+  const deviceId = deriveDeviceId(`${RUN_KEY}:phpaper`);
+  let exempted = false;
+  try {
+    try {
+      learner.call = await learnerSession(email, password, deviceId);
+      check('PP1', 'the disposable Pharmacy learner signed in with ordinary device verification', 'PASS');
+    } catch (error) {
+      if (!/device_verification/i.test(String(error?.message))) throw error;
+      // Ordinary verification needs an e-mail code a runner cannot read: the audited per-account exemption for THIS synthetic account only, withdrawn below.
+      await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
+      exempted = true;
+      learner.call = await learnerSession(email, password, deviceId);
+      check('PP1', 'ordinary sign-in asked for a device e-mail code; this one synthetic account got the audited device exemption (withdrawn at the end)', 'INFO');
+    }
+    await api.setWritingCredits(admin, userId, 20, iso(Date.now() + 2 * 86_400_000));
+
+    // The two published Pharmacy tasks and their Stimulus PDFs as an eligible Pharmacy learner sees them.
+    for (const [label, versionId] of PHARMACY_APPROVE) {
+      await section(`PP ${label}`, async () => {
+        const taskId = (await admin.get(`${AICC}/writing/versions/${versionId}/publish-plan`)).scenarioId;
+        const pdf = (await admin.get(`/v1/admin/writing/tasks/${taskId}`)).stimulusPdfMediaAssetId;
+        const view = await learner.call('GET', `/v1/writing/tasks/${taskId}`);
+        const res = await fetch(`${API_URL}/v1/media/${pdf}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
+        const bytes = Buffer.from(await res.arrayBuffer());
+        const before = /"modelAnswerText"\s*:\s*"[^"]/.test(JSON.stringify(view.json ?? {}));
+        out.downloads[label] = { taskId, viewStatus: view.status, downloadStatus: res.status, bytes: bytes.length, answerBeforeSubmit: before };
+        check(`PP2-${label}`, `${label}: task view HTTP ${view.status}, Stimulus PDF HTTP ${res.status} ${bytes.length} bytes, Model Answer before submission: ${before}`,
+          view.ok && res.status === 200 && bytes.subarray(0, 4).toString('latin1') === '%PDF' && !before);
+      });
+    }
+
+    const tasks = [];
+    for (const c of cases) {
+      const task = await draftTask(c);
+      tasks.push({ c, task });
+      out.tasks[c.id] = { taskId: task.id };
+      check(`PP3-${c.id}`, `${c.id}: draft task ${task.id} (${c.letterType}), ${c.lines.length} case-note line(s), not published`, 'INFO');
+    }
+    await setTunable(QA_DRAFT_KEY, userId);
+    await sleep(45_000); // both processes read a new tunable within 20 s
+    const availability = await learner.call('GET', '/v1/writing/paper/availability');
+    out.availabilityBefore = availability.json;
+    check('PP4', `Paper availability: enabled ${availability.json?.enabled}, ${availability.json?.remainingAssessments} letter(s) fundable, ${availability.json?.creditsPerAssessment} credit(s) each, free practice ${availability.json?.freePractice}`, availability.json?.enabled === true);
+    out.creditsBefore = await api.creditSnapshot(admin, userId);
+
+    await Promise.all(tasks.map(async ({ c, task }) => {
+      const started = Date.now();
+      await section(`PP ${c.id}`, async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'aicc-ph-'));
+        const pages = c.pages.map((p) => ({ bytes: Buffer.from(p.b64, 'base64'), width: p.width, height: p.height }));
+        await paperAttempt(learner, task, c.id, pages, null, dir);
+        out.tasks[c.id].elapsedSeconds = Math.round((Date.now() - started) / 1000);
+      });
+    }));
+    out.creditsAfter = await api.creditSnapshot(admin, userId);
+    out.availabilityAfter = (await learner.call('GET', '/v1/writing/paper/availability')).json;
+    say(`  letters fundable: ${out.availabilityBefore?.remainingAssessments} before, ${out.availabilityAfter?.remainingAssessments} after ${cases.length} submissions`);
+  } finally {
+    await setTunable(QA_DRAFT_KEY, '').then(() => check('PP8', 'the QA draft-task account list is empty again', 'PASS'))
+      .catch((error) => check('PP8', `the QA draft-task account list could NOT be cleared: ${message(error)}`, 'FAIL'));
+    if (exempted) await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: false }).then(() => check('PP9', 'the device exemption is withdrawn', 'PASS'))
+      .catch((error) => check('PP9', `the device exemption could NOT be withdrawn: ${message(error)}`, 'FAIL'));
+  }
 }
 
 // ───────────────────────── packs-release (owner approval in chat, 9 Dec 2026) ─────────────────────────
@@ -2984,6 +3086,7 @@ const PHASES = {
   'vet-review': vetReview,
   'vet-edit': vetEdit,
   'vet-publish': vetPublish,
+  'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
   'bd-check': bdCheck,
