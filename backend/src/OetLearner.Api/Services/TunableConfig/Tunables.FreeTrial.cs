@@ -135,6 +135,11 @@ public static partial class Tunables
         "How long a free Live Virtual Patient card counts as the one active free attempt (default 40 minutes). Its result being delivered frees it at once.",
         40, 10, 1440, "minutes");
 
+    public static readonly Tunable<int> FreeTrialWritingGradingGraceHours = Int(
+        "free_trial.writing_grading_grace_hours", AreaFreeTrial, "Wait for a late free Writing assessment",
+        "A free letter submitted less than this long ago and still without a result keeps its credits held: it is not refunded as a platform failure yet (default 6).",
+        6, 0, 72, "hours");
+
     public static readonly Tunable<int> FreeTrialSettleAbandonedHours = Int(
         "free_trial.settle_abandoned_hours", AreaFreeTrial, "Settle an unfinished Writing or Speaking attempt after",
         "A Writing or Speaking attempt whose result was never delivered and that was never refunded for a platform or provider failure is settled (the credits stay used: abandonment is not refunded) this many hours after it started (default 48).",

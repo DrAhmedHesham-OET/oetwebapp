@@ -229,10 +229,10 @@ public sealed class LiveVoiceService(
             {
                 await fundingPool.RejectAsync(funding, rejection.CredentialRefused, ct);
                 skipped.Add(funding.AccountId!);
-                rejected.Add($"{funding.Label} {funding.Hint}: {(rejection.CredentialRefused ? "key refused" : "credit exhausted")}");
+                rejected.Add($"{funding.Label} {funding.Hint}: {(rejection.CredentialRefused ? "key refused" : "credit exhausted or model unavailable")}");
                 logger.LogWarning(
                     "Live voice OpenAI funding account '{Label}' ({Hint}) was refused ({Reason}); trying the next account.",
-                    funding.Label, funding.Hint, rejection.CredentialRefused ? "key refused" : "credit exhausted");
+                    funding.Label, funding.Hint, rejection.CredentialRefused ? "key refused" : "credit exhausted or model unavailable");
             }
         }
         if (funding is null && fundingPool.Enabled)
@@ -1253,8 +1253,12 @@ public sealed class LiveVoiceService(
         }
 
         // A funding account OpenAI proves unusable is not a provider outage: the caller tries the next account and the
-        // breaker is not told. Only these two classes qualify; anything else (timeout, 5xx, bad request) takes the usual path.
-        if (absorbFundingRejection && failure.Class is AiProviderErrorClass.QuotaExhausted or AiProviderErrorClass.Auth)
+        // breaker is not told. Only exhausted credit, a refused key, or an account without the live model qualify (the last
+        // would otherwise be picked first on every session); anything else (timeout, 5xx, bad request) takes the usual path.
+        // A refusal mints no session, so trying the next account can never bill twice.
+        if (absorbFundingRejection
+            && (failure.Class is AiProviderErrorClass.QuotaExhausted or AiProviderErrorClass.Auth
+                || string.Equals(failure.Code, "model_not_found", StringComparison.OrdinalIgnoreCase)))
         {
             throw new OpenAiFundingRejectedException(failure.Class == AiProviderErrorClass.Auth);
         }

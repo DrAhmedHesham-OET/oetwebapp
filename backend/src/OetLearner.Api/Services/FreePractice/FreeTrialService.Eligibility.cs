@@ -652,7 +652,7 @@ public sealed partial class FreeTrialService
         var activeView = blocking is null
             ? null
             : new FreeTrialActiveAttemptView(blocking.Skill, blocking.ContentId,
-                blocking.ContentId is null ? null : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode, blocking.AttemptKey),
+                await ResumeUrlAsync(db, blocking, ct),
                 blocking.CreatedAt, blocking.ActiveUntil);
 
         // Never "exhausted" while credits are held: a held attempt may still be refunded.
@@ -680,6 +680,8 @@ public sealed partial class FreeTrialService
         rows = await FilterPublishedAsync(db, rows, ct);
         // Every held attempt keeps its way back here, also after its window ended (it no longer blocks, but the credits are still on it).
         var held = await OpenReservationsAsync(db, userId, ct);
+        var resume = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var h in held) resume[h.Id] = await ResumeUrlAsync(db, h, ct);
 
         var skills = FreeTrialMode.Skills.Select(skill =>
         {
@@ -690,7 +692,8 @@ public sealed partial class FreeTrialService
                 .Select(r =>
                 {
                     var hold = held.Where(h => h.Skill == skill && h.ContentId == NormalizeContentId(skill, r.ContentId)).OrderByDescending(h => h.CreatedAt).FirstOrDefault();
-                    return new FreeTrialCatalogItem(r.Id, r.ContentId, r.Title, FreeTrialMode.LearnerUrl(skill, r.ContentId, hold?.Mode, hold?.AttemptKey), cost,
+                    var url = (hold is null ? null : resume.GetValueOrDefault(hold.Id)) ?? FreeTrialMode.LearnerUrl(skill, r.ContentId);
+                    return new FreeTrialCatalogItem(r.Id, r.ContentId, r.Title, url, cost,
                         status.Costs.FirstOrDefault(c => c.Skill == skill)?.Affordable ?? false, hold is not null);
                 })
                 .ToList();

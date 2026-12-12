@@ -946,6 +946,7 @@ export default function AiProvidersPage() {
         <AiProviderAccountsModal
           open={true}
           providerId={accountsFor.id}
+          providerCode={accountsFor.code}
           providerLabel={accountsFor.code === 'opencode' ? 'Direct OpenCode gateway' : accountsFor.name || accountsFor.code}
           onClose={() => setAccountsFor(null)}
         />
