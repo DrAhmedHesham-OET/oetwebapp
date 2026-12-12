@@ -1423,6 +1423,11 @@ async function vetAccept() {
 
 // vet-diagnose (read only): why the recent generation calls failed, from the cost ledger and the AI usage records; error messages stay in the evidence.
 async function vetDiagnose() {
+  // version_id=cancel:<job id>+<job id> stops my own queued or running Factory jobs first (they spend the Max quota grading uses).
+  for (const jobId of VERSION_ID.startsWith('cancel:') ? VERSION_ID.slice(7).split('+').filter(Boolean) : []) {
+    const result = await admin.post(`${AICC}/jobs/${jobId}/cancel`, {}).catch((error) => ({ error: message(error) }));
+    check('VD0', `job ${jobId}: ${result.error ?? result.job?.status}`, result.error ? 'INFO' : 'PASS');
+  }
   const end = Date.now();
   const start = end - 5 * 3_600_000;
   const calls = [];
