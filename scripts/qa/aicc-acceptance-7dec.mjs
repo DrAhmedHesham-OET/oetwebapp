@@ -1431,8 +1431,14 @@ async function vetDiagnose() {
     calls.push(...(page?.items ?? []));
     if ((page?.items ?? []).length < 200) break;
   }
-  const generation = calls.filter((c) => c.stepName === 'wr.model_answer').reverse();
-  report.data.diagnose = { calls: generation };
+  const generation = calls.filter((c) => c.kind === 'generation').reverse();
+  report.data.diagnose = { calls: generation, jobs: [] };
+  for (const j of ((await admin.get(`${AICC}/jobs?take=12`))?.items ?? []).filter((x) => x.kind === 'writing_model_answer').reverse()) {
+    const detail = await adminTry(`${AICC}/jobs/${j.id}`);
+    report.data.diagnose.jobs.push(detail);
+    const step = (detail?.steps ?? []).find((x) => x.status !== 'succeeded' && x.status !== 'pending');
+    say(`    job ${j.id.slice(0, 8)} ${j.status} created ${j.createdAt} ${j.errorCode ?? ''} | step ${step ? `${step.name ?? step.stepKey} ${step.status} attempt ${step.attemptCount ?? step.attempts}` : '-'}`);
+  }
   for (const c of generation) {
     say(`    ${c.createdAt} job ${String(c.jobId).slice(0, 8)} ${c.provider}/${c.model} ${c.outcome} ${c.errorCode ?? ''} | ${c.failureReason ?? ''} | ${c.inputTokens} in ${c.outputTokens} out ${c.latencyMs} ms ${c.stopReason ?? ''}`);
   }
