@@ -1097,13 +1097,32 @@ async function vetImport() {
   });
 }
 
+/** Open findings of a version (code checks and reviews): codes in the log, the full text in the evidence. */
+async function openFindings(id, versionId) {
+  const view = await adminTry(`${AICC}/versions/${versionId}/reviews`);
+  const open = (view?.findings ?? []).filter((f) => f.status === 'open');
+  (report.data.vetFindings ??= {})[id] = { versionId, findings: open };
+  printFindings(open, `    ${id}`);
+  return open;
+}
+
 async function vetAnswer() {
   report.data.vetAnswer = {};
   const started = [];
+  // A job a deploy interrupted is cancelled first, so it can never resume later and write a second answer.
+  for (const jobId of jsonEnv('QA_VET_EDITS', {}).cancelJobs ?? []) {
+    const result = await admin.post(`${AICC}/jobs/${jobId}/cancel`, {}).catch((error) => ({ error: message(error) }));
+    check('VG0', `job ${jobId}: ${result.error ?? result.job?.status}`, result.error ? 'INFO' : 'PASS');
+  }
   await eachVetCase('VG', async (c, asset) => {
     const newest = await newestVersion(asset.id);
     const { content } = await versionContent(newest.id);
-    if (answerText(content)) { check('VG1', `${c.id}: version ${newest.id} (${newest.status}) already has a Model Answer`, 'INFO'); return; }
+    if (answerText(content)) {
+      check('VG1', `${c.id}: version ${newest.id} (${newest.status}) already has a Model Answer`, 'INFO');
+      (report.data.vetAnswer[c.id] = { versionId: newest.id, content, versionStatus: newest.status });
+      await openFindings(c.id, newest.id);
+      return;
+    }
     const result = await withSpend('VG1', (confirmSpend) => admin.post(`${AICC}/writing/generate-now`,
       { profession: 'Veterinary', letterType: c.letterType, count: 1, mode: 'writing_model_answer', sourceVersionId: newest.id, confirmSpend }));
     const job = result.jobs?.[0]?.job;
@@ -1127,6 +1146,7 @@ async function vetAnswer() {
         out.versionStatus = view.detail.version?.status;
         answer = answerText(view.content);
       }
+      if (versionId) await openFindings(s.id, versionId);
       check('VG2', `${s.id}: job ${s.jobId} ${detail.job.status}; version ${versionId ?? '-'} ${out.versionStatus ?? ''}; ${words(answer)} words; cost ${usd(detail.spentUsd)}`, detail.job.status === 'completed' && Boolean(answer));
     }
   }
