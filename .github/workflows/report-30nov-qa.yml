@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,mock-exam-complete,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist,free-trial-catalogue,free-trial-security,free-trial-window,free-trial-accept,free-trial-activate,free-trial-pause,free-trial-matrix,free-trial-evidence,free-trial-diagnose,free-trial-speaking-audit,free-trial-claim-off,free-trial-claim-on'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,mock-exam-complete,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist,free-trial-catalogue,free-trial-security,free-trial-window,free-trial-accept,free-trial-activate,free-trial-pause,free-trial-matrix,free-trial-evidence,free-trial-diagnose,free-trial-speaking-audit,free-trial-claim-off,free-trial-claim-on,free-trial-route'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       submission_ids:
@@ -25,6 +25,18 @@ on:
           - 'no'
           - 'yes'
         default: 'no'
+      confirm_paid:
+        description: 'phase free-trial-route only: yes = allow the one real Writing assessment of that run (owner approval in chat, 12 Dec 2026)'
+        required: false
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
+      max_usd:
+        description: 'phase free-trial-route only: spend ceiling in USD for the run'
+        required: false
+        default: '3'
 
 permissions:
   contents: read
@@ -69,6 +81,8 @@ jobs:
           QA_LEARNER_NAME_SHA256: ${{ secrets.QA_LEARNER_NAME_SHA256 }}
           QA_REREVIEW_IDS: ${{ github.event.inputs.submission_ids }}
           MEC_EXEMPT_DISPOSABLE: ${{ github.event.inputs.exempt_disposable_accounts }}
+          QA_CONFIRM_PAID: ${{ github.event.inputs.confirm_paid }}
+          QA_MAX_USD: ${{ github.event.inputs.max_usd }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           OET_CI_LEARNER_EMAIL: ${{ secrets.OET_CI_LEARNER_EMAIL }}

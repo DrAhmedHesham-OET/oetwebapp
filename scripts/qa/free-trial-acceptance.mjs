@@ -734,5 +734,95 @@ export function createAcceptance({ report, check }) {
     check('CN-1', 'the claim challenge is back ON', cfg.trialClaim === true, JSON.stringify({ enabled: cfg.enabled, trialClaim: cfg.trialClaim }));
   }
 
-  return { security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, purge, admin };
+  // ───────────────────────────────────────── ROUTE (owner in chat, 12 Dec 2026: "Approve AI spend") ─────────────────────────────────────────
+  // ONE disposable learner walks the whole free route: its own claim (600), a Listening start (500), a Reading start (400), a Writing start (200)
+  // with one real letter assessed through the normal pipeline, and a Speaking card reveal (0), then a fifth start that must be refused without a
+  // negative balance. The only paid provider calls are the assessment of that one letter (a repeat grade, when the production switch is on, is part
+  // of it); Speaking stops at the reveal because a live-voice session needs real audio, which is the separate real-audio approval. Needs
+  // QA_CONFIRM_PAID=yes; the measured spend is read from the AI usage records of this learner and printed against the cap QA_MAX_USD (default 3).
+  async function route() {
+    if (process.env.QA_CONFIRM_PAID !== 'yes') { check('RT-0', 'the paid route needs confirm_paid=yes', 'BLOCKED'); return; }
+    const ov = await overview();
+    if (!(ov.live === true)) { check('RT-0', 'the trial is live', false); return; }
+    const cap = Number(process.env.QA_MAX_USD || 3);
+    const startedAt = Date.now();
+    const bal = async (l) => money(await status(l));
+    const L = await provision('rt', { professionId: 'medicine' });
+    const s0 = await status(L);
+    check('RT-1', 'a new eligible learner starts unclaimed with no wallet', s0?.state === 'unclaimed' && (s0?.balance ?? 0) === 0, JSON.stringify(money(s0)));
+    const claim = await L.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    check('RT-2', 'the learner\'s own claim creates exactly 600 credits', claim.ok && claim.json?.state === 'granted' && claim.json?.balance === 600, `HTTP ${claim.status} ${claim.code ?? ''}; ${JSON.stringify(money(claim.json))}`);
+    if (!(claim.ok && claim.json?.balance === 600)) return;
+    const cat = await catalogOf(L);
+    const steps = [];
+
+    const pL = await probeStart(L, cat.by.listening ?? [], (it) => L.call('POST', `/v1/listening-papers/papers/${it.contentId}/attempts`, { mode: 'exam' }));
+    const aL = pL.r?.json?.attemptId ?? pL.r?.json?.id;
+    steps.push(await bal(L));
+    check('RT-3', 'Listening full test: balance 600 to 500', !!pL.item && steps.at(-1).balance === 500, `${JSON.stringify(steps.at(-1))}; ${pL.notes.join(' | ')}`);
+
+    const pR = await probeStart(L, cat.by.reading ?? [], (it) => L.call('POST', `/v1/reading-papers/papers/${it.contentId}/attempts`));
+    const aR = pR.r?.json?.attemptId ?? pR.r?.json?.id;
+    steps.push(await bal(L));
+    check('RT-4', 'Reading full test: balance 500 to 400', !!pR.item && steps.at(-1).balance === 400, `${JSON.stringify(steps.at(-1))}; ${pR.notes.join(' | ')}`);
+
+    const pW = await probeStart(L, cat.by.writing ?? [], (it) => L.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
+    steps.push(await bal(L));
+    check('RT-5', 'Writing assessment: balance 400 to 200', !!pW.item && steps.at(-1).balance === 200, `${JSON.stringify(steps.at(-1))}; ${pW.notes.join(' | ')}`);
+
+    const card = (cat.by.speaking ?? [])[0];
+    let sid = null;
+    if (card) {
+      const created = await L.call('POST', '/v1/speaking/sessions', { rolePlayCardId: card.contentId, mode: 'ai_self_practice', consentVersion: null });
+      sid = created.json?.sessionId ?? null;
+      if (sid) { await L.call('POST', `/v1/speaking/sessions/${sid}/start-warmup`); await L.call('POST', `/v1/speaking/sessions/${sid}/finish-warmup`); }
+    }
+    steps.push(await bal(L));
+    check('RT-6', 'Speaking card reveal: balance 200 to 0', !!sid && steps.at(-1).balance === 0, `${JSON.stringify(steps.at(-1))}`);
+    check('RT-7', 'the balance went 600, 500, 400, 200, 0 and never below zero', steps.map((s) => s.balance).join(',') === '500,400,200,0', steps.map((s) => s.balance).join(','));
+
+    const extra = (cat.by.reading ?? []).find((i) => i.contentId !== pR.item?.contentId);
+    if (extra) {
+      const r5 = await L.call('POST', `/v1/reading-papers/papers/${extra.contentId}/attempts`);
+      const s5 = await status(L);
+      check('RT-8', 'a start with nothing left is refused with a clear message and no negative balance', !r5.ok && (s5?.balance ?? 0) === 0, `${brief(r5)}; ${JSON.stringify(money(s5))}`);
+    }
+
+    if (aL) await L.call('POST', `/v1/listening-papers/attempts/${aL}/submit`, {}, { 'Idempotency-Key': `rt-${RUN_KEY}-l` });
+    if (aR) await L.call('POST', `/v1/reading-papers/attempts/${aR}/submit`);
+    let final = null; let submissionId = null;
+    if (pW.item) {
+      const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
+      const created = await L.call('POST', '/v1/writing/submissions', {
+        scenarioId: pW.item.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 1500,
+        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `rt-${RUN_KEY}-w`,
+      });
+      submissionId = created.json?.id ?? null;
+      check('RT-9', 'the letter is accepted for assessment on the free credits', created.ok && !!submissionId, `HTTP ${created.status} ${created.code ?? ''}`);
+      for (let i = 0; i < 80 && submissionId; i += 1) {
+        await sleep(30_000);
+        const sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`);
+        final = String(sub.json?.status ?? '');
+        if (/released|graded|completed|failed/i.test(final)) break;
+      }
+      check('RT-10', 'the letter was assessed and released', /released|graded|completed/i.test(final ?? ''), `status ${final}`);
+    }
+    const sEnd = await status(L);
+    const total = (sEnd?.balance ?? 0) + (sEnd?.reserved ?? 0) + (sEnd?.spent ?? 0);
+    check('RT-11', 'after the assessment the books balance: balance + held + spent = 600, nothing negative', total === 600 && (sEnd?.balance ?? 0) >= 0, JSON.stringify(money(sEnd)));
+    const dEnd = await account(L);
+    const kinds = {};
+    for (const e of dEnd?.ledger ?? []) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
+    check('RT-12', 'the ledger holds one allocation', kinds.allocation === 1, JSON.stringify(kinds));
+
+    const rows = (await admin.get(`/v1/admin/ai/usage?userId=${encodeURIComponent(L.userId)}&pageSize=500`).catch(() => ({})))?.rows ?? [];
+    const mine = rows.filter((r) => Date.parse(r.createdAt) >= startedAt - 60_000);
+    for (const r of mine) console.log(`INFO  RT-usage ${r.featureCode} ${r.providerId ?? '-'} ${r.model ?? '-'} ${r.outcome}${r.errorCode ? ` (${r.errorCode})` : ''} $${Number(r.costEstimateUsd ?? 0).toFixed(4)}`);
+    const spend = mine.reduce((sum, r) => sum + Number(r.costEstimateUsd ?? 0), 0);
+    check('RT-13', `measured AI spend of the route stays inside the USD ${cap} cap`, spend <= cap, `${mine.length} call(s), $${spend.toFixed(4)}`);
+    report.data.route = { balances: steps.map((s) => s.balance), spendUsd: Number(spend.toFixed(4)), aiCalls: mine.length, writingStatus: final, end: money(sEnd) };
+    check('RT-14', 'Speaking: a graded result needs real audio (live-voice session), which this run does not make', 'INFO', 'covered by the separate real-audio approval');
+  }
+
+  return { security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, route, purge, admin };
 }

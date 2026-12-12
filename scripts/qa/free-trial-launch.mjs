@@ -23,6 +23,8 @@
 //                              each of the 12 professions judged on tag AND candidate role. free-trial-claim-off: switches ONLY the claim challenge
 //                              (security.turnstile_trial_claim) OFF after the gates pass, proves the explicit-claim invariant on disposable fixtures and puts
 //                              it back on any failed core control; free-trial-claim-on: the reversal.
+//   free-trial-route           PAID (owner in chat, 12 Dec 2026, "Approve AI spend"; needs confirm_paid=yes, cap QA_MAX_USD default 3): one disposable learner claims 600,
+//                              starts Listening, Reading, Writing (one real letter, assessed) and a Speaking card reveal (600 to 0), then a fifth start is refused.
 // Except the phases named claim-off / claim-on above, this script never turns the trial on, never changes a limit, cap or switch, and calls no AI provider.
 // It prints counts, ids and statuses only: no e-mail address, token, learner name or letter text.
 import { createCipheriv, publicEncrypt, randomBytes, constants } from 'node:crypto';
@@ -329,7 +331,7 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
     // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
-    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on'].some((p) => PHASES.has(`free-trial-${p}`));
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on', 'route'].some((p) => PHASES.has(`free-trial-${p}`));
     if (wantsAcceptance) {
       const { createAcceptance } = await import('./free-trial-acceptance.mjs');
       const acceptance = createAcceptance({ report, check });
@@ -346,6 +348,8 @@ export async function main() {
         if (PHASES.has('free-trial-speaking-audit')) await acceptance.speakingAudit();
         if (PHASES.has('free-trial-claim-off')) await acceptance.claimOff();
         if (PHASES.has('free-trial-claim-on')) await acceptance.claimOn();
+        // 12 Dec 2026, owner "Approve AI spend": one learner walks claim, Listening, Reading, Writing (one real letter) and the Speaking reveal; needs confirm_paid=yes.
+        if (PHASES.has('free-trial-route')) await acceptance.route();
       } finally {
         await acceptance.purge();
         // The cleanup record in the log (ids and codes only): which disposable learners were purged and every device exemption withdrawn.
