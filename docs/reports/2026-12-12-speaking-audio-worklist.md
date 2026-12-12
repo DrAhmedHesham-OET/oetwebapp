@@ -11,7 +11,7 @@
 | Dietetics | Discussing iron intake with a vegetarian patient (v11) | Supporting a person with poor appetite who lives alone (v10) |
 | Occupational Therapy | A parent managing mealtime independence for a child (v9) | Organising a student's study routine after a concussion (v7) |
 | Optometry | An anxious patient before a visual-field test (v12) | Reviewing a soft contact lens cleaning routine (v8) |
-| Pharmacy | A caregiver organising a parent's medicines (v7) | Understanding a medication label after discharge (v9): review or mark Owner reviewed first |
+| Pharmacy | A caregiver organising a parent's medicines (v7) | Understanding a medication label after discharge (v9) |
 | Physiotherapy | Hand arthritis and meaningful kitchen activities (v7) | Fatigue and pacing with multiple sclerosis (v7) |
 | Podiatry | An older patient with recurrent falls and unsuitable slippers (v11) | A patient with diabetes asking about walking barefoot at home (v7) |
 | Radiography | Supporting a patient with limited mobility during hip imaging (v7) | A worried parent after a child's MRI referral (v8) |
