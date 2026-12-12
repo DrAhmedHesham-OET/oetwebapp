@@ -44,6 +44,7 @@
 //   speaking-cards  every published Speaking card checked for role and role-player consistency; confirm_vet_approve=yes also corrects the flagged Nursing free-practice cards
 //   vet-accept (paid)  the five Veterinary tasks from a disposable Veterinary learner: visible, no answer before submission, assessed, answer after, three in Free Practice
 //   vet-diagnose    read only: why recent Veterinary generation calls failed (ledger and usage records)
+//   factory-max     show | max | restore: the Writing Factory on the Claude Max subscription (owner, 12 Dec 2026), and back
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -754,7 +755,8 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
   }
   for (let i = 0; i < pages.length; i += 1) {
     const fileName = `synthetic-paper-${name}-page-${i + 1}.jpg`;
-    const bytes = renderPage(pages[i], join(dir, fileName), font);
+    const supplied = pages[i]?.bytes ? pages[i] : null;
+    const bytes = supplied ? supplied.bytes : renderPage(pages[i], join(dir, fileName), font);
     const form = new FormData();
     form.append('file', new Blob([bytes], { type: 'image/jpeg' }), fileName);
     form.append('width', String(supplied?.width ?? 1240));
@@ -1172,7 +1174,7 @@ async function vetReview() {
     const existing = ((await admin.get(`${AICC}/versions/${newest.id}/reviews`)).runs ?? []).filter((r) => r.profile === 'standard' && r.status === 'completed');
     if (existing.length) { check('VR2', `${c.id}: version ${newest.id} (${status}) is already reviewed: ${existing[0].result}`, 'INFO'); started.push({ id: c.id, versionId: newest.id, runId: existing[0].id }); return; }
     if (status !== 'code_validated') { check('VR2', `${c.id}: version ${newest.id} is ${status}; no review was started`, 'BLOCKED'); return; }
-    const run = await withSpend('VR2', (confirmSpend) => admin.post(`${AICC}/versions/${newest.id}/review`, { profile: 'standard', confirmSpend, allowFallback: false, batch: false }));
+    const run = await withSpend('VR2', (confirmSpend) => admin.post(`${AICC}/versions/${newest.id}/review`, { profile: 'standard', bundleId: (await factoryPointer()).pointer?.bundleId, confirmSpend, allowFallback: false, batch: false }));
     check('VR2', `${c.id}: standard review ${run.id} started on ${newest.id}; reviewers: ${(run.requiredRoles ?? []).join(', ')}`, 'INFO');
     started.push({ id: c.id, versionId: newest.id, runId: run.id });
   });
@@ -1338,7 +1340,7 @@ async function vetAccept() {
   if (!items.length) return;
   const learner = await qaLearner('vetlearner', 'veterinary');
   await api.setWritingCredits(admin, learner.userId, 20, iso(Date.now() + 2 * 86_400_000));
-  const list = await learner.call('GET', '/v1/writing/tasks?pageSize=100');
+  const list = await learner.call('GET', '/v1/writing/scenarios?pageSize=100');
   const listed = JSON.stringify(list.json ?? {});
   check('AV2', `the Veterinary learner's Writing Practice list (HTTP ${list.status}) holds ${items.filter((i) => listed.includes(i.task.id)).length}/${items.length} of the five tasks`, list.ok && items.every((i) => listed.includes(i.task.id)));
 
@@ -1346,7 +1348,7 @@ async function vetAccept() {
     const { c, task } = item;
     const entry = (out.cases[c.id] = { taskId: task.id });
     await section(`AV ${c.id}`, async () => {
-      const view = await learner.call('GET', `/v1/writing/tasks/${task.id}`);
+      const view = await learner.call('GET', `/v1/writing/scenarios/${task.id}`);
       const full = await admin.get(`/v1/admin/writing/tasks/${task.id}`);
       const res = await fetch(`${API_URL}/v1/media/${full.stimulusPdfMediaAssetId}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
       const bytes = Buffer.from(await res.arrayBuffer());
@@ -1439,6 +1441,77 @@ async function vetDiagnose() {
   const failed = usage.filter((r) => !/success|ok/i.test(String(r.outcome)));
   for (const r of failed.slice(0, 12)) say(`    usage ${r.createdAt} ${r.featureCode} ${r.providerId ?? '-'}/${r.model ?? '-'} ${r.outcome} ${r.errorCode ?? ''} ${r.latencyMs} ms`);
   check('VD1', `${generation.length} model-answer call(s) in the last 5 hours, ${generation.filter((c) => c.outcome !== 'ok').length} not ok; ${usage.length} Command Centre usage row(s), ${failed.length} not successful`, 'INFO');
+}
+
+// ───────────────────────── factory-max (owner in chat, 12 Dec 2026: "use claude max subscription") ─────────────────────────
+// The paid Anthropic API has no credit, so the Writing Factory runs on the Claude Max subscription for the five Veterinary cases. version_id:
+// show (default, read only) | max (a copy of the live Factory bundle with writing-claude-sub in place of anthropic, the two Command Centre provider
+// lists extended, the pointer moved to it) | restore (pointer rolled back and the provider removed from the lists it was added to).
+const MAX_PROVIDER = 'writing-claude-sub';
+const PROVIDER_LISTS = ['aicc.review.allowed_providers', 'aicc.billing.authorised_providers'];
+const FACTORY = 'writing_generator';
+const csvList = (v) => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const onMax = (node) => {
+  if (Array.isArray(node)) return node.map(onMax);
+  if (!node || typeof node !== 'object') return node;
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === 'provider' && v === 'anthropic' ? MAX_PROVIDER : onMax(v)]));
+};
+async function factoryPointer() {
+  const detail = await admin.get(`${AICC}/agents/${FACTORY}`);
+  const pointers = detail.agent?.pointers ?? [];
+  return { detail, pointer: pointers.find((p) => p.environment === 'staging') ?? pointers.find((p) => p.environment === 'draft') };
+}
+
+async function factoryMax() {
+  const mode = (VERSION_ID || 'show').split(':')[0];
+  const out = (report.data.factoryMax = { mode });
+  const { pointer } = await factoryPointer();
+  if (!pointer) { check('FM', 'the Writing Factory has no staging or draft bundle', 'BLOCKED'); return; }
+  const bundle = await admin.get(`${AICC}/agents/${FACTORY}/bundles/${pointer.bundleId}`);
+  const config = JSON.parse(bundle.modelConfigJson || '{}');
+  const policy = JSON.parse(bundle.reviewPolicyJson || '{}');
+  const rows = await tunableRows(PROVIDER_LISTS);
+  out.before = { environment: pointer.environment, bundleId: pointer.bundleId, bundleNumber: pointer.bundleNumber, label: pointer.bundleLabel, config, policy, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, rows[k]?.effectiveValue ?? ''])) };
+  say(`  live Factory bundle: ${pointer.environment} -> number ${pointer.bundleNumber} (${pointer.bundleId}); generator ${config.provider}/${config.model}`);
+  say(`  reviewers: ${Object.entries(policy.reviewers ?? {}).map(([r, c]) => `${r}=${c.provider}`).join(', ')}`);
+  for (const k of PROVIDER_LISTS) say(`  ${k}: ${rows[k]?.effectiveValue || '(empty)'}`);
+  if (mode === 'show') { check('FM', 'read only; nothing was changed', 'INFO'); return; }
+  if (!VET_APPROVE) { check('FM', 'refused: needs confirm_vet_approve=yes', 'BLOCKED'); return; }
+
+  if (mode === 'max') {
+    if (config.provider === MAX_PROVIDER) { check('FM', 'the live bundle already uses the Claude Max subscription', 'INFO'); return; }
+    const made = await admin.post(`${AICC}/agents/${FACTORY}/bundles`, {
+      label: 'Claude Max (owner, 12 Dec 2026)', modelConfigJson: JSON.stringify(onMax(config)), promptText: bundle.promptText, rulebookVersion: bundle.summary.rulebookVersion,
+      reviewPolicyJson: JSON.stringify(onMax(policy)), outputSchemaJson: bundle.outputSchemaJson, knowledgeSourcesJson: bundle.knowledgeSourcesJson,
+      releaseNotes: 'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).',
+    });
+    const added = [];
+    for (const key of PROVIDER_LISTS) {
+      const list = csvList(rows[key]?.effectiveValue);
+      if (list.includes(MAX_PROVIDER)) continue;
+      await setTunable(key, [...list, MAX_PROVIDER].join(','));
+      added.push(key);
+    }
+    const id = made.summary?.id ?? made.id;
+    await admin.post(`${AICC}/agents/${FACTORY}/promote`, { bundleId: id, environment: pointer.environment, reason: 'Owner in chat, 12 Dec 2026: use the Claude Max subscription while the paid API has no credit. Rolled back afterwards.' });
+    const after = await factoryPointer();
+    out.after = { bundleId: after.pointer?.bundleId, bundleNumber: after.pointer?.bundleNumber, added };
+    check('FM1', `bundle ${after.pointer?.bundleNumber} (${after.pointer?.bundleId}) is live in ${pointer.environment}; previous ${pointer.bundleNumber} (${pointer.bundleId}); provider added to: ${added.join(', ') || 'neither list'}`, after.pointer?.bundleId === id);
+    await sleep(45_000);
+    return;
+  }
+
+  if (mode === 'restore') {
+    if (config.provider === MAX_PROVIDER) await admin.post(`${AICC}/agents/${FACTORY}/rollback`, { environment: pointer.environment, reason: 'Owner handoff of 11 Dec 2026: the Veterinary work on the Claude Max subscription is finished.' });
+    const remove = csvList((VERSION_ID.split(':')[1] ?? '').replace(/\+/g, ','));
+    for (const key of PROVIDER_LISTS.filter((k) => remove.includes(k))) {
+      await setTunable(key, csvList(rows[key]?.effectiveValue).filter((p) => p !== MAX_PROVIDER).join(','));
+    }
+    const after = await factoryPointer();
+    const now2 = await tunableRows(PROVIDER_LISTS);
+    out.after = { bundleId: after.pointer?.bundleId, bundleNumber: after.pointer?.bundleNumber, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, now2[k]?.effectiveValue ?? ''])) };
+    check('FM2', `live bundle is number ${after.pointer?.bundleNumber} (${after.pointer?.bundleId}); ${PROVIDER_LISTS.map((k) => `${k}=${now2[k]?.effectiveValue || '(empty)'}`).join('; ')}`, after.pointer?.bundleId !== pointer.bundleId || config.provider !== MAX_PROVIDER);
+  }
 }
 
 // ───────────────────────── Allied Course Materials (owner handoff 11 Dec 2026) ─────────────────────────
@@ -1619,7 +1692,7 @@ async function pharmacyPaper() {
       await section(`PP ${label}`, async () => {
         const taskId = (await admin.get(`${AICC}/writing/versions/${versionId}/publish-plan`)).scenarioId;
         const pdf = (await admin.get(`/v1/admin/writing/tasks/${taskId}`)).stimulusPdfMediaAssetId;
-        const view = await learner.call('GET', `/v1/writing/tasks/${taskId}`);
+        const view = await learner.call('GET', `/v1/writing/scenarios/${taskId}`);
         const res = await fetch(`${API_URL}/v1/media/${pdf}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
         const bytes = Buffer.from(await res.arrayBuffer());
         const before = /"modelAnswerText"\s*:\s*"[^"]/.test(JSON.stringify(view.json ?? {}));
@@ -3436,6 +3509,7 @@ const PHASES = {
   'speaking-cards': speakingCards,
   'vet-accept': vetAccept,
   'vet-diagnose': vetDiagnose,
+  'factory-max': factoryMax,
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
