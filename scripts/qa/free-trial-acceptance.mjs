@@ -757,6 +757,12 @@ export function createAcceptance({ report, check }) {
     const steps = [];
     const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
     // The trial allows ONE active free activity per wallet (free_trial_active_attempt), so each skill is started, finished and settled before the next.
+    // The access token is short-lived and the assessment holds the letter for about 15 minutes, so the same learner signs in again (same device) before it is read again.
+    const renew = async (l) => {
+      const si = await http('POST', '/v1/auth/sign-in', { body: { email: l.email, password: l.password, rememberMe: false }, headers: { 'X-OET-Device-Id': l.deviceId } });
+      if (si.json?.accessToken) l.token = si.json.accessToken;
+      return si.ok;
+    };
     const settled = async (l, want) => { let s = null; for (let i = 0; i < 12; i += 1) { s = await status(l); if ((s?.reserved ?? 0) === want) break; await sleep(5_000); } return s; };
 
     const pL = await probeStart(L, cat.by.listening ?? [], (it) => L.call('POST', `/v1/listening-papers/papers/${it.contentId}/attempts`, { mode: 'exam' }));
@@ -788,10 +794,12 @@ export function createAcceptance({ report, check }) {
       check('RT-9', 'the letter is accepted for assessment on the free credits', created.ok && !!submissionId, `HTTP ${created.status} ${created.code ?? ''}`);
       for (let i = 0; i < 80 && submissionId; i += 1) {
         await sleep(30_000);
-        const sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`);
+        let sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`);
+        if (sub.status === 401) { await renew(L); sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`); }
         final = String(sub.json?.status ?? '');
         if (/released|graded|completed|failed/i.test(final)) break;
       }
+      await renew(L);
       check('RT-10', 'the letter was assessed and released', /released|graded|completed/i.test(final ?? ''), `status ${final}`);
     }
     const sW = await settled(L, 0);
