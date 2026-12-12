@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       phases:
-        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,mock-exam-complete,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist,free-trial-catalogue,free-trial-security,free-trial-window,free-trial-accept,free-trial-activate,free-trial-pause,free-trial-matrix,free-trial-evidence,free-trial-diagnose,free-trial-speaking-audit,free-trial-claim-off,free-trial-claim-on,free-trial-route'
+        description: 'comma list: inspect,writing,plan,blank,checkout,notes-preview,notes-apply,rereview-named,skill-ultimate,mock-exams,mock-exam-full,mock-exam-complete,review8-inspect,review8-plan,review8-blank,review8-writing,review8-typos-preview,review8-typos-apply,review8-role-preview,review8-role-apply,review8-paper-preview,review8-paper-apply,review8-notice,tutor-book-closeout,physio-inspect,physio-publish-extras,physio-verify,physio-remove-fasttrack,free-trial-inspect,free-trial-policy,free-trial-shortlist,free-trial-catalogue,free-trial-security,free-trial-window,free-trial-accept,free-trial-activate,free-trial-pause,free-trial-matrix,free-trial-evidence,free-trial-diagnose,free-trial-speaking-audit,free-trial-claim-off,free-trial-claim-on,free-trial-route,free-trial-profession-sync'
         required: false
         default: 'inspect,writing,plan,blank,checkout'
       submission_ids:

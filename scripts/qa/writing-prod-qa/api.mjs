@@ -71,7 +71,7 @@ export function createAdminClient({ email, password, readOnly = false, fetchImpl
       headers: {
         'X-OET-Client-Platform': 'web',
         Authorization: `Bearer ${bearer}`,
-        ...(payload === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
+        ...(payload === undefined || payload instanceof FormData ? {} : { 'Content-Type': 'application/octet-stream' }),
       },
       ...(payload === undefined ? {} : { body: payload }),
       signal: AbortSignal.timeout(120_000),

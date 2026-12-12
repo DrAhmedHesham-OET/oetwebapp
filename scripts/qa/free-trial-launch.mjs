@@ -331,7 +331,7 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
     // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
-    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on', 'route'].some((p) => PHASES.has(`free-trial-${p}`));
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on', 'route', 'profession-sync'].some((p) => PHASES.has(`free-trial-${p}`));
     if (wantsAcceptance) {
       const { createAcceptance } = await import('./free-trial-acceptance.mjs');
       const acceptance = createAcceptance({ report, check });
@@ -350,6 +350,8 @@ export async function main() {
         if (PHASES.has('free-trial-claim-on')) await acceptance.claimOn();
         // 12 Dec 2026, owner "Approve AI spend": one learner walks claim, Listening, Reading, Writing (one real letter) and the Speaking reveal; needs confirm_paid=yes.
         if (PHASES.has('free-trial-route')) await acceptance.route();
+        // Owner brief 11 Dec 2026 (profession sync): the profession save and the catalogue read straight after it, on disposable learners.
+        if (PHASES.has('free-trial-profession-sync')) await acceptance.professionSync();
       } finally {
         await acceptance.purge();
         // The cleanup record in the log (ids and codes only): which disposable learners were purged and every device exemption withdrawn.

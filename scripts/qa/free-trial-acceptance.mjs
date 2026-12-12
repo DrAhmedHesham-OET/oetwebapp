@@ -46,7 +46,9 @@ export function createAcceptance({ report, check }) {
     const password = `Qa-${randomBytes(18).toString('base64url')}`;
     console.log(`::add-mask::${password}`);
     const email = syntheticEmail(RUN_KEY, key);
-    const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} free trial check ${RUN_KEY}`, professionId, password });
+    const userId = professionId === null
+      ? await importWithoutProfession(email, key, password)
+      : (await api.createLearner(admin, { email, name: `WQA ${key} free trial check ${RUN_KEY}`, professionId, password })).userId;
     const learner = { key, userId, professionId, email };
     learners.push(learner);
     // Production now scores the GitHub runner's datacenter address as a high-risk network and challenges every first sign-in with an e-mail code, which a
@@ -73,10 +75,23 @@ export function createAcceptance({ report, check }) {
     learner.password = password;
     learner.deviceId = deviceId;
     learner.token = signedIn.json.accessToken;
+    learner.refreshToken = signedIn.json.refreshToken;
     learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
     // The Listening exam start requires the learner's sound check (server-owned gate); pass it the way the app does.
     await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 60 });
     return learner;
+  }
+
+  // A genuinely new learner with NO saved profession: the admin CSV import is the one path that creates one (admin "create user" requires it).
+  async function importWithoutProfession(email, key, password) {
+    const form = new FormData();
+    form.append('file', new Blob([`email,firstname,lastname,role,profession\n${email},WQA,${key},learner,\n`], { type: 'text/csv' }), 'qa-learner.csv');
+    const imported = await admin.bytes('POST', '/v1/admin/users/import', form);
+    const found = await admin.get(`/v1/admin/users?search=${encodeURIComponent(email)}`);
+    const userId = (found.items ?? [])[0]?.id;
+    if (!userId) throw new Error(`imported learner not found (created ${imported?.created})`);
+    await admin.post(`/v1/admin/users/${userId}/password`, { password });
+    return userId;
   }
 
   async function purge() {
@@ -842,5 +857,79 @@ export function createAcceptance({ report, check }) {
     check('RT-14', 'Speaking: a graded result needs real audio (live-voice session), which this run does not make', 'INFO', 'covered by the separate real-audio approval');
   }
 
-  return { security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, route, purge, admin };
+  // ───────────────────────────────── PROFESSION SYNC (owner brief 11 Dec 2026, "Free Practice: profession sync") ─────────────────────────────────
+  // Saves a profession exactly as the app does and reads the Free Practice catalogue at once, on disposable learners that are purged: a new
+  // learner with none saved (first selection, then every one of the 12 professions), an existing learner, and a paid learner whose profession is
+  // locked. No attempt is started, so no credit is spent and no AI provider is called. Prints timestamps and redacted responses only.
+  async function professionSync() {
+    const stamp = () => new Date().toISOString();
+    const adminItems = ((await admin.get(`${BASE}/content`)).items ?? []).filter((i) => i.active && i.qualityApproved && i.published);
+    const expected = (skill, profession) => adminItems.filter((i) => i.skill === skill && (i.professionId === 'all' || i.professionId === profession)).map((i) => String(i.contentId)).sort().slice(0, 3);
+    const saveGoals = (l, professionId) => l.call('PATCH', '/v1/learner/goals', { professionId, examFamilyCode: 'oet' });
+    const savePicker = (l, professionId) => l.call('PATCH', '/v1/settings/profile', { values: { professionId } });
+    async function read(l) {
+      const boot = await l.call('GET', '/v1/me/bootstrap');
+      const cat = await l.call('GET', '/v1/free-trial/catalog');
+      const ids = Object.fromEntries((cat.json?.skills ?? []).map((s) => [s.skill, (s.items ?? []).map((i) => String(i.contentId)).sort()]));
+      return {
+        at: stamp(), http: `${boot.status}/${cat.status}`,
+        account: boot.json?.user?.activeProfessionId ?? null,
+        catalogProfession: cat.json?.professionId ?? null,
+        counts: Object.fromEntries(SKILLS.map((s) => [s, (ids[s] ?? []).length])),
+        balance: cat.json?.status?.balance,
+        ids,
+      };
+    }
+    async function saveAndRead(ref, l, professionId, save = saveGoals) {
+      const sentAt = stamp();
+      const t0 = Date.now();
+      const saved = await save(l, professionId);
+      const after = await read(l);
+      const ms = Date.now() - t0;
+      const own = ['writing', 'speaking'].every((s) => (after.ids[s] ?? []).every((id) => expected(s, professionId).includes(id)) && (after.ids[s] ?? []).length === expected(s, professionId).length);
+      const { ids: _ids, ...shown } = after;
+      console.log(`INFO  ${ref} save ${sentAt} -> HTTP ${saved.status} ${saved.code ?? ''} goal ${saved.json?.professionId ?? saved.json?.values?.professionId ?? '-'}; read ${JSON.stringify(shown)}; ${ms} ms`);
+      check(ref, `${professionId}: the first save shows the profession and its own Writing/Speaking catalogue within 5 seconds`,
+        saved.ok && after.account === professionId && after.catalogProfession === professionId && own && ms <= 5000,
+        `save ${saved.status}, account ${after.account}, catalogue ${after.catalogProfession}, writing ${after.counts.writing}, speaking ${after.counts.speaking}, ${ms} ms`);
+      return after;
+    }
+
+    const fresh = await provision('ps-new', { professionId: null });
+    const before = await read(fresh);
+    check('PS-1', 'a new learner with no profession is asked to choose one (no profession assumed)', !before.account && !before.catalogProfession && before.counts.writing === 0, `account ${before.account}, catalogue ${before.catalogProfession}`);
+    const claim = await fresh.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    const claimed = claim.ok && claim.json?.balance === 600;
+    check('PS-2', 'the learner claims 600 free credits', claimed ? true : 'BLOCKED', `HTTP ${claim.status} ${claim.code ?? ''}`);
+    await saveAndRead('PS-3', fresh, 'physiotherapy');
+    const rotated = await http('POST', '/v1/auth/refresh', { body: { refreshToken: fresh.refreshToken }, headers: { 'X-OET-Device-Id': fresh.deviceId } });
+    check('PS-4', 'the forced session re-read carries the new profession', rotated.json?.currentUser?.activeProfessionId === 'physiotherapy', `HTTP ${rotated.status}, session ${rotated.json?.currentUser?.activeProfessionId ?? null}`);
+    if (rotated.json?.accessToken) fresh.token = rotated.json.accessToken;
+    const missing = [];
+    for (const profession of OET_PROFESSIONS) {
+      const after = await saveAndRead(`PS-change-${profession}`, fresh, profession);
+      for (const s of SKILLS) if (after.counts[s] < 3) missing.push(`${profession}/${s}=${after.counts[s]}`);
+    }
+    check('PS-5', 'three approved items per skill exist for all 12 professions (missing content is listed, not a sync fault)', 'INFO', missing.length ? `missing ${missing.join(' ')}` : 'none missing');
+    await saveAndRead('PS-6', fresh, 'pharmacy', savePicker);
+    if (claimed) {
+      const detail = await account(fresh);
+      const allocations = (detail?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
+      const s = await status(fresh);
+      check('PS-7', 'every change kept one allocation of 600: no extra grant, no credit loss', s?.balance === 600 && allocations === 1, `${JSON.stringify(money(s))}, allocations ${allocations}`);
+    }
+
+    const existing = await provision('ps-old', { professionId: 'nursing' });
+    await read(existing);
+    await saveAndRead('PS-8', existing, 'dentistry');
+
+    const paid = await provision('ps-paid', { professionId: 'nursing', plan: 'full-nursing' });
+    const refused = await saveGoals(paid, 'medicine');
+    const kept = await read(paid);
+    check('PS-9', 'a paid learner cannot change profession: the save says why and the account is unchanged', refused.code === 'profession_locked' && kept.account === 'nursing', `HTTP ${refused.status} ${refused.code ?? ''}, account ${kept.account}`);
+    const same = await saveGoals(paid, 'nursing');
+    check('PS-10', 'a paid learner saving goals with their own profession still saves', same.ok, `HTTP ${same.status} ${same.code ?? ''}`);
+  }
+
+  return { professionSync, security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, route, purge, admin };
 }
