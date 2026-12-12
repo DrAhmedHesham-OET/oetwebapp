@@ -10,7 +10,12 @@
 //   5. (10 Dec 2026, owner decisions R3/R1) also checks FULL PINNING: the player, the question count and the post-submit review show the
 //      revision the attempt started on (the changed question keeps its old wording and key), then rehearses the guarded apply and its
 //      rollback on the copy (preview, refusal without the confirmation, apply with its backup, rollback to a new revision),
-//   6. hides and archives the copy and purges both learners.
+//   6. hides and archives the copy and purges the learners.
+// Extended (12 Dec 2026 remaining-actions list, G2 matrix) with: an all-correct and an all-wrong attempt submitted BEFORE the
+// republish that must not change afterwards (G2-09, RPA-03), a Part B practice open across an out-of-scope change (G2-03), parallel
+// autosave and submit (G2-06), a stale row refusing the whole apply and a refused rollback after a later revision (G2-10), and the
+// hidden Sample 1 absent from a learner's list (RPA-04). Not covered here: timeout (G2-05), free practice (G2-02), damaged or
+// already-expired attempts (G2-07, G2-08).
 // No payment is made. Output: ids, statuses and counts only; never a stem, key, answer, e-mail address, password or token.
 //   node scripts/qa/reading-republish-rehearsal.mjs        env: OET_ADMIN_EMAIL/PASSWORD, SOURCE_PAPER_ID
 import { randomBytes } from 'node:crypto';
@@ -77,6 +82,15 @@ const code = (r) => `HTTP ${r.status} ${r.json?.code ?? ''}`.trim();
 const diffKeys = (a, b) => [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])]
   .filter((k) => JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k]));
 
+/** A stored result as the learner reads it: status, raw score and the per-question marks. */
+async function result(lane, attemptId) {
+  const attempt = await lane.call('GET', `/v1/reading-papers/attempts/${attemptId}`);
+  const review = await lane.call('GET', `/v1/reading-papers/attempts/${attemptId}/review`);
+  const marks = (review.json?.items ?? []).map((i) => `${i.questionId}:${i.status}`).sort();
+  return { status: attempt.json?.status, raw: attempt.json?.RawScore ?? attempt.json?.rawScore ?? null, marks, ok: attempt.ok && review.ok };
+}
+const sameResult = (a, b) => a.ok && b.ok && a.status === b.status && a.raw === b.raw && a.marks.join() === b.marks.join();
+
 export async function main() {
   if (!SOURCE) throw new Error('SOURCE_PAPER_ID is missing');
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
@@ -121,7 +135,9 @@ export async function main() {
     if (!check('S7', 'a Part A question exists to change the key of', Boolean(changed))) return;
 
     // ── 2. two disposable learners with an open attempt each ──────────────────────
-    const lanes = [{ key: 'credited', credits: true }, { key: 'uncredited', credits: false }];
+    // 'allcorrect' and 'allwrong' answer every question and submit before the republish: their stored results must never move.
+    const lanes = [{ key: 'credited', credits: true }, { key: 'uncredited', credits: false },
+      { key: 'allcorrect', credits: true, answerAll: 0 }, { key: 'allwrong', credits: true, answerAll: 1 }];
     for (const lane of lanes) {
       const password = `Qa-${randomBytes(18).toString('base64url')}`;
       console.log(`::add-mask::${password}`);
@@ -178,13 +194,14 @@ export async function main() {
         return true;
       };
       let saved = true;
-      for (let i = 0; i < qA.length; i += 1) saved = (await save(qA[i], i % 3)) && saved;
+      for (let i = 0; i < qA.length; i += 1) saved = (await save(qA[i], lane.answerAll ?? i % 3)) && saved;
       check('A3', `${lane.key}: Part A answers saved`, saved);
       const lock = await call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/part-a/lock`);
       if (lock.ok) await call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/break/resume`);
       check('A4', `${lane.key}: Part A locked, break resumed`, lock.ok, lock.ok ? '' : code(lock));
       let savedBC = true;
-      for (const q of [...qB.slice(0, 3), ...qC.slice(0, 3)]) savedBC = (await save(q, 0)) && savedBC;
+      const bc = lane.answerAll === undefined ? [...qB.slice(0, 3), ...qC.slice(0, 3)] : [...qB, ...qC];
+      for (const q of bc) savedBC = (await save(q, lane.answerAll ?? 0)) && savedBC;
       check('A5', `${lane.key}: Parts B and C answers saved`, savedBC);
       lane.target = changed.id;
       const view = await call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
@@ -195,8 +212,36 @@ export async function main() {
       check('A6', `${lane.key}: attempt is open with saved answers before the republish`, view.ok && view.json?.status === 'InProgress' && lane.answeredBefore === lane.saved.size, `answered=${lane.answeredBefore} expected=${lane.saved.size}`);
     }
 
-    // ── 3. the republish of the COPY while both attempts are open ─────────────────
-    const open = learners.filter((l) => l.attemptId);
+    // ── 2b. attempts finished before the republish, and a part practice left open across it ──────────
+    const finished = learners.filter((l) => l.attemptId && l.answerAll !== undefined);
+    for (const lane of finished) {
+      const sent = await lane.call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/submit`);
+      lane.result = await result(lane, lane.attemptId);
+      const want = lane.answerAll === 0 ? qA.length + qB.length + qC.length : 0;
+      check('RPA-03', `${lane.key}: every answer ${lane.answerAll === 0 ? 'right gives full marks' : 'wrong gives zero'}`,
+        sent.ok && lane.result.raw === want, `raw=${lane.result.raw} expected=${want} submit=${code(sent)}`);
+    }
+
+    const driller = finished.find((l) => l.key === 'allcorrect');
+    let drillId = null;
+    if (driller) {
+      const drill = await driller.call('POST', `/v1/reading-papers/papers/${testPaper}/practice/parts/B`);
+      drillId = drill.json?.attemptId ?? drill.json?.AttemptId ?? null;
+      let ok = Boolean(drillId);
+      for (const q of drillId ? qB : []) {
+        const put = await driller.call('PUT', `/v1/reading-papers/attempts/${drillId}/answers/${q.id}`, { userAnswerJson: JSON.stringify(JSON.parse(q.correctAnswerJson)), elapsedMs: 900 });
+        ok = (put.ok || put.status === 204) && ok;
+      }
+      check('G2-03', 'a Part B practice is open with saved answers before the republish', ok, drill.ok ? '' : code(drill));
+    }
+
+    if (learners[0]?.call) {
+      const home = await learners[0].call('GET', '/v1/reading-papers/home');
+      check('RPA-04', 'the hidden "Reading Sample 1" paper is not on a learner\'s Reading list', home.ok && !/"title":"Reading Sample 1"/i.test(JSON.stringify(home.json)), code(home));
+    }
+
+    // ── 3. the republish of the COPY while the other two attempts are open ────────
+    const open = learners.filter((l) => l.attemptId && l.answerAll === undefined);
     const unpub = await adm(() => admin.post(`/v1/admin/papers/${testPaper}/unpublish`));
     check('R1', 'copy unpublished while attempts are open', unpub.ok, unpub.err);
     const fresh = await adm(() => admin.get(`/v1/admin/papers/${testPaper}/reading/structure`));
@@ -247,13 +292,25 @@ export async function main() {
       check('PIN3', `${lane.key}: the attempt counts the questions of the revision it started on`,
         lane.totalBefore !== null && resumedPinned.json?.totalQuestions === lane.totalBefore, `before=${lane.totalBefore} now=${resumedPinned.json?.totalQuestions}`);
 
+      // Parallel autosaves of one question: every request succeeds and one of the sent values is what is stored.
+      const raced = qC[4];
+      const sent = [JSON.parse(raced.correctAnswerJson), 'A', 'B', 'C', JSON.parse(raced.correctAnswerJson)].map((v) => JSON.stringify(v));
+      const puts = await Promise.all(sent.map((userAnswerJson) => lane.call('PUT', `/v1/reading-papers/attempts/${lane.attemptId}/answers/${raced.id}`, { userAnswerJson, elapsedMs: 700 })));
+      const stored = (await lane.call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`)).json?.answers
+        ?.find((a) => (a.readingQuestionId ?? a.ReadingQuestionId) === raced.id);
+      const value = stored?.userAnswerJson ?? stored?.UserAnswerJson;
+      check('G2-06a', `${lane.key}: parallel autosaves all succeed and leave one of the sent answers`,
+        puts.every((r) => r.ok || r.status === 204) && sent.includes(value), `statuses=${puts.map((r) => r.status).join(',')}`);
+      lane.expected.set(raced.id, value === sent[0] ? 'correct' : 'incorrect');
+
       const more = qC[5];
       const extra = await lane.call('PUT', `/v1/reading-papers/attempts/${lane.attemptId}/answers/${more.id}`, { userAnswerJson: JSON.stringify(JSON.parse(more.correctAnswerJson)), elapsedMs: 1200 });
       check('P3', `${lane.key}: autosave still works after the republish`, extra.ok || extra.status === 204, extra.ok ? '' : code(extra));
       if (extra.ok || extra.status === 204) lane.expected.set(more.id, 'correct');
 
-      const submit = await lane.call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/submit`);
-      check('P4', `${lane.key}: the attempt submits`, submit.ok, submit.ok ? '' : code(submit));
+      const submits = await Promise.all([1, 2, 3].map(() => lane.call('POST', `/v1/reading-papers/attempts/${lane.attemptId}/submit`)));
+      check('P4', `${lane.key}: the attempt submits`, submits.some((r) => r.ok), submits.map(code).join(' | '));
+      check('G2-06b', `${lane.key}: parallel submits cause no server error`, submits.every((r) => r.status < 500), submits.map((r) => r.status).join(','));
       const done = await lane.call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
       check('P5', `${lane.key}: the attempt is marked (not held)`, done.json?.status === 'Submitted' && (typeof done.json?.RawScore === 'number' || typeof done.json?.rawScore === 'number'),
         `status=${done.json?.status} held=${done.json?.requiresAdminReview}`);
@@ -282,6 +339,16 @@ export async function main() {
       check('P8', `${lane.key}: no credit moved between the start and the end (republish, submit, repeat submit)`, moved.length === 0, `changed fields=${moved.length}`);
     }
 
+    if (drillId) {
+      const sent = await driller.call('POST', `/v1/reading-papers/attempts/${drillId}/submit`);
+      const drilled = await result(driller, drillId);
+      check('G2-03', 'the open Part B practice submits and is marked after an out-of-scope change (not held)',
+        sent.ok && drilled.status === 'Submitted' && drilled.raw === qB.length, `raw=${drilled.raw} expected=${qB.length} status=${drilled.status}`);
+    }
+    for (const lane of finished) {
+      check('G2-09', `${lane.key}: the result finished before the republish is unchanged`, sameResult(lane.result, await result(lane, lane.attemptId)));
+    }
+
     // ── 5. guarded apply and rollback, rehearsed on the synthetic copy (no open attempt is left on it) ───────────
     const exp = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
     const q0 = exp.json?.questions?.find((q) => q.question_id === changed.id);
@@ -303,6 +370,20 @@ export async function main() {
       check('G3', 'apply is refused without the typed confirmation', !noConfirm.ok && /confirmation_required/.test(noConfirm.err ?? ''), noConfirm.err ?? 'was accepted');
       const badHash = await apply({ preview: false, expected_plan_hash: 'deadbeef', confirm: 'APPLY READING CORRECTIONS' });
       check('G4', 'apply is refused with a plan hash that was not previewed', !badHash.ok && /plan_hash_mismatch/.test(badHash.err ?? ''), badHash.err ?? 'was accepted');
+      // One stale row beside a good one: the whole request is refused and nothing is written.
+      const other = exp.json?.questions?.find((q) => q.question_id !== changed.id);
+      if (other) {
+        const stale = {
+          ...rows[0], question_id: other.question_id, question_number: other.question_number, expected_revision_from_v1_not_verified: other.revision_id,
+          candidate_old_guard_not_authoritative: { stem: other.stem, type: other.type, key: 'rrh not the stored key', variants: other.variants ?? [], points: other.points },
+          target: { stem: other.stem, type: other.type, key: 'rrh other target', variants: other.variants ?? [], points: other.points },
+        };
+        const mixed = await apply({ preview: false, rows: [rows[0], stale], expected_plan_hash: planHash, confirm: 'APPLY READING CORRECTIONS' });
+        const untouched = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
+        check('G2-10a', 'a stale row refuses the whole apply: nothing is written',
+          !mixed.ok && /reading_apply_blocked/.test(mixed.err ?? '') && untouched.json?.questions?.find((q) => q.question_id === changed.id)?.key === q0.key,
+          mixed.err ?? 'was accepted');
+      }
       const applied = await apply({ preview: false, expected_plan_hash: planHash, confirm: 'APPLY READING CORRECTIONS' });
       const out = applied.json?.outcomes?.[0];
       check('G5', 'apply: the corrected key is written in a new revision with a backup', applied.ok && applied.json?.applied === true && out?.status === 'applied' && Boolean(out?.backup_id) && out?.revision_after !== out?.revision_before,
@@ -323,6 +404,11 @@ export async function main() {
         const back = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
         const q2 = back.json?.questions?.find((q) => q.question_id === changed.id);
         check('G11', 'the stored key is back to its value before the apply', q2?.key === q0.key, `restored=${q2?.key === q0.key}`);
+        const late = await rb({ preview: false, reason: 'rehearsal late rollback', confirm: 'ROLL BACK READING CORRECTIONS' });
+        check('G2-10b', 'the same backup is refused once a later revision exists', !late.ok && /reading_rollback_paper_republished/.test(late.err ?? ''), late.err ?? 'was accepted');
+        for (const lane of finished) {
+          check('G2-09', `${lane.key}: the earlier result is unchanged after apply and rollback`, sameResult(lane.result, await result(lane, lane.attemptId)));
+        }
       }
     }
   } finally {
