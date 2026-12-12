@@ -82,3 +82,18 @@ Both are admin switches under Admin > Settings > All backend tunables, area Writ
 - Compiled by the Build images job (run 48835994687) and live on production at be29c894f.
 - Live check, 12 Dec 2026 (owner: "Switch on and test"), manual run 48857759430, phase `bd-check`: both switches were switched ON through the audited tunable endpoint and the stored W1 letter text was graded twice through the admin letter test (no submission written). PASS on every check: C1 (with the blank line) made 2 grading calls and 1 review call, first grade 460, the second agreed, final 460; C2 (without the blank line) made 3 grading calls and 1 review call, so the first two disagreed by 30 or more, a third was graded and the median was used, final 460. No AI usage row failed; spend USD 1.36 for both runs (cap 3.00). Both switches were left ON because every check was clean. What this does and does not show: it proves the repeat grade runs in production, picks up the switch in the API and the worker, reuses the first grade funding and takes a median when two grades disagree. It does not prove D (the reviewer evidence rule): no run contained an unevidenced deduction to raise, so D has only been shown to cause no failure. Two runs of one letter cannot show how often a letter drops a band; the sizing run stays optional.
 - The two switches are ON in production from this run. Switch them off in Admin > Settings > All backend tunables, area Writing, if the owner prefers.
+
+## Repeatability sizing - 12 Dec 2026 (owner: "Run the repeatability sizing check"), manual run 48866422776, phase `sizing`
+
+Three different letters (Veterinary and Radiography written for the harness, the stored Medicine W1 letter), graded with the repeat grade (B) and reviewer rule (D) ON. The harness stopped after 2 rounds of the planned 3 because its own estimate said a third would pass the USD 9 budget, so there are 2 grades per letter (6 in all).
+
+| Letter | Grade 1 | Grade 2 | Spread | Band |
+|---|---|---|---|---|
+| Veterinary | 470 | 480 | 10 | A, A |
+| Radiography | 470 | 460 | 10 | A, A |
+| Medicine (W1) | 460 | 450 | 10 | A, A |
+
+- No letter changed band and the largest spread was 10 marks, against 50 (460, 460, 460, 410) for the same Medicine letter before B. Six grades cannot rule out a rare 40-50 mark swing; it shows none here.
+- True spend: USD 4.21 for the six runs (per run 0.51 to 0.88, mean 0.70), summed from each run's own ledger-tied cost. The harness's printed total of USD 8.33 and its per-letter grading-call counts were wrong: the three letters ran at the same time under one admin account, so each run's usage window also held the others' calls. Per-run cost and the "3 AI usage rows" line of each run are the reliable figures. Five of the six runs made two grading calls plus one review (the repeat grade fired and agreed); the Veterinary round-2 run made one grading call plus one review (480 is more than 20 above the 450 boundary, so no repeat grade was due).
+- Harness limitation (not fixed): the `sizing` phase's own cost and grading-call columns are unreliable when letters run in parallel. Read the per-run `cost:` lines.
+- The repo stayed public after this run only because another agent's run held the public window; it was not forced closed. Temporary secret QA_W1_INPUT deleted.
