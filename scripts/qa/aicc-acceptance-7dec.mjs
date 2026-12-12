@@ -1254,7 +1254,7 @@ const NURSING_SWAP = [['rpc-fd92', 'rpc-2ac6'], ['rpc-6947', 'rpc-a26c']];
 const NURSING_PARENT_CARD = 'rpc-18ce';
 
 async function speakingCards() {
-  const out = (report.data.cards = { professions: {}, flagged: [] });
+  const out = (report.data.cards = { professions: {}, flagged: [], full: {} });
   const byPrefix = {};
   for (const [profession, role] of Object.entries(CARD_ROLE)) {
     const list = listOf(await admin.get(`/v1/admin/speaking/role-play-cards?professionId=${profession}&status=published`));
@@ -1269,6 +1269,8 @@ async function speakingCards() {
       if (!script) issues.push('no hidden role-player card');
       else if (/patient/i.test(String(c.interlocutorRole ?? '')) && /^you are (the |a )?(parent|mother|father|son|daughter|carer)\b/i.test(norm(script.patientBackground))) issues.push('role-player labelled Patient but the hidden card is a parent or carer');
       if (profession !== 'medicine' && /^(a|your) (general practitioner|gp|doctor) (has )?(asked|referred)/i.test(norm(c.background))) issues.push('opens with a doctor instruction');
+      if (profession !== 'medicine' && script && /\b(you are|you're|talking|speaking|consulting)\b[^.]{0,40}\b(to |with )?(a|the|your) (doctor|gp|general practitioner)\b/i.test(norm(JSON.stringify(script)))) issues.push('hidden card treats the candidate as a doctor');
+      if (issues.length) out.full[c.cardId] = c;
       if (issues.length) flagged.push({ id: c.cardId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, issues });
     }
     out.professions[profession] = { published: list.length, flagged: flagged.length };
@@ -1279,6 +1281,7 @@ async function speakingCards() {
 
   const items = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'speaking' && i.professionId === 'nursing');
   out.nursingCatalogueBefore = items;
+  for (const i of items) out.full[i.contentId] ??= await admin.get(`/v1/admin/speaking/role-play-cards/${i.contentId}`);
   say(`  nursing free cards: ${items.map((i) => String(i.contentId).slice(0, 8)).join(', ')}`);
   if (!VET_APPROVE) return;
   for (const [from, to] of NURSING_SWAP) {
@@ -1286,8 +1289,14 @@ async function speakingCards() {
     const next = byPrefix[to];
     if (!old) { check(`SW-${from}`, `${from} is not in the Nursing free cards; nothing changed for it`, 'INFO'); continue; }
     if (!next) { check(`SW-${from}`, `${to} is not a published Nursing card; nothing changed`, 'BLOCKED'); continue; }
-    await admin.post('/v1/admin/free-practice/trial/content', { skill: 'speaking', professionId: 'nursing', contentId: next.cardId, approve: true });
+    // The catalogue holds at most three approved items per profession and skill: the old one leaves first and comes back if the new one is refused.
     await admin.del(`/v1/admin/free-practice/trial/content/${old.id}`);
+    try {
+      await admin.post('/v1/admin/free-practice/trial/content', { skill: 'speaking', professionId: 'nursing', contentId: next.cardId, approve: true });
+    } catch (error) {
+      await admin.post('/v1/admin/free-practice/trial/content', { skill: 'speaking', professionId: 'nursing', contentId: old.contentId, approve: true });
+      throw error;
+    }
     check(`SW-${from}`, `Nursing free card ${from} replaced by ${to} (${next.candidateRole} / ${next.interlocutorRole}, ${next.setting})`, 'PASS');
   }
   const parent = byPrefix[NURSING_PARENT_CARD];
